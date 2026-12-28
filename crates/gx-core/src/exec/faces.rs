@@ -230,14 +230,15 @@ impl Exec<'_> {
                 .derive
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)
                 .map_err(derive_err(pc))?;
-            let raw = gx_view::chars::get(&d.view(), si)
-                .map(|e| door::copy(self.work.derive.prog, e.copy))
-                .ok_or(ExecError::Operand { pc, op })?;
-            let mark = self.face_mark_live(g, &d.view(), si, raw);
-            (copied_mutants(raw), mark)
+            let view = d.view();
+            let e = gx_view::chars::get(&view, si).ok_or(ExecError::Operand { pc, op })?;
+            let prog = self.work.derive.prog;
+            let made = mark::face_mark(prog, g.regions().patches, &e);
+            (copied_mutants(door::copy(prog, e.copy)), made)
         } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
-            let v = door::copy(self.work.derive.prog, e.copy);
-            (v, self.face_mark_lki(g, src, &e))
+            let prog = self.work.derive.prog;
+            let made = mark::face_mark(prog, g.regions().patches, &e);
+            (door::copy(prog, e.copy), made)
         } else if gx_state::mutant::on("gone-token-copy-made") {
             // Engine point (CR 111.12): wrong, a copy of an object that no
             // longer exists is made from the card its slot last held.

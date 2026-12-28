@@ -399,7 +399,10 @@ fn cost_only_frame_owed_excludes_ability_only_restricted_mana() {
                         incarnation: inc,
                     };
                     let b = cx.batch().unwrap();
-                    let ev = Event::new(K::TurnFaceDown, b).with_a(src.to_u32());
+                    // CR 701.40b, 708.7: a manifested creature card turns up for its mana cost.
+                    let ev = Event::new(K::TurnFaceDown, b)
+                        .with_a(src.to_u32())
+                        .with_cause(gx_view::ce::part::face_down::MANIFEST);
                     cx.emit_with(&ev, &[]).unwrap();
                 }
             }

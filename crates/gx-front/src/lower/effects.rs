@@ -37,7 +37,7 @@ use crate::json::Value;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet, Prop};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
@@ -331,6 +331,24 @@ pub(crate) fn your_next_turn(d: &Value) -> bool {
         })
 }
 
+/// Whether `d` is "until the end of your next turn" (CR 611.2a, 514.2).
+pub(crate) fn end_of_your_next_turn(d: &Value) -> bool {
+    d.obj().is_some_and(|o| o.len() == 1)
+        && d.get("UntilEndOfNextTurn").is_some_and(|p| {
+            kind(p) == Some("AbilityController") && p.get("args").is_none_or(Value::is_null)
+        })
+}
+
+/// Whether `d` is "until the next end step", any player's (CR 611.2a, 513.1).
+fn next_end_step(d: &Value) -> bool {
+    d.obj().is_some_and(|o| o.len() == 1)
+        && d.get("UntilNext").is_some_and(|n| {
+            n.obj().is_some_and(|o| o.len() == 2)
+                && n.get("players").and_then(kind) == Some("All")
+                && n.get("point").and_then(Value::str) == Some("EndStepBegins")
+        })
+}
+
 /// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
 /// the battlefield" (CR 611.2b, 610.3). It ends as the source phases out (CR
 /// 702.26f), which [`until_source_leaves`] does not.
@@ -541,6 +559,12 @@ pub(super) fn clock(d: &Value) -> Option<Duration> {
             Some(Duration::EndOfTurn)
         }
         Some("EndOfCombat") => Some(Duration::EndOfCombat),
+        _ if end_of_your_next_turn(d) => Some(Duration::EndOfYourNextTurn),
+        // Wrong lowering: it lasts through this turn's cleanup.
+        _ if next_end_step(d) && crate::toggle::on("until-next-end-step-is-this-turn") => {
+            Some(Duration::EndOfTurn)
+        }
+        _ if next_end_step(d) => Some(Duration::UntilNextEndStep),
         _ => your_next_turn(d).then_some(Duration::UntilYourNextTurn),
     }
 }
@@ -642,16 +666,27 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
         && match kind(args(ch)) {
             Some("Target") => true,
             Some("EventSubject") => super::atkdef::reads_attacking_player(),
+            // CR 608.2h: who controls the object, or last controlled it.
+            Some("ControllerOf") => true,
             _ => false,
         }
         && a.get("duration").and_then(Value::str) == Some("Indefinite")
         && a.get("evaluation").and_then(Value::str) == Some("Snapshot")
         && kind(a.get("source")?) == Some("Source")
         && kind(one) == Some("One")
-        && matches!(kind(args(one)), Some("Source" | "Target"));
+        && matches!(kind(args(one)), Some("Source" | "Target" | "EventSubject"));
     ok.then(|| {
+        let to = super::filter::player_ref(args(ch))?;
+        // Scoped wrong compile (CR 613.1b): the ability's controller gains control instead.
+        let to = if kind(args(ch)) == Some("ControllerOf")
+            && crate::toggle::on("that-controller-gains-is-you")
+        {
+            PlayerRef::You
+        } else {
+            to
+        };
         Ok(Effect::GainControlThen(
-            super::filter::player_ref(args(ch))?,
+            to,
             super::filter::obj_ref(args(one))?,
             Vec::new(),
         ))
@@ -661,7 +696,7 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
 /// A player chosen as the ability resolves gains control of the source or of a target, for good
 /// (CR 608.2d, 613.1b, 611.2a): `GainControlThen` to that player (`players::chosen` binds them).
 /// `None` for any other effect.
-fn chosen_gains(a: &Value) -> Option<Result<Effect, Refusal>> {
+pub(super) fn chosen_gains(a: &Value) -> Option<Result<Effect, Refusal>> {
     crate::fields::attempt(|| {
         let [ch] = a.get("changes")?.arr()? else {
             return None;
@@ -739,6 +774,9 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if let Some(r) = chosen_gains(a) {
         return r;
     }
+    if let Some(r) = super::players::chosen::most_gains(a) {
+        return r;
+    }
     if let Some(r) = player_gains_one(a) {
         return r;
     }
@@ -756,6 +794,9 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         .concat();
     if changes.is_empty() {
         return Err(shape("effect with no change"));
+    }
+    if super::cda::adds_for_becomes(&changes) {
+        return Err(shape("named artifact with its other types"));
     }
     // A wrong lowering for a scenario's wrong engine: "may attack although it
     // has defender" lasts as long as the game does, not until end of turn.

@@ -45,6 +45,12 @@ group! {
     /// Trailing effects after a divided batch are dropped (CR 608.2c). Compile
     /// toggle `divided-trailing-dropped` in `gx-compile::routine::divided`.
     DividedTrailingDropped,
+    /// Each share of a divided amount is an event of its own (wrong, CR 608.2f). Compile toggle
+    /// `divided-shares-apart` in `gx-compile::routine::divided`.
+    DividedSharesApart,
+    /// Players who make tokens, put counters or are dealt damage at the same time do so in an
+    /// event each (wrong, CR 101.4). Compile toggle `each-player-acts-in-turn` in `gx-compile::routine::players`.
+    EachPlayerActsInTurn,
 }
 
 /// The `gx-compile::toggle` name each wrong-compile variant turns on.
@@ -52,6 +58,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::DividedCountersFixedOne => Some("divided-counters-fixed-one"),
         M::DividedTrailingDropped => Some("divided-trailing-dropped"),
+        M::DividedSharesApart => Some("divided-shares-apart"),
+        M::EachPlayerActsInTurn => Some("each-player-acts-in-turn"),
         _ => None,
     }
 }
@@ -139,6 +147,33 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.3d"],
         &["a-triggered-divided-counters-runs-its-trailing-life-gain-after-counters"],
     ),
+    (
+        M::DividedSharesApart,
+        &["601.2d", "603.3d"],
+        &[
+            "a-real-distribution-after-a-tested-graveyard-is-one-event",
+            "a-real-divided-damage-to-creatures-is-one-event",
+            "a-real-optional-distribution-of-counters-is-one-event",
+            "a-real-divided-damage-after-an-optional-sacrifice-is-one-event",
+            "a-real-divided-damage-loses-the-share-of-a-target-that-left",
+            "a-real-prevented-share-of-divided-damage-leaves-the-others",
+            "a-real-divided-damage-to-a-planeswalker-and-a-creature-is-one-event",
+        ],
+    ),
+    (
+        M::EachPlayerActsInTurn,
+        &["101.4"],
+        &[
+            "a-real-token-made-by-each-player-enters-in-one-event",
+            "a-real-destroyed-creature-leaves-its-controller-a-token-in-one-event",
+            "a-real-exile-of-any-number-of-creatures-makes-the-tokens-in-one-event",
+            "a-real-exile-of-x-creatures-makes-the-tokens-in-one-event",
+            "a-real-damage-to-each-player-by-their-own-lands-is-one-event",
+            "a-real-damage-of-half-the-life-to-each-player-is-doubled-and-prevented-for-one-each",
+            "a-real-damage-by-the-islands-of-each-opponent-spares-one-with-none",
+            "a-real-damage-to-each-opponent-by-a-source-with-lifelink-gains-life-once",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -158,6 +193,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TriggerShareMayBeZero, "gx-core::control::trigger::divide"),
     (M::DividedCountersFixedOne, "gx-compile::routine::divided"),
     (M::DividedTrailingDropped, "gx-compile::routine::divided"),
+    (M::DividedSharesApart, "gx-compile::routine::divided"),
+    (M::EachPlayerActsInTurn, "gx-compile::routine::players"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

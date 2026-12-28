@@ -10,7 +10,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, SeatDesignation};
 use gx_ir::value::Value as Num;
 use gx_prog::op::disassemble;
 use gx_prog::spell::{On, seat, this};
@@ -117,7 +117,10 @@ fn a_batch_attack_row_reads_the_attacking_player() {
     let b = Body {
         targets: Vec::new(),
         effects: vec![
-            Effect::Intervening(Cond::OnEvent(Box::new(Cond::Monarch(PlayerRef::You)))),
+            Effect::Intervening(Cond::OnEvent(Box::new(Cond::Holds(
+                SeatDesignation::Monarch,
+                PlayerRef::You,
+            )))),
             Effect::Draw(PlayerSet::One(PlayerRef::EventSubject), Num::Fixed(1)),
         ],
         ..Default::default()

@@ -52,8 +52,9 @@ pub enum Cond {
     /// Some opponent of the controller has more of the measure than the
     /// controller (CR 603.4): more life, or more objects passing a filter.
     OpponentHasMore(Measure),
-    /// The player is the monarch (CR 726).
-    Monarch(PlayerRef),
+    /// The player has the designation: is the monarch, has the initiative, the city's blessing
+    /// or an enduring story (CR 726.2, 727.2, 702.131d, 702.195b, 603.4).
+    Holds(crate::filter::SeatDesignation, PlayerRef),
     /// The controller controls an object passing the filter whose property
     /// is the greatest among all battlefield objects passing it, or tied
     /// (CR 603.4, 202.3).
@@ -181,10 +182,6 @@ pub enum Cond {
     /// stack). Wrapped in [`Cond::OnEvent`], optionally under [`Cond::Not`]
     /// for "from anywhere other than its caster's hand".
     SpellCastFromCaster(Zone),
-    // SIGN: gx-4e1d ascend (D-LABEL append)
-    /// The player has the city's blessing (CR 702.131c, 702.131d, 603.4), as a
-    /// designation any number of players may have.
-    CitysBlessing(PlayerRef),
     // SIGN: #7300, appended
     /// The library was searched by the search instruction before this one in the same body
     /// (CR 701.23a, 701.24a, 608.2c): what a [`crate::library::SearchZones`] with `asked` was
@@ -199,8 +196,6 @@ pub enum Cond {
     /// same body (CR 608.2c, 608.2h).
     Kept(PlayerRef),
     // fam-keywords, appended
-    /// The player has an enduring story (CR 702.195b).
-    EnduringStory(PlayerRef),
     // fam-periods
     /// A part of the turn, in the turns named, "you" being the controller
     /// (CR 500.1, 102.1, 603.4): "if it's the first combat phase of the turn".
@@ -208,6 +203,30 @@ pub enum Cond {
     // fam-conditions, appended
     /// Some player is one of [`crate::players::Who`] (CR 603.4, 608.2h).
     SomePlayer(Box<crate::players::Who>),
+    // fam-triggers, appended
+    /// A spell or ability causes the trigger event: its cost or its effect does it (CR 608.2, 601.2h,
+    /// 614.6). Who controls it, and what the spell must be. Wrapped in [`Cond::OnEvent`].
+    Caused(CausedBy, Option<Box<Filter>>),
+    // fam-seats, appended
+    /// The player has more of the measure than each other player still in the game, no tie
+    /// (CR 102.1, 603.4, 608.2h).
+    Leads(PlayerRef, Measure),
+    // numbers, appended
+    /// It is your turn, and one of the first so many you have begun this game (CR 500.1, 102.1).
+    FirstTurns(u8),
+}
+
+/// Who controls the spell or ability of a [`Cond::Caused`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CausedBy {
+    /// Any player.
+    Anyone,
+    /// The controller.
+    You,
+    /// An opponent.
+    Opponent,
+    /// The player the event names ("causes its controller to shuffle").
+    EventPlayer,
 }
 
 /// The game's day and night designation (CR 732.1).

@@ -83,7 +83,8 @@ pub(crate) struct Run {
     /// each may keep the target it has.
     pub keep: bool,
     /// The most picks the announced X allows (CR 601.2c), `usize::MAX` when none bounds
-    /// the word: an open run full below it with a candidate left grows ([`grows`]).
+    /// the word: an open run full below it with a candidate left grows ([`grows`]). Of a word of
+    /// exactly as many targets as a number read from the game, that number until the run is written.
     pub x: usize,
 }
 
@@ -167,7 +168,9 @@ fn of_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let x = at.map_or(0, |at| cx.read(at + X_AT, 2) as usize);
     let bounded = !super::count::ignores_max() && counts >> place & 1 != 0;
-    let exact = counts >> (8 + place) & 1 != 0;
+    let read = prog.trigger_count(routine);
+    let exact = counts >> (8 + place) & 1 != 0
+        || read.is_some_and(|r| r.exact && usize::from(r.start) == place);
     // CR 601.2c: an "up to X" word takes any number of targets from 0 to X, so any X
     // is cast; only a word that needs X targets cannot be past what a run holds.
     if bounded && exact && x > most(start) {
@@ -238,9 +241,14 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
     let by = super::controller(cx.g, o);
     // CR 601.2d: a word an amount is divided over takes no more picks than the amount.
-    let most = read_cap(cx, (o, by), (spell, ability), run.place)?
-        .min(room(run.start))
-        .min(divide::run_cap(spell));
+    let read = read_cap(cx, (o, by), (spell, ability), run.place)?;
+    // CR 601.2c, 603.3d: exactly the number read, whatever there is to choose ([`short`]).
+    if !run.open && read != usize::MAX {
+        run.x = read;
+        run.total = run.start + read.min(most(run.start));
+        return Ok(run);
+    }
+    let most = read.min(room(run.start)).min(divide::run_cap(spell));
     let mut have = 0usize;
     // CR 601.2c: the run is sized before any place is chosen, so a word that reads an
     // earlier place counts its candidates for the choice there that leaves it the most.
@@ -263,6 +271,38 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     run.total = run.start + have;
     Ok(run)
+}
+
+/// Whether fewer targets are left than the picks from `i` on of `run`, a trigger's word of exactly as
+/// many targets as a number read: the ability is then removed (CR 603.3d, 601.2c). Enough of them for
+/// more picks than a run holds is a counted stall (D6).
+pub(crate) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, run, i): (ObjRef, &Run, usize),
+    (spec, by_source): (&Target, (u8, u32)),
+) -> Result<bool, StepError> {
+    if run.open {
+        return Ok(false);
+    }
+    let all = match run.x {
+        usize::MAX => run.total - run.start,
+        x => x,
+    };
+    let need = all.saturating_sub(i - run.start);
+    let (t, n) = taken(cx.g, o, run, i);
+    let mut have = 0usize;
+    if need > 0 {
+        candidates::candidates(cx, spec, o.slot, by_source, |c| {
+            let own = c == OBJECT + u32::from(o.slot);
+            let picked = |&v: &u32| ObjRef::from_u32(v).slot as u32 + OBJECT == c;
+            have += usize::from(!own && !t.iter().take(n).any(picked));
+            have < need
+        })?;
+    }
+    if have >= need && all > most(run.start) {
+        return Err(full(run.start + all, run.start + most(run.start)));
+    }
+    Ok(have < need)
 }
 
 /// The most picks the number `spell`'s word at `place` reads from the game allows (CR

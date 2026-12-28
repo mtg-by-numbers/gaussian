@@ -28,6 +28,7 @@ mod library;
 mod meld;
 mod modes;
 mod moot;
+mod named;
 mod observe;
 mod ordinals;
 mod pay_pick;
@@ -111,7 +112,19 @@ pub fn run(src: &str) -> Result<String, Refusal> {
             }
         }
     }
-    ran
+    ran.map_err(spent_unasked)
+}
+
+/// Which mana paid is compared after the engine paid by itself: the engine was
+/// never given the choice the case makes (CR 601.2g).
+fn spent_unasked(e: Refusal) -> Refusal {
+    let text = e.diagnostic();
+    let compared = text.contains("unchosen floating mana") || text.contains("excess chosen mana");
+    if e.code == Code::Illegal && compared {
+        never_asked("which mana pays, compared after the engine paid")
+    } else {
+        e
+    }
 }
 
 /// Extra seeds a case that drew at random is re-run under.
@@ -379,6 +392,8 @@ struct Driver<'a> {
     begun: bool,
     /// The `payment splice` actions the begun cast took.
     spliced: Vec<usize>,
+    /// The answers given before their place in the case (`named::optional_cost_said`).
+    said: Vec<usize>,
     /// A `false` already read at a three-way option list: the fixture's second
     /// boolean picks between untap and decline (CR 608.2d).
     option_false: bool,
@@ -471,7 +486,6 @@ impl<'a> Driver<'a> {
             .map(|(a, h)| (h.clone(), a.clone()))
             .collect::<BTreeMap<_, _>>();
         let n = case.labels.len();
-        let sticky_mana = units::fixture_mana(case, n);
         Ok(Self {
             case,
             eng,
@@ -488,6 +502,7 @@ impl<'a> Driver<'a> {
             auto_declined: false,
             begun: false,
             spliced: Vec::new(),
+            said: Vec::new(),
             option_false: false,
             mana_floor: None,
             depth: 0,
@@ -496,7 +511,7 @@ impl<'a> Driver<'a> {
             at: 0,
             forced_assigns: None,
             held_assigns: Vec::new(),
-            sticky_mana,
+            sticky_mana: units::fixture_mana(case, n),
             made: vec![Vec::new(); n],
             salt,
             auto_choice: choice::AutoChoiceSnap::default(),

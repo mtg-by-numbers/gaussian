@@ -615,7 +615,7 @@ fn view_at_propagates_chars_derive_error() {
         }
         fn part(&self, routine: u16, part: u8) -> Option<Part> {
             (routine == 999 && part == 0).then_some(Part {
-                layer: layer::L3,
+                layer: layer::L1B,
                 op: Op::Control,
                 arg: 0,
                 ext: 0,
@@ -652,14 +652,14 @@ fn view_at_propagates_chars_derive_error() {
     let mut x = Box::new(Scratch::ZERO);
     let (sg, mut refs) = setup_started_game(&mut g, &mut d, &mut x, &base, &seats);
 
-    // Emit an unbuilt Layer-3 CE backed by `UnbuiltLayerBook::part(999, 0)` so
+    // Emit an CE of layer 1b, which is never built as an entry, backed by `UnbuiltLayerBook::part(999, 0)` so
     // `chars::pull` returns `Err(DeriveError::NotBuilt)`.
     let rec = CeRecord {
         src: 0,
         scope: 0,
         routine: 999,
         part: 0,
-        layer: layer::L3,
+        layer: layer::L1B,
         dur_kind: dur::INDEFINITE,
         ..CeRecord::ZERO
     };

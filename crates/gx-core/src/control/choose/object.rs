@@ -138,10 +138,15 @@ pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
         return marked && g.regions().slots.get(i).is_some_and(|sl| sl.zone == own);
     }
     let r = g.regions();
-    marked
-        && r.slots.get(i).is_some_and(|sl| {
-            sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0
-        })
+    let Some(sl) = r.slots.get(i).filter(|_| marked) else {
+        return false;
+    };
+    // Marked in the hand too: "behold a Dragon", a permanent they control or a card there (CR 701.4a).
+    if sl.zone == zone::hand(usize::from(seat)) {
+        return true;
+    }
+    sl.zone == zone::battlefield(r.n)
+        && sl.status & status::PHASED_OUT == 0
         && chars::get(v, i).is_some_and(|e| e.controller() == seat)
 }
 

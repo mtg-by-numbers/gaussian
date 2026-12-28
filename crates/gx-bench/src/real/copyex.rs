@@ -46,6 +46,19 @@ impl CopyExcepts {
         self.0.iter().any(|t| t.given[0] != Given::None)
     }
 
+    /// The ids of `t`, whose keywords the copy has under a condition, with them and, the next one, without
+    /// (`gx_prog::enter::copy::TESTED`, CR 707.9f). Never shared: the two stay side by side.
+    fn tested(&mut self, mut t: CopyExcept) -> Result<u16, String> {
+        t.flags &= !copy::flag::IF_CREATURE;
+        let bare = CopyExcept {
+            add_keywords: 0,
+            ..t
+        };
+        let id = self.id(&mut BTreeMap::new(), t)?;
+        self.id(&mut BTreeMap::new(), bare)?;
+        Ok(id)
+    }
+
     fn id(&mut self, seen: &mut BTreeMap<CopyExcept, u16>, t: CopyExcept) -> Result<u16, String> {
         if let Some(&id) = seen.get(&t) {
             return Ok(id);
@@ -252,7 +265,10 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
                 ex.name = names.id(&name);
             }
             ex.given = given(card, r.enter.copy_given.drain(..))?;
-            let id = t.id(&mut seen, ex)?;
+            let id = match ex.flags & copy::flag::IF_CREATURE {
+                0 => t.id(&mut seen, ex)?,
+                _ => t.tested(ex)?,
+            };
             if let Some(c) = &mut r.enter.copy {
                 c.value |= (id << gx_prog::enter::copy::TEMPLATE) as i16;
             }

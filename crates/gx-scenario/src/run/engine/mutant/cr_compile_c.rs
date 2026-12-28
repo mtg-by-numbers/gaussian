@@ -296,13 +296,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::InvestigateCountedOnce,
-        &["701.16a"],
-        &["investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues"],
+        &["701.16a", "701.34a"],
+        &[
+            "investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues",
+            "a-real-sorcery-proliferates-x-times-with-a-new-choice-each-time",
+            "a-real-creature-shrunk-to-nothing-stays-until-the-last-proliferate",
+            "a-real-creature-proliferates-once-for-each-card-creature-that-came-this-turn",
+        ],
     ),
     (
         M::InvestigateCountedAtLeastOnce,
-        &["701.16a"],
-        &["investigating-once-for-each-opponent-makes-no-clue-when-none-has-more"],
+        &["701.16a", "701.34a"],
+        &[
+            "investigating-once-for-each-opponent-makes-no-clue-when-none-has-more",
+            "a-real-sorcery-with-x-zero-does-not-proliferate",
+        ],
     ),
     (
         M::IfTokenFacesThenFirst,
@@ -512,7 +520,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EventDestinationReadsSource,
         &["400.7e"],
-        &["an-enchanted-creature-that-died-returns-under-the-auras-controller"],
+        &[
+            "an-enchanted-creature-that-died-returns-under-the-auras-controller",
+            "a-real-creature-takes-each-nontoken-permanent-an-opponent-sacrifices",
+            "a-real-artifact-exiles-what-its-controller-sacrifices-and-gives-it-back",
+            "a-real-creature-exiles-what-you-sacrifice-and-grows-for-a-token-alone",
+            "a-real-equipment-takes-a-sacrificed-permanent-unless-its-player-pays-life",
+        ],
     ),
     (
         M::RenownIfDropped,

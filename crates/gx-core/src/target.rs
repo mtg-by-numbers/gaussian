@@ -143,12 +143,31 @@ fn player_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spec: &Target,
     v: u32,
     (by, source, q): (u8, u32, u32),
+    again: bool,
 ) -> Result<bool, StepError> {
     if !(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0) {
         return Ok(false);
     }
     Ok(!player_rules::hexproof(cx, v as u8, by)?
-        && (!spec.asks_seat() || quality::holds(cx, &spec.filter, v as u8, (by, source, q), None)?))
+        && (!spec.asks_seat()
+            || quality::holds(cx, &spec.filter, v as u8, (by, source, q), None, again)?))
+}
+
+/// [`legal_from`] of a target asked again on resolution (CR 608.2b): a quality of a player that is
+/// asked only as the target is chosen is not.
+#[inline]
+pub(crate) fn legal_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+    by: (u8, u32),
+    colours: u8,
+    q: u32,
+) -> Result<bool, StepError> {
+    if v < SEAT_LIMIT {
+        return player_legal(cx, spec, v, (by.0, by.1, q), true);
+    }
+    legal_from(cx, spec, v, by, colours, q)
 }
 
 /// Like [`legal`], except "hexproof from [quality]" (CR 702.11d) reads the
@@ -164,7 +183,7 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     q: u32,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return player_legal(cx, spec, v, (by, source, q));
+        return player_legal(cx, spec, v, (by, source, q), false);
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
@@ -193,7 +212,7 @@ pub(crate) fn legal_pulled_prepared<
     fx: &FilterCx,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return player_legal(cx, spec, v, (by, fx.source, q));
+        return player_legal(cx, spec, v, (by, fx.source, q), false);
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
@@ -385,7 +404,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let regions = cx.g.regions();
     let slot = regions.slots.get(si);
     let mut c = e.map_or(Candidate::default(), |e| {
-        chars::candidate(prog, &e, v, &spec.filter, slot)
+        chars::candidate_here(prog, &e, v, &spec.filter, slot)
     });
     // CR 122.1: the count of counters, read from the slot's cells.
     chars::fill_counters(&mut c, &spec.filter, regions.counter_spill, slot);

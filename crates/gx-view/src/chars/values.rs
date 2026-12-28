@@ -7,7 +7,7 @@
 
 use crate::chars::{self, sig};
 use crate::derive::Program;
-use crate::sba_cand::counter::each_kind;
+use crate::sba_cand::{counter::each_kind, ty};
 use gx_prog::filter::values;
 use gx_prog::subtype_kinds::CREATURE_TYPES;
 use gx_prog::table::name::{each, shares, stays};
@@ -60,7 +60,7 @@ impl Values {
             // CR 105.5: the pair of an object of exactly two colours.
             values::COLOUR_PAIRS => return self.add_pair(sig, every),
             // CR 201.2: the names; an object with none shares none.
-            values::NAMES | values::ONE_NAME if e.name == 0 => {}
+            values::NAMES | values::ONE_NAME | values::DOOR_NAMES if e.name == 0 => {}
             // CR 201.2a: an object that shares a name with one counted has no new name.
             values::NAMES => {
                 let known = |x: &&mut (u32, u16)| !every && shares(x.0, e.name);
@@ -72,30 +72,40 @@ impl Values {
                     None => return self.note(e.name, every),
                 }
             }
-            // It is in the group of each name it has.
-            values::ONE_NAME => {
-                for name in each(e.name).into_iter().filter(|&n| n != 0) {
-                    self.note(name, every)?;
-                }
+            // It is in the group of each name it has. A locked half of a Room gives it none, so its
+            // names are those of its unlocked doors (CR 709.5, 709.5j).
+            values::ONE_NAME | values::DOOR_NAMES => {
+                return self.add_names(e.name, every);
             }
             // CR 202.3: a land's is 0, a value like any other.
             values::MANA_VALUES => return self.note(u32::from(e.mana_value), every),
-            // CR 205.3m: each creature type it has.
             values::CREATURE_TYPES | values::ONE_CREATURE_TYPE => {
-                let all = e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0;
-                if all {
-                    self.all += 1;
-                    return Some(());
-                }
-                let types = chars::creature_types_of(prog, chars::subtypes(prog, e), false);
-                for (k, &id) in types.iter().enumerate() {
-                    // Once for each type, whatever wrote it there twice.
-                    if id != 0 && !types.iter().take(k).any(|&t| t == id) {
-                        self.note(u32::from(id), every)?;
-                    }
+                return self.add_creature_types(prog, e, every);
+            }
+            // CR 205.3j: each planeswalker type it has. "Every creature type" gives none.
+            values::PLANESWALKER_TYPES => {
+                let walkers = |id: &u16| prog.subtype_types(*id) & ty::PLANESWALKER != 0;
+                for id in chars::subtypes(prog, e).into_iter().filter(walkers) {
+                    self.note(u32::from(id), every)?;
                 }
             }
             _ => return None,
+        }
+        Some(())
+    }
+
+    /// Adds each creature type of `e` (CR 205.3m), or that it has them all (CR 702.73a).
+    fn add_creature_types(&mut self, prog: &dyn Program, e: &ChEntry, every: bool) -> Option<()> {
+        if e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0 {
+            self.all += 1;
+            return Some(());
+        }
+        let types = chars::creature_types_of(prog, chars::subtypes(prog, e), false);
+        for (k, &id) in types.iter().enumerate() {
+            // Once for each type, whatever wrote it there twice.
+            if id != 0 && !types.iter().take(k).any(|&t| t == id) {
+                self.note(u32::from(id), every)?;
+            }
         }
         Some(())
     }
@@ -117,6 +127,18 @@ impl Values {
         let many = gx_state::mutant::on("colour-pairs-of-any-gold-object");
         if of.count_ones() == 2 || many && of.count_ones() > 2 {
             return self.note(of, every);
+        }
+        Some(())
+    }
+
+    /// Adds each name of an object by itself.
+    fn add_names(&mut self, name: u32, every: bool) -> Option<()> {
+        // Engine point (CR 709.5): a Room with both doors unlocked has one name.
+        let one =
+            self.prop == values::DOOR_NAMES && gx_state::mutant::on("door-names-one-for-each-room");
+        let names = each(name).into_iter().filter(|&n| n != 0);
+        for n in names.take(if one { 1 } else { 2 }) {
+            self.note(n, every)?;
         }
         Some(())
     }

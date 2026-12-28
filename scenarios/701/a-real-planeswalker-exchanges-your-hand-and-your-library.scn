@@ -1,0 +1,54 @@
+# The last ability of 6be0bf15: the 12 cards of the library are in the hand and were not drawn, so p1 gains
+# no life from 34f34409; the hand is the library. p1 has no maximum hand size and keeps all of them at the
+# end of the turn.
+scenario a-real-planeswalker-exchanges-your-hand-and-your-library
+cites 701.12d
+source cr-rule 701.12d
+seats 4
+format commander
+tag zone exchange oracle multiplayer
+def "Card A" oracle 6be0bf15-fdcb-4425-9bd8-3c39039cab7d
+def "Card B" oracle 34f34409-326d-4994-a0ea-1a69aa278f03
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Card A" as @w counter loyalty 10
+card p1 battlefield "Card B" as @f
+card p1 hand "Card C" as @h
+card p1 hand "Card D" as @i
+tape shuffle p1 2 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h library
+zone @i library
+count p1 library 2
+count p1 hand 12
+life p1 40
+zone @w graveyard
+count p1 command 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+count p1 hand 12

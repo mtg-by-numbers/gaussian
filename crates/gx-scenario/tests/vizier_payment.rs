@@ -596,9 +596,10 @@ fn one_of_mana_payment_selects_matching_alternative() {
         &format!("{head}\n{}A payment commit;\nA pass priority;\nB pass priority;", spend(1)),
         &["$tgt.zone = B.graveyard", "$spell.zone = A.graveyard", "A.mana[0].kind = black", "A.mana[0].amount = 2"],
     );
+    // Which mana paid is compared after the engine paid: it was never asked.
     assert_eq!(
         run_once(&mk(7), &format!("{head}\n{}A payment commit;", spend(4))).0,
-        Code::Illegal
+        Code::Unsupported
     );
 }
 

@@ -26,7 +26,7 @@
 //! | `Of(p, EventSubject)`, in a trigger body | `LOAD acc, #0`, `routine::evmember`'s loop around `GET acc, member, #p`; `acc` is allocated before the loop and kept after it (no member: 0) | 603.2, 608.2h, 208.1 |
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(CARRIED)` in a reflexive trigger's body (`reflexive::CARRIED`) | `ctx.event_n`, the amount the payment of any amount it follows paid, carried by `REFLEX` (`routine::pay_any`) | 603.12, 107.1c |
-//! | `Performed(i)`, effect `i` a life loss or gain, a draw, or damage to players (the life it took) | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
+//! | `Performed(i)`, effect `i` a life loss or gain, a draw, or damage to players (the life it took) | the effect's own ops between a read of every seat's life total (a draw: the cards that its players drew this turn) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
 //! | `Performed(i)`, effect `i` damage to an object target (the damage it marked) | the effect's own ops between `GET #DAMAGE` of the target before and after; the reader is the difference, never below 0 | 608.2c, 120.3e |
 //! | `Performed(i)`, effect `i` a payment of any amount | the register holding the number the payer picked, 0 when nothing was paid (`routine::pay_any`) | 107.1b, 608.2c |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
@@ -48,6 +48,8 @@ use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::{Body, Counter, CounterAct, CounterHolder, Effect, Recipient, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Measure;
+use gx_ir::library::Library;
+use gx_ir::players::Seats;
 use gx_ir::value::Value;
 use gx_prog::filter::{mana_spent as spent, prop, seats, values};
 use gx_prog::spell::tally;
@@ -134,17 +136,20 @@ fn largest_group(
     }
 }
 
+/// A number less another, never below 0 (CR 107.1b).
+fn less(a: &Value, b: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let d = binary("SUB", a, b, c, t)?;
+    t.lines.push(format!("MAX {d}, {d}, #0"));
+    Ok(d)
+}
+
 /// The operand that holds the number `x` (an immediate, or a register its
 /// ops in `t` compute, as `routine::amount` does for a count).
 pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match x {
         Expr::Mul(a, b) => binary("MUL", a, b, c, t),
         Expr::Add(a, b) => super::dice::add(a, b, c, t),
-        Expr::Sub(a, b) => {
-            let d = binary("SUB", a, b, c, t)?;
-            t.lines.push(format!("MAX {d}, {d}, #0"));
-            Ok(d)
-        }
+        Expr::Sub(a, b) => less(a, b, c, t),
         Expr::Div(a, b, r) => divide(a, b, *r, c, t),
         // CR 701.57a, 608.2h: the discovered card's mana value, kept when
         // the discover found it (`routine::m1p::reveal`).
@@ -160,6 +165,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Sum(p, s) => moved_fold(true, *p, s, c, t),
         Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
+        Expr::PlayersLost => Err("engine:players who lost outside a static".into()),
         Expr::Life(p) => life(p, t),
         // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
         // a cost moved is the number the activation leg wrote into X.
@@ -241,7 +247,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::PickNumber(lo, hi) => super::choose_type::number(*lo, *hi, t),
         Expr::ChosenNumber => super::choose_type::chosen_number(t),
         Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
+        Expr::Max(a, b) if let Some((a, b)) = apart(a, b) => difference(a, b, c, t),
         Expr::Max(a, b) => binary("MAX", a, b, c, t),
+        Expr::Pow(a, b) => power(a, b, c, t),
         Expr::Min(a, b) => binary("MIN", a, b, c, t),
         Expr::AmongPlayers(greatest, m, who) => super::players::among(*greatest, m, who, c, t),
     }
@@ -320,6 +328,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
         ObjRef::AttachedToSourceLki => super::guards::host_lki(t)?,
+        ObjRef::RingBearer => super::guards::ring_bearer(t)?,
         ObjRef::GrantingObject => return Err("engine:granting object as a property operand".into()),
         ObjRef::SourceOf(_) => {
             return Err("engine:source of an ability as a property operand".into());
@@ -418,6 +427,56 @@ pub(super) fn binary(
     let d = format!("r{}", t.reg()?);
     t.lines.push(format!("{name} {d}, {a}, {b}"));
     Ok(d)
+}
+
+/// The two numbers whose difference the larger of `x` and `y` is: each the other less the first.
+fn apart<'a>(x: &'a Value, y: &'a Value) -> Option<(&'a Value, &'a Value)> {
+    let (Value::Expr(x), Value::Expr(y)) = (x, y) else {
+        return None;
+    };
+    match (&**x, &**y) {
+        (Expr::Sub(a, b), Expr::Sub(c, d)) if a == d && b == c => Some((a, b)),
+        _ => None,
+    }
+}
+
+/// How far apart two numbers are, each read once; either may be below 0 (CR 107.1b, 107.1).
+fn difference(a: &Value, b: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let (a, b) = (operand(a, c, t)?, operand(b, c, t)?);
+    let (d, e) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("SUB r{d}, {a}, {b}"));
+    // Wrong compile (scenario mutant): only the first may be the larger.
+    if crate::toggle::on("difference-one-way") {
+        return Ok(format!("r{d}"));
+    }
+    t.lines.push(format!("SUB r{e}, {b}, {a}"));
+    t.lines.push(format!("MAX r{d}, r{d}, r{e}"));
+    Ok(format!("r{d}"))
+}
+
+/// The most a power counts to: more than any number of objects or draws (`DRAW` stops at the
+/// objects of the game), and a product with a 16-bit base still fits.
+const POWER_MOST: u16 = 32_767;
+
+/// `a` to the power `b`, no more than [`POWER_MOST`]: one `MUL` for each of the first 15 of `b`,
+/// which take any base of 2 or more past it.
+fn power(a: &Value, b: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let (a, b) = (operand(a, c, t)?, operand(b, c, t)?);
+    let (acc, left, done) = (t.reg()?, t.reg()?, t.reg()?);
+    // Wrong compile (scenario mutant): the first factor counts twice, so 2 to the 0 is 2.
+    let one = 1 + u8::from(crate::toggle::on("power-starts-at-the-base"));
+    t.lines.push(format!("LOAD r{acc}, #{one}"));
+    t.lines.push(format!("MIN r{left}, {b}, #15"));
+    let head = t.pc();
+    t.lines.push(format!("LE r{done}, r{left}, #0"));
+    let exit = super::flow::hole(t);
+    t.lines.push(format!("MUL r{acc}, r{acc}, {a}"));
+    t.lines.push(format!("MIN r{acc}, r{acc}, #{POWER_MOST}"));
+    t.lines.push(format!("SUB r{left}, r{left}, #1"));
+    t.lines.push(format!("JUMP #{head}"));
+    let end = t.pc();
+    super::flow::fill(t, exit, format!("JUMP_IF r{done}, #{end}"));
+    Ok(format!("r{acc}"))
 }
 
 /// A division: 0 for a divisor of 0 (CR 107.2), never a stall.
@@ -627,6 +686,8 @@ fn distinct_code(p: DistinctProp) -> u8 {
         DistinctProp::CreatureTypes => values::CREATURE_TYPES,
         DistinctProp::ColourPairs => values::COLOUR_PAIRS,
         DistinctProp::CounterKinds => values::COUNTER_KINDS,
+        DistinctProp::PlaneswalkerTypes => values::PLANESWALKER_TYPES,
+        DistinctProp::DoorNames => values::DOOR_NAMES,
     }
 }
 
@@ -834,6 +895,11 @@ impl Performed {
         self.done.push((i, r));
     }
 
+    /// Whether a later step reads the amount of effect `i`.
+    pub(super) fn wants(&self, i: usize) -> bool {
+        i < 8 && self.reads & (1 << i) != 0
+    }
+
     /// Whether a register `is` answers for holds a measured effect's amount.
     pub(super) fn holds(&self, is: impl Fn(u8) -> bool) -> bool {
         self.done.iter().any(|d| is(d.1))
@@ -845,9 +911,14 @@ impl Performed {
     }
 }
 
-/// Whether `e` is a payment of any amount, which keeps the number it paid (CR 107.1b, 608.2c).
+/// Whether `e` keeps the number itself: a payment of any amount what it paid, a removal of as many
+/// counters as chosen how many those were (CR 107.1b, 608.2c).
 fn pays_any(e: &Effect) -> bool {
-    matches!(e, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
+    match e {
+        Effect::Pay(x) | Effect::PayMust(x) => super::pay_any::is(x),
+        Effect::PickedCounters(x) => x.to.is_none(),
+        _ => false,
+    }
 }
 
 /// Whether the amount of step `e` can be read before and after it.
@@ -906,65 +977,149 @@ fn object_damage(e: &Effect, t: &Text<'_>) -> Option<u8> {
     .then_some(i)
 }
 
+/// What holds the counters an effect changes.
+#[derive(Clone, Copy)]
+enum Holder {
+    One(ObjRef),
+    /// The permanents together: a set may hold other objects after the effect than before it.
+    Permanents,
+}
+
 /// The one object whose counters effect `e` changes, of which kind (`None`: every kind), and
 /// whether it gains them. "Removed this way" is then the fall in what it holds, "put this way"
 /// the rise, so an object that left, held fewer than asked or can have none counts what really
 /// came off or on (CR 608.2c, 122.1). Counters are moved by a removal and a put together
-/// (CR 122.5), so the fall is what moved. A set of objects has no one number.
-fn counted(e: &Effect) -> Option<(ObjRef, Option<Counter>, bool)> {
-    match e {
-        Effect::RemoveCounters(ObjSet::One(o), k, _) => Some((*o, Some(*k), false)),
-        Effect::CountersWhole(ObjSet::One(o), Counter::EachKind, true) => Some((*o, None, false)),
+/// (CR 122.5), so the fall is what moved. Of a set of permanents that gains some it is the rise in
+/// what all permanents hold.
+fn counted(e: &Effect) -> Option<(Holder, Option<Counter>, bool)> {
+    let (on, k, up) = match e {
+        Effect::AddCounters {
+            on:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    ..
+                },
+            counter,
+            ..
+        } => return Some((Holder::Permanents, Some(*counter), true)),
+        Effect::RemoveCounters(ObjSet::One(o), k, _) => (*o, Some(*k), false),
+        Effect::CountersWhole(ObjSet::One(o), Counter::EachKind, true) => (*o, None, false),
         // CR 122.1: whatever kind was picked, the total changes by that one counter.
         Effect::PickedCounter(x) => match x.on {
-            CounterHolder::Object(o) => Some((o, None, x.act == CounterAct::Another)),
-            CounterHolder::Player(_) => None,
+            CounterHolder::Object(o) => (o, None, x.act == CounterAct::Another),
+            CounterHolder::Player(_) => return None,
         },
-        Effect::MoveCounters { from, counter, .. } => Some((*from, Some(*counter), false)),
+        Effect::MoveCounters { from, counter, .. } => (*from, Some(*counter), false),
         Effect::AddCounters {
             on: ObjSet::One(o),
             counter,
             ..
-        } => Some((*o, Some(*counter), true)),
-        _ => None,
-    }
+        } => (*o, Some(*counter), true),
+        _ => return None,
+    };
+    Some((Holder::One(on), k, up))
 }
 
-/// One read of the counters on `o` into `acc`, added when `plus`, else taken
-/// away. `regs` are the unused seat register and the value register.
+/// One read of the counters on `on` into `acc`, added when `plus`, else taken
+/// away. `regs` are the member's register (of all permanents) and the value register.
 fn held(
-    o: ObjRef,
+    on: Holder,
     k: Option<Counter>,
     plus: bool,
-    (acc, _, v): (u8, u8, u8),
+    (acc, o, v): (u8, u8, u8),
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let op = if plus { "ADD" } else { "SUB" };
     let id = k.map_or(Ok(0), super::counter::of)?;
-    let on = super::guards::resolve_obj(o, t)?;
-    t.lines.push(format!("COUNT_COUNTERS r{v}, {on}, #{id}"));
+    let read = |on: String, lines: &mut Vec<String>| {
+        lines.push(format!("COUNT_COUNTERS r{v}, {on}, #{id}"));
+        lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+    };
+    match on {
+        Holder::One(one) => {
+            let one = super::guards::resolve_obj(one, t)?;
+            read(one, &mut t.lines);
+        }
+        Holder::Permanents => {
+            let f = filter_ref(c, &Filter::Permanent, t)?;
+            let head = t.pc();
+            t.lines.push(String::new());
+            read(format!("r{o}"), &mut t.lines);
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            super::flow::fill(t, head, format!("FOR_EACH_OBJ r{o}, {f}, #{end}"));
+        }
+    }
+    Ok(())
+}
+
+/// Who draws in effect `e`, a draw or a condition or loop around one; a loop's own player stands for
+/// the seats it visits.
+fn drawers(e: &Effect) -> Option<PlayerSet> {
+    match e {
+        Effect::Draw(who, _) => Some(*who),
+        Effect::ForEachPlayer(x) => match drawers(within(e)?)? {
+            PlayerSet::One(PlayerRef::Bound(b)) if b == x.binding => Some(match x.seats {
+                Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
+                Seats::All | Seats::AllFromYou => PlayerSet::All,
+            }),
+            who => Some(who),
+        },
+        _ => drawers(within(e)?),
+    }
+}
+
+/// Reads the cards `who` drew this turn into `acc`, by `op`: theirs alone, since a replacement may
+/// have another player draw instead (CR 614.6).
+fn draws(
+    who: &PlayerSet,
+    op: &str,
+    (acc, s, v): (u8, u8, u8),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant, CR 614.6): whoever drew.
+    let anyone = crate::toggle::on("drawn-this-way-by-anyone");
+    let (seat, id) = match who {
+        PlayerSet::One(PlayerRef::You) => ("ctx.controller".to_owned(), tally::DRAWS),
+        PlayerSet::Opponents(PlayerRef::You) if !anyone => {
+            let head = t.pc();
+            t.lines.push(String::new());
+            t.lines
+                .push(format!("GET_TALLY r{v}, r{s}, #{}", tally::DRAWS));
+            t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_SEAT r{s}, #{}, #{end}", seats::OPPONENTS);
+            }
+            return Ok(());
+        }
+        PlayerSet::One(p) if !anyone => (super::player(p, t)?, tally::DRAWS),
+        who if anyone || *who == PlayerSet::All => (
+            "ctx.controller".to_owned(),
+            tally::DRAWS | tally::EVERY_SEAT,
+        ),
+        // Every opponent but one, the opponents of somebody else, and any other part of the players.
+        _ => return Err("engine:cards drawn this way by some players".into()),
+    };
+    t.lines.push(format!("GET_TALLY r{v}, {seat}, #{id}"));
     t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
     Ok(())
 }
 
 /// Emits one read of the quantity effect `e` changes into `acc`, signed: the
-/// sum of every seat's life total (a draw: the cards every seat drew this turn) is added
+/// sum of every seat's life total (a draw: [`draws`]) is added
 /// when `plus`, else taken away. `regs` are the seat and value registers.
 fn sum(e: &Effect, plus: bool, (acc, s, v): (u8, u8, u8), t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Some(one) = within(e) {
-        return sum(one, plus, (acc, s, v), t);
-    }
     let op = if plus { "ADD" } else { "SUB" };
     // CR 121.6, 702.52a: a card put into a hand in place of a draw was not drawn, and one drawn
     // may have left the hand again: the draws of the turn are read, not the hands.
-    if let Effect::Draw(who, _) = e {
-        // Your own draws alone, since a replacement may have another player draw instead.
-        let yours = *who == PlayerSet::One(PlayerRef::You);
-        let id = tally::DRAWS | if yours { 0 } else { tally::EVERY_SEAT };
-        t.lines
-            .push(format!("GET_TALLY r{v}, ctx.controller, #{id}"));
-        t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
-        return Ok(());
+    if let Some(who) = drawers(e) {
+        return draws(&who, op, (acc, s, v), t);
+    }
+    if let Some(one) = within(e) {
+        return sum(one, plus, (acc, s, v), t);
     }
     let head = t.pc();
     t.lines.push(String::new());
@@ -992,20 +1147,26 @@ fn marked(i: u8, plus: bool, (acc, _, v): (u8, u8, u8), t: &mut Text<'_>) {
 pub(super) fn performed_before(
     e: &Effect,
     i: usize,
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<(u8, u8, u8)>, Refusal> {
-    if i >= 8 || t.performed.reads & (1 << i) == 0 {
+    if !t.performed.wants(i) {
         return Ok(None);
     }
-    // CR 107.1b, 608.2c: it keeps the number it paid.
-    if pays_any(e) {
+    // CR 107.1b, 608.2c, 701.25a: it keeps the number it paid, or how many cards stayed on top.
+    let surveils = matches!(e, Effect::Library(l) if matches!(**l, Library::Surveil(..)));
+    if pays_any(e) || surveils {
         return Ok(None);
     }
-    performed_open(e, t).map(Some)
+    performed_open(e, c, t).map(Some)
 }
 
 /// The registers and the first read of the measure of effect `e`.
-pub(super) fn performed_open(e: &Effect, t: &mut Text<'_>) -> Result<(u8, u8, u8), Refusal> {
+pub(super) fn performed_open(
+    e: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(u8, u8, u8), Refusal> {
     let (object, held_on) = (object_damage(e, t), counted(e));
     let rises = object.is_some() || (held_on.is_none() && measure(e)?);
     let regs = (t.reg()?, t.reg()?, t.reg()?);
@@ -1013,7 +1174,9 @@ pub(super) fn performed_open(e: &Effect, t: &mut Text<'_>) -> Result<(u8, u8, u8
     match (object, held_on) {
         (Some(i), _) => marked(i, false, regs, t),
         // The counters before a removal, to take those left from; before a put, to take from those after.
-        (None, Some((o, k, up))) => held(o, k, !up, regs, t)?,
+        // Test-only wrong compile (CR 608.2c): those that were there before a put are counted too.
+        (None, Some((_, _, true))) if crate::toggle::on("placed-counts-what-was-there") => {}
+        (None, Some((o, k, up))) => held(o, k, !up, regs, c, t)?,
         (None, None) => sum(e, !rises, regs, t)?,
     }
     Ok(regs)
@@ -1025,11 +1188,12 @@ pub(super) fn performed_after(
     e: &Effect,
     i: usize,
     regs: (u8, u8, u8),
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match (object_damage(e, t), counted(e)) {
         (Some(i), _) => marked(i, true, regs, t),
-        (None, Some((o, k, up))) => held(o, k, up, regs, t)?,
+        (None, Some((o, k, up))) => held(o, k, up, regs, c, t)?,
         (None, None) => sum(e, measure(e)?, regs, t)?,
     }
     t.lines.push(format!("MAX r{0}, r{0}, #0", regs.0));

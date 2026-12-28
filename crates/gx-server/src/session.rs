@@ -25,6 +25,7 @@ use gx_view::ce::part::Program;
 mod deferred;
 #[cfg(test)]
 mod deferred_tests;
+mod held;
 mod lines;
 mod native;
 mod search;
@@ -47,6 +48,8 @@ pub type St = lay::Store;
 pub type Dv = lay::Derived;
 /// Its `Scratch`.
 pub use gx_state::scratch::n4::Scratch;
+/// A store with its `derived`.
+type Buffers = (Box<St>, Box<Dv>);
 /// Seats of the layout.
 pub const N: usize = lay::N;
 
@@ -220,6 +223,8 @@ pub struct Session<P: Program> {
     watch_defs: Defs,
     /// The lines waiting for the viewer.
     watch_out: Vec<String>,
+    /// How far each seat, and last the viewer, has been told of the game's events.
+    told_of: [held::Told; N + 1],
 }
 
 /// The wire name of a decision kind.
@@ -281,11 +286,12 @@ impl<P: Program> Session<P> {
             watch: 0,
             watch_defs: Defs::default(),
             watch_out: Vec::new(),
+            told_of: Default::default(),
         };
         s.start().map_err(|e| format!("start: {e:?}"))?;
         let o = s.engine(None).map_err(|e| format!("first step: {e:?}"))?;
         s.settle(o);
-        s.publish();
+        s.publish(None);
         Ok(s)
     }
 
@@ -664,7 +670,7 @@ impl<P: Program> Session<P> {
             self.restore(snap);
             return Err(Refusal::Record(e));
         }
-        self.publish();
+        self.publish(Some(snap.g));
         Ok(())
     }
 

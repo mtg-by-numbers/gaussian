@@ -246,7 +246,7 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
                 out.push(emblem(std::slice::from_ref(&**a), st)?);
                 continue;
             }
-            Effect::CreateEmblemOf(abs) => {
+            Effect::CreateEmblemOf(abs) | Effect::EmblemFor(_, abs) => {
                 out.push(emblem(abs, st)?);
                 continue;
             }

@@ -38,6 +38,11 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
                 obj_ref(to, seen);
             }
         }
+        Effect::PickedCounters(x) => {
+            obj_set(&x.from, seen);
+            x.to.iter().for_each(|to| obj_set(to, seen));
+            x.most.iter().for_each(|n| value(n, seen));
+        }
         Effect::PutAttacking { from } => filter(from, seen),
         Effect::PutPlayerCounters { players, count, .. } => {
             player_set(players, seen);

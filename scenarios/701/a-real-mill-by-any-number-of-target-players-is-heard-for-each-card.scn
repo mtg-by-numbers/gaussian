@@ -1,0 +1,45 @@
+# CR 701.17a, 101.4, 603.2c. The land with Oracle id 71c714a2 has p2 and p3 mill two cards each. The creature with Oracle
+# id 7656f93b hears the one event once, and the creature with Oracle id b30eae2a hears each of the four cards: five
+# triggered abilities wait.
+scenario a-real-mill-by-any-number-of-target-players-is-heard-for-each-card
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle 7656f93b-336f-49cb-b8fe-c2b5c014258f
+def "Card B" oracle b30eae2a-bc1c-45a3-93ae-e1c30d26797c
+
+def "Card C" oracle 71c714a2-baa9-4082-bc8e-ceadbea231e0
+
+def "Card D" oracle 71c714a2-baa9-4082-bc8e-ceadbea231e0
+
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @h
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+card p3 graveyard "Filler Card" x 1
+card p4 graveyard "Filler Card" x 90
+mana p1 {U}{U}{3}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @c ability 0 target p2 target p3
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 5
+count p2 graveyard 2
+count p3 graveyard 3
+decision p1 trigger-order

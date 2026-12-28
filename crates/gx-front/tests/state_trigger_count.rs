@@ -1,6 +1,6 @@
 //! A state trigger over a count of permanents (`EventSpec::State` whose condition
 //! compares a `CountObjects` with a number, CR 603.8) lowers to
-//! [`TriggerEvent::StateCount`]; any other comparison keeps its refusal by name.
+//! [`TriggerEvent::State`] over that condition.
 //! The samples are hand-written in the parser's shape: no card text.
 
 gx_alloc::install!();
@@ -9,7 +9,8 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::ability::trigger_event;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
-use gx_ir::value::Cmp;
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value as Num};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -22,7 +23,12 @@ fn state(filter: &str, cmp: &str, n: i32) -> Value {
         "args":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},
         "filter":FILTER}}},"test":{"kind":"Compare","args":{"comparison":"CMP",
         "value":{"kind":"Constant","args":NUM}}}}}}}"#;
-    json(&text.replace("FILTER", filter).replace("CMP", cmp).replace("NUM", &n.to_string()))
+    json(
+        &text
+            .replace("FILTER", filter)
+            .replace("CMP", cmp)
+            .replace("NUM", &n.to_string()),
+    )
 }
 
 const MINE: &str = r#"{"kind":"AllOf","args":[{"kind":"Subtype","args":"Island"},
@@ -33,8 +39,11 @@ const OTHER_MINE: &str = r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"C
 
 fn lowered(v: &Value) -> (ObjSet, Cmp, i32) {
     match trigger_event(v).expect("lowers") {
-        TriggerEvent::StateCount(set, op, n) => (*set, op, n),
-        other => panic!("not a state count: {other:?}"),
+        TriggerEvent::State(k) => match *k {
+            Cond::Compare(Num::Count(set), op, Num::Fixed(n)) => (*set, op, n),
+            other => panic!("not a count: {other:?}"),
+        },
+        other => panic!("not a state: {other:?}"),
     }
 }
 
@@ -64,12 +73,16 @@ fn another_keeps_the_source_exclusion() {
     assert!(format!("{filter:?}").contains(&format!("{not_me:?}")));
 }
 
-/// A comparison of anything but a count with a number refuses by name.
+/// Any condition is a state (CR 603.8); what the row cannot ask is refused as it compiles.
 #[test]
-fn another_comparison_refuses_by_name() {
+fn another_comparison_is_a_state_too() {
     let v = json(
         r#"{"State":{"condition":{"kind":"Compare","args":{"left":{"kind":"Constant","args":3},
         "test":{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":0}}}}}}}"#,
     );
-    assert!(trigger_event(&v).is_err());
+    let Ok(TriggerEvent::State(c)) = trigger_event(&v) else {
+        panic!("a state");
+    };
+    let want = Cond::Compare(Num::Fixed(3), Cmp::Eq, Num::Fixed(0));
+    assert_eq!(*c, want);
 }

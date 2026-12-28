@@ -1,0 +1,31 @@
+# Four seats. A real creature (637ddd65-112d-40f7-9bab-a61724d9165c) is cast face up with X = 2. It enters
+# with two counters: the five it gets as it is turned face up are no part of how it enters (CR 708.11, 614.1c).
+scenario a-real-creature-that-is-cast-face-up-enters-with-x-counters-only
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag faces counters oracle multiplayer
+def "Card S" oracle 637ddd65-112d-40f7-9bab-a61724d9165c
+
+[setup]
+card p1 hand "Card S" as @s
+mana p1 {2}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+counter @s +1/+1 2
+stats @s 2 2

@@ -1,0 +1,31 @@
+# Beneath no card is on top of the library (CR 401.7).
+scenario a-real-spell-with-x-of-0-puts-a-permanent-on-top
+cites 401.7
+source cr-rule 401.7
+seats 4
+format commander
+tag library zone oracle multiplayer
+def "Buried" oracle e8d78a83-c932-4b55-8f75-7094c672c3a9
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 battlefield "Bear" as @t
+card p1 hand "Buried" as @s
+mana p1 {W}{W}
+card p1 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @t x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+library p2 @t @a @b

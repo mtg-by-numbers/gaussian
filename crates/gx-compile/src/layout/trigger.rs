@@ -160,12 +160,13 @@ pub(super) fn trigger_row_with(
     let (ev, batch, nth, once) = peel_event(ev)?;
     let (ev, pair_other) = blocked::peel(ev);
     crate::discard::unbatched(ev, batch)?;
+    let body = &*statetrig::body((ev, batch || once || nth.is_some()), body, st)?;
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
     let (on, seat, objects) = event_parts(ev, batch)?;
     let seat = parts::player_row(&on, blocked::once(ev, pair_other, seat))?;
-    refuse_shapes(body)?;
+    refuse_shapes(ev, body)?;
     let (modes, mode_targets, (mode_pick, mode_when)) =
         parts::trigger_modes(body, body.targets.len(), st)?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
@@ -190,8 +191,7 @@ pub(super) fn trigger_row_with(
     let count = ((nth, once, counters, own_attack(ev)), (from_nth, batch));
     let row = nth::cond((on, ev), count, body, (st, &mut c))?;
     let ((got, members), marks) = atkwith::cond(ev, row, this, st)?;
-    let got = statetrig::cond(ev, blocked::cond(ev, (got, marks))?, st)?;
-    let got = blocked::pair_cond(ev, pair_other, got, st)?;
+    let got = blocked::pair_cond(ev, pair_other, blocked::cond(ev, (got, marks))?, st)?;
     let (cond, once) = targeting::cond((ev, body), got, st)?;
     let cond = once_cond(library::entered((ev, this), cond)?, once_ix)?;
     let this = manatrig::finish(this | once, cond, (for_mana, ev))?;
@@ -274,16 +274,22 @@ fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
 }
 
 /// The bodies a trigger row cannot hold: more targets than the engine's and a count of targets read from an announced X (CR 603.3d: a trigger's
-/// X is its event's or source's, not announced). A count X bounds neither way is
-/// a run word's one place ([`upto::counts`] checks it).
-fn refuse_shapes(body: &Body) -> Result<(), Refusal> {
+/// X is its event's or source's, not announced). A count X bounds neither way, or one of exactly a
+/// number read from the game, is a run word's one place ([`upto::counts`] checks it). Nor one that
+/// gives control of the spell cast.
+fn refuse_shapes(ev: &TriggerEvent, body: &Body) -> Result<(), Refusal> {
+    crate::effects::spell_control::of_event(ev, body)?;
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    if body.counts.iter().any(|c| c.min_x || c.max_x) {
+    let read = body.read.is_some();
+    if body.counts.iter().any(|c| c.max_x || c.min_x && !read) {
         return Err("engine:trigger target count X".into());
     }
-    upto::counts(body)?;
+    // The number read says whether fewer may be chosen (`CountRead::exact`).
+    let mut open = body.clone();
+    open.counts.iter_mut().for_each(|c| c.min_x = false);
+    upto::counts(&open)?;
     Ok(())
 }
 
@@ -534,8 +540,8 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         // CR 732.1: any seat's game changes it; the row reads no object.
         T::DayNightChanges => (On::DayNightChanges, seat::ANY, &ANY),
         T::ControlChange { from, to, objects } => control_parts(from, to, objects)?,
-        // CR 603.8: no event; `statetrig::cond` makes the row's condition.
-        T::State(_) | T::StateCount(..) => (On::State, seat::ANY, &ANY),
+        // CR 603.8: no event; `statetrig::row` makes the row's condition.
+        T::State(_) => (On::State, seat::ANY, &ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
@@ -574,6 +580,7 @@ fn deed_on(deed: PlayerDeed) -> On {
         PlayerDeed::RingTempts => On::RingTempts,
         PlayerDeed::Proliferates => On::Proliferates,
         PlayerDeed::CompletesDungeon => On::CompletesDungeon,
+        PlayerDeed::Shuffles => On::Shuffles,
     }
 }
 
@@ -732,6 +739,9 @@ fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(
     if filter.reads_family() || filter.reads_abilities_now() {
         return Err("engine:keyword family of a gone object".into());
     }
+    if filter.reads_base_size() && !live_subject(x) {
+        return Err("engine:base size of a gone object".into());
+    }
     // "Modified" counts counters as part of the attachment test (CR 700.9).
     if filter.reads_counters() && !live_subject(x) {
         return Err("engine:counter filter site".into());
@@ -747,6 +757,13 @@ fn subject_state(
 ) -> Result<(), Refusal> {
     worn_subject(filter, ev)?;
     goaded_subject(filter, on, ev)?;
+    // CR 603.10a, 608.2h: an object that is gone keeps no chain of what effects gave it, neither its
+    // abilities nor a base size: only a row whose event leaves its subject where it is may ask.
+    let stays =
+        matches!(on, On::Enter | On::Attacks | On::Cast) || matches!(ev, TriggerEvent::Damage(_));
+    if (filter.reads_abilities_now() || filter.reads_base_size()) && !stays {
+        return Err("engine:given abilities or base size of a trigger subject".into());
+    }
     // CR 508.4: a creature joins the attack one row after it entered; any other way to ask it is refused.
     if on == On::Enter && library::asks_attacking(filter) {
         return Err("engine:attacking as it enters".into());
@@ -856,5 +873,13 @@ mod tests {
         assert_eq!(worn_subject(&site(&counted), &on_recipient), Ok(()));
         let dies = TriggerEvent::Leaves(Filter::Any);
         assert_eq!(worn_subject(&site(&worn), &dies), Ok(()));
+        // CR 208.4b: the base size is asked of an object that is still there.
+        let two = Filter::BaseSize(gx_ir::filter::Prop::Power, gx_ir::value::Cmp::Eq, Some(2));
+        assert_eq!(worn_subject(&site(&two), &damage()), Ok(()));
+        let gone = Err("engine:base size of a gone object".to_owned());
+        assert_eq!(worn_subject(&site(&two), &noncombat), gone);
+        let refused = |on, ev: &TriggerEvent| subject_state(&site(&two), on, ev).is_err();
+        assert!(refused(On::Die, &dies));
+        assert!(!refused(On::Attacks, &TriggerEvent::Attacks(Filter::Any)));
     }
 }

@@ -4,7 +4,7 @@
 //! announced mana cost adds (CR 107.3a, 107.4e). Split out of `parts` with no
 //! change of behaviour; `parts` re-exports what its callers use.
 
-use gx_ir::cost::CostPart;
+use gx_ir::cost::{CostPart, PowerTap};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_prog::spell;
@@ -517,12 +517,18 @@ fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::TapUntapped { count, set } => {
             (spell::leg::TAP_UNTAPPED, u16::from(*count), set, false)
         }
-        CostPart::TapPower { power, set, saddle } => {
-            // Test-only wrong compile: crew's leg, which counts a crewing bonus.
-            let kind = if *saddle && !crate::toggle::on("saddle-takes-crew-bonus") {
-                gx_prog::spell_legs::TAP_POWER_SADDLE
-            } else {
-                spell::leg::TAP_POWER
+        CostPart::TapPower { power, set, of } => {
+            let kind = match of {
+                // Test-only wrong compiles: crew's leg, which counts a crewing bonus.
+                PowerTap::Saddle if crate::toggle::on("saddle-takes-crew-bonus") => {
+                    spell::leg::TAP_POWER
+                }
+                PowerTap::Neither if crate::toggle::on("power-tap-is-crew") => {
+                    spell::leg::TAP_POWER
+                }
+                PowerTap::Crew => spell::leg::TAP_POWER,
+                PowerTap::Saddle => gx_prog::spell_legs::TAP_POWER_SADDLE,
+                PowerTap::Neither => gx_prog::spell_legs::TAP_POWER_PLAIN,
             };
             (kind, u16::from(*power), set, true)
         }

@@ -238,6 +238,13 @@ impl super::Filter {
             })
     }
 
+    /// Whether an atom asks what crewed or saddled what this turn ([`crate::rare::CREWED`]; CR
+    /// 702.122c, 702.171c).
+    #[inline]
+    pub fn reads_crewed(&self) -> bool {
+        self.needs & super::needs::MARK != 0 && self.holds(super::atom::CREWED)
+    }
+
     /// Whether an atom names the object the triggering event names (CR 603.2):
     /// the resolving trigger keeps its event group for it.
     pub fn reads_event_object(&self) -> bool {
@@ -249,7 +256,8 @@ impl super::Filter {
                     | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
                     | super::atom::ATTACHED_TO_EVENT_OBJECT
             )
-        }) || self.reads_event_ref()
+        }) || self.reads_crewed() && self.needs & super::atom::crewed::EVENT_NEEDS != 0
+            || self.reads_event_ref()
             || self.reads_event_defending()
     }
 

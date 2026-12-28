@@ -123,8 +123,8 @@ fn can_end<G: GameStore>(g: &mut G, at: Point) -> bool {
 }
 
 /// [`can_end`] for a turn that begins: a clock record can end there only as
-/// this seat's "until your next turn" (the one clock kind `ends_at` matches at
-/// `TurnBegins`, CR 611.2b), known from the `ce` header's seat mask unless a
+/// this seat's "until your next turn" or "until the end of your next turn" (the
+/// clock kinds `ends_at` matches at `TurnBegins`, CR 611.2b, 800.4m), known from the `ce` header's seat mask unless a
 /// record was written since `ce` last built; a watched kind always can.
 #[inline]
 fn turn_can_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -383,7 +383,13 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         n = stage_rule_ends(cx, n, None)?;
     }
     n = stage_attack_row_ends(cx, n)?;
-    end_after(cx, f, n, Point::Cleanup)
+    let at = cleanup(cx.g);
+    end_after(cx, f, n, at)
+}
+
+/// The cleanup step of this turn, as a point where durations end.
+pub(super) fn cleanup<G: GameStore>(g: &mut G) -> Point {
+    Point::Cleanup(g.regions().turn_plan.turn_no)
 }
 
 /// CR 514.2, 611.2a: as the turn is cleaned up, the active seat's `ATTACK_NEXT_TURN`

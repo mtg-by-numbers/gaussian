@@ -2,7 +2,8 @@
 //! `Effect::MoveCounters` (CR 122.5), and the counters of one kind an object has
 //! or had, put on another, to an `AddCounters` of that many (CR 122.8). A move
 //! of one counter that names no kind, and one more of a kind that is there, let the player pick
-//! it (`Effect::PickedCounter`, CR 608.2d); a number the player picks and a set of objects refuse.
+//! it (`Effect::PickedCounter`, CR 608.2d), and a move of any number lets the player pick how many
+//! (`Effect::PickedCounters`); a fixed number of a set of objects refuses.
 
 gx_alloc::install!();
 
@@ -65,13 +66,26 @@ fn a_move_of_one_kind_lowers() {
     }
 }
 
+/// CR 122.5, 107.1: any number of the kind named, or of each kind, from one object or a set.
+#[test]
+fn a_move_of_any_number_is_picked() {
+    for (from, kind) in [(SOURCE, PLUS), (SOURCE, "null"), (CREATURES, PLUS)] {
+        let got = lowered(&moves("AbilityController", r#""AnyNumber""#, from, kind));
+        let Ok([Effect::PickedCounters(x)]) = got.as_deref() else {
+            panic!("{got:?}");
+        };
+        assert_eq!(x.kind, (kind == PLUS).then_some(Counter::PlusOne));
+        assert_eq!(x.from == ObjSet::One(ObjRef::Source), from == SOURCE);
+        assert_eq!((&x.to, &x.most), (&Some(ObjSet::One(ObjRef::Source)), &None));
+    }
+}
+
 /// What the op cannot do stays refused by name.
 #[test]
 fn other_moves_refuse() {
     let you = "AbilityController";
     for (op, want) in [
         (moves(you, r#"{"Exactly":{"args":2,"kind":"Constant"}}"#, SOURCE, "null"), "shape:moved counter kind"),
-        (moves(you, r#""AnyNumber""#, SOURCE, PLUS), "shape:moved counter amount"),
         (moves(you, r#""All""#, CREATURES, PLUS), "shape:moved counters' object"),
         (
             moves(you, r#""One""#, SOURCE, PLUS).replacen(

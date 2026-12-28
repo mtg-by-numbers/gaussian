@@ -1,0 +1,34 @@
+# Card A (Oracle id 98dd6d43) bans noncreature spells with mana value 4 or more and noncreature
+# spells with {X} in their cost. A sorcery with {X} can't be cast at any X, a creature with {X} can,
+# and a sorcery of mana value 3 can.
+scenario a-real-ban-on-spells-with-x-holds-whatever-x-is
+cites 601.3 107.3
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition oracle multiplayer
+def "Stand-in Advisor" oracle 98dd6d43-cc56-4656-9e0c-240d0679b404
+def "Blaze Stand-in" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Third Rite" oracle 04d02394-e17f-43cd-932f-f58e8cc56629
+def "Fourth Rite" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+def "Ooze Stand-in" oracle 2b757d32-09a3-49cd-ada4-84b5335178ce
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @adv
+card p1 hand "Blaze Stand-in" as @x
+card p1 hand "Third Rite" as @three
+card p1 hand "Fourth Rite" as @four
+card p1 hand "Ooze Stand-in" as @ooze
+mana p1 {R}{W}{W}{B}{G}{6}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @x
+castable @three
+not-castable @four
+castable @ooze

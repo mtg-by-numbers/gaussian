@@ -105,6 +105,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) | ObjRef::SourceOf(i) => seen.note(i, |_| {}),
         ObjRef::HostOfSourceHost | ObjRef::GrantingObject | ObjRef::EventOther | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
+        ObjRef::RingBearer => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
@@ -213,21 +214,21 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HasAttached(x)
         | Filter::HasTargetMatching(x)
         | Filter::NthCast(x, _)
-        | Filter::AbilityOf(x) => {
-            filter(x, seen)
-        }
+        | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
         | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
+        | Filter::Crewed(_, o)
+        | Filter::CrewedBy(_, o)
         | Filter::SharesNameWith(o)
         | Filter::SharesWith(_, o) => {
             obj_ref(*o, seen);
         }
         Filter::Player(q) => {
- if let gx_ir::players::Quality::Than(gx_ir::flow::Measure::Count(x), ..) = &**q { filter(x, seen); } },
+ if let gx_ir::players::Quality::Than(x) = &**q { measure(&x.by, seen); } },
         Filter::WordPlace(k) | Filter::Alike { first: k, .. } => {
             obj_ref(ObjRef::Target(*k), seen)
         }
@@ -276,6 +277,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Goaded
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
+        | Filter::BaseSize(..)
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
@@ -311,17 +313,26 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Sub(a, b)
             | Expr::Div(a, b, _)
             | Expr::Max(a, b)
-            | Expr::Min(a, b) => {
+            | Expr::Min(a, b)
+            | Expr::Pow(a, b) => {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) | Expr::CountersIn(_, s) | Expr::LargestGroup(s, _) => {
-                obj_set(s, seen)
-            }
+            Expr::Most(_, s)
+            | Expr::Least(_, s)
+            | Expr::Sum(_, s)
+            | Expr::Distinct(s, _)
+            | Expr::ManaSymbols(_, s)
+            | Expr::CountersIn(_, s)
+            | Expr::LargestGroup(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
+            Expr::Life(p)
+            | Expr::PartySize(p)
+            | Expr::OpponentsAttacked(p)
+            | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
             Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
+            | Expr::PlayersLost
             | Expr::EventAmount
             | Expr::CastSpellX
             | Expr::RollDie(_)
@@ -378,16 +389,30 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::CitysBlessing(p) | Cond::EnduringStory(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
+        Cond::Leads(p, m) => {
+            player_ref(*p, seen);
+            measure(m, seen);
+        }
+        Cond::Holds(_, p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
-        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) => {}
+        Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
+        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) | Cond::FirstTurns(_) => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) | Cond::Renowned | Cond::TributeNotPaid | Cond::DefenderHasMostLife | Cond::OpponentCount(..) | Cond::DefenderCount(..) => {}
+        Cond::EchoDue
+        | Cond::AltCostPaid
+        | Cond::SourceCast(_)
+        | Cond::SpellCastFrom(_)
+        | Cond::SpellCastFromCaster(_)
+        | Cond::Renowned
+        | Cond::TributeNotPaid
+        | Cond::DefenderHasMostLife
+        | Cond::OpponentCount(..)
+        | Cond::DefenderCount(..) => {}
     }
 }
 
@@ -468,7 +493,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(*p, seen);
             match with {
                 gx_ir::effect::LifeFor::Life(q) => player_ref(*q, seen),
-                gx_ir::effect::LifeFor::Power(o) | gx_ir::effect::LifeFor::Toughness(o) => obj_ref(*o, seen),
+                gx_ir::effect::LifeFor::Power(o) | gx_ir::effect::LifeFor::Toughness(o) => {
+                    obj_ref(*o, seen)
+                }
             }
         }
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
@@ -597,7 +624,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(*p, seen);
             lists.iter().for_each(|v| effects(v, seen));
         }
-        Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => lists.iter().for_each(|v| effects(v, seen)),
+        Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => {
+            lists.iter().for_each(|v| effects(v, seen))
+        }
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),
@@ -627,7 +656,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
             Discard::Objects(s) => obj_set(s, seen),
-            Discard::Picked { player, filter: f, .. } => {
+            Discard::Picked {
+                player, filter: f, ..
+            } => {
                 player_ref(*player, seen);
                 filter(f, seen);
             }
@@ -649,7 +680,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 filter(f, seen);
                 value(count, seen);
             }
-            Discard::ChosenFromHand { chooser, from, filter: f, .. } => {
+            Discard::ChosenFromHand {
+                chooser,
+                from,
+                filter: f,
+                ..
+            } => {
                 player_ref(*chooser, seen);
                 player_ref(*from, seen);
                 filter(f, seen);
@@ -669,6 +705,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             if let CounterAct::Move(to) = x.act {
                 obj_ref(to, seen);
             }
+        }
+        Effect::PickedCounters(x) => {
+            obj_set(&x.from, seen);
+            x.to.iter().for_each(|to| obj_set(to, seen));
+            x.most.iter().for_each(|n| value(n, seen));
         }
         Effect::EntersWhen(w) => {
             filter(&w.test, seen);
@@ -720,7 +761,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*player, seen);
                 match host {
                     gx_ir::effect::AttachHost::Object(o) => obj_ref(*o, seen),
-                    gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => obj_set(s, seen),
+                    gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => {
+                        obj_set(s, seen)
+                    }
                 }
             }
             gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
@@ -733,7 +776,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 value(n, seen);
             }
         },
-        Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::KeepPlayer(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::BecomeMonarch(p)
+        | Effect::TakeInitiative(p)
+        | Effect::KeepPlayer(p)
+        | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. }
         | Effect::LookAtHand(p)
         | Effect::LookAtTop { whose: p, .. } => player_ref(*p, seen),
@@ -744,15 +790,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(set, seen);
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
-        Effect::MayPlayThisTurn(set, _)
-        | Effect::ExiledGains(set, _) => obj_set(set, seen),
+        Effect::MayPlayThisTurn(set, _) | Effect::ExiledGains(set, _) => obj_set(set, seen),
         Effect::PlayGrant(x) => {
             obj_set(&x.cards, seen);
             player_ref(x.player, seen);
         }
-        Effect::TurnRule(_)
-        | Effect::TurnRuleUntilYourNextTurn(_)
-        | Effect::GameRule(_) => {}
+        Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) | Effect::GameRule(_) => {}
         Effect::SeatAbility(x) => player_ref(x.seat, seen),
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
@@ -803,6 +846,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::ModesUnchosen { .. }
         | Effect::ChooseCreatureType(_) => {}
         Effect::ChooseCardName(p, _) => player_ref(*p, seen),
+        Effect::EmblemFor(p, _) => player_set(p, seen),
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);

@@ -1,0 +1,31 @@
+# It is a creature with a devotion to red of five, and has one red symbol. There are four before it, so it enters as no
+# creature, and the permanent that gives entering creatures a counter gives it none (CR 614.12, 700.5).
+scenario a-real-god-with-its-own-symbol-as-the-fifth-gets-no-entry-counter
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Entry Giver" oracle 6761b077-7a89-42c9-93ab-675fe4231564
+def "Two Red Symbols" oracle 041cc2d0-eb67-484e-8da1-e91ddb2b3f70
+def "Red God" oracle 4fdbbec2-e921-4b63-958d-f9ba1e417197
+
+[setup]
+card p1 battlefield "Entry Giver" as @g
+card p1 battlefield "Two Red Symbols" as @a
+card p1 battlefield "Two Red Symbols" as @b
+card p1 hand "Red God" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+
+[expect]
+counter @x +1/+1 0
+has-type @x creature

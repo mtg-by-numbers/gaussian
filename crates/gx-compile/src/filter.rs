@@ -377,6 +377,7 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
         Filter::DealtDamageTo(ObjRef::EventSubject) => atom::DEALT_DAMAGE_TO_EVENT_OBJECT,
         Filter::DealtDamageTo(_) => return Some(Err("engine:filter damage pair atom".into())),
         Filter::WasDealtDamageBy(_) => return Some(Err("engine:filter damage pair atom".into())),
+        Filter::Crewed(..) | Filter::CrewedBy(..) => return Some(crewed_lit(f, neg)),
         // CR 510.2: controller dealt combat damage by source this turn.
         Filter::DealtDamageToControllerBySource => atom::DEALT_TO_CONTROLLER,
         // CR 702.51c: creatures that convoked the source spell.
@@ -430,6 +431,28 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
     Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
 }
 
+/// Compiles who crewed or saddled what this turn (CR 702.122c, 702.171c).
+fn crewed_lit(f: &Filter, neg: bool) -> Result<Lit, Refusal> {
+    use atom::crewed as c;
+    use gx_ir::cost::PowerTap;
+    let (how, pair) = match f {
+        Filter::Crewed(how, ObjRef::Source) => (how, c::SOURCE),
+        Filter::Crewed(how, ObjRef::EventSubject) => (how, c::EVENT_OBJECT),
+        Filter::CrewedBy(how, ObjRef::Source) => (how, c::BY_SOURCE),
+        _ => return Err("engine:filter crewed pair".into()),
+    };
+    let value = match how {
+        PowerTap::Crew => pair,
+        PowerTap::Saddle => pair | c::SADDLED,
+        PowerTap::Neither => return Err("engine:filter crewed pair".into()),
+    };
+    Ok(Lit::Atom(
+        atom::CREWED,
+        [cmp::EQ, cmp::NE][usize::from(neg)],
+        value,
+    ))
+}
+
 /// Compiles `Filter::SameObject(o)` (CR 109.2, 115.1, 301.5, 400.7e, 603.2).
 fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
@@ -454,6 +477,11 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     })
 }
 
+/// The code of comparison `c`, or of its opposite under a "not".
+fn turned(c: Cmp, neg: bool) -> u8 {
+    cmp_code(if neg { invert(c) } else { c })
+}
+
 /// The atom of a state the candidate is in: its combat row, stored facts,
 /// attachment and keyword families; `None` for any other filter.
 fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
@@ -467,9 +495,16 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         Filter::Blocked => eq(atom::BLOCKED, 1),
         Filter::Goaded => eq(atom::GOADED, 1),
         // CR 208.1: "power less than its toughness" is a difference below 0.
-        Filter::PowerVsToughness(c) => {
-            let c = if neg { invert(*c) } else { *c };
-            Lit::Atom(atom::POWER_OVER_TOUGHNESS, cmp_code(c), 0)
+        Filter::PowerVsToughness(c) => Lit::Atom(atom::POWER_OVER_TOUGHNESS, turned(*c, neg), 0),
+        // CR 208.4b.
+        Filter::BaseSize(p, c, n) => {
+            let kind = match (p, n) {
+                (Prop::Power, None) => atom::POWER_OVER_BASE,
+                (Prop::Power, _) => atom::BASE_POWER,
+                (Prop::Toughness, Some(_)) => atom::BASE_TOUGHNESS,
+                _ => return None,
+            };
+            Lit::Atom(kind, turned(*c, neg), i16::try_from(n.unwrap_or(0)).ok()?)
         }
         // CR 109.3: a stored fact of the object, by number.
         Filter::EnteredThisTurn | Filter::Designated(_) => Lit::Atom(
@@ -596,6 +631,7 @@ pub(super) fn literal(
         | Filter::Blocked
         | Filter::Goaded
         | Filter::PowerVsToughness(_)
+        | Filter::BaseSize(..)
         | Filter::EnteredThisTurn
         | Filter::Designated(_)
         | Filter::IsAttached
@@ -620,6 +656,8 @@ pub(super) fn literal(
         | Filter::ActivatedThisTurn
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
+        | Filter::Crewed(..)
+        | Filter::CrewedBy(..)
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::DealtDamageToPlayer { .. }
@@ -639,17 +677,15 @@ pub(super) fn literal(
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
         Filter::Compare(p, c, Value::Fixed(n)) => {
-            let c = if neg { invert(*c) } else { *c };
             let v = i16::try_from(*n).map_err(|_| "compile:filter constant".to_owned())?;
-            Lit::Atom(prop_atom(*p)?, cmp_code(c), v)
+            Lit::Atom(prop_atom(*p)?, turned(*c, neg), v)
         }
         Filter::Parity(p, odd) => parity(*p, *odd != neg)?,
         // A right side that is not a constant: an operand the site reads
         // through the filter context ([`cmp::OPND0`], CR 107.3a, 601.2b).
         Filter::Compare(p, c, v) => {
-            let c = if neg { invert(*c) } else { *c };
             let (flag, k) = operand::place(v, site, table, sx)?;
-            Lit::Atom(prop_atom(*p)?, cmp_code(c) | flag, k)
+            Lit::Atom(prop_atom(*p)?, turned(*c, neg) | flag, k)
         }
         Filter::Subtype(s) => subtype_lit(table.id(s)?, neg)?,
         Filter::SameObject(o) => same_object_lit(*o, neg, site)?,

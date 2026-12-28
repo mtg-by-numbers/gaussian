@@ -1,0 +1,95 @@
+# Four seats. A real legendary creature (Oracle id 08c59e5e) dies as a nonland creature: it comes back tapped as a land with a
+# set name (612.8), legendary still, with no creature type left (205.1a), its own ability and "{T}: Add {C}". A second
+# creature of that card and this land have different names; two such lands share theirs, so the legend rule asks (704.5j).
+# A land that dies does not come back.
+scenario a-real-legend-comes-back-as-a-land-with-another-name
+cites 612.8
+source cr-rule 612.8
+seats 4
+format commander
+tag name land legend dies layer oracle multiplayer
+def "Moon Child" oracle 08c59e5e-d01c-49b7-a812-8ea75e9e945d
+def "Grim Feeder" oracle 0dcefc00-9425-43e3-bd47-1e34fff8b0e2
+
+[setup]
+card p1 battlefield "Moon Child" as @a
+card p1 battlefield "Grim Feeder" as @g
+card p1 hand "Moon Child" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 activate @g sacrifice @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+tapped @a
+has-type @a land
+not-type @a creature
+not-subtype @a Human
+not-subtype @a Ally
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a battlefield
+zone @b battlefield
+has-type @b creature
+
+[actions]
+p1 activate @g sacrifice @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+zone @a battlefield
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+
+[expect]
+untapped @a
+offered activate @a 0
+offered activate @a 1

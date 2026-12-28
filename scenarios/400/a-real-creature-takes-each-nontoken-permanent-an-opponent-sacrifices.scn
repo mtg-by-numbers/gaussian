@@ -1,0 +1,66 @@
+# Four seats. A real creature (Oracle id b11187ab-f8a8-422b-b550-4495f96de0f2) puts each nontoken
+# permanent that an opponent sacrifices onto the battlefield under its controller's control: its
+# trigger finds the card the permanent became in the graveyard (CR 400.7e). A token, and what its
+# own controller sacrifices, do not come.
+scenario a-real-creature-takes-each-nontoken-permanent-an-opponent-sacrifices
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag multiplayer oracle trigger
+engine-only "the sacrifices are ops: what the card under test makes of each is the fact, and a sacrifice for a cost adds nothing"
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Old Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card Titan" oracle b11187ab-f8a8-422b-b550-4495f96de0f2
+
+[setup]
+card p1 battlefield "Card Titan" as @x
+card p2 battlefield "Moss Bear" as @a
+card p3 battlefield "Hill Brute" as @b
+card p1 battlefield "Moss Bear" as @own
+card p2 battlefield "Old Wurm" as @t token
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p2 op SACRIFICE @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+controller @a p1
+
+[actions]
+p3 op SACRIFICE @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+controller @b p1
+
+[actions]
+p1 op SACRIFICE @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own graveyard
+
+[actions]
+p2 op SACRIFICE @t
+
+[expect]
+count p1 stack 0

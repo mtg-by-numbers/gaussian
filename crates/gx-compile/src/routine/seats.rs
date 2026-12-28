@@ -135,7 +135,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
 
 /// Whether two creations of a union batch name two players that may be one (CR 608.2f): each
 /// arm creates its tokens, so a player both name would get them twice.
-fn makers_may_be_one(arms: &[Effect], targets: &[Target]) -> bool {
+fn makers_may_be_one(arms: &[Effect], t: &Text<'_>) -> bool {
     let who: Vec<PlayerRef> = arms
         .iter()
         .map(|e| match e {
@@ -151,7 +151,7 @@ fn makers_may_be_one(arms: &[Effect], targets: &[Target]) -> bool {
     who.iter().enumerate().any(|(i, a)| {
         who.iter()
             .skip(i + 1)
-            .any(|b| a != b && !seats_disjoint(*a, *b, targets))
+            .any(|b| a != b && !seats_disjoint(*a, *b, t))
     })
 }
 
@@ -159,10 +159,10 @@ fn makers_may_be_one(arms: &[Effect], targets: &[Target]) -> bool {
 /// player-affecting arm: the seat loop cannot skip a seat already handled by
 /// another arm, so overlapping players would be affected twice (CR 608.2f).
 /// Emits nothing.
-pub(super) fn check_union(arms: &[Effect], targets: &[Target]) -> Result<(), Refusal> {
+pub(super) fn check_union(arms: &[Effect], t: &Text<'_>) -> Result<(), Refusal> {
     let (mut multi, mut player_arms) = (0, 0);
-    scan_union(arms, targets, &mut multi, &mut player_arms);
-    if (multi >= 1 && player_arms >= 2) || makers_may_be_one(arms, targets) {
+    scan_union(arms, t.targets, &mut multi, &mut player_arms);
+    if (multi >= 1 && player_arms >= 2) || makers_may_be_one(arms, t) {
         return Err("compile:player set union".into());
     }
     Ok(())
@@ -183,7 +183,7 @@ fn seat_skips(
         .batch_seats
         .iter()
         .copied()
-        .filter(|&prev| !seats_disjoint(r, prev, t.targets))
+        .filter(|&prev| !seats_disjoint(r, prev, t))
         .collect();
     for prev in prevs {
         let prev_op = player(&prev, t)?;
@@ -226,17 +226,14 @@ pub(super) fn target_arm(
 }
 
 /// Whether two single-player references can never resolve to the same seat.
-fn seats_disjoint(a: PlayerRef, b: PlayerRef, targets: &[Target]) -> bool {
-    let is_opp = |i: u8| {
-        targets
-            .get(usize::from(i))
-            .is_some_and(|t| t.players == Players::Opponents)
+fn seats_disjoint(a: PlayerRef, b: PlayerRef, t: &Text<'_>) -> bool {
+    let you = PlayerRef::You;
+    let ((PlayerRef::Target(i), other) | (other, PlayerRef::Target(i))) = (a, b) else {
+        return false;
     };
-    matches!(
-        (a, b),
-        (PlayerRef::You, PlayerRef::Target(i)) | (PlayerRef::Target(i), PlayerRef::You)
-            if is_opp(i)
-    )
+    let aimed = t.targets.get(usize::from(i));
+    // CR 608.2d: past the targets, the register of an opponent an earlier instruction chose.
+    other == you && aimed.map_or(t.rivals.contains(&i), |x| x.players == Players::Opponents)
 }
 
 /// Emits `op` for one seat (deduplicating within a union batch) or a `FOR_EACH_SEAT` loop.

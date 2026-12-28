@@ -14,9 +14,6 @@ group! {
     TokenEntryGoesFirst,
     /// What a copied card does itself as the copy enters is applied before the other effects, unasked (wrong, CR 616.1e).
     CopiedEntryGoesFirst,
-    /// The card that a land of another player asks for is put among the active player's rows, away from its question
-    /// (wrong, CR 614.1c).
-    ShownCardRankedAlone,
     /// A riot, a devour or another early choice is asked before that of a player who comes first (wrong, CR 101.4).
     EarlyChoiceOutOfTurn,
     /// A devour or another early choice of a later player is asked before an earlier one orders the effects on
@@ -40,7 +37,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnEntryChoiceForgetsApplied, "own-entry-choice-forgets-applied"),
     (M::TokenEntryGoesFirst, "token-entry-goes-first"),
     (M::CopiedEntryGoesFirst, "copied-entry-goes-first"),
-    (M::ShownCardRankedAlone, "shown-card-ranked-alone"),
     (M::EarlyChoiceOutOfTurn, "early-choice-out-of-turn"),
     (M::EarlyChoiceBeforeAnyOrder, "early-choice-before-any-order"),
     (M::EarlyTurnAtTheMark, "early-turn-at-the-mark"),
@@ -88,21 +84,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::ShownCardRankedAlone,
-        &["614.1c"],
-        &[
-            "a-land-of-another-player-shows-no-card-when-they-decline",
-            "two-lands-of-two-other-players-show-one-card-and-none",
-            "two-lands-of-two-other-players-show-no-card-and-then-one",
-        ],
-    ),
-    (
         M::EarlyChoiceOutOfTurn,
         &["101.4"],
         &[
-            "a-land-asks-before-the-riot-of-a-later-player",
-            "a-land-of-the-active-player-asks-before-the-devour-of-another",
-            "three-players-answer-as-their-permanents-enter-in-turn-order",
+            "a-later-players-land-asks-after-the-creature-type-of-an-earlier-one",
         ],
     ),
     (
@@ -151,7 +136,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnEntryChoiceForgetsApplied, "gx-core::control::replace"),
     (M::TokenEntryGoesFirst, "gx-core::act::entering"),
     (M::CopiedEntryGoesFirst, "gx-core::act::entering"),
-    (M::ShownCardRankedAlone, "gx-core::replace::apnap"),
     (M::EarlyChoiceOutOfTurn, "gx-core::control::replace"),
     (M::EarlyChoiceBeforeAnyOrder, "gx-core::replace::apnap"),
     (M::EarlyTurnAtTheMark, "gx-core::replace::apnap"),

@@ -61,6 +61,7 @@ pub const MECHANICS: &[&str] = &[
     "Sunburst",
     "Riot",
     "Cascade",
+    "Ripple",
     "Bloodthirst",
     "Casualty",
     "Bargain",
@@ -121,6 +122,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "BattleCry" if unit => Ok(battle_cry()),
         // CR 702.85a: the spell's own cast trigger.
         "Cascade" if unit => Ok(cascade::cascade()),
+        // CR 702.60a: ripple is a cast trigger of the spell too.
+        "Ripple" if plain => amount(x).map(cascade::ripple).ok_or_else(refused),
+        "Ripple" => Err(refused()),
         "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade" => {
             Err(refused())
         }

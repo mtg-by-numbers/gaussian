@@ -491,10 +491,6 @@ fn link_anchors(
         .unwrap_or(0);
     for (i, d) in defs.iter().enumerate() {
         for &(k, word) in &d.cr2_status.anchors {
-            // `AnchorIgnored`: the abilities function whatever the object chose.
-            if mutation == Mutation::CoreWord(W::AnchorIgnored) {
-                continue;
-            }
             let value = if mutation == Mutation::CoreWord(W::ChosenWordShared) {
                 lowest
             } else {

@@ -46,6 +46,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let hand = link == AMPLIFY_LINK;
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
+    let entry = super::copy::entering_face(cx, f, row).map(|(card, face)| prog.entry(card, face));
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     let read = load(cx, f, &mut rows);
@@ -55,7 +56,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         None
     };
-    let mut offer = Offer::new(link, seat, mine);
+    let mut offer = Offer::new(link, seat, mine, entry.as_ref());
     rows.rows().iter().for_each(|ev| offer.staged(ev));
     let max = picks::most(prog, &rows, row);
     cx.env.derive.work.put_repl(rows.into_buf());
@@ -88,6 +89,9 @@ pub(in crate::control) fn picked<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     pick: Option<FrameRef>,
     g: FrameRef,
 ) -> Result<(), StepError> {
+    if let Some(row) = super::price::waits(cx, g) {
+        return super::price::picked(cx, pick, g, row);
+    }
     let mut objs = [0u32; MAX_PICKS as usize];
     let n = pick.map_or(0, |p| choose::picked_objs(cx, p, &mut objs));
     let mut rows = repl::take_rows(&mut cx.env.derive.work)

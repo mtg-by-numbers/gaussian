@@ -53,8 +53,10 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// waiting phase counts its equals, and a chosen card name and the seat an object enters under are links;
 /// 7: a last-known row keeps an ability that left the stack and the blockers of an attacker, a delayed trigger
 /// its source as it left, a pair of creatures and a chosen number are links, and a draw may wait for the
-/// routine that runs in its place).
-pub const HISTORY_REV: u16 = 7;
+/// routine that runs in its place; 8: turn rules have a second page, crewing, saddling, the first card of a
+/// melded permanent and "can't be countered" are links, an effect may last until the end of a later turn or a
+/// step, a last-known row says how many faces its object had, and one mark waits for every price of entering).
+pub const HISTORY_REV: u16 = 8;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

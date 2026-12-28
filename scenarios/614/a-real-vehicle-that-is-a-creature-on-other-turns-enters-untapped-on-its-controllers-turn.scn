@@ -1,0 +1,28 @@
+# It is a creature during the turns of others only. On its controller's turn it enters as no creature and untapped
+# (CR 614.12, 611.3a).
+scenario a-real-vehicle-that-is-a-creature-on-other-turns-enters-untapped-on-its-controllers-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Entry Watcher" oracle 13be47e4-9da2-4f9e-baf0-db96f7777ccb
+def "Vehicle" oracle c9f8651a-4118-4d80-902e-60473e81d3a9
+
+[setup]
+card p2 battlefield "Entry Watcher" as @w
+card p1 hand "Vehicle" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+
+[expect]
+untapped @x
+not-type @x creature

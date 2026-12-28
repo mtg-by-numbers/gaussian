@@ -221,3 +221,26 @@ fn a_printed_replacement_is_made_for_a_turn() {
     let why = Some("engine:made replacement recipients");
     assert_eq!(made(draw(other, BodyAct::Draw), None, false).err().as_deref(), why);
 }
+
+/// CR 614.11: what is done in place of a draw to come may be a routine of its own. The body row names the row of the
+/// face that holds it, which no event triggers; one that reads a target of the spell refuses.
+#[test]
+fn a_draw_to_come_is_replaced_by_a_routine() {
+    let made = |effects| {
+        let body = Body { effects, ..Default::default() };
+        let repl = Repl::DrawInstead {
+            players: PlayerSet::One(PlayerRef::You),
+            later: false,
+            instead: DrawnInstead::Run(Box::new(body)),
+            optional: false,
+        };
+        let until = Duration::EndOfTurn;
+        compile_effect(Effect::MakePrinted(Box::new(MadePrinted { repl, on: None, until, once: true })))
+    };
+    let life = |p| Effect::GainLife(PlayerSet::One(p), Value::Fixed(3));
+    let r = made(vec![life(PlayerRef::You)]).expect("compiles");
+    let step = r.created_bodies[0].steps[0];
+    assert_eq!(step.act, gx_prog::repl::body::act::RUN);
+    assert_eq!((usize::from(step.what), r.triggers.len()), (0, 1));
+    assert!(made(vec![life(PlayerRef::Target(0))]).is_err());
+}

@@ -390,7 +390,10 @@ compare. Three readings of the design above:
   `seat_quality`: is not the other player or the source's owner, has more or fewer (by `cmp`) of
   life or of what the rest of the filter counts, is the active player, attacked, lost life, or was
   dealt damage by the source this turn. The other player is the controller, or with `EVENT` the one
-  the triggering event names. "Another target player" is `TARGET_REF NE k`, as it is for an object.
+  the triggering event names. A lead of -128 to 127 in the high byte is added to the other player's
+  number ("at least two more": `GE`, 2). `ANNOUNCED` asks the quality as the target is chosen and
+  not again on resolution; it is set where the text says "as you activate this ability" (the
+  release's `AtAnnouncement`) and nowhere else. "Another target player" is `TARGET_REF NE k`, as it is for an object.
   No other site compiles it, and no object is judged by it. Who answers it:
   [05-cast-resolve.md](05-cast-resolve.md).
 - **Abilities on the stack, and what an object there targets** (`atom::STACK_FACT`,
@@ -446,6 +449,11 @@ compare. Three readings of the design above:
   for a change of size or a rule; one that changes an earlier layer refuses
   `engine:static scope abilities` (CR 613.8). "Double-faced" (CR 712.1) is a bit of
   the card, read of a card a routine looks at and refused of a permanent.
+  "With base power 2", "base toughness 1 or less" and "power greater than its base
+  power" (CR 208.4b) are the atoms `BASE_POWER`, `BASE_TOUGHNESS` and
+  `POWER_OVER_BASE`: the size after copy effects and layer 7b, before counters and
+  layer 7c. A program with one sets `rare::BASE_SIZE`. A trigger about an object that
+  is gone refuses `engine:base size of a gone object`: nothing keeps that size.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object
@@ -550,7 +558,8 @@ program). The ops built on it, in `gx-core::exec::each`:
 
 The compiler wraps an object or player loop in `BATCH_OPEN` and
 `BATCH_CLOSE` so its events happen at once (608.2c, D4), except draws and
-mills (121.2). "Other" in a set's filter compiles to an `EQ` with
+mills (121.2). A player loop that makes tokens, puts counters or deals
+damage in an event for each player, with nothing to choose, is refused (`routine::players::check`, 101.4). "Other" in a set's filter compiles to an `EQ` with
 `ctx.self`, a `JUMP_IF_NOT` over its skip and a `JUMP` past the body: a
 member the guard cannot decide (a dead target, 608.2b) takes neither jump
 and skips the body. Registers past the targets hold loop members and
@@ -1324,7 +1333,7 @@ memory).
 | `obj` | register, context slot | an object or a seat; ObjRefs never sit in an immediate |
 | `pc` | immediate | an op index within the routine |
 | `routine`, `filter`, `card`, `effect`, `subtype` | immediate | a program table id |
-| `zone` | immediate | zone kind code (bits 0 to 7, in [02-signature](#data)'s zone order: library 0, hand 1, battlefield 2, graveyard 3, stack 4, exile 5, command 6), never a store zone number: exec resolves it to the owner's zone of that kind (CR 400.3), so a routine is seat-count free; position code (bits 8 to 15: 0 top, 1 bottom, `0x10` top with the set's cards of a library moved in library order, for `MOVE_SET` only (a mill that fills a set register, CR 701.17a), `0x20` added to either, to exile face down and known to no player (`MOVE_SET` only, CR 406.3), 2 shuffled in, `0x80 \| k` with `k` cards above it, Nth from the top for N = k + 1, or the bottom of a library of `k` cards or fewer, CR 401.7) |
+| `zone` | immediate | zone kind code (bits 0 to 7, in [02-signature](#data)'s zone order: library 0, hand 1, battlefield 2, graveyard 3, stack 4, exile 5, command 6), never a store zone number: exec resolves it to the owner's zone of that kind (CR 400.3), so a routine is seat-count free; position code (bits 8 to 15: 0 top, 1 bottom, `0x10` top with the set's cards of a library moved in library order, for `MOVE_SET` only (a mill that fills a set register, CR 701.17a), `0x20` added to either, to exile face down and known to no player (`MOVE_SET` only, CR 406.3), 2 shuffled in, `0x80 \| k` with `k` cards above it, Nth from the top for N = k + 1, or the bottom of a library of `k` cards or fewer, CR 401.7; `0x40 \| r` the same with the number of cards above it in register `r`, for `MOVE` and `MOVE_SET`) |
 | `zone?` | immediate, or none | a `zone`, or nothing (mode 0, value 0), written by leaving it out: where the rules put the object (CR 701.6a) |
 | `index?` | immediate, or none | an `index`, or nothing (mode 0, value 0). For `TAP`, 1: the permanent's controller taps it, not the routine's (CR 701.26a) |
 | `cause`, `counter`, `designation`, `step`, `prop`, `choice`, `index` | immediate | a code from the event payload tables of [03](03-events-journal.md) or a program table |
@@ -1421,7 +1430,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `TARGET_COUNT` | 0x29 | `dst` | `obj` stack object | - | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `TARGETS_ANY` | 0x2A | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `TARGETS_ONLY` | 0x2B | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
-| `FOLLOW` | 0x2C | `dst` | `val` the named subject, `#65535` (`FOLLOW_SUBJECT`) | - | `LKI`, `ZONE` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
+| `FOLLOW` | 0x2C | `dst` | `val` the named subject (`#65535` `FOLLOW_SUBJECT`, `#65534` `FOLLOW_SOURCE_GRAVE`, `#65533` `FOLLOW_SOURCE_EXILE`) | `other` register for the other card (`r0` none) or pc of the two-card copy | `LKI`, `ZONE`, `LINK` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
 | `GET_TALLY` | 0x2D | `dst` | `obj` seat | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
 | `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
 | `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours, 4 names, 5 mana values, 6 creature types, 7 and 8 the largest group of one name or creature type, 9 colour pairs, 10 kinds of counters; bit 7 leaves the source out ("other") | `ZONE`, `ORDER`, `COUNTERS`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
@@ -1430,7 +1439,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_OBJ` | 0x32 | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_SEAT` | 0x33 | `dst` picked seat mask (`1 << seat`) | `val` candidate seat mask | `obj` chooser in bits 0-7, `min` in bits 8-15, `max` in bits 16-23 (255 any number; APNAP all-seats refused) | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
-| `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type; 0x10 + r a kind among the counters on what register r holds | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
+| `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type; 3 a number of the range `dst` holds (0 to 250, `ANY_MOST`); 0x10 + r a kind among the counters on what register r holds; 0x20 + r no question, the next kind after `dst` on it | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
 | `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand; or `CHOOSE_HAND`'s word in mode `AMONG`: `dst` is the set register picked from; or in mode `SEATS` a mask of seats: `dst` is the seat picked | `ZONE`, `ORDER`, `RNG` | `Chance`, `FrameSet` | [705](../rules/705-706-coins-and-dice.md) | new |
 | `CHOOSE_OBJS` | 0x37 | `dst` seat mask | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL`, `SEAT_STATUS`, `COUNTERS`, `SEAT_COUNTERS` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
@@ -1447,7 +1456,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `SHUFFLE` | 0x49 | `obj` seat | - | - | `ORDER`, `RNG` | `Shuffle` | [701](../rules/701-information.md) | new |
 | `SEARCH` | 0x4A | `dst` counts, max and min; bit 15 a look's choice among the cards of set register 1 | `filter`, or a pair header (low byte 255, `n` in bits 8 to 10) followed by `n` filter rows: one search for cards that fit together, each pick offered while the picks fit (CR 701.23b); set registers 1 to `n` hold the cards each filter passes; header bits 12 to 14 name the zones searched in one list, library, graveyard and hand (`n` 0: one filter row), and bit 15 makes the graveyard's matches count towards the fewest found (CR 701.23a, 400.2); bit 16: the controller searches those zones of the player in the register `obj` and sees that hand (CR 701.23a, 400.2) | `obj` searcher, or the library's owner with header bit 16 | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `SCRY` | 0x4B | `obj` library owner | `val` count | `obj` chooser | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `LibraryOrder`, `Conceal` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
-| `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder`, `Conceal` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SURVEIL` | 0x4C | `obj` seat | `val` count | `index?` register that takes how many stayed on top (CR 701.25a) | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder`, `Conceal` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `REVEAL` | 0x4D | `obj` | `val` seat mask, bits past the game's seats ignored | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
 | `LOOK_AT` | 0x4E | `obj` | `obj` seat | - | `KNOWN` | `LookAt` | [701](../rules/701-information.md) | new |
 | `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom; a register value of bit 16 only the card at that depth | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
@@ -1579,6 +1588,8 @@ emits an event may suspend, because `act` can push a `Replace` frame
   target i's announced share of a divided effect (601.2d), 0 when it divides
   nothing. `RUN_SHARE` reads the share of the run-word pick that holds its object,
   the share kept at that pick's entry of the targets run (601.2d, 608.2b).
+  The shares of one division are one batch, however a target is written and
+  wherever in a list they stand (`gx-compile::routine::divided`, 608.2f).
 - `CALL` runs a predicate routine (flag `predicate`, [02-routine](#data)) with
   its own registers, `r0` set to the argument. Effect routines are never called:
   the compiler inlines them, so a suspended routine restarts at one pc.
@@ -1596,10 +1607,13 @@ emits an event may suspend, because `act` can push a `Replace` frame
   illegal target leaves the register dead, and every op that reads a dead
   register skips.
 - Ops that move cards to a zone always use the owner's zone (CR 400.3), so
-  `MOVE` needs no seat; `PUT_ONTO_BATTLEFIELD` names the controller.
+  `MOVE` needs no seat; `PUT_ONTO_BATTLEFIELD` names the controller. Its flags
+  (`put_flag`) hold, from bit 7, whether the card enters face down (CR 708.3) and, in
+  bits 8 to 11, the face-down profile the effect lists.
 - `MOVE_COUNTERS` moves counters of kind `c & 0xff` from `a` to `b` in one event
   batch (CR 122.5): high byte `c >> 8` caps how many move (`0` = every counter of
-  that kind, `1..=255` = up to that many), doing nothing if either object is
+  that kind, `1..=0xEF` = up to that many, `0xF0 + r` (`COUNT_IN`) = as many as register r
+  holds, none for 0), doing nothing if either object is
   gone, if they are the same object, or if `a` has none of that kind.
 - The counter operand of `ADD_COUNTERS`, `REMOVE_COUNTERS` and `MOVE_COUNTERS` (its low byte)
   is a counter id, or 0xF0 + r (`COUNTER_IN`): the id that register r holds, picked by
@@ -1670,6 +1684,11 @@ Hollow dots are the design-time plan (127 ops); filled dots are the op table, 16
   before a `FOR_EACH_SEAT` from the controller, and each voter's choice among the words adds one to
   its number; "the most votes" compares the numbers. Not read: a vote for a player or an object
   (701.38b), a secret vote, more than one vote of a player (701.38d), a tie among three words.
+- "Each player other than that one creates" has no op either: that player is kept
+  (`Effect::KeepPlayer`), and a loop over every seat makes the tokens of each one who is not
+  (`Cond::Kept`), in one batch (608.2h, 101.4). "You and that player each create" is two creations
+  in one batch, compiled only when the two can't be one player: a target opponent, or one the
+  controller chose among their opponents (111.2, 608.2d).
 - `CHANGE_TARGETS` is built for one mode, change the targets (115.7a), as 0x5B of the
   catalogue. The full design has more modes: change the targets (115.7a), change a target (115.7b),
   change any targets (115.7c), choose new targets (115.7d, 707.10c), and a fixed

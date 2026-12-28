@@ -280,13 +280,35 @@ apart.
 | `COUNTER_NTH` | the put takes the counters of the event's kind on the event's object from below its value to its value or more (CR 122.7): "when the fourth plan counter is put on this" |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 | `TESTED` | the condition the trigger's own routine starts with: the row runs those ops (`gx-core::trigger::cond::tested`) on the state right after the event, writing nothing. The general one, for a condition no other kind asks |
+| `CAUSED` | a spell or ability causes the event ([below](#what-causes-an-event)): one of any player's, the controller's or an opponent's, or one its event's player controls (`CAUSED_BY`), and with `CAUSED_IS` a spell its filter passes ("a white instant or sorcery spell causes you to gain life") |
 
 </details>
+
+### What causes an event
+
+A row that asks for a cause is tested as the event occurs, and not again as the ability resolves. `control::cause` reads
+the control stack for it, so nothing is stored; a discard's replacement asks the same place (CR 614.1a).
+
+- The innermost of these is the cause: the spell or ability that resolves; the spell being cast or the ability being
+  activated, for what its costs do (CR 601.2h, 602.2b); a mana ability, which has no object on the stack (CR 605.3b).
+- A cost that an instruction asks for ("unless you discard a card", CR 118.12) belongs to the spell or ability that
+  resolves.
+- Combat damage and other turn-based actions, state-based actions and special actions are caused by none.
+- A replacement effect changes an event and not its cause (CR 614.6). There are two exceptions, for what the effect itself
+  does: a routine in place of a draw, and "shuffle it into its owner's library instead", are caused by the ability of the
+  permanent or card that says so.
+- A triggered ability of a spell or card is an ability, not the spell: "a white spell" does not mean it.
 
 `gx_prog::spell::tested::runs` is the one list of ops a `TESTED` row may hold, read by the
 compiler (`gx-compile::layout::tested`), which refuses a condition with any other by the op's
 name, and by the engine. A look-back trigger, and "that player" of an attack or a damage event,
 refuse: the row could not read what the ability reads as it resolves.
+
+A state trigger (CR 603.8) with any state but counters on its source or a count of objects is a
+`TESTED` row too: its routine holds the state's ops first, then those of its own "if", and jumps
+over the state's as it resolves, for only the "if" is asked again (603.4). There is no event, so
+"that player" refuses. `TEST` reads the ability's own source; a count of the chosen colour, with
+none chosen, has no value and holds nothing (607.5a).
 
 The program entry's subject test calls `trigger::cond::holds` last, with
 the ability's controller, its source and the event (a `TALLY_NTH` reads the
@@ -702,6 +724,7 @@ a spell or activated ability.
 | `Draw`, `GainLife`, `LoseLife` | the same kind | the row's `seat` |
 | `Step` | `StepBegin` | the step's player: the row's `seat` (CR 503) |
 | `ManifestDread`, `RingTempts`, `Proliferates` (CR 701.34a, also when nothing was chosen) | `Act` | the row's `seat` |
+| `Shuffles` (CR 701.24a) | `Shuffle`, one per time a library is shuffled: two effects that shuffle one library at the same time are two, though the library is shuffled once (CR 701.24f); also a library of one card or none (CR 701.24e), and also when the card to be shuffled in went elsewhere (CR 701.24c) | the player whose library it is |
 | `CompletesDungeon` (CR 309.7) | `Designate` of the seat's count of completed dungeons | the seat |
 | a batch of any of these | — | none: the row fires once for the batch (CR 603.2c) |
 

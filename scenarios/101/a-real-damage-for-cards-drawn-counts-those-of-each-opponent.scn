@@ -1,0 +1,62 @@
+# Each player draws as many cards as they shuffled away; then each opponent is dealt the number they
+# drew this turn, in one event (CR 101.4, 120.3). The caster drew one and is dealt none.
+scenario a-real-damage-for-cards-drawn-counts-those-of-each-opponent
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Red Watcher" oracle 557bd3c9-1c60-480d-9650-30c317506097
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Box" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Spell" oracle 6f98c1eb-0f52-4d21-a266-e8d52f98c1b3
+
+[setup]
+card p1 battlefield "Stand-in Red Watcher" as @z
+card p1 battlefield "Stand-in Box" as @box10
+card p1 battlefield "Stand-in Box" as @box11
+card p1 battlefield "Stand-in Box" as @box12
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9
+tape shuffle p4 1 2 3 4 5 6 7 8
+card p1 hand "Stand-in Forest" as @h1
+card p2 hand "Stand-in Bear" as @h2
+card p2 hand "Stand-in Bear" as @h3
+card p3 hand "Stand-in Bear" as @h4
+card p1 hand "Stand-in Spell" as @s
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p2 hand 2
+count p3 hand 1
+count p4 hand 0
+life p1 40
+life p2 38
+life p3 39
+life p4 40
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @z +1/+1 1

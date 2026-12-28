@@ -26,6 +26,11 @@ group! {
     CastBanReadsXAsZero,
     /// A face-down cast is judged by the printed card (wrong, CR 708.4).
     CastBanReadsPrinted,
+    /// A ban on the chosen name or colour does not read what was chosen for its permanent
+    /// (wrong, CR 607.2d).
+    CastBanReadsNoChoice,
+    /// A ban on spells with {X} finds none (wrong, CR 107.3).
+    CastBanReadsNoXSymbol,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +48,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastBanBindsEveryone, "cast-ban-binds-everyone"),
     (M::CastBanReadsXAsZero, "cast-ban-reads-x-as-zero"),
     (M::CastBanReadsPrinted, "cast-ban-reads-printed"),
+    (M::CastBanReadsNoChoice, "cast-ban-reads-no-choice"),
+    (M::CastBanReadsNoXSymbol, "cast-ban-reads-no-x-symbol"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -114,7 +121,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-ban-on-cheap-spells-covers-a-dear-card-cast-face-down",
             "a-real-ban-on-blue-creature-spells-does-not-cover-a-face-down-cast",
+            "a-real-ban-on-a-chosen-name-leaves-a-face-down-cast",
         ],
+    ),
+    (
+        M::CastBanReadsNoChoice,
+        &["601.3", "607.2"],
+        &[
+            "a-real-ban-on-a-chosen-name-binds-every-player",
+            "two-real-bans-on-chosen-names-each-read-their-own",
+            "a-real-ban-on-one-half-of-a-split-card-leaves-the-other-half",
+            "a-real-ban-on-a-chosen-colour-binds-the-opponents",
+        ],
+    ),
+    (
+        M::CastBanReadsNoXSymbol,
+        &["601.3"],
+        &["a-real-ban-on-spells-with-x-holds-whatever-x-is"],
     ),
 ];
 
@@ -130,4 +153,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastBanBindsEveryone, "gx-core::control::cast"),
     (M::CastBanReadsXAsZero, "gx-core::control::cast"),
     (M::CastBanReadsPrinted, "gx-core::control::cast"),
+    (M::CastBanReadsNoChoice, "gx-core::control::cast"),
+    (M::CastBanReadsNoXSymbol, "gx-core::control::cast"),
 ];

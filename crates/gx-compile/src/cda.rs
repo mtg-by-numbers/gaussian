@@ -23,6 +23,7 @@
 //! | counted power alone (`SetPowerCount`, a `*/N` card) | refused (`engine:cda count`) | [`Op::SetPowerCount`] | 7a |
 //! | counted toughness alone (`SetToughnessCount`, an `N/*` card) | refused (`engine:cda count`) | [`Op::SetToughnessCount`] | 7a |
 //! | switch power and toughness | `Switch` | `engine:cda size` | 7d |
+//! | the name | `SetName` | `engine:cda name` | 3 |
 //! | lose all abilities | `RemoveAll` | `engine:cda abilities` | 6 |
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -106,6 +107,12 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         // Wrong compile (CR 613.4d): nothing is switched.
         CdaChange::SwitchPt if toggle::on("switch-dropped") => Op::ModPt { p: 0, t: 0 },
         CdaChange::SwitchPt => Op::Switch,
+        // Wrong compile (CR 612.8): the name stays.
+        CdaChange::SetName(_) if toggle::on("name-setting-ignored") => Op::ModPt { p: 0, t: 0 },
+        // Wrong compile (CR 612.8, 201.2a): it has no name now.
+        CdaChange::SetName(_) if toggle::on("set-name-is-none") => Op::SetName(0),
+        // CR 201.4: the id every other reader of that name asks for.
+        CdaChange::SetName(n) => Op::SetName(st.resolve_card_name(n).ok_or("engine:set name")?),
         CdaChange::Colors {
             mode: Mode::Set,
             colours,
@@ -217,6 +224,7 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         | CdaChange::SetToughness(_)
         | CdaChange::SwitchPt => "engine:cda size",
         CdaChange::LoseAllAbilities => "engine:cda abilities",
+        CdaChange::SetName(_) => "engine:cda name",
         CdaChange::SetChosenType => "engine:static chosen type set",
         CdaChange::SetBasePtCount(_)
         | CdaChange::SetPowerCount(_)
@@ -334,6 +342,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::SetToughnessCount(_)
         | Op::Double
         | Op::Switch
+        | Op::SetName(_)
         | Op::Copy { .. }
         | Op::GrantTrigger(_)
         | Op::GrantActivated(_)

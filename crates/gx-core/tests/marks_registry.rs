@@ -214,6 +214,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "a mirror of `marks::link::GONE_LOOKS`, held equal by a test below",
     ),
     (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7F85",
+        "mirror of marks::link::PILE_FIRST: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
         "gx-state/src/event/emit/link.rs",
         "0x7F46",
         "a mirror of `marks::link::CHOSEN_TYPE`, held equal by a constant check in gx-core's `chosen`",
@@ -251,6 +257,18 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-blob/src/canon/rewrite.rs",
         "0x7E0D",
         "mirror of marks::link::ENLISTED_BY: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E98",
+        "mirror of marks::link::CREWED: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E99",
+        "mirror of marks::link::SADDLED: gx-blob is below gx-core \
          (gx-scenario tests/blob_link_tag.rs holds them equal)",
     ),
     (
@@ -623,7 +641,7 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 14] = [
+const CHOSEN_SWEPT: [u16; 13] = [
     link::CHOSEN_PLAYER,
     link::CHOSEN_NAME,
     link::CHOSEN_NUMBER,
@@ -632,7 +650,6 @@ const CHOSEN_SWEPT: [u16; 14] = [
     link::CHOSEN_COLOUR,
     link::CHOSEN_WORD,
     link::RIOT,
-    link::REVEAL,
     link::UNLEASH,
     link::DEVOUR,
     link::AMPLIFY,

@@ -6,8 +6,11 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
+use gx_front::ir::effect::Counter;
+use gx_front::ir::enter::{CopyCounters, CopyTest};
 use gx_front::ir::filter::{CardType, Filter, Relation, Zone};
 use gx_front::ir::keyword::Keyword;
+use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 
@@ -121,4 +124,72 @@ fn a_copy_of_a_card_in_a_graveyard_lowers() {
         assert_eq!(e.copy.expect("the copy entry").filter, Filter::AllOf(want));
     }
     assert_eq!(of(r#"{"kind":"Opponents"}"#).err().as_deref(), Some("PlayerSet::Opponents"));
+}
+
+/// "If <filter>" about what result `of` recorded, then the changes `then`; `other`: what "otherwise" does.
+fn if_copied(filter: &str, of: u32, then: &[String], other: &[String]) -> String {
+    format!(
+        r#"{{"kind":"If","args":{{"condition":{{"kind":"Compare","args":{{"left":{{"kind":"CountObjects","args":{{"kind":"Matching","args":{{"filter":{filter},"objects":{{"kind":"Recorded","args":{of}}}}}}}}},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":1}}}}}}}}}},"then":{{"instructions":[{}]}},"otherwise":{{"instructions":[{}]}}}}}}"#,
+        then.join(","),
+        other.join(",")
+    )
+}
+
+/// The copy step with its result kept as number 0.
+fn kept_copy() -> String {
+    copy_of("[]", "Battlefield", "null").replace("4294967295", "0")
+}
+
+const ONE_MORE: &str = r#"{"AddCounters":{"amount":{"kind":"Constant","args":1},"kind":{"PowerToughness":[1,1]}}}"#;
+const CREATURE: &str = r#"{"kind":"CardType","args":"Creature"}"#;
+const CHANGELING: &str = r#"{"Entry":{"Changes":[{"kind":"Copiable","args":[{"kind":"GrantAbility","args":{"kind":"Static","args":{"affected":{"Objects":{"kind":"One","args":{"kind":"Source"}}},"changes":[{"kind":"AllCreatureTypes"}],"kind":{"CharacteristicDefining":{"contributes_to_color_identity":true,"keyword":{"kind":"Changeling"}}}}}}]}]}}"#;
+
+/// CR 614.12: a counter of the copy is under no test, one of the object as it enters, or one of the permanent
+/// that is copied ("if you control that creature").
+#[test]
+fn counters_added_to_the_copy_lower_with_their_test() {
+    let yours = r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    for (rest, test) in [
+        (effect(ONE_MORE), CopyTest::Always),
+        (
+            if_copied(CREATURE, 0, &[effect(ONE_MORE)], &[]),
+            CopyTest::Result(Filter::Type(CardType::Creature)),
+        ),
+        (
+            if_copied(yours, 0, &[effect(ONE_MORE)], &[]),
+            CopyTest::Copied(Filter::Controller(Relation::You)),
+        ),
+    ] {
+        let e = match lower(&[optional(&[kept_copy(), rest])]) {
+            Ok(Ability::Enter(e)) => e,
+            other => panic!("not an entry: {other:?}"),
+        };
+        let want = CopyCounters {
+            kind: Counter::PlusOne,
+            n: Num::Fixed(1),
+            test,
+        };
+        assert_eq!(e.copy.expect("the copy entry").with, [want]);
+        assert!(e.counters.is_empty());
+    }
+}
+
+/// CR 707.9f: an ability of the copy "if it's a creature" is an exception under that condition; under any other,
+/// about another result, or with an "otherwise", the text refuses.
+#[test]
+fn a_keyword_of_a_copy_that_is_a_creature_lowers() {
+    let then = [effect(CHANGELING)];
+    let of = |i: String| lower(&[optional(&[kept_copy(), i])]);
+    let e = match of(if_copied(CREATURE, 0, &then, &[])) {
+        Ok(Ability::Enter(e)) => e,
+        other => panic!("not an entry: {other:?}"),
+    };
+    let c = e.copy.expect("the copy entry").except;
+    assert!(c.if_creature);
+    assert_eq!(c.add_keywords, [Keyword::Changeling]);
+    let land = r#"{"kind":"CardType","args":"Land"}"#;
+    let refused = |i| of(i).err().unwrap_or_default();
+    assert_eq!(refused(if_copied(land, 0, &then, &[])), "shape:enter copy condition");
+    assert_eq!(refused(if_copied(CREATURE, 1, &then, &[])), "shape:enter copy");
+    assert_eq!(refused(if_copied(CREATURE, 0, &then, &then)), "shape:enter copy");
 }

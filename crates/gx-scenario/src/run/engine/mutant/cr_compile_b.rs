@@ -216,6 +216,9 @@ group! {
     /// "Its owner puts it on the top or bottom" poses the choice to the
     /// controller of the spell instead (wrong, CR 401.4).
     TopOrBottomControllerDecides,
+    /// "On your choice of the top or bottom of its owner's library" poses the choice to the
+    /// owner of the card instead (wrong, CR 401.4).
+    YourTopOrBottomOwnerDecides,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -250,11 +253,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["the-owner-of-a-stolen-creature-picks-top-or-bottom"],
 ),
 (
+    M::YourTopOrBottomOwnerDecides,
+    &["401.4"],
+    &[
+        "a-real-sorcery-puts-another-players-card-where-its-controller-chooses",
+        "a-real-dragon-that-died-goes-where-the-player-who-controlled-it-chooses",
+    ],
+),
+(
     M::LibraryFromTopIsTop,
     &["401.7"],
     &[
         "a-card-that-died-goes-third-from-the-top",
         "third-from-the-top-of-a-two-card-library-is-the-bottom",
+        "a-real-spell-puts-a-permanent-beneath-x-cards-of-its-owners-library",
+        "a-real-construct-puts-one-permanent-of-each-opponent-third-from-the-top",
     ],
 ),
 (
@@ -598,6 +611,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::AnchorTestsOtherWord, "gx-compile::anchor"),
     (M::LibraryFromTopIsTop, "gx-compile::routine::dest"),
     (M::TopOrBottomControllerDecides, "gx-compile::routine::dest"),
+    (M::YourTopOrBottomOwnerDecides, "gx-compile::routine::dest"),
     (M::SourceBecameReadsGraveyardOnly, "gx-compile::routine::follow"),
     (M::ShuffledSetShufflesPerCard, "gx-compile::routine::dest"),
     (M::BatchedShuffleDropped, "gx-compile::routine::dest"),
@@ -732,6 +746,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::AnchorTestsOtherWord => "anchor-tests-other-word",
         M::LibraryFromTopIsTop => "library-from-top-is-top",
         M::TopOrBottomControllerDecides => "top-or-bottom-controller-decides",
+        M::YourTopOrBottomOwnerDecides => "top-or-bottom-owner-decides",
         M::SourceBecameReadsGraveyardOnly => "source-became-reads-graveyard-only",
         M::ShuffledSetShufflesPerCard => "shuffled-set-shuffles-per-card",
         M::BatchedShuffleDropped => "batched-shuffle-dropped",

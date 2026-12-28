@@ -1,0 +1,29 @@
+# The same creature says that opponents can't cast spells during its controller's turn (Oracle id 3233af43).
+scenario a-real-creature-keeps-opponents-from-casting-in-its-controllers-turn
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag creature cast oracle multiplayer
+def "Stand-in Exemplar" oracle 3233af43-7826-4895-b67e-03c6102c2cd5
+def "Stand-in Vigor" oracle 1ab592fa-adfb-4879-af6c-0204eab323fb
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Exemplar" as @s
+card p2 hand "Stand-in Vigor" as @g
+mana p2 {G}
+card p2 battlefield "Two Drop" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered cast @g

@@ -370,6 +370,12 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
 /// The scope `zone` around the lowered activated ability `lowered`: never a
 /// mana ability or a `{T}` cost, and a hand ability moves its own card.
 fn wrap(zone: ScopeZone, cycling: bool, lowered: Ability) -> Result<Ability, Refusal> {
+    // CR 602.2: off the battlefield no opponent is offered the card's abilities.
+    if let Ability::Activated { ref limits, .. } = lowered
+        && limits.cond == Some(gx_ir::ability::ActCond::ByAnOpponent)
+    {
+        return Err(shape("scoped opponents only"));
+    }
     let Ability::Activated { cost, body, .. } = &lowered else {
         return Err(shape("scoped ability"));
     };

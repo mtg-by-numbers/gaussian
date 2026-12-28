@@ -27,6 +27,25 @@ impl Driver<'_> {
         self.pick_mode(by, n, copies)
     }
 
+    /// Picks the modes of one list, which the engine asks one after another (CR 601.2b, 603.3c, 700.2): a
+    /// list that ends early is not completed by a guess, and one mode more is not the answer to what comes next.
+    pub(super) fn pick_modes(&mut self, by: usize, modes: &[u32]) -> Result<(), Refusal> {
+        let copies = self.mode_copies()?;
+        for &n in modes {
+            if !self.pending_choice()?.is_some_and(|p| p.mode) {
+                return Err(Refusal::illegal("too many modes"));
+            }
+            self.pick_mode(by, n, copies)?;
+        }
+        match self.pending_choice()? {
+            Some(p) if p.mode && p.done => {
+                self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
+            }
+            Some(p) if p.mode && !self.next_chooses(by) => Err(Refusal::illegal("too few modes")),
+            _ => Ok(()),
+        }
+    }
+
     /// Picks printed mode `n`: the copy of it the engine offers now (CR 700.2d).
     pub(super) fn pick_mode(&mut self, by: usize, n: u32, copies: u32) -> Result<(), Refusal> {
         let mut code = i64::from(n) - 1;

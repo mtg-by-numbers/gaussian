@@ -49,6 +49,8 @@ const FROM_GRAVEYARD: Offers = (
         // A flashback the card was given (CR 702.34a, 113.10).
         (4, 9),
         (0, 10),
+        // Disturb: the back face cast transformed from the graveyard (CR 702.146a, 712.8c).
+        (1, 5),
         // "You may play that card this turn" of a card in a graveyard (CR 601.3).
         (0, 12),
         (8, 15),
@@ -128,6 +130,11 @@ impl Answer {
             ..Self::of(Kind::Verb, DONE_IF_OPEN)
         }
     }
+    /// `DONE` after the picks of a list, only if that list still asks: it ends by itself when nothing
+    /// more can be picked.
+    pub(super) fn done_of_list() -> Self {
+        Self::of(Kind::Verb, DONE_OF_LIST)
+    }
     pub(super) fn of(kind: Kind, want: u32) -> Self {
         Self {
             want,
@@ -144,6 +151,8 @@ const TARGET_DONE: u32 = u32::MAX;
 /// An answer that closes a still-open target stage with `DONE`, or does
 /// nothing when the picks already filled it (CR 601.2c, 603.3d).
 pub(super) const DONE_IF_OPEN: u32 = u32::MAX - 1;
+/// [`Answer::done_of_list`]: no code of the engine's.
+pub(super) const DONE_OF_LIST: u32 = u32::MAX - 2;
 
 /// The parsed pairs of one `cast` or `activate` action.
 #[derive(Default)]

@@ -515,13 +515,9 @@ fn repl_row(
         return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
     }
     // CR 614.11: what is done in place of a draw is a row of the face that no event triggers.
-    let run = match r {
-        Repl::DrawInstead {
-            instead: gx_ir::ability::DrawnInstead::Run(b),
-            ..
-        } => Some(crate::routine::reflexive::row(b, None, st, granted)?),
-        _ => None,
-    };
+    let run = crate::replace::drawn::run(r)
+        .map(|b| crate::routine::reflexive::row(b, None, st, granted))
+        .transpose()?;
     let mut pf = crate::replace::ProgFilters::with_conds(
         st,
         &mut row.repl_filters,

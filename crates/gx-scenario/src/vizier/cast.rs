@@ -73,6 +73,8 @@ fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
         (L::SPLIT | L::ROOM, Some(1) | None) => (1, 1, &[], None),
         (L::MODAL, Some(m @ (1 | 2))) if m0 == 0 => ((m - 1) as u8, 0, &[], None),
         (L::MODAL, None) if m0 == 0 => (0, 0, &[], None),
+        // Disturb: the back face cast transformed from the graveyard (CR 702.146a, 712.8c).
+        (L::TRANSFORMING, Some(2)) if gy => (1, 5, &[], None),
         (_, Some(m @ (1 | 2))) if alt && m0 == 0 => (0, 0, &[], Some(m == 2)),
         (L::NORMAL, Some(1 | 2)) if m0 == 0 && i.2 == 1 => (0, 0, &[], None),
         _ => (0, 0, ms, None),
@@ -87,8 +89,9 @@ fn back_modes<'a>(i: CastInfo, ms: &[u32], buf: &'a [u32; 1]) -> Result<&'a [u32
     match i.0 {
         _ if !ms.is_empty() => Err(Refusal::unsupported("action:face", "face with mode")),
         L::ADVENTURE | L::OMEN | L::PROTOTYPE | L::MODAL => Ok(&buf[..]),
-        // A card that transforms is cast by its front face (CR 712.8); no card
-        // with an ability that lets its back be cast is in the pool.
+        // CR 702.146a, 712.8c: a transforming card in a graveyard may be cast
+        // transformed (disturb) by its back face.
+        L::TRANSFORMING if i.1 & 2 != 0 => Ok(&buf[..]),
         L::NORMAL | L::TRANSFORMING => Err(Refusal::illegal("the card has no back face to cast")),
         _ => Err(Refusal::unsupported("action:face", "back")),
     }

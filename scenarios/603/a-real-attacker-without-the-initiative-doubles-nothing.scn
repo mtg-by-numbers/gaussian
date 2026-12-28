@@ -1,0 +1,32 @@
+# Another player has the initiative as the creature attacks, so its ability does not trigger.
+scenario a-real-attacker-without-the-initiative-doubles-nothing
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Calm Monk" oracle 3848ad74-8ee7-4546-9394-30db88e1d1e6
+def "Grey Ox" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+designate p3 initiative
+card p1 battlefield "Calm Monk" as @m
+card p1 battlefield "Grey Ox" as @o
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack done
+
+[expect]
+events TriggerPend 0
+stats @o 1 3

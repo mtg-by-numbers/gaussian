@@ -1,0 +1,56 @@
+# As it enters, its controller draws a card for each creature they control with base power and toughness 2/2 (Oracle
+# id 68d97ebb, CR 208.4b). Three count, two of them with a +1/+1 counter. A 1/1 with a counter does not, nor one a
+# spell made 4/4, nor one with base power 2 and base toughness 1, nor another player's.
+scenario a-real-creature-draws-for-each-creature-whose-base-size-is-two
+cites 208.4b
+source cr-rule 208.4b
+seats 4
+format commander
+tag creature draw layer oracle multiplayer
+def "Stand-in Matron" oracle 68d97ebb-63f8-4795-bddb-03582e13b34d
+def "Stand-in Growth" oracle 013a465b-7034-45fe-bf62-c3d273131ec5
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "One Drop" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Thin Bear" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Stand-in Matron" as @s
+card p2 hand "Stand-in Growth" as @g
+mana p2 {G}{G}
+card p1 battlefield "Two Drop" as @a
+card p1 battlefield "Two Drop" as @b counter +1/+1 1
+card p1 battlefield "Two Drop" as @c counter +1/+1 1
+card p1 battlefield "Two Drop" as @d
+card p1 battlefield "One Drop" as @e counter +1/+1 1
+card p1 battlefield "Thin Bear" as @f
+card p2 battlefield "Two Drop" as @x
+mana p1 {2}{R}{G}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @g
+p2 choose 0
+p2 choose target @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @d 4
+count p1 hand 3

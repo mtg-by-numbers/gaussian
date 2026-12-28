@@ -1,0 +1,76 @@
+# Every player makes a token at the same time, so the four tokens enter in one event, and then
+# every token gets its own number of counters: the power that its player lost to the exile (CR
+# 101.4, 608.2f). An ability that triggers once a turn, for the tokens that opponents make,
+# copies all three of them; with an event for each player it would copy one. Its creature is no
+# creature while the exile happens, so it stays, and its controller's own token has no counter
+# and lives on a bonus of +1/+1.
+scenario a-real-token-made-by-each-player-enters-in-one-event
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Advisor" oracle 619e0686-e88c-4238-8364-75395e733533
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Fractals" oracle 25e1d5fe-c2d8-4a11-ad54-bf1626f9ab45
+def "Stand-in Vehicle Aura" oracle 5d47e820-913f-441a-a6cc-37ab3181d79a
+def "Stand-in Banner" oracle 3754dce0-3e97-406f-8807-a4942a222c41
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @z
+card p1 battlefield "Stand-in Banner" as @m
+card p2 battlefield "Stand-in Bear" as @x
+card p3 battlefield "Stand-in Bear" as @y
+card p4 battlefield "Stand-in Bear" as @w
+card p4 battlefield "Stand-in Bear" as @v
+card p1 hand "Stand-in Fractals" as @j
+card p1 hand "Stand-in Vehicle Aura" as @a
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z battlefield
+zone @w exile
+tokens p1 1
+tokens p2 1
+tokens p3 1
+tokens p4 1
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 4
+life p1 42
+life p2 38

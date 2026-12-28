@@ -8,6 +8,7 @@
 
 gx_alloc::install!();
 
+use core::mem::offset_of;
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, types};
 use gx_compile::replace as c;
@@ -140,7 +141,8 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.prog, &mut *w.x);
-        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx =
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let setup = Setup {
             decks: &decks,
             life: 20,
@@ -150,7 +152,8 @@ impl W {
         for _ in 0..4000 {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &w.prog, &mut *w.x);
-            let o = step::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut w.log, &mut env);
+            let o =
+                step::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut w.log, &mut env);
             let Outcome::Decision(d) = o.unwrap() else {
                 panic!("no decision")
             };
@@ -158,8 +161,10 @@ impl W {
                 return w;
             }
             let mut env = Env::new(&mut src, &w.prog, &mut *w.x);
-            apply::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut w.log, &mut env, d.tag, 0)
-                .unwrap();
+            apply::<Full, dyn FullLog, St, StoreRng>(
+                &mut w.g, &mut w.d, &mut w.log, &mut env, d.tag, 0,
+            )
+            .unwrap();
         }
         panic!("no priority")
     }
@@ -199,12 +204,15 @@ impl W {
         self.em(push);
         let at = usize::from(self.g.control.top) + RESOLVE_OBJ;
         let v = u64::from(obj.to_u32());
-        self.em(
-            Event::new(K::FrameSet, 0)
-                .with_b(v as u32)
-                .with_a((v >> 32) as u32)
-                .with_c(frame_set(at as u16, 4)),
-        );
+        self.em(Event::new(K::FrameSet, 0)
+            .with_b(v as u32)
+            .with_a((v >> 32) as u32)
+            .with_c(frame_set(at as u16, 4)));
+        let ctl = self.g.slots[usize::from(obj.slot)].controller();
+        let at = usize::from(self.g.control.top) + offset_of!(FrameResolve, ctl);
+        self.em(Event::new(K::FrameSet, 0)
+            .with_b(u32::from(ctl))
+            .with_c(frame_set(at as u16, 1)));
     }
 
     /// Discards `o` of `owner` through the replacement rules, armed.

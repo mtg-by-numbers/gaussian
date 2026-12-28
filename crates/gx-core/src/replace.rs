@@ -58,9 +58,9 @@ pub use alike::{repeated, tapped_already};
 pub use apnap::apnap_order;
 pub(crate) use apnap::early_turn;
 pub(crate) use contest::{Apply, Contest};
-pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
 use filters::{affected_ok, affected_ok_hot, controller_of, owner_of, slot_of, source_ok, you_of};
+pub(crate) use filters::{source_controller, zone_class_of};
 pub use numbering::numbering_ok;
 pub(crate) use phase1::{Stop, TURN, phase1_to};
 pub use phase1::{phase1, phase1_via};
@@ -727,7 +727,7 @@ pub fn own_first<G: EmitStore + ?Sized>(
 }
 
 #[inline(always)]
-fn advance_plain<G: EmitStore + ?Sized>(
+fn advance_plain<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     read: (&dyn gx_view::ce::part::Program, &View<'_>),
     rows: &mut Rows<'_>,
@@ -766,9 +766,6 @@ where
     let names_made = crate::act::entering::names_moved(&ev);
     if names_made && !entering::holds(g, (pcx.prog, &d.view()), rows, cursor, &ev) {
         rows.remove(cursor);
-        return Ok(cursor);
-    }
-    if floor::may_hold(g, pcx.prog, &ev) && !floor::settle(g, d, pcx, rows, cursor)? {
         return Ok(cursor);
     }
     if ev.event_kind() != Some(K::DamageDealt) {

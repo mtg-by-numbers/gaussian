@@ -318,12 +318,10 @@ impl Program for ScenarioProgram {
             .map_or_else(Face::default, |r| r.face)
     }
     fn face_down(&self, profile: u8) -> Face {
-        if profile == gx_view::ce::part::face_down::DISGUISE
-            || (profile == gx_view::ce::part::face_down::CLOAK && !self.no_cloak_ward)
-        {
-            Face::FACE_DOWN_CLOAK
-        } else {
+        if profile == gx_view::ce::part::face_down::CLOAK && self.no_cloak_ward {
             Face::FACE_DOWN
+        } else {
+            Face::of_profile(profile)
         }
     }
     #[rustfmt::skip]
@@ -466,6 +464,13 @@ impl Program for ScenarioProgram {
     }
     fn role_subtype(&self) -> u16 {
         self.ids.get("Role").unwrap_or(0)
+    }
+    fn face_down_subtype(&self, profile: u8) -> u16 {
+        match profile {
+            gx_view::ce::part::face_down::CYBERMAN => self.ids.get("Cyberman").unwrap_or(0),
+            gx_view::ce::part::face_down::FOREST => self.basic_lands[4],
+            _ => 0,
+        }
     }
     fn attachment_subtypes(&self) -> [u16; 2] {
         [

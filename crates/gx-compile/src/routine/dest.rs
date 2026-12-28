@@ -6,7 +6,8 @@
 //! resolves the kind to the owner's zone, CR 400.3). "`n`th from the top" is
 //! position `0x80 | (n - 1)`, the number of cards above it, for `n` from 2 to
 //! 128; the state's move puts a card past the bottom on the bottom (CR
-//! 401.7). Any other `n` refuses `engine:library position <n>`.
+//! 401.7). Any other `n` refuses `engine:library position <n>`. "Beneath the top X cards" is `0x40 | r`, with
+//! the counted number in register `r`.
 //!
 //! "Shuffle it into its owner's library" ([`shuffled`]) puts each object on
 //! top of its owner's library and then shuffles each of those libraries once
@@ -24,10 +25,13 @@ mod top_or_bottom;
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::value::Value;
 
 /// The first "`n`th from the top" position code (gx-core
 /// `exec::codes::position::FROM_TOP`); the low seven bits hold `n - 1`.
 const FROM_TOP: u16 = 0x80;
+/// The position code "as many cards above it as this register holds" (`position::BENEATH`).
+pub(super) const BENEATH: u16 = 0x40;
 
 /// Compiles `Move(s, d)`: an exile a later return reads is
 /// [`super::until::exile`]'s; any other is `d`'s op on each object.
@@ -47,7 +51,9 @@ pub(super) fn line(
         return Err("compile:target read after return".into());
     }
     match d {
-        Destination::LibraryTopOrBottom => return top_or_bottom::line(s, alone, c, t),
+        Destination::LibraryTopOrBottom => return top_or_bottom::line(s, (alone, false), c, t),
+        Destination::LibraryTopOrBottomYours => return top_or_bottom::line(s, (alone, true), c, t),
+        Destination::LibraryBeneath(id) => return beneath(s, id, alone, c, t),
         Destination::ExileFaceDown => return face_down(s, alone, c, t),
         _ => {}
     }
@@ -107,6 +113,25 @@ pub(super) fn line(
     }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
+}
+
+/// "Put it into its owner's library just beneath the top X cards" (CR 401.7): the bound number `id` counted
+/// into a register, which the position names.
+fn beneath(
+    s: &ObjSet,
+    id: u8,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let n = super::amount(&Value::Bound(id), c, t)?;
+    let r = n.strip_prefix('r').and_then(|r| r.parse::<u16>().ok());
+    let mut at = (BENEATH | r.ok_or("compile:library position")?) << 8;
+    if crate::toggle::on("library-from-top-is-top") {
+        at = 0;
+    }
+    c.library = true;
+    super::each_obj(s, alone, true, t, c, |o| format!("MOVE {o}, #{at}, #0"))
 }
 
 /// "Exile all cards from your hand face down" (CR 406.3): the hand of one player as one set. Any
@@ -188,7 +213,11 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         // shuffle of the library, never a lone op.
         Destination::LibraryShuffled => return Err("compile:shuffled library move".into()),
         // One object's own routine ([`super::top_or_bottom`]), never a lone op.
-        Destination::LibraryTopOrBottom => return Err("compile:top or bottom move".into()),
+        Destination::LibraryTopOrBottom | Destination::LibraryTopOrBottomYours => {
+            return Err("compile:top or bottom move".into());
+        }
+        // [`line`] writes it, with the register of the number.
+        Destination::LibraryBeneath(_) => return Err("compile:beneath a number of cards".into()),
         // Random-order bottom placement requires `MOVE_SET` (`mill_this_way::move_matching`).
         Destination::LibraryBottomRandom => return Err("compile:random bottom move".into()),
         // Only `ChooseCards` names it ([`super::put_from_hand`]), never a lone move.
@@ -215,6 +244,8 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
+        | Destination::LibraryTopOrBottomYours
+        | Destination::LibraryBeneath(_)
         | Destination::BattlefieldAttached(_)
         | Destination::BattlefieldYours => {
             return Err(super::sacrifice::THIS_WAY.into());
@@ -485,7 +516,7 @@ pub(super) fn shuffled(
 
 /// The `zone` operand of "`n`th from the top of its owner's library": the
 /// library's zone code 0, and `n - 1` cards above it (CR 401.7).
-fn from_top(n: u8) -> Result<u16, Refusal> {
+pub(super) fn from_top(n: u8) -> Result<u16, Refusal> {
     if !(2..=128).contains(&n) {
         return Err(format!("engine:library position {n}"));
     }
@@ -510,6 +541,8 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
+        | Destination::LibraryTopOrBottomYours
+        | Destination::LibraryBeneath(_)
         | Destination::LibraryTopYourOrder
         | Destination::ExileFaceDown => false,
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => true,

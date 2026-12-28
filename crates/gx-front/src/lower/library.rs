@@ -57,7 +57,7 @@ use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Counter, Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::library::{Chosen, Dest, Library, Turned};
+use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_ir::value::Value as Amount;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -603,6 +603,9 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
         Some("Flipped") => return Ok(BfState::Turned(Turned::Flipped)),
         _ => {}
     }
+    if let Some(d) = face_down(s) {
+        return Ok(BfState::Turned(Turned::FaceDown(d)));
+    }
     if let Some(h) = s.get("AttachedTo") {
         // CR 303.4h: any one object the text names; the program refuses what it cannot resolve.
         return super::filter::obj_ref(h).map(BfState::AttachedTo);
@@ -613,6 +616,32 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     super::token_entry::defender(atk)
         .map(BfState::Attacking)
         .map_err(|_| shape("arrival"))
+}
+
+/// The face-down state `s` of an arrival, with what the text says the card is (CR 708.2). `None`: another state,
+/// or a list no profile has.
+fn face_down(s: &Value) -> Option<FaceDown> {
+    if s.str() == Some("FaceDown") {
+        return Some(FaceDown::Plain);
+    }
+    if s.get("FaceDownLand").and_then(Value::str) == Some("Forest") {
+        return Some(FaceDown::Forest);
+    }
+    let d = s.get("FaceDownAs")?;
+    let known = |k: &str| matches!(k, "artifact" | "creature_type" | "power" | "toughness");
+    if d.obj()?
+        .iter()
+        .any(|(k, v)| !known(k) && crate::fields::is_present(v))
+        || !matches!(d.get("artifact"), Some(Value::Bool(true)))
+    {
+        return None;
+    }
+    let size = ["power", "toughness"].map(|k| super::constant(field(d, k)));
+    match (d.get("creature_type").and_then(Value::str), size) {
+        (Some("Cyberman"), [Some(2), Some(2)]) => Some(FaceDown::Cyberman),
+        (None, [Some(5), Some(5)]) if empty(d.get("creature_type")) => Some(FaceDown::Artifact5),
+        _ => None,
+    }
 }
 
 fn put_battlefield_state(

@@ -310,7 +310,7 @@ fn seat_has<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.pull(ViewId::Chars)?;
     let (source, _, q) = resolve_source_pulled(cx, me, source);
-    target::quality::holds(cx, &spec.filter, seat, (by, source, q), chosen)
+    target::quality::holds(cx, &spec.filter, seat, (by, source, q), chosen, false)
 }
 
 /// First legal target candidate code for `spec`, or `None` when no legal

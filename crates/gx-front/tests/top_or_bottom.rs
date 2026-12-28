@@ -3,7 +3,8 @@
 //!
 //! The release names the choice by `position: { TopOrBottom: { chooser:
 //! Owners } }` on a plain library destination in the default order; it lowers
-//! to `Destination::LibraryTopOrBottom`. Any other chooser, or an order other
+//! to `Destination::LibraryTopOrBottom`, and with the ability's controller as the chooser
+//! to `Destination::LibraryTopOrBottomYours`. Any other chooser, or an order other
 //! than the default, keeps its refusal by name.
 //!
 //! The card is the release's own JSON of an instant, without its name.
@@ -84,4 +85,37 @@ fn another_order_refuses() {
         return;
     };
     assert!(r.is_err(), "an order of its own refuses");
+}
+
+/// CR 608.2d: "on your choice of the top or bottom" is the controller's choice.
+#[test]
+fn the_controller_chooses_top_or_bottom() {
+    let you = r#""chooser":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}}"#;
+    let Some(r) = judge(&edited(CARD, r#""chooser":"Owners""#, you)) else {
+        return;
+    };
+    let s = format!("{:?}", r.expect("lowers").card.abilities);
+    assert!(s.contains("LibraryTopOrBottomYours"), "{s}");
+}
+
+/// CR 401.7, 608.2h: "beneath the top X cards" binds the number, then moves; one that is no "that many and one"
+/// refuses.
+#[test]
+fn beneath_a_counted_number_of_cards_binds_it_first() {
+    let at = r#"{"TopOrBottom":{"chooser":"Owners"}}"#;
+    let sum = |n: u32| {
+        format!(
+            r#"{{"FromTop":{{"kind":"Add","args":[{{"kind":"AnnouncedX"}},{{"kind":"Constant","args":{n}}}]}}}}"#
+        )
+    };
+    let Some(r) = judge(&edited(CARD, at, &sum(1))) else {
+        return;
+    };
+    let s = format!("{:?}", r.expect("lowers").card.abilities);
+    assert!(
+        s.contains("BindValue(254, X), Move(One(Target(0)), LibraryBeneath(254))"),
+        "{s}"
+    );
+    let r = judge(&edited(CARD, at, &sum(2))).expect("a release");
+    assert!(r.is_err(), "two more than X is another place");
 }

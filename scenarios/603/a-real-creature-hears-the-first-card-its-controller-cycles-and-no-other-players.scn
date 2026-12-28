@@ -1,0 +1,78 @@
+# Four seats. A real creature (c9de9f0b-bf07-4171-b54d-69033424a212) of p1 hears the first card p1 cycles in a turn. The card
+# p2 cycles is not one (13e2a2c3-5ab5-4de4-96ca-5f9c72137000). A real card with typecycling
+# (04d8615c-3883-4251-9790-1d8a4a40e142) is, and the next one (394c6de5-7957-4a0b-a6b9-ee0c707cd022) is the second.
+scenario a-real-creature-hears-the-first-card-its-controller-cycles-and-no-other-players
+cites 603.2 702.29c 702.29f
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card R" oracle c9de9f0b-bf07-4171-b54d-69033424a212
+def "Card Healer" oracle 13e2a2c3-5ab5-4de4-96ca-5f9c72137000
+def "Card Dragon" oracle 04d8615c-3883-4251-9790-1d8a4a40e142
+def "Card Cave" oracle 394c6de5-7957-4a0b-a6b9-ee0c707cd022
+def "Card Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card R" as @r
+card p1 hand "Card Dragon" as @d
+card p1 hand "Card Cave" as @c
+card p2 hand "Card Healer" as @o
+tape shuffle p1 3 2 1
+card p1 library "Card Plains" as @pl
+card p1 library "Filler Card" x 3
+mana p1 {2}{R}
+mana p2 {1}
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @o discard @o
+
+[expect]
+stack 1
+count p1 battlefield 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 activate @d ability 1 discard @d
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @pl
+p1 activate @c ability 1 discard @c
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+zone @pl hand

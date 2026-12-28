@@ -21,7 +21,7 @@ use super::replace_body::step;
 use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Repl};
+use gx_ir::ability::{Ability, DrawnInstead, Repl};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -820,7 +820,7 @@ fn printed(a: &Value) -> Option<Effect> {
     let until = until(field(a, "duration"))?;
     let body = field(a, "body");
     let unread = |i| field(args(i), "result").uint().is_some_and(|n| n >= UNUSED);
-    if amount.is_some() || !field(body, "instructions").arr()?.iter().all(unread) {
+    if amount.is_some() {
         return None;
     }
     let (event, on) = named_player(field(a, "event"));
@@ -838,6 +838,18 @@ fn printed(a: &Value) -> Option<Effect> {
     let Ability::Replacement(repl) = read?.ok()? else {
         return None;
     };
+    let repl = super::replace_draw::made(repl, &x);
+    // A result something else reads has no place in the row, but in the text of a routine, which has its own.
+    let routine = matches!(
+        &repl,
+        Repl::DrawInstead {
+            instead: DrawnInstead::Run(_),
+            ..
+        }
+    );
+    if !routine && !field(body, "instructions").arr()?.iter().all(unread) {
+        return None;
+    }
     // What an effect makes has no permanent for the counters, and its player is not asked.
     if let Repl::DrawInstead {
         instead, optional, ..

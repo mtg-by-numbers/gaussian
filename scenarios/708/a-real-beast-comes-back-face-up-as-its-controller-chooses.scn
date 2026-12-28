@@ -1,0 +1,38 @@
+# The other answer: it comes back face up (CR 608.2d).
+scenario a-real-beast-comes-back-face-up-as-its-controller-chooses
+cites 708.3
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+def "Old Beast" oracle a7d4f5aa-26d4-4363-aa5a-a26d6f791b82
+
+[setup]
+card p1 graveyard "Old Beast" as @a
+card p1 hand "Old Beast" as @t
+mana p1 {3}{4}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @t up
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose no
+
+[expect]
+zone @a battlefield
+face-up @a
+stats @a 3 3

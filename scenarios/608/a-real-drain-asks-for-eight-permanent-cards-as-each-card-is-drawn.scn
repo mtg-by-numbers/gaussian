@@ -1,0 +1,46 @@
+# CR 603.4: seven permanent cards are in the graveyard. One card of the surveil makes the eighth before the other is drawn,
+# so the draw triggers: an opponent loses 1 life and p1 gains 1 (Oracle id 2ca969eb).
+scenario a-real-drain-asks-for-eight-permanent-cards-as-each-card-is-drawn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag surveil draw trigger oracle multiplayer
+def "Stand-in Revenant" oracle 2ca969eb-3d79-4d1f-8d9d-7b8204ad166a
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Revenant" as @rev
+card p1 graveyard "Stand-in Bear" x 7
+card p1 library "Stand-in Revenant" as @x
+card p1 library "Stand-in Revenant" as @y
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rev
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p1 choose done
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+life p3 39
+life p2 40

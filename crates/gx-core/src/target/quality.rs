@@ -24,7 +24,8 @@ use crate::trigger::cond::compare::{Measure, seat_against};
 
 /// Whether `seat` is what filter `f` asks of a target player of a spell or ability controlled by
 /// `by`, whose source is `source` and which stands on the stack as `o` (its source before that).
-/// `chosen`: the earlier targets, in place of the ones `o` holds.
+/// `chosen`: the earlier targets, in place of the ones `o` holds. `again`: it is a target already,
+/// asked again on resolution, when a quality [asked once](q::ANNOUNCED) is not (CR 608.2b).
 #[cold]
 #[inline(never)]
 pub(crate) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -33,6 +34,7 @@ pub(crate) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     (by, source, o): (u8, u32, u32),
     chosen: Option<&[u32; MAX_TARGET_REFS]>,
+    again: bool,
 ) -> Result<bool, StepError> {
     cx.pull(ViewId::Chars)?;
     let mut fx = crate::filter_cx::prepare(cx, f, by, source, o)?;
@@ -45,6 +47,14 @@ pub(crate) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             atom::TARGET_REF => {
                 let first = fx.target_seats.get(usize::from(a.value as u8));
                 (first == Some(&seat)) == (a.cmp == cmp::EQ)
+            }
+            // Engine point (CR 608.2b): asked again though the text asks it as the ability is activated.
+            atom::SEAT_QUALITY
+                if again
+                    && a.value & q::ANNOUNCED != 0
+                    && !gx_state::mutant::on("announced-quality-asked-again") =>
+            {
+                true
             }
             atom::SEAT_QUALITY => is(cx, (f, a), &fx, seat, o),
             _ => true,
@@ -83,7 +93,7 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 Measure::Count(&own)
             };
             let at = (&cx.d.view(), cx.env.derive.prog);
-            seat_against(cx.g, at, by, fx, (seat, other), (a.cmp, 0))
+            seat_against(cx.g, at, by, fx, (seat, other), (a.cmp, q::lead(a.value)))
         }
         q::ACTIVE => cx.g.regions().turn_plan.active == seat,
         q::ATTACKED => attacked_this_turn(cx.g, seat),

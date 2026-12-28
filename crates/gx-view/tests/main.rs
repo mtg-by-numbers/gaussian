@@ -27,6 +27,7 @@ files! {
     attached_effect_walk = "attached_effect_walk.rs",
     attached_host = "attached_host.rs",
     attached_to_scope = "attached_to_scope.rs",
+    base_size_scope = "base_size_scope.rs",
     basic_land_replace = "basic_land_replace.rs",
     cant_untap = "cant_untap.rs",
     card_masks = "card_masks.rs",

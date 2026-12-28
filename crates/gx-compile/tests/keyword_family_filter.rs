@@ -10,9 +10,10 @@ use gx_compile::statics;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjSet, Prop, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_ir::value::Cmp;
 use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, atom::family, cmp, needs};
 
 const SITE: &str = "engine:keyword family site";
@@ -172,6 +173,25 @@ fn a_scope_of_abilities_takes_a_size_and_no_keyword() {
     row(size).expect("a size");
     let err = row(Change::GrantKeyword(Keyword::Haste)).expect_err("refused");
     assert!(err.contains("abilities"), "{err}");
+}
+
+/// CR 208.4b: a base size is read of the object, not of a spell a watch heard, and never beside a test
+/// of what is attached, which has the same word of the candidate.
+#[test]
+fn a_base_size_is_read_of_the_object_alone() {
+    let st = Subtypes::default();
+    let base = || Filter::BaseSize(Prop::Power, Cmp::Eq, Some(1));
+    let f = compile_with(&base(), Site::Other, &st, fills::ROUTINE).expect("a permanent");
+    assert!(f.reads_base_size());
+    let mut c = Candidate::default();
+    for size in [(1, -3), (-1, 7), (i16::MIN, i16::MAX)] {
+        c.set_base_size(size);
+        assert_eq!(c.base_size(), size);
+        assert_eq!(pf::test(&f, &c, &FilterCx::default()), size.0 == 1);
+    }
+    let both = Filter::AllOf(vec![base(), Filter::IsAttached]);
+    assert_eq!(compile_with(&both, Site::Other, &st, fills::ROUTINE).unwrap_err(), SITE);
+    assert_eq!(compile_with(&base(), Site::Other, &st, fills::CAST_WATCH).unwrap_err(), SITE);
 }
 
 /// Each family reads its own bit of the mask: no two share one (#4398).

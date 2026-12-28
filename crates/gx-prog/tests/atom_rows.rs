@@ -368,6 +368,38 @@ const PINNED: &[Pinned] = &[
     ("CHOSEN_PLAYER", n::CHOSEN, cf::CHARS_CONTROLLER, 0, 0, p::CHOSEN),
     ("WAS_CAST", n::DEFENDER, 0, f::DESIGNATION, 0, 0),
     ("PAIRED", n::MARK, 0, f::LINK, 0, p::DAMAGE),
+    (
+        "CREWED",
+        n::MARK,
+        0,
+        f::LINK,
+        f::LINK,
+        p::DAMAGE,
+    ),
+    (
+        "BASE_POWER",
+        n::PRINTED,
+        cf::CHARS_PT | cf::CHARS_COPY,
+        0,
+        0,
+        p::PRINTED,
+    ),
+    (
+        "BASE_TOUGHNESS",
+        n::PRINTED,
+        cf::CHARS_PT | cf::CHARS_COPY,
+        0,
+        0,
+        p::PRINTED,
+    ),
+    (
+        "POWER_OVER_BASE",
+        n::PRINTED,
+        cf::CHARS_PT | cf::CHARS_COPY,
+        0,
+        0,
+        p::PRINTED,
+    ),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

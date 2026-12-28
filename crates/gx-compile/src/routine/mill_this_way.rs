@@ -26,7 +26,7 @@ use super::results::{self, Place, fact};
 use super::{Compiled, Text, amount, dest, filter_ref, player, players, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, KEPT};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::players::ForEach;
 use gx_ir::value::Value;
@@ -70,8 +70,24 @@ fn at_once_if(
     t: &mut Text<'_>,
     each: impl Fn(bool, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
 ) -> Result<(), Refusal> {
-    // Test-only wrong compile (CR 101.4): a batch for each player.
-    if crate::toggle::on("each-player-mills-in-turn") {
+    at_once_if_by(
+        few,
+        crate::toggle::on("each-player-mills-in-turn"),
+        c,
+        t,
+        each,
+    )
+}
+
+/// [`at_once_if`], forcing the split loop when `force` is true (a test-only wrong compile).
+fn at_once_if_by(
+    few: u8,
+    force: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    each: impl Fn(bool, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    if force {
         return each(true, c, t);
     }
     let many = hole(t);
@@ -88,10 +104,19 @@ fn at_once_if(
     Ok(())
 }
 
-/// The one mill of a loop's own player that is all of its body, for every player or for those in the kept
-/// set ("any number of target players each mill"), and its number. A loop that does anything else for a
+/// The single per-player action of a loop that [`each_own`] combines into one event batch.
+enum Sole<'a> {
+    Mill(&'a Value),
+    ExileTop { n: &'a Value, to: u16 },
+    ExileUntil(&'a gx_ir::library::ExileStop),
+    RevealUntilGrave(&'a Filter),
+}
+
+/// The one action on a loop's own player that is all of its body, for every player or for those in
+/// the kept set ("any number of target players each mill"). A loop that does anything else for a
 /// player keeps its order (CR 608.2c).
-fn sole(x: &ForEach) -> Option<(Option<&Cond>, &Value)> {
+fn sole(x: &ForEach) -> Option<(Option<&Cond>, Sole<'_>)> {
+    use gx_ir::library::{Dest, Library, Rest};
     let (only, steps) = match &x.body[..] {
         [
             Effect::If {
@@ -105,43 +130,110 @@ fn sole(x: &ForEach) -> Option<(Option<&Cond>, &Value)> {
         },
         body => (None, body),
     };
-    match steps {
-        [Effect::Mill(PlayerSet::One(PlayerRef::Bound(b)), n)] if *b == x.binding => {
-            Some((only, n))
-        }
-        _ => None,
-    }
+    let kind = match steps {
+        [Effect::Mill(PlayerSet::One(PlayerRef::Bound(b)), n)] if *b == x.binding => Sole::Mill(n),
+        [Effect::Library(l)] => match &**l {
+            Library::ExileTop {
+                player: PlayerRef::Bound(b),
+                n,
+            } if *b == x.binding => Sole::ExileTop {
+                n,
+                to: super::library::EXILE_IN_ORDER,
+            },
+            Library::ExileTopFaceDown {
+                player: PlayerRef::Bound(b),
+                n,
+            } if *b == x.binding => Sole::ExileTop {
+                n,
+                to: super::library::EXILE_IN_ORDER | super::library::EXILE_FACE_DOWN,
+            },
+            Library::ExileUntil {
+                player: PlayerRef::Bound(b),
+                stop,
+                found: None,
+                rest: None,
+            } if *b == x.binding => Sole::ExileUntil(stop),
+            Library::RevealUntilRest {
+                player: PlayerRef::Bound(b),
+                filter,
+                to: Dest::Zone(Destination::Graveyard),
+                rest: Rest::Graveyard,
+                cast_free: None,
+                into: 0,
+            } if *b == x.binding => Sole::RevealUntilGrave(filter),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((only, kind))
 }
 
-/// "Each player mills half their library", "target players each mill two cards": one event for all of them
-/// (CR 101.4, 701.17a), or one for each player where one of them mills over [`AT_ONCE`]. A number that is
-/// no constant is first tested for every player. Each mill then reads its own: in the one batch no card
-/// has moved yet, but with an event for each player a number that counts what the players before milled
-/// (every graveyard) would be wrong; no card has one. `Ok(false)` for any other loop.
+/// "Each player mills half their library", "target players each mill two cards", and the same
+/// single-batch form for multi-player top-card exile, exile-until, and reveal-until-graveyard
+/// (CR 101.4, 701.17a, 406.1, 701.20a). `Ok(false)` for any other loop.
 pub(super) fn each_own(
     x: &ForEach,
     code: u16,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<bool, Refusal> {
-    let Some((only, n)) = sole(x) else {
+    let Some((only, kind)) = sole(x) else {
         return Ok(false);
     };
-    if t.batched || t.this_way.read() {
+    if t.batched || (t.this_way.read() && !matches!(kind, Sole::ExileTop { .. })) {
         return Ok(false);
     }
-    c.library = true;
+    match kind {
+        Sole::Mill(n) => {
+            c.library = true;
+            each_mill((x.binding, code, only, n), c, t)?;
+        }
+        Sole::ExileTop { n, to } => {
+            if !c.adds.is_empty() {
+                return Err("engine:exile top in a mana ability".into());
+            }
+            if let Value::Fixed(k) = n
+                && (*k < 0 || *k > i16::MAX.into())
+            {
+                return Err("engine:exile top amount".into());
+            }
+            if matches!(n, Value::Fixed(1)) && format!("{:?}", t.effects).contains("Exiled(") {
+                return Err("engine:exile top ref in a loop".into());
+            }
+            c.library = true;
+            each_exile_top((x.binding, code, only, n), to, c, t)?;
+        }
+        Sole::ExileUntil(stop) => {
+            if !c.adds.is_empty() {
+                return Err("engine:look in a mana ability".into());
+            }
+            c.library = true;
+            each_until((x.binding, code, only), Ok(stop), c, t)?;
+        }
+        Sole::RevealUntilGrave(filter) => {
+            super::library::look::guard(&PlayerRef::You, c, t)?;
+            t.look_used = true;
+            c.library = true;
+            each_until((x.binding, code, only), Err(filter), c, t)?;
+        }
+    }
+    Ok(true)
+}
+
+/// One batch of mills across all looped seats, or one per seat above [`AT_ONCE`].
+fn each_mill(
+    own: (u8, u16, Option<&Cond>, &Value),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let mill = |s: u8, n: &str| format!("MILL r{s}, {n}");
-    if let Value::Fixed(k) = n {
-        let own = (x.binding, code, only, n);
+    if let Value::Fixed(k) = own.3 {
         let split = i64::from(*k) > AT_ONCE || crate::toggle::on("each-player-mills-in-turn");
-        own_loop(own, split, c, t, |s, n, _| Ok(vec![mill(s, n)]))?;
-        return Ok(true);
+        return own_loop(own, split, c, t, |s, n, _| Ok(vec![mill(s, n)]));
     }
     let mark = t.next;
     let few = t.reg()?;
     t.lines.push(format!("LOAD r{few}, #1"));
-    let own = (x.binding, code, only, n);
     own_loop(own, true, c, t, |_, n, t| {
         let r = t.reg()?;
         Ok(vec![
@@ -153,7 +245,188 @@ pub(super) fn each_own(
         own_loop(own, split, c, t, |s, n, _| Ok(vec![mill(s, n)]))
     })?;
     t.release(mark, c);
-    Ok(true)
+    Ok(())
+}
+
+/// One `MOVE_SET` batch of top-card exiles across all looped seats, or one per seat above `cap`.
+/// Face-down exile stages three events per card (`ZoneMove`, `TurnFaceDown`, `Conceal`).
+fn each_exile_top(
+    own: (u8, u16, Option<&Cond>, &Value),
+    to: u16,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let cap = if to & super::library::EXILE_FACE_DOWN != 0 {
+        AT_ONCE / 3
+    } else {
+        AT_ONCE
+    };
+    let all = sacrifice::free_set(t, "exile top")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let tmp = sacrifice::free_set(t, "exile top")?;
+    let exile = super::library::EXILE;
+    let act = |split: bool, c: &mut Compiled, t: &mut Text<'_>| {
+        own_loop(own, true, c, t, |s, n, _| {
+            let mut v = vec![format!("TAKE_TOP s{tmp}, r{s}, {n}")];
+            if split {
+                v.push(format!("MOVE_SET s{tmp}, #{to}, #{exile}"));
+            }
+            v.push(format!("SET_OP s{all}, s{tmp}, #2"));
+            Ok(v)
+        })?;
+        if !split {
+            t.lines.push(format!("MOVE_SET s{all}, #{to}, #{exile}"));
+        }
+        Ok(())
+    };
+    let force = crate::toggle::on("each-player-exiles-in-turn");
+    if let Value::Fixed(k) = own.3 {
+        act(i64::from(*k) > cap || force, c, t)?;
+    } else {
+        let mark = t.next;
+        let few = t.reg()?;
+        t.lines.push(format!("LOAD r{few}, #1"));
+        own_loop(own, true, c, t, |_, n, t| {
+            let r = t.reg()?;
+            Ok(vec![
+                format!("LE r{r}, {n}, #{cap}"),
+                format!("MUL r{few}, r{few}, r{r}"),
+            ])
+        })?;
+        at_once_if_by(few, force, c, t, act)?;
+        t.release(mark, c);
+    }
+    results::leave(t, t.this_way.at, Place::Set(all));
+    results::capture(all, true, t)?;
+    super::linked::moved(all, to, t)
+}
+
+/// Scans every looped seat's library from the top (without moving cards) into one set, then moves
+/// all collected cards in one `MOVE_SET` batch (or one per seat above [`AT_ONCE`]).
+fn each_until(
+    (binding, code, only): (u8, u16, Option<&Cond>),
+    stop: Result<&gx_ir::library::ExileStop, &Filter>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (exile, to, cause) = match stop {
+        Ok(_) => (true, super::library::EXILE_IN_ORDER, super::library::EXILE),
+        Err(_) => (false, GRAVEYARD_IN_ORDER, 0u8),
+    };
+    let all = sacrifice::free_set(t, "each player")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let top = sacrifice::free_set(t, "each player")?;
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = hole(t);
+    let past = kept_jump(only, binding, s, c, t)?;
+    let f = match stop {
+        Ok(gx_ir::library::ExileStop::Found(f)) | Err(f) => {
+            Some(super::operand::filter_ref_regs_with(c, f, t, None)?)
+        }
+        Ok(gx_ir::library::ExileStop::ManaValue(_)) => None,
+    };
+    let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
+    let one = super::library::look::ONE_ROOT;
+    t.lines.push(format!("LOAD r{i}, #{one}"));
+    t.lines.push(format!("MUL r{i}, r{i}, #{one}"));
+    let sum = match stop {
+        Ok(gx_ir::library::ExileStop::ManaValue(n)) => {
+            let r = t.reg()?;
+            t.lines.push(format!("LOAD r{r}, #0"));
+            Some((r, *n))
+        }
+        _ => None,
+    };
+    let again = t.pc();
+    t.lines.push(format!("ADD r{i}, r{i}, #1"));
+    t.lines.push(format!("TAKE_TOP s{top}, r{s}, r{i}"));
+    let in_head = hole(t);
+    if !exile {
+        t.lines.push(format!(
+            "REVEAL r{o}, #{}",
+            super::library::look::reveal_mask()
+        ));
+    }
+    super::m1p::reveal::stops(f.as_deref(), sum, (yes, o), t)?;
+    t.lines.push(format!("SET_ADD s{all}, r{o}, #0"));
+    t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
+    let next = t.pc();
+    fill(t, in_head, format!("FOR_EACH_IN r{o}, s{top}, #{next}"));
+    if let Some((d, at)) = past {
+        fill(t, at, format!("JUMP_IF_NOT {d}, #{next}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let scanned = t.pc();
+    fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{scanned}"));
+    t.release(mark, c);
+    let few = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{few}, s{all}, #0"));
+    t.lines.push(format!("LE r{few}, r{few}, #{AT_ONCE}"));
+    let force = crate::toggle::on("each-player-exiles-in-turn");
+    at_once_if_by(few, force, c, t, |split, c, t| {
+        if !split {
+            t.lines.push(format!("MOVE_SET s{all}, #{to}, #{cause}"));
+            return if exile {
+                super::linked::moved(all, to, t)
+            } else {
+                Ok(())
+            };
+        }
+        split_move_by_owner((all, top), code, (to, cause, exile), c, t)
+    })?;
+    t.release(mark, c);
+    Ok(())
+}
+
+/// Moves the cards collected in `s{all}` one seat batch at a time (CR 101.4 fallback when total > [`AT_ONCE`]).
+fn split_move_by_owner(
+    (all, tmp): (u8, u8),
+    code: u16,
+    (to, cause, exile): (u16, u8, bool),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
+    let (s, o, own) = (t.reg()?, t.reg()?, t.reg()?);
+    let head = hole(t);
+    t.lines.push(format!("SET_OP s{tmp}, s{tmp}, #0"));
+    let in_head = hole(t);
+    t.lines.push(format!("GET r{own}, r{o}, #{}", prop::OWNER));
+    t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
+    let skip = hole(t);
+    t.lines.push(format!("SET_ADD s{tmp}, r{o}, #0"));
+    let in_next = t.pc();
+    fill(t, skip, format!("JUMP_IF_NOT r{own}, #{in_next}"));
+    t.lines.push(format!("NEXT #{in_head}"));
+    let move_at = t.pc();
+    fill(t, in_head, format!("FOR_EACH_IN r{o}, s{all}, #{move_at}"));
+    t.lines.push(format!("MOVE_SET s{tmp}, #{to}, #{cause}"));
+    if exile {
+        super::linked::moved(tmp, to, t)?;
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let out = t.pc();
+    fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{out}"));
+    t.release(mark, c);
+    Ok(())
+}
+
+/// The test and hole to skip a seat that does not pass `only`, when present.
+fn kept_jump(
+    only: Option<&Cond>,
+    binding: u8,
+    s: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(String, usize)>, Refusal> {
+    match only {
+        Some(k) => {
+            let d = flow::test(&players::cond(k, binding, s), c, t)?;
+            Ok(Some((d, hole(t))))
+        }
+        None => Ok(None),
+    }
 }
 
 /// The lines of `act` for each player of the loop `(binding, seats, only, n)`, given the player's register
@@ -171,13 +444,7 @@ fn own_loop(
         t.lines.push("BATCH_OPEN".into());
     }
     let head = hole(t);
-    let past = match only {
-        Some(k) => {
-            let d = flow::test(&players::cond(k, binding, s), c, t)?;
-            Some((d, hole(t)))
-        }
-        None => None,
-    };
+    let past = kept_jump(only, binding, s, c, t)?;
     let n = amount(&players::number(n, binding, s), c, t)?;
     let lines = act(s, &n, t)?;
     t.lines.extend(lines);
@@ -592,7 +859,18 @@ pub(crate) fn collect_into(
     if let Some((k, f)) = results::as_set(s, t) {
         return each_moved(k, f, false, c, t, |o| format!("SET_ADD s{reg}, {o}, #0"));
     }
+    if let Some(cards) = super::follow::both_cards(s, t)? {
+        for o in cards {
+            t.lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+        }
+        return Ok(());
+    }
     match s {
+        ObjSet::One(ObjRef::SourceBecame) if !t.batched => {
+            let o = super::follow::source_destination(t)?;
+            t.lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+            Ok(())
+        }
         ObjSet::One(oref) => super::one_obj(*oref, false, false, t, |o| {
             format!("SET_ADD s{reg}, {o}, #0")
         }),

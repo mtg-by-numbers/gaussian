@@ -1,0 +1,66 @@
+# A creature flips when its controller has 30 or more life. p2 has 40 and p1 29, and nothing happens.
+# p1 gains 1 and the ability triggers once; p1 loses 5 while it waits, and it flips all the same, for
+# a state is no intervening if. Then no damage is dealt to p1's creatures.
+scenario a-real-state-trigger-over-a-life-total-does-not-ask-it-again
+cites 603.8 710.2
+source cr-rule 603.8
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "ops bring about the state the trigger waits for: when it triggers is the fact, and what brings the state about is not asked"
+def "Old Fox" oracle 710f1f8a-e5f7-4889-9f12-2611f42d5c73
+def "Grey Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 29
+life p2 40
+card p1 battlefield "Old Fox" as @f
+card p1 battlefield "Grey Ox" as @o
+card p2 battlefield "Grey Ox" as @t
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op GAIN_LIFE p2 1
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op GAIN_LIFE p1 1
+p1 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 op GAIN_LIFE p4 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 op LOSE_LIFE p1 5
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 25
+events TriggerPend 1
+count p1 stack 0
+
+[actions]
+p1 op DEAL_DAMAGE @t @o 1
+p1 op DEAL_DAMAGE @o @t 1
+
+[expect]
+damage @o 0
+damage @t 1

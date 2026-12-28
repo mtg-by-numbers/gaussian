@@ -18,7 +18,9 @@ use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{
+    CardType, Filter, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
+};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -255,8 +257,11 @@ fn the_source_condition_is_a_flagged_requires_leg_with_a_filter() {
 #[test]
 fn the_monarch_test_reads_the_controllers_designation() {
     for c in [
-        Cond::Monarch(PlayerRef::You),
-        Cond::Not(Box::new(Cond::Monarch(PlayerRef::You))),
+        Cond::Holds(SeatDesignation::Monarch, PlayerRef::You),
+        Cond::Not(Box::new(Cond::Holds(
+            SeatDesignation::Monarch,
+            PlayerRef::You,
+        ))),
     ] {
         let body = Body {
             targets: Vec::new(),
@@ -312,7 +317,7 @@ fn a_bound_count_ladder_compiles() {
 /// effect.
 #[test]
 fn the_monarch_as_an_intervening_if_is_a_row_condition() {
-    let r = trigger_row(Cond::Monarch(PlayerRef::You)).expect("compiles");
+    let r = trigger_row(Cond::Holds(SeatDesignation::Monarch, PlayerRef::You)).expect("compiles");
     let t = &r.triggers[0];
     assert_eq!((t.cond.kind, t.cond.value), (cond::MONARCH, 0));
     let ops: Vec<Instr> = t
@@ -330,7 +335,11 @@ fn the_monarch_as_an_intervening_if_is_a_row_condition() {
 /// Another player's monarchy (CR 603.4, 726.2): the event's player, asked by the routine's own ops.
 #[test]
 fn another_players_monarchy_as_an_intervening_if_is_asked_by_its_own_ops() {
-    let r = trigger_row(Cond::Monarch(PlayerRef::EventSubject)).expect("compiles");
+    let r = trigger_row(Cond::Holds(
+        SeatDesignation::Monarch,
+        PlayerRef::EventSubject,
+    ))
+    .expect("compiles");
     assert_eq!(r.triggers[0].cond.kind, cond::TESTED);
 }
 
@@ -344,12 +353,15 @@ fn no_monarch_and_an_opponents_monarchy_are_row_conditions() {
         Cond::SomePlayer(Box::new(Who {
             seats,
             binding: 0,
-            cond: Cond::Monarch(PlayerRef::Bound(0)),
+            cond: Cond::Holds(SeatDesignation::Monarch, PlayerRef::Bound(0)),
         }))
     };
     let row = |k| trigger_row(k).expect("compiles").triggers[0].cond;
     let c = row(some(Seats::Opponents));
-    assert_eq!((c.kind, c.value, c.cmp), (cond::MONARCH, monarch::OPPONENT, 0));
+    assert_eq!(
+        (c.kind, c.value, c.cmp),
+        (cond::MONARCH, monarch::OPPONENT, 0)
+    );
     let c = row(Cond::Not(Box::new(some(Seats::All))));
     assert_eq!((c.kind, c.value, c.cmp), (cond::MONARCH, monarch::ANY, 1));
 }

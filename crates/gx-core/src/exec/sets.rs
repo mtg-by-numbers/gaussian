@@ -578,7 +578,7 @@ impl Exec<'_> {
 
     /// `MOVE_SET`'s position code: the position, whether the members move in library order, and
     /// whether they are exiled face down (CR 406.3).
-    fn set_position(zop: u16, op: Opcode) -> Result<(Pos, bool, bool), ExecError> {
+    fn set_position(&self, zop: u16, pc: u16, op: Opcode) -> Result<(Pos, bool, bool), ExecError> {
         let how = (zop >> 8) as u8;
         let down = how & position::FACE_DOWN != 0 && zop as u8 == zone_code::EXILE;
         let how = if down {
@@ -586,6 +586,17 @@ impl Exec<'_> {
         } else {
             how
         };
+        // CR 401.7: each member with that many cards above it; its owner arranges them after (CR 401.4).
+        if how > position::FROM_TOP && zop as u8 == zone_code::LIBRARY {
+            let above = u16::from(how & !position::FROM_TOP);
+            return Ok((Pos::FromTop(above), false, false));
+        }
+        // The same, with a number that was counted before.
+        if how & !position::REGISTER == position::BENEATH && zop as u8 == zone_code::LIBRARY {
+            let r = usize::from(how & position::REGISTER);
+            let above = self.regs.r.get(r).ok_or(ExecError::Operand { pc, op })?;
+            return Ok((Pos::FromTop(*above.min(&0xFFFE) as u16), false, false));
+        }
         let by_library = how == position::IN_LIBRARY_ORDER;
         let pos = match how & !position::IN_LIBRARY_ORDER {
             // Engine point `top-position-goes-to-bottom` (CR 701.24g).
@@ -657,7 +668,7 @@ impl Exec<'_> {
             return Err(bad);
         }
         let capture = u64::from(Self::imm(c) >> 8 & 1);
-        let (pos, by_library, down) = Self::set_position(zop, op)?;
+        let (pos, by_library, down) = self.set_position(zop, pc, op)?;
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
         let (mut si, mut k) = (0, 0u8);
@@ -700,16 +711,14 @@ impl Exec<'_> {
             let (to, pos) = exit.map_or((to, pos), |z| (z, Pos::Top));
             let ev = Event::zone_move(0, o, pack_dest(to, pos), cause);
             let ev = ev.with_b(super::zone_move::shown(Self::imm(c), to, n));
-            self.stage(
-                if no_regen {
-                    ev.with_flags(NO_REGEN)
-                } else {
-                    ev
-                },
-                pc,
-            )?;
+            let flags = if no_regen { NO_REGEN } else { ev.flags() };
+            self.stage(ev.with_flags(flags), pc)?;
             if down {
                 self.stage_unseen(r, owner, pc)?;
+            }
+            // Engine point (CR 603.10a): a batch for each object, so none leaves with the others.
+            if gx_state::mutant::on("batch-split") {
+                self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
             }
         }
         // The register is cleared and collects the batch (02 algorithm).

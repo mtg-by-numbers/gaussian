@@ -3,7 +3,8 @@
 //! never lets the game go on. Special actions and mana abilities alone end where they began, with the same player
 //! asked; mana abilities change the mana pool or the permanent they tap.
 
-use super::lists::{copy, list};
+use super::lists::list;
+use super::places::copy;
 use super::{Counts, Game, Layout, ScenarioTape};
 use gx_core::control::{self as ctl, Decision, Env, Outcome, loops};
 use gx_core::legal::{self, class};

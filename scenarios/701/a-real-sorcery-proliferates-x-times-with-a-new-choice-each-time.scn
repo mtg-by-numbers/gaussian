@@ -1,0 +1,85 @@
+# A spell (Oracle id afbc348a) with X = 3 has its controller proliferate three times, one after the other (CR
+# 701.34a): p1 picks their creature and p2, then nothing, then only their creature. Another creature (cf4a3b1a) hears
+# each of the three, also the one with nothing picked. The creature with a -1/-1 counter is never picked.
+scenario a-real-sorcery-proliferates-x-times-with-a-new-choice-each-time
+cites 701.34a
+source cr-rule 701.34a
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Stand-in Growth" oracle afbc348a-7b27-4577-8c24-cd6d5b894dc1
+def "Stand-in Listener" oracle cf4a3b1a-4b87-473e-be1f-3aa3da45c28e
+def "Three Colours" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+
+[setup]
+card p1 battlefield "Stand-in Listener" as @d
+card p1 battlefield "Three Colours" as @c counter +1/+1 1
+card p2 battlefield "Three Colours" as @m counter -1/-1 1
+card p1 hand "Stand-in Growth" as @s
+mana p1 {3}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 1
+p1 cast @s x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+offered choose @m
+offered choose p2
+not-offered choose @d
+
+[actions]
+p1 choose @c
+p1 choose p2
+p1 choose done
+
+[expect]
+decision p1 choose
+counter @c +1/+1 2
+poison p2 2
+life p1 40
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+counter @c +1/+1 2
+
+[actions]
+p1 choose @c
+p1 choose done
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @c +1/+1 3
+counter @m -1/-1 1
+poison p2 2
+life p1 46
+life p2 34
+zone @s graveyard

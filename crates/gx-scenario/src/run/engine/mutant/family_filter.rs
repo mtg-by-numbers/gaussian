@@ -29,6 +29,12 @@ group! {
     AbilitiesNowKeepTheLost,
     /// The mana ability a basic land type gives is no ability (wrong, CR 305.6).
     AbilitiesNowLandTypeUnread,
+    /// A filter that asks for a base power or toughness reads the size the object has now
+    /// (wrong, CR 208.4b).
+    BaseSizeIsTheSizeNow,
+    /// The same reads what the copied face prints, whatever an effect set it to (wrong, CR 208.4b,
+    /// 613.4b).
+    BaseSizeKeptUnread,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -44,6 +50,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AbilitiesNowPrintedOnly, "abilities-now-printed-only"),
     (M::AbilitiesNowKeepTheLost, "abilities-now-keep-the-lost"),
     (M::AbilitiesNowLandTypeUnread, "abilities-now-land-type-unread"),
+    (M::BaseSizeIsTheSizeNow, "base-size-is-the-size-now"),
+    (M::BaseSizeKeptUnread, "base-size-kept-unread"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenario.
@@ -52,6 +60,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 const SWEEP: &[&str] = &["a-real-exile-all-with-flashback-takes-only-flashback-cards"];
 
 const STEMS: &[&str] = &["a-real-cast-trigger-hears-a-spell-that-has-convoke-however-it-is-paid"];
+
+const BASE: &[&str] = &[
+    "a-real-creature-draws-for-each-creature-whose-base-size-is-two",
+    "a-real-creature-draws-when-one-with-power-above-its-base-deals-damage",
+    "a-real-creature-gives-haste-to-an-entering-creature-of-base-power-one",
+    "a-real-creature-that-was-not-cast-gives-a-counter-and-gains-haste",
+];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -79,6 +94,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["305.6"],
         &["a-real-enchantment-does-not-count-a-land-creature-with-a-basic-type"],
     ),
+    (M::BaseSizeIsTheSizeNow, &["208.4b"], BASE),
+    (
+        M::BaseSizeKeptUnread,
+        &["208.4b"],
+        &["a-real-creature-draws-for-each-creature-whose-base-size-is-two"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -91,4 +112,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilitiesNowPrintedOnly, "gx-view::chars"),
     (M::AbilitiesNowKeepTheLost, "gx-view::chars"),
     (M::AbilitiesNowLandTypeUnread, "gx-view::chars"),
+    (M::BaseSizeIsTheSizeNow, "gx-view::chars"),
+    (M::BaseSizeKeptUnread, "gx-view::chars"),
 ];

@@ -14,7 +14,7 @@ use gx_ir::card::Card;
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
-use gx_ir::cost::{Cost, CostPart};
+use gx_ir::cost::{Cost, CostPart, PowerTap};
 use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
@@ -131,7 +131,7 @@ fn crew_is_a_power_leg_with_its_effect() {
         parts: vec![CostPart::TapPower {
             power: 3,
             set: zone(crew_filter()),
-            saddle: false,
+            of: PowerTap::Crew,
         }],
     };
     let st = Subtypes::default();
@@ -169,18 +169,21 @@ fn crew_is_a_power_leg_with_its_effect() {
 /// and its source is then designated saddled.
 #[test]
 fn saddle_is_a_power_leg_of_its_own_kind() {
-    let part = |saddle| CostPart::TapPower { power: 3, set: zone(crew_filter()), saddle };
+    let part = |of| CostPart::TapPower { power: 3, set: zone(crew_filter()), of };
     let body = |act| Body { effects: vec![Effect::KeywordAct(Box::new(act))], ..Body::default() };
     let st = Subtypes::default();
-    let row = |saddle, act| {
-        let cost = Cost { parts: vec![part(saddle)] };
+    let row = |of, act| {
+        let cost = Cost { parts: vec![part(of)] };
         compile_card(&activated(cost, body(act), true), &st).expect("compiles")
     };
     let saddled = KeywordAct::BecomeSaddled(ObjSet::One(ObjRef::Source));
-    let (saddle, crew) = (row(true, saddled), row(false, KeywordAct::BecomeCrewed));
+    let (saddle, crew) = (row(PowerTap::Saddle, saddled.clone()), row(PowerTap::Crew, KeywordAct::BecomeCrewed));
     let (s, c) = (&saddle.abilities[0].legs[0], &crew.abilities[0].legs[0]);
     assert_eq!((s.kind, s.n), (gx_prog::spell_legs::TAP_POWER_SADDLE, 3));
     assert_eq!((c.kind, &c.filter), (leg::TAP_POWER, &s.filter));
+    // CR 702.122b, 702.171c: the cost of an ability that is neither crews and saddles nothing.
+    let plain = row(PowerTap::Neither, saddled);
+    assert_eq!(plain.abilities[0].legs[0].kind, gx_prog::spell_legs::TAP_POWER_PLAIN);
 }
 
 /// A tap leg draws from a shared battlefield zone the activator controls;
@@ -201,7 +204,7 @@ fn a_tap_cost_of_another_set_is_refused() {
         },
     ] {
         let cost = Cost {
-            parts: vec![CostPart::TapPower { power: 3, set, saddle: false }],
+            parts: vec![CostPart::TapPower { power: 3, set, of: PowerTap::Neither }],
         };
         assert_eq!(
             compile_card(&activated(cost, gain_one(), false), &Subtypes::default())

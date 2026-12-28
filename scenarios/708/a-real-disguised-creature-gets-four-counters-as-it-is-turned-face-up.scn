@@ -1,0 +1,40 @@
+# Four seats. A real creature with disguise (ca22fa33-5460-4d31-a9c8-4115d35b994c) is cast face down and turned
+# face up for its disguise cost: four +1/+1 counters are put on it as it is turned (CR 702.168d, 708.11).
+scenario a-real-disguised-creature-gets-four-counters-as-it-is-turned-face-up
+cites 708.11
+source cr-rule 708.11
+seats 4
+format commander
+tag faces special counters oracle multiplayer
+def "Card F" oracle ca22fa33-5460-4d31-a9c8-4115d35b994c
+
+[setup]
+card p1 hand "Card F" as @f
+mana p1 {3}{5}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @f
+stats @f 2 2
+counter @f +1/+1 0
+
+[actions]
+p1 play @f up
+
+[expect]
+face-up @f
+counter @f +1/+1 4
+stats @f 6 5
+decision p1 priority main1

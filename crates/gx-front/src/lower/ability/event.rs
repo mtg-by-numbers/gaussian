@@ -22,8 +22,6 @@ use crate::lower::{args, kind};
 use gx_ir::ability::{AbilitySort, PlayerDeed, Step, TriggerEvent};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility, Zone};
-use gx_ir::flow::Cond;
-use gx_ir::value::Value as Num;
 
 /// A `TurnPoint` name as a [`Step`].
 fn step(p: Option<&str>) -> Result<Step, Refusal> {
@@ -103,6 +101,30 @@ fn nth_count(test: &Value) -> Result<(u8, bool), Refusal> {
     }
 }
 
+/// Whether the first batch of `inner` each turn is told from the later ones: tokens created, or cards discarded or
+/// put into a graveyard; whose and which cards are counted is the compiler's to say (CR 603.2, 603.2c, 701.9a, 404.1).
+fn first_batch(inner: &TriggerEvent) -> bool {
+    match inner {
+        TriggerEvent::CreatesToken { players, objects } => others(*players) && any_token(objects),
+        TriggerEvent::Discarded { .. } => true,
+        TriggerEvent::ZoneChange { from, to, .. } => from.is_none() && *to == Zone::Graveyard,
+        _ => false,
+    }
+}
+
+/// Whether `players` is you, each player or your opponents.
+fn others(players: PlayerSet) -> bool {
+    matches!(
+        players,
+        PlayerSet::One(PlayerRef::You) | PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)
+    )
+}
+
+/// Whether `f` is any token.
+fn any_token(f: &Filter) -> bool {
+    matches!(f, Filter::Any | Filter::Token)
+}
+
 /// "The Nth time this turn" around an event (CR 603.2): the engine counts
 /// draws card by card (CR 121.2) for one player or several, spells cast per
 /// player (CR 601.2) of any kind the compile path counts, life lost (CR 119.3, a first time only) and gained (CR 119.9, the
@@ -110,40 +132,24 @@ fn nth_count(test: &Value) -> Result<(u8, bool), Refusal> {
 /// turn (CR 508.1) and first time as a target (CR 601.2c); any other event refuses.
 fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
-    let others =
-        |p: PlayerSet| you(p) || matches!(p, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You));
-    let any_token = |f: &Filter| matches!(f, Filter::Any | Filter::Token);
     match &ev {
         TriggerEvent::Draws(p) if others(*p) => {}
         // CR 603.2, 701.25d: a surveil's first time only, which the compiler says.
         TriggerEvent::GainsLife(p) | TriggerEvent::Surveils(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
+        // CR 702.29c: the first card a player cycles, which no batch holds more than one of.
+        TriggerEvent::Discarded {
+            players,
+            cycled: true,
+            ..
+        } if n == 1 && you(*players) => {}
         TriggerEvent::Cast { .. } => {}
         // CR 111.2, 603.2: "the Nth time you create a token each turn" is
         // counted by the seat's tokens-created tally, one per token (any
         // token only); "one or more tokens" has only a first time.
         TriggerEvent::CreatesToken { players, objects }
             if others(*players) && any_token(objects) => {}
-        TriggerEvent::Batch(inner)
-            if n == 1
-                && matches!(
-                    inner.as_ref(),
-                    TriggerEvent::CreatesToken { players, objects }
-                        if others(*players) && any_token(objects)
-                ) => {}
-        // CR 603.2, 603.2c, 701.9a, 404.1: the first time one or more cards are discarded or put into a
-        // graveyard; whose and which cards are counted is the compiler's to say.
-        TriggerEvent::Batch(inner)
-            if n == 1
-                && matches!(
-                    inner.as_ref(),
-                    TriggerEvent::Discarded { .. }
-                        | TriggerEvent::ZoneChange {
-                            from: None,
-                            to: Zone::Graveyard,
-                            ..
-                        }
-                ) => {}
+        TriggerEvent::Batch(inner) if n == 1 && first_batch(inner) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4). CR 603.2, 701.26a: "this
         // becomes tapped for the first time each turn".
@@ -375,6 +381,13 @@ fn countered(objects: &Value) -> Result<TriggerEvent, Refusal> {
             spells: Filter::Any,
         });
     }
+    // CR 701.6a: any spell, a copy too, which no player cast.
+    if kind(objects) == Some("Any") {
+        return Ok(TriggerEvent::Countered {
+            players: PlayerSet::All,
+            spells: Filter::Any,
+        });
+    }
     let this = kind(objects) == Some("Source")
         || (kind(objects) == Some("SameObject") && kind(args(objects)) == Some("Source"));
     this.then_some(TriggerEvent::Countered {
@@ -384,39 +397,10 @@ fn countered(objects: &Value) -> Result<TriggerEvent, Refusal> {
     .ok_or_else(|| shape("countered objects"))
 }
 
-/// `{"State":{"condition":...}}` (CR 603.8): the condition names one state.
+/// `{"State":{"condition":...}}` (CR 603.8): any condition the engine can ask, read as every other
+/// one is ([`condition`]); `gx-compile::layout::statetrig` refuses what no state row asks.
 fn state_event(a: &Value) -> Result<TriggerEvent, Refusal> {
-    let c = a.get("condition").unwrap_or(&Value::Null);
-    let k = kind(c);
-    if k == Some("Compare") {
-        return state_count(c);
-    }
-    if k != Some("ObjectMatches") {
-        return Err(shape(&format!("state trigger {}", k.unwrap_or("?"))));
-    }
-    let a = args(c);
-    let me = a.get("object").unwrap_or(&Value::Null);
-    if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
-        return Err(shape("state trigger object"));
-    }
-    let f = filter(a.get("filter").unwrap_or(&Value::Null))?;
-    // CR 603.8: only a count of counters on the source is a state the engine
-    // reads (`gx-compile::layout::statetrig`); any other filter refuses there.
-    Ok(TriggerEvent::State(Filter::AllOf(vec![
-        f,
-        Filter::SameObject(ObjRef::Source),
-    ])))
-}
-
-/// `Compare` of a count of objects with a number (CR 603.8): the shared
-/// condition lowering reads the count; any other comparison refuses by name.
-fn state_count(c: &Value) -> Result<TriggerEvent, Refusal> {
-    match condition(c)? {
-        Cond::Compare(Num::Count(set), op, Num::Fixed(n)) => {
-            Ok(TriggerEvent::StateCount(set, op, n))
-        }
-        _ => Err(shape("state trigger Compare")),
-    }
+    condition(field(a, "condition")).map(|c| TriggerEvent::State(Box::new(c)))
 }
 
 /// Who attacks, of a batch around an attack that names them (CR 508.3a).
@@ -731,6 +715,8 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         // CR 701.54d, 701.34a, 309.7: who is tempted, proliferates or completes a dungeon.
         "RingTempts" => TriggerEvent::Does(PlayerDeed::RingTempts, crime_players(a)?),
         "Proliferates" => TriggerEvent::Does(PlayerDeed::Proliferates, crime_players(a)?),
+        // CR 701.24e: "whenever a player shuffles their library".
+        "Shuffles" => TriggerEvent::Does(PlayerDeed::Shuffles, crime_players(a)?),
         "CompletesDungeon" => TriggerEvent::Does(PlayerDeed::CompletesDungeon, crime_players(a)?),
         "Sacrifices" => TriggerEvent::Sacrifices {
             players: players()?,

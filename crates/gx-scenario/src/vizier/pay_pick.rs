@@ -179,7 +179,7 @@ impl Driver<'_> {
 }
 
 /// The seat that `a` has choose.
-fn chooser(a: &Act) -> Option<usize> {
+pub(super) fn chooser(a: &Act) -> Option<usize> {
     match a {
         Act::Choose { by, .. }
         | Act::ChooseMany { by, .. }

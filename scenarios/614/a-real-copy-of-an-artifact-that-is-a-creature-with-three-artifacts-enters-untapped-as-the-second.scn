@@ -1,0 +1,30 @@
+# It copies an artifact that is a creature only while its controller has three. There are two with it, so the copy
+# enters as no creature and untapped (CR 614.12, 707.2).
+scenario a-real-copy-of-an-artifact-that-is-a-creature-with-three-artifacts-enters-untapped-as-the-second
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Entry Watcher" oracle 13be47e4-9da2-4f9e-baf0-db96f7777ccb
+def "Counted Artifact" oracle 57b22bc3-23e8-4632-b10a-495fac5c77c7
+def "Artifact Copier" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+
+[setup]
+card p2 battlefield "Entry Watcher" as @w
+card p1 battlefield "Counted Artifact" as @a
+card p1 hand "Artifact Copier" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+p1 choose @a
+
+[expect]
+untapped @x
+not-type @x creature

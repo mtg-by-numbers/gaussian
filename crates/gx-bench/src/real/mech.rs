@@ -19,6 +19,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
 use gx_prog::spell::{GENERIC, Leg, Pips};
 use gx_view::ce::part::Face;
+use gx_view::ce::part::face_down;
 
 /// The basic land types in [`Facts::basics`] order (CR 305.6).
 const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
@@ -31,6 +32,8 @@ pub struct Facts {
     /// The basic land types' subtype ids, Plains to Forest
     /// (`Program::basic_land_subtypes`).
     basics: [u16; 5],
+    /// The subtype id of a "Cyberman artifact creature" put face down (`Program::face_down_subtype`, CR 708.2).
+    cyberman: u16,
     /// The card types of each subtype id (`Program::subtype_types`, CR
     /// 205.3g to 205.3q), by id.
     kinds: Vec<u16>,
@@ -178,6 +181,7 @@ impl Facts {
         Ok(Self {
             landwalk: rows.iter().any(|r| r.mech.landwalk != 0),
             basics,
+            cyberman: st.lookup("Cyberman"),
             kinds,
             names,
             named,
@@ -242,6 +246,15 @@ impl Facts {
     /// Forest.
     pub fn basics(&self) -> [u16; 5] {
         self.basics
+    }
+
+    /// The subtype that a face-down profile lists, 0 for none (CR 708.2).
+    pub fn face_down_subtype(&self, profile: u8) -> u16 {
+        match profile {
+            face_down::CYBERMAN => self.cyberman,
+            face_down::FOREST => self.basics[4],
+            _ => 0,
+        }
     }
 
     /// One past the highest subtype id a card or filter of the program names: the ids from here

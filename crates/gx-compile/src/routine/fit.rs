@@ -72,7 +72,7 @@ fn shown(op: Opcode) -> Shown {
     match op {
         O::Load | O::Add | O::Sub | O::Mul | O::Div | O::DivUp | O::Min | O::Max => Shown::Writes,
         O::Eq | O::Ne | O::Lt | O::Le | O::Mode | O::TargetShare | O::Test => Shown::Writes,
-        O::Get | O::Count | O::CountSet | O::ChooseMay => Shown::Writes,
+        O::Get | O::Count | O::CountSet | O::ChooseMay | O::Follow => Shown::Writes,
         O::ForEachObj | O::ForEachSeat | O::ForEachIn | O::Next => Shown::Writes,
         O::ChooseObj | O::ChooseHand => Shown::Set,
         O::Ret | O::Jump | O::JumpIf | O::JumpIfNot | O::BatchOpen | O::BatchClose => {
@@ -106,8 +106,16 @@ struct Step {
     parts: [Part; 3],
     reads: Set,
     dst: Option<u8>,
+    /// Optional second destination register (`FOLLOW`'s `Slot::Other` when it is a register != r0).
+    dst2: Option<u8>,
     /// The words of the filter it names.
     filter: Option<usize>,
+}
+
+impl Step {
+    fn writes(&self) -> Set {
+        self.dst.map_or(0, bit) | self.dst2.map_or(0, bit)
+    }
 }
 
 fn part(s: &str) -> Part {
@@ -131,6 +139,21 @@ fn hidden(op: Opcode, slot: Slot, n: u16) -> Option<u8> {
         // What the members of a set can be attached to, or be attached to it.
         _ if op == Opcode::SetOp => super::attach::code_reg(n),
         _ => None,
+    }
+}
+
+/// The registers that name a kind or a number of counters in number `n` of an op the pass refuses.
+fn counters(op: Opcode, slot: Slot, n: u16) -> Set {
+    use gx_prog::op::{CHOICE_COUNTER, CHOICE_NEXT_COUNTER, COUNT_IN, OPTION_BASE};
+    let at = |r: u16| if r < REGS { bit(r as u8) } else { 0 };
+    match (op, slot) {
+        (Opcode::MoveCounters, Slot::Counter) => {
+            counter_in(n & 0xFF).map_or(0, bit) | at((n >> 8).wrapping_sub(COUNT_IN))
+        }
+        (Opcode::ChooseValue, Slot::Choice) if n < OPTION_BASE => {
+            at(n.wrapping_sub(CHOICE_COUNTER)) | at(n.wrapping_sub(CHOICE_NEXT_COUNTER))
+        }
+        _ => 0,
     }
 }
 
@@ -171,6 +194,7 @@ fn step(line: &str, base: usize, words: &[u32]) -> Result<Step, Refusal> {
         parts: [Part::Other; 3],
         reads: 0,
         dst: None,
+        dst2: None,
         filter: None,
     };
     if how == Shown::No {
@@ -188,6 +212,9 @@ fn step(line: &str, base: usize, words: &[u32]) -> Result<Step, Refusal> {
                     s.reads |= bit(r);
                 }
             }
+            // `r0` in `Slot::Other` means "no second card"; any other register is a second dst.
+            (Slot::Other, Part::Reg(0)) => {}
+            (Slot::Other, Part::Reg(r)) => s.dst2 = Some(r),
             (_, Part::Reg(r)) => s.reads |= bit(r),
             (_, Part::Num(n)) if hidden(op, slot, n).is_some() => return Err(FULL.into()),
             (Slot::Filter, Part::Num(n)) => s.filter = filter_at(op, n, base)?,
@@ -226,7 +253,9 @@ fn next(all: &[Step], pc: usize) -> [Option<usize>; 2] {
         Opcode::Ret | Opcode::Return => [None, None],
         Opcode::Jump => [None, to(0)],
         Opcode::JumpIf | Opcode::JumpIfNot => [after, to(1)],
-        Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::ForEachIn => [after, to(2)],
+        Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::ForEachIn | Opcode::Follow => {
+            [after, to(2)]
+        }
         Opcode::Next => [after, to(0).map(|h| h + 1)],
         _ => [after, None],
     }
@@ -245,7 +274,7 @@ fn live(all: &[Step]) -> Vec<(Set, Set)> {
                 true => 0,
                 false => jump,
             };
-            let own = s.dst.map_or(0, bit);
+            let own = s.writes();
             let before = match (s.op, shown(s.op)) {
                 // The member is written on the way in only.
                 (_, Shown::Writes) if jump != 0 => after & !own | jump,
@@ -281,9 +310,9 @@ fn apart(all: &[Step], targets: u8) -> [Set; WIDE as usize] {
     let start = held | at.first().map_or(0, |a| a.0);
     split(start, start);
     for (pc, s) in all.iter().enumerate() {
-        let own = s.dst.map_or(0, bit);
+        let own = s.writes();
         if shown(s.op) == Shown::Writes {
-            split(own, at[pc].1);
+            split(own, own | at[pc].1);
         } else if next(all, pc) != [None, None] {
             // The op may write the registers it reads (a moved object's), and read them after a choice.
             let used = own | s.reads;
@@ -303,7 +332,13 @@ fn apart(all: &[Step], targets: u8) -> [Set; WIDE as usize] {
 type Places = [Option<u8>; WIDE as usize];
 
 /// Gives each register of `left` a place that none of its neighbours has, its own number first.
-fn place(left: &[u8], with: &[Set], not_pick: Set, at: &mut Places, tries: &mut u32) -> bool {
+fn place(
+    left: &[u8],
+    with: &[Set],
+    (not_pick, not_zero): (Set, Set),
+    at: &mut Places,
+    tries: &mut u32,
+) -> bool {
     let Some((&r, rest)) = left.split_first() else {
         return true;
     };
@@ -312,11 +347,12 @@ fn place(left: &[u8], with: &[Set], not_pick: Set, at: &mut Places, tries: &mut 
     let others = (0..REGS as u8).rev().filter(|&p| Some(p) != own);
     for p in own.into_iter().chain(others) {
         let taken = each(with[usize::from(r)]).any(|o| at[usize::from(o)] == Some(p));
-        if taken || p == PICK && not_pick & bit(r) != 0 || *tries > 10_000 {
+        let banned = (p == PICK && not_pick & bit(r) != 0) || (p == 0 && not_zero & bit(r) != 0);
+        if taken || banned || *tries > 10_000 {
             continue;
         }
         at[usize::from(r)] = Some(p);
-        if place(rest, with, not_pick, at, tries) {
+        if place(rest, with, (not_pick, not_zero), at, tries) {
             return true;
         }
         at[usize::from(r)] = None;
@@ -367,10 +403,10 @@ fn after_op(s: &Step, now: Held, at: &Places) -> Held {
     if s.op == Opcode::Cast {
         done[usize::from(PICK)] = Holds::Lost;
     }
-    if let Some(r) = s.dst
-        && let Some(p) = at[usize::from(r)]
-    {
-        done[usize::from(p)] = Holds::Of(r);
+    for r in [s.dst, s.dst2].into_iter().flatten() {
+        if let Some(p) = at[usize::from(r)] {
+            done[usize::from(p)] = Holds::Of(r);
+        }
     }
     done
 }
@@ -431,9 +467,8 @@ pub(super) fn fit(
             all[pc].dst = dst;
         }
     }
-    let used = all
-        .iter()
-        .fold(0, |u, s| u | s.reads | s.dst.map_or(0, bit));
+    let used = all.iter().fold(0, |u, s| u | s.reads | s.writes());
+    let not_zero = all.iter().filter_map(|s| s.dst2).fold(0, |m, r| m | bit(r));
     let mut at: Places = [None; WIDE as usize];
     for r in 0..targets {
         at[usize::from(r)] = Some(r);
@@ -460,8 +495,9 @@ pub(super) fn fit(
         let near = with[usize::from(r)].count_ones();
         (u16::from(r) >= REGS, core::cmp::Reverse(near))
     });
-    let kept = at[usize::from(PICK)] == Some(PICK) && not_pick & bit(PICK) != 0;
-    if kept || !place(&left, &with, not_pick, &mut at, &mut 0) {
+    let kept = (at[usize::from(PICK)] == Some(PICK) && not_pick & bit(PICK) != 0)
+        || (at[0] == Some(0) && not_zero & bit(0) != 0);
+    if kept || !place(&left, &with, (not_pick, not_zero), &mut at, &mut 0) {
         return Err(FULL.into());
     }
     if !holds(&all, &at, targets) {
@@ -498,6 +534,7 @@ fn renamed(l: &str, s: &Step, to: &dyn Fn(u8) -> u8) -> Result<String, Refusal> 
     let mut args = Vec::new();
     for (k, a) in rest.split(", ").enumerate() {
         args.push(match part(a) {
+            Part::Reg(0) if s.op == Opcode::Follow && k == 2 => "r0".to_owned(),
             Part::Reg(r) if k > 0 || !set => format!("r{}", to(r)),
             Part::Num(ix) if s.op == Opcode::PayCost && k == 1 => format!("#{}", paid(ix, to)?),
             _ => a.to_owned(),
@@ -542,13 +579,17 @@ pub fn uses(line: &str, base: usize, words: &[u32]) -> (u16, u16) {
                 (Part::Num(n), Slot::IndexOr) if op == Opcode::ExchangeLife => {
                     own |= bit(gx_prog::op::life_for::unpack(n).0);
                 }
-                (Part::Num(n), _) => reads |= hidden(op, slot, n).map_or(0, bit),
+                // CR 701.25a: how many cards a surveil kept on top.
+                (Part::Num(n), Slot::IndexOr) if op == Opcode::Surveil => own |= bit(n as u8),
+                (Part::Num(n), _) => {
+                    reads |= hidden(op, slot, n).map_or(0, bit) | counters(op, slot, n)
+                }
                 _ => {}
             }
         }
         return (reads, own);
     };
-    let mut own = s.dst.map_or(0, bit);
+    let mut own = s.writes();
     // An op that may leave its destination as it was reads it only to keep it.
     let kept = shown(s.op) == Shown::MayWrite && s.op != Opcode::Search;
     let mut reads = if kept { s.reads & !own } else { s.reads };
@@ -665,5 +706,28 @@ mod tests {
         crate::toggle::with(Some("loop-register-freed"), || {
             assert_eq!(on_eight(text, 6), Err(LOST.to_owned()));
         });
+    }
+
+    /// `FOLLOW` writes `dst` and (when non-`r0`) `Slot::Other`, leaves `r0` literal in
+    /// `Slot::Other`, never assigns `r0` to a real second destination, and tracks an immediate pc.
+    #[test]
+    fn follow_fits_with_r0_second_dst_and_jump() {
+        let text = "FOLLOW r8, #65534, r0\nMOVE r8, #2, #0\nRET";
+        let done = on_eight(text, 1).expect("fits with r0 sentinel");
+        assert!(done[0].ends_with(", #65534, r0"), "{done:?}");
+
+        let text = "FOLLOW r8, #65534, r9\nMOVE r8, #2, #0\nMOVE r9, #2, #0\nRET";
+        let done = on_eight(text, 0).expect("fits with two destinations");
+        assert!(
+            !done[0].ends_with(", r0"),
+            "dst2 must never map to r0: {done:?}"
+        );
+        let parts: Vec<&str> = done[0].split(", ").collect();
+        let d1 = parts[0].strip_prefix("FOLLOW ").expect("FOLLOW");
+        assert_ne!(d1, parts[2], "dst and dst2 must be distinct: {done:?}");
+
+        let text = "FOLLOW r8, #65534, #3\nMOVE r8, #2, #0\nRET\nFOLLOW r8, #65534, r9\nMOVE r8, #2, #0\nMOVE r9, #2, #0\nRET";
+        let done = on_eight(text, 0).expect("fits with jump target");
+        assert!(done[0].ends_with(", #3"), "{done:?}");
     }
 }

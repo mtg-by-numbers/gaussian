@@ -51,7 +51,7 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, status};
 
-use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
+use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, player_rules};
 use crate::legal::Sink;
 use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
@@ -67,7 +67,7 @@ mod divide;
 pub(crate) use costs::could as could_board;
 mod filter;
 pub(super) mod flex;
-mod hand;
+pub(super) mod hand;
 mod identity;
 mod listing;
 mod mana_trigger;
@@ -373,6 +373,14 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("activated-as-sorcery-only")
         && !ab.mana
         && !targets::sorcery_now(cx.g, seat)
+    {
+        return Ok(false);
+    }
+    // CR 101.2, 602.5: a rule against activating it. None of them is about a mana ability.
+    let prog = cx.env.derive.prog;
+    if !ab.mana
+        && player_rules::may_ban(prog)
+        && player_rules::unusable(prog, cx.g, &cx.d.view(), (seat, usize::from(slot)), ab)
     {
         return Ok(false);
     }

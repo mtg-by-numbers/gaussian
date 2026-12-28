@@ -256,6 +256,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::DistinctCountsObjects,
+        &["701.34a"],
+        &["a-real-creature-proliferates-once-for-each-planeswalker-type-of-its-controller"],
+    ),
+    (
         M::LargestGroupSkipsChangelings,
         &["702.73a"],
         &["a-real-changeling-is-in-the-largest-group-of-every-creature-type"],

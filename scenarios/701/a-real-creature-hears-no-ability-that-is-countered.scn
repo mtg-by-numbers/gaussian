@@ -1,0 +1,41 @@
+# Four seats. A real instant (b3b00911-ece7-4484-bc36-f211ce72b6cc) of p1 counters an ability of a real
+# land (a75445d3-1303-4bb5-89ad-26ea93fecd48), which is no spell: a real creature
+# (752566b4-d3f5-4f10-b6f5-7185809f7a9d) of p1 does not trigger.
+scenario a-real-creature-hears-no-ability-that-is-countered
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card M" oracle 752566b4-d3f5-4f10-b6f5-7185809f7a9d
+def "Card Stifle" oracle b3b00911-ece7-4484-bc36-f211ce72b6cc
+def "Card Wilds" oracle a75445d3-1303-4bb5-89ad-26ea93fecd48
+
+[setup]
+card p1 battlefield "Card M" as @m
+card p1 hand "Card Stifle" as @c
+card p2 battlefield "Card Wilds" as @l
+await-ability @ab @l
+mana p1 {U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @l
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target @ab
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 1
+count p2 library 4

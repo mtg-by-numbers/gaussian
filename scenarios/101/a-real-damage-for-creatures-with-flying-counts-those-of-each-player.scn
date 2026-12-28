@@ -1,0 +1,49 @@
+# Each player is dealt twice the number of creatures with flying they control (CR 101.4, 120.3): a
+# creature without it adds nothing.
+scenario a-real-damage-for-creatures-with-flying-counts-those-of-each-player
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Spell" oracle c593f66d-0e9a-4d46-a9c6-ac7a70bf17ea
+
+[setup]
+card p1 hand "Stand-in Forest" as @land
+card p1 battlefield "Stand-in Flyer" as @yer10
+card p2 battlefield "Stand-in Flyer" as @yer20
+card p2 battlefield "Stand-in Flyer" as @yer21
+card p4 battlefield "Stand-in Flyer" as @yer40
+card p2 battlefield "Stand-in Bear" as @ear20
+card p3 battlefield "Stand-in Bear" as @ear30
+card p3 battlefield "Stand-in Bear" as @ear31
+card p1 hand "Stand-in Spell" as @s
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+life p2 36
+life p3 40
+life p4 38
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield

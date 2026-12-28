@@ -333,10 +333,10 @@ impl<G: Layout> Game<G> {
         let in_window = self.activation_window();
         while let Some(ans) = answers.next() {
             n += self.before_answer(a, ans.kind, in_window)?;
-            let r = if ans.want == super::verbs::DONE_IF_OPEN {
-                self.done_if_open(a, ans.alt)
-            } else {
-                self.answer(a, ans)
+            let r = match ans.want {
+                super::verbs::DONE_IF_OPEN => self.done_if_open(a, ans.alt),
+                super::verbs::DONE_OF_LIST => self.done_of_list(a),
+                _ => self.answer(a, ans),
             };
             if r.is_err() {
                 self.tape.asker = None;
@@ -411,6 +411,19 @@ impl<G: Layout> Game<G> {
             && dec.topic == ctl::Topic::Target
             && self.legal_codes(&dec)?.contains(&code(class::DONE, 0));
         if open {
+            self.answer(a, Answer::done())
+        } else {
+            Ok(0)
+        }
+    }
+
+    /// Closes the list whose picks were just made; nothing when it ended by itself, so that the
+    /// question open now is another's or has no pick yet (CR 608.2d).
+    fn done_of_list(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let asks = self.pending()?.is_some_and(|dec| {
+            dec.answerer == a.seat.0 && self.choose_frame_bounds(&dec).is_some_and(|b| b.2 != 0)
+        });
+        if asks {
             self.answer(a, Answer::done())
         } else {
             Ok(0)

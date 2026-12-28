@@ -488,3 +488,64 @@ pub(in crate::lower) fn moves(a: &Value) -> Option<Value> {
         .is_some_and(|o| !super::super::lanes::m1_l19::is_self_object(o));
     walk(a, At { exact: true, other })
 }
+
+/// The instructions `ins` with what a player must do, spelled as a payment that is not optional, and the `If` of
+/// "if you can't" behind it read as the steps themselves and a count of what the last of them moved
+/// (CR 118.12, 609.3, 608.2c). A payment of anything but a pick of cards and its move stays, and is refused as before.
+pub(in crate::lower) fn must(ins: &[Value]) -> Option<Vec<Value>> {
+    let [pay, iff] = ins else {
+        return None;
+    };
+    let op = args(field(args(pay), "operation"));
+    let r = field(args(pay), "result").int()?;
+    let [part] = field(field(op, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let act = part.get("PlayerAction")?;
+    let you = |v| kind(field(v, "player")) == Some("AbilityController");
+    let [pick, mv] = field(field(act, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let is = |v, k| kind(field(args(v), "operation")) == Some(k);
+    let a = args(iff);
+    let not = args(field(a, "condition"));
+    let undone = kind(field(a, "condition")) == Some("Not")
+        && kind(not) == Some("PaymentChosen")
+        && args(not).int() == Some(r);
+    if !(is(pay, "PayCost") && is(pick, "ChooseObjects") && is(mv, "Move"))
+        || !matches!(field(op, "optional"), Value::Bool(false))
+        || !(you(op) && you(act) && undone)
+        || reads(field(a, "then"), r)
+    {
+        return None;
+    }
+    [pay, iff, part, not]
+        .into_iter()
+        .for_each(crate::fields::read);
+    let act = field(args(mv), "operation");
+    let onto = field(args(act), "destination").get("Battlefield").is_some();
+    let moved = match onto {
+        true => node("Created", Value::Int(r)),
+        false => {
+            let phase = Value::Str("After".into());
+            node(
+                "Transition",
+                obj(vec![("phase", phase), ("result", Value::Int(r))]),
+            )
+        }
+    };
+    let none = obj(vec![
+        ("comparison", Value::Str("Equal".into())),
+        ("value", node("Constant", Value::Int(0))),
+    ]);
+    let nothing = obj(vec![
+        ("left", node("CountObjects", moved)),
+        ("test", node("Compare", none)),
+    ]);
+    let test = with(a, "condition", node("Compare", nothing));
+    Some(vec![
+        pick.clone(),
+        effect(act.clone(), r),
+        with(iff, "args", test),
+    ])
+}

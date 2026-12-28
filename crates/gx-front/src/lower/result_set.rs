@@ -17,7 +17,8 @@
 //! | `CountObjects` of permanents tested in the `Before` phase, the zone they went to named | `ObjSet::MovedWhere(i, ..)`: the compile tests each before it moves | 109.2, 608.2h |
 //! | `Aggregate` over the cards a mover put in a named zone | the number over `MovedWhere(i, ..)` | 608.2h |
 //! | `Transition { Before, r }`, `r` an earlier `SetTapped` of a zone set, read by a `PutCounters` or a "don't untap" for the next untap step | `ObjSet::Affected(i)` | 608.2c, 611.2c |
-//! | `Performed(r)`, `r` the one step before it in the same arm that has an amount | `Expr::Performed(i)`, `i` the index of the `If` or `Optional` the arm is in, or of the loop whose body it is (what that player did) | 608.2c, 608.2d |
+//! | `Performed(r)` or `CountersRemoved(r)`, `r` the one step before it in the same arm that has an amount, or that removes counters | `Expr::Performed(i)`, `i` the index of the `If` or `Optional` the arm is in, or of the loop whose body it is (what that player did) | 608.2c, 608.2d |
+//! | `CountersPlaced { by: you, kind, objects }` after the one `PutCounters` of that kind on a zone's objects, its filter having the tests of `objects` | `Expr::Performed(i)`, `i` its index | 608.2c, 122.6 |
 //! | `T` the cards of an earlier `Draw` of a fixed count by one player, named with no zone, by a filter or in the hand; revealed (`Reveal`) or discarded (`DiscardObjects`) | `ObjSet::Moved(i)`, `MovedWhere(i, ..)`; `Effect::Reveal`, `Discard::Objects` of it | 121.6c, 614.11b, 701.20a, 701.9a |
 //! | `Discarded` in a trigger on its own card's discard | `ObjRef::Source` | 702.29c, 109.2 |
 //!
@@ -42,7 +43,9 @@ pub(in crate::lower) mod kept;
 
 use super::lanes::Answer;
 use super::lanes::entered_ref::ENTERED;
-use super::lanes::m1_thisway::{EFFECT, Swap, atoms, index, lowered_copy, map_node, mover, with};
+use super::lanes::m1_thisway::{
+    EFFECT, REMOVERS, Swap, atoms, index, lowered_copy, map_node, mover, with,
+};
 use super::lanes::m1p_delayed::HELD_SET;
 use crate::json::Value;
 use crate::lower::filter::set;
@@ -396,7 +399,7 @@ fn acted(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     // "Those creatures don't untap", "a counter on each of those creatures": all the instruction
     // named, tapped already or not. A count or a choice reads "tapped this way" (CR 701.26a).
     let group = match kind(n) {
-        Some("Performed") => None,
+        Some("Performed" | "CountersRemoved") => None,
         Some("PutCounters") => Some(n),
         Some("CreateContinuousEffect") if untap_next::lasts_to_next_untap(args(n)) => Some(n),
         _ => return Ok(None),
@@ -413,7 +416,11 @@ fn acted(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         let Some(r) = args(n).int().filter(|_| n.get(EFFECT).is_none()) else {
             return Ok(None);
         };
-        if arm_step(x, n, r, AMOUNTS).is_none() {
+        let did = match kind(n) {
+            Some("CountersRemoved") => REMOVERS,
+            _ => AMOUNTS,
+        };
+        if arm_step(x, n, r, did).is_none() {
             return Ok(None);
         }
         return Ok(index(&ins[..j])?.map(|at| with(n, EFFECT, at)));
@@ -435,6 +442,47 @@ fn acted(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         let name = Value::Str("Affected".into());
         Ok(at.map(|at| with(&with(t, "kind", name), EFFECT, at)))
     })
+}
+
+/// The marked copy of `n`, the counters you put on objects of a filter this way (CR 608.2c, 122.6),
+/// read by instruction `j` of `ins`: what the one instruction before it that is about counters did,
+/// when it puts those counters and its own filter has every test of `n`'s.
+fn placed(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    fn counters(v: &Value) -> bool {
+        match v {
+            Value::Obj(m) => {
+                let own = v.get("operation").and_then(kind);
+                own.is_some_and(|k| k.contains("Counters")) || m.iter().any(|(_, x)| counters(x))
+            }
+            Value::Arr(xs) => xs.iter().any(counters),
+            _ => false,
+        }
+    }
+    if kind(n) != Some("CountersPlaced") || n.get(EFFECT).is_some() {
+        return Ok(None);
+    }
+    let mut about = (0..j).filter(|&i| counters(&ins[i]));
+    let (Some(i), None) = (about.next(), about.next()) else {
+        return Ok(None);
+    };
+    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
+    let (Some("PutCounters"), Some([one])) =
+        (kind(op), args(op).get("placements").and_then(Value::arr))
+    else {
+        return Ok(None);
+    };
+    let on = one.get("recipients").map_or(&Value::Null, args);
+    let has = atoms(args(on).get("filter").unwrap_or(&Value::Null));
+    let asked = atoms(args(n).get("objects").unwrap_or(&Value::Null));
+    let same = kind(on) == Some("Zone")
+        && args(n).get("by").and_then(kind) == Some("AbilityController")
+        && args(n).get("kind") == one.get("kind")
+        && asked.iter().all(|a| has.contains(a));
+    if !same {
+        return Ok(None);
+    }
+    let at = results::index(&ins[..i], &ins[..=i])?;
+    Ok(at.map(|at| with(n, EFFECT, Value::Int(at))))
 }
 
 /// The instructions whose amount a later step of their arm reads as `Performed`.
@@ -875,7 +923,10 @@ pub(in crate::lower) fn resolve(
     n: &Value,
     by_place: fn(&[Value], usize, &Value) -> Swap<Value>,
 ) -> Swap<Value> {
-    if let Some(m) = found(ins, j, n)?.or(acted(ins, j, n)?) {
+    if let Some(m) = found(ins, j, n)?
+        .or(acted(ins, j, n)?)
+        .or(placed(ins, j, n)?)
+    {
         return Ok(Some(m));
     }
     one_of_several(ins, j, n)?;

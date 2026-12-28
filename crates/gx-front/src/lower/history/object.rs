@@ -48,6 +48,7 @@ use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::players::dealt::at_least_one;
 use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::cost::PowerTap;
 use gx_ir::filter::{Filter, ObjRef, PlayerSet, Relation};
 
 /// Exact object key check: refuses unexpected schema fields rather than
@@ -312,6 +313,28 @@ fn counters_put(ev: &Value, who: &str) -> Result<Filter, Refusal> {
     Ok(Filter::CountersPut { by, plus_one })
 }
 
+/// `Pair { event: Crews | Saddles, objects, others }` (CR 702.122c, 702.171c): the first was
+/// tapped to crew or saddle the second. One of the two is the candidate, the other the ability's
+/// source or, for what was crewed, the event's object.
+fn crewed(p: &Value) -> Result<(Filter, bool), Refusal> {
+    let (by, of) = (at(p, "objects"), at(p, "others"));
+    let how = match at(p, "event").str() {
+        Some("Crews") => PowerTap::Crew,
+        Some("Saddles") => PowerTap::Saddle,
+        _ => return Err(shape("history event")),
+    };
+    let f = match () {
+        () if !keys(p, &["event", "objects", "others"]) => return Err(shape("history event")),
+        () if same_candidate(by) && same(of, "Source") => Filter::Crewed(how, ObjRef::Source),
+        () if same_candidate(by) && same(of, "EventSubject") => {
+            Filter::Crewed(how, ObjRef::EventSubject)
+        }
+        () if same(by, "Source") && same_candidate(of) => Filter::CrewedBy(how, ObjRef::Source),
+        () => return Err(shape("history event")),
+    };
+    Ok((f, false))
+}
+
 /// Whether the history `h` counts counters put on objects.
 fn counts_puts(h: &Value) -> bool {
     let ev = at(h, "event");
@@ -377,7 +400,7 @@ fn check(c: &Value) -> Result<Filter, Refusal> {
             (Some(z), ..) => entered_this_turn(z)?,
             (_, Some(d), _) => damage_this_turn(d)?,
             (.., Some(o)) => attacked_this_turn(o)?,
-            _ => return Err(shape("history event")),
+            _ => crewed(one("Pair").ok_or_else(|| shape("history event"))?)?,
         },
         _ => return Err(shape("history window")),
     };

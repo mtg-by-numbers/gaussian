@@ -1,5 +1,5 @@
 # A face-down creature may be turned face up any time its controller has
-# priority (CR 116.2b), by paying its mana cost; this is a special action
+# priority (CR 116.2b), by paying its morph cost; this is a special action
 # (CR 708.7). The first turn-up happens with nothing on the stack, the second
 # with a spell on the stack: the special action needs neither an empty stack
 # nor a pass, and it uses no stack object of its own.
@@ -9,7 +9,7 @@ source cr-rule 116.2b
 seats 2
 format duel
 tag faces special
-def "Hidden Colossus" creature cost {1}{G} 5/6
+def "Hidden Colossus" creature cost {1}{G} 5/6 morph {1}{G}
 def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
 
 [setup]

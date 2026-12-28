@@ -37,6 +37,17 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
 }
 
+/// Whether `l` reveals cards from the top of one player's library.
+pub(super) fn is_tops_of_one(l: &Library) -> bool {
+    matches!(
+        l,
+        Library::RevealTops {
+            players: PlayerSet::One(_),
+            ..
+        }
+    )
+}
+
 /// Whether `l` is the reveal of the top card of one player's library: a set of one object at most.
 pub(super) fn is_top_card(l: &Library) -> bool {
     matches!(

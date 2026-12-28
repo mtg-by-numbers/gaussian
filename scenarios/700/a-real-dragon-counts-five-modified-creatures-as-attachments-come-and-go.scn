@@ -1,0 +1,61 @@
+# A creature gets +5/+5 and trample as long as its controller controls five or more modified
+# creatures. Three have counters, one an Equipment, and an Aura of p2's modifies nothing. An Aura of
+# p1's on the fifth makes five; it leaves, and there are four.
+scenario a-real-dragon-counts-five-modified-creatures-as-attachments-come-and-go
+cites 700.9 611.3a
+source cr-rule 700.9
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the count is read from the state alone: the ops attach, remove and add counters as any effect would"
+def "Long Tale" oracle e70ac420-8540-4a69-820f-ae3e0274ca1a
+def "Grey Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Sword" oracle 17042684-7af4-43a6-88c7-885032cfb27c
+def "Kind Halo" oracle 15397a59-70a8-441f-abf7-230405a1602b
+
+[setup]
+card p1 battlefield "Long Tale" as @d back-face
+card p1 battlefield "Grey Ox" as @a counter +1/+1 1
+card p1 battlefield "Grey Ox" as @b counter +1/+1 1
+card p1 battlefield "Grey Ox" as @c counter stun 1
+card p1 battlefield "Grey Ox" as @e
+card p1 battlefield "Grey Ox" as @f
+card p2 battlefield "Grey Ox" as @g counter +1/+1 1
+card p1 battlefield "Plain Sword" as @s attached @e
+card p2 battlefield "Kind Halo" as @x attached @f
+card p1 battlefield "Kind Halo" as @y attached @a
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+stats @d 2 2
+not-keyword @d trample
+
+[actions]
+p1 op ATTACH_TO @y @f
+
+[expect]
+stats @d 7 7
+has-keyword @d trample
+
+[actions]
+p1 op DESTROY @y
+
+[expect]
+stats @d 2 2
+
+[actions]
+p1 op ADD_COUNTERS @f +1/+1 1
+
+[expect]
+stats @d 7 7
+
+[actions]
+p1 op UNATTACH @s
+
+[expect]
+stats @d 2 2

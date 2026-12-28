@@ -2,8 +2,8 @@
 //! against the other seats (CR 603.4): [`cond::OPP_MORE_LIFE`] and
 //! [`cond::OPP_MORE_COUNT`] ("if an opponent has more life than you", "if an
 //! opponent controls more creatures than you", "if you have more cards in hand
-//! than each opponent": four forms, `cond::AHEAD` to `cond::NONE_LEVEL`), over
-//! [`seat_against`], and [`cond::HIGHEST_OF`] ("if you control the artifact with the
+//! than each opponent": four forms, `cond::AHEAD` to `cond::NONE_LEVEL`, and two of any player,
+//! `cond::SOME_LEADS` and `cond::EVENT_LEADS`), over [`seat_against`], and [`cond::HIGHEST_OF`] ("if you control the artifact with the
 //! highest mana value or tied").
 //!
 //! An opponent who has left the game is no opponent (CR 800.4a, 102.3). A
@@ -13,7 +13,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx, cmp, prop};
 use gx_prog::spell::{Cond, cond};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::zone_bit;
@@ -91,6 +91,36 @@ fn against_opponents<G: EmitStore + ?Sized>(
     } else {
         others.any(&mut holds)
     }
+}
+
+/// Whether the player the event names (`seat`), or some one player when the row says so, has more
+/// of the row's measure than each other player still in the game (CR 102.1, 603.4, 800.4a):
+/// [`against_opponents`] with that player in the controller's place, so a tie is nobody's.
+fn leads<G: EmitStore + ?Sized>(
+    g: &mut G,
+    at: (&View<'_>, &dyn Program),
+    (c, cx, seat): (&Cond, &FilterCx, Option<u8>),
+) -> bool {
+    // Engine point (CR 603.4): the ability's controller is asked about in place of the player meant.
+    let seat = if gx_state::mutant::on("leads-reads-controller") {
+        Some(cx.controller)
+    } else {
+        seat
+    };
+    let by = match c.kind {
+        cond::OPP_MORE_LIFE => Measure::Life,
+        _ => Measure::Count(&c.filter),
+    };
+    let c = &Cond {
+        value: cond::NONE_LEVEL,
+        ..*c
+    };
+    let (n, gone) = seats_and_left(g);
+    (0..n).any(|s| {
+        gone >> s & 1 == 0
+            && seat.is_none_or(|x| x == s)
+            && against_opponents(g, at, by, (c, cx, s))
+    })
 }
 
 /// Whether some opponent of `ctl` still in the game has a count of the objects
@@ -274,16 +304,23 @@ fn highest<G: EmitStore + ?Sized>(
 }
 
 /// Whether the comparison condition `c` (one of the three kinds above) holds
-/// for an ability controlled by `ctl`.
+/// for an ability controlled by `ctl`, `ev` its event.
 pub(super) fn holds<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
     c: &Cond,
     cx: &FilterCx,
-    ctl: u8,
+    (ctl, ev): (u8, Option<&Event>),
 ) -> bool {
     match c.kind {
+        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT if c.value == cond::SOME_LEADS => {
+            leads(g, (v, prog), (c, cx, None))
+        }
+        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT if c.value == cond::EVENT_LEADS => {
+            let that = super::event_seat(g, v, ev);
+            that.is_some() && leads(g, (v, prog), (c, cx, that))
+        }
         cond::OPP_MORE_LIFE => against_opponents(g, (v, prog), Measure::Life, (c, cx, ctl)),
         cond::OPP_MORE_COUNT => {
             against_opponents(g, (v, prog), Measure::Count(&c.filter), (c, cx, ctl))

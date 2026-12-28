@@ -1,0 +1,31 @@
+# It is a Dragon and nothing else once two nonland permanents entered under its controller this turn, and it is the
+# second. As it enters there was one, so it enters as a Human and gets no counter (CR 614.12, 611.3a).
+scenario a-real-creature-that-is-a-dragon-after-two-entries-enters-as-a-human-as-the-second
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Other Giver" oracle fa4afcf7-9cf7-4f67-95b9-1f7fe66bf332
+def "Small Artifact" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Entry Counter" oracle 35b2b172-5fbc-4e4d-a011-390ee1b6c848
+
+[setup]
+card p1 battlefield "Other Giver" as @g
+card p1 hand "Small Artifact" as @a
+card p1 hand "Entry Counter" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 op MOVE @x battlefield
+
+[expect]
+counter @x +1/+1 0
+not-subtype @x Human

@@ -140,6 +140,9 @@ pub(crate) fn fill_damage_pair<B: ?Sized>(
     if f.reads_damage_pair() {
         fill_damage_pair_slow(c, f, r, cx, cand);
     }
+    if f.reads_crewed() {
+        fill_crewed(c, f, r, cx, cand);
+    }
     if f.reads_seat_history() {
         fill_seat_history(c, r, (cand, cx.controller));
         fill_pair(c, f, r, (cand, cx.source));
@@ -236,6 +239,60 @@ fn fill_damage_pair_slow<B: ?Sized>(
         };
         if damage_pair_row(r, (by, to), any_to) {
             c.turn_history |= bit;
+        }
+    }
+}
+
+/// Sets [`CREWED`](gx_prog::filter::turn_history::CREWED) when the pair `f` asks for has a row
+/// (`marks::link::CREWED` or `SADDLED`; CR 702.122c, 702.171c): one pass over the used link rows. The one that was tapped is matched
+/// as a whole reference (CR 400.7); what it was tapped for may have left since (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn fill_crewed<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    cx: &gx_prog::filter::FilterCx,
+    cand: u32,
+) {
+    use crate::marks::link;
+    use gx_prog::filter::atom::{self, crewed};
+    let atoms = f.atoms.iter().take(f.atoms_n.into());
+    for a in atoms.filter(|a| a.kind == atom::CREWED) {
+        // CR 702.122c, 702.171c: what crewed a permanent did not saddle it.
+        let link = if a.value & crewed::SADDLED == 0 {
+            link::CREWED
+        } else {
+            link::SADDLED
+        };
+        let (by, of) = match a.value & !crewed::SADDLED {
+            crewed::SOURCE => (cand, cx.source),
+            crewed::EVENT_OBJECT => (cand, cx.event_object),
+            _ => (cx.source, cand),
+        };
+        // Engine point (CR 702.122c): wrong, the pair is read the other way round.
+        let (by, of) = if gx_state::mutant::on("crewed-pair-reversed") {
+            (of, by)
+        } else {
+            (by, of)
+        };
+        if by == 0 || of == 0 || crate::control::step::none_used(r.links_free, r.links.len()) {
+            continue;
+        }
+        let want = crate::trigger::link::tag(of);
+        // Engine point (CR 702.122c): wrong, a creature that crewed anything counts.
+        let any = gx_state::mutant::on("crewed-ignores-the-vehicle");
+        // Engine point (CR 702.171c): wrong, one that crewed it saddled it, and the reverse.
+        let both = gx_state::mutant::on("crewed-is-saddled");
+        if crate::marks::used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .any(|l| {
+                (l.link == link || both && matches!(l.link, link::CREWED | link::SADDLED))
+                    && l.owner == by
+                    && (any || l.value == want)
+            })
+        {
+            c.turn_history |= gx_prog::filter::turn_history::CREWED;
         }
     }
 }

@@ -10,7 +10,7 @@
 
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_ir::flow::Measure;
-use gx_ir::players::Quality;
+use gx_ir::players::{Quality, Than};
 use gx_prog::filter::{self as pf, Atom, atom, atom::seat_quality as q, cmp};
 
 use crate::filter::{Site, Subtypes, cmp_code, compile_with, fills};
@@ -46,16 +46,10 @@ pub(super) fn filter(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter
                     add(atom::SEAT_QUALITY, cmp::EQ, q::NOT_OWNER)
                 }
                 Quality::Not(p) => add(atom::SEAT_QUALITY, cmp::EQ, q::NOT | other(*p)?),
-                Quality::Than(by, c, p) => {
-                    let what = match by {
-                        Measure::Life => q::LIFE,
-                        Measure::Count(_) if !out.is_any() => return Err(refuse()),
-                        Measure::Count(f) => {
-                            out = compile_with(f, site, st, fills::TARGET)?;
-                            q::COUNT
-                        }
-                    };
-                    add(atom::SEAT_QUALITY, cmp_code(*c), what | other(*p)?)
+                Quality::Than(x) => {
+                    let value;
+                    (value, out) = than(x, out, site, st)?;
+                    add(atom::SEAT_QUALITY, cmp_code(x.cmp), value)
                 }
                 Quality::Active => add(atom::SEAT_QUALITY, cmp::EQ, q::ACTIVE),
                 Quality::Attacked => add(atom::SEAT_QUALITY, cmp::EQ, q::ATTACKED),
@@ -73,6 +67,24 @@ pub(super) fn filter(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter
         out.atoms_n += 1;
     }
     Ok(out.with_reads())
+}
+
+/// A comparison with another player: its `value`, and `out` with what it counts by, unless that is
+/// life. One target counts by one filter.
+fn than(
+    x: &Than,
+    out: pf::Filter,
+    site: Site,
+    st: &Subtypes,
+) -> Result<(i16, pf::Filter), Refusal> {
+    let (what, counted) = match &x.by {
+        Measure::Life => (q::LIFE, out),
+        Measure::Count(_) if !out.is_any() => return Err("compile:player target filter".into()),
+        Measure::Count(f) => (q::COUNT, compile_with(f, site, st, fills::TARGET)?),
+    };
+    let once = if x.announced { q::ANNOUNCED } else { 0 };
+    let value = what | other(x.other)? | once | q::with_lead(x.lead);
+    Ok((value, counted))
 }
 
 /// The other player of a quality: the controller, or the one the event names (CR 603.2).

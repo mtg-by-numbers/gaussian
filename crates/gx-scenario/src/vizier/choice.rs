@@ -46,6 +46,9 @@ fn numbering(p: &PendingChoice) -> Numbering {
         Numbering::Counters
     } else if p.entry == Some(EntryAsk::Price) || p.options == Some(Options::PileOf) {
         Numbering::Price
+    } else if p.entry == Some(EntryAsk::CounterKind) {
+        // The suite counts these kinds from 0 as well, and names the one left out (CR 614.12a).
+        Numbering::Verbatim
     } else if p.ckind == Some(WORD) {
         // A read-ahead Saga's starting chapter, counted from 1 (CR 702.155).
         Numbering::OneBased
@@ -140,12 +143,15 @@ impl Driver<'_> {
             }
             return self.apply(by, Verb::Choose, vec![Arg::Int(n)]);
         };
-        if let Some(n) = usize::try_from(n - 1).ok()
-            && self.pay_ask_for(by)?
-        {
-            return self.choose_leg(by, n);
+        if self.pay_ask_for(by)? {
+            let Ok(n) = usize::try_from(n - 1) else {
+                return Err(super::never_asked("a number below the first"));
+            };
+            let way = self.forage_way(by, n).unwrap_or(n);
+            return self.choose_leg(by, way);
         }
-        if self.names_the_pick_next(by, &p)? {
+        let entry = p.ckind == Some(crate::run::engine::ckind::COLOUR);
+        if entry && self.showed_no_card(by, n)? || self.names_the_pick_next(by, &p)? {
             return Ok(());
         }
         // A replacement is numbered by its place among those offered (CR 616.1),
@@ -365,6 +371,10 @@ impl Driver<'_> {
         {
             return self.say(by, Arg::Int(i64::from(only)));
         }
+        // No to an instruction that asks kind by kind is no to every kind.
+        if no && self.pick_by_kinds(at, by, &[])? {
+            return Ok(true);
+        }
         if let Some(done) = self.word_leaves_or_ends(by, word, p) {
             return done.map_or(Ok(true), |a| self.say(by, a));
         }
@@ -491,6 +501,11 @@ pub(super) struct AutoChoiceSnap {
     pub(super) plus_one: BTreeMap<String, u32>,
     /// The loyalty of every permanent then on the battlefield.
     pub(super) loyalty: BTreeMap<String, u32>,
+    /// The copies then on the stack, and those whose targets the case has named since.
+    pub(super) copies: Vec<u32>,
+    pub(super) words: super::named::Words,
+    /// The cards then in a melded permanent, and those named as such since.
+    pub(super) melded: Vec<String>,
     pub(super) consumed_slots: Vec<usize>,
     pub(super) explicit_slots: Vec<usize>,
     empty_consumed: u8,
@@ -531,6 +546,14 @@ impl Driver<'_> {
             resolutions,
             plus_one,
             loyalty,
+            copies: (0..self.sticky_mana.len())
+                .flat_map(|by| self.eng.copies_on_stack(by as u8))
+                .collect(),
+            words: super::named::Words::default(),
+            melded: (self.handles.values())
+                .filter(|h| self.eng.names_meld(h))
+                .cloned()
+                .collect(),
             consumed_slots: Vec::new(),
             explicit_slots: Vec::new(),
             empty_consumed: 0,
@@ -590,6 +613,9 @@ impl Driver<'_> {
             }
             return Ok(false);
         }
+        if self.names_a_copys_only_targets(by, named)? {
+            return Ok(true);
+        }
         let Some(mut want_slots) = self.target_slots(named) else {
             return Ok(false);
         };
@@ -597,15 +623,18 @@ impl Driver<'_> {
         if self.consume_forced_discard(by, &read, &want_slots) {
             return Ok(true);
         }
-        if let [Target::Object(alias)] = named
-            && (self.consume_singleton_army(by, &read, alias)
-                || self.consume_sole_manifest(by, &read, alias)
-                || self.consume_sole_bolster(by, &read, alias)
-                || self.consume_sole_token(by, &read, alias))
-        {
-            return Ok(true);
-        }
-        Ok(false)
+        Ok(self.consume_sole(by, &read, named))
+    }
+
+    /// Whether `named` is the one object that an instruction with one thing to choose took.
+    fn consume_sole(&mut self, by: usize, read: &GameRead, named: &[Target]) -> bool {
+        let [Target::Object(alias)] = named else {
+            return false;
+        };
+        self.consume_singleton_army(by, read, alias)
+            || self.consume_sole_manifest(by, read, alias)
+            || self.consume_sole_bolster(by, read, alias)
+            || self.consume_sole_token(by, read, alias)
     }
 
     fn apnap_hand_picked(&mut self, by: usize) -> Result<Option<Vec<usize>>, Refusal> {
@@ -729,6 +758,16 @@ impl Driver<'_> {
         if ahead {
             return false;
         }
+        // One option was all there was only if the whole hand went; with a card left that was there then,
+        // nothing the engine keeps says that no other could be chosen.
+        let hand = (read.zones.iter()).find(|z| z.0 == Zone::Hand && z.1 == Some(by as u8));
+        if hand.is_some_and(|z| {
+            z.2.iter().any(|o| {
+                !u16::try_from(o.slot).is_ok_and(|s| self.eng.came_after_discard(since, batch, s))
+            })
+        }) {
+            return false;
+        }
         self.auto_choice.consumed_slots.extend_from_slice(want);
         true
     }
@@ -773,16 +812,7 @@ impl Driver<'_> {
             _ => Vec::new(),
         };
         if !ordered && self.pending_choice()?.is_some_and(|p| p.mode) {
-            let copies = self.mode_copies()?;
-            if copies != 0 {
-                for &o in ordinals {
-                    self.pick_mode(by, o, copies)?;
-                }
-                if self.pending_choice()?.is_some_and(|p| p.mode && p.done) {
-                    self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
-                }
-                return Ok(());
-            }
+            return self.pick_modes(by, ordinals);
         }
         let word = if ordered {
             "ordered-ordinals"
@@ -957,7 +987,9 @@ impl Driver<'_> {
                     return Ok(());
                 }
                 if targets.is_empty()
-                    && (self.keep_copy_target(by)? || self.close_target_stage(by)?)
+                    && (self.word_passed_over(by)?
+                        || self.keep_copy_target(by)?
+                        || self.close_target_stage(by)?)
                 {
                     return Ok(());
                 }
@@ -976,7 +1008,10 @@ impl Driver<'_> {
                 if targets.is_empty() && self.empty_list_answers(by)? {
                     return Ok(());
                 }
-                if self.search_by_parts(at, by, picks)? || self.pick_by_kinds(at, by, targets)? {
+                if self.search_by_parts(at, by, picks)?
+                    || self.pick_by_kinds(at, by, targets)?
+                    || self.answers_for_copies(by, targets)?
+                {
                     return Ok(());
                 }
                 self.choose_targets(by, targets, false)
@@ -987,9 +1022,14 @@ impl Driver<'_> {
 
     /// One list of cards where one instruction asks kind by kind ("a creature card and/or a
     /// land card", CR 608.2d): each card is named where it is offered, and a kind with none
-    /// of the list is declined. One card is the open pick's own answer; an empty list with
-    /// nothing after it declines every kind.
-    fn pick_by_kinds(&mut self, at: usize, by: usize, targets: &[Target]) -> Result<bool, Refusal> {
+    /// of the list is declined. One card is the open pick's own answer, never a later kind's; an
+    /// empty list with nothing after it declines every kind.
+    pub(super) fn pick_by_kinds(
+        &mut self,
+        at: usize,
+        by: usize,
+        targets: &[Target],
+    ) -> Result<bool, Refusal> {
         if targets.len() == 1 || (targets.is_empty() && self.next_chooses(by)) {
             return Ok(false);
         }
@@ -1043,7 +1083,9 @@ impl Driver<'_> {
         let resolving = top_of_stack(&self.read()?);
         while let Some(p) = self.pending_choice()?.filter(|p| is_pick_list(p) && p.done) {
             let read = self.read()?;
-            if top_of_stack(&read) != resolving {
+            // The next player's pick is theirs to answer.
+            let asks_by = read.decision.is_some_and(|d| usize::from(d.0) == by);
+            if top_of_stack(&read) != resolving || !asks_by {
                 break;
             }
             if taken
@@ -1130,7 +1172,11 @@ impl Driver<'_> {
         items: Vec<Arg>,
         picked: &[usize],
     ) -> Result<(), Refusal> {
-        for item in items {
+        for (i, item) in items.into_iter().enumerate() {
+            // What is asked once the cost is paid is another question (CR 601.2h, 603.12).
+            if i > 0 && !self.cost_stage_pending()? {
+                return Err(Refusal::illegal("the cost takes no more objects"));
+            }
             self.apply(by, Verb::Choose, vec![item])?;
         }
         self.close_cost_stage(by, false)?;

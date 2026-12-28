@@ -1,0 +1,38 @@
+# It enters as a copy of a card that may itself enter as a copy, and its controller then copies nothing with that text: it is
+# that 0/0 creature, with the one counter its own text adds and none of the second text's (CR 614.12, 614.5).
+scenario a-real-copier-that-copies-a-copier-and-then-nothing-keeps-its-own-counter
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry counters oracle multiplayer
+def "Moritz" oracle 78699161-fc14-4a44-8a15-0f7c08be0343
+def "Spark" oracle 8dcb35e5-ae44-455f-86e3-4a77d496ff34
+def "Life Land" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+
+[setup]
+card p1 battlefield "Moritz" as @m counter +1/+1 1
+card p1 battlefield "Life Land" as @l
+card p1 hand "Spark" as @e
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @e battlefield
+p1 choose @m
+
+[expect]
+offered choose @l
+not-offered choose @m
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @e battlefield
+counter @e +1/+1 1
+stats @e 1 1

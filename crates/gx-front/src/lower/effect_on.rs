@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `EffectOn { subject, effects: [ExiledCardEffect / AddAbility or AddAbilityIfItDoesntHaveIt of the mechanic BasicSuspend] }` | `Effect::ExiledGains(cards, Suspend)` | 702.62a, 702.62b |
 //! | `If { not HasKeywordFamily(Suspend) of the card, then: that EffectOn }` | the same: a card that has suspend gains nothing | 702.62a |
+//! | `EffectOn { subject: EachSpell(type, Cast by you), effects: [SpellEffect / CantBeCountered], until: EndOfTurn }` | `Effect::TurnRule(Rule::SpellsCantBeCountered(type, false))` | 101.2, 611.2c |
 //! | `EffectOn { subject, effects: [ExiledCardEffect / IsPlotted] }` | `Effect::ExiledGains(cards, Plotted)` | 702.170d |
 //!
 //! `cards` is what the exile of the same body put into exile: `InZone(Exile, Transition(After, r))`,
@@ -23,6 +24,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, ExiledGain};
 use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::rule::Rule;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -60,6 +62,9 @@ fn gain(a: &Value) -> Option<ExiledGain> {
 
 /// `EffectOn` (CR 702.62a, 702.170d).
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(rule) = shield(a) {
+        return rule;
+    }
     let gain = gain(a).ok_or_else(|| shape("effect on an object"))?;
     if !null(a.get("until")) {
         return Err(shape("effect on an object duration"));
@@ -75,6 +80,41 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         }
         _ => Err(shape("effect on an object subject")),
     }
+}
+
+/// "Spells of a kind you cast this turn can't be countered" (CR 101.2, 611.2c): the rule it gives for
+/// the turn, or `None` for an `EffectOn` of anything else.
+fn shield(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [term] = field(a, "effects").arr()? else {
+        return None;
+    };
+    let t = args(term);
+    if field(t, "form").str() != Some("CantBeCountered")
+        || field(t, "family").str() != Some("SpellEffect")
+    {
+        return None;
+    }
+    let each = field(a, "subject").get("EachSpell")?;
+    if field(a, "until").str() != Some("EndOfTurn") || kind(each) != Some("AllOf") {
+        return Some(Err(shape("effect on an object duration")));
+    }
+    // Your own casts alone: exactly one term says so, and the rest say which spells.
+    let (cast, rest): (Vec<&Value>, Vec<&Value>) = args(each)
+        .arr()?
+        .iter()
+        .partition(|f| kind(f) == Some("Cast"));
+    let yours = matches!(cast.as_slice(), [c] if null(args(c).get("from"))
+        && args(c).get("by").map(args).and_then(kind) == Some("AbilityController"));
+    let [spells] = rest.as_slice() else {
+        return Some(Err(shape("effect on an object subject")));
+    };
+    if !yours {
+        return Some(Err(shape("effect on an object subject")));
+    }
+    Some(
+        super::filter::filter(spells)
+            .map(|f| Effect::TurnRule(Rule::SpellsCantBeCountered(f, false))),
+    )
 }
 
 /// The operation of an instruction.

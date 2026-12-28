@@ -84,16 +84,37 @@ pub mod face_down {
     /// mana-cost way even for a card with morph or disguise (CR 701.40c,
     /// 701.40d).
     pub const MANIFEST: u8 = 3;
+    /// A 2/2 Cyberman artifact creature (CR 708.2: what the effect that put it there lists); its subtype
+    /// is [`Program::face_down_subtype`](super::Program::face_down_subtype).
+    pub const CYBERMAN: u8 = 4;
+    /// A 5/5 artifact creature (CR 708.2).
+    pub const ARTIFACT_5_5: u8 = 5;
+    /// A Forest land (CR 708.2, 305.6): no creature.
+    pub const FOREST: u8 = 6;
 }
 
 impl Face {
     /// The default face-down face of profile `profile` (`Program::face_down`,
     /// moved here unchanged for the file-length cap).
     pub const fn of_profile(profile: u8) -> Face {
-        if profile == face_down::CLOAK || profile == face_down::DISGUISE {
-            Face::FACE_DOWN_CLOAK
-        } else {
-            Face::FACE_DOWN
+        use gx_prog::subtype_kinds::ty;
+        match profile {
+            face_down::CLOAK | face_down::DISGUISE => Face::FACE_DOWN_CLOAK,
+            face_down::CYBERMAN => Face {
+                types: ty::ARTIFACT | ty::CREATURE,
+                ..Face::FACE_DOWN
+            },
+            face_down::ARTIFACT_5_5 => Face {
+                types: ty::ARTIFACT | ty::CREATURE,
+                power: 5,
+                toughness: 5,
+                ..Face::FACE_DOWN
+            },
+            face_down::FOREST => Face {
+                types: ty::LAND,
+                ..Face::NOTHING
+            },
+            _ => Face::FACE_DOWN,
         }
     }
     /// The plain face-down profile (CR 708.2a): a 2/2 creature with no
@@ -176,6 +197,10 @@ pub mod copy_val {
     /// The patch id (707.9b; 0 none).
     pub const fn patch(v: u32) -> u8 {
         (v >> 24) as u8
+    }
+    /// Whether `v` names more than a card's face: a face-down profile or a patch. One test of the word.
+    pub const fn more_than_a_face(v: u32) -> bool {
+        v >> 23 != 0
     }
     /// The `regs` of a copy effect's `CeRecord` holding `v` (06-ce-record).
     pub const fn to_regs(v: u32) -> [i16; 3] {

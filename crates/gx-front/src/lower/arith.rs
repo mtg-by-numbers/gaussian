@@ -3,7 +3,9 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Multiply`, `Add`, `Subtract` | `Expr::Mul`, `Add`, `Sub` over two numbers | 107.1 |
-//! | `Maximum`, `Minimum` | `Expr::Max`, `Expr::Min` of two numbers | 107.1 |
+//! | `Maximum`, `Minimum`, `Exponentiate` | `Expr::Max`, `Expr::Min`, `Expr::Pow` of two numbers | 107.1 |
+//! | `Game` of `PlayersWhoLost` | `Expr::PlayersLost` | 104.3, 800.4a |
+//! | `CastX`, or `ObjectProperty` of `SpellX`, of the spell a cast trigger is about | `Expr::CastSpellX` | 107.3e, 601.2b |
 //! | `Conditional` of two constants | `Expr::Add` of the smaller and `Value::When` the condition holds, the rest | 608.2h |
 //! | `AmongPlayers` of life, cards in hand or permanents over all players or your opponents | `Expr::AmongPlayers`, `Expr::LowestLife` | 102.1, 119.1, 402, 110.2 |
 //! | `Divide` | `Expr::Div`, `Rounding::Up` or `Down` (none given: down) | 107.1a |
@@ -71,11 +73,15 @@ pub fn bind_value(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::BindValue(id, operand(val)?))
 }
 
-/// How often this ability has resolved this turn, which two nodes ask; `None` for any other number
-/// of the game.
-fn times_resolved(v: &Value) -> Option<Expr> {
-    let asked = kind(v) != Some("Game") || args(v).str() == Some("ResolutionsThisTurn");
-    asked.then_some(Expr::TimesResolved)
+/// A number of the game: how often this ability has resolved this turn, which two nodes ask, or the
+/// players who have lost; `None` for any other.
+fn of_the_game(v: &Value) -> Option<Expr> {
+    match args(v).str().filter(|_| kind(v) == Some("Game")) {
+        None if kind(v) != Some("Game") => Some(Expr::TimesResolved),
+        Some("ResolutionsThisTurn") => Some(Expr::TimesResolved),
+        Some("PlayersWhoLost") => Some(Expr::PlayersLost),
+        _ => None,
+    }
 }
 
 /// The number an `Expr` `v` lowers to, or `None` for today's refusal by
@@ -115,12 +121,11 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         return Some(r);
     }
     let e = match kind(v)? {
-        k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
+        k @ ("Multiply" | "Add" | "Subtract" | "Minimum" | "Exponentiate") => pair(k, args(v)),
         "Divide" => divide(args(v)),
         "Aggregate" => aggregate(args(v))?,
         "AmongPlayers" => among_players(args(v)),
         "Maximum" => maximum_of_most(args(v)).unwrap_or_else(|| pair("Maximum", args(v))),
-        "Minimum" => pair("Minimum", args(v)),
         "Conditional" => conditional(args(v)),
         "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
             opponents_attacked(args(args(v)))
@@ -149,10 +154,11 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             }
         }
         // CR 603.7h: the times this ability has resolved this turn, now included.
-        "TimesResolvedThisTurn" | "Game" => Ok(times_resolved(v)?),
+        "TimesResolvedThisTurn" | "Game" => Ok(of_the_game(v)?),
         "ChosenNumber" => Ok(Expr::ChosenNumber), // CR 607.2d, 608.2d
         "StartingLife" => Ok(Expr::StartingLife(player_ref(args(v)).ok()?)),
         "ObjectProperty" => Ok(object_property(args(v))?),
+        "CastX" => Ok(cast_x(args(v))?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => counters(args(v)),
         "EventHistory" => return super::history::number(v),
@@ -183,7 +189,7 @@ fn opponents_attacked(a: &Value) -> Result<Expr, Refusal> {
     }
 }
 
-/// `Multiply`, `Add`, `Subtract`, `Maximum` or `Minimum` of two numbers.
+/// `Multiply`, `Add`, `Subtract`, `Maximum`, `Minimum` or `Exponentiate` of two numbers.
 fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
     let [l, r] = a.arr().unwrap_or(&[]) else {
         return Err(shape("operands"));
@@ -194,6 +200,7 @@ fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
         "Add" => Expr::Add(l, r),
         "Maximum" => Expr::Max(l, r),
         "Minimum" => Expr::Min(l, r),
+        "Exponentiate" => Expr::Pow(l, r),
         _ => Expr::Sub(l, r),
     })
 }
@@ -279,28 +286,7 @@ fn among_players(a: &Value) -> Result<Expr, Refusal> {
     if !matches!(who, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)) {
         return Err(shape("among players"));
     }
-    let node = |x: Value| ("kind".to_owned(), x);
-    let of = a.get("number").unwrap_or(&Value::Null);
-    let yours = Value::Obj(vec![
-        node(Value::Str("PlayerNumber".into())),
-        (
-            "args".into(),
-            Value::Obj(vec![
-                ("number".into(), of.clone()),
-                (
-                    "player".into(),
-                    Value::Obj(vec![node(Value::Str("AbilityController".into()))]),
-                ),
-            ]),
-        ),
-    ]);
-    let since = crate::fields::mark();
-    let m = super::players::who::measure_of(operand(&yours)?)?;
-    crate::fields::read_rewritten(
-        since,
-        of,
-        args(&yours).get("number").unwrap_or(&Value::Null),
-    );
+    let m = super::players::who::measure_named(a.get("number").unwrap_or(&Value::Null))?;
     if !greatest && m == Measure::Life && who == PlayerSet::All {
         return Ok(Expr::LowestLife);
     }
@@ -358,8 +344,8 @@ pub(super) fn own_property(v: &Value) -> Option<Prop> {
 /// The X announced for the spell a cast trigger is about (CR 107.3e, 601.2b): of the
 /// event's own spell, or of the source in a trigger of the source's own cast. The trigger
 /// takes the number as the spell is cast (`gx-core::trigger::cast_amount`); `None` anywhere else.
-fn cast_x(a: &Value) -> Option<Expr> {
-    let the_spell = match kind(a.get("object")?) {
+fn cast_x(object: &Value) -> Option<Expr> {
+    let the_spell = match kind(object) {
         Some("EventSubject") => super::evsubj::in_cast_body(),
         Some("Source") => super::evsubj::own_cast(),
         _ => false,
@@ -377,7 +363,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         return None;
     }
     if text(a, "property") == Some("SpellX") {
-        return cast_x(a);
+        return cast_x(a.get("object")?);
     }
     let object = a.get("object").unwrap_or(&Value::Null);
     // CR 306.5c, 608.2h: a planeswalker's loyalty is its loyalty counters, now or as it left.
@@ -421,6 +407,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::Picked(_)
         // CR 303.4, 301.5, 608.2h: the object the source is, or was last, attached to.
         | ObjRef::AttachedToSourceLki
+        | ObjRef::RingBearer
         | ObjRef::Bound(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
         // and no routine holds the object the source is attached to.
@@ -493,7 +480,7 @@ fn mana_spent(a: &Value) -> Option<Expr> {
 }
 
 /// `CountDistinct`: how many different values of a property the objects have (CR 208.1, 305.6,
-/// 205.2a, 105.2, 201.2, 202.3, 205.3m). Any other property gives `None`: its refusal by kind.
+/// 205.2a, 105.2, 201.2, 202.3, 205.3j, 205.3m). Any other property gives `None`: its refusal by kind.
 fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
     let p = match a.get("property").and_then(Value::str)? {
         "Powers" => DistinctProp::Powers,
@@ -505,6 +492,8 @@ fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
         "CreatureTypes" => DistinctProp::CreatureTypes,
         "ColorPairs" => DistinctProp::ColourPairs,
         "CounterTypes" => DistinctProp::CounterKinds,
+        "PlaneswalkerTypes" => DistinctProp::PlaneswalkerTypes,
+        "UnlockedDoorNames" => DistinctProp::DoorNames,
         _ => return None,
     };
     let of = a.get("objects").unwrap_or(&Value::Null);
@@ -629,7 +618,8 @@ fn depth(n: &Num) -> usize {
         | Expr::Sub(a, b)
         | Expr::Div(a, b, _)
         | Expr::Max(a, b)
-        | Expr::Min(a, b) => depth(a).max(depth(b)),
+        | Expr::Min(a, b)
+        | Expr::Pow(a, b) => depth(a).max(depth(b)),
         _ => 0,
     }
 }

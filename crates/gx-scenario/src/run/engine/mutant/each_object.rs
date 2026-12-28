@@ -1,5 +1,5 @@
 // group: EachObject + HOMES + SCOPED
-//! `gx-scenario::run::engine::mutant::each_object`: the wrong compiles of an instruction done
+//! `gx-scenario::run::engine::mutant::each_object`: the wrong lowerings and compiles of an instruction done
 //! for each object of a set (CR 608.2c, 608.2f, 608.2h), each a branch behind
 //! `toggle::on("name")` ([`toggle`] names it).
 
@@ -14,6 +14,8 @@ group! {
     /// The controller of an object an earlier step moved is read where the object is now, so
     /// it is its owner (wrong, CR 608.2h).
     EachObjectControllerNow,
+    /// "Each of those creatures you don't control" is each of those creatures (wrong, CR 608.2c).
+    EachTappedOfAnyKind,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -42,6 +44,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-artifact-has-the-last-controller-of-each-permanent-it-exiled-draw"],
     ),
+    (
+        M::EachTappedOfAnyKind,
+        &["603.3d"],
+        &["a-real-entry-trigger-taps-exactly-as-many-targets-as-its-source-was-cast-with"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -52,6 +59,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::EachObjectControllerNow,
         "gx-compile::routine::each_object",
     ),
+    (M::EachTappedOfAnyKind, "gx-front::lower::xrun"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -60,5 +68,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EachObjectRunsOnce => "each-object-runs-once",
         M::EachObjectOneAtATime => "each-object-one-at-a-time",
         M::EachObjectControllerNow => "each-object-controller-now",
+        M::EachTappedOfAnyKind => "each-tapped-of-any-kind",
     }
 }

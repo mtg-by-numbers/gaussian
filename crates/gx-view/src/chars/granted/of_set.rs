@@ -14,6 +14,7 @@
 //!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Granted abilities").
 
+use crate::chars::scope::board::Board;
 use core::cell::Cell;
 
 use super::super::{ID, Walk, sig_of};

@@ -1,0 +1,64 @@
+# Four seats. A real Aura (Oracle id 12956c07) goes on a creature an opponent controls, taps it and takes its counters. The
+# creature loses its abilities and is a 1/1 of one creature type with a set name and "{T}: Add {C}" (612.8, 613.1f). Two of
+# them share the name, and what grows the creatures with the name of one grows both and no other (201.2).
+scenario a-real-aura-turns-a-creature-into-a-named-citizen-with-a-mana-ability
+cites 612.8
+source cr-rule 612.8
+seats 4
+format commander
+tag aura static name mana layer oracle multiplayer
+def "Kind Trader" oracle 12956c07-e679-471b-8dcb-2a2d15b0be55
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Great Frog" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Kin Growth" oracle 359db1e6-bed9-412f-9e7c-f827ff6f2229
+
+[setup]
+card p2 battlefield "Moss Bear" as @a counter +1/+1 2
+card p3 battlefield "Great Frog" as @b
+card p2 battlefield "Moss Bear" as @plain
+card p1 battlefield "Kind Trader" as @u attached @b
+card p1 hand "Kind Trader" as @x
+card p1 hand "Kin Growth" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{1}{G}
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @x target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a
+counter @a +1/+1 0
+stats @a 1 1
+subtype @a Citizen
+not-subtype @a Bear
+
+[actions]
+p1 cast @k target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @a 3 3
+stats @b 3 3
+stats @plain 2 2
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+offered activate @a 0

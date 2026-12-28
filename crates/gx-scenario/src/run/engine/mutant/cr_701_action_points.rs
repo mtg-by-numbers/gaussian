@@ -131,6 +131,12 @@ group! {
     /// An "if this creature is your Ring-bearer" condition is ignored
     /// (CR 701.54e).
     RingBearerCondIgnored,
+    /// No creature is found to be a player's Ring-bearer when an ability reads it
+    /// (CR 701.54e).
+    RingBearerOfNobody,
+    /// A Ring-bearer that is no creature counts as the creature chosen just now, when none was
+    /// (CR 701.54a).
+    RingChosenAnyBearer,
     /// A manifested, cloaked or dread-manifested card enters face up
     /// (CR 701.40a, 708.2a).
     ManifestFaceUp,
@@ -154,6 +160,13 @@ group! {
     /// A countered spell goes to its owner's graveyard though the effect says
     /// another zone (CR 614.6).
     CounteredAlwaysToYard,
+    /// A card an effect puts onto the battlefield face down is a plain 2/2, whatever that effect
+    /// lists for it (wrong, CR 708.2).
+    FaceDownPutIsPlain,
+    /// The subtype that an effect lists for a face-down card is dropped (wrong, CR 708.2).
+    FaceDownSubtypeDropped,
+    /// A creature card that is no manifested or cloaked one turns up for its mana cost (wrong, CR 708.7).
+    FaceDownPutTurnsUpForMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -199,6 +212,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RingStuckAtOne, "ring-stuck-at-one"),
     (M::RingTemptNeedsCreature, "ring-tempt-needs-creature"),
     (M::RingBearerCondIgnored, "ring-bearer-cond-ignored"),
+    (M::RingBearerOfNobody, "ring-bearer-of-nobody"),
+    (M::RingChosenAnyBearer, "ring-chosen-any-bearer"),
     (M::ManifestFaceUp, "manifest-enters-face-up"),
     (M::DreadNoGraveyard, "dread-no-graveyard"),
     (M::DreadEmptySilent, "dread-empty-silent"),
@@ -206,6 +221,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttachReverted, "attach-does-nothing"),
     (M::EquipReattaches, "reattach-to-same-host"),
     (M::UnattachIgnored, "unattach-ignored"),
+    (M::FaceDownPutIsPlain, "face-down-put-is-plain"),
+    (M::FaceDownSubtypeDropped, "face-down-subtype-dropped"),
+    (M::FaceDownPutTurnsUpForMana, "face-down-put-turns-up-for-mana"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -250,6 +268,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::RingChosenAnyBearer,
+        &["701.54a"],
+        &["no-creature-is-chosen-while-the-old-ring-bearer-is-no-creature"],
+    ),
     (
         M::ScryOrderSeenMidway,
         &["401.2"],
@@ -388,11 +411,42 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.54d"],
         &["the-ring-tempts-you-triggers-even-with-no-creatures"],
     ),
+    (
+        M::RingBearerOfNobody,
+        &["701.54a"],
+        &[
+            "a-real-saga-mills-the-power-of-the-chosen-ring-bearer",
+            "a-real-land-entering-tempts-only-a-player-with-no-ring-bearer",
+            "a-real-horror-keeps-its-token-while-it-is-the-ring-bearer",
+            "a-real-creature-draws-when-another-creature-is-chosen",
+        ],
+    ),
     // Only a library with no card reaches the point.
     (
         M::DreadEmptySilent,
         &["701.62b"],
         &["manifest-dread-triggers-even-on-an-empty-library"],
+    ),
+    (
+        M::FaceDownPutIsPlain,
+        &["708.3"],
+        &[
+            "a-real-lord-puts-the-creature-cards-it-milled-face-down-as-artifact-creatures",
+            "a-real-craft-puts-the-top-two-cards-of-the-player-it-hit-face-down",
+            "a-real-saga-puts-the-creature-cards-it-exiled-face-down",
+            "a-real-planeswalker-puts-chosen-cards-from-the-hand-face-down-as-five-fives",
+            "a-real-treefolk-returns-a-creature-face-down-as-a-forest",
+        ],
+    ),
+    (M::FaceDownPutTurnsUpForMana, &["708.3"], &["a-creature-card-a-real-effect-put-face-down-has-no-way-up-for-its-mana-cost"]),
+    (
+        M::FaceDownSubtypeDropped,
+        &["708.3"],
+        &[
+            "a-real-lord-puts-the-creature-cards-it-milled-face-down-as-artifact-creatures",
+            "a-real-treefolk-returns-a-creature-face-down-as-a-forest",
+            "a-token-copy-of-a-real-face-down-artifact-creature-is-one-too",
+        ],
     ),
 ];
 
@@ -439,6 +493,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RingStuckAtOne, "gx-core::exec"),
     (M::RingTemptNeedsCreature, "gx-core::exec"),
     (M::RingBearerCondIgnored, "gx-core::control::combat"),
+    (M::RingBearerOfNobody, "gx-core::control::combat"),
+    (M::RingChosenAnyBearer, "gx-core::control::combat"),
     (M::ManifestFaceUp, "gx-core::exec"),
     (M::DreadNoGraveyard, "gx-core::exec"),
     (M::DreadEmptySilent, "gx-core::exec"),
@@ -446,4 +502,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachReverted, "gx-core::exec::attach"),
     (M::EquipReattaches, "gx-core::exec::attach"),
     (M::UnattachIgnored, "gx-core::exec::attach"),
+    (M::FaceDownPutIsPlain, "gx-core::exec::library"),
+    (M::FaceDownSubtypeDropped, "gx-view::chars::subtype"),
+    (M::FaceDownPutTurnsUpForMana, "gx-core::control::special"),
 ];

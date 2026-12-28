@@ -1,0 +1,36 @@
+# The land it asks for is sacrificed, and an effect exiles it instead of putting it into a graveyard. The player started to pay,
+# so the price is paid and the land enters (CR 118.12, 614.6).
+scenario a-real-price-of-a-sacrificed-land-is-paid-though-it-is-exiled-instead
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Wood Taker" oracle 6c9a854c-0509-4ed4-9d94-c45b823b65e5
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "No Graves" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 hand "Wood Taker" as @v
+card p1 battlefield "Green Land" as @a
+card p2 battlefield "No Graves" as @n
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority main1
+zone @v battlefield
+zone @a exile

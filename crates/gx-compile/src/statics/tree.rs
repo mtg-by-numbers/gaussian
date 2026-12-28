@@ -58,6 +58,14 @@ pub(super) fn gate_of(
     if matches!(gate.cond, cond::COMPOUND | cond::HAS_DESIGNATION) {
         return Err("engine:static condition beside a payment".to_owned());
     }
+    // CR 614.12: what a permanent is as it enters asks its own statics of layers 2 to 5.
+    if !cond::gate(gate.cond).enters
+        && parts
+            .iter()
+            .any(|p| !super::gate::late(p.op) && !p.scope.attached)
+    {
+        return Err("engine:static condition as it enters".to_owned());
+    }
     Ok(gate)
 }
 
@@ -100,7 +108,7 @@ fn row(
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
     let (cond, arg) = cond_arg(c, parts.is_empty(), flags, st)?;
-    // Ward and an ability remover ask the seat too (`gx_view::ce::designation_gate`).
+    // No card counts these two under a designation, so no board shows it.
     if cond == self::cond::HAS_DESIGNATION && counts(parts, kw::EXALTED | kw::FLANKING) {
         return Err("engine:static designation part".to_owned());
     }

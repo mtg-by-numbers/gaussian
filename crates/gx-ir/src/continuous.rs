@@ -65,6 +65,13 @@ pub enum Duration {
     /// For as long as the source, which this body put into exile, stays there: it ends as the card
     /// leaves exile, and is not made when the card did not get there (CR 702.99c, 400.7, 611.2b).
     WhileSourceInExile,
+    /// Until the end of the next turn of the controller of the ability that made it, in the cleanup step
+    /// (CR 611.2a, 514.2): never the turn it is made in; for a player who left the game, until that
+    /// turn would have begun (CR 800.4m).
+    EndOfYourNextTurn,
+    /// Until the next end step, whoever's turn it is, begins; made in an end step, it lasts until the one
+    /// after (CR 611.2a, 513.1).
+    UntilNextEndStep,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

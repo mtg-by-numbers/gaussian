@@ -1,0 +1,36 @@
+# At the beginning of its controller's end step a token is made if they control a creature with power greater than its
+# base power (Oracle id 1d078108, CR 208.4b), here one with a counter.
+scenario a-real-creature-makes-a-token-while-one-has-power-above-its-base
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag creature token end-step oracle multiplayer
+def "Stand-in Recruiter" oracle 1d078108-f88c-4a32-a28f-bae5182b2f53
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Recruiter" as @s
+card p1 battlefield "Two Drop" as @a counter +1/+1 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3

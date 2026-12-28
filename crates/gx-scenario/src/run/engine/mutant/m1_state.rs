@@ -40,6 +40,12 @@ group! {
     /// the one whose old place was written first becomes a target again (wrong,
     /// CR 702.21a, 115.7d).
     TradedTargetHeardAgain,
+    /// The state of a state trigger is asked again as its ability resolves, like
+    /// an intervening "if" (wrong, CR 603.8, 603.4).
+    StateAskedAgain,
+    /// A count of permanents of the chosen colour is none, not undefined, when no colour was
+    /// chosen: "you control no permanents of that colour" holds (wrong, CR 607.5a).
+    UndefinedChoiceCounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +63,7 @@ pub const POINTS: &[(M, &str)] = &[
         "changed-target-heard-by-chooser",
     ),
     (M::KeptTargetHeardAgain, "kept-target-heard-again"),
+    (M::UndefinedChoiceCounted, "undefined-choice-counts-none"),
     (M::TradedTargetHeardAgain, "traded-target-heard-again"),
 ];
 
@@ -65,6 +72,7 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::StateCountKeepsSource => Some("state-count-keeps-source"),
+        M::StateAskedAgain => Some("state-asked-again"),
         M::StateRepends
         | M::MovesGoneSource
         | M::StateAtPriorityOnly
@@ -72,7 +80,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CostAnotherComparesThePlace
         | M::ChangedTargetHeardByChooser
         | M::KeptTargetHeardAgain
-        | M::TradedTargetHeardAgain => None,
+        | M::TradedTargetHeardAgain
+        | M::UndefinedChoiceCounted => None,
     }
 }
 
@@ -134,6 +143,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.21a"],
         &["two-warded-targets-that-trade-places-are-not-heard-again"],
     ),
+    (
+        M::StateAskedAgain,
+        &["603.8"],
+        &["a-real-state-trigger-over-a-life-total-does-not-ask-it-again"],
+    ),
+    (
+        M::UndefinedChoiceCounted,
+        &["607.5a"],
+        &["a-real-permanent-that-chose-no-colour-is-not-sacrificed"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -142,6 +161,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StateAtPriorityOnly, "gx-core::act::commit"),
     (M::MovesGoneSource, "gx-core::exec::pay::pay_resolve"),
     (M::StateCountKeepsSource, "gx-compile::layout::statetrig"),
+    (M::StateAskedAgain, "gx-compile::layout::statetrig"),
+    (M::UndefinedChoiceCounted, "gx-core::trigger::cond::tested"),
     (M::WardGoneNoAsk, "gx-core::exec::pay::pay_step"),
     (
         M::CostAnotherComparesThePlace,

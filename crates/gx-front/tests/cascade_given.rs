@@ -69,6 +69,22 @@ fn a_static_giving_cascade_is_one_cast_trigger_for_each_instance() {
     }
 }
 
+/// CR 702.60a, 702.60b: a ripple term is one cast trigger that reads the event's spell; one without a
+/// fixed number is not taken.
+#[test]
+fn ripple_given_to_spells_is_a_cast_trigger_of_the_spell() {
+    let four = r#""Ripple","operands":[{"kind":"Number","args":{"kind":"Constant","args":4}}]"#;
+    let text = rule_text(1, "").replace(r#""Cascade","operands":[]"#, four);
+    let abs = cascade_given::abilities(&v(&text)).expect("taken");
+    let abs = format!("{:?}", abs.expect("lowers"));
+    assert!(
+        abs.contains("RevealTops") && abs.contains("SharesNameWith(EventSubject)"),
+        "{abs}"
+    );
+    let bare = rule_text(1, "").replace("Cascade", "Ripple");
+    assert!(cascade_given::abilities(&v(&bare)).is_none());
+}
+
 #[test]
 fn another_ability_given_to_spells_keeps_refusing() {
     let other = rule_text(1, "").replace("Cascade", "Convoke");

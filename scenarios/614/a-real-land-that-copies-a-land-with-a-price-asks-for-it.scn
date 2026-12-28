@@ -1,0 +1,42 @@
+# It enters tapped as a copy of a land that asks for a Forest to sacrifice: the copied text is asked too, and the copy is tapped
+# (CR 614.12a, 707.5).
+scenario a-real-land-that-copies-a-land-with-a-price-asks-for-it
+cites 614.12a 707.5
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Wood Taker" oracle 6c9a854c-0509-4ed4-9d94-c45b823b65e5
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Land Mimic" oracle 4001b868-ada1-43f4-92e2-27ab0e80c913
+
+[setup]
+card p1 hand "Land Mimic" as @v
+card p1 battlefield "Green Land" as @a
+card p1 battlefield "Green Land" as @b
+card p2 battlefield "Wood Taker" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v
+p1 choose @h
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @b
+
+[expect]
+decision p1 priority main1
+zone @v battlefield
+tapped @v
+zone @b graveyard
+zone @a battlefield

@@ -9,6 +9,7 @@
 //! | `PlayerRule::DamageLifeFloor` a constant | `Rule::DamageFloor(n)` | 614.1, 120.3a |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
+//! | `PlayerRule::Prohibit` `Activate` ([`ban::activated`]) | `Rule::CantActivateSome` | 602.5, 605.1a, 606.1 |
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
 //! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
@@ -33,6 +34,7 @@ pub(super) mod named;
 mod permit;
 mod skip;
 pub mod turn;
+pub(super) use ban::activated;
 
 use super::filter::{filter, player_set};
 use super::{Refusal, args, kind, shape};
@@ -70,7 +72,8 @@ fn owned(c: &Value) -> Option<&Value> {
     }
     let a = args(c);
     let (k, v) = only(a)?;
-    (OWNED.contains(&k) || k == "Prohibit" && only(v)?.0 == "PlayLand").then_some(a)
+    (OWNED.contains(&k) || k == "Prohibit" && matches!(only(v)?.0, "PlayLand" | "Activate"))
+        .then_some(a)
 }
 
 /// The number of additional land plays a `AdditionalLandPlays` names
@@ -234,7 +237,13 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         // CR 402.2: "is reduced by", "is increased by". A size that is set refuses: the last effect
         // that sets it would win (CR 613.7), and no row says when it began.
         Some(("HandSize", s)) => Change::Rule(Box::new(Rule::HandSizeBy(hand_change(s)?))),
-        Some(("Prohibit", v)) => Change::Rule(Box::new(land_ban(v)?)),
+        Some(("Prohibit", v)) => Change::Rule(Box::new(match only(v) {
+            Some(("Activate", x)) => {
+                let (which, of) = ban::activated(x)?;
+                Rule::CantActivateSome(which, of)
+            }
+            _ => land_ban(v)?,
+        })),
         // CR 614.1: "damage that would reduce your life total to less than N reduces it to N instead".
         Some(("DamageLifeFloor", n)) => Change::Rule(Box::new(Rule::DamageFloor(
             small(n).ok_or_else(|| shape("life floor"))?,

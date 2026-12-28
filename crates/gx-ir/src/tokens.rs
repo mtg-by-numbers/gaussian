@@ -119,6 +119,8 @@ pub struct CopyExcept {
     pub add_supertypes: Vec<Supertype>,
     /// Plain keywords the copy has as a copiable value (CR 707.9a).
     pub add_keywords: Vec<Keyword>,
+    /// It has those keywords only if the copy is a creature (CR 707.9f).
+    pub if_creature: bool,
     /// Abilities that are no plain keyword, which the copy has as copiable values (CR 707.9a).
     pub add_abilities: Vec<crate::ability::Ability>,
     /// "It has this ability": the ability that makes the copy is one of them (CR 707.9a).

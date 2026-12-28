@@ -53,7 +53,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 612.5 | Exchanging text boxes | `gx-view::chars` layer 3 text-source swap | `view` | partial: swaps text and keywords only; gx not-impl: no op changes text (`gx-view::chars` has no layer 3, #3445) |
 | 612.6 | Having the full text of another object | `gx-view::chars` layer 3 text-source pointer | `view` | not-impl; gx not-impl: no op changes text (`gx-view::chars` has no layer 3, #3445) |
 | 612.7 | Having all names of a set of cards | `gx-view::chars` name flag "all names of" a set | `view` | not-impl; gx not-impl: no op changes text (`gx-view::chars` has no layer 3, #3445) |
-| 612.8 | Effects that set a name | `gx-view::chars` layer 3 name write | `view` | follows; gx not-impl: no scenario cites it |
+| 612.8 | Effects that set a name | `gx-view::chars` layer 3 name write | `view` | follows; gx follows (11 scn) |
 | 612.9 | Name stickers add words to a name | `gx-view::chars` layer 3 name write from a sticker record | `view` | unknown: stickers; gx n/a: Un-set name stickers, not modelled |
 | 612.10 | Splice adds rules text to a spell | `gx-core::control::cast` marks spliced cards on the spell and `gx-core::control::resolve` walks their routines after the main spell ([05 Splice](../hld/05-cast-resolve.md#splice-cr-70247-61210)) | `frame` | follows; gx follows on real cards (`a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host`, `two-real-spliced-cards-resolve-in-the-order-their-caster-chose`, `a-spliced-card-whose-cost-taps-a-creature-taps-it-as-the-spell-is-cast`) |
 

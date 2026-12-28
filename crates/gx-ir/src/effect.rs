@@ -32,7 +32,7 @@ use crate::value::Value;
 mod counter;
 pub use counter::*;
 mod destination;
-pub use destination::Destination;
+pub use destination::{BENEATH, Destination};
 mod mana;
 pub use mana::Mana;
 mod choose;
@@ -862,6 +862,14 @@ pub enum Effect {
     /// The player's life total is exchanged with another number (CR 701.12c, 701.12g): each becomes
     /// what the other was, or nothing happens (CR 701.12a).
     ExchangeLife(PlayerRef, LifeFor),
+    // fam-given (appended)
+    /// Each of the players gets one emblem with all of these abilities, and owns and controls it
+    /// (CR 114.1, 114.2). For the controller of the effect it is [`Effect::CreateEmblem`] or
+    /// [`Effect::CreateEmblemOf`].
+    EmblemFor(PlayerSet, Vec<crate::ability::Ability>),
+    // counters (appended)
+    /// Counters are removed or moved, as many of each kind as the controller picks (CR 122.1, 122.5, 608.2d).
+    PickedCounters(Box<PickedCounters>),
 }
 
 /// What a life total is exchanged with ([`Effect::ExchangeLife`]).

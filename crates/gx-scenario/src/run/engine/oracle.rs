@@ -66,8 +66,8 @@ pub struct OracleBook {
     /// each printed ability compiles to (`gx_compile::layout::ability_rows`);
     /// `None` when the face does not compile alone.
     printed: Vec<Vec<Option<Vec<lines::Line>>>>,
-    /// Per def row, the subtypes of the cards that may be revealed for it to
-    /// enter untapped (`lines::shown_to_enter`).
+    /// Per def row, the subtypes of the cards that may be revealed for it as
+    /// it enters (`lines::shown_to_enter`).
     shown: Vec<Vec<String>>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
     stub_cant_move: bool,
@@ -418,7 +418,7 @@ impl Opened {
         })
     }
 
-    /// What may be revealed for each of `cards` to enter untapped.
+    /// What may be revealed for each of `cards` as it enters.
     fn shown(&self, cards: &[Lowered]) -> Vec<Vec<String>> {
         let of = |l| (self.face_text(l, 0)).map_or_else(Vec::new, lines::shown_to_enter);
         cards.iter().map(of).collect()

@@ -35,6 +35,29 @@ impl Text<'_> {
             .ok_or_else(|| "compile:manifested object before its manifest".into())
     }
 
+    /// Takes the registers of the objects made, picked, exiled and returned so far: a mode names its
+    /// own, counted from its first (CR 608.2c, 700.2). [`Text::made_objects`] puts them back.
+    pub(super) fn own_objects(&mut self) -> [Vec<u8>; 4] {
+        // Wrong compile (CR 608.2c): a mode names those of the modes before it.
+        if crate::toggle::on("mode-names-the-objects-of-the-one-before") {
+            return Default::default();
+        }
+        [
+            &mut self.made,
+            &mut self.picked,
+            &mut self.exiled,
+            &mut self.returned,
+        ]
+        .map(core::mem::take)
+    }
+
+    /// Puts back what [`Text::own_objects`] took.
+    pub(super) fn made_objects(&mut self, objects: [Vec<u8>; 4]) {
+        if !crate::toggle::on("mode-names-the-objects-of-the-one-before") {
+            [self.made, self.picked, self.exiled, self.returned] = objects;
+        }
+    }
+
     /// Whether operand `o` is a register that stays 0 when there was nothing to pick, to exile or
     /// to put where the instruction said (CR 608.2c, 608.2d). A returned object's is dead instead
     /// ([`Text::pin_returned`]).
@@ -63,6 +86,12 @@ impl Text<'_> {
     /// to the battlefield made (`ObjRef::Returned`, CR 400.7, 608.2c); a read
     /// before that return compiled has no register and refuses.
     pub(crate) fn returned_operand(&self, k: u8) -> Result<String, Refusal> {
+        // CR 713.8c: in the `both` copy, a return collected both cards into a set and never wrote
+        // the single-object register; refuse here so `for_both` leaves the copy out instead of
+        // silently dropping an instruction that reads a dead register.
+        if self.returned_set(k).is_some() {
+            return Err("compile:returned set as one object".into());
+        }
         // Wrong compile (CR 400.7, 608.2c): "it" is the object that left.
         if crate::toggle::on("returned-object-is-the-old-one") {
             return Ok("ctx.self".into());
@@ -111,6 +140,25 @@ impl Text<'_> {
         let line = format!("GET r{r}, ctx.controller, #{attached}");
         self.lines.push(line);
         Ok(Some(r))
+    }
+
+    /// Associates the most recently pinned [`Self::returned`] entry with set register `set`
+    /// (used in the `both` copy when a melded permanent returns two cards, CR 713.8c).
+    pub(crate) fn note_returned_set(&mut self, set: u8) {
+        if let Some(k) = self.returned.len().checked_sub(1) {
+            self.returned_sets.push((k, set));
+        }
+    }
+
+    /// The set register holding the cards returned by the `k`th return, when the `both` copy
+    /// collected both cards of a melded permanent into a set (CR 713.8c).
+    pub(crate) fn returned_set(&self, k: u8) -> Option<u8> {
+        let k = usize::from(k);
+        self.returned_sets
+            .iter()
+            .rev()
+            .find(|&&(idx, _)| idx == k)
+            .map(|&(_, s)| s)
     }
 
     /// The operand holding the permanent the body's `k`th pick chose

@@ -86,16 +86,23 @@ pub(super) const fn ends_by_state(dur_kind: u8) -> bool {
 /// source `src` became as its ability's cost was paid (CR 400.7j). A card that has left exile since can't be
 /// cast from there as that object, so the effect has no end then (CR 611.2a). `None` for "while this card
 /// stays in exile" of a card that is not there: the effect does not begin (CR 611.2b, 702.99c). Any
-/// other duration `dur_kind` stays, with no object that ends it.
+/// other duration `dur_kind` stays, with no object that ends it; "until the end of your next turn" has
+/// the turn it is made in, and "until the next" step the code of that step (`step`).
 pub(super) fn in_exile<G: EmitStore + ?Sized>(
     g: &mut G,
     dur_kind: u8,
-    src: u32,
+    (src, step): (u32, u8),
 ) -> Option<(u8, u32)> {
     use gx_state::event::emit::dur;
     use gx_state::store::ObjRef;
     if !matches!(dur_kind, dur::UNTIL_CAST | dur::WHILE_IN_EXILE) {
-        return Some((dur_kind, 0));
+        let until = match dur_kind {
+            // CR 611.2a: the turn it is made in is not the next one.
+            dur::END_OF_YOUR_NEXT_TURN => g.regions().turn_plan.turn_no,
+            dur::UNTIL_STEP => u32::from(step),
+            _ => 0,
+        };
+        return Some((dur_kind, until));
     }
     let r = g.regions();
     let o = ObjRef::from_u32(src);
@@ -133,10 +140,12 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::WHILE_ON_BATTLEFIELD
                 | dur::WHILE_CONTROLLED
                 | dur::WHILE_TAPPED
+                | dur::UNTIL_STEP
                 | dur::WHILE_COUNTER
                 | dur::WHILE_PHASED_IN
                 | dur::UNTIL_CAST
                 | dur::WHILE_IN_EXILE
+                | dur::END_OF_YOUR_NEXT_TURN
         )
     })
 }
@@ -227,6 +236,7 @@ pub(super) fn sets_state(p: &Part) -> bool {
             | Op::SetPt
             | Op::SetPower
             | Op::SetToughness
+            | Op::SetName
     ) && !p.cda
         && !p.from_regs
 }

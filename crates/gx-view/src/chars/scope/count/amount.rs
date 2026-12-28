@@ -6,6 +6,7 @@
 
 use super::super::Walk;
 use crate::ce::linked;
+use crate::chars::scope::board::Board;
 use crate::chars::values::Values;
 use crate::chars::{
     ChEntry, ch_flag, creature_types_of, field, has_subtype, party, sig, sig_of, subtypes,
@@ -33,6 +34,11 @@ impl Walk<'_, '_> {
                 .max()
                 .unwrap_or(0),
             amount::HANDS => who.map(|s| self.hand_cards(zone::hand(s))).sum(),
+            // Engine point (CR 104.3, wrong): the players still in the game.
+            amount::PLAYERS if n != 0 && gx_state::mutant::on("lost-players-are-the-living") => {
+                n * who.count() as i32
+            }
+            amount::PLAYERS if n != 0 => n * self.f.left.count_ones() as i32,
             amount::PLAYERS => who.count() as i32,
             amount::YARDS => who.filter(|&s| self.held(zone::graveyard(s)) >= n).count() as i32,
             amount::PARTY if who.any(|s| s == usize::from(ctl)) => {

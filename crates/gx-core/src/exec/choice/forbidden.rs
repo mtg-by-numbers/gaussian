@@ -7,7 +7,9 @@
 //!
 //! Cost: one load for each such choice in a program without a card that forbids a move (`Program::has_cant_move`).
 
-use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
+use gx_prog::op::{
+    Arg, Ctx as Slot, FOLLOW_SOURCE_EXILE, FOLLOW_SOURCE_GRAVE, FOLLOW_SUBJECT, Instr, Opcode,
+};
 use gx_state::event::emit::set_tail;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -61,12 +63,32 @@ fn cause(ins: &Instr) -> Option<Cause> {
     Cause::from_u8(Exec::imm(ins.args[2]) as u8)
 }
 
+/// How the guarded ops find the card(s) the source or event subject became.
+#[derive(Clone, Copy)]
+enum Became {
+    /// A `FOR_EACH_OBJ` loop at op index `at`.
+    Loop(u16),
+    /// A `FOLLOW` op with subject sentinel `subject` and its destination register(s).
+    Follow {
+        subject: Arg,
+        regs: [Option<Arg>; 2],
+    },
+}
+
+/// Whether `subject` is a valid `FOLLOW` subject sentinel.
+fn is_follow_subject(subject: Arg) -> bool {
+    matches!(
+        subject,
+        FOLLOW_SOURCE_GRAVE | FOLLOW_SOURCE_EXILE | FOLLOW_SUBJECT
+    )
+}
+
 /// What the guarded ops of a yes or no were read to do so far.
 #[derive(Default)]
 struct Yes {
-    /// The loop that finds the card the source became, by its op's place.
-    became: Option<u16>,
-    /// The object to move is in the set register.
+    /// The loop or `FOLLOW` that finds the card(s) the source or subject became.
+    became: Option<Became>,
+    /// The object(s) to move are in the set register.
     added: bool,
     /// The one move, by its cause.
     moved: Option<Cause>,
@@ -75,29 +97,72 @@ struct Yes {
 }
 
 impl Yes {
+    fn is_follow(&self) -> bool {
+        matches!(self.became, Some(Became::Follow { .. }))
+    }
+
+    fn is_follow_reg(&self, a: Arg) -> bool {
+        matches!(self.became, Some(Became::Follow { regs, .. }) if regs.contains(&Some(a)))
+    }
+
     /// Reads the op at `at`: `None` when a yes does something else than the one move of the source.
     fn read(&mut self, at: u16, ins: &Instr) -> Option<()> {
-        let [first, second, _] = ins.args;
-        let this = Arg::Ctx(Slot::Source);
         if matches!(ins.op, Opcode::Jump | Opcode::JumpIf) {
             return Some(());
         }
         if self.moved.is_some() {
-            return match ins.op {
-                Opcode::CountSet if self.added => {
-                    self.counted = true;
-                    Some(())
-                }
-                Opcode::Reflex if self.counted => Some(()),
-                _ => None,
-            };
+            return self.read_after_move(ins);
         }
+        self.read_before_move(at, ins)
+    }
+
+    fn read_after_move(&mut self, ins: &Instr) -> Option<()> {
+        let first = ins.args[0];
+        match ins.op {
+            Opcode::CountSet if self.added => {
+                self.counted = true;
+                Some(())
+            }
+            Opcode::Reflex if self.counted => Some(()),
+            Opcode::Move if !self.added && self.is_follow_reg(first) => {
+                (self.moved == cause(ins)).then_some(())
+            }
+            Opcode::BatchClose if !self.added && self.is_follow() => Some(()),
+            _ => None,
+        }
+    }
+
+    fn read_follow(&mut self, ins: &Instr) -> Option<()> {
+        let [first, second, third] = ins.args;
+        if self.added || self.became.is_some() || !is_follow_subject(second) {
+            return None;
+        }
+        let other = match third {
+            r @ Arg::Reg(n) if n != 0 => Some(r),
+            _ => None,
+        };
+        self.became = Some(Became::Follow {
+            subject: second,
+            regs: [Some(first), other],
+        });
+        Some(())
+    }
+
+    fn read_before_move(&mut self, at: u16, ins: &Instr) -> Option<()> {
+        let [first, second, _] = ins.args;
+        let this = Arg::Ctx(Slot::Source);
         match ins.op {
             Opcode::Get | Opcode::Eq | Opcode::SetOp | Opcode::Next => {}
-            Opcode::ForEachObj if !self.added => self.became = Some(at),
+            Opcode::BatchOpen if !self.added && self.is_follow() => {}
+            Opcode::ForEachObj if !self.added && self.became.is_none() => {
+                self.became = Some(Became::Loop(at));
+            }
+            Opcode::Follow => return self.read_follow(ins),
             Opcode::SetAdd if (second == this) == self.became.is_none() => self.added = true,
             Opcode::MoveSet if self.added => self.moved = Some(cause(ins)?),
-            Opcode::Move if !self.added && first == this => self.moved = Some(cause(ins)?),
+            Opcode::Move if !self.added && (first == this || self.is_follow_reg(first)) => {
+                self.moved = Some(cause(ins)?);
+            }
             _ => return None,
         }
         Some(())
@@ -139,12 +204,17 @@ fn cant_say_yes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         yes.read(at, &ins)?;
     }
     let cause = yes.moved.filter(|_| r == reg)?;
-    let slot = match yes.became {
-        Some(at) => became_slot(cx, f, pc, at)?,
-        None => source_slot(cx, f)?,
-    };
-    cx.pull(ViewId::Chars).ok()?;
-    Some(object::cant_move(cx, cause, slot))
+    match yes.became {
+        Some(became) => {
+            let set = became_set(cx, f, pc, became)?;
+            set_all_cant_move(cx, f, set, cause)
+        }
+        None => {
+            let slot = source_slot(cx, f)?;
+            cx.pull(ViewId::Chars).ok()?;
+            Some(object::cant_move(cx, cause, slot))
+        }
+    }
 }
 
 /// The slot of the source of the ability that frame `f` resolves, while that object exists (CR 113.7a, 400.7).
@@ -159,27 +229,77 @@ fn source_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     resolve(slots, ObjRef::from_u32(ability.stack_source)).map(usize::from)
 }
 
-/// The slot of the one card the guarded loop at `at` goes over (CR 400.7e). "You may exile it" is asked only while the
-/// card is there, so the ops before the question have run the same loop, over the same filter, and counted its set.
-fn became_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The set register counted before `pc` that holds the card(s) `became` refers to (CR 400.7e, 713.8c).
+fn became_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     pc: u16,
-    at: u16,
+    became: Became,
 ) -> Option<usize> {
-    let each = posed_filter(cx, f, at, Opcode::ForEachObj)?;
-    let set = (1..pc).find_map(|q| {
+    match became {
+        Became::Loop(at) => {
+            let each = posed_filter(cx, f, at, Opcode::ForEachObj)?;
+            (1..pc).rev().find_map(|q| {
+                let count = posed_instr(cx, f, q).filter(|i| i.op == Opcode::CountSet)?;
+                let next = posed_instr(cx, f, q - 1).filter(|i| i.op == Opcode::Next)?;
+                let asked = posed_filter(cx, f, Exec::imm(next.args[0]), Opcode::ForEachObj)?;
+                (asked == each).then_some(usize::from(Exec::imm(count.args[1])))
+            })
+        }
+        Became::Follow { subject, .. } => follow_set(cx, f, pc, subject),
+    }
+}
+
+/// The set register filled by `FOLLOW <subject>` + 1 or 2 `SET_ADD` ops and counted by `COUNT_SET`
+/// before `pc`.
+fn follow_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    subject: Arg,
+) -> Option<usize> {
+    (1..pc).rev().find_map(|q| {
         let count = posed_instr(cx, f, q).filter(|i| i.op == Opcode::CountSet)?;
-        let next = posed_instr(cx, f, q - 1).filter(|i| i.op == Opcode::Next)?;
-        let asked = posed_filter(cx, f, Exec::imm(next.args[0]), Opcode::ForEachObj)?;
-        (asked == each).then_some(usize::from(Exec::imm(count.args[1])))
-    })?;
+        let set = Exec::imm(count.args[1]);
+        let mut p = q.checked_sub(1)?;
+        let mut adds = 0u8;
+        while adds < 2 {
+            let Some(i) = posed_instr(cx, f, p) else {
+                break;
+            };
+            if i.op != Opcode::SetAdd || i.args[0] != Arg::Imm(set) {
+                break;
+            }
+            adds += 1;
+            p = p.checked_sub(1)?;
+        }
+        let follow = posed_instr(cx, f, p).filter(|i| i.op == Opcode::Follow)?;
+        (adds > 0 && follow.args[1] == subject).then_some(usize::from(set))
+    })
+}
+
+/// Whether set register `set` in frame `f` is non-empty and none of its member slots can make a
+/// move with `cause` (CR 608.2d, 614.17b, 713.8c).
+fn set_all_cant_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    set: usize,
+    cause: Cause,
+) -> Option<bool> {
     let len = cx.g.regions().slots.len() / 8;
     let held = usize::from(f.at) + FrameResolve::SIZE + set_tail::SETS + set * len;
-    let mut members = (0..len).step_by(8).filter_map(|w| {
-        let word = cx.read(held + w, 8);
-        (word != 0).then(|| (8 * w + word.trailing_zeros() as usize, word.count_ones()))
-    });
-    let (slot, n) = members.next()?;
-    (n == 1 && members.next().is_none()).then_some(slot)
+    cx.pull(ViewId::Chars).ok()?;
+    let mut any = false;
+    for w in (0..len).step_by(8) {
+        let mut word = cx.read(held + w, 8);
+        while word != 0 {
+            let b = word.trailing_zeros() as usize;
+            word &= word - 1;
+            any = true;
+            if !object::cant_move(cx, cause, 8 * w + b) {
+                return Some(false);
+            }
+        }
+    }
+    any.then_some(true)
 }

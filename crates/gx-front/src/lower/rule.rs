@@ -68,7 +68,7 @@
 //!
 //! A `Prohibit` of `Activate` with the unrestricted filter lowers to
 //! [`Rule::CantActivate`] ("its activated abilities can't be activated", CR
-//! 602.5); one with a filter keeps its `ObjectAction::Activate` refusal.
+//! 602.5); one "unless they're mana abilities" lowers to [`Rule::CantActivateSome`], any other filter refuses.
 //!
 //! Refused by kind name: `ObjectAction::Counter` (no
 //! counterspell is built) and the other `RuleChange`s.
@@ -119,6 +119,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::IgnoreDefender
         | Rule::ToughnessDamage
         | Rule::CantActivate
+        | Rule::CantActivateSome(..)
         | Rule::MayExert
         | Rule::CrewBonus(_)
         | Rule::UntapEachOtherStep
@@ -130,6 +131,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MustAttackPlayer(_)
         | Rule::MayStayTapped
         | Rule::CantBeCountered
+        | Rule::SpellsCantBeCountered(..)
         | Rule::NoLegendRule
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
@@ -193,6 +195,11 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
         // Mutant: the ban lowers to a harmless rule, the abilities stay usable.
         ("Activate", true) if crate::toggle::on("activate-ban-ignored") => Ok(Rule::MayExert),
         ("Activate", true) => Ok(Rule::CantActivate),
+        // CR 602.5, 605.1a: "unless they're mana abilities"; the objects are the static's subject.
+        ("Activate", false) => match super::player_rule::activated(v)? {
+            (which, Filter::Any) => Ok(Rule::CantActivateSome(which, Filter::Any)),
+            _ => Err("ObjectAction::Activate".to_owned()),
+        },
         // CR 508.1c, 802.3a: where the creatures may attack.
         ("Attack", false) => attack_where(v),
         // CR 509.1b: "can't block creatures with flying", "can block only
@@ -418,8 +425,11 @@ fn require_attack(body: &Value) -> Result<Rule, Refusal> {
         });
     }
     if let Some(("Players", players)) = single(body)
-        && let Ok(PlayerSet::One(p @ (PlayerRef::You | PlayerRef::Target(_) | PlayerRef::Bound(_)))) =
-            super::filter::player_set(players)
+        && let Ok(PlayerSet::One(p)) = super::filter::player_set(players)
+        && matches!(
+            p,
+            PlayerRef::You | PlayerRef::Target(_) | PlayerRef::Bound(_) | PlayerRef::EventSubject
+        )
     {
         return Ok(if crate::toggle::on("must-attack-as-cant") {
             Rule::CantAttack

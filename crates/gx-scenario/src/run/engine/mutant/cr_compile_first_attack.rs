@@ -73,6 +73,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-first-discard-of-the-turn-may-come-before-the-trigger-was-there"],
     ),
     (
+        M::BatchIsOnceEachTurn,
+        &["702.29c"],
+        &["a-real-creature-that-comes-after-the-first-cycled-card-waits-for-the-next-turn"],
+    ),
+    (
         M::EachEventCountsItsResolutions,
         &["603.7h"],
         &["the-resolutions-of-a-cast-or-copy-trigger-are-counted-together"],
@@ -111,7 +116,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeLossIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TokenCreatedIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::BatchIsOnceEachTurn, "gx-compile::layout::nth"),
-    (M::EachEventCountsItsResolutions, "gx-compile::routine::resolved"),
+    (
+        M::EachEventCountsItsResolutions,
+        "gx-compile::routine::resolved",
+    ),
     (M::OwnCardIsAnother, "gx-front::lower::ability"),
     (M::DelayedMayAskedNow, "gx-front::lower::flow"),
     (M::DelayedMayAskedOfGone, "gx-front::lower::flow"),

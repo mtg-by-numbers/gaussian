@@ -1,0 +1,47 @@
+# When creatures with power greater than their base power deal combat damage to a player, their controller draws a
+# card (Oracle id 3233af43, CR 208.4b). Both attackers have a counter, and the player is one: one card.
+scenario a-real-creature-draws-when-one-with-power-above-its-base-deals-damage
+cites 208.4b
+source cr-rule 208.4b
+seats 4
+format commander
+tag creature draw combat oracle multiplayer
+def "Stand-in Exemplar" oracle 3233af43-7826-4895-b67e-03c6102c2cd5
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "One Drop" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+
+[setup]
+card p1 battlefield "Stand-in Exemplar" as @s
+card p1 battlefield "Two Drop" as @a counter +1/+1 1
+card p1 battlefield "One Drop" as @b counter +1/+1 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+count p1 hand 1

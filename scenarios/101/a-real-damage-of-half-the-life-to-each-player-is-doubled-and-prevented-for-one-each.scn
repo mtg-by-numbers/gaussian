@@ -1,0 +1,72 @@
+# Each player is dealt damage equal to half their life in one event (CR 101.4, 120.3). One
+# opponent has a shield against it and is dealt none; for the two others it is doubled. What they
+# hear is their own amount, and a creature that hears one source deal damage to one or more
+# players hears it once, with an event for each player it would hear it three times.
+# At the end the active player plays a land, as only they can.
+scenario a-real-damage-of-half-the-life-to-each-player-is-doubled-and-prevented-for-one-each
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Red Watcher" oracle 557bd3c9-1c60-480d-9650-30c317506097
+def "Stand-in Halver" oracle b68e965a-96f4-447a-99be-35dbd27846e9
+def "Stand-in Doubler" oracle 321b5cc6-8df6-4292-97a0-a6a3a22f3b55
+def "Stand-in Shield" oracle 1b70d7fa-ba2c-4945-b8fd-23623b88c036
+def "Stand-in Tally Box" oracle 1820af5c-9cc2-4b77-b4ca-86084442f087
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Forest" as @l
+card p1 battlefield "Stand-in Red Watcher" as @z
+card p1 battlefield "Stand-in Halver" as @h
+card p1 battlefield "Stand-in Doubler" as @d
+card p2 battlefield "Stand-in Shield" as @s
+card p2 battlefield "Stand-in Tally Box" as @b2
+card p3 battlefield "Stand-in Tally Box" as @b3
+life p1 40
+life p2 40
+life p3 41
+life p4 31
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @s
+
+[expect]
+life p1 20
+life p2 40
+life p3 1
+life p4 1
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @z +1/+1 1
+counter @b2 charge 0
+counter @b3 charge 40
+
+[actions]
+p1 play @l
+
+[expect]
+zone @l battlefield

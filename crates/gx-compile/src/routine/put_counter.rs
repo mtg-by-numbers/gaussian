@@ -204,6 +204,20 @@ pub(super) fn line_with(
     let who = player(&controller, t)?;
     let alone = t.batched;
     if let Some(r) = t.pin_returned(set)? {
+        if let Some(cards) = super::follow::both_cards(set, t)? {
+            let s = super::sacrifice::free_set(t, "returned")?;
+            t.note_returned_set(s);
+            t.lines.push(format!("COLLECT_NEXT s{s}"));
+            t.lines.push("BATCH_OPEN".into());
+            for o in cards {
+                t.lines
+                    .push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}"));
+                t.lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
+                super::entering::with(&enter, &o, &mut t.lines);
+            }
+            t.lines.push("BATCH_CLOSE".into());
+            return Ok(());
+        }
         return each_obj_ops(set, (false, true, true), t, c, |o, lines| {
             lines.push(format!("LOAD r{r}, {o}"));
             lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{tap}"));

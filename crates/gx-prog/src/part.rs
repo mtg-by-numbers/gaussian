@@ -263,7 +263,7 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 66;
+pub const COUNT: usize = 68;
 
 use flag::{ANYONE, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
 use from::{FIELD, HAND, YARD};
@@ -336,6 +336,8 @@ parts! {
     MANA_COST_OF_SOURCE = 63: Mana Nobody 0, Stays, 0;
     REQUIRES_OPPONENT = 64: Test Nobody FIELD, Stays, 0;
     SACRIFICE_ALL = 65: Give All FIELD, Sacrificed, 0;
+    TAP_POWER_PLAIN = 66: Tap Sum FIELD, Stays, OTHER;
+    REVEAL = 67: Show Pick HAND, Stays, 0;
 }
 
 /// The entry of kind `k`; [`NONE`] for a number that names none.

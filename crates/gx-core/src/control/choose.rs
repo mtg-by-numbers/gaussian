@@ -577,6 +577,14 @@ pub(crate) fn picked_objs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     n
 }
 
+/// The most picks the `Choose` frame `f` takes.
+pub(crate) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    byte(cx.g, f.at as usize + MAX)
+}
+
 /// Base added to a slot operand for kind `k`: [`OBJECT_BASE`] for object
 /// choices (`HAND`, `PERMANENT`, `OBJECT`), `0` for `LIBRARY` and `SET` (not
 /// object operands, `Operand::Library`: a card picked by slot, CR 701.23a,

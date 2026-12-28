@@ -1,0 +1,50 @@
+# p1 chooses another creature than that of Oracle id 8d3c9646 as the Ring-bearer, and before the ability
+# resolves the chosen one returns to its owner's hand. It was chosen all the same, so the ability still scries
+# (CR 603.4, 701.54a).
+scenario a-chosen-creature-bounced-in-answer-was-chosen-8d3c9646
+cites 701.54a
+source cr-rule 701.54a
+seats 4
+format commander
+tag creature trigger designation oracle multiplayer
+def "Stand-in Raider" oracle 0e353a41-b523-4c22-9bda-d10460ba99c7
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hearer" oracle 8d3c9646-2b6b-4315-939d-5a920efc0a60
+
+[setup]
+card p1 battlefield "Stand-in Hearer" as @g
+card p1 battlefield "Small Bear" as @b
+card p1 hand "Stand-in Raider" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @t battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+stack 1
+
+[actions]
+p1 op MOVE @b hand
+
+[expect]
+zone @b hand
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose

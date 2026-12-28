@@ -1,0 +1,40 @@
+# Four seats. The library of p2 has no card. A real sorcery (82004860-e589-4e38-8d61-8c0210e4ea39) of p2
+# finds nothing and has p2 shuffle all the same: a real artifact (1beb81a8-b4aa-4964-93d2-2b5414fc6ce3) deals 2
+# damage to p2.
+scenario a-real-artifact-hears-the-shuffle-of-a-library-of-no-card
+cites 701.24e 603.2
+source cr-rule 701.24e
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card P" oracle 1beb81a8-b4aa-4964-93d2-2b5414fc6ce3
+def "Card Tutor" oracle 82004860-e589-4e38-8d61-8c0210e4ea39
+
+[setup]
+card p1 battlefield "Card P" as @p
+card p2 hand "Card Tutor" as @t
+mana p2 {1}{B}
+card p1 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 38

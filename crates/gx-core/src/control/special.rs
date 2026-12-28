@@ -328,8 +328,7 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let prog = cx.env.derive.prog;
     let face = prog.face(s.card, 0);
     // CR 702.37e: a morph card turns up for its morph cost, even with no mana
-    // cost; any other face-down creature card (manifest, cloak) needs a mana
-    // cost to pay (CR 701.40b, 701.58b).
+    // cost; a manifested or cloaked creature card needs a mana cost to pay (CR 701.40b, 701.58b).
     // Engine point (CR 702.168d): a disguised permanent turns up for its mana
     // cost, not its disguise cost.
     let turn_up = |card| {
@@ -366,10 +365,18 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols, announced.
         return Ok(up.zip(morph).map(|(u, c)| (c, morph_legs(prog, u))));
     }
-    if face.no_cost {
+    let made = cloaked || down(gx_view::ce::part::face_down::MANIFEST);
+    if face.no_cost || !mana_way(made) {
         return Ok(None);
     }
     Ok(prog.spell(s.card, 0).map(|sp| (sp.cost, &[][..])))
+}
+
+/// Whether a creature card face down turns up for its mana cost: only one that was manifested or cloaked (`made`,
+/// CR 701.40b, 701.58b, 708.7); one that another effect put or turned face down has its own morph or disguise,
+/// or no way at all. Engine point: wrong, any creature card does.
+fn mana_way(made: bool) -> bool {
+    made || gx_state::mutant::on("face-down-put-turns-up-for-mana")
 }
 
 /// Whether `seat` can pay `cost` for turning `slot` face up, from its pool

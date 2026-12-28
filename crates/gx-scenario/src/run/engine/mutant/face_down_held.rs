@@ -55,7 +55,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TokensForTheFirstPlayerOnly,
         &["111.2"],
-        &["you-and-a-target-opponent-each-create-a-token"],
+        &[
+            "you-and-a-target-opponent-each-create-a-token",
+            "a-real-offering-gives-spirits-to-one-opponent-and-life-to-another",
+            "a-real-offering-gives-one-opponent-both-of-its-parts",
+        ],
     ),
     (
         M::FaceDownExileShownToItsOwner,

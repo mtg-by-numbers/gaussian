@@ -4,6 +4,7 @@
 //! | Instructions | Lowers to |
 //! |---|---|
 //! | a `Move` onto the battlefield whose arrival has only `When { entry, filter }` states | the put without them, then one [`Effect::EntersWhen`] for each |
+//! | a `Move` onto the battlefield whose arrival has one `Optional` state | [`Effect::MayElse`] of the put with it and the put without |
 //! | a `ChooseObjects` and the `Move` of what it chose, so written, with or without a number bound between | the number, the choice and put without them, then the same |
 //!
 //! The filter is asked of the permanent as it enters, never of the card where it was. An entry that
@@ -84,16 +85,59 @@ fn behind(mut out: Vec<Effect>, whens: &[&Value]) -> Result<Vec<Effect>, Refusal
     Ok(out)
 }
 
+/// How the permanent may enter instead, by the choice of the ability's controller ("face up or face down"), when
+/// that is all the arrival of destination `d` says.
+fn optional(d: &Value) -> Option<&Value> {
+    let Some([s]) = at(at(d.get("Battlefield")?, "arrival"), "states").arr() else {
+        return None;
+    };
+    let o = s.get("Optional")?;
+    (kind(at(o, "decider")) == Some("AbilityController")).then(|| at(o, "entry"))
+}
+
+/// The put of `op` with the arrival `entry` when its controller says yes, else without it (CR 608.2d).
+fn either(
+    op: &Value,
+    d: &Value,
+    entry: &Value,
+    lower: impl Fn(&Value) -> Result<Vec<Effect>, Refusal>,
+) -> Result<Vec<Effect>, Refusal> {
+    let b = at(d, "Battlefield");
+    let arrival = at(b, "arrival");
+    // The arrival itself and the other way to enter say nothing but states.
+    let says = |v: &Value| crate::fields::is_present(v) && !matches!(v, Value::Bool(false));
+    let more = |v: &Value| (v.obj().into_iter().flatten()).any(|(k, v)| k != "states" && says(v));
+    if more(arrival) || more(entry) {
+        return Err(shape("arrival"));
+    }
+    let since = crate::fields::mark();
+    let put = |arrival: Value| {
+        let d = with(d, "Battlefield", with(b, "arrival", arrival));
+        let op_now = arg(op, "destination", d);
+        let out = lower(&op_now);
+        crate::fields::read_rewritten(since, op, &op_now);
+        out
+    };
+    let states = with(arrival, "states", at(entry, "states").clone());
+    Ok(vec![Effect::MayElse(Box::new([
+        put(states)?,
+        put(with(arrival, "states", Value::Arr(Vec::new())))?,
+    ]))])
+}
+
 /// The operation `op` when it is such a `Move`, `lower` being the lowering of a plain one; `None` for any
 /// other.
 pub(in crate::lower) fn put(
     op: &Value,
-    lower: impl FnOnce(&Value) -> Result<Vec<Effect>, Refusal>,
+    lower: impl Fn(&Value) -> Result<Vec<Effect>, Refusal>,
 ) -> Option<Result<Vec<Effect>, Refusal>> {
     if kind(op) != Some("Move") {
         return None;
     }
     let d = at(args(op), "destination");
+    if let Some(entry) = optional(d) {
+        return Some(either(op, d, entry, lower));
+    }
     let whens = states(d)?;
     let plain = arg(op, "destination", bare(d));
     let since = crate::fields::mark();

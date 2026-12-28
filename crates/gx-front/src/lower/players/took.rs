@@ -488,8 +488,8 @@ fn rewrite_empty(ins: &[Value]) -> Option<Result<Vec<Value>, Refusal>> {
 }
 
 /// The body whose loop keeps the players who chose to act, for a later instruction done by or
-/// to them, or one that counts them ("for each opponent who does", a bound number that goes up
-/// by one for each); `None` when no loop of the body has that shape. A loop whose players are
+/// to them, one that counts them ("for each opponent who does", a bound number that goes up
+/// by one for each), or both; `None` when no loop of the body has that shape. A loop whose players are
 /// counted keeps its steps under the question: `gx-compile::routine::players::together` asks every
 /// player before one acts (CR 101.4).
 fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
@@ -508,7 +508,7 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
         .map(|x| replace_did(x, res, &mut counted))
         .map(|x| replace_kept(&x, res, &mut hits))
         .collect();
-    if (hits > 0) == (counted > 0)
+    if hits + counted == 0
         || after.iter().any(|x| has_kind(x, "CountPlayers"))
         || counted > 0 && ins.iter().any(|x| has_kind(x, "BindValue"))
     {
@@ -518,27 +518,34 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
     let who = field(args(&may), "decider").clone();
     let ask = |yes| Some(node("Optional", set_field(args(&may), "body", body(yes))?));
     let mut out = ins[..i].to_vec();
-    let rounds = if counted > 0 {
+    if counted > 0 {
         out.push(bind(node("Constant", Value::Int(0))));
-        let mut yes = steps.to_vec();
-        // Wrong lowering (scenario mutant): a player who declines counts too.
-        if crate::toggle::on("counts-a-player-who-declined") {
-            vec![vec![ask(yes)?, count_one_more()]]
-        } else {
-            yes.push(count_one_more());
-            vec![vec![ask(yes)?]]
-        }
+    }
+    // Those only counted act under the question, those named again are kept and act after it: one
+    // body can count them and name them.
+    let mut yes = if hits > 0 {
+        vec![keep(&who)]
     } else {
-        let act = node(
-            "If",
-            obj(&[
-                ("condition", node("KeptPlayer", who.clone())),
-                ("then", body(steps.to_vec())),
-                ("otherwise", Value::Null),
-            ]),
-        );
-        vec![vec![ask(vec![keep(&who)])?], vec![act]]
+        steps.to_vec()
     };
+    // Wrong lowering (scenario mutant): a player who declines counts too.
+    let all = crate::toggle::on("counts-a-player-who-declined");
+    if counted > 0 && !all {
+        yes.push(count_one_more());
+    }
+    let mut round = vec![ask(yes)?];
+    if counted > 0 && all {
+        round.push(count_one_more());
+    }
+    let mut rounds = vec![round];
+    if hits > 0 {
+        let act = obj(&[
+            ("condition", node("KeptPlayer", who.clone())),
+            ("then", body(steps.to_vec())),
+            ("otherwise", Value::Null),
+        ]);
+        rounds.push(vec![node("If", act)]);
+    }
     for x in rounds {
         out.push(node(
             "ForEachPlayer",

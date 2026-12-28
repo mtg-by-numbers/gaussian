@@ -6,9 +6,11 @@ gx_alloc::install!();
 
 use gx_compile::enter::{Rows, row};
 use gx_compile::filter::Subtypes;
-use gx_ir::enter::{CopyEntry, Entry};
-use gx_ir::filter::{CardType, Filter, Zone};
+use gx_ir::effect::Counter;
+use gx_ir::enter::{CopyCounters, CopyEntry, CopyTest, Entry};
+use gx_ir::filter::{CardType, Filter, Relation, Zone};
 use gx_ir::keyword::Keyword;
+use gx_ir::value::Value;
 use gx_prog::spell::cond;
 
 fn entry(tapped: bool) -> Entry {
@@ -16,6 +18,7 @@ fn entry(tapped: bool) -> Entry {
         copy: Some(CopyEntry {
             filter: Filter::Type(CardType::Creature),
             tapped,
+            with: Vec::new(),
             except: Default::default(),
             until_end_of_turn: false,
         }),
@@ -89,6 +92,56 @@ fn a_copy_test_of_cards_put_there_from_the_battlefield_records_arrivals() {
     let mut row_of = gx_compile::layout::Row::default();
     row(&e, &Subtypes::default(), &mut row_of.enter).expect("compiles");
     assert!(row_of.reads_arrivals());
+}
+
+/// CR 614.12: counters that go with the copy stand in the entry's counter cells, each with its test; the entry
+/// without its copy has none of them.
+#[test]
+fn counters_of_the_copy_are_the_entrys_only_as_a_copy() {
+    let mut e = entry(false);
+    let with = |kind, n, test| CopyCounters { kind, n, test };
+    let creature = CopyTest::Result(Filter::Type(CardType::Creature));
+    let yours = CopyTest::Copied(Filter::Controller(Relation::You));
+    if let Some(c) = &mut e.copy {
+        c.with = vec![
+            with(Counter::PlusOne, Value::Fixed(2), creature),
+            with(Counter::PlusOne, Value::X, yours),
+        ];
+    }
+    let mut rows = Rows::default();
+    row(&e, &Subtypes::default(), &mut rows).expect("compiles");
+    let e = rows.entry();
+    assert!(e.counter(0, 5).is_none() && e.counter(1, 5).is_none());
+    let got: Vec<_> = (0..2)
+        .filter_map(|k| e.copy_counter(k, 5))
+        .map(|(id, n, t)| (id, n, t.value))
+        .collect();
+    assert_eq!(got, [(1, 2, 0), (1, 5, 1)]);
+    let plain = e.uncopied();
+    assert!(plain.copies().is_none() && !plain.any());
+}
+
+/// The cells hold the copy's counters or the entry's own, in either order of the two abilities.
+#[test]
+fn counters_of_the_copy_beside_the_cards_own_refuse() {
+    let mut copy = entry(false);
+    if let Some(c) = &mut copy.copy {
+        c.with = vec![CopyCounters {
+            kind: Counter::PlusOne,
+            n: Value::Fixed(1),
+            test: CopyTest::Always,
+        }];
+    }
+    let own = Entry {
+        counters: vec![(Counter::PlusOne, Value::Fixed(1))],
+        ..Entry::default()
+    };
+    for [a, b] in [[&copy, &own], [&own, &copy]] {
+        let mut rows = Rows::default();
+        let got = row(a, &Subtypes::default(), &mut rows)
+            .and_then(|()| row(b, &Subtypes::default(), &mut rows));
+        assert_eq!(got.err().as_deref(), Some("engine:enter copy counters"));
+    }
 }
 
 /// CR 107.1, 614.12: the entry row keeps the lowest and the highest number of "choose a number between", and

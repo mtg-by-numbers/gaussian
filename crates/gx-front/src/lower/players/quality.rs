@@ -8,6 +8,7 @@
 //! | every player other than one more | [`Quality::Not`] |
 //! | the active player | [`Quality::Active`] |
 //! | a `Matching` of a measure against another player's | [`Quality::Than`], by [`who::measure_by`] |
+//! | the same `AtAnnouncement`, or with a number added to the other player's | its `announced`, its `lead` |
 //! | a `Matching` of a history of this turn | [`Quality::Attacked`], [`Quality::LostLife`], [`Quality::DamagedBySource`] |
 //!
 //! An `Intersection` asks all of its members. Any other set refuses `shape:player target`.
@@ -20,7 +21,7 @@ use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Players;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
-use gx_ir::players::Quality;
+use gx_ir::players::{Quality, Than};
 use gx_ir::value::{Cmp, Value as Num};
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -51,6 +52,19 @@ pub(in crate::lower) fn target(set: &Value) -> Result<(Players, Filter), Refusal
 
 /// What one set asks of a player; `None` for an opponent of the controller.
 fn member(m: &Value) -> Result<Option<Filter>, Refusal> {
+    if kind(m) == Some("AtAnnouncement") {
+        // CR 601.2c, 608.2b: only a comparison is read as of the moment the target is chosen.
+        return match member(args(m))? {
+            Some(Filter::Player(q)) => match *q {
+                Quality::Than(x) => Ok(Some(Filter::Player(Box::new(Quality::Than(Than {
+                    announced: true,
+                    ..x
+                }))))),
+                _ => Err(shape("player target")),
+            },
+            _ => Err(shape("player target")),
+        };
+    }
     let a = args(m);
     let quality = match (kind(m), kind(a)) {
         (Some("All"), _) => return Ok(Some(Filter::Any)),
@@ -78,14 +92,31 @@ fn matching(binding: &Value, cond: &Value) -> Result<Quality, Refusal> {
     }
     if kind(left) != Some("EventHistory") {
         let (other, asked) = against(cond)?;
-        let op = comparison(at(args(test), "comparison"))?;
-        if !matches!(op, Cmp::Gt | Cmp::Lt) {
+        let cmp = comparison(at(args(test), "comparison"))?;
+        let (asked, lead) = without_lead(asked).ok_or_else(refused)?;
+        // "At least two more", "at least two fewer": a tie passes only beside a lead.
+        if !matches!(
+            (cmp, lead),
+            (Cmp::Gt | Cmp::Lt, 0) | (Cmp::Ge, 1..) | (Cmp::Le, ..=-1)
+        ) {
             return Err(refused());
         }
+        // Scoped wrong compile (CR 601.2c): "at least two more" is as many or more.
+        let lead = if crate::toggle::on("player-lead-ignored") {
+            0
+        } else {
+            lead
+        };
         let since = crate::fields::mark();
-        let by = who::measure_by(binding, &asked, op)?;
+        let by = who::measure_by(binding, &asked, cmp)?;
         crate::fields::read_rewritten(since, cond, &asked);
-        return Ok(Quality::Than(by, op, other));
+        return Ok(Quality::Than(Than {
+            by,
+            cmp,
+            other,
+            lead,
+            announced: false,
+        }));
     }
     let h = args(left);
     if at(h, "event").get("Damage").is_some() {
@@ -102,6 +133,23 @@ fn matching(binding: &Value, cond: &Value) -> Result<Quality, Refusal> {
     }
     crate::fields::read_rewritten(since, cond, &own);
     Ok(Quality::LostLife)
+}
+
+/// The comparison `cond` without the number added to its right side or taken from it, and that
+/// number: 0 for none.
+fn without_lead(cond: Value) -> Option<(Value, i8)> {
+    let value = at(args(at(args(&cond), "test")), "value").clone();
+    let sign = match kind(&value) {
+        Some("Add") => 1,
+        Some("Subtract") => -1,
+        _ => return Some((cond, 0)),
+    };
+    let [than, n] = args(&value).arr()? else {
+        return None;
+    };
+    let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
+    let n = i8::try_from(n).ok().filter(|n| *n > 0)?;
+    Some((who::renamed(&cond, &value, than), sign * n))
 }
 
 /// Whether the history `h` is "attacked this turn" of the player bound by `b` (CR 508.1).

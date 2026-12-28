@@ -8,6 +8,7 @@
 //! | a `CreateTokens` the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its creation ops | 111.1 |
 //! | a `Library::Put` of a zone set onto the battlefield the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its put loop: the objects that arrived | 400.7, 608.2c |
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
+//! | `If` on the count of `Created(_)` ("if you can't") | `COUNT_SET r, s0` | 608.2c |
 //! | an act on `NotCreated(set)` | `SET_OP sR, sR, #0`; `FOR_EACH_OBJ` of the set: `SET_ADD sR`; `SET_OP sR, s0, #3`; the loop over `sR` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
 //!
@@ -56,9 +57,12 @@ fn reads(e: &Effect) -> bool {
         Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
         // CR 608.2c: an instruction made only under a condition reads them too
         // ("if this spell was cast from a graveyard, put a +1/+1 counter on it").
+        // Its condition may count them: "if no creature entered this way".
         Effect::If {
-            then, otherwise, ..
-        } => arm_reads(then) || arm_reads(otherwise),
+            then,
+            otherwise,
+            cond,
+        } => arm_reads(then) || arm_reads(otherwise) || counts(cond),
         // CR 608.2d: "put your choice of a flying or a reach counter on it".
         Effect::ChooseAmong(lists) => lists.iter().any(|l| arm_reads(l)),
         // CR 707.10d: "copy that spell. The copy targets that token".
@@ -81,6 +85,12 @@ fn reads(e: &Effect) -> bool {
         },
         _ => false,
     }
+}
+
+/// Whether `c` compares the number of objects an earlier instruction created.
+fn counts(c: &gx_ir::flow::Cond) -> bool {
+    use gx_ir::{flow::Cond, value::Value};
+    matches!(c, Cond::Compare(Value::Count(s), ..) if matches!(**s, ObjSet::Created(_)))
 }
 
 /// Whether the arm `list` reads what was created before it, ahead of a creation of its own.
@@ -260,16 +270,16 @@ fn step(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let open = if measured == Some(i) {
-        Some(super::arith::performed_open(&list[i], t)?)
+        Some(super::arith::performed_open(&list[i], c, t)?)
     } else if indexed && t.performed.is_mode() {
-        super::arith::performed_before(&list[i], i, t)?
+        super::arith::performed_before(&list[i], i, c, t)?
     } else {
         None
     };
     super::reflexive::step(list, i, c, t)?;
     if let Some(regs) = open {
         let at = if indexed { i } else { t.this_way.at };
-        super::arith::performed_after(&list[i], at, regs, t)?;
+        super::arith::performed_after(&list[i], at, regs, c, t)?;
     }
     Ok(())
 }
@@ -342,6 +352,14 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
         return Err(AS_SET.into());
     }
     Ok(())
+}
+
+/// The number of objects the instruction before made, in a register (CR 608.2c).
+pub(super) fn count(t: &mut Text<'_>) -> Result<String, Refusal> {
+    ready(t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{r}, s0, #0"));
+    Ok(format!("r{r}"))
 }
 
 /// Multiple ops per created object in a `FOR_EACH_IN` loop over `s0`, inside

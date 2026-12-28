@@ -604,7 +604,7 @@ fn band_keywords(
 /// (conditional or with a reveal), one for its counters, one per grant and
 /// one for its "as it enters" choice (CR 614.1c, 614.12); at least one.
 fn entry_lines(e: &gx_front::ir::enter::Entry) -> usize {
-    let tapped = e.tapped || e.tapped_if.is_some() || e.reveal.is_some();
+    let tapped = e.tapped || e.tapped_if.is_some() || e.price.is_some();
     let n = usize::from(tapped)
         + usize::from(!e.counters.is_empty())
         + e.grants.len()
@@ -612,15 +612,15 @@ fn entry_lines(e: &gx_front::ir::enter::Entry) -> usize {
     n.max(1)
 }
 
-/// The subtypes named in "you may reveal a ... card from your hand. If you
-/// don't, this enters tapped" (CR 614.1c, 614.12); empty without such a line.
+/// The subtypes named in "as this enters, you may reveal a ... card from your hand", whatever hangs
+/// on it (CR 614.1c, 614.12); empty without such a line.
 pub(super) fn shown_to_enter(text: &str) -> Vec<String> {
     let named = |line: &str| {
         let (_, rest) = line.split_once(" enters, you may reveal a")?;
-        let (what, rest) = rest.split_once(" card from your hand. If you don")?;
+        let (what, _) = rest.split_once(" card from your hand.")?;
         let what = what.strip_prefix('n').unwrap_or(what);
-        (rest.contains(" enters tapped."))
-            .then(|| what.split(" or ").map(|w| w.trim().to_owned()).collect())
+        let names = what.split(" or ").map(|w| w.trim().to_owned());
+        (line.starts_with("As ") && !what.is_empty()).then(|| names.collect())
     };
     text.lines().find_map(named).unwrap_or_default()
 }
@@ -636,6 +636,9 @@ mod tests {
         assert!(
             shown_to_enter("When this enters, you may reveal a card from your hand.").is_empty()
         );
+        let either = "As this enters, you may reveal an Elf card from your hand. This land enters tapped unless you revealed an Elf card this way or you control an Elf.";
+        assert_eq!(shown_to_enter(either), ["Elf"]);
+        assert!(shown_to_enter("As this enters, you may reveal a card from your hand.").is_empty());
     }
 
     #[test]

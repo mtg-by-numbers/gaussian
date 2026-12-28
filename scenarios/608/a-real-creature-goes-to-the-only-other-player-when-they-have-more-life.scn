@@ -1,0 +1,24 @@
+# The upkeep ability of d361bdd4 in a game of two: p2 has more life, so p2 gains control of it.
+scenario a-real-creature-goes-to-the-only-other-player-when-they-have-more-life
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle d361bdd4-afb8-493d-9091-ebe22f215834
+
+[setup]
+card p1 battlefield "Card A" as @e
+life p2 41
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+controller @e p2

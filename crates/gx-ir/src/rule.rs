@@ -171,6 +171,24 @@ pub enum Rule {
         /// Which others are company; the source is the object itself.
         others: Filter,
     },
+    /// Some activated abilities of the objects, or of the sources the filter passes that the players
+    /// would activate, can't be activated (CR 101.2, 602.5).
+    CantActivateSome(Activated, Filter),
+    /// The spells its controller casts that pass the filter can't be countered this turn (CR 101.2,
+    /// 611.2a): all of them, or (`true`) only the next one cast (CR 601.2i). Given by
+    /// `Effect::TurnRule`.
+    SpellsCantBeCountered(Filter, bool),
+}
+
+/// The activated abilities a [`Rule::CantActivateSome`] is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Activated {
+    /// All but mana abilities (CR 605.1a).
+    NotMana,
+    /// Loyalty abilities (CR 606.1).
+    Loyalty,
+    /// Cycling abilities, typecycling among them (CR 702.29a, 702.29e).
+    Cycling,
 }
 
 /// An event that a [`Rule::CantHappen`] forbids.
@@ -251,6 +269,7 @@ impl Rule {
             Self::IgnoreDefender => (17, 0),
             Self::ToughnessDamage => (18, 0),
             Self::CantActivate => (19, 0),
+            Self::CantActivateSome(..) => (19, hash_of(self)),
             Self::MayExert => (20, 0),
             Self::CrewBonus(n) => (21, i32::from(*n)),
             Self::UntapEachOtherStep => (22, 0),
@@ -273,6 +292,7 @@ impl Rule {
             Self::CantBeRegenerated => (39, 0),
             Self::CantHappen(h) => (40, hash_of(h)),
             Self::Company { .. } => (41, hash_of(self)),
+            Self::SpellsCantBeCountered(f, next) => (42, hash_of(&(f, next))),
         };
         (4, a, b, None)
     }

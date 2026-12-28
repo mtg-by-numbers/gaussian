@@ -1,0 +1,47 @@
+# The same creature (Oracle id df72b5d6) gets one for a 1/1 that is cast and none for a 2/1.
+scenario a-real-creature-gets-no-counter-for-an-entering-creature-of-another-size
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag creature counter oracle multiplayer
+def "Stand-in Nourisher" oracle df72b5d6-6f9e-4d6b-acf6-7dec4ff35468
+def "One Drop" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Thin Bear" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Stand-in Nourisher" as @z
+card p1 hand "One Drop" as @a
+card p1 hand "Thin Bear" as @b
+mana p1 {U}{1}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @z 1
+stack 0
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @z 2

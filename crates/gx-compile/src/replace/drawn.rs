@@ -6,7 +6,8 @@
 
 use super::{ProgFilters, ReplDef, class, filter, flags, kind, less, qual, routine};
 use crate::filter::Refusal;
-use gx_ir::ability::DrawnInstead;
+use gx_ir::ability::{DrawnInstead, Repl};
+use gx_ir::effect::Body;
 use gx_ir::filter::PlayerSet;
 pub use gx_prog::repl::drawn::{AND_LOSE, WIN};
 
@@ -37,6 +38,19 @@ fn routine(instead: &DrawnInstead) -> Result<u16, Refusal> {
         }
         _ => return Err(refused()),
     })
+}
+
+/// What `r`, or the replacement that it holds under a condition, has a player do in place of a draw, when that is
+/// a routine of its own.
+pub(crate) fn run(r: &Repl) -> Option<&Body> {
+    match r {
+        Repl::When { repl, .. } => run(repl),
+        Repl::DrawInstead {
+            instead: DrawnInstead::Run(b),
+            ..
+        } => Some(b),
+        _ => None,
+    }
 }
 
 /// The row that has `instead` in place of each draw of `players`; `later`, of none that is the

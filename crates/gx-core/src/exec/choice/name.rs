@@ -54,8 +54,13 @@ impl Exec<'_> {
         {
             return self.choose_counter_kind(g, d, routine, ins, (on, pc));
         }
+        if let Arg::Imm(i) = b
+            && let Some(on) = super::counter_kind::next_of(i)
+        {
+            return self.next_counter_kind(g, routine, (a, Arg::Reg(on)), (pc, op));
+        }
         if b == Arg::Imm(gx_prog::op::CHOICE_NUMBER) {
-            return self.choose_number_step(g, routine, ins, pc);
+            return self.choose_number_step(g, d, routine, ins, pc);
         }
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });

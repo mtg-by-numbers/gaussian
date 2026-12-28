@@ -1,0 +1,48 @@
+# A 1/1 token was not cast: the creature of Oracle id 098a43e3 gets a +1/+1 counter and can't be blocked this turn,
+# and the token has haste. A static makes the token 2/2: only its base power is asked.
+scenario a-real-creature-that-was-not-cast-gives-a-counter-and-gains-haste
+cites 208.4b
+source cr-rule 208.4b
+seats 4
+format commander
+tag creature token counter oracle multiplayer
+def "Stand-in Recruiter" oracle 1d078108-f88c-4a32-a28f-bae5182b2f53
+def "Stand-in Augmenter" oracle 098a43e3-341d-4b27-8c17-ef5990e21b0a
+def "Stand-in Banner" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Recruiter" as @s
+card p1 battlefield "Stand-in Banner"
+card p1 battlefield "Two Drop" as @a counter +1/+1 1
+card p1 battlefield "Stand-in Augmenter" as @z
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @z 3

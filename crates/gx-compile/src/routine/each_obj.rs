@@ -20,6 +20,24 @@ pub(super) fn each_obj(
     each_obj_ops(s, (alone, moves, false), t, c, |o, lines| lines.push(op(o)))
 }
 
+/// Emits `emit` over a single followed or both-cards set, opening a batch when `batch` is true.
+fn emit_cards(
+    cards: &[&str],
+    batch: bool,
+    t: &mut Text<'_>,
+    emit: impl Fn(&str, &mut Vec<String>),
+) {
+    if batch {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    for o in cards {
+        emit(o, &mut t.lines);
+    }
+    if batch {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+}
+
 /// Multi-op [`each_obj`]: `opts` is `(alone, moves, batch_one)`. When
 /// `batch_one` is true, single-object arms outside a union batch also open and
 /// close a batch and keep their object in a register so a follow-up op can
@@ -40,12 +58,26 @@ pub(super) fn each_obj_ops(
             return mill_this_way::each_moved_ops(r.k, r.filter_or_any(), !alone, c, t, emit);
         }
     }
+    if let Some([a, b]) = follow::both_cards(s, t)? {
+        // CR 713.8c: one event for both.
+        emit_cards(&[&a, &b], !alone, t, emit);
+        return Ok(());
+    }
     if let Some((reg, f)) = gathered(s, c, t)? {
         return mill_this_way::each_in(reg, f.as_ref(), !alone, c, t, emit);
     }
     match s {
+        ObjSet::One(ObjRef::SourceBecame) if !t.batched => {
+            let o = follow::source_destination(t)?;
+            emit_cards(&[&o], batch_one && !alone, t, emit);
+            Ok(())
+        }
         ObjSet::One(ObjRef::SourceBecame) => {
             each_obj_ops(&follow::source_became(t.became)?, opts, t, c, emit)
+        }
+        ObjSet::One(ObjRef::Returned(k)) if t.returned_set(*k).is_some() => {
+            let reg = t.returned_set(*k).unwrap_or(0);
+            mill_this_way::each_in(reg, None, !alone, c, t, emit)
         }
         ObjSet::One(oref) => one_obj_ops(*oref, (alone, moves, batch_one), t, emit),
         ObjSet::Created(_) => created::each_ops(alone, t, emit),

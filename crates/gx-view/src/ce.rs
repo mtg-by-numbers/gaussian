@@ -25,7 +25,7 @@ mod build;
 pub(crate) mod builtin;
 pub(crate) mod cond;
 pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
-pub use cond::{designated, designation_gate, designations_given, seat_has};
+pub use cond::{designated, designations_given, seat_has};
 mod delta;
 pub(crate) use delta::for_granted_parts;
 pub use delta::tap_scoped;
@@ -536,7 +536,11 @@ fn add_records(
             let Some(rec) = f.ce.get(k) else {
                 break;
             };
-            if rec.dur_kind == dur::UNTIL_YOUR_NEXT_TURN && rec.controller() < 8 {
+            if matches!(
+                rec.dur_kind,
+                dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_YOUR_NEXT_TURN
+            ) && rec.controller() < 8
+            {
                 b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
             }
             let parts = record_parts(rec, prog);
@@ -829,9 +833,11 @@ fn finish_orders(
 // ---------------------------------------------------------------- durations
 
 mod durations;
-pub use durations::{Point, Watch, next_turn_seats, reads_chars, records_unseen, watch};
+pub use durations::{
+    Point, Watch, never_ends, next_turn_seats, reads_chars, records_unseen, until_step, watch,
+};
 
-/// Whether any entry needs a layer the walk does not build (1b, 3,
+/// Whether any entry needs a layer the walk does not build (1b,
 /// player effects).
 pub fn needs_unbuilt(v: &View<'_>) -> bool {
     entries(v).any(|e| !layer::built(e.layer))

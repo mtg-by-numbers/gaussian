@@ -201,6 +201,10 @@ impl SeatView<'_> {
             | dur::UNTIL_CAST
             | dur::WHILE_IN_EXILE => out.until_object = self.named_obj_ref(r.until),
             dur::UNTIL_STEP | dur::WHILE_COUNTER => out.until_num = r.until,
+            // Whether it was made this turn, so that this is not its last one.
+            dur::END_OF_YOUR_NEXT_TURN => {
+                out.until_num = u32::from(r.until == self.b.turn.turn_no);
+            }
             _ => {}
         }
         out.regs = r.regs;
@@ -321,6 +325,7 @@ impl SeatView<'_> {
             | link::WARPED
             | link::PLAY_PERMIT
             | link::TURN_RULE
+            | link::TURN_RULE_PAGE
             | link::GAME_RULE
             | link::UNTAP_SKIP => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
             link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),

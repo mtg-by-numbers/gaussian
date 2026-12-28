@@ -465,6 +465,9 @@ impl Filter {
             if a.is_chosen_name() {
                 n |= atom::NAME_CHOSEN_NEEDS;
             }
+            if a.kind == atom::CREWED && atom::crewed::names_event(a.value) {
+                n |= atom::crewed::EVENT_NEEDS;
+            }
             (rest, left) = (tail, left - 1);
         }
         n
@@ -603,7 +606,8 @@ pub struct Candidate {
     pub printed: u8,
     /// Its per-object this-turn history flags (`turn_history` bits, facts 53..=56).
     pub turn_history: u8,
-    /// Object this candidate is attached to (`ObjRef::to_u32`, CR 301.5, 303.4), when `reads_attached`.
+    /// Object this candidate is attached to (`ObjRef::to_u32`, CR 301.5, 303.4), when `reads_attached`;
+    /// its [`base_size`](Self::base_size) instead when `reads_base_size`. No filter asks for both.
     pub attached_to: u32,
     /// Its [`atom::worn`] bits, filled when `reads_worn`, else 0.
     pub worn: u8,
@@ -622,6 +626,18 @@ pub struct Candidate {
 }
 
 impl Candidate {
+    /// Its base power and toughness (CR 208.4b), for a filter that `reads_base_size`.
+    #[inline]
+    pub const fn base_size(&self) -> (i16, i16) {
+        (self.attached_to as i16, (self.attached_to >> 16) as i16)
+    }
+
+    /// Fills [`base_size`](Self::base_size).
+    #[inline]
+    pub const fn set_base_size(&mut self, (power, toughness): (i16, i16)) {
+        self.attached_to = power as u16 as u32 | (toughness as u16 as u32) << 16;
+    }
+
     /// Whether the stored fact number `n` ([`atom::fact`]) is set.
     #[inline]
     pub const fn fact(&self, n: i16) -> bool {

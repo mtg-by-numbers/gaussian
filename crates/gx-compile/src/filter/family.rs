@@ -57,6 +57,11 @@ pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super
     if f.needs & needs::PRINTED & !fills != 0 || scope && f.reads_family() {
         return Err(SITE.into());
     }
+    // CR 208.4b: a watch of the spells cast has the spell's face and no record of its size.
+    // Nor has a filter that asks what is attached, whose word of the candidate the size takes.
+    if f.reads_base_size() && (fills == super::fills::CAST_WATCH || f.reads_attached()) {
+        return Err(SITE.into());
+    }
     if asks(CYCLING | REINFORCE) && !f.only_zone(zone_bit::GRAVEYARD) {
         return Err(PRINTED_SITE.into());
     }
@@ -89,6 +94,8 @@ pub(super) const AT_ROUTINE: u16 = needs::PRINTED;
 /// The [`needs`] bit a trigger's subject filter fills, as the event is seen
 /// (CR 603.2, 601.2i): a cast event's spell is on the stack.
 pub(super) const AT_TRIGGER: u16 = needs::PRINTED;
+/// The [`needs`] bit a trigger's intervening count fills for each object it counts (CR 603.4).
+pub(super) const AT_COUNT: u16 = needs::PRINTED;
 /// The [`needs`] bit the layer walk fills for a member: its abilities as the layers stand, and no
 /// family of its face ([`check`]).
 pub(super) const AT_SCOPE: u16 = needs::PRINTED;

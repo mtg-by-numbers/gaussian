@@ -44,6 +44,21 @@ pub enum Turned {
     Transformed,
     /// Flipped: the lower half of a flip card (CR 710.2).
     Flipped,
+    /// Face down, with the characteristics the effect lists (CR 708.2, 708.3).
+    FaceDown(FaceDown),
+}
+
+/// What a card that an effect puts onto the battlefield face down is there (CR 708.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FaceDown {
+    /// A 2/2 creature: the effect lists nothing.
+    Plain,
+    /// "It's a 2/2 Cyberman artifact creature."
+    Cyberman,
+    /// "It's a 5/5 artifact creature."
+    Artifact5,
+    /// "It's a Forest land."
+    Forest,
 }
 
 /// Where a [`Library::Put`] puts its objects.

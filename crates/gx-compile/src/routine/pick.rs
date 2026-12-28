@@ -82,6 +82,7 @@ pub(super) fn shown(k: u8, d: Destination, t: &Text<'_>) -> u16 {
             | Destination::LibraryBottom
             | Destination::LibraryBottomRandom
             | Destination::LibraryFromTop(_)
+            | Destination::LibraryBeneath(_)
     );
     if !asks {
         return 0;

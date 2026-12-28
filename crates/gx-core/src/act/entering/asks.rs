@@ -40,10 +40,8 @@ pub(super) struct Choices {
     kinds: [u8; 2],
     /// Bit `i`: mark [`LINKS`]`[i]`.
     marks: u8,
-    /// The card a reveal asks for (CR 701.20a).
-    reveal: Option<u32>,
-    /// The life it may take to enter untapped (CR 119.4), 0 for none.
-    price: u16,
+    /// The life its price is (CR 119.4), 0 for a price in objects, and whether paying earns counters.
+    price: (u16, bool),
     /// The kinds of counter it may enter with (CR 614.12a).
     either: gx_prog::enter::Either,
     /// Whether the creature type is asked before phase 1 (`super::retype::asked_early`).
@@ -51,24 +49,22 @@ pub(super) struct Choices {
 }
 
 impl Choices {
-    /// The choices of entry `e`; `ahead` for a Saga with read ahead (CR 702.155b), and the card its
-    /// reveal asks for.
-    pub(super) fn of(e: &Entry, ahead: bool, reveal: Option<u32>) -> Self {
+    /// The choices of entry `e`; `ahead` for a Saga with read ahead (CR 702.155b).
+    pub(super) fn of(e: &Entry, ahead: bool) -> Self {
         let asks = [
             // CR 208.2b: one of the two listed sizes.
             e.chooses_size(),
             ahead,
             e.riot,
             e.unleash,
-            e.price() != 0,
+            e.price.asked(),
             e.either.kinds[0] != 0,
         ];
         let marks = (asks.iter().rev()).fold(0, |m, &a| m << 1 | u8::from(a));
         Self {
             kinds: e.choose,
             marks,
-            reveal,
-            price: e.price(),
+            price: (e.price.life(), e.price.earns()),
             either: e.either,
             early: false,
         }
@@ -93,7 +89,7 @@ impl Choices {
 
     /// Whether nothing is asked.
     pub(super) const fn none(self) -> bool {
-        self.kinds[0] == 0 && self.kinds[1] == 0 && self.marks == 0 && self.reveal.is_none()
+        self.kinds[0] == 0 && self.kinds[1] == 0 && self.marks == 0
     }
 
     /// Those that `rows` hold no mark of for `me`, answered or not: a mark there was asked outside
@@ -109,26 +105,16 @@ impl Choices {
                 self.marks &= !(1 << i);
             }
         }
-        self.reveal = (self.reveal).filter(|_| !marked(rows, me, link::REVEAL_LINK));
         self
     }
 
     /// Stages the marks for `me` at row `at`, the counters they set in `acc`; returns the next row.
-    pub(super) fn stage<G: EmitStore + ?Sized>(
+    pub(super) fn stage(
         self,
-        g: &mut G,
         rows: &mut Rows<'_>,
         (mut at, batch, me): (usize, u16, u32),
         acc: &mut grant::Counters,
     ) -> Result<usize, ReplError> {
-        if let Some(card) = self.reveal {
-            // Every player sees the card (CR 701.20a); declining drops both rows and taps the land.
-            insert(rows, at, chosen::mark_row(batch, me, link::REVEAL_LINK))?;
-            let all = (1u32 << g.regions().n) - 1;
-            let shown = Event::new(K::Reveal, batch).with_a(card).with_b(all);
-            insert(rows, at + 1, shown)?;
-            at += 2;
-        }
         for r in self.kinds.into_iter().filter_map(table::row) {
             let row = at;
             at = stage_mark(rows, (at, batch, me), r.link, acc)?;
@@ -147,7 +133,12 @@ impl Choices {
                     continue;
                 };
                 if l == link::ENTER_PRICE_LINK {
-                    *r = r.with_c(u32::from(self.price));
+                    let (life, earns) = self.price;
+                    *r = r.with_c(u32::from(life));
+                    // One, that the answer sets to what was earned (`control::replace::entry::price`).
+                    if earns {
+                        grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
+                    }
                 } else if l == link::COUNTER_CHOICE_LINK {
                     *r = either_row(r, self.either);
                     // One of each: the answer takes away those not chosen (`control::replace::entry::counters`).

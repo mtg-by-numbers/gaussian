@@ -218,14 +218,14 @@ fn plain_spell_of<'p, G: EmitStore>(
     prog: &'p dyn gx_view::derive::Program,
     slot: u16,
 ) -> Option<Spell<'p>> {
-    let (card, face) = {
+    let (at, cast_as) = {
         let s = g.regions().slots.get(slot as usize)?;
         if s.stack_source != 0 {
             return ability_effect(prog, s);
         }
-        (s.card, s.face)
+        ((s.card, s.face), s.cast_as)
     };
-    facedown::spell_of(prog, card, face)
+    facedown::cast_spell(prog, at, cast_as)
 }
 
 /// The effect of the ability on the stack `s`, whose targets a frame asks again

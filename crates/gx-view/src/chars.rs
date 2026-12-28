@@ -111,13 +111,13 @@ mod dep;
 pub mod devotion;
 pub mod pairs;
 pub mod party;
-pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
-    ability_face, copies, every_creature_type, face_mark_of, face_of, face_of_patched,
-    is_back_face_up, is_transformed, marked_frontless, marked_same_faces, marked_single_faced,
-    own_mana_value, printed_face, rewrites_abilities, same_faces_token, single_faced_token,
-    values_patched,
+    COPIED_ONE_FACE, COPIED_TWO_FACES, ability_face, copied, copies, every_creature_type,
+    face_mark_of, face_of, face_of_patched, is_back_face_up, is_transformed, marked_frontless,
+    marked_same_faces, marked_single_faced, own_mana_value, printed_face, rewrites_abilities,
+    same_faces_token, single_faced_token, two_faced, values_patched,
 };
+pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
     reads_control_source as dep_reads_control_source, reads_keywords as dep_reads_keywords,
@@ -158,6 +158,7 @@ pub mod shared;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use scope::count::count_passes;
+pub use scope::entered;
 pub(crate) mod seed;
 pub use seed::{WIDE, board_reads_hand_or_stack, hand_stack_writes};
 mod subtype;
@@ -185,9 +186,9 @@ use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, creature_types_of, fill_counters, fill_face, fill_facts, fill_family,
-    fill_host_entry, fill_host_of, fill_printed, fill_worn, fill_worn_walk, filter_subtypes,
-    has_subtype, is_basic_land_set, keeps_abilities, of as subtypes, paid_options,
+    candidate, candidate_here, creature_types_of, families, fill_counters, fill_face, fill_facts,
+    fill_family, fill_host_entry, fill_host_of, fill_printed, fill_worn, fill_worn_walk,
+    filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities, of as subtypes, paid_options,
 };
 pub use trace::{L6Step, base_size, face_up, has_layer6, layer6_trace};
 
@@ -415,14 +416,21 @@ enum Fixed {
 }
 
 impl Walk<'_, '_> {
-    /// After layer 7b, tells a [`base_size`] trace the size its slot has (CR 208.4b).
+    /// After layer 7b, tells a [`base_size`] trace the size its slot has, and keeps every size a
+    /// filter may ask for (CR 208.4b).
     #[inline]
-    fn note_base_after(&mut self, l: u8) {
-        if l == layer::L7B
-            && let Some(trace::Visit::Base(target, out)) = self.visit.as_mut()
-        {
+    fn note_base_after(&mut self, l: u8) -> Result<(), DeriveError> {
+        if l != layer::L7B {
+            return Ok(());
+        }
+        if self.prog.rare() & gx_prog::rare::BASE_SIZE != 0 {
+            let set = self.sets.get(..self.words).unwrap_or(&[]);
+            granted::note_sizes(self.grants, self.prog, self.walk, set)?;
+        }
+        if let Some(trace::Visit::Base(target, out)) = self.visit.as_mut() {
             trace::note_base(self.walk, *target, out);
         }
+        Ok(())
     }
 
     /// Entry of slot `si`: walked if in R, else committed `chars`.
@@ -724,6 +732,9 @@ pub(super) fn walk_layers<'a>(
             trace::note_base(r.work.walk, target, out);
         }
         let set = r.work.sets.get(..r_words).unwrap_or(&[]);
+        if r.prog.rare() & gx_prog::rare::BASE_SIZE != 0 {
+            granted::note_sizes(r.work.grants, r.prog, r.work.walk, set)?;
+        }
         keyword_counters_pass(r.facts, r.work.walk, set, 0, u64::from(u32::MAX) + 1);
         counter_pt_pass(r.facts, r.work.walk, set);
         return Ok(());
@@ -869,7 +880,7 @@ fn walk_entries(
         if l == layer::L6 {
             w.keyword_counters(kw_from, u64::from(u32::MAX) + 1);
         }
-        w.note_base_after(l);
+        w.note_base_after(l)?;
         if l == layer::L7C {
             w.counter_pt();
         }

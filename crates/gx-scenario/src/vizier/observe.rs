@@ -220,6 +220,29 @@ fn slot(obs: &mut Obs, i: usize, n: usize) -> &mut Player {
     &mut obs.players[i]
 }
 
+/// CR 306.5c, 310.4c: on the battlefield a planeswalker's loyalty or a
+/// battle's defense is its counter count; elsewhere it is printed.
+fn loyalty_or_defense(
+    o: &ObjectRead,
+    z: Zone,
+    face_up: bool,
+    (bit, counter, printed): (u16, &str, Option<i16>),
+) -> Option<i64> {
+    if !(face_up && o.types & bit != 0) {
+        return None;
+    }
+    if z == Zone::Battlefield {
+        let n = o
+            .counters
+            .iter()
+            .find(|(k, _)| k == counter)
+            .map_or(0, |(_, v)| i64::from(*v));
+        Some(n)
+    } else {
+        printed.map(i64::from)
+    }
+}
+
 fn object(
     alias: &str,
     o: &ObjectRead,
@@ -267,8 +290,6 @@ fn object(
         !face_up,
         if o.flipped() { "flipped" } else { "normal" },
     ));
-    let printed =
-        |bit: u16, v: Option<i16>| (face_up && o.types & bit != 0).then_some(v)?.map(i64::from);
     Object {
         alias: alias.into(),
         definition,
@@ -303,8 +324,8 @@ fn object(
         }),
         power: creature.then_some(i64::from(o.power)),
         toughness: creature.then_some(i64::from(o.toughness)),
-        loyalty: printed(1 << 11, o.printed_loyalty),
-        defense: printed(1 << 1, o.printed_defense),
+        loyalty: loyalty_or_defense(o, z, face_up, (1 << 11, "loyalty", o.printed_loyalty)),
+        defense: loyalty_or_defense(o, z, face_up, (1 << 1, "defense", o.printed_defense)),
     }
 }
 

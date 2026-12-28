@@ -2,17 +2,23 @@
 //! `gx-scenario::run::engine::mutant::cascade_given`: the wrong lowerings
 //! (`gx_front::toggle`) of cascade given to the spells a player casts
 //! (CR 702.85a, 702.85c), and of cascade or storm granted by a static over the stack's spells
-//! (CR 702.40a, 113.10).
+//! (CR 702.40a, 113.10), and of ripple (CR 702.60a).
 
 group! {
     CascadeGiven;
     /// A static that gives cascade twice lowers to one cast trigger (wrong,
     /// CR 702.85c: each instance triggers on its own).
     CascadeGivenOnce,
-    /// A granted cascade or storm triggers on every player's casts (wrong, CR 702.40a: "you cast").
+    /// A granted cascade, storm or ripple triggers on every player's casts (wrong, CR 702.40a: "you cast").
     CastGrantAnyCaster,
     /// A granted cascade or storm ignores the static's spell filter (wrong, CR 613.1f).
     CastGrantAnySpell,
+    /// Ripple casts any of the revealed cards (wrong, CR 702.60a: the same name as this spell).
+    RippleCastsAnyName,
+    /// Ripple casts one of the revealed cards at most (wrong, CR 702.60a: any of them).
+    RippleCastsOne,
+    /// Ripple leaves the cards it did not cast on top (wrong, CR 702.60a: they go to the bottom).
+    RippleLeavesTheRestOnTop,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -34,6 +40,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-opponents-instant-gets-no-storm-from-a-grant-you-control"],
     ),
     (
+        M::CastGrantAnyCaster,
+        &["702.60a"],
+        &["a-real-artifact-gives-no-ripple-to-an-opponents-spell"],
+    ),
+    (
         M::CastGrantAnySpell,
         &["702.40a"],
         &["a-creature-spell-gets-no-storm-from-an-instant-and-sorcery-grant"],
@@ -43,6 +54,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.85a"],
         &["a-non-sliver-spell-gets-no-cascade-from-a-sliver-spell-grant"],
     ),
+    (
+        M::RippleCastsAnyName,
+        &["702.60a"],
+        &["a-real-ripple-casts-both-copies-and-puts-the-others-on-the-bottom-in-order"],
+    ),
+    (
+        M::RippleCastsOne,
+        &["702.60a"],
+        &["a-real-ripple-casts-both-copies-and-puts-the-others-on-the-bottom-in-order"],
+    ),
+    (
+        M::RippleLeavesTheRestOnTop,
+        &["702.60a"],
+        &["a-real-ripple-casts-both-copies-and-puts-the-others-on-the-bottom-in-order"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -50,6 +76,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CascadeGivenOnce, "gx-front::lower::mech::kw3::cascade_given"),
     (M::CastGrantAnyCaster, "gx-front::lower::mech::kw3::cast_grant"),
     (M::CastGrantAnySpell, "gx-front::lower::mech::kw3::cast_grant"),
+    (M::RippleCastsAnyName, "gx-front::lower::mech::kw3::cascade"),
+    (M::RippleCastsOne, "gx-compile::effects::play"),
+    (M::RippleLeavesTheRestOnTop, "gx-front::lower::mech::kw3::cascade"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -59,5 +88,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CascadeGivenOnce => "cascade-given-once",
         M::CastGrantAnyCaster => "cast-grant-any-caster",
         M::CastGrantAnySpell => "cast-grant-any-spell",
+        M::RippleCastsAnyName => "ripple-casts-any-name",
+        M::RippleCastsOne => "ripple-casts-one",
+        M::RippleLeavesTheRestOnTop => "ripple-leaves-the-rest-on-top",
     }
 }

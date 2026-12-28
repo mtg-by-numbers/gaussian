@@ -253,6 +253,8 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::ArrivedThisTurn(_)
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
+        | Filter::Crewed(..)
+        | Filter::CrewedBy(..)
         | Filter::AttachedTo(_)
         | Filter::Modified
         | Filter::Equipped

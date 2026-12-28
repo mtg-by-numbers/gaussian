@@ -120,6 +120,7 @@ doc comment names its page.
 | | `control::special` | special actions: turning a face-down creature card face up (CR 116.2b, 708.7) | `frame` |
 | | `control::cast`, `control::activate` | `Cast`, `Activate` (CR 601, 602, 605) | `frame` |
 | | `control::resolve` | `Resolve` (CR 608) | `frame` |
+| | `control::cause` | the spell or ability that causes what happens now, read of the control stack ([08](08-triggers.md#what-causes-an-event)) | `check` |
 | | `control::choose` | `Choose`: every player choice inside a frame | `frame`, `decision` |
 | | `control::trigger` | `TriggerOrder`: putting triggers on the stack (CR 603.3) | `frame` |
 | | `control::sba` | `Sba`: the state-based action loop (CR 704) | `frame`, `check` |

@@ -46,6 +46,11 @@ group! {
     /// "If any of that damage was dealt by a Warrior" hears the damage of any creature (wrong,
     /// CR 510.3a).
     DamageDealtByUnread,
+    /// "Drawn this way" counts the draws of a player who drew instead (wrong, CR 614.6).
+    DrawnThisWayByAnyone,
+    /// "Each player other than that one creates" leaves out the ability's controller (wrong,
+    /// CR 608.2h).
+    TokensForAllButYou,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -117,7 +122,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CountsAPlayerWhoDeclined,
         &["608.2h"],
-        &["a-real-permanent-makes-a-token-for-each-opponent-who-made-one"],
+        &[
+            "a-real-permanent-makes-a-token-for-each-opponent-who-made-one",
+            "a-real-chaplain-counts-the-opponents-who-investigated",
+        ],
     ),
     (
         M::HandsCountedAfterTheDiscards,
@@ -139,6 +147,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DamageDealtByUnread,
         &["510.1b"],
         &["a-real-creature-draws-nothing-for-combat-damage-no-warrior-dealt"],
+    ),
+    (
+        M::DrawnThisWayByAnyone,
+        &["614.6"],
+        &[
+            "a-card-another-player-drew-instead-was-not-drawn-this-way",
+            "two-cards-another-player-drew-instead-of-one-were-not-drawn-this-way",
+            "an-opponent-whose-draw-its-controller-took-drew-no-card-this-way",
+            "an-opponent-whose-draw-another-opponent-took-drew-no-card-this-way",
+        ],
     ),
     (
         M::StopsAskingAfterAPlayerPaid,
@@ -169,6 +187,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-permanent-has-only-the-target-players-discard",
             "a-real-permanent-exiles-only-the-graveyards-of-the-target-players",
             "a-real-spell-gives-the-target-players-the-same-number-of-its-controllers",
+            "a-real-chaplain-counts-the-opponents-who-investigated",
+        ],
+    ),
+    (
+        M::TokensForAllButYou,
+        &["608.2h"],
+        &[
+            "a-real-exiled-creature-is-copied-by-every-player-but-its-controller",
+            "a-real-exiled-permanent-is-copied-by-its-owner-when-another-player-controlled-it",
+            "a-real-dragon-for-each-player-but-the-target",
+            "a-real-dragon-for-the-one-other-player-of-two",
         ],
     ),
 ];
@@ -219,12 +248,14 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::players",
     ),
     (M::KeptPlayersAreAll, "gx-compile::routine::players::kept"),
+    (M::TokensForAllButYou, "gx-front::lower::ability::unions"),
     (
         M::HandsCountedAfterTheDiscards,
         "gx-front::lower::players::took",
     ),
     (M::TheFirstNumberAlone, "gx-front::lower::filter"),
     (M::DamageDealtByUnread, "gx-front::lower::dmgtrig"),
+    (M::DrawnThisWayByAnyone, "gx-compile::routine::arith"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -244,8 +275,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::PaysBeforeTheNextIsAsked => "pays-before-the-next-is-asked",
         M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
+        M::TokensForAllButYou => "tokens-for-all-but-you",
         M::HandsCountedAfterTheDiscards => "counts-the-hands-after-the-discards",
         M::TheFirstNumberAlone => "takes-the-first-number-alone",
         M::DamageDealtByUnread => "damage-dealt-by-unread",
+        M::DrawnThisWayByAnyone => "drawn-this-way-by-anyone",
     }
 }

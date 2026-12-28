@@ -103,6 +103,26 @@ fn joined(before: &[Event], seat: u8, card: u32) -> bool {
         .any(|r| r.event_kind() == Some(K::ZoneMove) && r.a == card && r.c() == to)
 }
 
+/// The card, or 0, of a `Shuffle` that a replacement effect of the shuffled object's own makes (CR 614.6).
+pub(crate) fn replaced(ev: &Event) -> Option<u32> {
+    read(ev).map(|(_, card)| card)
+}
+
+/// Whether `ev`, a `Shuffle` behind the rows `before` of its batch, is one that a trigger hears: each marker whose
+/// card still joins the library, since each is an effect of its own, though [`settle`] shuffles that library once for
+/// all of them (CR 701.24c, 701.24f).
+pub(crate) fn is_one(before: &[Event], ev: &Event) -> bool {
+    let Some((seat, card)) = read(ev) else {
+        return true;
+    };
+    // Engine point `shuffles-at-once-are-one` (CR 701.24f): wrong, they are heard as one.
+    let heard = gx_state::mutant::on("shuffles-at-once-are-one")
+        && before
+            .iter()
+            .any(|r| read(r).is_some_and(|(s, _)| s == seat));
+    joined(before, seat, card) && !heard
+}
+
 /// The index of the last row from `from` on that names a card of `seat`'s
 /// library: a move out of it or into it, or a draw from it. The shuffle moves
 /// cards between slots, so a row naming one of them must be written first.

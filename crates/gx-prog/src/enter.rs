@@ -25,7 +25,7 @@
 //! two +1/+1 counters", CR 702.33d, 608.2c) is always pair 1: the entering
 //! path adds it only when its test holds as the permanent would enter.
 
-use crate::spell::{Cond, cond};
+use crate::spell::{Cond, Leg, cond};
 
 /// How a counted entry's amount reads the objects passing its filter: the
 /// [`Cond::cmp`] of the counted test (unused by a count test otherwise).
@@ -96,10 +96,15 @@ pub mod counted {
 pub mod copy {
     /// It enters tapped when it is a copy.
     pub const TAPPED: i16 = 1;
+    /// The entry's counters are on it only when it is a copy ([`super::Entry::copy_counter`]).
+    pub const WITH: i16 = 2;
     /// It is a copy only until end of turn.
     pub const UNTIL_END_OF_TURN: i16 = 4;
     /// From this bit up: the template of its exceptions (`Program::copy_except`), `0` for none.
     pub const TEMPLATE: u32 = 3;
+    /// The copy has the keywords of its exceptions only when the test of its first counters holds (CR 707.9f): one
+    /// "if it's a creature" for both. The template after its own has the other exceptions alone.
+    pub const TESTED: i16 = i16::MIN;
     const _: () = assert!(crate::copy::MAX_TEMPLATES <= i16::MAX as u16 >> TEMPLATE);
 }
 
@@ -288,13 +293,8 @@ pub struct Entry {
     pub gives: u8,
     /// It enters with counters of kinds its controller chooses (CR 614.1c, 614.12a).
     pub either: Either,
-    /// A reveal land (CR 614.1c, 614.12, 701.20a, 118.12): the test that its
-    /// controller holds a card to reveal, read as it would enter.
-    /// [`Cond::NONE`] for no reveal. With a card to reveal, its controller
-    /// chooses whether to reveal one (every player sees it) or have it enter
-    /// tapped; with none, it enters tapped and nothing is asked. A
-    /// [`cond::LIFE`] test is no reveal but a price in life ([`Entry::price`]).
-    pub reveal: Cond,
+    /// What its controller may pay as it enters, and what hangs on it.
+    pub price: Price,
     /// With a choice of a colour: the colour it may not choose ("choose a
     /// colour other than black", CR 105.1, 614.1c), as a colour index 0 to 4
     /// in W U B R G order plus 1; 0 for a choice of any colour. The other colours keep their
@@ -319,6 +319,9 @@ pub struct Entry {
     /// a bound face is turned over only by the day and night rules
     /// (`gx_core::control::daynight`).
     pub bound: u8,
+    /// It says what happens as the permanent is turned face up (CR 708.11), and not as it transforms: the
+    /// two kinds of entry that `Program::turn_entry` gives.
+    pub up: bool,
 }
 
 impl Default for Entry {
@@ -343,12 +346,13 @@ impl Entry {
         pair1_if: Cond::NONE,
         gives: 0,
         either: Either::NONE,
-        reveal: Cond::NONE,
+        price: Price::NONE,
         except: 0,
         prepared: false,
         made_tapped: false,
         copy: Cond::NONE,
         bound: bound::NONE,
+        up: false,
     };
 
     /// Whether anything changes as it enters.
@@ -361,7 +365,7 @@ impl Entry {
             || self.sizes[0].is_some()
             || self.counted().is_some()
             || self.riot
-            || self.reveal.kind != cond::NONE
+            || self.price.asked()
             || self.unleash
             || self.devour != 0
             || self.amplify != 0
@@ -382,13 +386,64 @@ impl Entry {
         }
     }
 
+    /// The entry without its "may enter as a copy" and the counters that go with that.
+    pub const fn uncopied(mut self) -> Self {
+        if self.copied_with() {
+            self.counters = [(0, 0); 2];
+            self.flags &= !(flags::X0 | flags::X1);
+            self.conds = [Cond::NONE; 2];
+            self.pair1_if = Cond::NONE;
+        }
+        self.copy = Cond::NONE;
+        self
+    }
+
+    /// Whether its counters are the copy's ([`copy::WITH`]).
+    const fn copied_with(&self) -> bool {
+        self.copy.kind != cond::NONE && self.copy.value & copy::WITH != 0
+    }
+
+    /// Counter pair `i` that it enters with only as a copy, `x` standing for the X flag's amount, and the
+    /// test it is under (CR 614.1c, 614.12): of the object as it enters, or with a `value` other than 0 of
+    /// the permanent it copies. A test of kind [`cond::NONE`] always holds.
+    pub fn copy_counter(&self, i: usize, x: u8) -> Option<(u8, u8, &Cond)> {
+        let (id, n) = *self.counters.get(i).filter(|_| self.copied_with())?;
+        let (bit, test) = if i == 0 {
+            (flags::X0, &self.conds[0])
+        } else {
+            (flags::X1, &self.pair1_if)
+        };
+        let n = if self.flags & bit != 0 { x } else { n };
+        (n != 0).then_some((id, n, test))
+    }
+
+    /// The test that the keywords of its copy are under ([`copy::TESTED`]).
+    pub const fn copy_tested(&self) -> Option<&Cond> {
+        if self.copied_with() && self.copy.value & copy::TESTED != 0 {
+            Some(&self.conds[0])
+        } else {
+            None
+        }
+    }
+
     /// The template of its copy's exceptions (`0`: none), and whether it is a copy only until end of
     /// turn (CR 707.9a, 707.9b, 611.2a).
     pub const fn copy_extras(&self) -> (u16, bool) {
         (
-            self.copy.value as u16 >> copy::TEMPLATE,
+            self.copy.value as u16 >> copy::TEMPLATE & crate::copy::MAX_TEMPLATES,
             self.copy.value & copy::UNTIL_END_OF_TURN != 0,
         )
+    }
+
+    /// What its devour sacrifices, a [`cond::COUNT`] row for its filter; `None` for creatures (CR 702.82a, 702.82c).
+    /// It is `conds[0]`, which an entry that is tapped if they hold has no room for beside a devour.
+    pub const fn devours(&self) -> Option<&Cond> {
+        let free = self.flags & flags::TAPPED_IF == 0;
+        if self.devour != 0 && free && self.conds[0].kind == cond::COUNT {
+            Some(&self.conds[0])
+        } else {
+            None
+        }
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the
@@ -403,18 +458,6 @@ impl Entry {
         }
     }
 
-    /// The life its controller may pay as it enters, or have it enter tapped
-    /// (CR 614.1c, 614.12a, 119.4); 0 for none. Every flag bit is taken, so it
-    /// is the [`cond::LIFE`] form of [`Entry::reveal`]: the player's life is
-    /// at least `value`.
-    pub const fn price(&self) -> u16 {
-        if self.reveal.kind == cond::LIFE && self.reveal.value > 0 {
-            self.reveal.value as u16
-        } else {
-            0
-        }
-    }
-
     /// Whether it offers a choice of power and toughness (CR 208.2b,
     /// 614.12a): its controller picks one of the listed sizes as it enters.
     pub const fn chooses_size(&self) -> bool {
@@ -425,7 +468,7 @@ impl Entry {
     /// amount; `None` for an empty pair, a counted pair 0 ([`Self::counted`])
     /// or `i` past 1.
     pub fn counter(&self, i: usize, x: u8) -> Option<(u8, u8)> {
-        let (id, n) = *self.counters.get(i)?;
+        let (id, n) = *self.counters.get(i).filter(|_| !self.copied_with())?;
         // A counted pair 0 has no fixed amount: the engine counts it.
         if i == 0 && self.counted().is_some() {
             return None;
@@ -433,6 +476,67 @@ impl Entry {
         let bit = if i == 0 { flags::X0 } else { flags::X1 };
         let n = if self.flags & bit != 0 { x } else { n };
         (n != 0).then_some((id, n))
+    }
+}
+
+/// "As it enters, you may pay this" (CR 614.1c, 614.12a, 118.12): one part of a cost, and what hangs on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Price {
+    /// The part, a kind of [`crate::part`]; kind 0 for no price. The number 0 is any number of objects.
+    pub part: Leg,
+    /// What hangs on it, a [`price`] constant.
+    pub then: u8,
+    /// The +1/+1 counters of [`price::COUNTERS`] and [`price::EACH`].
+    pub n: u8,
+    /// A permanent its controller controls that passes the part's filter is as good as the payment.
+    pub or_control: bool,
+    /// It is no choice: who can pay it does (CR 118.12).
+    pub must: bool,
+}
+
+/// What hangs on a [`Price`].
+pub mod price {
+    /// Unpaid, it enters tapped (CR 614.1d).
+    pub const TAPPED: u8 = 0;
+    /// Unpaid, it goes to its owner's graveyard instead (CR 614.1a).
+    pub const BURIED: u8 = 1;
+    /// Paid, it enters with `n` more +1/+1 counters (CR 122.6).
+    pub const COUNTERS: u8 = 2;
+    /// It enters with `n` more +1/+1 counters for each object paid.
+    pub const EACH: u8 = 3;
+}
+
+impl Price {
+    /// No price.
+    pub const NONE: Self = Self {
+        part: Leg {
+            kind: 0,
+            n: 0,
+            filter: crate::filter::Filter::ANY,
+        },
+        then: price::TAPPED,
+        n: 0,
+        or_control: false,
+        must: false,
+    };
+
+    /// Whether there is a price.
+    pub const fn asked(&self) -> bool {
+        self.part.kind != 0
+    }
+
+    /// The life it is, 0 for a price in objects (CR 119.4).
+    pub const fn life(&self) -> u16 {
+        if self.part.kind == crate::part::LIFE {
+            self.part.n
+        } else {
+            0
+        }
+    }
+
+    /// Whether it earns counters.
+    pub const fn earns(&self) -> bool {
+        self.asked() && matches!(self.then, price::COUNTERS | price::EACH)
     }
 }
 

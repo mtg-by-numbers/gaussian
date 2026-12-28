@@ -28,7 +28,8 @@
 //!
 //! Refusals: `engine:effect parts` (more than 7 changes),
 //! `engine:effect count` (more than 32 effects in one routine),
-//! `engine:effect two X pumps` (two pumps reading different numbers).
+//! `engine:effect two X pumps` (two pumps reading different numbers),
+//! `engine:cast by another player` (control of a spell, `spell_control`).
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -40,6 +41,7 @@ mod grant;
 mod merge;
 mod play;
 pub(crate) mod seat;
+pub(crate) mod spell_control;
 mod suspect;
 pub(crate) use grant::self_aura;
 use grant::{grant_part, granted_keyword, with_more};
@@ -91,6 +93,13 @@ pub const WHILE_PHASED_IN: u16 = 10;
 pub const UNTIL_CAST: u16 = 11;
 /// `ADD_EFFECT`'s duration for "while this card stays in exile" (`ce::dur::WHILE_IN_EXILE`, CR 702.99c).
 pub const WHILE_IN_EXILE: u16 = 12;
+/// `ADD_EFFECT`'s duration for "until the end of your next turn" (`ce::dur::END_OF_YOUR_NEXT_TURN`, CR 611.2a).
+pub const END_OF_YOUR_NEXT_TURN: u16 = 13;
+/// `ADD_EFFECT`'s duration for "until the next" step (`ce::dur::UNTIL_STEP`, CR 611.2a); the step's code
+/// rides in the high byte.
+pub const UNTIL_STEP: u16 = 2;
+/// The end step's code (`gx_core::control::step::id::END`, CR 513.1).
+pub const END_STEP: u16 = 10;
 /// `ADD_EFFECT`'s duration for "until end of combat" (`ce::dur::END_OF_COMBAT`, CR 511.2).
 pub const END_OF_COMBAT: u16 = 6;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
@@ -202,9 +211,8 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::Paid(_) => return Err("compile:paid object as an object (effect)".into()),
         // CR 608.2h, 303.4: the host now, or the one the source last had.
         ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
-        ObjRef::GrantingObject => crate::routine::giver(t)?,
         ObjRef::SourceOf(i) => crate::routine::source_of(*i, t)?,
-        ObjRef::EventOther => crate::routine::event_other(t)?,
+        ObjRef::GrantingObject | ObjRef::EventOther | ObjRef::RingBearer => named(*o, t)?,
         // CR 400.7, 400.7j, 611.2c: the register the move of target `i` left
         // holds the object it made (`exec::moved`).
         ObjRef::TargetBecame(_) if crate::toggle::on("target-became-effect-uses-source") => {
@@ -230,6 +238,16 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
             crate::routine::host_of(*o, t).unwrap_or_else(|| Err("compile:host".into()))?
         }
     })
+}
+
+/// The register of an object that the ability names and no operand holds yet: the one that gave the
+/// ability, the other one of its event, or the controller's Ring-bearer.
+fn named(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match o {
+        ObjRef::GrantingObject => crate::routine::giver(t),
+        ObjRef::EventOther => crate::routine::event_other(t),
+        _ => crate::routine::ring_bearer(t),
+    }
 }
 
 /// The first part of the routine's next table entry: one entry per
@@ -433,6 +451,14 @@ pub(crate) fn copy_ops(
     Ok(ops)
 }
 
+/// What `e` has a player do in place of a draw to come, when that is a routine of its own (CR 614.11).
+fn in_place_of_a_draw(e: &Effect) -> Option<&Body> {
+    match e {
+        Effect::MakePrinted(x) => crate::replace::drawn::run(&x.repl),
+        _ => None,
+    }
+}
+
 /// Whether `e` takes a place of the effect table by itself.
 fn has_part(e: &Effect) -> bool {
     !copy_given(e).is_empty()
@@ -446,6 +472,7 @@ fn has_part(e: &Effect) -> bool {
                 | Effect::KeywordAct(_)
                 | Effect::GainControlThen(..)
         )
+        || in_place_of_a_draw(e).is_some()
         || seat::given(e).is_some()
         || crate::routine::exchange::part(e).is_some()
 }
@@ -457,10 +484,15 @@ fn lone_part(
     st: &Subtypes,
     granted: &mut Vec<Granted>,
 ) -> Option<Result<EffectPart, Refusal>> {
-    match seat::given(e) {
-        Some(x) => Some(seat::part(x, chooses, st, granted)),
-        None => crate::routine::exchange::part(e),
+    if let Some(x) = seat::given(e) {
+        return Some(seat::part(x, chooses, st, granted));
     }
+    // CR 614.11: a row no event triggers, which the replacement's body row names.
+    if let Some(body) = in_place_of_a_draw(e) {
+        let k = crate::routine::reflexive::row(body, None, st, granted);
+        return Some(k.map(|k| EffectPart::new(Op::GrantTrigger(k), false)));
+    }
+    crate::routine::exchange::part(e)
 }
 
 /// The part that sets the power or the toughness (`sides`) of its object to what the X registers hold (CR 613.4b).
@@ -474,6 +506,7 @@ pub(crate) fn table_with(
     st: &Subtypes,
     granted: &mut Vec<Granted>,
 ) -> Result<Table, Refusal> {
+    spell_control::targets(b)?;
     let mut t = Table::new();
     let mut before: Option<&Effect> = None;
     let all = crate::walk::all(&b.effects);

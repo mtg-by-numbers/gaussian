@@ -18,7 +18,7 @@ const POINTS: [Point; 5] = [
     Point::StepBegins(3),
     Point::TurnBegins(0),
     Point::EndOfCombat,
-    Point::Cleanup,
+    Point::Cleanup(1),
 ];
 
 /// CR 400.7, 611.2a: with only watched records live, a step beginning

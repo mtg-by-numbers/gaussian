@@ -2,7 +2,8 @@
 //! `gx-scenario::run::engine::mutant::eng_damage_pair`: engine points for
 //! per-turn (source, recipient) damage-pair tracking (`marks::link::DAMAGE_PAIR`;
 //! CR 120.3, 400.7, 603.10a) and the turn's mark of counters put on an object
-//! (`marks::link::COUNTERS_PUT`, CR 122.6). Each variant turns on a `gx_state::mutant::on`
+//! (`marks::link::COUNTERS_PUT`, CR 122.6) and of what crewed or saddled a permanent
+//! (`marks::link::CREWED`, CR 702.122c, 702.171c). Each variant turns on a `gx_state::mutant::on`
 //! branch in `gx-core` in debug builds only.
 
 group! {
@@ -41,6 +42,14 @@ group! {
     /// The turn ends and a static ability that asked about its counters is not
     /// looked at again (wrong, CR 611.3a).
     PutStaticNotRewalked,
+    /// The creatures tapped to crew or saddle are never noted (wrong, CR 702.122c, 702.171c).
+    CrewNeverNoted,
+    /// A creature that crewed or saddled any permanent counts for each (wrong, CR 702.171c).
+    CrewIgnoresTheVehicle,
+    /// Who crewed what is read the other way round (wrong, CR 702.122c, 702.171c).
+    CrewReversed,
+    /// A creature that crewed a permanent counts as one that saddled it (wrong, CR 702.171c).
+    CrewIsSaddle,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -60,6 +69,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PutAnyIsPlusOne, "counters-put-any-is-plus-one"),
     (M::PutKeepsTheLast, "counters-put-keeps-the-last"),
     (M::PutStaticNotRewalked, "static-counters-put-not-rewalked"),
+    (M::CrewNeverNoted, "crewed-never-noted"),
+    (M::CrewIgnoresTheVehicle, "crewed-ignores-the-vehicle"),
+    (M::CrewReversed, "crewed-pair-reversed"),
+    (M::CrewIsSaddle, "crewed-is-saddled"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -81,6 +94,10 @@ const PUT_ENDS: &str = "a-real-static-is-read-again-when-the-turn-of-its-counter
 const PUT_EACH: &str =
     "a-real-creature-gives-hexproof-to-each-creature-you-put-a-plus-one-counter-on";
 
+const SADDLED: &str = "a-real-attack-puts-a-counter-only-on-a-creature-that-saddled-this-mount";
+const PILOT: &str = "a-real-creature-pays-for-a-combat-only-when-a-vehicle-it-crewed-attacks";
+const BOTH: &str = "a-real-copy-is-crewed-then-saddled-and-tells-the-two-apart";
+
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -96,6 +113,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PutAnyIsPlusOne, &["122.6"], &[PUT_FLIES]),
     (M::PutKeepsTheLast, &["122.6"], &[PUT_EACH]),
     (M::PutStaticNotRewalked, &["611.3a"], &[PUT_ENDS]),
+    (M::CrewNeverNoted, &["702.171c"], &[SADDLED]),
+    (M::CrewIgnoresTheVehicle, &["702.171c"], &[SADDLED]),
+    (M::CrewReversed, &["702.122c"], &[PILOT]),
+    (M::CrewIsSaddle, &["702.171c"], &[BOTH]),
 ];
 
 /// The module each engine point breaks.
@@ -112,4 +133,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PutAnyIsPlusOne, "gx-core::act"),
     (M::PutKeepsTheLast, "gx-core::act"),
     (M::PutStaticNotRewalked, "gx-view::derive"),
+    (M::CrewNeverNoted, "gx-core::control::activate::costs"),
+    (M::CrewIgnoresTheVehicle, "gx-core::facts"),
+    (M::CrewReversed, "gx-core::facts"),
+    (M::CrewIsSaddle, "gx-core::facts"),
 ];

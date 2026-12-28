@@ -11,7 +11,7 @@ use super::Mutation;
 use crate::run::Refusal;
 use core::mem::offset_of;
 use gx_core::control::{self as ctl, Ctx, StepError};
-use gx_state::event::emit::shield_dur;
+use gx_state::event::emit::{dur, shield_dur};
 use gx_state::event::{Event, EventKind, facet};
 use gx_state::journal::Full;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -108,7 +108,10 @@ impl<G: Layout> Game<G> {
                     r.ce_free
                         .get(k / 32)
                         .is_some_and(|w| w & (1 << (k % 32)) == 0)
-                        && rec.dur_kind == gx_state::event::emit::dur::UNTIL_YOUR_NEXT_TURN
+                        && matches!(
+                            rec.dur_kind,
+                            dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_YOUR_NEXT_TURN
+                        )
                         && mask & (1 << rec.controller()) != 0
                 })
                 .map(|(k, _)| k)

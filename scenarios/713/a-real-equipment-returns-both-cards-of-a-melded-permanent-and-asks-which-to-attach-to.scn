@@ -1,0 +1,70 @@
+# 66d41377-626d-4ae6-ba86-17bf0c8b3362 returns a dead creature and attaches itself to it. When a melded permanent made of two creature cards dies
+# and its controller pays {4}, both cards return to the battlefield and the controller chooses which one takes the Equipment (CR 713.8c, 608.2d, 701.3a).
+scenario a-real-equipment-returns-both-cards-of-a-melded-permanent-and-asks-which-to-attach-to
+cites 713.8c
+source cr-rule 713.8c
+seats 4
+format commander
+tag meld zones trigger attach oracle multiplayer
+def "Meld Rats" oracle 852edc00-9d98-427c-9869-7d0c8c121118
+def "Meld Scavengers" oracle 1c29ae09-cc93-4a2a-b432-3c78ae01c1ed
+def "Whole Host" oracle 6923cf6b-7d3e-4d95-abaf-1df1a04ac7c1
+def "Revenant Blade" oracle 66d41377-626d-4ae6-ba86-17bf0c8b3362
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Meld Rats" as @rats
+card p1 battlefield "Meld Scavengers" as @scav
+await @whole "Whole Host"
+card p1 battlefield "Revenant Blade" as @blade
+card p1 battlefield "Field" as @l1
+card p1 battlefield "Field" as @l2
+card p1 battlefield "Field" as @l3
+card p1 battlefield "Field" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scav
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 op DESTROY @whole
+
+[expect]
+zone @rats graveyard
+zone @scav graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @rats battlefield
+zone @scav battlefield
+decision p1 choose
+
+[actions]
+p1 choose @scav
+
+[expect]
+zone @rats battlefield
+zone @scav battlefield
+attached @blade @scav

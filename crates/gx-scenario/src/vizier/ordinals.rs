@@ -5,7 +5,7 @@
 
 use super::Driver;
 use crate::dsl::Arg;
-use crate::run::engine::{PendingChoice, ckind};
+use crate::run::engine::{EntryAsk, PendingChoice, ckind};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_oracle::vizier::Refusal;
 
@@ -91,7 +91,13 @@ impl Driver<'_> {
         let Some(order) = self.suite_order(p) else {
             return Ok(None);
         };
-        let i = usize::try_from(n).ok().and_then(|n| n.checked_sub(1));
+        // What a permanent's entry may be paid with is counted on from 1 for nothing (CR 614.12a).
+        let nothing = p.done && p.entry == Some(EntryAsk::Price);
+        if nothing && n == 1 {
+            return Ok(Some((Arg::Word("done".into()), None)));
+        }
+        let i = usize::try_from(n).ok();
+        let i = i.and_then(|n| n.checked_sub(1 + usize::from(nothing)));
         if p.topic == "library" && p.done && i == Some(order.len()) {
             return Ok(Some((Arg::Word("done".into()), None)));
         }

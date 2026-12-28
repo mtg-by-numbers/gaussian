@@ -14,7 +14,7 @@ use crate::filter::Subtypes;
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::filter::{ObjSet, Prop, Zone};
 use gx_ir::value::Value;
-use gx_prog::count::{AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, DISTINCT_NAMES};
+use gx_prog::count::{AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, AGG_MAX_POWER, DISTINCT_NAMES};
 
 /// The `(arg, ext)` of a characteristic-defining counted size (CR 604.3a,
 /// 613.4a) applied to both sides (`*/*`).
@@ -64,7 +64,7 @@ pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         .or_else(|| distinct_on_field(v, st))
         .or_else(|| distinct_names(v, st))
         .or_else(|| mana_symbols(v, st))
-        .or_else(|| max_mv(v, st))
+        .or_else(|| greatest(v, st))
         .or_else(|| filtered::pack_cda(v, st))
         .or_else(|| super::chosen::word(v, st))
         .or_else(|| by_filter(v).map(|(_, word)| (word, 0)))
@@ -112,14 +112,22 @@ fn mana_symbols(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     }
 }
 
-/// CR 202.3, 604.3: greatest mana value among battlefield permanents, graveyard
+/// CR 202.3, 208.1, 604.3: greatest mana value or power among battlefield permanents, graveyard
 /// cards, or the union of one matching battlefield set and graveyard set.
-fn max_mv(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+fn greatest(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     let Value::Expr(e) = v else {
         return None;
     };
-    let Expr::Most(Prop::ManaValue, set) = &**e else {
-        return None;
+    let (of, set) = match &**e {
+        Expr::Most(Prop::ManaValue, set) => (AGG_MAX_MV, set),
+        // Wrong compile (scenario mutant): the greatest mana value.
+        Expr::Most(Prop::Power, set)
+            if crate::toggle::on("static-greatest-power-is-mana-value") =>
+        {
+            (AGG_MAX_MV, set)
+        }
+        Expr::Most(Prop::Power, set) => (AGG_MAX_POWER, set),
+        _ => return None,
     };
     let (arg, ext) = match set {
         ObjSet::Union(arms) => {
@@ -140,8 +148,5 @@ fn max_mv(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
             (pack(c), ext_of(c))
         }
     };
-    Some((
-        arg | AGG_MAX_MV << COUNT_DISTINCT_SHIFT,
-        ext | EXT_DISTINCT_TYPES,
-    ))
+    Some((arg | of << COUNT_DISTINCT_SHIFT, ext | EXT_DISTINCT_TYPES))
 }

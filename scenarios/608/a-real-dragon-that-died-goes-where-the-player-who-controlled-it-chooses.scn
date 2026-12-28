@@ -1,0 +1,42 @@
+# The player who controlled it as it died decides whether it goes and where, and it goes to its owner's library
+# (CR 608.2d, 401.4, 400.3).
+scenario a-real-dragon-that-died-goes-where-the-player-who-controlled-it-chooses
+cites 608.2d 401.4
+source cr-rule 608.2d
+seats 4
+format commander
+tag library zone oracle multiplayer
+def "Old Dragon" oracle cb58055f-8190-4bc7-ad32-844ca66fd2b0
+
+[setup]
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 battlefield "Old Dragon" as @t controller p1
+card p1 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+library p2 @a @b @t

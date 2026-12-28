@@ -322,6 +322,9 @@ impl Program for RealBook {
     fn basic_land_subtypes(&self) -> [u16; 5] {
         self.mech.basics()
     }
+    fn face_down_subtype(&self, profile: u8) -> u16 {
+        self.mech.face_down_subtype(profile)
+    }
     fn ward_costs(&self) -> &[gx_prog::spell::Pips] {
         self.mech.ward_costs()
     }
@@ -379,6 +382,12 @@ impl Program for RealBook {
     }
     fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(self.dfc.row_of(card, f))
+    }
+    fn has_turn_entries(&self) -> bool {
+        self.enter.any_turned()
+    }
+    fn turn_entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
+        self.enter.turned_of_card(self.dfc.row_of(card, f))
     }
     fn entry_bound(&self, card: u16, f: u8) -> u8 {
         self.enter.bound_of_card(self.dfc.row_of(card, f))

@@ -1,0 +1,28 @@
+# It is a creature during the turns of others only, and creatures of its controller enter with one more +1/+1 counter.
+# On its controller's turn it enters as no creature and has none (CR 614.12, 611.3a).
+scenario a-real-artifact-that-is-a-creature-on-other-turns-gets-no-entry-counter-on-its-controllers-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Entry Giver" oracle 6761b077-7a89-42c9-93ab-675fe4231564
+def "Guardian Stone" oracle 5d66c2b9-6011-4168-b468-0bde50bac37e
+
+[setup]
+card p1 battlefield "Entry Giver" as @g
+card p1 hand "Guardian Stone" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+
+[expect]
+counter @x +1/+1 0
+not-type @x creature

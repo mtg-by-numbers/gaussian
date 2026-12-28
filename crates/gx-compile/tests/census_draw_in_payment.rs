@@ -50,7 +50,8 @@ fn draws(p: &CostPart) -> bool {
         | CostPart::SacrificeAll { .. }
         | CostPart::PayEnergyOneOrMore
         | CostPart::ManaCounted { .. }
-        | CostPart::RemoveCountersFrom { .. } => false,
+        | CostPart::RemoveCountersFrom { .. }
+        | CostPart::RevealCards { .. } => false,
     }
 }
 

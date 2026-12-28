@@ -27,7 +27,7 @@ use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
 use super::At;
-use crate::marks::link::{GAME_RULE, TURN_RULE};
+use crate::marks::link::GAME_RULE;
 use crate::marks::turn_rule::{self, pack};
 use gx_prog::player_rule::{FOR_GAME, UNTIL_NEXT_TURN};
 use gx_state::store::ObjRef;
@@ -49,7 +49,10 @@ impl Exec<'_> {
         // Bit 5: the rule lasts the rest of the game (CR 611.2a, 402.2).
         let game = kind & FOR_GAME != 0;
         let kind = kind & !FOR_GAME;
-        if kind > 15 || n > 255 {
+        // Bit 6: the second page of kinds (`player_rule::operand`). No page of rules for the game
+        // is built past the first.
+        let kind = gx_prog::player_rule::of_operand(kind);
+        if kind > 31 || (game && kind > 15) || n > 255 {
             return Err(ExecError::Operand { pc, op: ins.op });
         }
         let slot = |c: Ctx| self.ctx.slots.get(c as usize).copied().unwrap_or(0);
@@ -67,12 +70,13 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let value = pack(seat, kind as u8, n as u8) | if until { turn_rule::UNTIL_TURN } else { 0 };
+        let (turn, value) = pack(seat, kind as u8, n as u8);
+        let value = value | if until { turn_rule::UNTIL_TURN } else { 0 };
         // Wrong on purpose under a mutant: a rule for the game ends with the turn.
         let id = if game && !gx_state::mutant::on("game-rule-ends-with-turn") {
             GAME_RULE
         } else {
-            TURN_RULE
+            turn
         };
         let ev = Event::new(K::LinkSet, 1)
             .with_a(owner)

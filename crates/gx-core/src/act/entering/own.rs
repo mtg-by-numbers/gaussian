@@ -331,14 +331,7 @@ where
     if asks_copy(Some(*e), ev) {
         return Ok((super::copying::stage_mark(rows, at, (ev.batch, me))?, true));
     }
-    // CR 614.1c, 614.12, 701.20a, 118.12: a reveal land with a card to reveal
-    // asks its controller (the mark below) and is tapped when they decline;
-    // with none it enters tapped and nothing is asked.
-    let mut tap = tapped(g, d, pcx, (e, si, ev))?;
-    let mut reveal = None;
-    if !tap {
-        (tap, reveal) = revealed(g, d, pcx, (e, si, ev))?;
-    }
+    let tap = tapped(g, d, pcx, (e, si, ev))?;
     // CR 614.1c: the keyword it enters with stays on it as a mark; whatever orders its counters leaves it.
     let kw = crate::marks::link::ENTERED_KEYWORD;
     if e.gives != 0
@@ -356,8 +349,7 @@ where
     // CR 616.1e, 616.1f: beside another effect on this entering the choices are part of the object's
     // own option of the order and are asked when that option is applied ([`deferred_own`]).
     let early = super::retype::asked_early(g, pcx.prog, rows.rows(), (si, ev, e));
-    let mut asks =
-        Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev), reveal).early(early);
+    let mut asks = Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev)).early(early);
     if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))? {
         asks = asks.no_counters();
     }
@@ -367,7 +359,7 @@ where
         rows.result |= crate::replace::result::OWN_DEFERRED;
         chose = false;
     } else {
-        at = asks.stage(g, rows, (at, ev.batch, me), acc)?;
+        at = asks.stage(rows, (at, ev.batch, me), acc)?;
     }
     let (more, picks) = pick_marks(rows, acc, (at, ev.batch, me), e)?;
     (at, chose) = (more, chose || picks);
@@ -378,27 +370,6 @@ where
         (i, si, ev, e, tap),
     )?;
     Ok((at, chose))
-}
-
-/// What the entry `e`'s "you may reveal a card; if you don't, it enters tapped" does to the move
-/// `ev` of slot `si` (CR 614.1c, 614.12): whether it is tapped with nothing to ask, and the card to
-/// ask for.
-fn revealed<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    (e, si, ev): (&Entry, usize, &Event),
-) -> Result<(bool, Option<u32>), ReplError>
-where
-    G::Derived: Buffer,
-{
-    if e.reveal.kind == gx_prog::spell::cond::NONE || e.price() != 0 {
-        return Ok((false, None));
-    }
-    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let cf = entering_ctl(g, (si, ev));
-    let card = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, cf);
-    Ok((card.is_none(), card))
 }
 
 /// Applies or defers an entering permanent's own tap/counter modifiers (CR 614.1c, 616.1e).
@@ -478,7 +449,7 @@ pub(super) const fn asks_any(e: &Entry) -> bool {
     picks_objects(e)
         || e.riot
         || e.unleash
-        || e.price() != 0
+        || e.price.asked()
         || e.either.kinds[0] != 0
         || e.copy.kind != gx_prog::spell::cond::NONE
 }
@@ -507,7 +478,11 @@ fn says<G: EmitStore + ?Sized>(
 /// Whether the choices of entry `e`, a token staged at `cursor`, find no room.
 fn no_room(prog: &dyn Program, rows: &Rows<'_>, cursor: usize, e: &Entry) -> bool {
     // The question and a row for each counter it may bring.
-    let need = if e.either.kinds[0] != 0 { 4 } else { 2 };
+    let need = if e.either.kinds[0] != 0 {
+        4
+    } else {
+        1 + usize::from(e.price.part.n.max(1)).min(usize::from(super::picks::MAX_PICKS))
+    };
     picks_objects(e)
         || asks_any(e) && super::late::spare(prog, rows, cursor).is_none_or(|n| n < need)
 }
@@ -544,12 +519,8 @@ where
         return Ok(false);
     }
     let me = super::made_ref_of(g, &ev, si);
-    let mut tap = tapped(g, d, pcx, (&e, si, &ev))?;
-    let mut reveal = None;
-    if !tap {
-        (tap, reveal) = revealed(g, d, pcx, (&e, si, &ev))?;
-    }
-    let mut asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev), reveal);
+    let tap = tapped(g, d, pcx, (&e, si, &ev))?;
+    let mut asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev));
     if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, &ev))? {
         asks = asks.no_counters();
     }
@@ -568,7 +539,7 @@ where
         };
         let at = cursor + 1;
         let at = at + rows.rows().iter().skip(at).take_while(own).count();
-        asks.stage(g, rows, (at, ev.batch, me), &mut acc)?;
+        asks.stage(rows, (at, ev.batch, me), &mut acc)?;
         rows.result |= crate::replace::result::OWN_APPLIED | crate::replace::result::MODIFIED;
         if tap && let Some(r) = rows.ev.get_mut(cursor) {
             *r = entered_tapped(r);

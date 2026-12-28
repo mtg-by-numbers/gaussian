@@ -9,24 +9,23 @@ mod agg;
 mod amount;
 mod extra;
 mod filtered;
-mod yard_subtype;
 
 use extra::Extra;
 
+use super::board::Board;
 use super::trial;
 use crate::ce::part::{
     COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op,
     Part, layer, zone_bit,
 };
-use crate::chars::{ChEntry, Walk, field, has_subtype, sig, sig_of};
+use crate::chars::{Walk, field, has_subtype, sig, sig_of};
 use crate::derive;
 use crate::sba_cand::counter;
 use gx_prog::count::{
-    AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, COUNT_DISTINCT_SHIFT, COUNT_TYPES_NOT_SHIFT,
+    AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, AGG_MAX_POWER, COUNT_DISTINCT_SHIFT, COUNT_TYPES_NOT_SHIFT,
     DISTINCT_COLOURS, DISTINCT_LAND_TYPES, DISTINCT_NAMES, EXT_COUNTERS, EXT_DISTINCT_TYPES,
     EXT_FLAGS, EXT_FORM, REL_YOU, amount_each, amount_of,
 };
-use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::{self, status};
 
@@ -117,267 +116,6 @@ impl Walk<'_, '_> {
         self.count_if(types_any, rel, ctl, |w, _| {
             subtype == 0 || has_subtype(prog, w, subtype)
         })
-    }
-
-    /// The `CONTROLS_AT_LEAST` count of entry `e`: the permanents `ctl`
-    /// controls of `types_any` that also pass the static's gate filter `gate`
-    /// when it has one ("as long as you control a [filter]", CR 611.3a,
-    /// 109.4), tested against the walk as it stands. `gx-compile` serves a
-    /// gate only on a static whose parts apply in layer 6 or later, and only
-    /// one that reads characteristics final by then (CR 613.1, 613.8).
-    pub(super) fn count_gate(
-        &self,
-        e: &CeEntry,
-        types_any: u16,
-        ctl: u8,
-        gate: Option<&pf::Filter>,
-    ) -> i32 {
-        self.gated(e, types_any, ctl, gate, |_, _| true)
-    }
-
-    /// [`Self::count_gate`] with `last` asked of each permanent that passes, slot and all.
-    #[inline]
-    fn gated(
-        &self,
-        e: &CeEntry,
-        types_any: u16,
-        ctl: u8,
-        gate: Option<&pf::Filter>,
-        last: impl Fn(&ChEntry, usize) -> bool,
-    ) -> i32 {
-        let Some(g) = gate.filter(|_| !gx_state::mutant::on("static-gate-filter-ignored")) else {
-            return self.count_if(types_any, 1, ctl, last);
-        };
-        let cx = super::Cx {
-            f: self.f,
-            entries: self.entries(),
-            prog: self.prog,
-            words: self.words,
-            stride: self.stride,
-            chosen: &self.chosen_memo,
-        };
-        // The gate filter names the controller (`gx-compile::statics::gate`).
-        let rel = if gx_state::mutant::on("static-gate-counts-only-yours") {
-            1
-        } else if gx_state::mutant::on("static-gate-counts-only-opponents") {
-            2
-        } else {
-            0
-        };
-        self.count_if(types_any, rel, ctl, |w, si| {
-            cx.program_filter(g, e, w, ctl, si) && last(w, si)
-        })
-    }
-
-    /// [`Self::count`] with `pass` deciding each typed candidate (the tests a
-    /// count makes past its type mask, [`Extra`], CR 611.3a). Every call site
-    /// instantiates one closure, so a plain count pays no test for them.
-    fn count_if(
-        &self,
-        types_any: u16,
-        rel: u8,
-        ctl: u8,
-        pass: impl Fn(&ChEntry, usize) -> bool,
-    ) -> i32 {
-        let mut n = 0i32;
-        let bf = zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::battlefield(self.f.n),
-        );
-        for &si in bf {
-            let si = usize::from(si);
-            // Engine point (CR 702.26b): wrong, a phased-out permanent counts.
-            if self
-                .f
-                .slots
-                .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0 && !counts_phased_point())
-            {
-                continue;
-            }
-            let Some(w) = self.entry(si) else {
-                continue;
-            };
-            let s = sig_of(&w);
-            if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
-                continue;
-            }
-            if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
-                continue;
-            }
-            let ok = match rel {
-                1 => w.controller() == ctl,
-                2 => w.controller() != ctl,
-                _ => true,
-            };
-            if ok && pass(&w, si) {
-                n += 1;
-            }
-        }
-        n
-    }
-
-    /// Counts the cards in graveyards matching `types_any` (0 any, any of its
-    /// bits, CR 205.2a), owner relation `rel` (0 any, 1 `ctl`'s, 2 another
-    /// seat's) and `subtype` (0 none) (CR 604.3, 613.4a). Only the graveyard
-    /// segments are walked. A card its owner no longer has in the game is not
-    /// counted, whatever the segment still holds (CR 800.4a).
-    pub(super) fn count_yards(&self, types_any: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
-        let prog = self.prog;
-        self.count_yards_if(types_any, rel, ctl, |w, _| {
-            subtype == 0 || has_subtype(prog, w, subtype)
-        })
-    }
-
-    /// Whether the `YARD_AT_LEAST` condition (or the types or hand gate that
-    /// shares it, below) holds for its controller `ctl`: at least `n` cards of
-    /// the condition's type mask (`0`: any card) in `ctl`'s own graveyard ("your graveyard", CR 611.3a,
-    /// 404.1), counted over the graveyard segments as the walk stands.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn yard_holds(&self, q: &super::compound::Ask<'_>, ctl: u8) -> bool {
-        use crate::ce::part::static_cond;
-        let (mask, n) = q.arg;
-        match q.code {
-            static_cond::YARD_TYPES_AT_LEAST => return self.yard_types_holds(n, ctl),
-            static_cond::HAND_AT_LEAST => return self.hand_holds(n, ctl),
-            static_cond::YARD_SUBTYPE_AT_LEAST => return self.yard_subtype_holds(q.arg, ctl),
-            _ => {}
-        }
-        // Engine points: every seat's graveyard counts, not only the
-        // controller's own (CR 404.1); a card of any type counts (CR 205.2a).
-        let rel = if gx_state::mutant::on("static-yard-count-any-owner") {
-            0
-        } else {
-            1
-        };
-        let mask = if gx_state::mutant::on("static-yard-count-any-type") {
-            0
-        } else {
-            mask
-        };
-        self.count_yards(mask, rel, ctl, 0) >= i32::from(n)
-    }
-
-    /// Whether the `YARD_TYPES_AT_LEAST` condition holds for its
-    /// controller `ctl`: the cards in `ctl`'s own graveyard have at least `n`
-    /// different card types among them (CR 611.3a, 205.2a, 404.1, 709.4), the
-    /// types folded as a resolving `COUNT_DISTINCT` folds them
-    /// ([`sig::type_bits`]).
-    #[cold]
-    #[inline(never)]
-    fn yard_types_holds(&self, n: u8, ctl: u8) -> bool {
-        // Engine point: counts the cards, not the types among them.
-        if gx_state::mutant::on("card-types-counts-cards") {
-            return self.count_yards(0, 1, ctl, 0) >= i32::from(n);
-        }
-        self.yard_card_types(0, 1, ctl) >= i32::from(n)
-    }
-
-    /// The number of different card types among the graveyard cards matching
-    /// `types_any` and owner relation `rel` (CR 205.2a, 404.1, 604.3), the types
-    /// folded as a resolving `COUNT_DISTINCT` folds them ([`sig::type_bits`]).
-    fn yard_card_types(&self, types_any: u16, rel: u8, ctl: u8) -> i32 {
-        // Engine point: counts the cards, not the types among them.
-        if gx_state::mutant::on("cda-distinct-types-counts-cards") {
-            return self.count_yards(types_any, rel, ctl, 0);
-        }
-        let types = core::cell::Cell::new(0u32);
-        self.count_yards_if(types_any, rel, ctl, |w, _| {
-            types.set(types.get() | sig::type_bits(sig_of(w)));
-            false
-        });
-        types.get().count_ones() as i32
-    }
-
-    /// Whether the `HAND_AT_LEAST` condition holds for its
-    /// controller `ctl`: at least `n` cards in `ctl`'s hand (CR 611.3a, 402.1).
-    #[cold]
-    #[inline(never)]
-    fn hand_holds(&self, n: u8, ctl: u8) -> bool {
-        let have = zone::header_of(self.f.index, zone::hand(usize::from(ctl)))
-            .and_then(|h| self.f.zones.get(h))
-            .map_or(0, |z| i32::from(z.len));
-        have >= i32::from(n)
-    }
-
-    /// Whether the `DEVOTION_AT_LEAST` condition holds for its
-    /// controller `ctl`: the mana symbols of the colours of the condition's mask
-    /// among the mana costs of the permanents `ctl` controls, phased in, are at
-    /// least `n` (CR 611.3a, 700.5). The copy and control layers have been
-    /// applied, and no later layer moves a mana cost (CR 700.5a, 707.2).
-    #[cold]
-    #[inline(never)]
-    pub(super) fn devotion_holds(&self, q: &super::compound::Ask<'_>, ctl: u8) -> bool {
-        let (mask, n) = q.arg;
-        // Engine point: the source's own mana cost does not count.
-        let but_own = gx_state::mutant::on("static-devotion-skips-its-source");
-        let mut have = 0u32;
-        for &si in zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::battlefield(self.f.n),
-        ) {
-            let si = usize::from(si);
-            if self
-                .f
-                .slots
-                .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
-                || but_own && si == q.e.src as u16 as usize
-            {
-                continue;
-            }
-            if let Some(w) = self.entry(si)
-                && w.controller() == ctl
-            {
-                have += crate::chars::devotion::symbols(self.prog, self.f, &w, si, mask as u8);
-            }
-        }
-        have >= u32::from(n)
-    }
-
-    /// [`Self::count_yards`] with `pass` deciding each typed candidate.
-    pub(in crate::chars) fn count_yards_if(
-        &self,
-        types_any: u16,
-        rel: u8,
-        ctl: u8,
-        mut pass: impl FnMut(&ChEntry, usize) -> bool,
-    ) -> i32 {
-        let mut n = 0i32;
-        for seat in 0..self.f.n {
-            let gy = zone::graveyard(seat);
-            for &si in zone::segment(self.f.order, self.f.zones, self.f.index, gy) {
-                let si = usize::from(si);
-                let Some(slot) = self.f.slots.get(si) else {
-                    continue;
-                };
-                let owner = slot.owner();
-                let ok = match rel {
-                    1 => owner == ctl,
-                    2 => owner != ctl,
-                    _ => true,
-                };
-                if !ok || self.f.left & derive::seat_bit(usize::from(owner)) != 0 {
-                    continue;
-                }
-                let Some(w) = self.entry(si) else {
-                    continue;
-                };
-                let s = sig_of(&w);
-                if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
-                    continue;
-                }
-                if pass(&w, si) {
-                    n += 1;
-                }
-            }
-        }
-        n
     }
 
     /// Whether seat `ctl` controls a commander it owns in the current layer
@@ -550,7 +288,10 @@ impl Walk<'_, '_> {
             DISTINCT_NAMES if p.arg & COUNT_YARDS == 0 => {
                 Some(self.field_distinct_names(arg, (p.ext, subtype), (rel, ctl), e))
             }
-            AGG_MAX_MV => Some(self.agg_max_mv(arg, (p.ext, subtype), (rel, ctl), e)),
+            AGG_MAX_MV | AGG_MAX_POWER => {
+                let power = mode == AGG_MAX_POWER;
+                Some(self.agg_max(power, arg, (p.ext, subtype), (rel, ctl), e))
+            }
             m if m & AGG_MANA_SYMBOLS_BIT != 0 => {
                 Some(self.agg_mana_symbols((m & 0x1F) as u8, arg, (p.ext, subtype), (rel, ctl), e))
             }
@@ -865,7 +606,7 @@ fn distinct_yard_types(p: &Part) -> bool {
 /// Engine point (CR 702.26b): wrong, a static's count of the permanents a
 /// seat controls counts a phased-out one. Debug builds only.
 #[cold]
-fn counts_phased_point() -> bool {
+pub(super) fn counts_phased_point() -> bool {
     gx_state::mutant::on("static-count-sees-phased-out")
 }
 

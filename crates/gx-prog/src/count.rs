@@ -96,7 +96,8 @@ pub mod amount {
     pub const HAND_MOST: u8 = 3;
     /// The cards in all the opponents' hands (CR 402.1).
     pub const HANDS: u8 = 4;
-    /// The players, or the opponents (CR 102.1, 102.3).
+    /// The players, or the opponents (CR 102.1, 102.3). With a number in bits 0..8, that number for
+    /// each player who has lost the game instead (CR 104.3, 800.4a).
     pub const PLAYERS: u8 = 5;
     /// The players, or the opponents, with at least bits 0..8 cards in their graveyard (CR 404.1).
     pub const YARDS: u8 = 6;
@@ -261,6 +262,10 @@ pub const COUNT_EXILE: u64 = 5;
 /// also carries [`COUNT_YARD`] so graveyard changes invalidate the walk
 /// (CR 404.1, 406.1, 604.3, [`COUNT_DISTINCT_SHIFT`]).
 pub const COUNT_EXILE_PLUS_YARD: u64 = 6;
+
+/// The greatest power (CR 208.1) among the counted objects, as [`AGG_MAX_MV`] is their greatest mana
+/// value; 0 for an empty set and when every power is below 0 (CR 107.1b, [`COUNT_DISTINCT_SHIFT`]).
+pub const AGG_MAX_POWER: u64 = 7;
 
 /// Sum of battlefield permanent counts over 2 subtype ids packed in `arg`
 /// (`0..16`, `32..48`), so a permanent with both subtypes counts twice

@@ -10,7 +10,7 @@ use crate::fields::{self, attempt};
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, SeatDesignation};
 use gx_ir::flow::Cond;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -132,13 +132,13 @@ fn read(c: &Value) -> Result<StaticCond, Refusal> {
             StaticCond::SourceMatches(Box::new(f))
         }
         // CR 726.2: "as long as you're the monarch".
-        Cond::Monarch(PlayerRef::You) => StaticCond::YouAreMonarch,
+        Cond::Holds(SeatDesignation::Monarch, PlayerRef::You) => StaticCond::YouAreMonarch,
         // CR 702.178a, 702.179e: "Max speed" on a static ability.
         Cond::MaxSpeed(PlayerRef::You) => StaticCond::MaxSpeed,
         // CR 702.131d: "as long as you have the city's blessing".
-        Cond::CitysBlessing(PlayerRef::You) => StaticCond::CitysBlessing,
+        Cond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You) => StaticCond::CitysBlessing,
         // CR 702.195b: "as long as you have an enduring story".
-        Cond::EnduringStory(PlayerRef::You) => StaticCond::EnduringStory,
+        Cond::Holds(SeatDesignation::EnduringStory, PlayerRef::You) => StaticCond::EnduringStory,
         // CR 122.1f: an opponent has N or more poison counters (corrupted).
         Cond::OpponentCounters(k, Cmp::Ge, Num::Fixed(n @ 1..=255)) => {
             StaticCond::OpponentCountersAtLeast(k, u8::try_from(n).map_err(|_| refuse())?)

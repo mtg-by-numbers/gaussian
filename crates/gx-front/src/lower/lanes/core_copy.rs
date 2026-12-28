@@ -45,6 +45,7 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
         let duration = match effects::check_effect(a)? {
             d @ (gx_ir::continuous::Duration::EndOfTurn
             | gx_ir::continuous::Duration::UntilYourNextTurn
+            | gx_ir::continuous::Duration::UntilNextEndStep
             | gx_ir::continuous::Duration::Indefinite) => d,
             gx_ir::continuous::Duration::WhileSourcePhasedIn => {
                 return Err("Duration::WhileOnBattlefield".into());
@@ -61,6 +62,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             }
             gx_ir::continuous::Duration::EndOfCombat => {
                 return Err("Duration::EndOfCombat".into());
+            }
+            gx_ir::continuous::Duration::EndOfYourNextTurn => {
+                return Err("Duration::UntilEndOfNextTurn".into());
             }
             gx_ir::continuous::Duration::UntilSourceCast
             | gx_ir::continuous::Duration::WhileSourceInExile => {

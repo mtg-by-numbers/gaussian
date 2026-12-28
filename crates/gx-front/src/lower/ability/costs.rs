@@ -436,14 +436,17 @@ fn moved_to(d: &Value) -> Result<Destination, Refusal> {
     }
 }
 
-/// `Behold { count 1, what: Term CardsInHand/IsCreatureType [CreatureType
-/// T] }` to `CostPart::Behold(Subtype T)` (CR 701.4a, 205.3m).
+/// `Behold { count 1, what }` to `CostPart::Behold` (CR 701.4a, 205.3m): `what` is a `Filter`, or the
+/// `Term CardsInHand/IsCreatureType [CreatureType T]` of a creature type T.
 fn behold(a: &Value) -> Result<CostPart, Refusal> {
     let count = a.get("count").unwrap_or(&Value::Null);
     if kind(count) != Some("Constant") || args(count).int() != Some(1) {
         return Err(shape("behold count"));
     }
     let what = a.get("what").unwrap_or(&Value::Null);
+    if kind(what) == Some("Filter") {
+        return Ok(CostPart::Behold(filter(args(what))?));
+    }
     let t = args(what);
     let term = kind(what) == Some("Term")
         && t.get("family").and_then(Value::str) == Some("CardsInHand")

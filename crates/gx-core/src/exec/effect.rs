@@ -477,7 +477,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         if !guard::ends_by_state(dur_kind) {
-            return Ok(guard::in_exile(g, dur_kind, src));
+            return Ok(guard::in_exile(g, dur_kind, (src, on.2)));
         }
         let lone = self.lone_counter(g, dur_kind, on);
         let begins = self.begins(g, d, (src, dur_kind), pc)?;

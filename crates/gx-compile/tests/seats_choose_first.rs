@@ -44,8 +44,10 @@ fn asks(op: Opcode) -> bool {
 fn acts(i: &Instr) -> bool {
     use Opcode as O;
     let op = i.op;
-    // The library's zone operand: 0 its top, 256 its bottom.
-    if op == O::MoveSet && matches!(i.args[1], Arg::Imm(0 | 256)) {
+    // The zone operand's low byte is the zone, 0 the library; the place in it stands above (0 its top, 1 its
+    // bottom, 0x80 and more a place counted from the top, CR 401.7). In such a loop the cards are there
+    // already: a set of several owners' cards moves at once before it, and each owner arranges their own.
+    if op == O::MoveSet && matches!(i.args[1], Arg::Imm(z) if z & 0xFF == 0) {
         return false;
     }
     let quiet = matches!(

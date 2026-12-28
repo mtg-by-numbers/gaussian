@@ -444,7 +444,7 @@ fn class(e: &TriggerEvent) -> Class {
         // also a removal, so never disjoint from one (CR 122.6).
         T::LastCounterRemoved { .. } | T::CountersRemoved { .. } => Class::Other(35),
         // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
-        T::State(_) | T::StateCount(..) => Class::Other(11),
+        T::State(_) => Class::Other(11),
         T::ClassLevel { .. } => Class::Other(12),
         // Seam 12-04 (SEAM-LAY-1): a chapter is never disjoint from another
         // chapter of the same Saga (CR 715.2a); a transform or convert

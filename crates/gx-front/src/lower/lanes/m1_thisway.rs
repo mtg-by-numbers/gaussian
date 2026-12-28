@@ -14,6 +14,7 @@
 //! | `CountObjects` of `Matching { subtypes only, Transition { phase: After, result: r } }` over a `Move` of permanents ("if the exiled card is a God card") | `ObjSet::MovedWhere(i, AllOf[subtypes, Card])`: the card where it is now | 108.2b, 111.6, 400.7 |
 //! | the same reads inside a spree mode's own `Spell`, whose effects count from 0 (`lower::spree`) | the same | 702.172a, 608.2c |
 //! | `Performed(r)` of a life loss, a life gain, a draw or damage | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
+//! | `CountersRemoved(r)` of a removal, `SurveilKeptOnTop(r)` of a surveil | the same: the counters that came off, the cards that stayed on top | 608.2c, 122.1, 701.25a |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
 //! The release names the earlier instruction by its `result` id; the IR names
@@ -250,9 +251,9 @@ fn number(v: &Value) -> Answer<Num> {
         Some("Performed") if !super::m1_earlier::marked(v) => {
             Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
         }
-        // "Each counter removed this way" is what the removal did (CR 608.2c),
+        // "Each counter removed (put) this way" is what the instruction did (CR 608.2c),
         // not what the object held: unmarked, it keeps its kind refusal.
-        Some("CountersRemoved") if v.get(EFFECT).is_some() => {
+        Some("CountersRemoved" | "CountersPlaced" | "SurveilKeptOnTop") if v.get(EFFECT).is_some() => {
             Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
         }
         Some("ExcessDamage") if v.get(EFFECT).is_some() => Some(crate::lower::excess::number(v)),
@@ -362,7 +363,8 @@ pub(in crate::lower) fn names_result(v: &Value) -> bool {
 pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
-            (matches!(kind(v), Some("Transition" | "Performed" | "CountersRemoved"))
+            ((matches!(kind(v), Some("Transition" | "CountersPlaced"))
+                || doers(v).is_some())
                 && v.get(EFFECT).is_none())
                 || is_result_prop(v)
                 || crate::lower::found_read::is_read(v)
@@ -681,8 +683,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
         Some("Transition") => (n, None, MOVERS),
-        Some("Performed") => (n, None, DOERS),
-        Some("CountersRemoved") => (n, None, REMOVERS),
+        Some(_) if let Some(by) = doers(n) => (n, None, by),
         Some("Matching") => {
             let t = args(n).get("objects").unwrap_or(&Value::Null);
             if kind(t) != Some("Transition") {
@@ -697,7 +698,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         _ => return Ok(None),
     };
     let phase = args(t).get("phase").and_then(Value::str);
-    let named = if matches!(kind(t), Some("Performed" | "CountersRemoved")) {
+    let named = if doers(t).is_some() {
         Some(args(t))
     } else if phase == Some("Before") {
         args(t).get("result")
@@ -961,8 +962,19 @@ pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
 /// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
 const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage", "MoveCounters"];
 
+/// The operations whose number the node `n` reads, when it names one by its result alone: what was
+/// done, the counters removed, or the cards a surveil kept on top (CR 608.2c, 701.25a).
+fn doers(n: &Value) -> Option<&'static [&'static str]> {
+    match kind(n)? {
+        "Performed" => Some(DOERS),
+        "CountersRemoved" => Some(REMOVERS),
+        "SurveilKeptOnTop" => Some(&["Surveil"]),
+        _ => None,
+    }
+}
+
 /// The instruction whose removed counters a later one counts.
-const REMOVERS: &[&str] = &["RemoveCounters"];
+pub(in crate::lower) const REMOVERS: &[&str] = &["RemoveCounters"];
 
 /// The discard of picked cards (`super::picked_discard`).
 const PICKED: &str = "DiscardObjects";

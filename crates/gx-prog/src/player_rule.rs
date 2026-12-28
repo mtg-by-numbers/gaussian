@@ -18,6 +18,34 @@ use crate::filter::Filter;
 /// the turn (CR 611.2a, 402.2). Not a [`kind`]: the row holds the kind alone.
 pub const FOR_GAME: u16 = 0x20;
 
+/// `GRANT_RULE`'s kind operand for the rule `kind`, without its two flags: bits 0 to 3 are the kind
+/// within its page and bit 6 the page (kinds 16 to 31), since bits 4 and 5 are [`UNTIL_NEXT_TURN`]
+/// and [`FOR_GAME`].
+pub const fn operand(kind: u8) -> u16 {
+    (kind as u16 & 15) | ((kind as u16 >> 4 & 1) << 6)
+}
+
+/// The kind a `GRANT_RULE` operand names once its two flags are off ([`operand`]); a number above 31
+/// is no kind.
+pub const fn of_operand(code: u16) -> u16 {
+    if code & !0x4F != 0 {
+        return u16::MAX;
+    }
+    (code & 15) | ((code & 0x40) >> 2)
+}
+
+/// The bits of a turn row's number that says which spells a rule about spells covers (CR 205.2).
+pub mod spells {
+    /// Every spell.
+    pub const ANY: u16 = 1;
+    /// Creature spells.
+    pub const CREATURE: u16 = 2;
+    /// Instant spells.
+    pub const INSTANT: u16 = 4;
+    /// Sorcery spells.
+    pub const SORCERY: u16 = 8;
+}
+
 /// Most player rules one face holds.
 pub const MAX_PER_FACE: usize = 4;
 
@@ -129,6 +157,11 @@ pub mod kind {
     /// only a kind below 16.
     pub const PLAY_FROM_EXILE: u8 = 26;
 
+    /// Players can't activate some abilities of the sources [`PlayerRule::filter`] passes (CR 101.2,
+    /// 602.5): [`unusable`](super::unusable) in `n` says which, beside the condition of [`ban`](super::ban).
+    /// No effect gives it for a turn.
+    pub const CANT_ACTIVATE: u8 = 28;
+
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
     pub const fn is_permit_or_shown(k: u8) -> bool {
@@ -147,6 +180,9 @@ pub mod kind {
             || k == PLAY_LANDS_FROM_GRAVE
             || k == PLAY_LIMITED
     }
+    /// The next spell the seat casts this turn that the row's number covers ([`super::spells`]) can't
+    /// be countered (CR 601.2i, 611.2a, 101.2): a turn row only, used up by that cast.
+    pub const NEXT_UNCOUNTERABLE: u8 = 27;
 }
 
 /// Whom a rule binds, relative to the controller of the permanent with the rule (CR 109.5, 102.3):
@@ -181,6 +217,27 @@ pub mod ban {
     /// Index into `Program::repl_cond` (`0..8`) of a conditional ban.
     pub const fn cond_idx(n: u8) -> u16 {
         ((n >> 4) & 0x07) as u16
+    }
+}
+
+/// The bits 3 to 6 of a [`kind::CANT_ACTIVATE`] rule's `n`: which abilities. 0 (all of them) and 4
+/// (those with {T} in the cost) are reserved: they would stop mana abilities, which no payment asks yet.
+pub mod unusable {
+    /// All but mana abilities (CR 605.1a).
+    pub const NOT_MANA: u8 = 1;
+    /// Loyalty abilities (CR 606.1).
+    pub const LOYALTY: u8 = 2;
+    /// Cycling abilities (CR 702.29a).
+    pub const CYCLING: u8 = 5;
+
+    /// `n` of the abilities `which`, without a condition.
+    pub const fn pack(which: u8) -> u8 {
+        which << 3
+    }
+
+    /// The abilities `n` names.
+    pub const fn which(n: u8) -> u8 {
+        n >> 3 & 0x0F
     }
 }
 
@@ -405,7 +462,11 @@ impl PlayerRule {
             || self.kind & whom::MASK != whom::CONTROLLER
                 && !matches!(
                     self.what(),
-                    kind::CANT_CAST | kind::SKIP_STEP | kind::SHOWN | kind::CANT_BE_TARGETED
+                    kind::CANT_CAST
+                        | kind::SKIP_STEP
+                        | kind::SHOWN
+                        | kind::CANT_BE_TARGETED
+                        | kind::CANT_ACTIVATE
                 )
     }
 }
@@ -416,9 +477,11 @@ impl Default for PlayerRule {
     }
 }
 
-/// Whether `rules` hold a [`kind::CANT_CAST`] (CR 101.2, 601.3).
+/// Whether `rules` hold a [`kind::CANT_CAST`] or a [`kind::CANT_ACTIVATE`] (CR 101.2, 601.3, 602.5).
 pub fn bans(rules: &[PlayerRule]) -> bool {
-    rules.iter().any(|r| r.what() == kind::CANT_CAST)
+    rules
+        .iter()
+        .any(|r| matches!(r.what(), kind::CANT_CAST | kind::CANT_ACTIVATE))
 }
 
 /// Whether `rules` hold a [`kind::CANT_BE_TARGETED`] (CR 115.1).

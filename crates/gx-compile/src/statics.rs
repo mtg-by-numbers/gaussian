@@ -124,6 +124,8 @@ pub enum Op {
     RemoveSubtypes(u64),
     /// Layer 7d: power and toughness are switched (CR 613.4d).
     Switch,
+    /// Layer 3: its one name becomes the one with this id (CR 612.8, 613.1c).
+    SetName(u16),
     /// Layer 5: adds these colours, WUBRG bits 0 to 4, or [`crate::cda::CHOSEN_COLOUR`] (CR 613.1e).
     AddColors(u8),
     /// Layer 5: sets colours; none is colourless, [`crate::cda::CHOSEN_COLOUR`] reads the mark (CR 613.1e).
@@ -409,7 +411,7 @@ fn layer_scope(s: &StaticAbility, st: &Subtypes) -> Result<Scope, Refusal> {
             && out
                 .prog
                 .as_ref()
-                .is_some_and(gx_prog::filter::Filter::reads_abilities_now)
+                .is_some_and(|f| f.reads_abilities_now() || f.reads_base_size())
         {
             return Err(atom("abilities"));
         }

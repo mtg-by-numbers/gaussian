@@ -8,6 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::cost::CostPart;
 use crate::effect::Counter;
 use crate::filter::{CardType, Colour, Filter};
 use crate::flow::{Cond, DayNight};
@@ -92,10 +93,6 @@ pub enum Choose {
     /// permanent for the abilities that ask whether tribute was paid
     /// (CR 702.104b, [`crate::flow::Cond::TributeNotPaid`]).
     Tribute(u8),
-    // SIGN: gx-c05d #7307 (a life payment as a permanent enters), appended
-    /// As it enters, its controller may pay this much life (CR 614.1c,
-    /// 614.12a, 119.4); if they don't, or can't, it enters tapped.
-    PayLife(u8),
     // fam-chosen
     /// A player (CR 614.1c, 614.12, 607.2), kept on the permanent for the
     /// abilities that read "the chosen player".
@@ -136,10 +133,31 @@ pub struct CopyEntry {
     /// It enters tapped when it is a copy (the same replacement says so, CR 614.1d); it does not
     /// when its controller copies nothing.
     pub tapped: bool,
+    /// The counters the same replacement adds when it is a copy (CR 614.1c, 122.6).
+    pub with: Vec<CopyCounters>,
     /// The exceptions of the same replacement, part of what the copy is (CR 707.9a, 707.9b).
     pub except: crate::tokens::CopyExcept,
     /// It is a copy only until end of turn; then it is the printed card again (CR 611.2a, 707.2).
     pub until_end_of_turn: bool,
+}
+
+/// Counters a permanent enters with only as a copy (CR 614.1c, 614.12): `n` of `kind` when `test` holds.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopyCounters {
+    pub kind: Counter,
+    pub n: crate::value::Value,
+    pub test: CopyTest,
+}
+
+/// When a permanent that enters as a copy has [`CopyCounters`].
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CopyTest {
+    /// Whatever it copies.
+    Always,
+    /// It is such an object as it enters, the copy with its exceptions (CR 614.12).
+    Result(Filter),
+    /// The permanent it copies is such an object.
+    Copied(Filter),
 }
 
 /// What a replacement effect of something else changes about an object that enters (CR 614.1c, 614.1d,
@@ -179,6 +197,33 @@ pub enum Entering {
     Exiled,
 }
 
+/// "As this enters, you may pay this" (CR 614.1c, 614.12a, 118.12), and what hangs on it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Price {
+    /// What is paid.
+    pub part: CostPart,
+    /// What hangs on it.
+    pub then: Priced,
+    /// "If you revealed one this way or you control one": a permanent of theirs that passes the part's
+    /// filter is as good as the payment.
+    pub or_control: bool,
+    /// It is no choice: who can pay it does (CR 118.12).
+    pub must: bool,
+}
+
+/// What hangs on a [`Price`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Priced {
+    /// Unpaid, it enters tapped (CR 614.1d).
+    Tapped,
+    /// Unpaid, it is put into its owner's graveyard instead (CR 614.1a).
+    Buried,
+    /// Paid, it enters with so many +1/+1 counters (CR 122.6).
+    Counters(u8),
+    /// It enters with so many +1/+1 counters for each object paid.
+    Each(u8),
+}
+
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -197,12 +242,8 @@ pub struct Entry {
     /// The choice it makes as it enters; `None` when it makes none
     /// (CR 614.1c, 614.12).
     pub choose: Option<Choose>,
-    /// A reveal land's payment ("as it enters, you may reveal a card from
-    /// your hand; if you don't, it enters tapped"; CR 614.1c, 614.12, 701.20a,
-    /// 118.12): the test that its controller holds a card to reveal. With
-    /// such a card its controller chooses whether to reveal one (every player
-    /// sees it); without, or when they decline, it enters tapped.
-    pub reveal: Option<Cond>,
+    /// What its controller may pay as it enters.
+    pub price: Option<Price>,
     /// It may enter as a copy of a permanent on the battlefield (CR 614.1c, 707.2); `None` when
     /// it may not.
     pub copy: Option<CopyEntry>,
@@ -216,6 +257,10 @@ pub struct Entry {
     pub gives: Option<Keyword>,
     /// "It enters with your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a).
     pub either: Option<CounterChoice>,
+    /// What its [`Choose::Devour`] sacrifices when that isn't creatures (devour [quality], CR 702.82c).
+    pub devours: Option<Filter>,
+    /// These counters are put on it as it is turned face up (CR 708.11): not as it enters.
+    pub turned_up: Vec<(Counter, Value)>,
 }
 
 /// "It enters with your choice of" one counter of these kinds (CR 614.1c, 614.12a, 122.1).

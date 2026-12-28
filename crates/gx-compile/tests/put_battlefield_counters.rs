@@ -100,7 +100,7 @@ fn zone_set_union_named_keyword_and_source_became() {
 
     let sb = put(ObjSet::One(ObjRef::SourceBecame), PlayerRef::OwnerOf(ObjRef::SourceBecame), false, Counter::PlusOne, Value::Fixed(1));
     let tops = decode(&compile_trigger(&body_of(vec![], vec![sb]), &st, Zone::Graveyard).unwrap().ops);
-    assert!(tops.iter().any(|i| i.op == Opcode::ForEachObj));
+    assert!(tops.iter().any(|i| i.op == Opcode::Follow));
     assert!(tops.iter().any(|i| i.op == Opcode::PutOntoBattlefield));
     assert!(tops.iter().any(|i| i.op == Opcode::AddCounters));
 }

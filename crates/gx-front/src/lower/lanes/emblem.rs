@@ -1,5 +1,5 @@
-//! `gx-front::lower::lanes::emblem`: the M1P-9 lane's emblem lowering: the
-//! controller gets an emblem with one ability (CR 114.1, 114.2).
+//! `gx-front::lower::lanes::emblem`: the M1P-9 lane's emblem lowering: a
+//! player gets an emblem with one ability (CR 114.1, 114.2).
 //!
 //! `CreateEmblem { abilities: [one], actor: the controller }` lowers to
 //! [`Effect::CreateEmblem`] when the one ability is static, triggered or
@@ -10,8 +10,8 @@
 //! names the emblem ability's own announcement.
 //!
 //! Several abilities are one emblem with all of them, [`Effect::CreateEmblemOf`].
-//! Another player as the actor (CR 114.1 names the
-//! controller), or any other ability kind (a conditional, a replacement, a
+//! Other players than the controller are named by [`Effect::EmblemFor`] (CR 114.2). Any other ability
+//! kind (a conditional, a replacement, a
 //! keyword) refuse `shape:emblem`. What the compiler takes of an emblem is
 //! `gx-compile::routine::emblem`'s.
 
@@ -36,18 +36,14 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     (k == "CreateEmblem").then(|| emblem(a))
 }
 
-/// Whether `v` is the ability's controller as the one player.
-fn controller(v: &Value) -> bool {
-    kind(v) == Some("One") && kind(args(v)) == Some("AbilityController")
-}
-
-/// The one ability of an emblem made by the controller.
+/// An emblem and the players who get one each.
 fn emblem(a: &Value) -> Result<Effect, Refusal> {
     let abilities = a.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     let actor = a.get("actor").unwrap_or(&Value::Null);
-    if abilities.is_empty() || !controller(actor) || !abilities.iter().all(is_one_of) {
+    if abilities.is_empty() || !abilities.iter().all(is_one_of) {
         return Err(shape("emblem"));
     }
+    let who = crate::lower::filter::player_set(actor)?;
     // A neutral event resets every trigger-body flag of the maker; no
     // zone the maker moved to carries over.
     let none = TriggerEvent::Step {
@@ -86,6 +82,9 @@ fn emblem(a: &Value) -> Result<Effect, Refusal> {
     } else {
         lowered
     };
+    if who != PlayerSet::One(PlayerRef::You) {
+        return Ok(Effect::EmblemFor(who, lowered));
+    }
     // CR 114.1, 114.3: one emblem holds all of the abilities.
     Ok(match <[Ability; 1]>::try_from(lowered) {
         Ok([one]) => Effect::CreateEmblem(Box::new(one)),
@@ -109,16 +108,6 @@ mod tests {
 
     fn parse(s: &str) -> Value {
         crate::json::parse(s.as_bytes()).expect("json")
-    }
-
-    #[test]
-    fn another_actor_refuses() {
-        let other = parse(
-            r#"{"abilities":[{"kind":"Static","args":{}}],
-                "actor":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}}"#,
-        );
-        assert_eq!(effect("CreateEmblem", &other), Some(Err("shape:emblem".into())));
-        assert_eq!(effect("Destroy", &other), None);
     }
 
     #[test]

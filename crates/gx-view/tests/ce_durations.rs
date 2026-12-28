@@ -126,6 +126,41 @@ fn live(g: &St) -> u32 {
         .count() as u32
 }
 
+/// 611.2a, 514.2, 514.3a, 800.4m: "until the end of your next turn" goes on through every cleanup step of
+/// the turn it was made in and the turns of others, and ends in the cleanup of its controller's next
+/// one, or as the turn of a player who left would have begun.
+#[test]
+fn the_end_of_your_next_turn_is_never_this_turns() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let ev = Event::zone_move(0, 0, bf, Cause::Create).with_b(1);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    let a = g.obj(0).unwrap().to_u32();
+    let begin = |g: &mut St, d: &mut Dv, seat| {
+        emit::<NoJournal, (), St>(g, d, &mut (), &Event::new(EventKind::TurnBegin, 1).with_seat(seat), &[]).unwrap();
+    };
+    begin(&mut g, &mut d, 2);
+    add(&mut g, &mut d, 0, a, dur::END_OF_YOUR_NEXT_TURN, 5, 2);
+    for at in [
+        Point::Check,
+        Point::Cleanup(5),
+        Point::Cleanup(5),
+        Point::TurnBegins(2),
+    ] {
+        assert_eq!(end_all(&mut g, &mut d, at), 0, "{at:?}");
+    }
+    begin(&mut g, &mut d, 3);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(6)), 0);
+    begin(&mut g, &mut d, 2);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(9)), 1);
+    add(&mut g, &mut d, 0, a, dur::END_OF_YOUR_NEXT_TURN, 9, 2);
+    let left = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    g.header.seat_fields[left] = 1 << 2;
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(3)), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(2)), 1);
+}
+
 /// 611.2a, 611.2b, 514.2: each duration ends at its own point and no other;
 /// "for as long as you control" ends when a layer-2 effect takes control
 /// (D12: the watch reads `chars`' controller, F4).
@@ -169,7 +204,7 @@ fn every_duration_ends_through_the_watch() {
         1,
         "its object left the battlefield"
     );
-    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 1);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(0)), 1);
     assert_eq!(live(&g), 2, "indefinite and still controlled");
     // Seat 1 gains control of `a` by a layer-2 effect: the store's
     // controller is unchanged, the layer-2 one is not.
@@ -182,7 +217,7 @@ fn every_duration_ends_through_the_watch() {
     for k in 7..12 {
         add(&mut g, &mut d, k, a, dur::END_OF_TURN, 0, 0);
     }
-    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 5);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(0)), 5);
     assert_eq!(live(&g), 2);
     assert_eq!(armed.disarm(), 0);
 }
@@ -326,7 +361,7 @@ fn indefinite_scoped_record_ends_when_object_leaves_zone() {
     assert_eq!(g.ce_free[0] & 1 << 3, 0, "locked-set record never ends");
     assert_eq!(live(&g), 3);
     assert_eq!(end_all(&mut g, &mut d, Point::Check), 0);
-    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(0)), 0);
     assert_eq!(live(&g), 3);
     assert_eq!(armed.disarm(), 0);
 }
@@ -374,7 +409,7 @@ fn only_a_controlled_record_reads_chars() {
     }
     assert!(!ce::reads_chars(&*g), "no record reads chars");
     let points = [
-        Point::Cleanup,
+        Point::Cleanup(0),
         Point::StepBegins(6),
         Point::StepBegins(7),
         Point::TurnBegins(0),

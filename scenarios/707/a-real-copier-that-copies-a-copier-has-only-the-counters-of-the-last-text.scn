@@ -1,0 +1,41 @@
+# It enters as a copy of a card that may itself enter as a copy. The counter its own text adds is an additional effect of the
+# first copy, so it doesn't come once the second text makes it a copy of a creature; only that text's counter is on it
+# (CR 707.9e, 707.5, 614.5).
+scenario a-real-copier-that-copies-a-copier-has-only-the-counters-of-the-last-text
+cites 707.9e 707.5
+source cr-rule 707.9e
+seats 4
+format commander
+tag copy entry counters oracle multiplayer
+def "Spark" oracle 8dcb35e5-ae44-455f-86e3-4a77d496ff34
+def "Agent" oracle 0bd57503-b544-45f8-bcd2-f5b2170010f6
+def "Golem" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Spark" as @s counter +1/+1 1
+card p2 battlefield "Golem" as @g counter +1/+1 3
+card p1 battlefield "Bear" as @b
+card p1 hand "Agent" as @e
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @e battlefield
+p1 choose @s
+
+[expect]
+offered choose @b
+not-offered choose @g
+
+[actions]
+p1 choose @b
+
+[expect]
+counter @e shield 0
+counter @e +1/+1 1
+stats @e 3 3

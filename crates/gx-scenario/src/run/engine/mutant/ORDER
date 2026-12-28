@@ -12,7 +12,7 @@ life::Life + SCOPED
 moves::Moves + HOMES
 start::Start
 cast::Cast + SCOPED
-rules::Rules + HOMES + SCOPED
+rules::Rules + HOMES + SCOPED + POINTS
 replace::Replace + SCOPED + POINTS
 leave::Leave + SCOPED
 combat::Combat
@@ -62,7 +62,7 @@ cr2_objects::Cr2Objects + HOMES + SCOPED
 cr2_delayed::Cr2Delayed + SCOPED
 cr2_layers::Cr2Layers + SCOPED
 cr2_costs::Cr2Costs + HOMES + SCOPED + POINTS
-cr2_queries::Cr2Queries + POINTS
+cr2_queries::Cr2Queries + SCOPED + POINTS
 cr2_tokens::Cr2Tokens + HOMES + SCOPED
 cr2_keywords::Cr2Keywords + SCOPED
 cr2_layouts::Cr2Layouts + SCOPED + POINTS
@@ -105,7 +105,7 @@ m1_z10::M1Z10 + HOMES + SCOPED + PLAN
 m1_z11::M1Z11 + HOMES + SCOPED + PLAN
 m1_z13::M1Z13 + HOMES + SCOPED + PLAN
 core_link::CoreLink + HOMES + SCOPED + PLAN
-core_word::CoreWord + HOMES + SCOPED + PLAN
+core_word::CoreWord + HOMES + SCOPED + PLAN + POINTS
 core_copy::CoreCopy + HOMES + SCOPED + PLAN
 core_trig::CoreTrig + HOMES + SCOPED + PLAN + POINTS
 core_value::CoreValue + HOMES + SCOPED + PLAN

@@ -10,6 +10,7 @@
 //! |---|---|---|---|
 //! | `Rule::NoMaxHandSize` | [`kind::HAND_SIZE`] | 402.2 | built |
 //! | `Rule::HandSizeBy(n)` | [`kind::HAND_SIZE`], `n` | 402.2 | built |
+//! | `Rule::CantActivateSome(which, f)` | [`kind::CANT_ACTIVATE`], the sources in the filter | 602.5 | built |
 //! | `Rule::CantBeTargeted(f)` | [`kind::CANT_BE_TARGETED`], `f` in a condition row | 115.1, 101.2 | built |
 //! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (1 to 31; a condition on the seat too) |
 //! | `Rule::UntapLimit(n, f)` | [`kind::UNTAP_LIMIT`], `n`, filter `f` | 502.3 | built (1 to 31; a condition on the source too) |
@@ -74,6 +75,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 filter: crate::filter::compile(f, Site::Other, st)?,
             },
             Rule::CantPlayLands => of_kind(kind::CANT_PLAY_LANDS, 0),
+            Rule::CantActivateSome(which, of) => unusable_rule(*which, of, st)?,
             // The bits over the count hold the condition (`gate`): a count that reaches them refuses.
             Rule::ExtraLands(n) if *n > 0 && gx_prog::player_rule::gate::plain(*n) == *n => {
                 of_kind(kind::EXTRA_LANDS, *n)
@@ -147,14 +149,37 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
     }
 }
 
-/// Whether `c` says what objects can't be the targets of (CR 115.1).
+/// Whether `c`, said of objects, is a rule the engine asks of an object: what can't target it (CR 115.1)
+/// or which of its abilities can't be activated (CR 602.5).
 pub(crate) const fn is_guard(c: &Change) -> bool {
-    matches!(c, Change::Rule(r) if matches!(**r, Rule::CantBeTargeted(_)))
+    matches!(c, Change::Rule(r) if matches!(**r, Rule::CantBeTargeted(_) | Rule::CantActivateSome(..)))
 }
 
-/// Whether `s` says only what its subjects can't be the targets of.
+/// Whether `s` says only such rules of its objects.
 fn guards(s: &StaticAbility) -> bool {
-    !s.changes.is_empty() && s.changes.iter().all(is_guard)
+    !matches!(s.scope, IrScope::Players(_))
+        && !s.changes.is_empty()
+        && s.changes.iter().all(is_guard)
+}
+
+/// The rule that `which` abilities of the sources `of` can't be activated (CR 101.2, 602.5).
+fn unusable_rule(
+    which: gx_ir::rule::Activated,
+    of: &gx_ir::filter::Filter,
+    st: &Subtypes,
+) -> Result<PlayerRule, Refusal> {
+    use gx_ir::rule::Activated;
+    use gx_prog::player_rule::unusable;
+    let which = match which {
+        Activated::NotMana => unusable::NOT_MANA,
+        Activated::Loyalty => unusable::LOYALTY,
+        Activated::Cycling => unusable::CYCLING,
+    };
+    Ok(PlayerRule {
+        kind: kind::CANT_ACTIVATE,
+        n: unusable::pack(which),
+        filter: crate::filter::compile_with(of, Site::Other, st, crate::filter::fills::UNUSABLE)?,
+    })
 }
 
 /// `f`, of a spell or ability on the stack, as a filter of the spell or of the ability's source (CR
@@ -207,8 +232,22 @@ fn guard_rules(
         crate::filter::compile_with(&objects, Site::Other, st, crate::filter::fills::GUARD)?;
     for c in &s.changes {
         let Change::Rule(r) = c else { continue };
-        let Rule::CantBeTargeted(by) = &**r else {
-            continue;
+        if face.player_rules.len() >= MAX_PER_FACE {
+            return Err("engine:player rules".to_owned());
+        }
+        let by = match &**r {
+            Rule::CantBeTargeted(by) => by,
+            // CR 109.2: said of permanents, so of no card in another zone.
+            Rule::CantActivateSome(which, of) if zone == 0 => {
+                let of = Filter::AllOf(vec![Filter::Permanent, objects.clone(), of.clone()]);
+                let r = unusable_rule(*which, &of, st)?;
+                face.player_rules.push(PlayerRule {
+                    kind: r.kind | whom::EACH,
+                    ..r
+                });
+                continue;
+            }
+            _ => return Err("engine:player rule scope".to_owned()),
         };
         let n = u8::try_from(face.repl_conds.len())
             .ok()
@@ -219,9 +258,6 @@ fn guard_rules(
             filter: crate::filter::compile(&of_source(by)?, Site::Other, st)?,
             ..Cond::NONE
         };
-        if face.player_rules.len() >= MAX_PER_FACE {
-            return Err("engine:player rules".to_owned());
-        }
         face.repl_conds.push((by, crate::replace::filter::YOU));
         face.player_rules.push(PlayerRule {
             kind: kind::CANT_BE_TARGETED | whom::EACH,
@@ -568,10 +604,11 @@ pub fn ban(
     if face.player_rules.len() >= MAX_PER_FACE {
         return Err("engine:player rules".to_owned());
     }
-    let filter = crate::filter::refuse_face_down_spell(crate::filter::compile(
+    let filter = crate::filter::refuse_face_down_spell(crate::filter::compile_with(
         spells,
         Site::SpellCost,
         st,
+        crate::filter::fills::CAST_BAN,
     )?)?;
     let n = match cond {
         None => 0,
@@ -652,9 +689,12 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
             | kind::FLASH_FOR
             | kind::HEXPROOF
             | kind::RETAIN_MANA
+            | kind::CANT_ACTIVATE
     );
+    // CR 607.2d, 109.5: the reader of these rules fills what the filter asks of the permanent.
+    let filled = rule.kind == kind::CANT_ACTIVATE;
     if who != whom::CONTROLLER {
-        if !read || rule.filter.ctx_reads != 0 {
+        if !read || rule.filter.ctx_reads != 0 && !filled {
             return Err("engine:player rule scope".to_owned());
         }
         rule.kind |= who;

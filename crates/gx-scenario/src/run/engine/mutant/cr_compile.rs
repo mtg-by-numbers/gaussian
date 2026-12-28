@@ -127,7 +127,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
     (M::AttackedCountReadsEntries, "gx-front::lower::history"),
     (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
-    (M::TallyStaticReadsDescended, "gx-front::lower::statics::cond"),
+    (
+        M::TallyStaticReadsDescended,
+        "gx-front::lower::statics::cond",
+    ),
     (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),
     (M::EnchantedControlsReadsYou, "gx-compile::filter"),
     // The seat the atom reads is filled in `gx-view` (a static's scope).
@@ -263,9 +266,7 @@ impl super::Mutation {
             Self::SubjectIfOther(m) => Some(super::subject_if_other::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
             Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
-            Self::CrCompileDamagedObject(m) => {
-                Some(super::cr_compile_damaged_object::toggle(m))
-            }
+            Self::CrCompileDamagedObject(m) => Some(super::cr_compile_damaged_object::toggle(m)),
             Self::TopCard(m) => Some(super::top_card::toggle(m)),
             Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
@@ -328,6 +329,7 @@ impl super::Mutation {
     /// [`Self::later_toggle`], split for its length: new mutants go here.
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
+            Self::EngCaused(m) => super::eng_caused::toggle(m),
             Self::Soulbond(m) => super::soulbond::toggle(m),
             Self::ExiledWithPermit(m) => super::exiled_with_permit::toggle(m),
             Self::Paradigm(m) => super::paradigm::toggle(m),
@@ -354,6 +356,8 @@ impl super::Mutation {
             Self::Cr2Queries(super::cr2_queries::M::TargetsAnyAsOnly) => {
                 Some("targets-any-as-only")
             }
+            Self::EngStanding(m) => super::eng_standing::toggle(m),
+            Self::EngNumber(m) => super::eng_number::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -417,9 +421,9 @@ impl super::Mutation {
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),
-            Self::BoundCount(_)
-            | Self::EachObject(_)
-            | Self::MovedPerPlayer(_) => self.loop_toggle(),
+            Self::BoundCount(_) | Self::EachObject(_) | Self::MovedPerPlayer(_) => {
+                self.loop_toggle()
+            }
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,

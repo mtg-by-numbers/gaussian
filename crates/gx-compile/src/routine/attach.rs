@@ -24,6 +24,39 @@ use gx_ir::effect::{AttachHost, Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_prog::op::{choose_hand, choose_objs};
 
+/// Attaches `what` to one of the legal hosts in returned set `s` (CR 713.8c, 608.2d, 701.3a).
+fn attach_returned_set(
+    what: ObjRef,
+    s: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let a = resolve_obj(what, t)?;
+    let code = hosts_code(&a)?;
+    let mark = t.next;
+    let d = t.reg()?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #{code}"));
+    t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
+    t.lines.push(format!("LE r{d}, r{d}, #1"));
+    let one = t.pc();
+    t.lines.push(String::new());
+    emit_choose_hand_word(d, "ctx.controller", 1, 1, choose_hand::AMONG, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{d}"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("ATTACH_TO {a}, r{d}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(one) {
+        *l = format!("JUMP_IF r{d}, #{head}");
+    }
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{d}, s{s}, #{end}");
+    }
+    t.next = mark;
+    Ok(())
+}
+
 /// Compiles `Effect::Attach { what, to }`.
 pub(super) fn line(
     what: ObjRef,
@@ -37,6 +70,15 @@ pub(super) fn line(
     } else {
         to
     };
+    // CR 713.8c, 608.2d, 701.3a: when a melded permanent returned two cards into a set, filter to
+    // legal hosts and ask the controller which one takes the attachment (skipping the choice when
+    // at most one legal host exists).
+    if let ObjRef::Returned(k) = to
+        && what != ObjRef::EventSubject
+        && let Some(s) = t.returned_set(k)
+    {
+        return attach_returned_set(what, s, c, t);
+    }
     if what != ObjRef::EventSubject && to != ObjRef::EventSubject {
         let (a, b) = (resolve_obj(what, t)?, resolve_obj(to, t)?);
         return super::if_there(&a, t, |t| {

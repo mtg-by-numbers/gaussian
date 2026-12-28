@@ -58,6 +58,7 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
     }
     let n = match *c {
         ActCond::YourTurn => leg::YOUR_TURN,
+        ActCond::ByAnOpponent => leg::YOUR_TURN | gx_prog::spell_legs::NOT_CONTROLLER,
         ActCond::YourUpkeep => leg::YOUR_TURN | leg::YOUR_UPKEEP,
         ActCond::CombatWindow(w) => {
             leg::YOUR_TURN | leg::COMBAT_WINDOW | u16::from(crate::casting::combat_window_code(w))

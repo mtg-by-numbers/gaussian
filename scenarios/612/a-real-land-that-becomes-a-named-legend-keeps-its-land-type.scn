@@ -1,0 +1,69 @@
+# Four seats. A real instant (Oracle id 5c326102) puts nine +1/+1 counters on a land, which becomes a legendary 0/0 creature
+# with haste and a set name, and is still a land (612.8, 205.1b). It has no end: the land has the name in later turns, so a
+# second land of the caster with it is its namesake under the legend rule (704.5j). "Sacrifice this land" in its own text
+# (Oracle id 7536eb66) still means that object, not the name.
+scenario a-real-land-that-becomes-a-named-legend-keeps-its-land-type
+cites 612.8 704.5j
+source cr-rule 612.8
+seats 4
+format commander
+tag name land animate legend layer oracle multiplayer
+def "Old Wood Wakes" oracle 5c326102-005d-463c-b9f7-14b034b66baa
+def "Stand-in Wood" oracle 7536eb66-959d-4dca-9b75-895572ef733c
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @a
+card p1 battlefield "Stand-in Wood" as @b
+card p1 hand "Old Wood Wakes" as @x
+card p1 hand "Old Wood Wakes" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}{G}{G}{G}{G}{1}
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @x target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @a 9 9
+has-type @a land
+has-type @a creature
+has-keyword @a haste
+subtype @a Elemental
+not-type @b creature
+
+[actions]
+p1 cast @y target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a battlefield
+zone @b graveyard
+
+[actions]
+p1 activate @a ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard

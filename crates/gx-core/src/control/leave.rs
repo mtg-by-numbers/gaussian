@@ -79,7 +79,7 @@ pub use shields::{Ends, shield_ends, stage_shield_ends};
 pub(crate) use withdraw::owe_rest;
 pub use withdraw::{Abandon, WITHDRAWN, abandon_casts, blocked};
 pub(super) use withdraw::{back_to, gone_since};
-use withdraw::{drop_mana_abilities, keep_gone, passes_on, withdraw};
+use withdraw::{beside_payment, drop_mana_abilities, keep_gone, passes_on, withdraw};
 pub use would_begin::end_skipped_turns;
 
 /// The rows of one departure batch, staged into a caller's buffer: the
@@ -526,7 +526,8 @@ pub fn game_over_row(rest: u8) -> Option<Event> {
 /// next batch only clears the bit. Seats already gone are ignored; a game
 /// already over or a mask of none writes nothing; and nothing is written
 /// while another seat's cast or activation is open: the caller asks again
-/// once it closed ([`blocked`] tells this apart, #433). A leaver's own open
+/// once it closed ([`blocked`] tells this apart, #433). A payment another seat
+/// makes in a resolution holds nobody ([`during_payment`]). A leaver's own open
 /// one is rolled back first ([`abandon_casts`]). A cleanup's open 514.3a
 /// pass is told, so the cleanup checks again after it
 /// ([`super::step::departed`], #503). Returns whether a batch was proposed.
@@ -546,6 +547,9 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if let Some(h) = passes_on(cx, mask)? {
         return beside(cx, mask, h).map(|()| true);
+    }
+    if let Some(h) = beside_payment(cx, mask)? {
+        return during_payment(cx, mask, h);
     }
     if abandon_casts(cx, mask)? == Abandon::Blocked {
         return Ok(false);
@@ -583,8 +587,45 @@ fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// The departure of seats `mask` while another player makes a payment in a resolution, under its mark `h` (CR 104.3a,
+/// 118.12, [`beside_payment`]): the payment goes on, and the rest of the resolution finds them gone. False when the
+/// undo log has no room for the departure beside the payment: nothing is written then, and the departure waits until
+/// the payment is made, since a payment that must be made is not taken back for it.
+#[cold]
+fn during_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+    h: gx_state::journal::MarkHandle,
+) -> Result<bool, StepError> {
+    use gx_state::event::emit::{close_mark_logged, open_mark_logged};
+    let Ok(own) = open_mark_logged::<J, L, G>(cx.g, cx.log) else {
+        return Ok(false);
+    };
+    let keys = super::replace::Keys::before(cx)?;
+    let gone = batch::first(cx, mask).and_then(|b| {
+        finish(cx, keys, matches!(b, Batch::Done(_)))?;
+        if !owed(cx) {
+            give_back(cx)?;
+        }
+        keep_gone(cx, mask, h)
+    });
+    match gone {
+        Err(StepError::Stall(_)) => {
+            crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, own)?;
+            Ok(false)
+        }
+        r => {
+            r?;
+            close_mark_logged::<J, L, G>(cx.g, cx.log, own)
+                .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+            Ok(true)
+        }
+    }
+}
+
 /// After a departure in the middle of a cast, before its next question: a permanent that a leaver had taken is
 /// its player's again (CR 800.4a, 613.1b), and a card exiled until a leaver's permanent left is back (CR 610.3).
+/// What was picked for a payment and left is picked no more.
 /// Outside of a cast both are done before the next priority.
 #[cold]
 fn give_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -599,11 +640,10 @@ fn give_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::follow::sync(cx)?;
     }
     // Engine point (CR 610.3): wrong, only once the cast is over.
-    if gx_state::mutant::on("departed-exile-lasts-through-the-cast") {
-        return Ok(());
+    if !gx_state::mutant::on("departed-exile-lasts-through-the-cast") {
+        while !waits(cx) && super::trigger::until_returns(cx)? {}
     }
-    while !waits(cx) && super::trigger::until_returns(cx)? {}
-    Ok(())
+    super::activate::several::departed(cx)
 }
 
 /// The seats a departure of seats `mask` makes leave, of `n` (CR 104.3a).

@@ -112,8 +112,8 @@ fn write_base_slot(
         return;
     }
     let (mut face, copy) = copy::layer0_of(f, prog, slot);
-    if copy_val::patch(copy) != 0 {
-        copy::apply_patch_face(prog, f.patches, copy, &mut face, Some(e));
+    if copy_val::more_than_a_face(copy) {
+        copy::shown(prog, f.patches, copy, &mut face, e);
     }
     // Test-only wrong engines (CR 200.3, 205.2c): a token reads no colour, or
     // no card type.

@@ -25,6 +25,16 @@ impl Filter {
                 .any(|a| a.kind == atom::PRINTED && a.value as u8 & atom::printed::NOW != 0)
     }
 
+    /// Whether an atom tests the candidate's base power or toughness, so
+    /// [`Candidate::base_size`](super::Candidate::base_size) must be filled (CR 208.4b;
+    /// [`crate::rare::BASE_SIZE`]).
+    pub fn reads_base_size(&self) -> bool {
+        use atom::{BASE_POWER, BASE_TOUGHNESS, POWER_OVER_BASE};
+        self.reads_printed()
+            && (self.atoms.iter().take(usize::from(self.atoms_n)))
+                .any(|a| matches!(a.kind, BASE_POWER | BASE_TOUGHNESS | POWER_OVER_BASE))
+    }
+
     /// Whether an atom tests the object the source is attached to now, so
     /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
     pub const fn reads_attached(&self) -> bool {

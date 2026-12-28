@@ -41,7 +41,7 @@ p4 choose @t
 decision p2 choose
 
 [actions]
-p2 choose 0
+p2 choose @i
 
 [expect]
 decision p3 choose

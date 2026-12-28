@@ -117,6 +117,8 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
         D::EndOfCombat => super::END_OF_COMBAT,
         D::UntilSourceCast => super::UNTIL_CAST,
         D::WhileSourceInExile => super::WHILE_IN_EXILE,
+        D::EndOfYourNextTurn => super::END_OF_YOUR_NEXT_TURN,
+        D::UntilNextEndStep => super::UNTIL_STEP | super::END_STEP << 8,
     })
 }
 

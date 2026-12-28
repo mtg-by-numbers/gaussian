@@ -48,7 +48,7 @@ struct Book {
 impl Book {
     fn new() -> Self {
         let src = format!(
-            "LOAD r1, #0\nFOLLOW r0, {FOLLOW_SUBJECT}\nGET r1, r0, #{}\nGAIN_LIFE ctx.controller, r1\nRET",
+            "LOAD r1, #0\nFOLLOW r0, {FOLLOW_SUBJECT}, r0\nGET r1, r0, #{}\nGAIN_LIFE ctx.controller, r1\nRET",
             prop::POWER
         );
         Self { follow: asm(&src) }
@@ -318,7 +318,7 @@ fn no_trigger_no_subject() {
         )
         .map(|_| exec.regs)
     };
-    let regs = run(&mut w, &format!("FOLLOW r0, {FOLLOW_SUBJECT}\nRET")).expect("runs");
+    let regs = run(&mut w, &format!("FOLLOW r0, {FOLLOW_SUBJECT}, r0\nRET")).expect("runs");
     assert_eq!(regs.dead & 1, 1, "no resolving trigger: dead");
-    assert!(run(&mut w, "FOLLOW r0, r1\nRET").is_err(), "a register is no subject");
+    assert!(run(&mut w, "FOLLOW r0, r1, r0\nRET").is_err(), "a register is no subject");
 }

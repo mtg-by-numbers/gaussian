@@ -1,0 +1,46 @@
+# Oracle id 8e1eff5a-77e8-4ea2-96b8-547504f83b45: of 251 counters at most 250 are offered, the engine's bound for a number a player names
+# (`ANY_MOST`; by CR 107.1 all 251 could be moved). The game goes on, and one stays.
+scenario a-real-choice-of-how-many-of-two-hundred-and-fifty-one-counters-move
+cites 122.5
+source cr-rule 122.5
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle 8e1eff5a-77e8-4ea2-96b8-547504f83b45
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A" as @d counter +1/+1 251
+card p2 battlefield "Card O" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 32
+offered mode 250
+not-offered mode 251
+
+[actions]
+p1 choose 250
+
+[expect]
+counter @d +1/+1 1
+counter @x +1/+1 250
+stack 0

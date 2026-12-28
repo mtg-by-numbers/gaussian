@@ -539,6 +539,8 @@ and a batch with no staged mark never sees the entry stage.
 creatures" and "reveal any number of cards from your hand that share a creature type with it" are
 entries (`Entry::devour`, `Entry::amplify`: the counters each pick earns) asked at the read-ahead
 stage: one `DEVOUR_LINK` or `AMPLIFY_LINK` mark after the move and one placeholder +1/+1 counter row.
+Devour of a quality (CR 702.82c) holds that quality in `conds[0]` (`Entry::devours`), and the question offers
+the permanents its controller controls that have it; without one it offers creatures.
 The question is one `Choose` frame of the object kind with a minimum of none and `DONE`, never a yes or
 no for each creature, over the creatures its controller controls or the cards of its hand that share a
 creature type. That type is one of the creature as it enters, with the exceptions of the copy it is (CR
@@ -566,14 +568,18 @@ at the opponent: 0 pays, 1 declines), then `TRIBUTE_PAID` or `TRIBUTE_UNPAID`, w
 `Cond::TributeNotPaid`, the row `cond::TRIBUTE_UNPAID`: it reads the mark when the event occurs and is not
 asked again on resolution, since the answer is fixed once the permanent is on the battlefield.
 
-**A price in life** (CR 614.1c, 614.12a, 119.4): an optional payment of life
-as a land enters, tapped without it, is one more staged mark, its amount
-in the row's operand (`control::replace::entry::price`). It is asked before
-phase 1, so the `LoseLife` row that a yes puts in the mark's place meets the
-replacements of a loss of life, and a no only sets the move's tapped bit. A
-player who cannot pay, after what the same batch already takes from them, is not
-asked. The row's source is the permanent, so a departure that takes the
-permanent takes the payment too (800.4a).
+**A price as it enters** (CR 614.1c, 614.12a, 118.12, 119.4): "you may pay 2 life",
+"you may reveal a Dragon card", "sacrifice a Forest instead" is one entry (`Entry::price`):
+one part of a cost (`gx_prog::part`), what hangs on it (enters tapped without it, goes to
+the graveyard instead, one or more +1/+1 counters with it, or one for each object paid),
+whether a permanent of that kind counts as well, and whether the player may decline. It is
+one more staged mark (`control::replace::entry::price`), asked before phase 1, so the rows
+that a payment puts in the mark's place meet the replacements of a loss of life, a discard
+or a sacrifice. What can be taken is the cost code's answer (`activate::costs`), less, for a
+part that moves it, what the batch moves already (614.13a); a player who can't pay is not
+asked. Life is a question of two answers, its amount in the row's operand; objects are one
+pick list. A sacrifice that is replaced is still paid (118.12). The life row's source is the
+permanent, so a departure that takes the permanent takes the payment too (800.4a).
 
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
@@ -587,7 +593,11 @@ copiable values name (`ChEntry::copy`), else the printed one, and for a permanen
 built-in layer-1a routine `BUILTIN_ENTRY_COPY_ROUTINE`, in the entering batch, lasting while it is on
 the battlefield (CR 603.6a). A created token has the text of the card it copies, so it is asked too, once its creation is settled, each token for itself, and it stops the batch at its own row (CR 707.5, 616.1g). A copied card's own "may enter as a copy" is asked again, the records staged so far say what the entry is now (CR 707.5, 614.5, 616.2; declining keeps that card as printed). A permanent that only leads back to a
 state the entry already had (the same copied values, tapped or not as it is now) is not offered: that
-is a lap of an optional loop (CR 733.2), so the asking ends whoever answers (`copying::Chain`). Cost: the
+is a lap of an optional loop (CR 733.2), so the asking ends whoever answers (`copying::Chain`). Counters
+the same text adds to the copy ("an additional +1/+1 counter if it's a creature") are in the entry's
+counter cells, marked `copy::WITH`: at most two pairs, each under a test of the object as it enters,
+of the permanent it copies, or under none (`Entry::copy_counter`), and none when it copies nothing (CR 614.1c,
+614.12); they join the counters of the copied text in one event. Cost: the
 read-ahead path of a batch whose move has such an entry; the grant gate (`act::entering::gate`)
 opens for a battlefield move while a layer-1a record lives, and for this record only when
 the card it copied carries entry grants.
@@ -855,6 +865,11 @@ was before it in the batch is done first). `control::replace::ran` does the rest
   makes its owner discard it is answered from there. This is our reading; no ruling names the case.
 - The "you" of the routine is the player who would draw. If they leave the game the routine ends with
   them (CR 800.4a) and the draws of the others go on.
+- An effect may make such a replacement for a draw to come ("the next time you would draw a card this turn, ...
+  instead"). Its routine is a trigger row of the card that no event triggers, as a printed one's is
+  (`layout::granted::made_in_place_of_draws`); the body row names it, and the card is the source also when it is gone.
+  A routine that needs a target of the ability that made it is refused (`compile:target register`): nothing keeps it.
+- "If you can't, you lose the game" counts what the instruction before it moved (`lower::pay::moved::must`; CR 609.3).
 - No row of this kind is committed. A draw in a cost (a `Cast` or `Activate` frame below), a frame
   without room for the keys and more than 16 equal effects stop by name (`StepError::Unbuilt`). No
   compiled card draws inside a payment: a mana ability moves no card from a library (CR 605.1a). The

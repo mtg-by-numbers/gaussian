@@ -8,15 +8,15 @@ seats 4
 format commander
 tag faces special oracle multiplayer
 def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
-def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Morph" oracle e09b24a0-675b-4c64-ac44-74ddf109598a
 def "Stand-in Hound" oracle 73f44500-fe83-40fa-b6f2-ed5673d0edcc
 
 [setup]
 autopay
 card p1 battlefield "Stand-in Hound" as @hound
-card p1 battlefield "Stand-in Bear" as @own face-down
-card p2 battlefield "Stand-in Bear" as @a face-down
-card p2 battlefield "Stand-in Bear" as @b face-down
+card p1 battlefield "Stand-in Morph" as @own face-down
+card p2 battlefield "Stand-in Morph" as @a face-down
+card p2 battlefield "Stand-in Morph" as @b face-down
 card p1 battlefield "Stand-in Forest" x 2
 card p2 battlefield "Stand-in Forest" x 4
 card p1 library "Filler Card" x 12

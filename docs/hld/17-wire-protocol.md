@@ -120,9 +120,9 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 | `t` | Members | When |
 |---|---|---|
 | `welcome` | `v`, `game`, `seat`, `seats` | after a good `hello` |
-| `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events; here and below `seq` counts the messages written to this recipient, without a gap, so it tells nothing of what others were asked |
+| `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events; here and below `seq` counts the messages written to this recipient, without a gap, so it tells nothing of what others were asked. While another seat is asked something in the middle of a cast, an activation, a resolution or a check (kind `choose` or `trigger_order`), the events wait and come with the answer: that seat may be asked only because of a hidden card, and in a game in which it isn't asked nothing stops there. So a client shows another seat's cast, with its targets and costs, or what a spell does, at once when it is done and not step by step; of a choice that players make one after the other a seat is told the earlier ones before its own `decision` (CR 101.4). No seat is told whose answer the game waits for, for any kind of question (`session/held.rs`; CR 400.2, 402.3) |
 | `decision` | `v`, `seq`, `tag` (the number of this decision among those posed to this seat), `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `picked` when the decision is an open APNAP round over objects (CR 101.4b: the earlier seats' picks as this seat sees them, a pick it may not know without its `card`, CR 101.4a), `min` and `max` when the decision is a `Choose` pick list over objects (CR 609.3 remaining bounds clamped to open candidates), `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
-| `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello` |
+| `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello`; while events wait for the recipient, the game as it was before them |
 | `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `halt` when the engine stopped | to every seat when the game ends |
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
 | `replay` | `v` 2, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers`: option ids, and `{"leave":seat}` at a concession's place | the answer to `export` |
@@ -242,7 +242,10 @@ and `card` only when visible: a hidden slot can never appear as
 </details>
 
 An object in an event is written as in the view, with `card` only when the
-slot is visible to the receiving seat after the transition.
+object was visible to the receiving seat as the event, with all that happened
+at the same time, left it (CR 400.2, 701.20a): the collector keeps the object
+with the event. A card that is revealed and then put into a library is named
+in its `reveal` and not in its `move`.
 
 ### Visibility
 
@@ -314,8 +317,8 @@ the module docs and below; none is on an armed thread.
 
 | Path | Runs | Cost | When no session runs |
 |---|---|---|---|
-| collector `append` | per event, under `Full` | one 16-byte push | nothing: the engine is generic over the journal; other callers keep `NoJournal` and its empty log |
-| event filter | per event, per seat | one table lookup by kind, plus one `known` read per object operand | not reached |
+| collector `append` | per event, under `Full` | one push, with a copy of the slots of the one or two objects it names | nothing: the engine is generic over the journal; other callers keep `NoJournal` and its empty log |
+| event filter | per event, per seat | one table lookup by kind, plus one `known` read per object operand of the kept copy | not reached |
 | option listing | per decision | one `legal::enumerate`, as the bench driver | not reached |
 | option description | per option | one slot read; a cast also reads the program's spell row | not reached |
 | seat view | per decision, for the answering seat only | O(slots in the listed zones) | not reached |
@@ -324,12 +327,13 @@ the module docs and below; none is on an armed thread.
 </details>
 
 <details>
-<summary>Full numbers: each allocation site, 7 rows</summary>
+<summary>Full numbers: each allocation site, 8 rows</summary>
 
 | Allocation | Where | How often |
 |---|---|---|
 | the store, `derived` and `Scratch` boxes | `Session::new` | once per game |
-| the event rows of one transition | the collector | per transition, reused only by length |
+| the event rows not yet told to every seat | the collector | per transition, reused only by length |
+| the game before the events that wait for a seat | `session::held` | per question that holds them back |
 | the legal list | `posed::pose` | per decision |
 | a snapshot's two boxes | `Session::answer` | per answer |
 | every message string, and definitions sent | `session`, `view`, `json` | per message |

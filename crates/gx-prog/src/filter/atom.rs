@@ -360,6 +360,17 @@ pub const WAS_CAST: u8 = 71;
 /// [`worn::PAIRED`] or [`worn::PAIRED_WITH_SOURCE`], read against
 /// [`Candidate::worn`](super::Candidate::worn); `EQ` it is, `NE` it is not.
 pub const PAIRED: u8 = 72;
+/// The candidate was tapped to crew or saddle a permanent this turn, or a permanent was tapped so
+/// for it (`value` is a [`crewed`] code; CR 702.122c, 702.171c): `EQ` it was, `NE` it was not.
+/// Read against [`Candidate::turn_history`](super::Candidate::turn_history) bit
+/// [`turn_history::CREWED`]; one filter holds one such code.
+pub const CREWED: u8 = 73;
+/// The candidate's base power, compared with `value` (CR 208.4b).
+pub const BASE_POWER: u8 = 74;
+/// The candidate's base toughness, compared with `value` (CR 208.4b).
+pub const BASE_TOUGHNESS: u8 = 75;
+/// The candidate's power less its base power, compared with `value` (CR 208.4b).
+pub const POWER_OVER_BASE: u8 = 76;
 /// The colour bits (white to green; CR 105.1) of the signature's colour field that
 /// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
 pub const SHARED_COLOURS: u32 = 0x1f;
@@ -530,6 +541,12 @@ pub const ROWS: &[Row] = &[
     // CR 601.2a: the cast-from field of the facts word, filled beside the designations.
     row!(WAS_CAST, needs: n::DEFENDER, own: f::DESIGNATION),
     row!(PAIRED, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    // CR 702.122c, 702.171c: the per-turn `CREWED` rows of the object that was tapped.
+    row!(CREWED, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
+    // CR 208.4b: what the copied face prints, or what an effect set it to.
+    row!(BASE_POWER, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
+    row!(BASE_TOUGHNESS, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
+    row!(POWER_OVER_BASE, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -615,10 +632,12 @@ pub mod turn_history {
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
     /// Dealt damage to the triggering event's object this turn (CR 120.3, 603.2).
     pub const DEALT_TO_EVENT: u8 = 1 << 6;
+    /// The pair a [`CREWED`](super::CREWED) atom asks for was crewed or saddled so this turn.
+    pub const CREWED: u8 = 1 << 7;
 }
 
 /// The `value` of a [`SEAT_QUALITY`] atom. Bits 0 to 3 are the quality, bit 4 the other player of
-/// the first three.
+/// the first three, bit 5 when it is asked, bits 8 to 15 the [`lead`](seat_quality::lead).
 pub mod seat_quality {
     /// Is not the other player.
     pub const NOT: i16 = 0;
@@ -642,6 +661,18 @@ pub mod seat_quality {
     pub const WHAT: i16 = 15;
     /// The other player is the one the triggering event names (CR 603.2), else the controller.
     pub const EVENT: i16 = 16;
+    /// Asked as the target is chosen only, not again on resolution (CR 601.2c, 608.2b).
+    pub const ANNOUNCED: i16 = 32;
+
+    /// The bits of a number `n` added to the other player's in a comparison: "at least two more".
+    pub const fn with_lead(n: i8) -> i16 {
+        (n as i16) << 8
+    }
+
+    /// What [`with_lead`] put into `value`.
+    pub const fn lead(value: i16) -> i32 {
+        (value >> 8) as i32
+    }
 }
 
 /// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).
@@ -654,6 +685,26 @@ pub mod player_damage {
     pub const RELATION: i16 = 3;
     /// Only combat damage counts (CR 510.2).
     pub const COMBAT: i16 = 4;
+}
+
+/// The `value` of a [`CREWED`] atom: which of the pair is tapped, and for what.
+pub mod crewed {
+    /// The candidate was tapped for the ability's source.
+    pub const SOURCE: i16 = 0;
+    /// The candidate was tapped for the object the triggering event names (CR 603.2): the atom
+    /// then needs that object too ([`EVENT_NEEDS`]).
+    pub const EVENT_OBJECT: i16 = 1;
+    /// The ability's source was tapped for the candidate.
+    pub const BY_SOURCE: i16 = 2;
+    /// The bit beside one of these: tapped to saddle it (CR 702.171c), else to crew it (CR
+    /// 702.122c).
+    pub const SADDLED: i16 = 4;
+    /// Whether `value` names the event's object.
+    pub const fn names_event(value: i16) -> bool {
+        value & !SADDLED == EVENT_OBJECT
+    }
+    /// The [`needs`](super::super::needs) of an [`EVENT_OBJECT`] atom beside its kind's.
+    pub const EVENT_NEEDS: u16 = super::n::EVENT_PLAYER;
 }
 
 /// The `value` of a [`COUNTERS_PUT`] atom (CR 122.6, 102.2).

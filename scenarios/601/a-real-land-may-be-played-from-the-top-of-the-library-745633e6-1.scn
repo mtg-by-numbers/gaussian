@@ -1,0 +1,26 @@
+# CR 601.3b: its controller may play lands from the top of their library.
+# The card below the top, and the top of another library, are not offered.
+scenario a-real-land-may-be-played-from-the-top-of-the-library-745633e6-1
+cites 601.3b
+source cr-rule 601.3b
+seats 2
+format duel
+tag oracle cast graveyard
+def "Card A" oracle 745633e6-8635-4d99-8a4e-edc5d500bb3d
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Land" as @own
+card p1 battlefield "Card A" as @c
+card p1 library "Land" as @top
+card p1 library "Land" as @second
+card p2 library "Land" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @top
+not-playable @second
+not-playable @theirs

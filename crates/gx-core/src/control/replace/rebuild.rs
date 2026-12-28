@@ -11,7 +11,6 @@ use gx_view::repl_index::{self, Bits};
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_run};
 use super::entry::turns;
 use super::{Frame, Off, RUN_LEN, RUN_SET, carry_on, load, stall, step_error};
-use crate::act::entering::chosen::asks_reveal;
 use crate::replace::{self as repl, MAX_ROWS, Rows};
 
 mod keyed;
@@ -76,8 +75,7 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::decode::load_rows(&frame, &o, k, rows)?;
     let applied = frame.set(o.applied(), o.sets)?;
     let row = super::decode::asked_row(f, rows, cursor)?;
-    rows.set_applied(row, applied)
-        .map_err(|_| StepError::BadFrame(f.at))?;
+    super::decode::set_asked(f, rows, row, applied)?;
     let mut applied_union = load_runs_before(&frame, &o, rows, row, cx.env.staging.len())?;
     for (u, a) in applied_union.iter_mut().zip(applied.iter()) {
         *u |= *a;
@@ -132,16 +130,13 @@ fn shown_for_land<G: EmitStore>(
     if !is(at, EventKind::Reveal) {
         return false;
     }
-    let asked = at
-        .checked_sub(1)
-        .is_some_and(|i| rows.get(i).is_some_and(asks_reveal));
-    let mv = (0..at - usize::from(asked))
+    let mv = (0..at)
         .rev()
         .find(|&i| !is(i, EventKind::CeAdd))
         .filter(|&m| is(m, EventKind::ZoneMove))
         .and_then(|m| rows.get(m));
     mv.and_then(|mv| entry_of(g, prog, rows, mv))
-        .is_some_and(|e| e.reveal.kind != gx_prog::spell::cond::NONE)
+        .is_some_and(|e| e.price.part.kind == gx_prog::part::REVEAL)
 }
 
 /// What the permanent that `mv` of `rows` makes does as it enters: its own text, or the text of what it
@@ -627,11 +622,8 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut entering = keys.entering;
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
         let mut lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
-        // A land's question and its reveal go together, and both with the land.
+        // What was shown as a permanent enters goes with the permanent.
         lost |= keys.shown(o) && land_gone.is_some();
-        lost |= rows.rows().get(i).is_some_and(asks_reveal)
-            && keys.shown(o + 1)
-            && names_left(cx.g, rows.rows(), i + 1);
         lost |= paid_to_enter(land_gone, &ev);
         lost |= goes_with_creature(cx.g, rows, (i, o), keys, live);
         lost |= copies_nothing(cx.g, rows, (i, land_gone.is_some()), live);

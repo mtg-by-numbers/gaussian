@@ -8,7 +8,7 @@ pub const COUNT: u8 = 1;
 /// The source passes the filter.
 pub const SOURCE: u8 = 2;
 /// The source is on the battlefield under the controller's control and has
-/// the Ring-bearer designation (CR 701.54e).
+/// the Ring-bearer designation (CR 701.54e); with value 1, another creature is.
 pub const RING_BEARER: u8 = 3;
 /// The object the source is attached to now passes the filter (CR 301.5, 303.4).
 pub const ATTACHED: u8 = 4;
@@ -25,7 +25,7 @@ pub const KICKED: u8 = 6;
 pub const GIFT_PROMISED: u8 = 7;
 /// The controller's life against that of its opponents still in the game
 /// (CR 603.4, 119.1, 800.4a), as `value` says: [`AHEAD`] (some opponent has
-/// more), [`BEHIND`], [`NONE_AHEAD`] or [`NONE_LEVEL`].
+/// more), [`BEHIND`], [`NONE_AHEAD`], [`NONE_LEVEL`], [`SOME_LEADS`] or [`EVENT_LEADS`].
 pub const OPP_MORE_LIFE: u8 = 8;
 /// The controller's number of objects passing the filter against that of its
 /// opponents still in the game, each count read with that seat as the
@@ -41,6 +41,10 @@ pub const NONE_AHEAD: i16 = 2;
 /// No opponent has as many: "if you have more cards in hand than each opponent".
 /// True with no opponent left.
 pub const NONE_LEVEL: i16 = 3;
+/// Some one player in the game has more than each other player.
+pub const SOME_LEADS: i16 = 4;
+/// The player the event names has more than each other player.
+pub const EVENT_LEADS: i16 = 5;
 /// The controller controls an object passing the filter whose property
 /// (`value`, a `filter::prop` code: power, toughness or mana value) is the
 /// greatest among all objects passing it, ties included (CR 603.4, 202.3).
@@ -95,7 +99,8 @@ pub const IN_WINDOW: i16 = 0x100;
 /// you're the monarch", tested when the event occurs; the routine tests
 /// it again on resolution with a `GET` of `filter::prop::MONARCH`.
 pub const MONARCH: u8 = 21;
-/// Whose monarchy a [`MONARCH`] row asks, in its `value`; its `cmp` 1 negates the row (CR 726.2).
+/// Whose monarchy a [`MONARCH`] row asks, in the low byte of its `value`; the high byte is the id of
+/// the designation asked (CR 727.2: 1 the initiative); its `cmp` 1 negates the row (CR 726.2).
 pub mod monarch {
     /// The controller's.
     pub const YOU: i16 = 0;
@@ -103,6 +108,11 @@ pub mod monarch {
     pub const ANY: i16 = 1;
     /// That of some opponent of the controller.
     pub const OPPONENT: i16 = 2;
+
+    /// The `value` that asks `who` about designation `id`.
+    pub const fn of(who: i16, id: u8) -> i16 {
+        who | (id as i16) << 8
+    }
 }
 /// A this-turn tally (the id in the filter slot, as [`TALLY_NTH`] carries
 /// it; with [`super::tally::EVERY_SEAT`] summed over every seat, else the
@@ -337,6 +347,18 @@ pub const TESTED: u8 = 70;
 /// the player hasn't played the card" (CR 603.4, 603.7c, 400.7). Read of the record's held set, so
 /// only a delayed trigger that holds one has it.
 pub const HOLDS: u8 = 71;
+/// A spell or ability causes the event: its cost or its effect does it (CR 608.2, 601.2h, 614.6), read of
+/// the control stack as the event occurs, and `value` is what is asked of it.
+pub const CAUSED: u8 = 72;
+/// The [`CAUSED`] row's `value` bits of who controls the cause: [`super::seat::ANY`], `YOU`, `OPPONENT`,
+/// or all of them for the player the event names.
+pub const CAUSED_BY: i16 = 3;
+/// The [`CAUSED`] row's `value` bit: the filter is read of the cause, which must be on the stack.
+pub const CAUSED_IS: i16 = 4;
+
+/// It is one of the controller's own first `value` turns of the game (CR 500.1, 102.1): their turn
+/// now, and of the turns they have begun at most so many. `cmp` [`super::cmp::NE`] negates it.
+pub const FIRST_TURNS: u8 = 73;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -369,6 +391,7 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     STEP,
     PARTY_SIZE,
     DISTINCT_COLOURS,
+    FIRST_TURNS,
 ];
 
 /// The name of `kind` in [`ALL`].
@@ -453,4 +476,6 @@ pub const ALL: &[(u8, &str)] = &[
     (COUNTER_NTH, "COUNTER_NTH"),
     (TESTED, "TESTED"),
     (HOLDS, "HOLDS"),
+    (CAUSED, "CAUSED"),
+    (FIRST_TURNS, "FIRST_TURNS"),
 ];

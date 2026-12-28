@@ -94,6 +94,12 @@ fn colour_ask(p: &PendingChoice) -> bool {
     p.options == Some(Options::OneOf)
 }
 
+/// Whether the `choose` arguments `t` pick something: a word left empty picks nothing.
+fn names_an_object(t: &[Arg]) -> bool {
+    t.iter()
+        .any(|a| !matches!(a, Arg::Word(w) if w == "done" || w == "no" || w.ends_with("list")))
+}
+
 impl Driver<'_> {
     /// Answers what the engine asks of the held activation now, in its order;
     /// stops at a payment and at a question the case names nothing for.
@@ -239,6 +245,11 @@ impl Driver<'_> {
         let left = held.costs.iter().any(|h| *h != held.source);
         if self.counting.is_none() && left {
             return Err(Refusal::illegal("the cost takes no such object"));
+        }
+        // Nor does anything ask for one target more than the ability has (CR 601.2c, 115.1).
+        let more = held.targets.iter().any(|t| names_an_object(t));
+        if self.counting.is_none() && more {
+            return Err(Refusal::illegal("too many targets"));
         }
         self.close_cost_stage(held.by, !held.named)
     }

@@ -1,0 +1,26 @@
+# A permanent whose ability asks for a colour chosen as it entered has none, as one that became a copy
+# of it would. The choice is undefined, and its own state, no permanent of the chosen colour, never
+# triggers.
+scenario a-real-permanent-that-chose-no-colour-is-not-sacrificed
+cites 607.5a
+source cr-rule 607.5a
+seats 4
+format commander
+tag oracle multiplayer
+def "Straw Man" oracle 8353f834-678a-4fa1-857a-8bfdfb8d6378
+
+[setup]
+card p1 battlefield "Straw Man" as @s
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+
+[expect]
+events TriggerPend 0
+zone @s battlefield

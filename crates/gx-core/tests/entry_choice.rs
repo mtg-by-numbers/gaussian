@@ -135,20 +135,16 @@ impl Program for Book {
 
 /// "As this enters, you may reveal a card from your hand": any card.
 static REVEALS: LazyLock<Entry> = LazyLock::new(|| {
-    use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
-    use gx_ir::flow::Cond;
-    use gx_ir::value::{Cmp, Value};
-    let hand = ObjSet::Zone {
-        zone: Zone::Hand,
-        players: Some(PlayerSet::One(PlayerRef::You)),
-        filter: Filter::Any,
-    };
     let e = gx_ir::enter::Entry {
-        reveal: Some(Cond::Compare(
-            Value::Count(Box::new(hand)),
-            Cmp::Ge,
-            Value::Fixed(1),
-        )),
+        price: Some(gx_ir::enter::Price {
+            part: gx_ir::cost::CostPart::RevealCards {
+                count: Some(1),
+                filter: gx_ir::filter::Filter::Any,
+            },
+            then: gx_ir::enter::Priced::Tapped,
+            or_control: false,
+            must: false,
+        }),
         ..Default::default()
     };
     let mut rows = gx_compile::enter::Rows::default();
@@ -824,7 +820,7 @@ fn a_reveal_goes_with_its_land_and_its_question() {
         let at = w.log.1;
         let reveal = |w: &mut W, d: &Decision| {
             let i = w
-                .index_where(d, |c| c != code(class::CHOOSE, u32::from(gx_core::chosen::REVEAL_DECLINE)))
+                .index_where(d, |c| gx_core::legal::class_of(c) == class::CHOOSE)
                 .expect("reveal");
             decision(w.apply(d, i))
         };

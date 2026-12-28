@@ -57,6 +57,17 @@ fn tally(
                 ..
             },
         ) => spell::tally::TOKENS_CREATED,
+        // CR 702.29c, 603.2: each card its controller cycles counts once.
+        (
+            On::Discard,
+            TriggerEvent::Discarded {
+                players: PlayerSet::One(PlayerRef::You),
+                cards,
+                cycled: true,
+            },
+        ) if n == 1 => {
+            routine::m1p::history::watch_in(WatchEdge::Cycled, cards, &mut c.watches, st)?
+        }
         (On::Discard, _) | (_, TriggerEvent::ZoneChange { .. }) if n == 1 => {
             first_batch(ev, &mut c.watches, st)?
         }
@@ -102,6 +113,10 @@ fn asked(
     body: &Body,
     (st, c): (&Subtypes, &routine::Compiled),
 ) -> Result<spell::Cond, Refusal> {
+    // CR 603.8: a state, and the "if" beside it.
+    if let TriggerEvent::State(k) = ev {
+        return super::statetrig::row(k, c, st);
+    }
     // CR 508.3a: the row kinds that read the event's player read an attacker's controller.
     if ev.names_attacked() && super::tested::reads_player(c) {
         return super::tested::row((on, ev), c, "engine:intervening if of that player".into());
@@ -137,10 +152,11 @@ fn first_batch(ev: &TriggerEvent, watches: &mut Vec<Watch>, st: &Subtypes) -> Re
     routine::m1p::history::batches_of(edge, &cards, watches, st)
 }
 
-/// Whether the first time each turn of `ev` is counted by a watch: a surveil, any batch of discards, and a
+/// Whether the first time each turn of `ev` is counted by a watch: a surveil, a cycled card, any batch of discards, and a
 /// batch of cards put into a graveyard from anywhere ([`first_batch`]).
 fn by_watch((on, batch): (On, bool), ev: &TriggerEvent) -> bool {
     on == On::Surveils
+        || matches!(ev, TriggerEvent::Discarded { cycled: true, .. })
         || batch
             && (on == On::Discard
                 || matches!(

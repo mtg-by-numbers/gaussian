@@ -1,0 +1,43 @@
+# Four seats. Real creature 6d138115: the player says yes to its death trigger and two Heroes get
+# 3 and 2 counters at once (CR 608.2f). e9d20b6d watches for one or more counters put on one or
+# more other Heroes: it triggers once, not once for each Hero.
+scenario a-real-optional-distribution-of-counters-is-one-event
+cites 601.2d 608.2d
+source cr-rule 608.2f
+seats 4
+format commander
+tag trigger target divide counters choose-may oracle multiplayer
+def "Stand-in Watcher" oracle e9d20b6d-fa4f-473b-9866-230fd92a1319
+def "Stand-in Many" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Stand-in Many Wings" oracle 767c1f97-03de-474d-9112-e7521ba3b3f3
+def "Stand-in Spirit" oracle 6d138115-36bf-4cf8-8033-197cea2d0208
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p1 battlefield "Stand-in Many" as @a
+card p1 battlefield "Stand-in Many Wings" as @b
+card p1 battlefield "Stand-in Spirit" as @j
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @j
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+p1 choose 3
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+counter @a +1/+1 3
+counter @b +1/+1 2
+events TriggerPend 2

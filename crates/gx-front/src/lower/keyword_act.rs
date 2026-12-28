@@ -12,13 +12,13 @@ mod paradigm;
 mod skip;
 mod time_travel;
 
-use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
+use super::filter::{filter, number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
-use gx_ir::filter::{ObjSet, PlayerSet};
-use gx_ir::flow::DayNight;
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::flow::{Cond, DayNight};
 
 /// The member `k` of an object, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -558,6 +558,54 @@ pub(super) fn ring_tempts(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, 
     } else {
         Err(shape("ring tempts actor"))
     })
+}
+
+/// A condition of the controller's Ring-bearer (CR 701.54); `None` for any other.
+pub(super) fn bearer(c: &Value) -> Option<Result<Cond, Refusal>> {
+    match kind(c) {
+        Some("RingBearerChosen") => Some(chose_another(args(c))),
+        _ => have_bearer(c).map(Ok),
+    }
+}
+
+/// The test that another creature than the source became the Ring-bearer (CR 701.54a), of an ability that
+/// hears the Ring tempting its controller: it is asked as that happens and never again (CR 603.4: what
+/// was chosen does not change). A player who controls a creature has to choose one, so the bearer is
+/// the one chosen just now; one who controls none chose nobody, and then an earlier bearer of theirs
+/// is no creature. Any other test of the creature refuses.
+fn chose_another(f: &Value) -> Result<Cond, Refusal> {
+    let another = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let chosen = Filter::AllOf(vec![Filter::Type(CardType::Creature), another]);
+    if filter(f)? != chosen {
+        return Err(shape("Ring-bearer chosen"));
+    }
+    Ok(Cond::OnEvent(Box::new(Cond::Is(
+        ObjRef::RingBearer,
+        chosen,
+    ))))
+}
+
+/// "You control a Ring-bearer" of the condition `c` (CR 701.54b, 701.54e): a player's Ring-bearer is
+/// theirs until another player gains control of it, so it is that player's one. `None` for any other.
+fn have_bearer(c: &Value) -> Option<Cond> {
+    let a = (kind(c) == Some("Compare")).then(|| args(c))?;
+    let (left, test) = (field(a, "left"), field(a, "test"));
+    let zone = args(left);
+    let of = args(zone);
+    let own = field(field(of, "scope"), "Players");
+    let bearer = field(of, "filter");
+    let least = kind(test) == Some("Compare")
+        && field(args(test), "comparison").str() == Some("GreaterOrEqual")
+        && args(field(args(test), "value")).int() == Some(1);
+    (kind(left) == Some("CountObjects")
+        && kind(zone) == Some("Zone")
+        && kind(bearer) == Some("State")
+        && args(bearer).str() == Some("RingBearer")
+        && field(of, "kind").str() == Some("Permanent")
+        && is_you(field(own, "players"))
+        && field(own, "zone").str() == Some("Battlefield")
+        && least)
+        .then_some(Cond::Is(ObjRef::RingBearer, Filter::Any))
 }
 
 /// What awaken's cost adds (CR 702.113a): N +1/+1 counters on the target land, which becomes a

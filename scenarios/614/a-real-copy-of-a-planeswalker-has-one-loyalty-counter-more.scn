@@ -1,0 +1,41 @@
+# A copy of a planeswalker enters with the loyalty it says and one more, and no +1/+1 counter, for it is no creature
+# (CR 614.12, 306.5b).
+scenario a-real-copy-of-a-planeswalker-has-one-loyalty-counter-more
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry counters oracle multiplayer
+def "Spark" oracle 8dcb35e5-ae44-455f-86e3-4a77d496ff34
+def "Walker" oracle 05e6b243-48a6-4a42-bc5f-413441de9c33
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Walker" as @w counter loyalty 2
+card p1 battlefield "Bear" as @b
+card p1 hand "Spark" as @e
+card p1 hand "Spark" as @f
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @e battlefield
+p1 choose @w
+
+[expect]
+counter @e loyalty 5
+counter @e +1/+1 0
+counter @w loyalty 2
+
+[actions]
+p1 op MOVE @f battlefield
+p1 choose @b
+
+[expect]
+counter @f +1/+1 1
+counter @f loyalty 0
+stats @f 3 3

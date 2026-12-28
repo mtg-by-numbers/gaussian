@@ -38,12 +38,8 @@
 //! also owns the readers' kinds: the `Chosen` filter leaf (`filter::filter`
 //! lowers it to `Filter::ChosenType` or `Filter::ChosenColour`).
 //!
-//! A body of one optional `PayCost` of revealing one card passing a filter from
-//! the controller's hand, then an `If` of `Not(PaymentChosen)` that sets it
-//! tapped (a reveal land; CR 614.1c, 614.12, 701.20a, 118.12), lowers to
-//! `Entry::reveal`: the test that such a card is in the hand. The engine asks
-//! the controller only when one is, shows the card to every player when they
-//! reveal and taps the land when they decline or hold none.
+//! A body of one `PayCost` by the controller and an `If` of whether it was paid lowers to [`Entry::price`]
+//! ([`price`]).
 //!
 //! A body of one `Optional` of its controller whose instructions are `ModifyEvent` of the entry
 //! change `CopyOf` (with the exceptions a token copy may have, a permanent on the battlefield, no duration but
@@ -76,10 +72,9 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::effect::Counter;
-use gx_ir::enter::{Choose, CopyEntry, CounterChoice, Entry, Grant};
-use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
-use gx_ir::flow::Cond;
-use gx_ir::value::Cmp;
+use gx_ir::enter::{Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant};
+use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::tokens::CopyExcept;
 use gx_ir::value::Value as Num;
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
@@ -102,6 +97,57 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         }
         _ => None,
     }
+}
+
+/// The operands of the term `v`, of this family and form.
+fn term<'a>(v: &'a Value, family: &str, form: &str) -> Option<&'a [Value]> {
+    let a = args(v);
+    let word = |k: &str| a.get(k).and_then(Value::str);
+    if kind(v) != Some("Term") || word("family") != Some(family) || word("form") != Some(form) {
+        return None;
+    }
+    a.get("operands").and_then(Value::arr)
+}
+
+/// Counters a permanent gets as it is turned face up, or as it enters or is turned face up (CR 614.1c,
+/// 708.11): the arguments `x` of an `AsEvent` ability of the source with one action.
+pub fn as_event(x: &Value) -> Result<Ability, Refusal> {
+    let refuse = || shape("as an event");
+    let source = |v: &Value| kind(v) == Some("Source");
+    let own = x.get("object").is_some_and(source);
+    let list = x.get("actions").filter(|a| kind(a) == Some("List"));
+    let Some([act]) = list.map(args).and_then(Value::arr).filter(|_| own) else {
+        return Err(refuse());
+    };
+    let (n, k, enters) = match x.get("event").and_then(Value::str) {
+        Some("EntersOrTurnsFaceUp") => {
+            match term(act, "EnterOrFaceUpAction", "EntersWithNumberCounters") {
+                Some([n, k]) => (n, k, true),
+                _ => return Err(refuse()),
+            }
+        }
+        Some("TurnsFaceUp") => {
+            let of = "FaceUpActionPutCounters";
+            let put = match term(act, "FaceUpAction", "PutCounters") {
+                Some([p]) => term(p, of, "NumberCountersOfTypeOnPermanent"),
+                _ => None,
+            };
+            match put {
+                Some([n, k, on]) if kind(on) == Some("Object") && source(args(on)) => (n, k, false),
+                _ => return Err(refuse()),
+            }
+        }
+        _ => return Err(refuse()),
+    };
+    if kind(n) != Some("Number") {
+        return Err(refuse());
+    }
+    let put = vec![(counter(k)?, amount(args(n))?)];
+    Ok(Ability::Enter(Box::new(Entry {
+        counters: if enters { put.clone() } else { Vec::new() },
+        turned_up: put,
+        ..Entry::default()
+    })))
 }
 
 /// The `(objects, add_counters)` of a battlefield entry grant, or `None` when
@@ -330,7 +376,7 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     {
         return conditional(args(i));
     }
-    if let Some(r) = price::life(ins).or_else(|| reveal_land(ins)) {
+    if let Some(r) = price::read(ins) {
         return r;
     }
     if let [i] = ins
@@ -359,38 +405,49 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
         .and_then(|b| b.get("instructions"))
         .and_then(Value::arr)
         .unwrap_or(&[]);
-    fn change_of(i: &Value) -> Option<&Value> {
-        let op = args(i).get("operation")?;
-        (kind(i) == Some("Effect") && kind(op) == Some("ModifyEvent"))
-            .then(|| args(op).get("change"))
-            .flatten()
-    }
     let (first, rest) = ins.split_first().ok_or_else(|| shape("enter copy"))?;
     let copy = change_of(first)
         .and_then(|c| c.get("Entry"))
         .and_then(|c| c.get("CopyOf"))
         .ok_or_else(|| shape("enter copy"))?;
-    let tapped = match rest {
-        [] => false,
-        [t] if change_of(t).is_some_and(|c| c.get("SetTapped") == Some(&Value::Bool(true))) => true,
-        _ => return Err(shape("enter copy")),
-    };
     if !by_you {
         return Err(shape("enter copy"));
     }
-    let except = copy
+    let mut except = copy
         .get("exceptions")
         .filter(|x| x.arr().is_some())
         .ok_or_else(|| shape("enter copy exceptions"))
         .and_then(super::lanes::m1p_copytok::except)?;
+    let of = args(first).get("result").and_then(Value::int);
+    let (tapped, with) = copy_additions(rest, of, &mut except)?;
     let until_end_of_turn = match copy.get("until") {
         None | Some(Value::Null) => false,
         Some(u) if u.str() == Some("EndOfTurn") => true,
         Some(_) => return Err(shape("enter copy until")),
     };
-    let objects = copy.get("objects").ok_or_else(|| shape("enter copy"))?;
-    // CR 707.2: a permanent, or a card in a graveyard, everyone's or its controller's.
-    let filter = match filter::set(objects)? {
+    Ok(Entry {
+        copy: Some(CopyEntry {
+            filter: copied(copy.get("objects").ok_or_else(|| shape("enter copy"))?)?,
+            tapped,
+            with,
+            except,
+            until_end_of_turn,
+        }),
+        ..Entry::default()
+    })
+}
+
+/// The change that the instruction `i` makes to the entry.
+fn change_of(i: &Value) -> Option<&Value> {
+    let op = args(i).get("operation")?;
+    (kind(i) == Some("Effect") && kind(op) == Some("ModifyEvent"))
+        .then(|| args(op).get("change"))
+        .flatten()
+}
+
+/// What may be copied (CR 707.2): a permanent, or a card in a graveyard, everyone's or its controller's.
+fn copied(objects: &Value) -> Result<Filter, Refusal> {
+    Ok(match filter::set(objects)? {
         ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
@@ -410,16 +467,92 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
             Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), yours, filter])
         }
         _ => return Err(shape("enter copy zone")),
-    };
-    Ok(Entry {
-        copy: Some(CopyEntry {
-            filter,
-            tapped,
-            except,
-            until_end_of_turn,
-        }),
-        ..Entry::default()
     })
+}
+
+/// What `rest` says of the copy that result `of` records: whether it enters tapped, and its counters (CR 614.1c,
+/// 614.1d); an ability it has goes to `except` (CR 707.9a).
+fn copy_additions(
+    rest: &[Value],
+    of: Option<i64>,
+    except: &mut CopyExcept,
+) -> Result<(bool, Vec<CopyCounters>), Refusal> {
+    let (mut tapped, mut with) = (false, Vec::new());
+    for i in rest {
+        if let Some(c) = change_of(i) {
+            match c.get("SetTapped") {
+                Some(Value::Bool(true)) if !tapped => tapped = true,
+                Some(_) => return Err(shape("enter copy")),
+                None => with.push(copy_counters(c, CopyTest::Always)?),
+            }
+            continue;
+        }
+        let (test, then) = copy_condition(i, of).ok_or_else(|| shape("enter copy"))?;
+        let test = match filter::filter(test)? {
+            // "If you control that creature" asks of the copied one, for the copy is always yours.
+            f @ Filter::Controller(Relation::You) => CopyTest::Copied(f),
+            f @ Filter::Type(_) => CopyTest::Result(f),
+            _ => return Err(shape("enter copy condition")),
+        };
+        for i in then {
+            let c = change_of(i).ok_or_else(|| shape("enter copy"))?;
+            match copied_change(c) {
+                // CR 707.9f: the one condition an exception has is that the copy is a creature.
+                Some(a) if test == CopyTest::Result(Filter::Type(CardType::Creature)) => {
+                    super::lanes::m1p_copytok::if_creature(a, except)?;
+                }
+                Some(_) => return Err(shape("enter copy condition")),
+                None => with.push(copy_counters(c, test.clone())?),
+            }
+        }
+    }
+    Ok((tapped, with))
+}
+
+/// The counters that the change `c` adds to the copy under `test` (CR 614.1c, 122.6).
+fn copy_counters(c: &Value, test: CopyTest) -> Result<CopyCounters, Refusal> {
+    let a = c.get("AddCounters").ok_or_else(|| shape("enter copy"))?;
+    Ok(CopyCounters {
+        kind: counter(a.get("kind").unwrap_or(&Value::Null))?,
+        n: amount(a.get("amount").unwrap_or(&Value::Null))?,
+        test,
+    })
+}
+
+/// The ability that the change `c` makes part of the copy (CR 707.9a).
+fn copied_change(c: &Value) -> Option<&Value> {
+    let [one] = c.get("Entry")?.get("Changes")?.arr()? else {
+        return None;
+    };
+    let [a] = (kind(one) == Some("Copiable")).then(|| args(one).arr())?? else {
+        return None;
+    };
+    (kind(a) == Some("GrantAbility")).then(|| args(a))
+}
+
+/// "If it's a creature, ...": the test of the `If` instruction `i` on what result `of` copied, and what holds
+/// then; `None` for any other condition or an "otherwise".
+fn copy_condition(i: &Value, of: Option<i64>) -> Option<(&Value, &[Value])> {
+    let a = (kind(i) == Some("If")).then(|| args(i))?;
+    let list = |k: &str| (a.get(k).and_then(|b| b.get("instructions"))).and_then(Value::arr);
+    let c = a.get("condition")?;
+    let some = c.get("args")?.get("test")?;
+    let least = args(some);
+    let set = args(c)
+        .get("left")
+        .filter(|l| kind(l) == Some("CountObjects"));
+    let set = args(set?);
+    let there = args(set).get("objects")?;
+    let ok = kind(c) == Some("Compare")
+        && kind(some) == Some("Compare")
+        && least.get("comparison").and_then(Value::str) == Some("GreaterOrEqual")
+        && amount(least.get("value")?) == Ok(Num::Fixed(1))
+        && kind(set) == Some("Matching")
+        && kind(there) == Some("Recorded")
+        && args(there).int() == of
+        && of.is_some()
+        && list("otherwise").is_none_or(<[Value]>::is_empty);
+    ok.then_some((args(set).get("filter")?, list("then")?))
 }
 
 /// "Enters tapped unless ...": the `If` arguments `a` with a condition, a
@@ -478,87 +611,6 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
         }
         _ => Err(shape("enter condition")),
     }
-}
-
-/// The reveal-or-enter-tapped land (CR 614.1c, 614.12, 701.20a, 118.12): an optional
-/// payment by the controller of one `Reveal` part of exactly one card, then
-/// `If(Not(PaymentChosen))` setting it tapped. It lowers to `tapped_if`
-/// `Not(hand holds a matching card)`: the reveal is made whenever a card of
-/// the hand can be revealed, and the only thing it changes is that the
-/// permanent enters untapped. A player who could reveal and would rather not
-/// (to keep the hand hidden, or the permanent tapped) cannot; that decision
-/// is the one the lowering does not keep (the issue for the engine's entry
-/// choice holds it).
-fn reveal_land(ins: &[Value]) -> Option<Result<Entry, Refusal>> {
-    let [pay, test] = ins else { return None };
-    if kind(pay) != Some("Effect") {
-        return None;
-    }
-    let p = args(pay)
-        .get("operation")
-        .filter(|o| kind(o) == Some("PayCost"))?;
-    let p = args(p);
-    let part = p
-        .get("cost")?
-        .get("parts")?
-        .arr()?
-        .first()?
-        .get("Reveal")?
-        .clone();
-    Some(reveal_entry(p, &part, test))
-}
-
-/// [`reveal_land`]'s shape check and lowering, once the payment is found.
-fn reveal_entry(p: &Value, part: &Value, test: &Value) -> Result<Entry, Refusal> {
-    let one = p
-        .get("cost")
-        .and_then(|c| c.get("parts"))
-        .and_then(Value::arr)
-        .is_some_and(|a| a.len() == 1);
-    let by_you = p
-        .get("player")
-        .is_some_and(|x| kind(x) == Some("AbilityController"));
-    let count_one = part
-        .get("count")
-        .and_then(|c| c.get("Exactly"))
-        .is_some_and(|c| kind(c) == Some("Constant") && args(c).int() == Some(1));
-    let random = matches!(part.get("random"), Some(Value::Bool(true)));
-    if !(one && by_you && count_one && !random)
-        || !matches!(p.get("optional"), Some(Value::Bool(true)))
-    {
-        return Err(shape("enter payment"));
-    }
-    // The second instruction: tapped when the payment was not chosen.
-    let a = args(test);
-    let none_then = |k: &str| {
-        a.get(k)
-            .and_then(|b| b.get("instructions"))
-            .and_then(Value::arr)
-            .unwrap_or(&[])
-    };
-    let c = a.get("condition").unwrap_or(&Value::Null);
-    let not_paid = kind(c) == Some("Not") && kind(args(c)) == Some("PaymentChosen");
-    let mut then = Entry::default();
-    body(none_then("then"), &mut then)?;
-    if kind(test) != Some("If")
-        || !none_then("otherwise").is_empty()
-        || !not_paid
-        || !then.tapped
-        || !then.counters.is_empty()
-        || then.gives.is_some()
-        || then.either.is_some()
-    {
-        return Err(shape("enter payment"));
-    }
-    let cards = Num::Count(Box::new(ObjSet::Zone {
-        zone: Zone::Hand,
-        players: Some(PlayerSet::One(PlayerRef::You)),
-        filter: filter::filter(part.get("filter").unwrap_or(&Value::Null))?,
-    }));
-    Ok(Entry {
-        reveal: Some(Cond::Compare(cards, Cmp::Ge, Num::Fixed(1))),
-        ..Entry::default()
-    })
 }
 
 /// `v` with every `ControllerOf(EventSubject)` read as `AbilityController`:

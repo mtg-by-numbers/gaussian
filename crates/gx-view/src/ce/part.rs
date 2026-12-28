@@ -206,6 +206,12 @@ pub trait Program {
         }
         out
     }
+    /// The one subtype id a permanent face down with profile `profile` has ([`face_down`], CR 708.2), or `0`.
+    /// None by default.
+    fn face_down_subtype(&self, profile: u8) -> u16 {
+        let _ = profile;
+        0
+    }
     /// Triggered ability `i` of face `face` of card `card`, in printed
     /// order (08; `trig_index` and the observe step). None by default.
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {

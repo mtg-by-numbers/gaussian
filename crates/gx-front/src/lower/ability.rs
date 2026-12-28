@@ -28,7 +28,7 @@ mod once;
 mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
-mod unions;
+pub(crate) mod unions;
 pub(in crate::lower) use unions::{
     acts, batch, expand_recipients, one_of_yours, recipients_objects_list,
 };
@@ -264,7 +264,7 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
         // CR 406.3: a player looks at such a card only where something lets them.
         "Exile" if field(a, "visibility").str() == Some("FaceDown") => Destination::ExileFaceDown,
-        "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
+        "Library" if placed(a).is_some() => placed(a).unwrap_or(Destination::LibraryTop),
         "Library" => match (field(a, "position").str(), field(a, "order").str()) {
             (Some("Top"), None)
                 if kind(field(field(a, "order"), "By")) == Some("AbilityController") =>
@@ -287,13 +287,57 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
     Ok(dest)
 }
 
-/// A library destination whose owner chooses top or bottom, arriving plain in
-/// the default order (CR 401.4: the owner decides; 400.3).
-fn top_or_bottom(a: &Value) -> bool {
-    field(a, "position")
-        .get("TopOrBottom")
-        .is_some_and(|p| field(p, "chooser").str() == Some("Owners"))
-        && field(a, "order").str() == Some("DestinationDefault")
+/// The place in the library that the destination `a` names by a rule and not by a word, in the default
+/// order: top or bottom as its owner or the ability's controller chooses (CR 401.4, 608.2d), or `n`th from the top
+/// for a constant `n` from 2 to 128 (CR 401.7).
+fn placed(a: &Value) -> Option<Destination> {
+    let at = field(a, "position");
+    if field(a, "order").str() != Some("DestinationDefault") {
+        return None;
+    }
+    if let Some(c) = at.get("TopOrBottom").map(|p| field(p, "chooser")) {
+        let you = field(c, "Players");
+        let yours = kind(you) == Some("One") && kind(args(you)) == Some("AbilityController");
+        return match c.str() {
+            Some("Owners") => Some(Destination::LibraryTopOrBottom),
+            None if yours => Some(Destination::LibraryTopOrBottomYours),
+            _ => None,
+        };
+    }
+    let n = at.get("FromTop").filter(|n| kind(n) == Some("Constant"))?;
+    let n = args(n).int().and_then(|n| u8::try_from(n).ok());
+    n.filter(|n| (2..=128).contains(n))
+        .map(Destination::LibraryFromTop)
+}
+
+/// "Into its owner's library just beneath the top X cards" (CR 401.7): the number is bound first, for what
+/// moves may count for it (CR 608.2h), then the move reads it. `None`: the move `op` names no such place.
+fn beneath(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let a = args(op);
+    let lib = a.get("destination")?.get("Library")?;
+    let n = field(lib, "position")
+        .get("FromTop")
+        .filter(|n| kind(n) == Some("Add"))?;
+    let above = match args(n).arr()? {
+        [x, one] if kind(one) == Some("Constant") && args(one).int() == Some(1) => x,
+        _ => return None,
+    };
+    let arr = field(lib, "arrival");
+    let plain = field(lib, "order").str() == Some("DestinationDefault")
+        && [arr.get("counters"), arr.get("states"), a.get("qualifiers")]
+            .into_iter()
+            .all(empty);
+    if kind(op) != Some("Move") || !plain {
+        return None;
+    }
+    let bound = gx_ir::effect::BENEATH;
+    Some(number(above).and_then(|n| {
+        let to = Destination::LibraryBeneath(bound);
+        Ok(vec![
+            Effect::BindValue(bound, n),
+            Effect::Move(set(field(a, "objects"))?, to),
+        ])
+    }))
 }
 
 /// One `Operation`, possibly expanded into multiple sequential effects
@@ -692,6 +736,7 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
     crate::fields::attempt(|| {
         hit = !null(x.get("intervening_if"))
             || ev.get("Filtered").is_some()
+            || ev.get("Caused").is_some()
             || super::flow::has_cast_lead(ev)
             || super::dmgtrig::matching(ev).is_some()
             || super::atkdef::defender_cond(ev).is_some()
@@ -730,14 +775,14 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     // A trigger event with a condition (CR 603.2): the flow family's
     // leading effect, tested only when the event occurs.
     let (ev, lead) = match super::flow::filtered(orig_ev) {
-        None => (orig_ev, lead),
+        None => (std::borrow::Cow::Borrowed(orig_ev), lead),
         Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
         Some(r) => {
             let (inner, e) = r?;
             (inner, Some(e))
         }
     };
-    let (ev, lead) = cast_lead(ev, lead)?;
+    let (ev, lead) = cast_lead(&ev, lead)?;
     let ev = &*ev;
     // CR 603.2: "deals damage to a player who ...", that player tested at the event.
     let matched = super::dmgtrig::matching(ev).transpose()?;
@@ -937,6 +982,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Replacement") => super::enter::ability(x)
             .or_else(|| super::replace::ability(x))
             .unwrap_or_else(|| Err("Ability::Replacement".into())),
+        Some("AsEvent") => super::enter::as_event(x),
         // Abilities of another zone and ways to cast: the cycling and
         // casting families, else today's refusal by the kind.
         Some("Scoped") => super::yard_cast::ability(x)

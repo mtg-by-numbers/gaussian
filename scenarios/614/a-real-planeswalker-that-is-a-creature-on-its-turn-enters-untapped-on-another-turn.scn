@@ -1,0 +1,29 @@
+# It is a creature during its controller's turn only. On another player's turn it enters as no creature, so an
+# opponent's permanent does not have it enter tapped (CR 614.12, 611.3a).
+scenario a-real-planeswalker-that-is-a-creature-on-its-turn-enters-untapped-on-another-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Entry Watcher" oracle 13be47e4-9da2-4f9e-baf0-db96f7777ccb
+def "Walker" oracle 813c19f5-3580-488d-9eee-c7a563def532
+
+[setup]
+card p2 battlefield "Entry Watcher" as @w
+card p1 hand "Walker" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p1 op MOVE @x battlefield
+
+[expect]
+decision p2 priority main1
+untapped @x
+not-type @x creature

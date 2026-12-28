@@ -3,13 +3,15 @@
 //!
 //! Design: [17-wire-protocol.md](../../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_state::event::Event;
+use std::sync::Arc;
+
 use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
-use super::{Defs, For, N, Out, Session, State, VERSION, kind_name, multi};
+use super::{Defs, For, N, Out, Session, St, State, VERSION, kind_name, multi};
 use crate::posed::Posed;
+use crate::record::Happened;
 use crate::view;
 
 impl<P: Program> Session<P> {
@@ -18,29 +20,35 @@ impl<P: Program> Session<P> {
     /// muted seat ([`Session::mute`]) is written nothing while the game
     /// runs; `over` reaches every seat, muted or not. A watching viewer
     /// ([`Session::watch`]) is written its own `update`, and `over` when the
-    /// game ends; `Posed` writes it nothing (it answers nothing).
-    pub(super) fn publish(&mut self) {
-        let rows = core::mem::take(&mut self.log.rows);
-        self.log.base += rows.len() as u64;
+    /// game ends; `Posed` writes it nothing (it answers nothing). `before` is
+    /// the game before this transition, for who is told of it only later
+    /// (`session::held`).
+    pub(super) fn publish(&mut self, before: Option<Box<St>>) {
         self.chain = self.log.hash;
-        let rolled = core::mem::take(&mut self.log.rolled_back);
+        self.undo_told();
+        let holds = (0..N as u8).chain([view::PUBLIC]).any(|to| self.waits(to));
+        let before: Option<Arc<St>> = before.filter(|_| holds).map(Arc::from);
         for s in 0..N as u8 {
             if self.quiet(s) {
+                self.pass_by(s, before.as_ref());
                 continue;
             }
             let mut defs = core::mem::take(&mut self.defs[usize::from(s)]);
-            if let Some(line) = self.update(s, &mut defs, &rows, rolled) {
+            if let Some(line) = self.tell(s, &mut defs, before.as_ref()) {
                 self.push(s, line);
             }
             self.defs[usize::from(s)] = defs;
         }
         if self.watch != 0 {
             let mut defs = core::mem::take(&mut self.watch_defs);
-            if let Some(line) = self.update(self.watch, &mut defs, &rows, rolled) {
+            if let Some(line) = self.tell(self.watch, &mut defs, before.as_ref()) {
                 self.watch_out.push(line);
             }
             self.watch_defs = defs;
+        } else {
+            self.pass_by(view::PUBLIC, before.as_ref());
         }
+        self.drop_told();
         match self.state.clone() {
             State::Posed(p) => {
                 if !self.quiet(p.decision.answerer) {
@@ -92,7 +100,7 @@ impl<P: Program> Session<P> {
         &mut self,
         seat: u8,
         defs: &mut Defs,
-        rows: &[Event],
+        rows: &[Happened],
         rolled: bool,
     ) -> Option<String> {
         let mut o = Out::new();
@@ -206,13 +214,14 @@ impl<P: Program> Session<P> {
     }
 
     /// Seat `seat`'s full resync: its view and every definition it needs,
-    /// then the posed decision again when it is that seat's.
+    /// then the posed decision again when it is that seat's. While what it is told waits, the view
+    /// is that of the game before that (`session::held`).
     pub fn resync(&mut self, seat: u8) -> Vec<String> {
         if self.defs.get(usize::from(seat)).is_none() {
             return Vec::new();
         }
         let mut defs = core::mem::take(&mut self.defs[usize::from(seat)]);
-        let line = self.view_line(seat, &mut defs);
+        let line = self.as_told(seat, |s| s.view_line(seat, &mut defs));
         self.defs[usize::from(seat)] = defs;
         let mut lines = vec![line];
         match self.state.clone() {

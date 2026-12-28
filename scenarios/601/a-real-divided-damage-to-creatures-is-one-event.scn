@@ -1,0 +1,48 @@
+# Four seats. Real creature fbf9f8c5: its enters trigger divides 4 among creatures, 3 and 1, with
+# lifelink. The damage is one event (CR 608.2f), so its controller gains 4 life once and
+# 9ad730b5 triggers once: two abilities put on the stack in all, with the enters trigger.
+scenario a-real-divided-damage-to-creatures-is-one-event
+cites 601.2d
+source cr-rule 608.2f
+seats 4
+format commander
+tag trigger target divide lifelink oracle multiplayer
+def "Stand-in Ember" oracle fbf9f8c5-849f-45d5-8129-5fc683c21a04
+def "Stand-in Light" oracle 9ad730b5-8950-4215-9319-387e2970dd22
+def "Stand-in Turtle" oracle 51a886f2-9b0a-4964-9d59-99dc1a68a97c
+
+[setup]
+card p1 hand "Stand-in Ember" as @ember
+card p1 battlefield "Stand-in Light" as @light
+card p2 battlefield "Stand-in Turtle" as @a
+card p3 battlefield "Stand-in Turtle" as @b
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+p1 choose 3
+p1 choose 1
+p1 op ADD_COUNTERS @ember lifelink 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @a 3
+damage @b 1
+life p1 44
+events TriggerPend 2

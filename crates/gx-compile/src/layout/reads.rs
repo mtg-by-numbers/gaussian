@@ -21,6 +21,17 @@ impl Row {
         self.any_filter_at_all(Filter::reads_fought)
     }
 
+    /// Whether any filter of this face asks what crewed or saddled a permanent this turn
+    /// (`Program::reads_crewed`, CR 702.122c, 702.171c).
+    pub fn reads_crewed(&self) -> bool {
+        self.any_filter_at_all(Filter::reads_crewed)
+    }
+
+    /// Whether any filter of this face asks for a base size (`Program::reads_base_size`, CR 208.4b).
+    pub fn reads_base_size(&self) -> bool {
+        self.any_filter_at_all(Filter::reads_base_size)
+    }
+
     /// Whether any filter of this face asks whether a creature is paired (`Program::reads_pairs`,
     /// CR 702.95b).
     pub fn reads_pairs(&self) -> bool {

@@ -517,13 +517,12 @@ fn create_tokens_attached_and_put_attached_compile() {
     assert!(
         cpt.reads_group
             && cpt.library
-            && op[..7]
+            && op[..6]
                 == [
                     BatchOpen,
                     ForEachObj,
-                    ForEachObj,
+                    Follow,
                     PutAttached,
-                    Next,
                     Next,
                     BatchClose
                 ]

@@ -22,7 +22,9 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::CollectEvidence(_) => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } | CostPart::SacrificeAll { set } => obj_set(set, seen),
+            CostPart::Sacrifice { set, .. }
+            | CostPart::SacrificeX { set }
+            | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
             | CostPart::DiscardX { filter: f }
             | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
@@ -47,7 +49,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                     cost(x, seen);
                 }
             }
-            CostPart::Behold(f) => filter(f, seen),
+            CostPart::Behold(f) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
         }
     }
 }
@@ -112,7 +114,11 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::Hideaway { .. } => {}
-        Library::RevealMatching { player, filter: f, count } => {
+        Library::RevealMatching {
+            player,
+            filter: f,
+            count,
+        } => {
             player_ref(*player, seen);
             filter(f, seen);
             value(count, seen);
@@ -122,7 +128,9 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
         }
         Library::RevealAtRandom { player } => player_ref(*player, seen),
-        Library::RevealPiles { player, .. } | Library::RevealPilesChosen { player, .. } => player_ref(*player, seen),
+        Library::RevealPiles { player, .. } | Library::RevealPilesChosen { player, .. } => {
+            player_ref(*player, seen)
+        }
         Library::PutAttacking {
             from,
             controller,

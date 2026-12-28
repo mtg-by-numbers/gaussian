@@ -24,7 +24,7 @@ impl Driver<'_> {
         Some(probe)
     }
 
-    fn zones_of(&mut self, slots: &[usize]) -> Vec<Option<crate::dsl::Zone>> {
+    pub(super) fn zones_of(&mut self, slots: &[usize]) -> Vec<Option<crate::dsl::Zone>> {
         let Ok(r) = self.read() else {
             return Vec::new();
         };
@@ -82,30 +82,8 @@ impl Driver<'_> {
             }) if *b == by && !ts.is_empty() => ts.clone(),
             _ => return Ok(false),
         };
-        let slots = self.object_slots(&named);
-        let here = self.zones_of(&slots);
-        let offered = |words: &[&str]| -> Option<bool> {
-            let mut probe = self.probe()?;
-            for w in words {
-                if probe.pay_state().ok()? != PaymentPending::Ask(by as u8) {
-                    return None;
-                }
-                probe
-                    .apply(by, Verb::Choose, vec![Arg::Word((*w).into())])
-                    .ok()?;
-            }
-            let slots = probe.object_slots(&named);
-            let Some(p) = probe
-                .pending_choice()
-                .ok()?
-                .filter(|p| matches!(p.topic, "permanent" | "hand"))
-            else {
-                // The one card a way could take is taken with no question.
-                return Some(probe.zones_of(&slots) != here);
-            };
-            Some(!slots.is_empty() && slots.iter().all(|&s| super::ordinals::offers(&p, s)))
-        };
-        Ok(offered(&["yes"]) == Some(false) && offered(&["no", "yes"]) == Some(true))
+        Ok(self.way_takes(by, &named, 0) == Some(false)
+            && self.way_takes(by, &named, 1) == Some(true))
     }
 
     /// The case pays "any number of times" or an X while a trigger resolves
@@ -154,7 +132,7 @@ impl Driver<'_> {
     pub(super) fn choose_leg(&mut self, by: usize, n: usize) -> Result<(), Refusal> {
         for _ in 0..n {
             if !self.pay_ask_for(by)? {
-                return Ok(());
+                return Err(Refusal::illegal("no such way to pay"));
             }
             self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
         }

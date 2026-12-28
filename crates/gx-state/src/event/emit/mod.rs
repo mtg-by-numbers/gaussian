@@ -701,6 +701,8 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             staged::stage(s, &g.regions(), kind, ev, payload, rng.flatten());
         }
         log.append(ev);
+        let r = g.regions();
+        log.folded(ev, r.slots, zone::left_seats(&r.header.seat_fields));
     }
     Ok(obj)
 }

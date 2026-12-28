@@ -153,6 +153,9 @@ macro_rules! forward_program {
         fn role_subtype(&$s) -> u16 {
             $inner.role_subtype()
         }
+        fn face_down_subtype(&$s, profile: u8) -> u16 {
+            $inner.face_down_subtype(profile)
+        }
         fn attachment_subtypes(&$s) -> [u16; 2] {
             $inner.attachment_subtypes()
         }
@@ -737,6 +740,12 @@ macro_rules! forward_program {
         }
         fn reads_fought(&$s) -> bool {
             $inner.reads_fought()
+        }
+        fn reads_crewed(&$s) -> bool {
+            $inner.reads_crewed()
+        }
+        fn reads_base_size(&$s) -> bool {
+            $inner.reads_base_size()
         }
         fn reads_was_cast(&$s) -> bool {
             $inner.reads_was_cast()

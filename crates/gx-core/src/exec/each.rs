@@ -27,6 +27,7 @@ use gx_view::derive::{Buffer, Source, ViewId};
 use super::each_enchanted as enchanted;
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
 use crate::control::combat::defended;
+use crate::control::combat::require::ring_bearer_of;
 
 use prop::PIPS;
 
@@ -528,7 +529,7 @@ impl Exec<'_> {
         Some(match *p {
             prop::SEAT_BIT => s.map(|i| 1 << i),
             prop::LIFE => s.and_then(|i| g.regions().seats.get(i).map(|x| x.life as u32)),
-            prop::MONARCH => Self::monarch_of(g, v),
+            prop::MONARCH => Self::monarch_of(g, v, arg),
             prop::CITYS_BLESSING => {
                 s.map(|i| u32::from(crate::trigger::cond::blessed_row(g, i as u8)))
             }
@@ -684,6 +685,23 @@ impl Exec<'_> {
         })
     }
 
+    /// The Ring-bearer of seat `v` (CR 701.54e).
+    fn bearer_of<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        v: u32,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let derive = &mut self.work.derive;
+        derive.pull(&*g, d, ViewId::Chars).map_err(derive_err(pc))?;
+        let prog = derive.prog;
+        Ok(ring_bearer_of(g, &d.view(), prog, v))
+    }
+
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     pub(super) fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -718,6 +736,9 @@ impl Exec<'_> {
         }
         if p == prop::PARTY {
             return self.party_of(g, d, v, pc);
+        }
+        if p == prop::RING_BEARER {
+            return self.bearer_of(g, d, v, pc);
         }
         if p == prop::DEFENDING {
             // CR 508.5.

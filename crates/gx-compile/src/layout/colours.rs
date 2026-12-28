@@ -272,7 +272,8 @@ fn value_mana_spent_colours(v: &gx_ir::value::Value) -> u8 {
             | Expr::Sub(a, b)
             | Expr::Div(a, b, _)
             | Expr::Max(a, b)
-            | Expr::Min(a, b) => value_mana_spent_colours(a) | value_mana_spent_colours(b),
+            | Expr::Min(a, b)
+            | Expr::Pow(a, b) => value_mana_spent_colours(a) | value_mana_spent_colours(b),
             _ => 0,
         },
         _ => 0,

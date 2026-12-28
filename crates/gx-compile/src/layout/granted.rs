@@ -779,6 +779,28 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
     for s in steps.filter(|s| s.act == gx_prog::repl::body::act::RUN) {
         s.what += own as u16;
     }
+    made_in_place_of_draws(row)
+}
+
+/// Puts the row of its routine in each replacement that an effect makes for a draw to come: until here it held the
+/// place of the part that names the row in the effect table of the ability (`routine::made::printed`; CR 614.11).
+fn made_in_place_of_draws(row: &mut Row) -> Result<(), Refusal> {
+    let x = &row.effects;
+    let spell = core::iter::once((&mut row.created_bodies, Some(&x.spell)));
+    let abilities = (row.abilities.iter_mut().enumerate())
+        .map(|(i, a)| (&mut a.created_bodies, x.abilities.get(i)));
+    let triggers = (row.triggers.iter_mut().enumerate())
+        .map(|(i, t)| (&mut t.created_bodies, x.triggers.get(i)));
+    for (bodies, table) in spell.chain(abilities).chain(triggers) {
+        let steps = bodies.iter_mut().flat_map(|b| &mut b.steps);
+        for s in steps.filter(|s| s.act == gx_prog::repl::body::act::RUN) {
+            let part = table.and_then(|t| t.get(usize::from(s.what))?.first());
+            let Some(Op::GrantTrigger(k)) = part.map(|p| p.op) else {
+                return Err("compile:routine in place of a draw".into());
+            };
+            s.what = u16::from(k);
+        }
+    }
     Ok(())
 }
 

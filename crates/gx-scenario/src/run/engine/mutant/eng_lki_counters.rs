@@ -39,6 +39,8 @@ group! {
     MovedCountersFirstKindOnly,
     /// Moving counters copies them: the first object keeps its own (CR 122.5).
     MovedCountersCopied,
+    /// How many counters move is asked for though none can (wrong, CR 614.17c, 122.5).
+    AskedThoughNoneMoves,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -54,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PutCountersFirstKindOnly, "put-its-counters-first-kind-only"),
     (M::MovedCountersFirstKindOnly, "moved-counters-first-kind-only"),
     (M::MovedCountersCopied, "moved-counters-are-copied"),
+    (M::AskedThoughNoneMoves, "number-asked-though-none-moves"),
 ];
 
 /// The rule-wide engine point; every other is claim-scoped to its scenario.
@@ -141,6 +144,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-moves-every-kind-of-counter-between-two-creatures",
         ],
     ),
+    (
+        M::AskedThoughNoneMoves,
+        &["614.17c"],
+        &[
+            "a-real-move-of-one-kind-that-cant-be-put-there-asks-for-no-number",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -158,5 +168,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeavingCountersSixKindsOnly, "gx-state::event::emit::triggers"),
     (M::PutCountersFirstKindOnly, "gx-core::exec::counters"),
     (M::MovedCountersFirstKindOnly, "gx-core::exec::counters"),
+    (M::AskedThoughNoneMoves, "gx-core::exec::counters"),
     (M::MovedCountersCopied, "gx-core::exec::counters"),
 ];

@@ -5,6 +5,7 @@
 //! |---|---|
 //! | the loop with an `Effect::KeepPlayer` | `SUB rM, rM, rM` before it |
 //! | `Effect::KeepPlayer(p)` | `GET rB, p, #SEAT_BIT`; `ADD rM, rM, rB` |
+//! | the same outside a loop, for a player who is no target | `SUB rM, rM, rM` before it, when the set is not there yet |
 //! | `Effect::KeepPlayer(Target(j))` for the places of a word of players, first in the body | [`word`] |
 //! | `Cond::Kept(p)` | [`bit_of`]: 1 when the bit of `p` is in `rM` |
 //!
@@ -60,6 +61,11 @@ pub(super) fn open(body: &[Effect], t: &mut Text<'_>) -> Result<(), Refusal> {
     if !body.iter().any(adds) {
         return Ok(());
     }
+    empty(t)
+}
+
+/// The body's one set of players, with nobody in it.
+fn empty(t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.kept_players.is_some() || t.batched {
         return Err("engine:second set of players".into());
     }
@@ -103,6 +109,10 @@ pub(in crate::routine) fn word(list: &[Effect], t: &mut Text<'_>) -> Result<usiz
 
 /// `Effect::KeepPlayer(p)`: adds the bit of `p`, which is not in the set yet.
 pub(in crate::routine) fn add(p: &PlayerRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // One player kept by themselves, "each player other than that one": the set starts here.
+    if t.kept_players.is_none() && !matches!(p, PlayerRef::Target(_)) {
+        empty(t)?;
+    }
     let m = t.kept_players.ok_or("engine:word of players in a mode")?;
     let s = player(p, t)?;
     let b = t.reg()?;

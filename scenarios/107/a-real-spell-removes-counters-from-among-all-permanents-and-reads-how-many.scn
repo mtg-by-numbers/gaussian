@@ -1,0 +1,69 @@
+# Oracle id 92ac8aa4-e23c-4ed9-8317-c249a17ce3d2: one, one and two counters of two permanents and two kinds are removed, four in all: its
+# controller draws four and loses 4 life (CR 122.1, 608.2c).
+scenario a-real-spell-removes-counters-from-among-all-permanents-and-reads-how-many
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle 92ac8aa4-e23c-4ed9-8317-c249a17ce3d2
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card R" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 battlefield "Card O" as @x counter +1/+1 2 counter charge 1
+card p2 battlefield "Card R" as @y counter charge 3
+card p3 battlefield "Card O" as @z
+card p1 library "Card B" x 9
+mana p1 {4}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+
+[expect]
+counter @x +1/+1 1
+counter @x charge 0
+counter @y charge 1
+count p1 hand 4
+life p1 36
+life p2 40
+stack 0

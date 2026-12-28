@@ -26,6 +26,9 @@ group! {
     /// An ability any player may activate is offered and admitted to its
     /// controller alone (wrong, CR 602.2).
     AnyPlayerControllerOnly,
+    /// "Only your opponents may activate" is offered and admitted to the controller too (wrong,
+    /// CR 602.2, 102.3).
+    OpponentsOnlyControllerToo,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +39,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FaceDownCopyShowsCopiedValues, "face-down-copy-shows-copied-values"),
     (M::RadPaysForEveryMilledCard, "rad-pays-for-every-milled-card"),
     (M::AnyPlayerControllerOnly, "any-player-controller-only"),
+    (M::OpponentsOnlyControllerToo, "opponents-only-controller-too"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -81,6 +85,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.2"],
         &["any-player-may-activate-an-ability-that-says-so"],
     ),
+    (
+        M::OpponentsOnlyControllerToo,
+        &["102.3"],
+        &[
+            "a-real-only-an-opponent-may-take-the-goat-and-then-only-the-old-controller",
+            "a-real-the-aura-controller-may-not-pay-its-own-ransom",
+            "a-real-the-aura-is-not-its-own-controllers-to-destroy",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -91,4 +104,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FaceDownCopyShowsCopiedValues, "gx-view::chars::copy"),
     (M::RadPaysForEveryMilledCard, "gx-core::control::rad"),
     (M::AnyPlayerControllerOnly, "gx-core::control::activate::others"),
+    (M::OpponentsOnlyControllerToo, "gx-core::control::activate::costs::requires"),
 ];

@@ -11,6 +11,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::cost::PowerTap;
 use crate::keyword::Keyword;
 use crate::value::{Cmp, Value};
 
@@ -186,6 +187,9 @@ pub enum ObjRef {
     /// The source of the ability on the stack that is target `i` (CR 113.7, 113.7a), as it was when
     /// that ability was put there (CR 400.7), read before the body's first instruction.
     SourceOf(u8),
+    /// "Your Ring-bearer" (CR 701.54a, 701.54e): the creature on the battlefield under the ability's
+    /// controller's control that has the designation, as the instruction runs; none when there is none.
+    RingBearer,
 }
 
 /// One player the ability names.
@@ -533,6 +537,12 @@ pub enum Filter {
     /// 603.10a): "if it dealt damage to that creature this turn" reads the
     /// event's object.
     DealtDamageTo(ObjRef),
+    /// The object was tapped this turn to pay the cost of a crew ability, or of a saddle ability,
+    /// of the referenced object (CR 702.122c, 702.171c).
+    Crewed(PowerTap, ObjRef),
+    /// [`Self::Crewed`] the other way round: the referenced object was tapped to crew, or to
+    /// saddle, the candidate this turn.
+    CrewedBy(PowerTap, ObjRef),
     // #5766 the host's own characteristics (D-LABEL append)
     /// The permanent is attached to a permanent that matches the filter (CR
     /// 301.5, 303.4): "Aura attached to a creature you control". The host is
@@ -601,6 +611,10 @@ pub enum Filter {
     Blocked,
     /// The creature's power compares with its toughness as stated (CR 208.1).
     PowerVsToughness(Cmp),
+    /// The base power, or the base toughness, compares with the number as stated (CR 208.4b): `Prop` is
+    /// [`Prop::Power`] or [`Prop::Toughness`]. With no number, the power it has compares with its base
+    /// power.
+    BaseSize(Prop, Cmp, Option<i32>),
     // fam-objects: appended last.
     /// The object has a permanent attached to it that passes the filter, "you" being the
     /// filter's own (CR 301.5, 303.4): "enchanted by an Aura you control".
@@ -619,6 +633,21 @@ pub enum Filter {
     /// The object's spell, or the permanent it became, was cast (CR 601.2a, 603.4); a copy or an
     /// object put onto the battlefield was not (CR 707.10, 400.7).
     WasCast,
+}
+
+/// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is
+/// the designation's id in the engine's events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum SeatDesignation {
+    /// The monarch (CR 726.2).
+    Monarch = 0,
+    /// The initiative (CR 727.2).
+    Initiative = 1,
+    /// The city's blessing (CR 702.131d).
+    CitysBlessing = 2,
+    /// An enduring story (CR 702.195b).
+    EnduringStory = 3,
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.

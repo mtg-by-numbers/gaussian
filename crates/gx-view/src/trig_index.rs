@@ -341,6 +341,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // CR 615.13: a prevention, whatever made it.
             On::DamagePrevented => (prevented_kind(), 0),
             On::BecomesMonstrous | On::CompletesDungeon => (EventKind::Designate, 0),
+            On::Shuffles => (EventKind::Shuffle, 0),
             // Returned above: a state trigger has no event.
             On::State
             | On::ManifestDread

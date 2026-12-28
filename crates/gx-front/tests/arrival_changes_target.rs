@@ -15,6 +15,7 @@ const ONE_TARGET: &str = "301d1d8e-d3fc-4010-8b29-4724fa0b31cd";
 const GROUP: &str = "4d891515-39da-492e-ac19-1aa524245449";
 /// Every card with permanents that enter as its text says they are, or with counters of two kinds.
 const ENTER_CHANGED: &[&str] = &[
+    "08c59e5e-d01c-49b7-a812-8ea75e9e945d",
     "0db3b29e-e21c-4240-8e5e-959ba6bcf706",
     "0e13c283-f462-441f-a8a5-0c75a59ff1d9",
     "0ea58cfe-b37c-49a6-a3be-7e60065b8238",

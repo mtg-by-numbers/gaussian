@@ -29,6 +29,7 @@ use gx_view::derive::View as DView;
 use gx_view::seat_view;
 
 use crate::json::Out;
+use crate::record::Happened;
 use crate::session::{N, St};
 
 mod ask;
@@ -78,13 +79,16 @@ pub struct For<'a> {
 /// writer serves both: `PUBLIC` may know what every seat still in the game
 /// knows, `ALL` every live object.
 pub fn visible(g: &mut St, slot: usize, seat: u8) -> bool {
-    if !is_viewer(seat) {
-        return seat_view::sees_at(EmitStore::regions(g).slots, slot, seat, N);
-    }
     let r = EmitStore::regions(g);
-    let Some(s) = r.slots.get(slot) else {
-        return false;
-    };
+    let left = zone::left_seats(&r.header.seat_fields);
+    r.slots.get(slot).is_some_and(|s| knows(s, left, seat))
+}
+
+/// [`visible`] of the object in `s`, with the seats `left` out of the game.
+fn knows(s: &Slot, left: u8, seat: u8) -> bool {
+    if !is_viewer(seat) {
+        return seat_view::sees(s, seat, N);
+    }
     if !seat_view::live(s, N) {
         return false;
     }
@@ -93,7 +97,6 @@ pub fn visible(g: &mut St, slot: usize, seat: u8) -> bool {
     }
     // PUBLIC (CR 400.2): the viewer knows an object exactly when every seat
     // still in the game knows it, so nothing it is sent is hidden from a seat.
-    let left = r.header.seat_fields[4];
     (0..N as u8).all(|k| left & (1u8 << (k & 7)) != 0 || s.known & (1u8 << (k & 7)) != 0)
 }
 
@@ -129,11 +132,22 @@ pub fn hidden_from(g: &mut St, seat: u8) -> Vec<u16> {
 /// Writes object reference `v` (an ObjRef, or a seat below 16) as member
 /// `k`: `{"o":slot,"card":id}` or `{"seat":s}`.
 pub(super) fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
+    let r = EmitStore::regions(f.g);
+    let left = zone::left_seats(&r.header.seat_fields);
+    let s = r.slots.get(usize::from(v as u16)).copied();
+    named(o, f, k, v, s.as_ref(), left);
+}
+
+/// [`obj_ref`] of an object that is, or was, `s`, with the seats `left` out of the game.
+fn named(o: &mut Out, f: &mut For<'_>, k: &str, v: u32, s: Option<&Slot>, left: u8) {
     o.obj_at(k);
     if v < SEAT_LIMIT {
         o.int("seat", i64::from(v));
     } else {
-        object(o, f, usize::from(v as u16));
+        o.int("o", i64::from(v as u16));
+        if let Some(s) = s {
+            members(o, f, s, left);
+        }
     }
     o.end_obj();
 }
@@ -142,12 +156,16 @@ pub(super) fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
 /// owner, controller, public status and damage.
 pub(super) fn object(o: &mut Out, f: &mut For<'_>, slot: usize) {
     o.int("o", slot as i64);
-    let vis = visible(f.g, slot, f.seat);
     let r = EmitStore::regions(f.g);
-    let Some(s) = r.slots.get(slot).copied() else {
-        return;
-    };
-    if vis {
+    let left = zone::left_seats(&r.header.seat_fields);
+    if let Some(s) = r.slots.get(slot).copied() {
+        members(o, f, &s, left);
+    }
+}
+
+/// The members of [`object`] after `"o"`, of the object in `s`.
+fn members(o: &mut Out, f: &mut For<'_>, s: &Slot, left: u8) {
+    if knows(s, left, f.seat) {
         o.int("card", i64::from(s.card));
         if s.face != 0 {
             o.int("face", i64::from(s.face));
@@ -518,53 +536,61 @@ pub const fn wire_name(k: K) -> Option<&'static str> {
     })
 }
 
-/// Writes event `ev` for `f.seat` as an array element; `false` (nothing
-/// written) for a kind no seat is sent. Operands go out only where 03's
+/// Whether seats are sent `ev` at all.
+pub(crate) fn is_sent(ev: &Event) -> bool {
+    // The end of a combat that every creature had left names none (CR 511.3).
+    ev.event_kind()
+        .is_some_and(|k| wire_name(k).is_some() && (k != K::RemoveFromCombat || ev.a != 0))
+}
+
+/// Writes event `h` for `f.seat` as an array element; `false` (nothing
+/// written) for a kind no seat is sent. An object is written as the event
+/// left it, and named to who knew it then (CR 400.2, 701.20a; [`Happened`]). Operands go out only where 03's
 /// payload makes them public: a shuffle's new order, a reveal's seat mask
 /// beyond the object, and every record id stay home.
-pub fn write_event(o: &mut Out, f: &mut For<'_>, ev: &Event) -> bool {
-    let Some(k) = ev.event_kind() else {
+pub fn write_event(o: &mut Out, f: &mut For<'_>, h: &Happened) -> bool {
+    let ev = &h.ev;
+    let Some(k) = ev.event_kind().filter(|_| is_sent(ev)) else {
         return false;
     };
     let Some(name) = wire_name(k) else {
         return false;
     };
-    // The end of a combat that every creature had left names none (CR 511.3).
-    if k == K::RemoveFromCombat && ev.a == 0 {
-        return false;
-    }
     o.obj();
     o.str("k", name);
     if ev.seat() < 15 {
         o.int("seat", i64::from(ev.seat()));
     }
-    operands(o, f, k, ev);
+    operands(o, f, k, h);
     o.end_obj();
     true
 }
 
-fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
-    let c = ev.c();
+fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
+    let (ev, c) = (&h.ev, h.ev.c());
+    let [a, b] = &h.objs;
     match k {
         K::ZoneMove => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
             let (to, _) = zone::unpack_dest(c);
             o.obj_at("to");
             zone_members(o, to);
             o.end_obj();
             o.int("cause", i64::from(ev.cause));
         }
-        K::Draw if ev.a != u32::MAX && ev.a != 0 => obj_ref(o, f, "obj", obj_of(ev.a)),
+        K::Draw if ev.a != u32::MAX && ev.a != 0 => {
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left)
+        }
         K::Attach | K::DeclareAttacker | K::DeclareBlocker | K::MarkDamage => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
-            obj_ref(o, f, "with", ev.b);
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            named(o, f, "with", ev.b, b.as_ref(), h.left);
             if k == K::MarkDamage {
                 o.int("n", i64::from(c));
             }
         }
         K::DamageDealt => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
-            obj_ref(o, f, "with", ev.b);
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            named(o, f, "with", ev.b, b.as_ref(), h.left);
             o.int("n", i64::from(c));
             o.bool("combat", ev.flags() & 1 != 0);
         }
@@ -573,16 +599,16 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
         }
         K::AddMana | K::SpendMana | K::AddCounters | K::RemoveCounters | K::StepBegin => {
             if matches!(k, K::AddCounters | K::RemoveCounters) {
-                obj_ref(o, f, "obj", ev.a);
+                named(o, f, "obj", ev.a, a.as_ref(), h.left);
                 if ev.b != 0 {
-                    obj_ref(o, f, "source", ev.b);
+                    named(o, f, "source", ev.b, b.as_ref(), h.left);
                 }
             }
             o.int("n", i64::from(c));
         }
         K::PushAbility => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
-            obj_ref(o, f, "with", ev.b);
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            named(o, f, "with", ev.b, b.as_ref(), h.left);
         }
         K::Chance => {
             o.int("bound", i64::from(ev.a));
@@ -593,11 +619,11 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
             o.int("seats", i64::from(ev.b));
         }
         K::PopStack | K::SetFace => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
             o.int("cause", i64::from(ev.cause));
         }
         K::Shuffle | K::EmptyPool | K::TurnBegin | K::PriorityTo => {}
-        _ => obj_ref(o, f, "obj", obj_of(ev.a)),
+        _ => named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left),
     }
 }
 

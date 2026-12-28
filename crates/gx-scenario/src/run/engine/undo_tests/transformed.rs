@@ -17,6 +17,10 @@ fn a_transformed_permanent_is_undone_saved_and_loaded() {
         "701/a-real-token-copy-of-a-front-up-double-faced-copy-enters-front-up-and-transforms",
         "701/a-real-token-copy-of-a-turned-double-faced-copy-transforms-afterwards",
         "701/a-real-token-copy-of-a-turned-double-faced-copy-stays-when-copy-effect-ends",
+        "608/a-real-token-copy-of-a-double-faced-token-that-left-as-a-copy-transforms",
+        "608/a-real-token-copy-of-a-double-faced-token-that-left-as-a-copy-keeps-the-copied-face",
+        "608/a-real-token-copy-of-a-one-faced-token-that-left-as-a-copy-has-one-face",
+        "608/a-real-token-copy-of-a-card-that-left-as-a-copy-of-its-like-keeps-the-copied-face",
     ] {
         each_action_undone_and_forked(game);
     }

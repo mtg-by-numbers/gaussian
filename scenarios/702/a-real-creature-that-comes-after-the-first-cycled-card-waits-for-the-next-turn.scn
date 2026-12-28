@@ -1,0 +1,52 @@
+# Four seats. p1 cycles a real card (394c6de5-7957-4a0b-a6b9-ee0c707cd022) and then casts a real creature
+# (c9de9f0b-bf07-4171-b54d-69033424a212) that hears the first card cycled in a turn. The second card of the turn
+# (13e2a2c3-5ab5-4de4-96ca-5f9c72137000) is no first one.
+scenario a-real-creature-that-comes-after-the-first-cycled-card-waits-for-the-next-turn
+cites 702.29c
+source cr-rule 702.29c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card R" oracle c9de9f0b-bf07-4171-b54d-69033424a212
+def "Card Cave" oracle 394c6de5-7957-4a0b-a6b9-ee0c707cd022
+def "Card Healer" oracle 13e2a2c3-5ab5-4de4-96ca-5f9c72137000
+
+[setup]
+card p1 hand "Card R" as @r
+card p1 hand "Card Cave" as @c
+card p1 hand "Card Healer" as @h
+mana p1 {R}{1}{W}{1}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 1 discard @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @h discard @h
+
+[expect]
+stack 1
+count p1 battlefield 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 1
+count p1 hand 2

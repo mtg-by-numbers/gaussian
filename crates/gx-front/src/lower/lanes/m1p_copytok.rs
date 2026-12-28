@@ -102,6 +102,17 @@ fn add_ability(w: &Value, out: &mut CopyExcept) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Adds the ability `w` that the copy has if it is a creature (CR 707.9f): a keyword, and the only one.
+pub(crate) fn if_creature(w: &Value, out: &mut CopyExcept) -> Result<(), Refusal> {
+    let bare = out.add_keywords.is_empty() && out.add_abilities.is_empty();
+    add_ability(w, out)?;
+    if !bare || out.add_keywords.len() != 1 {
+        return Err("CopyException::AddAbilities".into());
+    }
+    out.if_creature = true;
+    Ok(())
+}
+
 /// The exception `k` of card types, subtypes or supertypes, as the fields it fills; `None` for any other and
 /// for a second one that fills the same field.
 fn types(k: &str, a: &Value, out: &mut CopyExcept) -> Option<()> {

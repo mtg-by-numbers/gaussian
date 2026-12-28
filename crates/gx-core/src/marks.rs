@@ -142,6 +142,12 @@ pub mod link {
     /// (a full pool reclaims engine marks and card links, never this id).
     /// Per-turn; CR 514.2 ends the effect in the cleanup step.
     pub const TURN_RULE: u16 = 0x7E08;
+    /// The second page of [`TURN_RULE`]: the same rows for the rule kinds 16 to 31, the value
+    /// holding the kind less 16 (`turn_rule::link_of`).
+    pub const TURN_RULE_PAGE: u16 = 0x7E3C;
+    /// Id on a spell a "next spell" rule covered as it was cast: it can't be countered (CR 101.2,
+    /// 611.2a). The value is 1. It goes with the object (CR 400.7) and no copy has it (CR 707.10).
+    pub const SPELL_UNCOUNTERABLE: u16 = 0x7FBA;
     /// Id like [`TURN_RULE`] (same value) for a rule that lasts the rest of the
     /// game (CR 611.2a, 402.2). Its range, [`GAME`], is no engine mark and no
     /// per-turn mark: the turn sweep never frees it and a full pool never
@@ -306,15 +312,19 @@ pub mod link {
     /// for none (CR 205.3m, 608.2h). Per-turn (the stack is empty as a turn begins); written and read
     /// by `act::left_types` alone.
     pub const LEFT_TYPES: u16 = 0x7E97;
+    /// Id on a permanent tapped to crew another (CR 702.122b, 702.122c): the value is that
+    /// one's tag (`trigger::link::tag`), one row for each pair (`LINK_BY_VALUE`). Its owner is the
+    /// whole reference, so an object that left and came back has none (CR 400.7). Written as the
+    /// cost is paid (`activate::costs::power`), in a program that asks (`gx_prog::rare::CREWED`),
+    /// and read by `facts` alone. Per-turn.
+    pub const CREWED: u16 = 0x7E98;
+    /// [`CREWED`] for a permanent tapped to saddle another (CR 702.171c).
+    pub const SADDLED: u16 = 0x7E99;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
     /// (`gx_view::ce::riot`) lasts as long as the permanent (CR 400.7).
     pub const RIOT: u16 = 0x7F5C;
-    /// Id on a reveal land (CR 701.20a, 118.12) holding the index its
-    /// controller chose as it entered: 0 reveal a card from hand, 1 enter
-    /// tapped. Asked only when a card can be revealed. An object-lifetime mark.
-    pub const REVEAL: u16 = 0x7F66;
     /// Id of a staged optional life payment, or else tapped, (CR
     /// 614.1c, 119.4): its answer 0 pays, 1 enters it tapped. Taken out by the
     /// entry stage, so no permanent keeps it.
@@ -470,6 +480,11 @@ pub mod link {
     /// 609.7a, 608.2h). Object-lifetime marks (CR 400.7).
     pub const GONE_CARD: u16 = 0x7F83;
     pub const GONE_LOOKS: u16 = 0x7F84;
+    /// Id on the second card of a melded permanent that reached a public zone
+    /// (`gx_state::event::emit::pile`, CR 713.8c): `value` is the 16-bit tag (`tag`) of
+    /// the permanent's first card as it arrived in the same move. Read by `FOLLOW` alone.
+    /// Object-lifetime mark (CR 400.7).
+    pub const PILE_FIRST: u16 = 0x7F85;
 
     /// Ids on a resolving spell about to leave the stack with text still to run (CR
     /// 608.2m, 800.4a; `control::resolve::later`): `value` is the routine of a fused
@@ -519,6 +534,8 @@ pub mod link {
         (PLAY_PERMIT, "PLAY_PERMIT"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
+        (TURN_RULE_PAGE, "TURN_RULE_PAGE"),
+        (SPELL_UNCOUNTERABLE, "SPELL_UNCOUNTERABLE"),
         (GAME_RULE, "GAME_RULE"),
         (UNTAP_SKIP, "UNTAP_SKIP"),
         (once_taken_id(0, 0), "ONCE_TAKEN_0_0"),
@@ -644,8 +661,9 @@ pub mod link {
         (EXCESS_DAMAGE, "EXCESS_DAMAGE"),
         (WHILE_OVER, "WHILE_OVER"),
         (LEFT_TYPES, "LEFT_TYPES"),
+        (CREWED, "CREWED"),
+        (SADDLED, "SADDLED"),
         (RIOT, "RIOT"),
-        (REVEAL, "REVEAL"),
         (ENTER_PRICE, "ENTER_PRICE"),
         (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
@@ -654,6 +672,7 @@ pub mod link {
         (PAID_OBJECT, "PAID_OBJECT"),
         (GONE_CARD, "GONE_CARD"),
         (GONE_LOOKS, "GONE_LOOKS"),
+        (PILE_FIRST, "PILE_FIRST"),
         (LATER_TEXT, "LATER_TEXT"),
         (LATER_SEAT, "LATER_SEAT"),
         (LATER_OBJECT.0, "LATER_OBJECT_0"),
@@ -694,10 +713,12 @@ pub mod link {
         (PREPARED_COPY, PREPARED_COPY),
         (DAMAGE_PAIR, DAMAGE_PAIR),
         (ENLISTED_BY, ENLISTED_BY),
+        (CREWED, SADDLED),
         (CONVOKED, CONVOKED),
         (TAP_PAID, TAP_PAID),
         (PAID_OBJECT, PAID_OBJECT),
         (PAIRED, PAIRED),
+        (PILE_FIRST, PILE_FIRST),
         LATER_OBJECT,
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),

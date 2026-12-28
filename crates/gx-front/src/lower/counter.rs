@@ -51,7 +51,7 @@ use super::{Refusal, args, filter, kind as node_kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect};
+use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, PickedCounters};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -377,9 +377,15 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
             return Ok(Effect::CountersWhole(on, Counter::EachKind, true));
         }
         // CR 608.2d: "remove a counter from it", a kind its controller picks as it resolves.
-        Value::Null => return picked::one_off(&on, amount),
+        Value::Null => {
+            return picked::some_off(&on, amount, None)
+                .unwrap_or_else(|| picked::one_off(&on, amount));
+        }
         k => object_kind(k)?,
     };
+    if let Some(e) = picked::some_off(&on, amount, Some(k)) {
+        return e;
+    }
     let count = match (amount, &on) {
         (Value::Str(s), ObjSet::One(o)) if s == "All" => {
             Num::Expr(Box::new(Expr::CountersOn(Some(k), *o)))
@@ -444,6 +450,18 @@ fn moved(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("counter mover"));
     }
     let amount = a.get("amount").unwrap_or(&Value::Null);
+    if amount.str() == Some("AnyNumber") {
+        let kind = match a.get("kind") {
+            None | Some(Value::Null) => None,
+            Some(k) => Some(object_kind(k)?),
+        };
+        return Ok(Effect::PickedCounters(Box::new(PickedCounters {
+            from: set(a.get("from").unwrap_or(&Value::Null))?,
+            to: Some(set(a.get("to").unwrap_or(&Value::Null))?),
+            kind,
+            most: None,
+        })));
+    }
     let count = match (amount.str(), amount.get("Exactly")) {
         // Wrong lowering (CR 122.5): every counter of the kind moves, not one.
         (Some("One"), _) if toggle::on("one-moved-counter-is-all") => None,
