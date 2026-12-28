@@ -7,9 +7,10 @@
 //! `each_turn`) casts one spell each turn from any of the three zones.
 //!
 //! Each is a player rule (`gx_prog::player_rule::kind`) of a permanent the
-//! seat controls, found by one walk of the battlefield ([`Permits::of`]); a
-//! program with none (`Program::has_play_permits` false) pays that one flag
-//! test per listing and nothing else.
+//! seat controls, found by a walk of the battlefield (`each_listed`, `each_walk`),
+//! with one walk more for each 16 permissions after the first; a program with
+//! none (`Program::has_play_permits` false) pays that one flag test per listing
+//! and nothing else.
 //!
 //! **The listing** adds a cast operand per offer: the library's top card with
 //! mode [`TOP`] when a rule's filter passes its printed face, a hand card
@@ -46,12 +47,13 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
 use core::mem::offset_of;
+use core::ops::ControlFlow;
 
-use gx_prog::player_rule::{PlayerRule, gate, kind, limited, permit};
+use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
 use gx_prog::spell::{GENERIC, Pips};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -62,7 +64,7 @@ use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 use super::super::{Listing, SlotWalk, header_byte, operand};
 use super::spend::Spend;
 use super::{FREE_HAND, GRAVE_TYPE, TOP, printed_testable};
-use crate::control::{Ctx, GameStore, StepError};
+use crate::control::{Ctx, GameStore, StepError, player_rules};
 use crate::cost::WidePips;
 use crate::legal::{Sink, class, code};
 use crate::marks::{link::PERMIT_TYPES as TYPES, used_rows};
@@ -71,8 +73,11 @@ use crate::marks::{link::PERMIT_TYPES as TYPES, used_rows};
 /// spends (CR 305.2), above the [`TYPES_OF`] bits and below the limited rules'.
 const LAND_BIT: u16 = 1 << 5;
 
-/// Most permission sources one listing keeps.
-const MAX: usize = 8;
+/// Stack page size for [`each_walk_rest`]; not a limit.
+const PAGE: usize = 16;
+
+/// How many raw permissions the `permits-cut-unasked` mutant stops after.
+const MUTANT_CUT: usize = 8;
 
 /// The permanent card types a spell may be cast as, in the order of the
 /// per-turn allowance's bits and the operand's face nibble.
@@ -87,8 +92,7 @@ const TYPES_OF: [u16; 5] = [
 /// A permanent that grants one permission: its object, and its rule by place
 /// in the program (the `idx`th player rule of `(card, face)`), with the
 /// rule's kind and count kept beside it for the walks that test only those.
-/// A copy of the rule would carry its whole filter, so [`Permits::NONE`] would
-/// be kilobytes zeroed at every listing.
+/// A copy of the rule would carry its whole filter.
 #[derive(Clone, Copy)]
 struct Src {
     obj: ObjRef,
@@ -118,235 +122,231 @@ impl Src {
     }
 }
 
-/// The play permissions `seat` has now, one per rule of its permanents
-/// (CR 601.3, 604.1).
-pub(super) struct Permits {
-    n: usize,
-    src: [Src; MAX],
-    /// More than [`MAX`] different ones hold: the rest are not in the list.
-    over: bool,
-}
+/// Which kinds of static play permissions `seat` holds now, one bit per kind.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Kinds(u8);
 
-impl Permits {
-    const NONE: Permits = Permits {
-        n: 0,
-        src: [Src::NONE; MAX],
-        over: false,
-    };
+impl Kinds {
+    pub(super) const NONE: Kinds = Kinds(0);
+    pub(super) const TOP: u8 = 1 << 0;
+    pub(super) const FREE_HAND: u8 = 1 << 1;
+    pub(super) const GRAVE_TYPE: u8 = 1 << 2;
+    pub(super) const LIMITED: u8 = 1 << 3;
+    pub(super) const SPEND: u8 = 1 << 4;
 
-    /// The permissions of `seat`: the player rules it has now
-    /// ([`crate::control::player_rules::walk`]), its permanents', its emblems' and those an effect
-    /// gives it.
-    fn of<G: EmitStore + Source + ?Sized>(
-        prog: &dyn Program,
-        g: &mut G,
-        v: &View<'_>,
-        seat: u8,
-    ) -> Permits {
-        let mut out = Permits::NONE;
-        // How many of the permissions, in the walk's order, have been taken into the list. The walk
-        // holds the store, so conditions are asked after it; if they make room, it goes on from there.
-        let mut done = 0;
-        loop {
-            let (mut nth, from) = (0, out.n);
-            crate::control::player_rules::walk(prog, g, v, seat, |slot, at, list| {
-                let obj = ObjRef {
-                    slot,
-                    incarnation: 0,
+    pub(super) fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+    pub(super) const fn when(self, cond: bool) -> Self {
+        if cond { self } else { Self::NONE }
+    }
+    pub(super) fn has(self, bit: u8) -> bool {
+        self.0 & bit != 0
+    }
+    fn add(&mut self, s: &Src, lim_zones: &mut u8) {
+        match s.kind {
+            kind::PLAY_FROM_TOP => {
+                self.0 |= Self::TOP;
+                if s.n & (permit::ANY_MANA | permit::ANY_COLOUR) != 0 {
+                    self.0 |= Self::SPEND;
+                }
+            }
+            kind::CAST_FROM_HAND_FREE => self.0 |= Self::FREE_HAND,
+            kind::PLAY_FROM_GRAVE_PER_TYPE => self.0 |= Self::GRAVE_TYPE,
+            kind::SPEND_ANY_TYPE => self.0 |= Self::SPEND,
+            kind::PLAY_LIMITED => {
+                self.0 |= Self::LIMITED;
+                *lim_zones |= match s.n & limited::ZONE {
+                    limited::TOP => 1,
+                    limited::HAND => 2,
+                    _ => 4,
                 };
-                nth = out.add(obj, at, list, nth, &mut done);
-            });
-            let slots = g.regions().slots;
-            for s in out.src.iter_mut().take(out.n).skip(from) {
-                s.obj.incarnation = slots
-                    .get(usize::from(s.obj.slot))
-                    .map_or(0, |x| x.incarnation);
             }
-            out.keep_holding(prog, g, v, seat);
-            // Engine point (CR 601.3): wrong, what found no room at first is passed by.
-            if done >= nth || gx_state::mutant::on("permits-cut-unasked") {
-                return out;
-            }
-            out.keep_different(prog);
-            if out.n == MAX {
-                out.over = true;
-                return out;
-            }
+            _ => {}
         }
-    }
-
-    /// Drops the permissions of `seat` whose condition does not hold now (CR 611.3a).
-    fn keep_holding<G: EmitStore + Source + ?Sized>(
-        &mut self,
-        prog: &dyn Program,
-        g: &mut G,
-        v: &View<'_>,
-        seat: u8,
-    ) {
-        self.keep(|_, s| look::holds(prog, g, v, seat, s));
-    }
-
-    /// Keeps one of several permissions that allow the same plays, so that the list holds [`MAX`]
-    /// different ones.
-    #[cold]
-    fn keep_different(&mut self, prog: &dyn Program) {
-        self.keep(|before, s| !before.iter().any(|x| same(prog, x, s)));
-    }
-
-    /// Drops each permission that `f` says no to, given those kept before it.
-    fn keep(&mut self, mut f: impl FnMut(&[Src], &Src) -> bool) {
-        let mut kept = 0;
-        for i in 0..self.n {
-            let Some(&s) = self.src.get(i) else { break };
-            if f(self.src.get(..kept).unwrap_or(&[]), &s) {
-                if let Some(at) = self.src.get_mut(kept) {
-                    *at = s;
-                }
-                kept += 1;
-            }
-        }
-        self.n = kept;
-    }
-
-    /// The permissions, or a counted capacity stall (D6) if more than [`MAX`] different ones hold.
-    fn whole(self) -> Result<Permits, StepError> {
-        if self.over { Err(too_many()) } else { Ok(self) }
-    }
-
-    /// Takes the permissions among `list`, the player rules of `(card, face)` on the permanent `obj`,
-    /// by their place in the list, while there is room. `nth` is the number of permissions walked
-    /// before this list, the answer that after it; those below `done` have been taken before.
-    fn add(
-        &mut self,
-        obj: ObjRef,
-        at: (u16, u8),
-        list: &[PlayerRule],
-        mut nth: usize,
-        done: &mut usize,
-    ) -> usize {
-        for (i, rule) in list.iter().enumerate() {
-            if kind::is_permit(rule.kind) {
-                if nth == *done && self.push(obj, at, i, rule) {
-                    *done += 1;
-                }
-                nth += 1;
-            }
-        }
-        nth
-    }
-
-    /// Keeps the permission `rule`, the `i`th player rule of `(card, face)`; false if there is no room.
-    fn push(&mut self, obj: ObjRef, at: (u16, u8), i: usize, rule: &PlayerRule) -> bool {
-        let (Ok(idx), Some(src)) = (u8::try_from(i), self.src.get_mut(self.n)) else {
-            return false;
-        };
-        *src = Src {
-            obj,
-            kind: rule.kind,
-            n: rule.n,
-            face: at.1,
-            idx,
-            card: at.0,
-        };
-        self.n += 1;
-        true
-    }
-
-    /// The permissions of kind `k`.
-    fn of_kind(&self, k: u8) -> impl Iterator<Item = &Src> {
-        self.src.iter().take(self.n).filter(move |s| s.kind == k)
-    }
-
-    fn any(&self, k: u8) -> bool {
-        self.of_kind(k).next().is_some()
     }
 }
 
-/// Whether two permissions whose conditions hold allow the same plays: the same rule but for its
-/// condition, of a kind that keeps no use of its own to spend and with a filter that reads nothing of the
-/// permanent (CR 601.3).
-fn same(prog: &dyn Program, a: &Src, b: &Src) -> bool {
-    use gx_prog::filter::needs;
-    let (x, y) = (a.rule(prog), b.rule(prog));
-    let unspent = match a.kind {
-        kind::PLAY_FROM_TOP
-        | kind::CAST_FROM_HAND_FREE
-        | kind::SPEND_ANY_TYPE
-        | kind::PLAY_LANDS_FROM_GRAVE => true,
-        kind::PLAY_LIMITED => a.n & limited::ANY_NUMBER != 0,
-        _ => false,
-    };
-    a.kind == b.kind
-        && unspent
-        && gate::plain(a.n) == gate::plain(b.n)
-        && x.filter == y.filter
-        && !x.filter.reads_chosen()
-        && x.filter.needs & needs::OPERANDS == 0
-        && x.filter.self_reads == 0
-        && (x.filter.ctx_reads == 0 || (a.card, a.face) == (b.card, b.face))
+/// Engine point (CR 601.3, 611.3a): wrong, permissions past the first eight raw ones are unasked.
+fn cut_unasked() -> bool {
+    gx_state::mutant::on("permits-cut-unasked")
 }
 
-/// The capacity stall of a seat with more than [`MAX`] different play permissions (D6).
-#[cold]
-fn too_many() -> StepError {
-    StepError::Stall(CapacityExceeded {
-        what: Capacity::Pool,
-        need: MAX as u32 + 1,
-        free: MAX as u32,
+#[inline]
+fn make_src(slot: u16, inc: u16, at: (u16, u8), i: usize, r: &PlayerRule) -> Option<Src> {
+    Some(Src {
+        obj: ObjRef {
+            slot,
+            incarnation: inc,
+        },
+        kind: r.kind,
+        n: r.n,
+        face: at.1,
+        idx: u8::try_from(i).ok()?,
+        card: at.0,
     })
 }
 
-/// The permissions of `seat` a listing reads: from the player rules it holds
-/// (`Listing::sources`), or [`gather`]ed when those are more than it keeps. A
-/// program with play permissions (`Program::has_play_permits`) says that it has
-/// player rules too (`Program::has_player_rules`): they are some of them.
-fn listed<
+#[inline]
+fn walk_raw<G: EmitStore + Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    want: &impl Fn(&PlayerRule) -> bool,
+    mut on: impl FnMut(usize, Src),
+) -> usize {
+    let (cut, mut seen, mut raw) = (cut_unasked(), 0usize, 0usize);
+    player_rules::walk(prog, g, v, seat, |slot, at, list| {
+        for (i, r) in list
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| kind::is_permit(r.kind))
+        {
+            if cut && raw >= MUTANT_CUT {
+                return;
+            }
+            raw += 1;
+            if want(r)
+                && let Some(src) = make_src(slot, 0, at, i, r)
+            {
+                on(seen, src);
+                seen += 1;
+            }
+        }
+    });
+    seen
+}
+
+/// Calls `f` with each active play permission of `seat` admitted by `want` in battlefield order,
+/// stopping on `Break`. Fast path keeps only `Option<Src>` (no array); streams any remainder in
+/// [`PAGE`]-sized batches with no upper limit (CR 601.3).
+fn each_walk<G: EmitStore + Source + ?Sized, B>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    want: impl Fn(&PlayerRule) -> bool,
+    mut f: impl FnMut(&mut G, &Src) -> ControlFlow<B>,
+) -> ControlFlow<B> {
+    let mut first = None;
+    let seen = walk_raw(prog, g, v, seat, &want, |k, s| {
+        if k == 0 {
+            first = Some(s);
+        }
+    });
+    let Some(mut src) = first else {
+        return ControlFlow::Continue(());
+    };
+    src.obj.incarnation = g
+        .regions()
+        .slots
+        .get(usize::from(src.obj.slot))
+        .map_or(0, |x| x.incarnation);
+    if look::holds(prog, g, v, seat, &src)
+        && let ControlFlow::Break(b) = f(g, &src)
+    {
+        return ControlFlow::Break(b);
+    }
+    if seen <= 1 {
+        ControlFlow::Continue(())
+    } else {
+        each_walk_rest(prog, g, v, seat, &want, f)
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn each_walk_rest<G: EmitStore + Source + ?Sized, B>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    want: &impl Fn(&PlayerRule) -> bool,
+    mut f: impl FnMut(&mut G, &Src) -> ControlFlow<B>,
+) -> ControlFlow<B> {
+    let mut from = 1usize;
+    loop {
+        let (mut page, mut n) = ([Src::NONE; PAGE], 0usize);
+        let seen = walk_raw(prog, g, v, seat, want, |k, s| {
+            if let Some(d) = k.checked_sub(from).and_then(|j| page.get_mut(j)) {
+                *d = s;
+                n += 1;
+            }
+        });
+        let slots = g.regions().slots;
+        for s in page.iter_mut().take(n) {
+            s.obj.incarnation = slots
+                .get(usize::from(s.obj.slot))
+                .map_or(0, |x| x.incarnation);
+        }
+        for s in page.iter().take(n) {
+            if look::holds(prog, g, v, seat, s)
+                && let ControlFlow::Break(b) = f(g, s)
+            {
+                return ControlFlow::Break(b);
+            }
+        }
+        if seen <= from + n {
+            return ControlFlow::Continue(());
+        }
+        from += n;
+    }
+}
+
+/// Calls `f` with each active play permission of `seat` admitted by `want`, reading from
+/// `Listing::sources` in one pass with no pool cap, or [`each_walk`] when `Sources` overflowed.
+fn each_listed<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    B,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
-) -> Result<Permits, StepError> {
+    want: impl Fn(&PlayerRule) -> bool,
+    mut f: impl FnMut(&mut G, &Src) -> ControlFlow<B>,
+) -> ControlFlow<B> {
     let prog = cx.env.derive.prog;
     if !prog.has_play_permits() {
-        return Ok(Permits::NONE);
+        return ControlFlow::Continue(());
     }
-    let Some(rules) = memo.sources(cx, seat)?.rules(prog) else {
-        return gather(cx, seat);
+    let Ok(found) = memo.sources(cx, seat) else {
+        return ControlFlow::Continue(());
     };
-    let mut out = Permits::NONE;
-    let slots = cx.g.regions().slots;
-    for (s, i, rule) in rules.filter(|(_, _, r)| kind::is_permit(r.kind)) {
-        let obj = ObjRef {
-            slot: s.slot,
-            incarnation: slots.get(usize::from(s.slot)).map_or(0, |x| x.incarnation),
-        };
-        if !out.push(obj, (s.card, s.face), i, rule) {
-            // No room before the conditions are asked: the walk that asks them as it goes.
-            return gather(cx, seat);
+    if found.is_empty() {
+        return ControlFlow::Continue(());
+    }
+    let v = cx.d.view();
+    let Some(rules) = found.rules(prog) else {
+        return each_walk(prog, cx.g, &v, seat, want, f);
+    };
+    let (cut, mut raw) = (cut_unasked(), 0usize);
+    for (s, i, r) in rules.filter(|(_, _, r)| kind::is_permit(r.kind)) {
+        if cut && raw >= MUTANT_CUT {
+            break;
+        }
+        raw += 1;
+        if !want(r) {
+            continue;
+        }
+        let inc =
+            cx.g.regions()
+                .slots
+                .get(usize::from(s.slot))
+                .map_or(0, |x| x.incarnation);
+        if let Some(src) = make_src(s.slot, inc, (s.card, s.face), i, r)
+            && look::holds(prog, cx.g, &v, seat, &src)
+            && let ControlFlow::Break(b) = f(cx.g, &src)
+        {
+            return ControlFlow::Break(b);
         }
     }
-    out.keep_holding(prog, cx.g, &cx.d.view(), seat);
-    Ok(out)
-}
-
-/// The permissions `seat` has now: none, with no walk, for a program with no
-/// play permission.
-fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-) -> Result<Permits, StepError> {
-    let prog = cx.env.derive.prog;
-    if !prog.has_play_permits() {
-        return Ok(Permits::NONE);
-    }
-    cx.pull(ViewId::Chars)?;
-    Permits::of(prog, cx.g, &cx.d.view(), seat).whole()
+    ControlFlow::Continue(())
 }
 
 /// Whether `card` (and its derived CDA entry `entry`, when known) passes
@@ -452,8 +452,8 @@ pub(in crate::control::cast) fn generic_wide(mut cost: WidePips, spend: Spend) -
     cost
 }
 
-/// Adds to `walk` the slots `seat` may cast from by a static play permission, and gives
-/// the permissions behind them; `None` when there is none, with no [`Permits`] built.
+/// Adds to `walk` the slots `seat` may cast from by a static play permission, and returns
+/// which permission kinds are active; [`Kinds::NONE`] when none.
 pub(super) fn offers<
     J: Journal,
     L: FullLog + ?Sized,
@@ -466,102 +466,114 @@ pub(super) fn offers<
     seat: u8,
     memo: &mut Listing<MODS, FLEX>,
     walk: &mut SlotWalk,
-) -> Option<Permits> {
+) -> Kinds {
     let prog = cx.env.derive.prog;
     if !prog.has_play_permits() {
-        return None;
+        return Kinds::NONE;
     }
-    let rules = memo.sources(cx, seat).ok()?.rules(prog);
-    if rules.is_some_and(|mut r| r.all(|(_, _, r)| !kind::is_permit(r.kind))) {
-        return None;
+    let (mut kinds, mut lim_zones) = (Kinds::NONE, 0u8);
+    let _ = each_listed(
+        cx,
+        memo,
+        seat,
+        |_| true,
+        |_, s| {
+            kinds.add(s, &mut lim_zones);
+            ControlFlow::<()>::Continue(())
+        },
+    );
+    if !kinds.has(Kinds::TOP | Kinds::FREE_HAND | Kinds::GRAVE_TYPE | Kinds::LIMITED) {
+        return Kinds::NONE;
     }
-    let permits = listed(cx, memo, seat).ok().filter(|p| p.n != 0)?;
     let r = cx.g.regions();
     let slots = |z: u8| zone::segment(r.order, r.zones, r.index, z);
-    // CR 601.3: the top card of the library.
-    if permits.any(kind::PLAY_FROM_TOP)
-        && let Some(&s) = slots(zone::library(usize::from(seat))).first()
+    let card_of = |si: u16| {
+        r.slots
+            .get(usize::from(si))
+            .filter(|x| x.status & (status::TOKEN | status::COPY) == 0)
+            .map(|x| x.card)
+    };
+    let n = usize::from(seat);
+    if let Some(&s) = slots(zone::library(n)).first()
+        && (kinds.has(Kinds::TOP) || (lim_zones & 1 != 0 && card_of(s).is_some()))
     {
         walk.insert(s);
     }
-    // CR 118.9: every card of the hand.
-    if permits.any(kind::CAST_FROM_HAND_FREE) {
-        for &s in slots(zone::hand(usize::from(seat))) {
-            walk.insert(s);
-        }
-    }
-    // CR 601.3: a permanent card of the graveyard on the seat's own turn.
-    if permits.any(kind::PLAY_FROM_GRAVE_PER_TYPE) {
-        for &s in slots(zone::graveyard(usize::from(seat))) {
-            let card = (r.slots.get(usize::from(s)))
-                .filter(|x| x.status & (status::TOKEN | status::COPY) == 0)
-                .map(|x| x.card);
-            if card.is_some_and(|c| faces::permanent(prog, c)) {
+    if kinds.has(Kinds::FREE_HAND) || lim_zones & 2 != 0 {
+        for &s in slots(zone::hand(n)) {
+            if kinds.has(Kinds::FREE_HAND) || card_of(s).is_some() {
                 walk.insert(s);
             }
         }
     }
-    // CR 601.3, 118.9: the zones a once-each-turn rule casts from.
-    for s in permits.of_kind(kind::PLAY_LIMITED) {
-        let (z, own) = match s.n & limited::ZONE {
-            limited::TOP => (zone::library(usize::from(seat)), false),
-            limited::HAND => (zone::hand(usize::from(seat)), true),
-            _ => (zone::graveyard(usize::from(seat)), true),
-        };
-        let all = slots(z);
-        for &si in if own {
-            all
-        } else {
-            all.get(..1).unwrap_or(all)
-        } {
-            let spell = r
-                .slots
-                .get(usize::from(si))
-                .is_some_and(|x| x.status & (status::TOKEN | status::COPY) == 0);
-            if spell {
-                walk.insert(si);
+    if lim_zones & 4 != 0 || kinds.has(Kinds::GRAVE_TYPE) {
+        for &s in slots(zone::graveyard(n)) {
+            if card_of(s).is_some_and(|c| lim_zones & 4 != 0 || faces::permanent(prog, c)) {
+                walk.insert(s);
             }
         }
     }
-    Some(permits)
+    kinds
 }
 
 /// The types of a spell of the types `types` that its caster may use by an
 /// unspent allowance now, as bits of [`TYPES_OF`]'s indices.
-fn open_types(types: u16, used: &[(ObjRef, u16)], p: &Permits) -> u8 {
-    let mut out = 0u8;
-    for src in p.of_kind(kind::PLAY_FROM_GRAVE_PER_TYPE) {
-        let spent = used
-            .iter()
-            .find(|(o, _)| *o == src.obj)
-            .map_or(0, |&(_, v)| v);
-        for (i, t) in TYPES_OF.iter().enumerate() {
-            if types & t != 0 && spent & (1 << i) == 0 {
-                out |= 1 << i;
-            }
-        }
+fn open_types_listed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    types: u16,
+) -> u8 {
+    let want = TYPES_OF
+        .iter()
+        .enumerate()
+        .fold(0u8, |m, (i, t)| m | if types & t != 0 { 1 << i } else { 0 });
+    if want == 0 {
+        return 0;
     }
+    let mut out = 0u8;
+    let _ = each_listed(
+        cx,
+        memo,
+        seat,
+        |r| r.kind == kind::PLAY_FROM_GRAVE_PER_TYPE,
+        |g, src| {
+            let used = spent_of(g, src.obj);
+            for i in 0..TYPES_OF.len() {
+                if want & (1 << i) != 0 && used & (1 << i) == 0 {
+                    out |= 1 << i;
+                }
+            }
+            if out == want {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    );
     out
 }
 
-/// The per-turn allowance rows of the permanents in `p`: the types each has
-/// spent this turn (CR 601.3).
-fn spent<G: EmitStore + ?Sized>(g: &mut G, p: &Permits) -> [(ObjRef, u16); MAX] {
-    let mut out = [(ObjRef::NONE, 0u16); MAX];
-    for (o, s) in out.iter_mut().zip(p.src.iter().take(p.n)) {
-        o.0 = s.obj;
-    }
+/// The per-turn allowance bits already spent by `obj` this turn (CR 601.3).
+fn spent_of<G: EmitStore + ?Sized>(g: &mut G, obj: ObjRef) -> u16 {
+    let owner = obj.to_u32();
     let r = g.regions();
     for i in used_rows(r.links_free, r.links.len()) {
-        let Some(rec) = r.links.get(i) else { continue };
-        if rec.link != TYPES {
-            continue;
-        }
-        for o in out.iter_mut().filter(|o| o.0.to_u32() == rec.owner) {
-            o.1 = rec.value;
+        if let Some(rec) = r.links.get(i)
+            && rec.link == TYPES
+            && rec.owner == owner
+        {
+            return rec.value;
         }
     }
-    out
+    0
 }
 
 /// Pushes the cast codes of the offered card `(slot, card)`, ascending by
@@ -580,13 +592,60 @@ pub(super) fn offer<
     at: (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
+    kinds: Kinds,
 ) -> bool {
-    down::yard(cx, seat, at, sink, memo, p)
-        && push(cx, seat, at, sink, memo, p)
+    down::yard(cx, seat, at, sink, memo, kinds)
+        && push(cx, seat, at, sink, memo, kinds)
         && (cx.env.derive.prog.layout(at.1) == gx_view::ce::part::layout::NORMAL
-            || faces::push(cx, seat, at, sink, memo, p))
-        && each_turn::push(cx, seat, at, sink, memo, p)
+            || faces::push(cx, seat, at, sink, memo, kinds))
+        && each_turn::push(cx, seat, at, sink, memo, kinds)
+}
+
+/// Whether `seat`'s `PLAY_FROM_TOP` rules cover `(slot, card)`, and the widest mana-spend rule.
+fn top_match<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    check_spend: bool,
+) -> (bool, bool, Spend) {
+    let prog = cx.env.derive.prog;
+    let entry = chars::get(&cx.d.view(), usize::from(slot));
+    let (mut hit, mut grants, mut any) = (false, false, Spend::No);
+    let _ = each_listed(
+        cx,
+        memo,
+        seat,
+        |r| r.kind == kind::PLAY_FROM_TOP || (check_spend && r.kind == kind::SPEND_ANY_TYPE),
+        |g, s| {
+            if s.kind == kind::PLAY_FROM_TOP && passes(prog, g, seat, card, entry, s) {
+                hit |= s.n & permit::GRANT_HASTE == 0;
+                grants |= s.n & permit::GRANT_HASTE != 0;
+                any = any.max(Spend::of(
+                    s.n & permit::ANY_MANA != 0,
+                    s.n & permit::ANY_COLOUR != 0,
+                ));
+            } else if s.kind == kind::SPEND_ANY_TYPE
+                && any < Spend::Type
+                && passes(prog, g, seat, card, None, s)
+            {
+                any = Spend::Type;
+            }
+            if hit && grants && any == Spend::Type {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    );
+    (hit, grants, any)
 }
 
 /// The casts of the rules that are not once each turn ([`each_turn`]).
@@ -603,32 +662,19 @@ fn push<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
+    kinds: Kinds,
 ) -> bool {
     let prog = cx.env.derive.prog;
     let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
     let n = usize::from(seat);
-    if z == Some(zone::library(n)) {
-        if !down::push(cx, seat, (slot, card), sink, memo, p) {
+    if z == Some(zone::library(n)) && kinds.has(Kinds::TOP) {
+        if !down::push(cx, seat, (slot, card), sink, memo) {
             return false;
         }
         let Some(mut spell) = prog.spell(card, 0) else {
             return true;
         };
-        let entry = chars::get(&cx.d.view(), usize::from(slot));
-        let rules = p
-            .of_kind(kind::PLAY_FROM_TOP)
-            .filter(|s| passes(prog, cx.g, seat, card, entry, s));
-        let mut any = Spend::No;
-        let (mut hit, mut grants) = (false, false);
-        for s in rules {
-            hit |= s.n & permit::GRANT_HASTE == 0;
-            grants |= s.n & permit::GRANT_HASTE != 0;
-            any = any.max(Spend::of(
-                s.n & permit::ANY_MANA != 0,
-                s.n & permit::ANY_COLOUR != 0,
-            ));
-        }
+        let (hit, grants, any) = top_match(cx, memo, seat, (slot, card), kinds.has(Kinds::SPEND));
         // The wrong engine offers the card whatever the filter says.
         let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
         if !(hit || grants) || prog.face(card, 0).no_cost {
@@ -644,22 +690,32 @@ fn push<
             || (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
                 && (!grants || sink.push(code(class::CAST, operand(slot, grant::FACE, TOP))));
     }
-    if z == Some(zone::hand(n)) {
+    if z == Some(zone::hand(n)) && kinds.has(Kinds::FREE_HAND) {
         let Some(mut spell) = prog.spell(card, 0) else {
             return true;
         };
         let entry = chars::get(&cx.d.view(), usize::from(slot));
-        if !p
-            .of_kind(kind::CAST_FROM_HAND_FREE)
-            .any(|s| passes(prog, cx.g, seat, card, entry, s))
-        {
+        let hit = each_listed(
+            cx,
+            memo,
+            seat,
+            |r| r.kind == kind::CAST_FROM_HAND_FREE,
+            |g, s| {
+                if passes(prog, g, seat, card, entry, s) {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            },
+        );
+        if !hit.is_break() {
             return true;
         }
         spell.cost = unpaid(spell.cost);
         let ok = castable(cx, seat, (slot, card, 0), &spell, memo, false);
         return !ok || sink.push(code(class::CAST, operand(slot, 0, FREE_HAND)));
     }
-    if z == Some(zone::graveyard(n)) {
+    if z == Some(zone::graveyard(n)) && kinds.has(Kinds::GRAVE_TYPE) {
         // CR 601.3: during each of the seat's own turns.
         if header_byte(cx.g, offset_of!(SeatHeader, active)) != seat {
             return true;
@@ -670,8 +726,7 @@ fn push<
         if prog.face(card, 0).no_cost {
             return true;
         }
-        let used = spent(cx.g, p);
-        let open = open_types(prog.face(card, 0).types, &used, p);
+        let open = open_types_listed(cx, memo, seat, prog.face(card, 0).types);
         if open == 0 || !castable(cx, seat, (slot, card, 0), &spell, memo, true) {
             return true;
         }
@@ -754,19 +809,27 @@ pub(in crate::control::cast) fn burn<
     let Some(i) = burn.checked_sub(1) else {
         return Ok(());
     };
+    let prog = cx.env.derive.prog;
     // The wrong engine never records the allowance it spends.
-    if gx_state::mutant::on("permit-grave-type-unspent") {
+    if !prog.has_play_permits() || gx_state::mutant::on("permit-grave-type-unspent") {
         return Ok(());
     }
-    let p = gather(cx, seat)?;
-    let used = spent(cx.g, &p);
-    let Some((obj, value)) = p.of_kind(kind::PLAY_FROM_GRAVE_PER_TYPE).find_map(|s| {
-        let v = used
-            .iter()
-            .find(|(o, _)| *o == s.obj)
-            .map_or(0, |&(_, v)| v);
-        (v & (1 << i) == 0).then_some((s.obj, v | (1 << i)))
-    }) else {
+    cx.pull(ViewId::Chars)?;
+    let ControlFlow::Break((obj, value)) = each_walk(
+        prog,
+        cx.g,
+        &cx.d.view(),
+        seat,
+        |r| r.kind == kind::PLAY_FROM_GRAVE_PER_TYPE,
+        |g, s| {
+            let v = spent_of(g, s.obj);
+            if v & (1 << i) == 0 {
+                ControlFlow::Break((s.obj, v | (1 << i)))
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    ) else {
         return Ok(());
     };
     let b = cx.batch()?;

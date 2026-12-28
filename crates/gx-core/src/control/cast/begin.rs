@@ -24,7 +24,7 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     arg: u32,
 ) -> Result<(), StepError> {
-    let r = prepare(cx, seat, arg)?;
+    let r = chosen(cx, seat, arg)?;
     open(cx, r)
 }
 
@@ -47,6 +47,9 @@ pub struct Ready {
     /// What a permission on the card makes of its cost where `cast_as` is the face's own mode
     /// ([`super::price`]), and whether it gives the spell haste.
     pub(super) price: u16,
+    /// The row of a permission to play one card of several that this cast uses up
+    /// (`origin::permit::used`); only a player's own action has one ([`chosen`]).
+    one: Option<u16>,
 }
 
 impl Ready {
@@ -54,8 +57,26 @@ impl Ready {
     /// which may stall on link-table capacity.
     #[inline(always)]
     pub(in crate::control) fn burns(&self) -> bool {
-        self.burn != 0
+        self.burn != 0 || self.one.is_some()
     }
+}
+
+/// [`prepare`] of the cast a player with priority chose, with the permission it uses up (CR 601.3). An
+/// effect that has a player cast a card in exile as it resolves uses none.
+pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    arg: u32,
+) -> Result<Ready, StepError> {
+    // Changed in place: a `Ready` is too large to be taken out of the result and put back for each cast.
+    let mut made = prepare(cx, seat, arg);
+    if let Ok(r) = &mut made
+        && r.from == crate::exec::zone_code::EXILE
+    {
+        let how = (r.cast_as, r.price, r.flags & super::flag::FREE != 0);
+        r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how));
+    }
+    made
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -112,6 +133,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cast_as,
         burn,
         price,
+        one: None,
     })
 }
 
@@ -142,7 +164,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 601.3: the allowance a graveyard permission spends, under the cast's mark.
     super::origin::top_permit::burn(cx, r.seat, r.obj, r.burn)?;
-    Ok(())
+    // CR 601.3: the play of one card uses its permission up, also under the mark.
+    super::origin::permit::use_up(cx, r.one)
 }
 
 /// Proposes a `PushSpell` row `ev` (CR 601.2a) through `act` for the `Cast`

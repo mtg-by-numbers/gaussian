@@ -1,0 +1,49 @@
+# Card A (Oracle id dffa7c06), itself an Aura on one creature of p1. A creature p1 controls and p3 owns is enchanted too:
+# as it would die it goes to p3's hand, and it never was in a graveyard (CR 614.6). A creature nothing enchants dies,
+# and so does an enchanted one of p2. Card A leaves with the creature it is on, which goes to p1's hand.
+scenario a-real-enchanted-creature-that-would-die-returns-to-its-owners-hand
+cites 614.6 614.1a
+source cr-rule 614.6
+seats 4
+format commander
+tag replace dies zone oracle multiplayer
+def "Stand-in Weave" oracle dffa7c06-096a-47f8-9645-1ba7306ba5b0
+def "Stand-in Bond" oracle b7902113-9ddf-4d81-a76a-b54b8a36c154
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @mine
+card p1 battlefield "Stand-in Weave" attached @mine as @weave
+card p1 battlefield "Stand-in Bear" as @plain
+card p3 battlefield "Stand-in Bear" as @lent controller p1
+card p2 battlefield "Stand-in Bond" attached @lent as @bond
+card p2 battlefield "Stand-in Bear" as @theirs
+card p2 battlefield "Stand-in Bond" attached @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @lent
+p1 op DESTROY @plain
+p1 op DESTROY @theirs
+p1 pass-to p1 begin-combat
+
+[expect]
+zone @lent hand
+count p3 hand 1
+zone @plain graveyard
+zone @theirs graveyard
+zone @bond graveyard
+
+[actions]
+p1 op DESTROY @mine
+p1 pass-to p1 main2
+
+[expect]
+zone @mine hand
+count p1 hand 1
+zone @weave graveyard

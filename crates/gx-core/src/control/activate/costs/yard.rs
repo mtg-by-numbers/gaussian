@@ -58,7 +58,7 @@ pub(super) fn source_card<G: gx_state::event::EmitStore + ?Sized>(
     f: &gx_prog::filter::Filter,
     src: u32,
 ) -> u32 {
-    if f.reads_source_card() && !gx_state::mutant::on("cost-source-card-unread") {
+    if f.reads_source_card() {
         crate::act::lki::source_card_for_target(g, src, 0)
     } else {
         0

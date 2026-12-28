@@ -1,0 +1,62 @@
+# Four seats. A real 0/1 with a counter (Oracle id a2404d88-0621-49ae-9908-052c23a96ac6) is blocked by two
+# creatures and dies at the same time as one of them. Its trigger destroys the creatures that were
+# blocking it as it died (CR 603.10a, 608.2h): the one that is left, and not the blocker of another attacker.
+scenario a-real-creature-that-dies-with-a-blocker-destroys-the-other-one
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle combat block trigger dies destroy multiplayer
+def "Stand-in Votary" oracle a2404d88-0621-49ae-9908-052c23a96ac6
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Thin Guard" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+
+[setup]
+card p1 battlefield "Stand-in Votary" as @holy counter +1/+1 1
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Thin Guard" as @thin
+card p2 battlefield "Rough Colossus" as @big
+card p2 battlefield "Rough Colossus" as @other
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @holy p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @thin @holy
+p2 block @big @holy
+p2 block @other @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @holy graveyard
+zone @thin graveyard
+zone @big battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @big graveyard
+zone @other battlefield

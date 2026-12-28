@@ -1,0 +1,52 @@
+# Four seats. A real creature (Oracle id 889d1056-4d3d-42f0-96f2-16529a4a94e3) makes a Warrior token
+# whenever its own outlast ability is activated (CR 702.107a, 603.2). p1 activates its outlast, then that of
+# another real creature (192603a4-720e-4c53-bee5-4f2826c1ed7f): one Warrior in all.
+scenario a-real-outlast-ability-makes-a-warrior-for-its-own-creature-alone
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activated oracle multiplayer
+def "Card A" oracle 889d1056-4d3d-42f0-96f2-16529a4a94e3
+def "Card B" oracle 192603a4-720e-4c53-bee5-4f2826c1ed7f
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+mana p1 {3}{W}{B}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+counter @a +1/+1 0
+tapped @a
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 1
+count p1 battlefield 3
+decision p1 priority main1

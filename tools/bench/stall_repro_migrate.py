@@ -42,7 +42,8 @@ row and the others are free, so a file with any of the three is refused. Since t
 the name word of a last-known copy holds two name ids and 0x7E94 is the excess damage of the turn, so
 a file with a last-known copy or that mark is refused too. Since revision 5 nothing reads 0x7E03, the
 second mark of a card that may be cast this turn, and since revision 6 nothing reads 0x7F5F, the haste of a
-suspended card's spell, so a file with either is refused as well. When a record changed in the same revision,
+suspended card's spell, so a file with either is refused as well. Revision 7 takes no mark away: what it
+adds to a last-known row or a delayed trigger needs a last-known copy. When a record changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.
 Both ways the script asserts that nothing but the schema, that version and the hash moved.

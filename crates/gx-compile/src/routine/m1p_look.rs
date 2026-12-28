@@ -31,7 +31,9 @@
 
 use super::super::{Compiled, Text, filter_ref, player};
 use crate::filter::Refusal;
-use crate::routine::library::look::{LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask};
+use crate::routine::library::look::{
+    LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask, taken_openly,
+};
 use crate::routine::library::{put_found, searched};
 use crate::routine::{flow, put_from_hand};
 use gx_ir::effect::Destination;
@@ -193,7 +195,8 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         put_picks(x, (to, tapped, &seat, r), c, t)?;
         kept_take(to, rest, t)?;
     }
-    leave_rest(rest, *n == Value::Fixed(1), &seat, c, t)
+    let open = all || most == 0 || taken_openly(reveal, to);
+    leave_rest(rest, (*n == Value::Fixed(1), all, open), &seat, c, t)
 }
 
 /// Leaves the cards taken, in `s0`, for a later instruction that reads them (CR 608.2c). What a
@@ -226,11 +229,16 @@ fn put_picks(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let (_, n, .., rest, _) = parts(x)?;
+    let (_, n, _, take, reveal, _, _, rest, all) = parts(x)?;
+    let shown = reveal || all;
     let from = if let Library::RevealArrangeCounters { counter, count, .. } = x {
         put_with_counters(tapped, (*counter, count), seat, r, c, t)?
     } else if let Some(zone) = zone_of(to) {
-        t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
+        // A card every player saw is known where it goes (CR 400.2, 701.20a).
+        // Of several on top of a library only who puts them there knows which lies where (401.4).
+        let alone = zone == LIBRARY_TOP && matches!(take, Take::UpTo(1) | Take::Exactly(1));
+        let cause = u16::from(shown && (zone == HAND || alone)) * gx_prog::op::SHOWN_MOVE;
+        t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
         t.clear_found();
         if zone == EXILE_FACE_DOWN {
             // Wrong compile (scenario mutant, CR 406.3): the looker loses sight of it.
@@ -241,6 +249,7 @@ fn put_picks(
         }
         return Ok(());
     } else {
+        t.found_shown = shown;
         put_found(to, tapped, seat, Some(r), t)?;
         0
     };
@@ -350,10 +359,11 @@ fn take_every(f: &str, r: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Where the cards not taken go (CR 401.4); `one` when only one was looked at.
+/// Where the cards not taken go (CR 401.4); `one` when only one was looked at, `all` when
+/// every player saw them, `open` when every player saw which were taken.
 fn leave_rest(
     rest: &Rest,
-    one: bool,
+    (one, all, open): (bool, bool, bool),
     seat: &str,
     c: &mut Compiled,
     t: &mut Text<'_>,
@@ -363,7 +373,8 @@ fn leave_rest(
         && crate::toggle::on("look-rest-to-the-graveyard");
     match rest {
         _ if buried => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
-        Rest::Bottom => random_bottom(t),
+        // Every player sees that it is the top card that moves (CR 401.2).
+        Rest::Bottom => random_bottom(open || one, t),
         Rest::Graveyard => {
             t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0"));
             // CR 608.2c, 614.6: a later count of "the cards put into the
@@ -374,13 +385,16 @@ fn leave_rest(
         // The one card not taken has not moved.
         Rest::Top if one => {}
         // CR 401.4: the looker orders the cards put back.
-        Rest::Top => order_rest(LIBRARY_TOP, seat, c, t)?,
-        Rest::BottomChosen => order_rest(LIBRARY_BOTTOM, seat, c, t)?,
+        Rest::Top => order_rest(LIBRARY_TOP, seat, all, c, t)?,
+        Rest::BottomChosen => order_rest(LIBRARY_BOTTOM, seat, all || one, c, t)?,
         Rest::Exile => {
             t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0"));
             crate::routine::linked::moved(1, EXILE, t)?;
         }
-        Rest::Hand => t.lines.push(format!("MOVE_SET s1, #{HAND}, #0")),
+        Rest::Hand => {
+            let cause = u16::from(all) * gx_prog::op::SHOWN_MOVE;
+            t.lines.push(format!("MOVE_SET s1, #{HAND}, #{cause}"));
+        }
         // CR 401.4: the cards not taken have not moved.
         Rest::Stay => {}
         Rest::MayGraveyard => may_put(GRAVEYARD, seat, c, t)?,
@@ -472,6 +486,7 @@ fn put_with_counters(
 pub(in crate::routine) fn order_rest(
     zone: u16,
     seat: &str,
+    shown: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -484,12 +499,22 @@ pub(in crate::routine) fn order_rest(
     let (count, k) = (t.reg()?, t.reg()?);
     t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
     t.lines.push(format!("LE r{count}, r{count}, #1"));
-    let to_last = t.pc();
-    t.lines.push(String::new());
-    let last = put_from_hand::one_by_one((zone, 0, None), (&any, seat), (k, count), t);
-    if let Some(l) = t.lines.get_mut(to_last) {
-        *l = format!("JUMP_IF r{count}, #{last}");
+    let to_last = flow::hole(t);
+    if !shown {
+        let last = put_from_hand::one_by_one((zone, 0, None), (&any, seat), (k, count), t);
+        flow::fill(t, to_last, format!("JUMP_IF r{count}, #{last}"));
+        return Ok(());
     }
+    // CR 401.2, 701.20a: every player saw the one card and sees where it goes; of several, only
+    // who orders them knows which lies where (401.4).
+    let cause = gx_prog::op::SHOWN_MOVE;
+    t.lines.push(format!("MOVE_SET s1, #{zone}, #{cause}"));
+    let done = flow::hole(t);
+    let several = t.pc();
+    flow::fill(t, to_last, format!("JUMP_IF_NOT r{count}, #{several}"));
+    put_from_hand::one_by_one((zone, 0, None), (&any, seat), (k, count), t);
+    let end = t.pc();
+    flow::fill(t, done, format!("JUMP #{end}"));
     Ok(())
 }
 
@@ -592,7 +617,7 @@ pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         } else {
             None
         };
-        order_rest(LIBRARY_TOP, &seat, c, t)?;
+        order_rest(LIBRARY_TOP, &seat, false, c, t)?;
         if let Some(at) = one {
             let end = t.pc();
             flow::fill(t, at, format!("JUMP #{end}"));

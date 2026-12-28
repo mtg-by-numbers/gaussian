@@ -10,13 +10,19 @@ mod another_entry;
 mod attack_group;
 mod cast_price;
 mod cast_targets;
+mod chooser_left;
+mod chosen_list;
 mod chosen_name;
+mod company;
 mod connive_count;
 mod copied_card;
 mod copied_trigger;
 mod copy_abilities;
 mod counted_values;
 mod damage_body;
+mod departed_ability;
+mod departed_attacker;
+mod departed_spell;
 mod discarded;
 mod distinct_set;
 mod disturb;
@@ -28,10 +34,12 @@ mod entered_counters;
 mod enters_when;
 mod event_ban;
 mod excess;
+mod exile_rule;
 mod exiled_and_named;
 mod first_tap;
 mod fused_splice;
 mod given_ban;
+mod given_keyword;
 mod given_suspend;
 mod harmonize;
 mod held_while_out;
@@ -50,6 +58,9 @@ mod permit_haste;
 mod permit_row;
 mod pick_rule;
 mod prevented;
+mod process_again;
+mod scry_order;
+mod seat_copy;
 mod set_abilities;
 mod shown_cards;
 mod spliced_copy;
@@ -218,6 +229,14 @@ fn save(e: &mut CoreEngine) -> Vec<u8> {
 fn load(e: &mut CoreEngine, b: &[u8]) {
     let mut store = Box::new(n4::Store::EMPTY);
     gx_blob::StoreCodec::decode(&mut *store, b).expect("a load");
+    let g = four(e);
+    (g.g, g.d) = (store, Box::new(n4::Derived::ZERO));
+}
+
+/// Loads a seat's redacted view `b` for read-only observation.
+fn load_view(e: &mut CoreEngine, b: &[u8]) {
+    let mut store = Box::new(n4::Store::EMPTY);
+    gx_blob::StoreCodec::decode_view(&mut *store, b).expect("a view load");
     let g = four(e);
     (g.g, g.d) = (store, Box::new(n4::Derived::ZERO));
 }
@@ -487,4 +506,7 @@ fn a_question_about_a_counter_kind_is_undone_and_forked() {
     each_action_undone_and_forked("608/a-counter-of-a-kind-its-controller-picks-is-removed");
     each_action_undone_and_forked("122/a-real-second-counter-of-a-picked-kind-goes-on-a-player");
     each_action_undone_and_forked("122/a-real-counter-of-a-picked-kind-moves-to-a-second-creature");
+    each_action_undone_and_forked(
+        "122/a-real-counter-to-move-is-asked-for-only-while-both-creatures-are-there",
+    );
 }

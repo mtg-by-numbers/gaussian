@@ -332,7 +332,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         &[perm_spec(0, r#"{"Exactly":{"kind":"CountPlayers"}}"#, CREATURE)],
         &[destroy(&targets(0))],
     );
-    assert_eq!(refusal(&var), "shape:cost count");
+    assert_eq!(refusal(&var), "shape:target count");
 
     let with_chooser = perm_spec(0, &exactly(2), CREATURE)
         .replace(r#""chooser":null"#, r#""chooser":{"kind":"Opponent"}"#);

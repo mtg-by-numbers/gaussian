@@ -79,7 +79,7 @@ fn names_someone(p: Arg) -> bool {
         || matches!(p, Arg::Imm(p) if matches!(p as u8,
         prop::CONTROLLER | prop::OWNER | prop::ATTACHED | prop::GIFTED | prop::ATTACKED | prop::DEFENDING
         | prop::PLAYER_OR_CONTROLLER | prop::ENCHANTED_PLAYER | prop::HOST_OWNER | prop::HOST_LKI
-        | prop::GIVEN_BY | prop::EVENT_OTHER))
+        | prop::GIVEN_BY | prop::SOURCE_OF | prop::EVENT_OTHER))
 }
 
 /// Whether the `GET` property `p` is one that no player has.

@@ -665,11 +665,7 @@ fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32
             Layout::Prototype | Layout::Bestow => {
                 out.insert(book.face(card, 1).name, l.name.clone());
             }
-            Layout::Transforming
-            | Layout::Modal
-            | Layout::Adventure
-            | Layout::Omen
-            | Layout::Prepare => {
+            lay if lay.names_other_faces() => {
                 if let Ok(names) = index.face_names_of(&l.oracle_id) {
                     for (fi, name) in names.into_iter().skip(1).enumerate() {
                         out.insert(book.face(card, fi as u8 + 1).name, name);
@@ -746,6 +742,7 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
                                 | Repl::SelfToLibraryShuffled { .. }
                                 | Repl::SelfDiscardedInstead { .. }
                                 | Repl::TokensTimes(_)
+                                | Repl::AnyTokensTimes(_)
                                 | Repl::TokensChange { .. }
                                 | Repl::TokensOf { .. }
                                 | Repl::TokensMay(_)

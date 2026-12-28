@@ -1,0 +1,58 @@
+# Card A (Oracle id d99e1d08) attacks only if at least two other creatures attack. With three
+# creatures able to attack all three go or card A stays home. The creature with defender (Oracle id
+# 35e684fd) can never attack, so it is no company.
+scenario a-real-creature-needs-two-others-to-attack-with-it
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Orc" oracle d99e1d08-32ca-49c5-97cc-e064d661202f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Raider" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Wall" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Orc" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Raider" as @c
+card p1 battlefield "Stand-in Bear" as @t tapped
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+done-offered
+offered attack @a p2
+not-offered attack @wall p2
+
+[actions]
+p1 attack @a p2
+
+[expect]
+done-not-offered
+offered attack @b p3
+not-offered attack @c p2
+
+[actions]
+p1 attack @b p3
+
+[expect]
+done-not-offered
+offered attack @c p4
+
+[actions]
+p1 attack @c p4
+
+[expect]
+attacking @a
+attacking @c

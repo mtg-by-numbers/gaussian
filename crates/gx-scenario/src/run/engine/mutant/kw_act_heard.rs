@@ -14,17 +14,36 @@ group! {
     ExploreEventDropped,
     /// A player who amassed is not heard (wrong, CR 701.47b).
     AmassNotHeard,
+    /// A player who proliferated is not heard (wrong, CR 701.34a).
+    ProliferateNotHeard,
+    /// "For the first time each turn" is "only once each turn" (wrong, CR 603.2).
+    FirstSurveilIsOnceEachTurn,
+    /// A trigger that names a sort of ability hears any ability (wrong, CR 603.2).
+    ActivatedSortIgnored,
+    /// A mana ability of the sort named is not heard (wrong, CR 603.2, 605.1a).
+    ManaAbilityOfASortUnheard,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::LookEmptyLibraryNotHeard, "look-empty-library-not-heard")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::LookEmptyLibraryNotHeard, "look-empty-library-not-heard"),
+    (M::ActivatedSortIgnored, "activated-sort-ignored"),
+    (
+        M::ManaAbilityOfASortUnheard,
+        "mana-ability-of-a-sort-unheard",
+    ),
+];
 
 /// The compile toggle a wrong compile of this group turns on.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ExploreEventDropped => Some("explore-not-heard"),
         M::AmassNotHeard => Some("amass-not-heard"),
-        M::LookEmptyLibraryNotHeard => None,
+        M::ProliferateNotHeard => Some("proliferate-not-heard"),
+        M::FirstSurveilIsOnceEachTurn => Some("first-surveil-is-once-each-turn"),
+        M::LookEmptyLibraryNotHeard | M::ActivatedSortIgnored | M::ManaAbilityOfASortUnheard => {
+            None
+        }
     }
 }
 
@@ -54,6 +73,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.47b"],
         &["a-real-amass-is-heard-once-the-army-grows"],
     ),
+    (
+        M::ProliferateNotHeard,
+        &["603.3"],
+        &["a-real-proliferate-is-heard-also-when-nothing-is-chosen"],
+    ),
+    (
+        M::FirstSurveilIsOnceEachTurn,
+        &["701.25d"],
+        &["a-real-creature-that-comes-after-a-surveil-misses-the-first"],
+    ),
+    (
+        M::ActivatedSortIgnored,
+        &["702.177a"],
+        &["a-real-ability-activated-only-once-is-no-exhaust-ability"],
+    ),
+    (
+        M::ManaAbilityOfASortUnheard,
+        &["605.3b"],
+        &["a-real-exhaust-mana-ability-is-heard-as-an-exhaust-ability"],
+    ),
 ];
 
 /// Where each wrong engine's branch lives.
@@ -61,4 +100,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LookEmptyLibraryNotHeard, "gx-core::exec::library"),
     (M::ExploreEventDropped, "gx-compile::routine::seam::explore"),
     (M::AmassNotHeard, "gx-compile::routine::seam::amass"),
+    (M::ProliferateNotHeard, "gx-compile::routine::proliferate"),
+    (M::FirstSurveilIsOnceEachTurn, "gx-compile::layout::nth"),
+    (M::ActivatedSortIgnored, "gx-core::trigger::activated"),
+    (M::ManaAbilityOfASortUnheard, "gx-core::trigger::activated"),
 ];

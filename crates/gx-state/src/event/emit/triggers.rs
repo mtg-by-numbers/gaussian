@@ -18,6 +18,8 @@
 //!   LKI references released; a dropped state trigger clears `on_stack`.
 //! - `DelayedAdd`: `a` is the payload offset of the staged 12-word delayed
 //!   record; the lowest free delayed row takes it (CR 603.7).
+//!   With `cause` bit [`delayed_add::SOURCE`] no record is made: the record in row `c` takes the
+//!   staged image as the last-known row of its source (CR 603.7d, 608.2h).
 //! - `DelayedEnd`: `c` is the delayed row, which must be in use (CR 603.7b, 603.7c).
 //!
 //! Journal: whole prior rows and free words go to [`region::PENDING`]
@@ -50,6 +52,15 @@ pub mod pend {
     pub const GROUP_FACTS: u8 = 128;
 }
 
+/// `DelayedAdd.cause` bits.
+pub mod delayed_add {
+    /// No new record: delayed record `c` takes the 36-word LKI image that is staged as its
+    /// source's, as the source leaves (CR 603.7d, 608.2h).
+    pub const SOURCE: u8 = 1;
+    /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
+    pub const FACTS: u8 = 2;
+}
+
 /// `PendingLki.cause` bits.
 pub mod pending_lki {
     /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
@@ -57,6 +68,9 @@ pub mod pending_lki {
     /// An ability of the source that waits reads what it is attacking: the row keeps it
     /// (CR 608.2h; `spill::attacking`).
     pub const ATTACKED: u8 = 2;
+    /// Some ability of the game asks what blocked its source: the row keeps what blocked this one
+    /// (CR 608.2h; `spill::attached`).
+    pub const FOUGHT: u8 = 4;
 }
 
 /// `TriggerPut.cause` values.
@@ -406,9 +420,10 @@ pub use group_lki::group_lki_cause;
 pub(super) use restore::restore;
 pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
 pub use spill::{
-    KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, attacked_kept_unread,
-    chain_head, combat_attacked, combat_blocked_by, lki_row_attached, lki_row_attacked,
-    lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
+    AbilityImage, FIGHTS, KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage,
+    attacked_kept_unread, chain_head, combat_attacked, combat_blocked_by, lki_awaits,
+    lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
+    lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
     lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
 };
 pub(in crate::event::emit) use spill::{Spills, kept_row, kept_tail};
@@ -688,6 +703,9 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: &Event,
         payload: &[u16],
     ) -> Result<(ObjRef, Touched), EmitError> {
+        if ev.cause & delayed_add::SOURCE != 0 {
+            return self.fold_delayed_source(ev, payload);
+        }
         let bad = EmitError::BadOperand(K::DelayedAdd);
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let b = words_to_bytes::<{ Delayed::SIZE }>(words).ok_or(bad)?;

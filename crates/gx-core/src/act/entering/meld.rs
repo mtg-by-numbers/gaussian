@@ -78,9 +78,9 @@ fn blocked_face_down_cold<G: EmitStore + ?Sized>(
         .is_some_and(|s| {
             s.zone == bf
                 && (s.pile != 0
-                    || matches!(
-                        prog.layout(s.card),
-                        layout::MELD | layout::TRANSFORMING | layout::MODAL
-                    ))
+                    || gx_view::chars::same_faces_token(r.patches, s)
+                    || ((prog.layout(s.card) == layout::MELD
+                        || layout::double_faced(prog.layout(s.card)))
+                        && !gx_view::chars::single_faced_token(r.patches, s)))
         })
 }

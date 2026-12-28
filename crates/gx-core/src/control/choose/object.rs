@@ -61,7 +61,6 @@ fn yard_seat<G: EmitStore>(g: &mut G, seat: u8) -> usize {
 /// The own zone of a from-hand or from-graveyard choice at `at`
 /// ([`kind::HAND_ZONE`], [`kind::GRAVE_ZONE`]) for `seat`: its candidates are
 /// cards there, not the permanents it controls. `None` for a permanent choice.
-/// The graveyard bit is read first: [`super::PASS_ON`] shares the hand bit.
 fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
     let ck = byte(g, at + CKIND);
     if ck & super::kind::GRAVE_ZONE != 0 {

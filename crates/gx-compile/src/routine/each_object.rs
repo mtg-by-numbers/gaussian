@@ -7,6 +7,7 @@
 //! | the same, `set` what effect `k` moved, or of it what is in a zone | the loop over the set register that move left, a member outside the zone passed over (`TEST`) | 608.2c, 400.7j, 614.6 |
 //! | the same, `set` the word's one target the enclosing word loop is at (`routine::word`) | the body on that register | 601.2c, 107.3a |
 //! | the same, the body neither makes nor deals anything (a draw, life) | as above without the batch | 121.2, 608.2f |
+//! | the same over what effect `k` moved, the body a turning over of its controller's library until a card is found | `SET_OP sM, sN, #1`; `FOR_EACH_SEAT p`; `FOR_EACH_IN o, sM`; the body where `p` controlled `o`; `NEXT`; `NEXT` | 608.2f, 101.4 |
 //!
 //! Inside the body `ObjRef::Bound` of the loop's binding is the loop's register. Its controller
 //! is read as it is; of an object an earlier step moved, as it last existed (`GET` with
@@ -20,6 +21,7 @@ use crate::filter::Refusal;
 use gx_ir::each::ForEachObj;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::library::Library;
 use gx_prog::filter::prop;
 
 /// The object a loop in scope is at.
@@ -109,8 +111,72 @@ fn worn_by_one(f: &Filter) -> bool {
     }
 }
 
+/// Whether each pass turns over a library until it finds a card, and may shuffle the library after:
+/// no two passes are one step, each finds what the one before left (CR 608.2f, 701.20a).
+fn turns_over(x: &ForEachObj) -> bool {
+    let finds = |l: &Library| {
+        matches!(
+            l,
+            Library::RevealUntilRest {
+                cast_free: None,
+                ..
+            }
+        )
+    };
+    match &x.body[..] {
+        [Effect::Library(l)] => finds(l),
+        [Effect::Library(l), Effect::Library(then)] => {
+            finds(l) && matches!(**then, Library::Shuffle(_))
+        }
+        _ => false,
+    }
+}
+
+/// Compiles the loop `x` over what an earlier step moved, one pass at a time: the players in turn
+/// order from the active player, and for each the objects that player controlled (CR 608.2f, 101.4).
+fn in_turn(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let of = results::read(&x.set).filter(|r| r.filter.is_none() && r.card(t).is_none());
+    let left = of.ok_or("engine:each object body")?.set(t)?;
+    if t.batched {
+        return Err("engine:each object in a batch".into());
+    }
+    // Each pass writes the cards it turns over in `s0` and `s1`.
+    let set = sacrifice::free_set_past_library(t, "each object")?;
+    t.lines.push(format!("SET_OP s{set}, s{left}, #1"));
+    let mark = t.next;
+    let (seat, r) = (t.reg()?, t.reg()?);
+    let players = flow::hole(t);
+    let objects = flow::hole(t);
+    t.bound_objects.push(At {
+        binding: x.binding,
+        reg: r,
+        moved: Some(set),
+    });
+    let theirs = whose(x.binding, prop::CONTROLLER, t);
+    t.bound_objects.pop();
+    let theirs = theirs?;
+    t.lines.push(format!("EQ {theirs}, {theirs}, r{seat}"));
+    let other = flow::hole(t);
+    t.release(r + 1, c);
+    pass(x, r, Some(set), c, t)?;
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{objects}"));
+    let done = t.pc();
+    t.lines.push(format!("NEXT #{players}"));
+    let end = t.pc();
+    flow::fill(t, other, format!("JUMP_IF_NOT {theirs}, #{next}"));
+    flow::fill(t, objects, format!("FOR_EACH_IN r{r}, s{set}, #{done}"));
+    let all = super::seats::code(gx_ir::players::Seats::All);
+    flow::fill(t, players, format!("FOR_EACH_SEAT r{seat}, #{all}, #{end}"));
+    t.release(mark, c);
+    Ok(())
+}
+
 /// Compiles the loop `x`.
 fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if turns_over(x) {
+        return in_turn(x, c, t);
+    }
     let kinds = (x.body.iter().map(at_once)).collect::<Result<Vec<_>, _>>()?;
     let once = kinds.iter().any(|k| *k);
     if once && kinds.iter().any(|k| !*k) {

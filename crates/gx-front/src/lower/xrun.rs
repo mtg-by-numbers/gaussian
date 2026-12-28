@@ -38,11 +38,15 @@
 use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
+use crate::lower::lanes::m1_t4_read::{in_event, names};
 use crate::lower::total_word::{Var, variable};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Body, Destination, Effect, KeywordAct, Recipient, Target, TargetCount};
+use gx_ir::effect::{
+    Body, Destination, Effect, KeywordAct, Recipient, Target, TargetCount, TargetForm,
+};
 use gx_ir::filter::{Filter, ObjSet, Relation};
 use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::value::Value as Num;
 
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
@@ -105,6 +109,11 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
             to: Recipient::Objects(ObjSet::RunWord),
             amount,
         } => !names_word(&format!("{source:?} {amount:?}"), p),
+        // CR 601.2d: to each pick its share of the amount divided over them.
+        Effect::Damage {
+            to: Recipient::Objects(ObjSet::RunWord),
+            amount: Num::Share(i),
+        } => *i == p,
         Effect::Move(s, d) => w(s) && (own || *d != Destination::LibraryShuffled),
         Effect::Continuous(c) => c.on == Recipient::Objects(ObjSet::RunWord),
         Effect::CreateTokenCopiesEach(k) => w(&k.of),
@@ -115,7 +124,7 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
         }
         Effect::Library(l) => matches!(&**l, Library::Put {
             from: Chosen::Set(s),
-            to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
+            to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_),
             ..
         } if w(s)),
         Effect::If {
@@ -201,6 +210,54 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
 /// lowered to `max`, as one place and a run word; `None` keeps the spread.
 pub(in crate::lower) fn read(a: &Value, max: gx_ir::value::Value) -> Option<Ability> {
     lone(a, Some(max))
+}
+
+/// The ability `a` whose last word divides an amount among "any number of target" objects (CR
+/// 601.2d, 602.2b, 603.3d), as one place and a run word: each pick takes at least 1, so the amount, a constant,
+/// the announced X or a number read from the game, is the most picks too. A constant alone in its body
+/// keeps its places (`lanes::m1_t5`). `None` for any other shape.
+pub(in crate::lower) fn divided(a: &Value) -> Option<Ability> {
+    let since = crate::fields::mark();
+    let mut out = a.clone();
+    let x = inner(&mut out)?;
+    let triggered = x.get("kind")?.str() == Some("Triggered");
+    let ann = field_mut(field_mut(x, "args")?, "announcement")?;
+    let targets = field_mut(ann, "targets")?;
+    let Value::Arr(specs) = targets else {
+        return None;
+    };
+    let alone = specs.len() == 1;
+    let t = specs.last_mut()?;
+    let amount = t.get("distribute").filter(|d| !d.is_null())?.clone();
+    let c = t.get("count")?;
+    if c.str() != Some("AnyNumber") && c.get("UpTo") != Some(&amount) {
+        return None;
+    }
+    let total = in_event(a, || crate::lower::filter::number(&amount)).ok()?;
+    // CR 601.2c, 602.2b: read as a spell is cast or an ability activated, a number names neither
+    // the announced X, but as the whole of it, nor a target.
+    let early = names(&amount, "AnnouncedX") || names(&amount, "Target");
+    if !triggered && total != Num::X && early {
+        return None;
+    }
+    let (count, read) = match &total {
+        Num::Fixed(_) if alone => return None,
+        Num::Fixed(_) => (Value::Str("AnyNumber".into()), None),
+        n => {
+            // CR 107.3m, 603.3d: a trigger announces no X; its X is that of its source's cast.
+            let read = (triggered || *n != Num::X).then(|| n.clone());
+            (Value::Obj(vec![("UpTo".into(), amount)]), read)
+        }
+    };
+    *field_mut(t, "count")? = count;
+    *field_mut(t, "distribute")? = Value::Null;
+    let mut lowered = lone(&out, read)?;
+    let body = body_mut(&mut lowered)?;
+    let up_to = total.clone();
+    let spec = body.targets.last()?.clone();
+    body.divided = Some(TargetForm::Divided { spec, up_to, total });
+    crate::fields::read_rewritten(since, a, &out);
+    Some(lowered)
 }
 
 /// [`ability`], or with `read` [`read`].

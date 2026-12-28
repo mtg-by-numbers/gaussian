@@ -1,0 +1,42 @@
+# Four seats. A real creature (Oracle id e017e323-e297-40de-bc77-dd49b610cf5a) gives commander creatures its
+# controller controls +1/+1 and lifelink (CR 604.1, 903.3): p1's commander has them, p1's other creature and
+# p2's commander do not. It attacks for 3 and p1 gains 3 (CR 702.15b).
+scenario a-real-creature-gives-your-commander-creature-lifelink-and-one-more
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag static commander lifelink oracle multiplayer
+def "Card A" oracle e017e323-e297-40de-bc77-dd49b610cf5a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+commander p1 "Card B" battlefield as @c
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[expect]
+power @c 3
+toughness @c 3
+has-keyword @c lifelink
+power @b 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+life p1 43

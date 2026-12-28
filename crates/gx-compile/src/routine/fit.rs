@@ -538,6 +538,10 @@ pub fn uses(line: &str, base: usize, words: &[u32]) -> (u16, u16) {
             match (part(a), slot) {
                 (Part::Reg(r), Slot::Dst) => own |= bit(r),
                 (Part::Reg(r), _) => reads |= bit(r),
+                // CR 701.12g: the exchange says in this register whether it was made.
+                (Part::Num(n), Slot::IndexOr) if op == Opcode::ExchangeLife => {
+                    own |= bit(gx_prog::op::life_for::unpack(n).0);
+                }
                 (Part::Num(n), _) => reads |= hidden(op, slot, n).map_or(0, bit),
                 _ => {}
             }

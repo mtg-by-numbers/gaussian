@@ -328,11 +328,15 @@ impl super::Mutation {
     /// [`Self::later_toggle`], split for its length: new mutants go here.
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
+            Self::Soulbond(m) => super::soulbond::toggle(m),
+            Self::ExiledWithPermit(m) => super::exiled_with_permit::toggle(m),
             Self::Paradigm(m) => super::paradigm::toggle(m),
+            Self::GivenKeyword(m) => super::given_keyword::toggle(m),
             Self::Cipher(m) => super::cipher::toggle(m),
             Self::CountExt(m) => super::count_ext::toggle(m),
             Self::ResultApart(m) => Some(super::result_apart::toggle(m)),
             Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
+            Self::FlipCards(m) => super::flip_cards::toggle(m),
             Self::TimeTravel(m) => super::time_travel::toggle(m),
             Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
             Self::UntapSkip(m) => Some(super::untap_skip::toggle(m)),

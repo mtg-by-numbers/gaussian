@@ -1,0 +1,64 @@
+# The creature (Oracle id 7e4a1286-cac6-491f-a32d-64fb98d35de2) deals combat damage to the same player in two of its controller's turns,
+# in the second one beside another creature of the same card. The player can't gain life for the rest of the game
+# from the first hit on (CR 119.7, 611.2a), and the other two hits add no other ban: one is made in all, and the
+# player's sorcery gains nothing after them.
+scenario a-real-creatures-second-ban-on-life-gains-is-the-first-one
+cites 101.2
+source cr-rule 101.2
+seats 2
+format commander
+tag life oracle
+def "Stand-in Lasher" oracle 7e4a1286-cac6-491f-a32d-64fb98d35de2
+def "Quick Balm" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Stand-in Lasher" as @l
+card p1 battlefield "Stand-in Lasher" as @l2
+card p2 battlefield "Plain Forest" as @f1
+card p2 battlefield "Plain Forest" as @f2
+card p2 hand "Quick Balm" as @balm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @l p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+events ShieldAdd 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @l p2
+p1 attack @l2 p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 14
+events ShieldAdd 1
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @balm pay @f1 pay @f2
+p2 pass
+p1 pass
+
+[expect]
+zone @balm graveyard
+life p2 14

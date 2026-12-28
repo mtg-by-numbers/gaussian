@@ -3,7 +3,7 @@
 //!
 //! - `RESELECT creature, only` offers the ability's controller, or the creature's own when
 //!   `only` holds [`ITS_CONTROLLER`] (a creature put onto the battlefield attacking under
-//!   another player, CR 508.4), the defenders of
+//!   another player, CR 508.4), of the player it attacks when `only` holds [`ITS_PLAYER`], the defenders of
 //!   `control::combat::reselect` (an `OPTION` choice: `CHOOSE | i` is the
 //!   `i`-th defender of that list) and stages one `ReselectAttack` row for the
 //!   one picked. The creature stays attacking and is not considered to have
@@ -44,6 +44,18 @@ const WAS_DEAD: u32 = 1 << 30;
 const HIGH: u32 = 0xFFFF;
 /// Bit of the second operand: the creature's controller chooses, not the ability's.
 const ITS_CONTROLLER: u32 = 1 << 8;
+/// Bit of the second operand: the one seat offered is the player the creature attacks now, or who controls the
+/// planeswalker it attacks (CR 508.4). A token a replacement added has its player by that alone (614.1a).
+const ITS_PLAYER: u32 = 1 << 9;
+
+/// The one seat `RESELECT`'s second operand `only` offers the attacker `o`; `None`: every defender.
+fn one_seat<G: EmitStore + ?Sized>(g: &mut G, o: u32, only: u32) -> Option<u8> {
+    // Engine point (CR 508.4, 614.1a): wrong, every opponent is offered to a token made for one of them.
+    if only & ITS_PLAYER != 0 && !gx_state::mutant::on("token-made-for-an-opponent-attacks-any") {
+        return Some(defended::defending_of_source(g, o));
+    }
+    (only & 0xFF).checked_sub(1).map(|s| s as u8)
+}
 
 impl Exec<'_> {
     /// `RESELECT creature` (CR 508.7, 802.2).
@@ -82,7 +94,6 @@ impl Exec<'_> {
             return Ok(());
         };
         let its = only & ITS_CONTROLLER != 0;
-        let only = (only & 0xFF).checked_sub(1).map(|s| s as u8);
         let Some(si) = live(g, o) else { return Ok(()) };
         let Some(now) = reselect::target_of(g, o) else {
             return Ok(());
@@ -105,6 +116,7 @@ impl Exec<'_> {
         {
             return Ok(());
         }
+        let only = one_seat(g, o, only);
         let active = g.regions().turn_plan.active;
         let (total, _) = reselect::defenders(g, &*d, active, usize::MAX, only);
         let index = match pick {

@@ -2,6 +2,7 @@
 //! frame: its options, the answer none, and the restage once answered (docs/hld/07-replacement.md,
 //! "Entering as a copy"; CR 614.1c, 707.2).
 
+use gx_prog::static_cond::zone_bit;
 use gx_state::event::emit::RECORD_WORDS;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -31,10 +32,12 @@ pub(in crate::control) fn copy_choice<
     Some((row, mark_seat(cx, f, row)?))
 }
 
-/// Runs `each` on the slot of every permanent the pending copy choice at `row` of `f` offers
-/// `seat`, in battlefield order, until it answers false; returns how many it saw (`None`: the
-/// entering face or its view is gone). They are the permanents on the battlefield now that pass
-/// the face's filter as `chars` reads them (CR 707.2); the choice does not target.
+/// Runs `each` on the slot of everything the pending copy choice at `row` of `f` offers
+/// `seat`, in zone order, until it answers false; returns how many it saw (`None`: the
+/// entering face or its view is gone). They are the permanents on the battlefield now, or the cards in the
+/// graveyards for a filter that asks for those, that pass the face's filter as `chars` reads them
+/// (CR 707.2); the choice does not target. It is made before anything enters (CR 614.12a), so a card that
+/// is about to leave a graveyard is still there, the one that enters among them.
 pub(in crate::control) fn copy_options<
     J: Journal,
     L: FullLog + ?Sized,
@@ -64,13 +67,25 @@ pub(in crate::control) fn copy_options<
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;
     let v = cx.d.view();
     let r = cx.g.regions();
-    let bf = gx_state::zone::battlefield(r.n);
+    let yards = c.filter.only_zone(zone_bit::GRAVEYARD);
+    // Engine point (CR 404.1, wrong): only the chooser's own graveyard is looked at.
+    let own = gx_state::mutant::on("entry-copy-own-graveyard-only");
+    let zones =
+        (0..if yards { r.n } else { 1 }).filter(|&p| !yards || !own || p == usize::from(seat));
+    let zone = |p| {
+        if yards {
+            gx_state::zone::graveyard(p)
+        } else {
+            gx_state::zone::battlefield(r.n)
+        }
+    };
     let fcx = gx_prog::filter::FilterCx {
         controller: seat,
         ..gx_prog::filter::FilterCx::EMPTY
     };
     let mut n = 0;
-    for &h in gx_state::zone::segment(r.order, r.zones, r.index, bf) {
+    let held = zones.flat_map(|p| gx_state::zone::segment(r.order, r.zones, r.index, zone(p)));
+    for &h in held {
         let h = usize::from(h);
         let Some(s) = r.slots.get(h) else {
             continue;
@@ -78,7 +93,9 @@ pub(in crate::control) fn copy_options<
         let Some(e) = gx_view::chars::get(&v, h) else {
             continue;
         };
-        if s.status & gx_state::zone::status::PHASED_OUT != 0 {
+        // A token in a graveyard is no card (CR 111.6, 111.7).
+        let token = yards && s.status & gx_state::zone::status::TOKEN != 0;
+        if token || s.status & gx_state::zone::status::PHASED_OUT != 0 {
             continue;
         }
         let obj = gx_state::store::ObjRef {
@@ -88,6 +105,12 @@ pub(in crate::control) fn copy_options<
         .to_u32();
         let mut cand = gx_view::chars::candidate(prog, &e, obj, &c.filter, Some(s));
         crate::facts::fill_turn_history(&mut cand, &c.filter, &r, h);
+        // Engine point (CR 700.4, wrong): any card counts as one put there from the battlefield this turn.
+        if yards && gx_state::mutant::on("entry-copy-ignores-arrival") {
+            let at = gx_prog::filter::blocked_by::ARRIVED_SHIFT;
+            cand.blocked_by &= (1 << at) - 1;
+            cand.blocked_by |= gx_state::facts::arrived::BATTLEFIELD << at;
+        }
         if gx_prog::filter::test(&c.filter, &cand, &fcx) && !chain.had(prog, e.copy) {
             n += 1;
             if !each(h) {

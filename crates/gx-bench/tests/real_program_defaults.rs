@@ -44,6 +44,7 @@ const KEPT: &[(&str, &str)] = &[
     ("counter_limit", "the same: no real face has one, so None is the answer for every face (CR 704.5r)"),
     ("has_source_pick", "read off RealBook's own routines once, by `rare_scan`, for the word that `rare` answers (CR 609.7a)"),
     ("has_source_while", "as `has_source_pick` (CR 611.2b)"),
+    ("has_delayed_source", "as `has_source_pick` (CR 603.7d)"),
     ("rare_scan", "reads RealBook's own methods once, when `RealBook::of` makes the word that `rare` answers"),
     ("tally_reads", "derived from `tally_clamp`, which RealBook overrides from its rows"),
     ("face_down", "the plain, cloak and disguise profiles are fixed by the rules (CR 708.2, 701.58a, 702.168b); the default builds exactly those, and the stand-in differs only for a wrong engine"),

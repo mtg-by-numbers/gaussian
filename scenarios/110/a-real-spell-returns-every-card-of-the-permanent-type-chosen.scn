@@ -1,0 +1,153 @@
+# Oracle id e2375f13-fd45-4087-abd1-c884acc6c736: six permanent types are offered (CR 110.4a), and each is chosen once; a card of two types
+# comes back with the first of them, an instant card with none.
+scenario a-real-spell-returns-every-card-of-the-permanent-type-chosen
+cites 110.4a
+source cr-rule 110.4a
+seats 4
+format commander
+tag oracle choice graveyard
+def "Card A" oracle e2375f13-fd45-4087-abd1-c884acc6c736
+def "Rod" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Aura" oracle 8aa97d25-cd51-4ceb-b7eb-af64f0914a8c
+def "Gate" oracle bf75a3d1-f184-4b48-a913-21caee1db084
+def "Mage" oracle e1a13723-a6b1-4160-8eb5-f7a4860898a3
+def "Golem" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Bolt" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 hand "Card A" as @s0
+card p1 hand "Card A" as @s1
+card p1 hand "Card A" as @s2
+card p1 hand "Card A" as @s3
+card p1 hand "Card A" as @s4
+card p1 hand "Card A" as @s5
+card p1 graveyard "Rod" as @rod
+card p1 graveyard "Ox" as @ox
+card p1 graveyard "Aura" as @aura
+card p1 graveyard "Gate" as @gate
+card p1 graveyard "Mage" as @mage
+card p1 graveyard "Golem" as @golem
+card p1 graveyard "Bolt" as @bolt
+card p2 graveyard "Ox" as @theirs
+mana p1 {30}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered mode 5
+not-offered mode 6
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @rod hand
+zone @ox graveyard
+zone @aura graveyard
+zone @gate graveyard
+zone @mage graveyard
+zone @golem hand
+zone @bolt graveyard
+zone @theirs graveyard
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @rod hand
+zone @ox graveyard
+zone @aura graveyard
+zone @gate graveyard
+zone @mage graveyard
+zone @golem hand
+zone @bolt graveyard
+zone @theirs graveyard
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+zone @rod hand
+zone @ox hand
+zone @aura graveyard
+zone @gate graveyard
+zone @mage graveyard
+zone @golem hand
+zone @bolt graveyard
+zone @theirs graveyard
+
+[actions]
+p1 cast @s3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+zone @rod hand
+zone @ox hand
+zone @aura hand
+zone @gate graveyard
+zone @mage graveyard
+zone @golem hand
+zone @bolt graveyard
+zone @theirs graveyard
+
+[actions]
+p1 cast @s4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+
+[expect]
+zone @rod hand
+zone @ox hand
+zone @aura hand
+zone @gate hand
+zone @mage graveyard
+zone @golem hand
+zone @bolt graveyard
+zone @theirs graveyard
+
+[actions]
+p1 cast @s5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 5
+
+[expect]
+zone @rod hand
+zone @ox hand
+zone @aura hand
+zone @gate hand
+zone @mage hand
+zone @golem hand
+zone @bolt graveyard
+zone @theirs graveyard

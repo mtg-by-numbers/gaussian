@@ -52,6 +52,11 @@ const COMBAT: &str = "a-real-combat-damage-exile-lets-its-controller-cast-but-no
 const KEPT_FREE: &str = "a-real-free-cast-of-an-exiled-card-ends-with-the-turn";
 const KEPT_OF_THEIRS: &str = "a-real-spell-of-an-opponents-library-is-cast-for-nothing-this-turn";
 
+const KINDS: &str =
+    "a-real-planeswalker-lets-cards-it-exiled-of-each-kind-be-played-this-turn";
+const VEIL: &str = "a-real-permission-of-a-creature-that-died-lasts-to-the-end-of-the-next-turn";
+const STORM: &str = "a-real-effect-of-two-permissions-gives-land-plays-and-free-casts";
+
 const X_FREE: &str = "a-real-permission-to-play-for-nothing-makes-x-zero";
 
 const BACK: &str = "a-real-card-exiled-to-be-played-is-played-as-the-land-its-back-is";
@@ -61,6 +66,7 @@ const BACK_TOP: &str = "a-real-permission-to-play-lands-from-the-library-plays-a
 const BACK_CAST: &str = "a-real-permission-to-cast-does-not-play-the-land-on-a-cards-back";
 const BACK_NEXT: &str = "a-real-permission-for-your-next-turn-plays-the-land-on-a-cards-back";
 
+const TWO_SEATS: &str = "a-real-spell-lets-two-players-play-what-each-of-them-exiled";
 const TWO: &str = "a-real-spell-with-two-permissions-is-exiled-only-by-the-one-that-says-so";
 const TWO_HALF: &str = "a-real-half-with-two-permissions-is-exiled-only-by-the-one-that-says-so";
 const RULE_HALF: &str =
@@ -72,13 +78,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OutlivesItsTurn,
         &["609.4b", "611.1", "601.3", "513.1", "305.2", "111.10t"],
-        &[BETWEEN, NEXT, THEFT, WINDOWS, LAND_DROP, JUNK, KEPT_FREE],
+        &[BETWEEN, NEXT, THEFT, WINDOWS, LAND_DROP, JUNK, KEPT_FREE, KINDS, VEIL],
     ),
-    (M::EndsAsItsLastTurnBegins, &["611.1"], &[NEXT]),
-    (M::ForEverySeat, &["609.4b", "611.1"], &[THEFT, KEPT_FREE]),
+    (M::EndsAsItsLastTurnBegins, &["611.1"], &[NEXT, VEIL]),
+    (M::ForEverySeat, &["609.4b", "611.1", "406.3"], &[THEFT, KEPT_FREE, TWO_SEATS, KINDS]),
     (M::CoversAnySpell, &["601.3"], &[FREE]),
     (M::CastOnlyPlaysLands, &["601.3", "611.1", "406.1"], &[FREE, BACK_CAST, COMBAT]),
-    (M::FreeCastPays, &["601.2f", "601.3"], &[FREE, X_FREE, KEPT_OF_THEIRS]),
+    (M::FreeCastPays, &["601.2f", "601.3"], &[FREE, X_FREE, KEPT_OF_THEIRS, STORM]),
     (M::BackLandNotOffered, &["305.1"], &[BACK, BACK_NEXT, BACK_GROUP, BACK_YARD, BACK_TOP]),
     (M::ExilingHidesTheOther, &["614.1a"], &[TWO, TWO_HALF, RULE_HALF]),
 ];

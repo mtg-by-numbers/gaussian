@@ -27,7 +27,7 @@
 //! the attackers.
 
 use gx_ir::ability::TriggerEvent;
-use gx_ir::filter::{Filter, Zone};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{self, Cond, cond, this};
 
@@ -72,6 +72,16 @@ pub(super) fn cond(
 pub(super) fn named(ev: &TriggerEvent, c: &Compiled, targets: &[spell::Target]) -> u8 {
     let read = c.reads_event_subject || targets.iter().any(|t| t.filter.reads_event_player());
     u8::from(ev.names_attacked() && read) * this::PER_PLAYER
+}
+
+/// The `seat` bits of the players whose attackers an `AttacksEachDefender` row counts (CR 508.3a, 508.3b).
+pub(super) fn defenders(players: &PlayerSet) -> Result<u8, Refusal> {
+    match players {
+        PlayerSet::All => Ok(0),
+        PlayerSet::Opponents(PlayerRef::You) => Ok(spell::seat::OTHERS),
+        PlayerSet::One(PlayerRef::You) => Ok(spell::seat::DEFENDER),
+        _ => Err("engine:attacks a player of another set".into()),
+    }
 }
 
 /// [`cond`] of an event of the whole declaration, or of any other event.

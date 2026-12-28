@@ -177,7 +177,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::RevealUntil { .. }
         | Library::RevealUntilRest { .. }
         | Library::ExileUntil { .. } => until_reads(l, seen),
-        Library::RevealFound(_) | Library::RevealTop { .. } => {}
+        Library::RevealFound(_) => {}
         Library::RevealMatching { .. }
         | Library::RevealTops { .. }
         | Library::RevealAtRandom { .. } => reveal_reads(l, seen),
@@ -289,7 +289,7 @@ fn put_reads(l: &Library, seen: &mut Seen) {
             *controller,
             matches!(
                 *to,
-                Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed
+                Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_)
             ),
             None,
             None,

@@ -1,0 +1,89 @@
+# One of a pair with a soulbond creature (a41e632f) is destroyed. Its controller may return it at
+# the beginning of their next upkeep, and says yes. It is a new object then, and may be paired
+# again.
+scenario each-of-a-soulbond-pair-comes-back-at-the-next-upkeep
+cites 702.95e 400.7
+source cr-rule 702.95e
+seats 4
+format commander
+tag oracle multiplayer static trigger dies delayed
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Bond Angel" oracle a41e632f-9d36-44d2-b1dd-e17df0d2486e
+
+[setup]
+card p1 battlefield "Bond Angel" as @s
+card p1 hand "Moss Bear" as @a
+mana p1 {1}{G}
+card p2 hand "Spark" as @k
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 cast @k target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+stats @s 4 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 upkeep
+[expect]
+count p1 stack 1
+zone @a graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+zone @a battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+decision p1 priority upkeep
+count p1 stack 0

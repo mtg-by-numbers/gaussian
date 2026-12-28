@@ -484,8 +484,8 @@ ordinal = 51
 name = "DelayedAdd"
 group = "effect"
 writes = ["DELAYED", "LKI"]
-payload = [{ operand = "c", width = 24, means = "delayed record" }]
-names = "603.7"
+payload = [{ operand = "c", width = 24, means = "delayed record" }, { operand = "cause", width = 8, means = "bit 0: no new record, record c takes the staged 36-word LKI image as its source's; bit 1: the image is followed by its facts word, 4 u16 words" }]
+names = "603.7, 603.7d, 608.2h"
 
 [[kind]]
 ordinal = 52

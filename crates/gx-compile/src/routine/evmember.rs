@@ -51,6 +51,7 @@ pub(super) fn any(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    super::counter_test::of_member(f)?;
     let some = t.reg()?;
     t.lines.push(format!("LOAD r{some}, #0"));
     each(c, t, |c, t, m| {

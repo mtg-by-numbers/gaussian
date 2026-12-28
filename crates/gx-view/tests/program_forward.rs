@@ -508,6 +508,7 @@ impl Program for NonDefault {
     fn madness_x(&self, _: u16, _: u8) -> u8 { 1 }
     fn has_first_tap(&self) -> bool { true }
     fn has_first_counter(&self) -> bool { true }
+    fn has_activated_trigger(&self) -> bool { true }
     fn has_miracle(&self) -> bool { true }
     fn miracle(&self, _: u16, _: u8) -> bool { true }
     fn has_restricted_mana(&self) -> bool {
@@ -542,6 +543,7 @@ impl Program for NonDefault {
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { true }
     fn has_source_pick(&self) -> bool { true }
+    fn has_delayed_source(&self) -> bool { true }
     fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         &SAMPLE_PLAYER_RULES
     }
@@ -662,6 +664,7 @@ impl Program for NonDefault {
     fn reads_arrivals(&self) -> bool { true }
     #[rustfmt::skip]
     fn reads_counters_put(&self) -> bool { true }
+    fn reads_pairs(&self) -> bool { true }
     #[rustfmt::skip]
     fn mana_with_prev(&self, _: u16) -> bool { true }
 }
@@ -723,7 +726,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);
     assert!(p.has_madness() && p.madness_x(0, 0) == 1);
     assert!(p.has_miracle() && p.miracle(0, 0));
-    assert!(p.has_first_tap() && p.has_first_counter());
+    assert!(p.has_first_tap() && p.has_first_counter() && p.has_activated_trigger());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     assert!(p.has_restricted_mana());
     assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
@@ -737,6 +740,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_mana_spent());
     assert!(p.has_spell_copy());
     assert!(p.has_source_pick());
+    assert!(p.has_delayed_source());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
     assert!(p.cant_be_countered(1, 0));
     assert!(p.trigger_cant_be_countered(1));
@@ -769,7 +773,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_door(1, 0, 0), 2);
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
-    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.reads_counters_put() && p.mana_with_prev(1));
+    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.reads_counters_put() && p.reads_pairs() && p.mana_with_prev(1));
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
     assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);

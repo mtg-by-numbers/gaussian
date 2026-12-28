@@ -1,0 +1,48 @@
+# Card A (Oracle id 7df50107) shows p1 the top card of their own library and the face-down creatures
+# they don't control, at any time (CR 708.5). A draw makes another card the top one, and p1 sees that
+# one too and not the next. p2 then casts a creature face down: p1 sees it once it is on the
+# battlefield, and nobody else learns any of these cards.
+scenario a-real-artifact-shows-the-top-card-and-the-face-down-creatures-of-others
+cites 708.5 401.5
+source cr-rule 708.5
+seats 4
+format commander
+tag face-down multiplayer oracle
+def "Stand-in Spyglass" oracle 7df50107-25d8-47dc-9a13-27b257cfbf6f
+def "Hidden Elf" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+card p2 hand "Hidden Elf" as @x
+mana p2 {3}
+card p1 battlefield "Stand-in Spyglass" as @glass
+card p1 library "Stand-in Bear" as @k0
+card p1 library "Stand-in Giant" as @k1
+card p1 library "Stand-in Bear" as @k2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 op DRAW p1 1
+
+p2 cast @x as face-down
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+known @x p1
+not-known @x p3
+not-known @x p4
+known @k1 p1
+not-known @k1 p2
+not-known @k1 p3
+not-known @k2 p1

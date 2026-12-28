@@ -149,6 +149,22 @@ fn a_source_that_left_writes_no_src() {
     assert!(!obj_of(&line, 20).contains("\"src\""), "{line}");
 }
 
+/// CR 800.4a, 608.2m: an ability whose controller left keeps its slot for the rest of its text and has
+/// ceased to exist, so nobody is shown it; another player's ability is still there.
+#[test]
+fn the_ability_of_a_player_who_left_is_not_shown() {
+    let mut t = Game::new();
+    t.put(10, 2);
+    let src = t.obj(10);
+    t.push(20, src, true);
+    let theirs = Event::new(K::PushAbility, 1).with_seat(2).with_a(21).with_b(src).with_c(1);
+    t.em(theirs.with_flags(ACTIVATED_FLAG));
+    let listed = |t: &mut Game, slot: u16| t.view(0).contains(&format!("{{\"o\":{slot},"));
+    assert!(listed(&mut t, 20) && listed(&mut t, 21));
+    t.em(Event::new(K::SeatLeaves, 1).with_b(1 << 1));
+    assert!(!listed(&mut t, 20) && listed(&mut t, 21));
+}
+
 /// A face-down source is named by its slot only; its card is not sent to
 /// the opponent.
 #[test]

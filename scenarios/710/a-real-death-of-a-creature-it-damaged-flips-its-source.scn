@@ -1,0 +1,80 @@
+# One creature flips when a creature it dealt damage to this turn dies; one deals 1 damage to a damaged creature and flips when
+# that creature dies this turn (CR 710.1b, 603.2).
+scenario a-real-death-of-a-creature-it-damaged-flips-its-source
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Scorcher" oracle 5b18d2fd-bc65-49a2-b812-c217f125571d
+def "Recruit" oracle 82959ca2-cd96-4cca-9ce0-afb8db209860
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tough" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+
+[setup]
+card p1 battlefield "Recruit" as @r
+card p1 battlefield "Scorcher" as @o
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Bear" as @b
+card p2 battlefield "Bear" as @c
+card p2 battlefield "Tough" as @d
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @c
+
+[expect]
+stats @r 1 1
+
+[actions]
+p1 op DEAL_DAMAGE @r @a 1
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @r 3 4
+has-keyword @r double-strike
+colour @r W
+stats @o 2 2
+
+[actions]
+p1 op DEAL_DAMAGE @r @b 1
+p1 activate @o ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @o 4 4
+colour @o R
+
+[actions]
+p1 op DEAL_DAMAGE @r @d 1
+p1 op UNTAP @o
+p1 activate @o ability 0 target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d graveyard

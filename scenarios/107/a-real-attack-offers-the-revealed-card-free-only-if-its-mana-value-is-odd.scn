@@ -1,0 +1,111 @@
+# Oracle id 4eec6838-3565-407f-8941-ce9421402f0b: each player attacks with one in turn. A card of mana value 3 is cast for nothing; one of cost
+# {X}{G}, mana value 1 in a library (CR 202.3e), is not cast, so it is drawn; one of mana value 2 and a land,
+# mana value 0, are not offered and are drawn.
+scenario a-real-attack-offers-the-revealed-card-free-only-if-its-mana-value-is-odd
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle cast free-cast attack library
+def "Card A" oracle 4eec6838-3565-407f-8941-ce9421402f0b
+def "Three" oracle 10871545-1c44-4e31-a49a-5b16c3b5cac5
+def "One" oracle 38517711-e570-4337-b269-addcf8bfdd74
+def "Two" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @s1
+card p2 battlefield "Card A" as @s2
+card p3 battlefield "Card A" as @s3
+card p4 battlefield "Card A" as @s4
+card p1 library "Three" as @three
+card p2 library "Filler Card"
+card p2 library "One" as @one
+card p3 library "Filler Card"
+card p3 library "Two" as @two
+card p4 library "Filler Card"
+card p4 library "Land" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three battlefield
+count p1 hand 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @s2 p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose done
+
+[expect]
+zone @one hand
+
+[actions]
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @s3 p4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @two hand
+decision p3 priority
+
+[actions]
+p3 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack @s4 p1
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @land hand
+decision p4 priority

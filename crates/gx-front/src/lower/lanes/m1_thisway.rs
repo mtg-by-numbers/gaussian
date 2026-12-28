@@ -7,12 +7,11 @@
 //! | `Transition { phase: Before, result: r }` over a sacrifice, a destroy or a `Move` to any zone but the battlefield | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j, 608.2h |
 //! | `CountObjects` of `Transition { phase: After, result: r }` over a `Move` to any zone but the battlefield | `ObjSet::Moved(i)` | 608.2c, 400.7j |
 //! | `CountObjects` of `Matching { card types, Transition { phase: Before, result: r } }` over a `Move` of graveyard cards | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j |
-//! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` (also inside the one `Optional` body the exile is first in, and inside a `ReflexiveTrigger`'s own body, whose effects count from 0; `exile_read`) | `ObjSet::Moved(i)` | 610.3a, 608.2d |
-//! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: Before, .. } }` over a move of battlefield permanents, the tests the mover does not imply being up to three of a controller, a card type, its absence and "nontoken" (`thisway_lki`) | `ObjSet::MovedBefore(i, rest)` | 608.2h, 111.7 |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
+//! | `CountObjects` of `Matching { subtypes only, Transition { phase: After, result: r } }` over a `Move` of permanents ("if the exiled card is a God card") | `ObjSet::MovedWhere(i, AllOf[subtypes, Card])`: the card where it is now | 108.2b, 111.6, 400.7 |
 //! | the same reads inside a spree mode's own `Spell`, whose effects count from 0 (`lower::spree`) | the same | 702.172a, 608.2c |
 //! | `Performed(r)` of a life loss, a life gain, a draw or damage | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
@@ -29,8 +28,7 @@
 //! hands the shared lowering a copy of the ability whose nodes carry that
 //! index in an `effect` member. The `set` hook then reads the member; a node
 //! without one (no such instruction, a mover that is not a sacrifice, a
-//! destroy or a move that stays off the battlefield, a reference inside a nested body other than an `Optional`'s or a `ReflexiveTrigger`'s own, or the "after" phase of any
-//! move but an exile a `ReturnAfter` reads) refuses
+//! destroy or a move that stays off the battlefield) is `result_set`'s, or refuses
 //! `shape:this way source`. A `Matching` the mover's filter does not imply
 //! refuses `shape:matching this way`. A devotion count over any other objects
 //! refuses `shape:mana symbols`.
@@ -44,6 +42,7 @@ use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::exile_read;
 use crate::lower::result_set;
+use crate::lower::thisway_lki::{moves_permanents, one_permanent};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -518,8 +517,12 @@ fn resolved(ins: &[Value]) -> Swap<Vec<Value>> {
         // CR 608.2c: the objects a loop runs over; its body reads them by their binding.
         if kind(inst) == Some("ForEachObject") {
             let set = args(inst).get("objects").unwrap_or(&Value::Null);
-            if let Some(new) = map_node(set, &mut |n| resolve(ins, j, n))? {
-                out[j] = with(inst, "args", with(args(inst), "objects", new));
+            let new = match map_node(set, &mut |n| resolve(ins, j, n))? {
+                Some(new) => Some(with(inst, "args", with(args(inst), "objects", new))),
+                None => result_set::resolve(ins, j, inst, by_place)?,
+            };
+            if let Some(new) = new {
+                out[j] = new;
                 changed = true;
             }
             continue;
@@ -550,7 +553,7 @@ fn branch(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
         hit = true;
     }
     for arm in ["then", "otherwise"] {
-        if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null), false)? {
+        if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null))? {
             a = with(&a, arm, new);
             hit = true;
         }
@@ -578,25 +581,20 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
         };
         return Ok(new.map(|new| with(inst, "args", with(a, "operation", new))));
     }
-    if let Some(new) = exile_read::play_cards_exiled(ins, j, op)? {
-        return Ok(Some(with(inst, "args", with(a, "operation", new))));
-    }
     let new = map_node(op, &mut |n| resolve(ins, j, n))?;
     Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
 }
 
 /// A nested body (`then` or `otherwise` of an `If`, or an `Optional`'s body) at
-/// position `j` of `ins`, its effects' references to earlier outer instructions
-/// marked. When `self_exile` is true, also marks `InZone(Exile, Transition)`
-/// naming `nested[0]`'s exile at outer effect index `base` (CR 608.2c, 608.2d).
-pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Value> {
+/// position `j` of `ins`, its effects' references to earlier instructions, outer or of
+/// the same body, marked (CR 608.2c, 608.2d).
+pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value) -> Swap<Value> {
     let Some(nested) = body.get("instructions").and_then(Value::arr) else {
         return Ok(None);
     };
     let mut out = nested.to_vec();
     let mut changed = false;
-    let mut base = None;
-    for (k, x) in out.iter_mut().enumerate() {
+    for x in &mut out {
         // An arm in the arm reads the same earlier instructions (CR 608.2c).
         let inner = match kind(x) {
             Some("If") => branch(ins, j, x)?,
@@ -604,12 +602,6 @@ pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value, self_exi
             _ => None,
         };
         if let Some(new) = inner.map_or_else(|| effect_at(ins, j, x), |new| Ok(Some(new)))? {
-            *x = new;
-            changed = true;
-        } else if self_exile
-            && k > 0
-            && let Some(new) = exile_read::exiled_in_optional(ins, j, nested, x, &mut base)?
-        {
             *x = new;
             changed = true;
         }
@@ -682,8 +674,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = counted_after(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = exile_read::exiled_in_zone(ins, j, n, None)?
-        .or(super::entered_ref::run(ins, j, n)?)
+    if let Some(m) = super::entered_ref::run(ins, j, n)?
         .or(super::while_source::tapped_ref(ins, j, n)?)
     {
         return Ok(Some(m));
@@ -705,18 +696,14 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         }
         _ => return Ok(None),
     };
-    // CR 610.3a: "until this leaves", the objects an exile moved, read only
-    // by the return ([`returns_after`]).
     let phase = args(t).get("phase").and_then(Value::str);
-    let exile = kind(n) == Some("Transition") && phase == Some("After") && returns_after(&ins[j]);
     let named = if matches!(kind(t), Some("Performed" | "CountersRemoved")) {
         Some(args(t))
-    } else if phase == Some("Before") || exile {
+    } else if phase == Some("Before") {
         args(t).get("result")
     } else {
         None
     };
-    let movers = if exile { EXILERS } else { movers };
     if t.get(EFFECT).is_some() {
         return Ok(None);
     }
@@ -726,9 +713,6 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some((idx, op)) = mover(ins, j, r, movers)? else {
         return Ok(None);
     };
-    if exile && !exiles(op) {
-        return Ok(None);
-    }
     if let Some(g) = filter
         && !implied(g, op)
     {
@@ -904,9 +888,31 @@ fn counted_after(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     }
     let marked = with(t, EFFECT, Value::Int(idx));
     Ok(Some(match filter {
-        Some(_) => with(n, "args", with(a, "args", with(args(a), "objects", marked))),
+        Some(f) => {
+            let mut m = with(args(a), "objects", marked);
+            let moved = op.get("objects").unwrap_or(&Value::Null);
+            if subtypes(f) && (moves_permanents(moved) || one_permanent(moved)) {
+                m = with(&m, "filter", a_card(f));
+            }
+            with(n, "args", with(a, "args", m))
+        }
         None => with(n, "args", marked),
     }))
+}
+
+/// Whether `f` is subtypes only and names no zone: the text asks about the card a permanent became
+/// (the release names the zone when it asks about the permanent).
+fn subtypes(f: &Value) -> bool {
+    atoms(f).iter().all(|a| kind(a) == Some("Subtype"))
+}
+
+/// `f` and "is a card": a token is none (CR 108.2b, 111.6).
+fn a_card(f: &Value) -> Value {
+    let card = Value::Obj(vec![("kind".into(), Value::Str("IsCard".into()))]);
+    Value::Obj(vec![
+        ("args".into(), Value::Arr(vec![f.clone(), card])),
+        ("kind".into(), Value::Str("AllOf".into())),
+    ])
 }
 
 /// Whether `f` is card types only (an `AllOf` of `CardType` tests).
@@ -942,13 +948,8 @@ fn enters(op_args: &Value) -> bool {
             && !crate::lower::thisway_lki::is_target_word(objects))
 }
 
-/// The operation whose moved objects a `ReturnAfter` names.
+/// The operations that may send their objects to exile.
 pub(in crate::lower) const EXILERS: &[&str] = &["Move"];
-
-/// Whether instruction `inst` is a `ReturnAfter` (CR 610.3a).
-fn returns_after(inst: &Value) -> bool {
-    kind(args(inst).get("operation").unwrap_or(&Value::Null)) == Some("ReturnAfter")
-}
 
 /// Whether a `Move`'s arguments send its objects to exile.
 pub(in crate::lower) fn exiles(op_args: &Value) -> bool {

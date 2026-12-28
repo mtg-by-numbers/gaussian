@@ -1,0 +1,50 @@
+# Four seats. The creature (Oracle id e3c85068) is p1's own. It dies, p1 is asked once, exiles it and
+# searches their library (CR 400.7e, 608.2c).
+scenario exiling-your-own-creature-that-died-searches-your-library
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag trigger optional payment control multiplayer oracle
+def "Yard Stand-in" oracle e3c85068-b4b6-40b9-a16c-5c3b2d059ec4
+def "Kill Stand-in" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stolen Stand-in" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 battlefield "Yard Stand-in" as @x
+card p1 hand "Kill Stand-in" as @m
+mana p1 {1}{B}{B}
+card p1 library "Stolen Stand-in" as @f
+card p1 battlefield "Filler Card" as @host
+tape shuffle p1 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @x exile
+decision p1 choose
+offered choose @f

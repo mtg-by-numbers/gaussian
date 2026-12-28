@@ -1,6 +1,6 @@
-# CR 401.2, 701.20a: p2 reveals their hand (4a3f1110), so every player knows the creature that stays there. Then p2
-# puts a card from their hand on top of their library as a cost (8460abd9), without showing which: p2 knows that it
-# is the creature, the others do not.
+# CR 401.2, 701.20a: p2 reveals their hand (4a3f1110), so every player knows the two creatures that stay there. Then p2
+# puts one of them on top of their library as a cost (8460abd9), without showing which: p2 knows which it
+# is, the others do not.
 scenario a-real-card-shown-in-a-hand-is-lost-when-its-owner-puts-one-on-top
 cites 401.2
 source cr-rule 401.2
@@ -16,6 +16,7 @@ card p1 hand "Later Thought" as @s
 card p2 battlefield "Homebound" as @h
 card p2 hand "Moss Bear" as @a
 card p2 hand "Moss Bear" as @b
+card p2 hand "Moss Bear" as @c
 mana p1 {1}{B}
 card p1 library "Filler Card" x 6
 card p2 library "Filler Card" x 6

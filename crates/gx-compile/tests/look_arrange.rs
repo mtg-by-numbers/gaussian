@@ -86,7 +86,7 @@ fn rest_on_top_of_one_card_moves_nothing() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-        MOVE_SET s0, #1, #0; RET";
+        MOVE_SET s0, #1, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     assert!(c.library);
@@ -170,7 +170,7 @@ fn a_take_of_every_card_that_passes_asks_nothing() {
         SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #17; \
         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1; NEXT #14; BATCH_CLOSE; \
         FOR_EACH_IN r0, s0, #23; TEST r2, #10, r0; JUMP_IF_NOT r2, #22; SET_ADD s1, r0, #0; \
-        NEXT #18; MOVE_SET s1, #1024, #0; RET";
+        NEXT #18; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -186,7 +186,7 @@ fn rest_on_the_bottom_is_a_random_bottom() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-        MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET";
+        MOVE_SET s0, #1, #1024; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -202,7 +202,7 @@ fn rest_to_the_graveyard_is_one_move() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-        MOVE_SET s0, #1, #0; MOVE_SET s1, #3, #0; RET";
+        MOVE_SET s0, #1, #1024; MOVE_SET s1, #3, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -448,13 +448,14 @@ fn a_reveal_enters_a_card_with_counters_and_a_grant_reads_the_arrival() {
 }
 
 /// The places a take and the rest go to in one move each: the graveyard, exile,
-/// the top, the hand (CR 400.3, 400.7j).
+/// the top, the hand (CR 400.3, 400.7j). The move of a revealed card to the top says that all know it
+/// there (bit 10, CR 401.2, 701.20a).
 #[test]
 fn a_take_and_the_rest_go_to_the_named_zones() {
     let rows = [
-        (Destination::Graveyard, 3, Rest::Exile, 5),
-        (Destination::Exile, 5, Rest::Hand, 1),
-        (Destination::LibraryTop, 0, Rest::Graveyard, 3),
+        (Destination::Graveyard, "3, #0", Rest::Exile, 5),
+        (Destination::Exile, "5, #0", Rest::Hand, 1),
+        (Destination::LibraryTop, "0, #1024", Rest::Graveyard, 3),
     ];
     for (to, taken, rest, left) in rows {
         let look = arrange(Value::Fixed(3), Take::UpTo(1), Dest::Zone(to), rest);
@@ -465,7 +466,7 @@ fn a_take_and_the_rest_go_to_the_named_zones() {
                  LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
                  SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
                  FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-                 MOVE_SET s0, #{taken}, #0; MOVE_SET s1, #{left}, #0; RET"
+                 MOVE_SET s0, #{taken}; MOVE_SET s1, #{left}, #0; RET"
             ))
         );
     }

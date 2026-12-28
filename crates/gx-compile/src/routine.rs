@@ -67,7 +67,7 @@ mod emblem;
 mod entering;
 pub(crate) mod evmember;
 mod excess;
-mod exchange;
+pub(crate) mod exchange;
 mod fight;
 pub mod fit;
 pub(crate) mod flow;
@@ -81,6 +81,7 @@ pub(crate) mod results;
 mod sacrifice_special;
 mod seats;
 mod tokens;
+pub(crate) use tokens::{NEXT_ATTACK_OFF, next_attack};
 mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, cast_x, counters_lki, group_pick};
@@ -95,8 +96,8 @@ mod made;
 pub(crate) mod mana;
 mod members;
 pub(crate) mod mill_this_way;
+mod play_shown;
 mod reveal_set;
-mod reveal_top;
 use members::{one_obj, one_obj_ops};
 mod bound_count;
 pub(crate) mod delayed_trigger;
@@ -146,7 +147,7 @@ use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
     arm_hole, emit_guards, emit_skips, eval_guards, event_other, giver, host_lki, host_of,
     owner_needs_live_guard, patch_arm, patch_guards, patch_skips, resolve_obj, set_filter,
-    set_filter_owner, set_filter_seats, skip_hole,
+    set_filter_owner, set_filter_seats, skip_hole, source_of,
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref};
@@ -316,10 +317,13 @@ pub(crate) struct Text<'s> {
     /// first effect so a read after it moves uses the stale reference the
     /// `Resolve` frame holds (CR 608.2h); [`NO_COPY`] for a target the body
     /// reads no information about or never moves.
-    /// Slots `8..16` hold the controller of target `i - 8` read at the start (CR 608.2c).
-    pub(super) copies: [u8; 16],
+    /// Slots `8..16` hold the controller of target `i - 8` read at the start (CR 608.2c), slots
+    /// `16..24` the source of the ability that is target `i - 16` (CR 113.7a).
+    pub(super) copies: [u8; 24],
     /// When each object reference of the body is read (`asof`, #6643).
     pub(super) asof: asof::Plan,
+    /// Where a pass of a body done again begins, and how ([`repeat::open`]).
+    again: Option<repeat::Pass>,
     /// The lines emitted before the body's first effect (the target copies):
     /// an `Intervening` is first only at this pc (CR 603.4).
     prologue: usize,
@@ -394,11 +398,12 @@ pub(crate) struct Text<'s> {
 }
 
 impl Text<'_> {
-    /// Clears the live search state after its found set is consumed.
+    /// Clears the live search state after its found set is consumed. Whether every player saw the
+    /// cards (`found_shown`) stays: a second put may move the rest of them, or the same ones when a
+    /// branch did not. The next search or look sets it again.
     pub(super) fn clear_found(&mut self) {
         self.found_live = false;
         self.last_search = None;
-        self.found_shown = false;
     }
 }
 
@@ -479,8 +484,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::CantBeRegenerated(s) => {
             each_obj(s, alone, false, t, c, sacrifice::cant_regenerate)?;
         }
-        Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
-        Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
+        Effect::Transform(s) => transform::line(s, transform::TRANSFORM, alone, t, c)?,
+        Effect::Convert(s) => transform::line(s, transform::CONVERT, alone, t, c)?,
+        Effect::Flip(s) => transform::line(s, transform::FLIP, alone, t, c)?,
         Effect::UnlockDoor(s) => door::line(s, false, alone, t, c)?,
         Effect::LockOrUnlockDoor(s) => door::line(s, true, alone, t, c)?,
         Effect::Unprepare(s) => prepared::line(s, false, alone, c, t)?,
@@ -533,7 +539,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
-        Effect::PlayCards(x) => reveal_top::play(x, c, t)?,
+        Effect::PlayCards(x) => play_shown::play(x, c, t)?,
         Effect::TurnRule(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
@@ -554,8 +560,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. }
-        | Effect::ChooseCreatureType
-        | Effect::ChooseCardName(_)
+        | Effect::ChooseCreatureType(_)
+        | Effect::ChooseCardName(..)
         | Effect::Explore(_)
         | Effect::KeywordAct(_)
         | Effect::OwnersGainControl(_)
@@ -571,6 +577,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::BecomeBlocked(_)
         | Effect::RemoveFromCombat(_) => m1p::combat::line(e, c, t)?,
         Effect::ExchangeControl(a, b) => exchange::line((*a, *b), t)?,
+        Effect::ExchangeLife(p, with) => exchange::life(p, with, c, t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
@@ -588,6 +595,9 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
+        Effect::SeatAbility(x) if crate::effects::seat::event_ban(x).is_some() => {
+            made::event_ban(x, c, t)?;
+        }
         Effect::SeatAbility(x) => crate::effects::seat::line(x, t)?,
         Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
         Effect::MakeReplacement(x) => made::line(x, c, t)?,
@@ -599,6 +609,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         }
         Effect::TokensEnter(x) => tokens::entering(x, c, t)?,
         Effect::Repeat(n, v) => repeat::line(n, v, c, t)?,
+        Effect::Again(_) => repeat::again(t)?,
         Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. }
         | Effect::ChoosePermanent(..) => attach::later(e, c, t)?,
@@ -837,8 +848,9 @@ fn new_text<'s>(
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),
         after_batch: Vec::new(),
-        copies: [NO_COPY; 16],
+        copies: [NO_COPY; 24],
         asof: asof::Plan::of(b),
+        again: None,
         prologue: 0,
         pre_counts: Default::default(),
         token_dest: None,
@@ -878,6 +890,37 @@ fn compile_at(
     (trigger, became, kind): (bool, Zone, Kind),
     plan: Option<&word::Plan>,
 ) -> Result<Compiled, Refusal> {
+    let first = compile_pass(b, st, (trigger, became, kind), (plan, 0))?;
+    if !repeat::repeats(b)? {
+        return Ok(first);
+    }
+    // CR 608.2c: a pass begins with what the first began with, so the registers the first compile
+    // found are emptied there.
+    compile_pass(b, st, (trigger, became, kind), (plan, first.regs))
+}
+
+/// Line `l` with its filter named by its place among the words, which start at `base`: `#@F<off>` is a
+/// filter immediate, `k@F<off>` a constant operand (a raw word, `routine::mana`); both name
+/// `words[off]`.
+fn filter_at_base(l: String, base: usize) -> Result<String, Refusal> {
+    let Some(at) = l.find("@F").filter(|&at| at > 0) else {
+        return Ok(l);
+    };
+    let end = l[at + 2..]
+        .find(|ch: char| !ch.is_ascii_digit())
+        .map_or(l.len(), |k| at + 2 + k);
+    let off: usize = l[at + 2..end].parse().map_err(|_| "compile:filter ref")?;
+    Ok(format!("{}{}{}", &l[..at], base + off, &l[end..]))
+}
+
+/// One compile of the body; `regs`: the registers a body done again empties as a pass begins, as
+/// [`Compiled::regs`] has them.
+fn compile_pass(
+    b: &Body,
+    st: &Subtypes,
+    (trigger, became, kind): (bool, Zone, Kind),
+    (plan, regs): (Option<&word::Plan>, u8),
+) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
         targets: targets::used(b),
         ..Compiled::default()
@@ -894,6 +937,7 @@ fn compile_at(
     value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let kept_word = players::kept::word(&b.effects, &mut t)?;
+    let limited = repeat::open(b, regs, &mut c, &mut t)?;
     let mark = t.next;
     let fused = divided::run(b, &mut c, &mut t)?.max(kept_word);
     let kept = affected::plan(&b.effects)?;
@@ -917,6 +961,7 @@ fn compile_at(
         look_back::keep(&b.effects, i, &mut c, &mut t)?;
         results::set_apart(&mut t)?;
     }
+    repeat::close(limited, &mut t);
     t.lines.push("RET".into());
     keyword_act::end_is_last(&t.lines)?;
     word::place(&mut t.lines)?;
@@ -933,19 +978,7 @@ fn compile_at(
             Some(r) if l.contains("#@EG") => l.replace("#@EG", r),
             _ => l.clone(),
         };
-        // `#@F<off>` is a filter immediate, `k@F<off>` a constant operand
-        // (a raw word, `routine::mana`); both name `words[off]`.
-        let l = match l.find("@F").filter(|&at| at > 0) {
-            Some(at) => {
-                let end = l[at + 2..]
-                    .find(|ch: char| !ch.is_ascii_digit())
-                    .map_or(l.len(), |k| at + 2 + k);
-                let off: usize = l[at + 2..end].parse().map_err(|_| "compile:filter ref")?;
-                format!("{}{}{}", &l[..at], base + off, &l[end..])
-            }
-            None => l,
-        };
-        lines.push(l);
+        lines.push(filter_at_base(l, base)?);
     }
     c.regs = c.regs.max(t.peak).max(t.next).max(1);
     if c.regs > gx_prog::op::REGS as u8 {

@@ -63,6 +63,28 @@ pub(super) fn is_held<G: Source + ?Sized>(g: &G, e: &TrigEntry, p: &mut Pending)
     true
 }
 
+/// Whether the delayed record of entry `e` still holds something (`cond::HOLDS`, CR 603.4, 603.7c).
+#[cold]
+#[inline(never)]
+pub(super) fn still<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry) -> bool {
+    // Engine point (CR 603.4): wrong, the "if" is not asked as the event occurs.
+    gx_state::mutant::on("held-if-asked-on-resolution-only")
+        || e.flags & flags::DELAYED != 0 && any_left(g, e.row)
+}
+
+/// Whether an object that delayed record `row` holds is still the object it was (CR 400.7).
+pub(crate) fn any_left<G: EmitStore + ?Sized>(g: &mut G, row: u16) -> bool {
+    let r = g.regions();
+    !crate::control::step::none_used(r.links_free, r.links.len())
+        && crate::marks::used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .any(|l| {
+                l.link == link::HELD_ID
+                    && l.value == row
+                    && store::resolve(r.slots, ObjRef::from_u32(l.owner)).is_some()
+            })
+}
+
 /// Writes one `LinkSet` row per member in `members` for delayed record `row`
 /// in `batch` (CR 603.7c). Uses [`LINK_BY_VALUE`] so two delayed records can
 /// hold the same live object independently.
@@ -259,12 +281,45 @@ where
 /// The last-known row delayed record `row` keeps, and its facts word (CR 608.2h).
 fn kept<G: EmitStore + ?Sized>(g: &mut G, row: u16) -> Option<(Lki, u64)> {
     let r = g.regions();
-    let at = r.delayed.get(usize::from(row))?.named_lki;
-    if at == NO_LKI {
+    let d = r.delayed.get(usize::from(row))?;
+    let at = d.named_lki;
+    if at == NO_LKI || d.flags & link::KEPT == 0 {
         return None;
     }
     let l = r.lki.get(usize::from(at)).copied()?;
     Some((l, lki_row_facts(&l, r.lki_spill).unwrap_or(0)))
+}
+
+/// The last-known image and the facts word of the source of `p`, which has left, when `p` is a delayed
+/// trigger and a record of that source keeps them (CR 603.7d, 608.2h; `act::delayed_source`).
+#[cold]
+#[inline(never)]
+pub(super) fn kept_source<G: EmitStore + ?Sized>(
+    g: &mut G,
+    p: &Pending,
+) -> Option<([u8; Lki::SIZE], u64)> {
+    if p.flags & pflag::DELAYED == 0 {
+        return None;
+    }
+    // Engine point (CR 608.2h): wrong, the source is not remembered.
+    if gx_state::mutant::on("delayed-source-forgotten") {
+        return None;
+    }
+    let r = g.regions();
+    let at = r
+        .delayed
+        .iter()
+        .enumerate()
+        .find(|(i, d)| {
+            d.source == p.source
+                && d.named_lki != NO_LKI
+                && d.flags & link::KEPT == 0
+                && !is_free(r.delayed_free, *i)
+        })?
+        .1
+        .named_lki;
+    let l = r.lki.get(usize::from(at))?;
+    Some((lki_to_bytes(l), lki_row_facts(l, r.lki_spill).unwrap_or(0)))
 }
 
 /// `TriggerPend` of a record that keeps the last-known row `l`: a group of that one object with

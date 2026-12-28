@@ -122,6 +122,13 @@ fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if widened(spec.zones) & (1 << code) == 0 {
         return None;
     }
+    // CR 800.4a: a spell or ability that only finishes its text is no object on the stack.
+    if code == zone_code::STACK
+        && (r.slots.get(si))
+            .is_some_and(|s| zone::ceased(s, r.n, zone::left_seats(&r.header.seat_fields)))
+    {
+        return None;
+    }
     Some((si, z, ctl, n))
 }
 
@@ -400,6 +407,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         let m = gx_state::mutant::on("target-defender-unblocked-only");
         if (m && fl.reads_unblocked()) || (!m && fl.reads_combat_defender()) {
             c.defender = defender_code(&regions, &cx.d.view(), si, by, fl);
+            crate::control::combat::blocked_known(&regions, fl, q, fx.source)?;
             c.blocked_by = crate::control::combat::blocked_by_bits(&regions, fl, v, fx, q);
         }
         crate::facts::fill_object_facts(&mut c, &regions, si);

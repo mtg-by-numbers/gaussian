@@ -101,9 +101,12 @@ impl From<ReplError> for ActError {
 mod combat_skip;
 mod commit;
 mod counters_put;
+pub(crate) mod delayed_source;
 pub mod echo;
 pub(crate) mod entering;
 pub(crate) mod gone_token;
+mod hand_known;
+pub(crate) mod joins;
 pub(crate) mod left_types;
 mod listen;
 pub(crate) mod lki;
@@ -490,7 +493,14 @@ where
         }
         written += cut as u16;
         batch = next_batch(g).map_err(ActError::Batch)?;
-        let next = replace::phase1_via(g, d, pcx, rows, 0, None, shuf)?;
+        let next = if replace::drawn::runs(rows.rows(), 0) {
+            // CR 614.11: the rows before the routine are done, and it is next.
+            gx_view::repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)
+                .map_err(ReplError::Derive)?;
+            replace::drawn::stop(0)
+        } else {
+            replace::phase1_via(g, d, pcx, rows, 0, None, shuf)?
+        };
         match next {
             Phase1::Choose { cursor, .. } if replace::drawn::waits(rows, cursor) => cut = cursor,
             _ => {
@@ -575,6 +585,10 @@ where
             };
             take_batch(g, batch)?;
             entering::late::staged_so(rows);
+            if decider == replace::drawn::ROUTINE {
+                let (at, payload) = ((batch, cursor), run.payload);
+                return control::replace::suspend_run::<J, L, G>(g, d, log, rows, at, payload);
+            }
             let frame = control::replace::suspend::<J, L, G>(g, d, log, rows, &open, run.payload)
                 .map_err(ActError::Frame)?;
             Ok(Acted::waits(rows, frame, batch))

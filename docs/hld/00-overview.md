@@ -124,6 +124,7 @@ doc comment names its page.
 | | `control::trigger` | `TriggerOrder`: putting triggers on the stack (CR 603.3) | `frame` |
 | | `control::sba` | `Sba`: the state-based action loop (CR 704) | `frame`, `check` |
 | | `control::ascend` | Ascend on a permanent: seat check and pre-trigger grant (CR 702.131b, 702.131d) | `check` |
+| | `control::pairs` | A pair of creatures ends: its link row is freed (CR 702.95e, 702.26f) | `check` |
 | | `control::replace` | `Replace`: CR 616.1 order and choices, and the entry stage that asks "as this enters, choose ..." (CR 614.1c, 614.12) | `frame`, `decision` |
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |

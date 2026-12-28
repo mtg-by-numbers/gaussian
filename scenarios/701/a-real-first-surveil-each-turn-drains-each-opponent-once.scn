@@ -1,0 +1,62 @@
+# Four seats. A real creature (Oracle id b6836023-4475-415e-9671-980d9eb6e762) hears the first time its
+# controller surveils each turn (CR 701.25d, 603.2). p1 casts two real spells that surveil
+# (4c9bcba6-87b5-4fb3-97ee-6fe5b739337d): 1 damage to each opponent and 1 life once.
+scenario a-real-first-surveil-each-turn-drains-each-opponent-once
+cites 701.25d
+source cr-rule 701.25d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle b6836023-4475-415e-9671-980d9eb6e762
+def "Card S" oracle 4c9bcba6-87b5-4fb3-97ee-6fe5b739337d
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card S" as @s
+card p1 hand "Card S" as @s2
+mana p1 {U}{U}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p1 library "Filler Card" as @l14
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+life p2 39
+life p3 39
+life p4 39
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+decision p1 priority main1
+count p1 stack 0
+life p1 41

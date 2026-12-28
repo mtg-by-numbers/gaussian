@@ -207,7 +207,7 @@ fn unsupported_in_zone_shapes_stay_refused() {
 }
 
 /// CR 712.11a, 714.4, 110.2a: returning an exiled object to the battlefield
-/// transformed lowers to `Dest::BattlefieldTransformed` under either the
+/// transformed lowers to `Dest::BattlefieldTurned` under either the
 /// ability's controller or each card's own owner (`OwnerOf(SourceCard)`),
 /// reading every field; combining transformed with counters or extra states
 /// refuses `shape:arrival`.
@@ -240,7 +240,7 @@ fn return_to_battlefield_transformed_lowers_and_reads_all_fields() {
                 Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
                 Effect::Library(Box::new(Library::Put {
                     from: Chosen::Set(ObjSet::MovedWhere(0, Box::new(Filter::Zone(Zone::Exile)))),
-                    to: Dest::BattlefieldTransformed,
+                    to: Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed),
                     tapped,
                     controller,
                 })),
@@ -310,8 +310,8 @@ fn real_pool_cards_lower() {
         );
         if id == "a8995df6-99a7-41a7-bd3e-f34643b27947" {
             assert!(
-                dbg.contains("BattlefieldTransformed"),
-                "{id}: expected BattlefieldTransformed in lowered abilities, got {dbg}"
+                dbg.contains("BattlefieldTurned(Transformed)"),
+                "{id}: expected BattlefieldTurned(Transformed) in lowered abilities, got {dbg}"
             );
         }
     }

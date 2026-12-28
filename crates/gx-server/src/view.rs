@@ -196,9 +196,13 @@ fn zone_members(o: &mut Out, z: u8) {
 }
 
 /// The slots of zone `z`, top first.
-fn segment(g: &mut St, z: u8) -> Vec<u16> {
+pub(crate) fn segment(g: &mut St, z: u8) -> Vec<u16> {
     let r = EmitStore::regions(g);
-    zone::segment(r.order, r.zones, r.index, z).to_vec()
+    let left = zone::left_seats(&r.header.seat_fields);
+    // CR 800.4a: a spell or ability that only finishes its text is not shown.
+    let shown = |i: &u16| (r.slots.get(usize::from(*i))).is_none_or(|s| !zone::ceased(s, N, left));
+    let all = zone::segment(r.order, r.zones, r.index, z).iter();
+    all.copied().filter(shown).collect()
 }
 
 /// Writes the view as member `"view"`: header fields, each seat's public

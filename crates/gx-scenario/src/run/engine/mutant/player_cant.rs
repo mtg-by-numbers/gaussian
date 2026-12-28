@@ -15,6 +15,10 @@ group! {
     UntapBanDropped,
     /// "Can't be turned face up", "can't phase in" and "can't become suspected" let it happen (wrong, CR 614.17).
     EventBanDropped,
+    /// "Your opponents can't gain life this turn" binds the player who made it (wrong, CR 102.3).
+    MadeBanForItsMaker,
+    /// "Can't gain life for the rest of the game" ends with the turn (wrong, CR 611.2a).
+    MadeBanEndsWithTheTurn,
 }
 
 const AURA: &str = "a-real-aura-says-its-creature-cant-become-untapped-or-get-counters";
@@ -28,6 +32,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CounterBanAnyKind => "counter-ban-any-kind",
         M::UntapBanDropped => "untap-ban-dropped",
         M::EventBanDropped => "event-ban-dropped",
+        M::MadeBanForItsMaker => "made-ban-for-its-maker",
+        M::MadeBanEndsWithTheTurn => "made-ban-ends-with-the-turn",
     }
 }
 
@@ -49,6 +55,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-enchantment-stops-draws-and-life-gains-at-once",
         ],
     ),
+    (
+        M::PlayerCantDrawDropped,
+        &["121.2b"],
+        &["a-real-draw-beyond-the-turns-first-meets-no-replacement"],
+    ),
     (M::CounterBanAnyKind, &["614.17"], &[KIND]),
     (M::UntapBanDropped, &["614.17"], &[AURA]),
     (
@@ -61,6 +72,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-token-keeps-every-permanent-phased-out-until-it-dies",
         ],
     ),
+    (
+        M::MadeBanForItsMaker,
+        &["101.2"],
+        &[
+            "a-real-enchantment-stops-its-opponents-life-gains-for-a-turn",
+            "a-real-instant-stops-life-gains-and-deals-damage",
+        ],
+    ),
+    (
+        M::MadeBanEndsWithTheTurn,
+        &["101.2"],
+        &["a-real-creature-stops-the-life-gains-of-a-player-it-damaged-for-good"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -70,4 +94,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounterBanAnyKind, "gx-compile::replace::cant"),
     (M::UntapBanDropped, "gx-compile::replace::cant"),
     (M::EventBanDropped, "gx-compile::replace::cant"),
+    (M::MadeBanForItsMaker, "gx-compile::routine::made"),
+    (M::MadeBanEndsWithTheTurn, "gx-compile::routine::made"),
 ];

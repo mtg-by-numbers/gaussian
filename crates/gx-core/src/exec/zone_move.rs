@@ -29,9 +29,13 @@ pub(super) fn stack_exit(s: &Slot, n: usize) -> Option<u8> {
 }
 
 /// The `b` of a move to zone `to` with the cause operand `cause`: whether every player sees which card it is
-/// (`SHOWN_MOVE`), which only a library asks.
+/// (`SHOWN_MOVE`), which only a library and a hand ask.
 pub(super) fn shown(cause: u16, to: u8, n: usize) -> u32 {
-    let asks = cause & SHOWN_MOVE != 0 && zone::kind(to, n) == zone::ZoneKind::Library;
+    let hidden = matches!(
+        zone::kind(to, n),
+        zone::ZoneKind::Library | zone::ZoneKind::Hand
+    );
+    let asks = cause & SHOWN_MOVE != 0 && hidden;
     u32::from(asks) * seen::SHOWN
 }
 

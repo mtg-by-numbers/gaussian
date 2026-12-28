@@ -3,6 +3,8 @@
 
 use super::*;
 
+mod company;
+
 const SEED: u64 = 0x81_5eed_dead_beef;
 const BOARDS: usize = 10_000;
 const MAX_BIG_BOARDS: usize = 200;

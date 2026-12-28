@@ -23,6 +23,7 @@
 use crate::filter::{self, Refusal, Site, Subtypes, fills};
 use crate::layout::Row;
 use crate::rule::Kind;
+use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond as IrCond;
@@ -152,6 +153,11 @@ fn state(c: &StaticCond) -> Option<IrCond> {
             least(yours, *n)
         }
         StaticCond::YouAreMonarch => IrCond::Monarch(PlayerRef::You),
+        StaticCond::TurnHistory(h, n) => {
+            let yours = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), *h);
+            let yours = Value::Expr(Box::new(yours));
+            IrCond::Compare(yours, Cmp::Ge, Value::Fixed((*n).into()))
+        }
         StaticCond::HostMatches(f) => IrCond::Is(ObjRef::AttachedToSource, (**f).clone()),
         // Of an object that is not there neither the one nor the other is true.
         StaticCond::Not(x) if matches!(**x, StaticCond::HostMatches(_)) => {

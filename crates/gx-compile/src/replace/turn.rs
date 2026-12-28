@@ -28,6 +28,7 @@ impl<'a> ProgFilters<'a> {
             conds: Some(conds),
             bodies: Some(bodies),
             made: false,
+            run: None,
         }
     }
 }

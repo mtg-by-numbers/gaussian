@@ -578,7 +578,8 @@ permanent takes the payment too (800.4a).
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
 enters tapped) asked first, at the read-ahead stage. Staging inserts one `ENTRY_COPY_LINK` mark
-after the move and none of the rest of its entry. The answer is a permanent on the battlefield now
+after the move and none of the rest of its entry. The answer is a permanent on the battlefield now, or a
+card in a graveyard when the text says so (it is still there, whatever moves with the batch: CR 614.12a),
 that passes the filter as `chars` reads it (a choice, so hexproof does not matter), or none (kind
 `TYPE`, as an Aura's host choice: `CHOOSE | 0` is none); with nothing to copy nothing is asked.
 Once the answers are in, `act::entering::copying::restage` stages the entry the chosen permanent's
@@ -614,6 +615,14 @@ A body whose one step is `MORE` or `PREVENT` leaves damage: `replace::body::chan
 the damage would be dealt (`body::number`: the counters of a kind on the replacement's permanent, that
 permanent's power, or the creatures its controller controls) and adds it to the amount or takes it
 off (CR 614.1a, 615.1).
+`SET` makes the amount the step's own number. `SHUFFLE_IN` stages the move of what the damage would be
+dealt to and the shuffle of its owner's library, which is shuffled wherever the object goes (CR 701.24c);
+`HEAL` stages a `ClearDamage` before the damage, which is dealt (CR 120.6).
+
+A body row holds what the damage itself must be (`Body::when`, `Body::than`): at least or at most so
+much, or of a source that shares a colour with the creature. `body::hears` asks it beside the filters, on
+the amount and the source the row has when the question comes, so damage another effect has changed is asked
+about anew (CR 616.1f). A condition on the board is a `Program::repl_cond` row and not a field here.
 
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
@@ -669,6 +678,9 @@ applicable prevention still applies once (the applied set, CR 615.12a), a
 shield stages a `ShieldUse` with `b = 0` and leaves `remaining` untouched, a
 static prevention changes nothing, and the row is dealt in full. A use that
 prevented nothing triggers no "damage is prevented" watcher (CR 615.13).
+"Damage can't be prevented" as a printed ability, or for a turn, is an entry of class CANT with the
+routine `NONE | NOT_PREVENTED`: phase 1 applies it first of all, before protection, and it sets that
+bit on the row (`shield::settles`). A game without such an entry pays one bit test for each damage row.
 
 **What was prevented** (CR 615.13, `replace::noted`). When an ability waits for prevented
 damage, each prevention stages an `Act` row of action `DAMAGE_PREVENTED` at the batch's end, with the
@@ -820,6 +832,41 @@ resumed from its `Replace` frame never stages a result twice.
 `act(Draw)` runs whether or not the library is empty;
 only an unreplaced draw from an empty library writes `SEAT_STATUS`, the
 drew-from-empty flag that 704.5b reads ([03](03-events-journal.md), [09](09-sba.md)).
+
+What takes the place of a draw may ask, look at cards or read what it did itself (body act `RUN`,
+`gx_prog::repl::body`). Such a routine can't run inside `act`: it needs frames. The row of the draw
+becomes an `Act` row with cause `act_kind::DRAW_ROUTINE` (a the source, b the routine, c the number
+of key rows behind it, the seat the player who would draw), and phase 1 stops there (CR 121.2: what
+was before it in the batch is done first). `control::replace::ran` does the rest:
+
+- The batch waits in its `Replace` frame at stage `RUN` (4). `begin` puts the routine on the stack as
+  an ability with a `Resolve` frame over it and sets stage `RAN` (5).
+- When the routine ends only that ability ceases: no player gets priority, no state-based action is
+  checked and no trigger is put on the stack (CR 117.3b, 603.3, 704.3 speak of a resolution, and the
+  one going on is the effect that draws). Then the batch goes on with its next draw. The replaced
+  draw gives no card to the rest of its effect (CR 121.6c, 614.11b).
+- A draw the routine makes itself is still the event that was replaced (CR 614.5), so it starts with
+  the effects applied so far. A key row names each of them: a its source with the incarnation, b its
+  shield and routine, c its kind, qualifier and class, flags its place among equal ones. The numbers
+  of the replacement index would not do: the routine moves cards and the index is numbered anew. A
+  source that left and came back is another object (CR 400.7) and may apply.
+- What the routine does is caused by the controller of the permanent whose effect it is, also when that
+  isn't the player who would draw (`ran::cause`; CR 109.5, 614.6): a card that asks whether an opponent
+  makes its owner discard it is answered from there. This is our reading; no ruling names the case.
+- The "you" of the routine is the player who would draw. If they leave the game the routine ends with
+  them (CR 800.4a) and the draws of the others go on.
+- No row of this kind is committed. A draw in a cost (a `Cast` or `Activate` frame below), a frame
+  without room for the keys and more than 16 equal effects stop by name (`StepError::Unbuilt`). No
+  compiled card draws inside a payment: a mana ability moves no card from a library (CR 605.1a). The
+  test `census_draw_in_payment` (`gx-compile`) fails for the first one that does.
+- A draw that no routine makes pays one look at the kind of the top frame (`ran::resolves`), and only
+  when some effect could replace it.
+
+Known: while the routine runs, and so while it asks, its ability is an object on the stack, and a count
+of the objects there would include it. No routine of a compiled card makes such a count. Before a card
+whose routine reads the stack, or lets a player do so, comes on, that object has to be left out of what
+the rules see of the stack: the one place that lists its objects skips the ability of a `Resolve` frame
+right above a `Replace` frame at stage `RAN`.
 
 **Protection** (CR 702.16e; w5-attach2): protection from a quality is a
 prevention effect that is always on, so it is not an index entry. Phase 1

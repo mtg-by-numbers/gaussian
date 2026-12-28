@@ -1,0 +1,46 @@
+# Card A (Oracle id 97326cad) of p2 is destroyed while a creature spell of p1 is on the stack. The
+# creature enters after the artifact is gone, so both abilities trigger that hear it.
+scenario a-real-artifact-destroyed-in-response-lets-the-creature-trigger
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Stand-in Orb" oracle 97326cad-b13c-4e52-82ce-850a39e5ff08
+def "Stand-in Cleric" oracle f3fad295-1af2-4ecc-8546-b121ad6be27b
+def "Stand-in Seer" oracle 3faab84f-7055-4554-b948-181928d8d4e2
+def "Stand-in Smash" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+
+[setup]
+card p2 battlefield "Stand-in Orb" as @orb
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 hand "Stand-in Seer" as @seer
+card p1 hand "Stand-in Smash" as @smash
+mana p1 {W}{C}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seer
+p1 cast @smash target @orb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @orb graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seer battlefield
+decision p1 trigger-order

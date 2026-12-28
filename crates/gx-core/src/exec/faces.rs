@@ -7,8 +7,7 @@
 //! tokens or faces never enters this module.
 
 use crate::trigger::repl_reflex::card_operand;
-use gx_prog::copy::{COPIED_BACK, SINGLE_FACED};
-use gx_prog::filter;
+use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
@@ -17,13 +16,13 @@ use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, copy_val, layout};
-use gx_view::chars;
+use gx_view::ce::part::{Face, copy_val};
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
+mod mark;
 mod size;
-mod turn;
+pub(in crate::exec) mod turn;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 use size::token_size;
 
@@ -181,7 +180,12 @@ impl Exec<'_> {
                 else {
                     return Ok(());
                 };
-                // 02 `SET_FACE`: `b` the face-change code, `c` the face (F12).
+                // 02 `SET_FACE`: `b` the face-change code, `c` a door's face (F12). What the
+                // permanent copies is read, also when nothing has read it since a load.
+                let derive = &mut self.work.derive;
+                derive
+                    .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                    .map_err(derive_err(pc))?;
                 self.set_face(g, &d.view(), si, (b, c), pc)
             }
             _ => Err(ExecError::Unsupported(op)),
@@ -221,17 +225,19 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let (v, value) = if let Some(si) = live(g, src) {
+        let (v, mark) = if let Some(si) = live(g, src) {
             self.work
                 .derive
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)
                 .map_err(derive_err(pc))?;
-            gx_view::chars::get(&d.view(), si)
-                .map(|e| (door::copy(self.work.derive.prog, e.copy), e.mana_value))
-                .map(|(v, m)| (copied_mutants(v), m))
-                .ok_or(ExecError::Operand { pc, op })?
+            let raw = gx_view::chars::get(&d.view(), si)
+                .map(|e| door::copy(self.work.derive.prog, e.copy))
+                .ok_or(ExecError::Operand { pc, op })?;
+            let mark = self.face_mark_live(g, &d.view(), si, raw);
+            (copied_mutants(raw), mark)
         } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
-            (e.copy, e.mana_value)
+            let v = door::copy(self.work.derive.prog, e.copy);
+            (v, self.face_mark_lki(g, src, &e))
         } else if gx_state::mutant::on("gone-token-copy-made") {
             // Engine point (CR 111.12): wrong, a copy of an object that no
             // longer exists is made from the card its slot last held.
@@ -268,7 +274,7 @@ impl Exec<'_> {
             return Ok(());
         }
         let mut v = v;
-        for template in [template, self.face_mark(g, src, (v, value))] {
+        for template in [template, mark] {
             if template == 0 {
                 continue;
             }
@@ -284,50 +290,6 @@ impl Exec<'_> {
             self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
         }
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
-    }
-
-    /// The mark of a token copy of object `src`, which has copiable values `v` of a double-faced card
-    /// and the mana value `value`: [`SINGLE_FACED`] when a single-faced card represents `src`
-    /// (CR 707.8a), [`COPIED_BACK`] when `src` is double-faced itself but copies a back face, so that
-    /// its mana value is not that of the copied card's front face (CR 202.3b, 712.6d), else `0`; also
-    /// `0` when `v` has a mark already, which the token takes with its chain.
-    fn face_mark<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32, (v, value): (u32, u8)) -> u16 {
-        let prog = self.work.derive.prog;
-        let double = |c| matches!(prog.layout(c), layout::TRANSFORMING | layout::MODAL);
-        let patches = g.regions().patches;
-        if !double(copy_val::card(v)) || chars::marked_frontless(patches, copy_val::patch(v)) {
-            return 0;
-        }
-        let front = (copy_val::face(v) != 0).then(|| chars::own_mana_value(prog, patches, v));
-        match self.representing_card(g, src) {
-            Some(c) if !double(c) => SINGLE_FACED,
-            _ if front.is_some_and(|m| m != value)
-                && !gx_state::mutant::on("copied-back-token-has-front-cost") =>
-            {
-                COPIED_BACK
-            }
-            _ => 0,
-        }
-    }
-
-    /// The card that represents, or represented, object `src`. While its slot
-    /// stands for `src` that is the slot's card. Once `src` is gone, a card
-    /// is still in its slot; a token's slot is freed when it ceases to exist
-    /// and `alloc_slot` hands out the lowest free one again, and its held LKI
-    /// does not say which card it was: `None`.
-    fn representing_card<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32) -> Option<u16> {
-        let o = ObjRef::from_u32(src);
-        let si = usize::from(o.slot);
-        if live(g, src).is_none() {
-            let e = crate::act::held_lki(g, self.group, src)?;
-            if gx_view::chars::status(&e) >> filter::status::TOKEN & 1 != 0 {
-                return None;
-            }
-        }
-        let s = *g.regions().slots.get(si)?;
-        let made = status::TOKEN | status::COPY;
-        (s.zone != zone::NONE && (s.incarnation == o.incarnation || s.status & made == 0))
-            .then_some(s.card)
     }
 
     /// Reuses an identical staged `PatchAdd` in this batch, or (nothing staged
@@ -803,7 +765,7 @@ fn live_patch<G: EmitStore + ?Sized>(g: &mut G, body: &PatchBody) -> Option<u8> 
     // token of a chain that has it.
     let (flags, p, t) = match body.size {
         Some((p, t)) => (1, p, t),
-        None if matches!(template, SINGLE_FACED | COPIED_BACK) => (0, 0, 0),
+        None if matches!(template, SINGLE_FACED | SAME_FACES | SAME_FACES_BACK) => (0, 0, 0),
         None => return None,
     };
     let r = g.regions();

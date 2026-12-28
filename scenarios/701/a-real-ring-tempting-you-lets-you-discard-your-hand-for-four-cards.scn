@@ -1,0 +1,56 @@
+# Four seats. Whenever the Ring tempts p1, a real creature (Oracle id 9f8f29ba-7e64-455d-be05-ec7973f2bd0a)
+# lets them discard their hand and, if they do, draw four cards (CR 701.54d, 603.2). p1 does so after a real
+# spell (4f958678-2a32-4a30-8fe7-47df9ada6b2f); the second time they do not.
+scenario a-real-ring-tempting-you-lets-you-discard-your-hand-for-four-cards
+cites 701.54d
+source cr-rule 701.54d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 9f8f29ba-7e64-455d-be05-ec7973f2bd0a
+def "Card S" oracle 4f958678-2a32-4a30-8fe7-47df9ada6b2f
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card S" as @s
+card p1 hand "Card S" as @s2
+card p1 hand "Filler Card" as @h
+mana p1 {U}{U}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p1 library "Filler Card" as @l14
+card p1 library "Filler Card" as @l15
+card p1 library "Filler Card" as @l16
+card p1 library "Filler Card" as @l17
+card p1 library "Filler Card" as @l18
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 hand 3
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 priority main1
+count p1 hand 4
+zone @h graveyard
+zone @s2 graveyard

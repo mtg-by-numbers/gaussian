@@ -1,0 +1,31 @@
+# The last chapter of a Saga (Oracle id 1863ba60-f786-4e52-90fc-f3135ca0257f) brings one opponent to 0 life.
+# The test comes before that player loses: its controller draws seven cards, the Saga is not exiled, and it is
+# sacrificed (CR 715.4).
+scenario a-real-saga-that-brings-an-opponent-to-no-life-draws-seven
+cites 715.4
+source cr-rule 715.4
+engine-only "the lore counter is an op: the turn-based one would add only a turn before the same last chapter"
+seats 3
+format commander
+tag saga draw damage oracle multiplayer
+def "Card A" oracle 1863ba60-f786-4e52-90fc-f3135ca0257f
+
+[setup]
+card p1 battlefield "Card A" as @s counter lore 2
+life p3 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 hand 7
+life p2 39
+zone @s graveyard

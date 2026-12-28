@@ -32,7 +32,8 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::FrameAttackers;
 use gx_state::zone::status;
 
-use super::checks::{self, Active};
+use super::checks::{self, Active, company::NOBODY};
+use super::company::{Fit, Whole};
 use super::pay::Layout as PayLayout;
 use super::{SlotSet, TARGET_OBJ, Unit, afford, kw, operand, split, ty};
 use crate::control::step::{propose_one, stage};
@@ -71,6 +72,13 @@ mod flag {
     /// The 508.1a undo mark in `mark` is currently open.
     pub const MARKED: u8 = 1 << 0;
 }
+
+/// Bits 1 and 2 of the `flags` of this frame and of `DeclareBlockers`: how often the declaration
+/// was taken back because its company could not be paid ([`give_up`]). A stopgap: the bits and the
+/// limit go out once the payment question judges the costs of several creatures as one (CR 508.1h).
+const BACK: u8 = 0b110;
+/// Taken back this often, a declaration counts no company with a cost any more.
+const MOST_BACK: u8 = 3;
 
 const H: usize = FrameHeader::SIZE;
 pub(super) const SEAT: usize = offset_of!(FrameAttackers, seat);
@@ -147,6 +155,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 crate::legal::keep_listed(cx.env.legal_tag, n);
                 return Ok(Flow::Decide(ask));
             }
+            if cx.read(f.at as usize + DECLARED, 2) != 0
+                && cx.env.derive.prog.has_combat_checks()
+                && owes(cx, f)
+            {
+                return give_up(cx, f, PAY_LAYOUT);
+            }
             let next = super::band::after_declare(cx, f)?;
             cx.set_pc(f.at, next)?;
         }
@@ -176,6 +190,59 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => cx.pop()?,
     }
     Ok(Flow::Continue)
+}
+
+/// A declaration that nothing can make legal is taken back whole and starts again (CR 508.1, 734.1):
+/// the attackers whose company has a cost make the mana for it together or not at all.
+#[cold]
+pub(super) fn give_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: PayLayout,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let fl = cx.read(at + lay.flags, 1) as u8;
+    if fl & lay.marked_bit == 0 {
+        return Err(StepError::OutOfRange);
+    }
+    let h = gx_state::journal::MarkHandle(cx.read(at + lay.mark, 4) as u32);
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    let n = (((fl & BACK) >> 1) + 1).min(MOST_BACK);
+    let fl = cx.read(at + lay.flags, 1) as u8;
+    cx.set(at + lay.flags, 1, u64::from(fl & !BACK | n << 1))?;
+    Ok(Flow::Continue)
+}
+
+/// Whether company that has a cost still counts in the declaration being made. After the third one
+/// that was taken back only those that can be completed are offered, so it comes to an end whoever
+/// answers.
+#[cold]
+pub(super) fn counts_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let Some(f) = cx.top() else {
+        return true;
+    };
+    let flags = match f.kind {
+        FrameKind::DeclareAttackers => FLAGS,
+        FrameKind::DeclareBlockers => super::block::PAY_LAYOUT.flags,
+        _ => return true,
+    };
+    let n = (cx.read(f.at as usize + flags, 1) as u8 & BACK) >> 1;
+    // Engine point (CR 734.1): wrong, the same declaration is offered for ever.
+    n < MOST_BACK || gx_state::mutant::on("company-taken-back-for-ever")
+}
+
+/// The next defending player starts anew ([`give_up`]).
+pub(super) fn forget_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<(), StepError> {
+    let fl = cx.read(at, 1) as u8;
+    if fl & BACK != 0 {
+        cx.set(at, 1, u64::from(fl & !BACK))?;
+    }
+    Ok(())
 }
 
 /// CR 508.1h: locks the total attack cost into the frame's plan bytes; with no
@@ -228,9 +295,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// Shared per-listing facts for `DeclareAttackers`.
 pub(super) struct Scan {
     pub(super) seat: u8,
-    walkers: SlotSet,
+    pub(super) walkers: SlotSet,
     pub(super) active: Active,
-    base_cost: Pips,
+    pub(super) base_cost: Pips,
 }
 
 impl Scan {
@@ -266,7 +333,12 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut unless = super::rule::UnlessCache::EMPTY;
     // CR 508.1d: the first candidate with a tax-free requirement stands in the
     // way of every later slot and of `DONE` until it attacks.
-    let owed = required(cx, &field, from, &scan, &mut unless);
+    let whole = Whole::of(cx, &field, &scan, &mut unless);
+    let owed = if whole.is_some() {
+        None
+    } else {
+        required(cx, &field, from, &scan, &mut unless)
+    };
     let mut offers = afford::Offers::of(&scan);
     for slot in super::members(&field, from) {
         if owed.is_some_and(|o| slot > o) {
@@ -278,11 +350,16 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !candidate(cx, &u, seat, &mut unless) {
             continue;
         }
-        if !targets(cx, (&scan, &mut offers), &u, sink)? {
+        let fit = match &whole {
+            Some(w) => Some(w.fit(cx, &scan, &u, (slot + 1, &NOBODY))?),
+            None => None,
+        };
+        if !targets(cx, (&scan, &mut offers, fit.as_ref()), &u, sink)? {
             return Ok(false);
         }
     }
-    Ok(afford::finish(cx, &mut offers, sink)? && owed.is_none())
+    let ended = whole.as_ref().is_none_or(Whole::done);
+    Ok(afford::finish(cx, &mut offers, sink)? && owed.is_none() && ended)
 }
 
 /// The first slot at or after `from` holding a candidate that attacks each
@@ -366,6 +443,7 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let scan = Scan::build(cx, seat, &field);
     let mut unless = super::rule::UnlessCache::EMPTY;
     let req = possible(cx, seat, &scan.active);
+    let whole = Whole::of(cx, &field, &scan, &mut unless);
     let mut offers = afford::Offers::of(&scan);
     for slot in super::members(&field, from) {
         let Some(u) = super::unit(cx, slot) else {
@@ -374,13 +452,25 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         if !candidate(cx, &u, seat, &mut unless) {
             continue;
         }
-        if req
-            && owed_at(cx, &u, &scan, &mut unless)
-            && let Some(w) = owed.get_mut(slot / 32)
-        {
+        let must = match &whole {
+            Some(w) => {
+                let mut me = NOBODY;
+                super::set_slot(&mut me, u.obj.slot);
+                !w.goes_on(from, &me)
+            }
+            None => req && owed_at(cx, &u, &scan, &mut unless),
+        };
+        if must && let Some(w) = owed.get_mut(slot / 32) {
             *w |= 1 << (slot % 32);
         }
-        if !targets(cx, (&scan, &mut offers), &u, sink).unwrap_or(false) {
+        let fit = match &whole {
+            Some(w) => match w.fit(cx, &scan, &u, (from, &NOBODY)) {
+                Ok(fit) => Some(fit),
+                Err(_) => return false,
+            },
+            None => None,
+        };
+        if !targets(cx, (&scan, &mut offers, fit.as_ref()), &u, sink).unwrap_or(false) {
             return false;
         }
     }
@@ -445,7 +535,7 @@ fn tapped_haste_point(u: &Unit) -> bool {
 /// an opponent controls, in slot order (CR 508.1b).
 pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (scan, offers): (&Scan, &mut Option<afford::Offers>),
+    (scan, offers, fit): (&Scan, &mut Option<afford::Offers>, Option<&Fit>),
     u: &Unit,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
@@ -455,7 +545,10 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // CR 508.1d, 701.15b: a required attacker goes where it obeys the most.
     let pref = (super::require::required(cx, u) || scan.active.has_attack_reqs())
         .then(|| super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active));
-    let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
+    let ok = |t: u32| {
+        pref.as_ref().is_none_or(|p| p.allows(t))
+            && fit.is_none_or(|f| f.allows(pref.as_ref().map_or(0, |p| p.obeyed(t))))
+    };
     for s in 0..n as u8 {
         if s == scan.seat
             || super::attack_ext::wrong_range(scan.seat, s, n)
@@ -525,7 +618,20 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let scan = Scan::build(cx, seat, &field);
     // CR 508.1d, 701.15b: not past a required attacker, and only targets that
     // obey at least as many requirements as the best tax-free target.
-    if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
+    if let Some(w) = Whole::of(cx, &field, &scan, &mut unless) {
+        let asked = super::require::required(cx, &u) || scan.active.has_attack_reqs();
+        let n = if asked {
+            super::require::pref(cx, &u, seat, &scan.walkers, &scan.active).obeyed(t)
+        } else {
+            0
+        };
+        if !w
+            .fit(cx, &scan, &u, (slot as usize + 1, &NOBODY))?
+            .allows(n)
+        {
+            return Ok(false);
+        }
+    } else if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
         return Ok(false);
     }
     if (super::require::required(cx, &u) || scan.active.has_attack_reqs())
@@ -609,7 +715,10 @@ fn owes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
     let mut unless = super::rule::UnlessCache::EMPTY;
-    required(cx, &field, from, &scan, &mut unless).is_some()
+    match Whole::of(cx, &field, &scan, &mut unless) {
+        Some(w) => !w.done(),
+        None => required(cx, &field, from, &scan, &mut unless).is_some(),
+    }
 }
 
 /// Engine point (CR 508.1m, 508.2a): observe each attacker in its own batch

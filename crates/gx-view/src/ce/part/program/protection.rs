@@ -67,6 +67,11 @@ macro_rules! items {
         fn granted_protection_filter(&self, _id: u8) -> Option<&gx_prog::filter::Filter> {
             None
         }
+        /// The Auras that protection grant `id` does not remove (`gx_prog::filter::keeps`,
+        /// CR 702.16n). None by default.
+        fn granted_protection_keeps(&self, _id: u8) -> u8 {
+            gx_prog::filter::keeps::NONE
+        }
         /// The granted static ability whose parts routine `routine` serves
         /// (`Op::GrantStatic`; CR 113.10, 613.1f): part count and optional
         /// condition. `None` by default.

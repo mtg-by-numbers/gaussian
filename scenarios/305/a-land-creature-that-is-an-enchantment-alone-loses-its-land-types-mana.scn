@@ -1,0 +1,57 @@
+# CR 305.6, 205.1a: an Aura (0ab43fc3) makes p1's creature land (e996cd67) an enchantment and nothing else. It is no
+# Forest while the Aura is on it and has no green mana ability; once the Aura has gone it has it again.
+scenario a-land-creature-that-is-an-enchantment-alone-loses-its-land-types-mana
+cites 305.6
+source cr-rule 305.6
+seats 4
+format commander
+tag land mana oracle multiplayer type-change
+def "Land Creature" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Green One" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Type Aura" oracle 0ab43fc3-53ec-4686-873d-8dbeee2634f4
+
+[setup]
+card p1 battlefield "Land Creature" as @a
+card p1 hand "Type Aura" as @x
+mana p1 {3}{U}
+card p1 hand "Green One" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @x @a
+has-type @a enchantment
+not-type @a land
+not-subtype @a Forest
+not-castable @l
+
+[actions]
+p1 op MOVE @x graveyard
+
+[expect]
+has-type @a land
+subtype @a Forest
+castable @l
+
+[actions]
+p1 activate @a
+p1 cast @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a
+zone @l battlefield

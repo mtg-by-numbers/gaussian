@@ -2,8 +2,8 @@
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
 use super::{
-    Before, Match, Matches, TrigError, attacked_before, facts_before, is_free, kept, lki_image,
-    put_image, slot_of,
+    Before, Match, Matches, TrigError, attacked_before, facts_before, is_free, kept, left_source,
+    lki_image, put_image, slot_of,
 };
 use crate::act::lki::LeftRows;
 use gx_prog::spell::cond;
@@ -44,10 +44,14 @@ pub(super) const KEEPS_OTHER: u8 = 0x08;
 pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X | KEEPS_OTHER;
 
 /// The other object of event `ev`, beside the one its trigger is about (CR 603.2), 0 for an event
-/// that has none: the spell or ability a permanent became the target of. The one place that says
-/// which event carries one, and where.
+/// that has none: the spell or ability a permanent or a player became the target of, or the ability that
+/// was activated. The one place that says which event carries one, and where.
 pub(super) fn event_other(ev: &Event) -> u32 {
-    let targeted = ev.kind == K::Act as u8 && ev.cause == act_kind::BECOMES_TARGET;
+    let targeted = ev.kind == K::Act as u8
+        && matches!(
+            ev.cause,
+            act_kind::BECOMES_TARGET | act_kind::PLAYER_TARGETED | act_kind::ACTIVATED
+        );
     if targeted { ev.b } else { 0 }
 }
 
@@ -367,10 +371,7 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             source_done = true;
         }
     }
-    if !source_done && p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
-        let bf = gx_state::zone::battlefield(g.regions().n);
-        let facts = facts_before(g, p.source, before);
-        let img = lki_image(g, d, p.source, bf, before);
+    if !source_done && let Some((img, facts)) = left_source(g, d, p, before) {
         let bit = put_image(w, at, img, facts, pbit::SOURCE_FACTS);
         cause |= pbit::SOURCE_LKI | bit;
         at += TRIG_LKI_WORDS + if bit != 0 { gx_state::facts::WORDS } else { 0 };

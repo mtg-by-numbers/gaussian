@@ -178,6 +178,8 @@ pub(super) struct Refs<'a> {
     pub prog: &'a dyn gx_view::derive::Program,
     /// Seats in the game.
     pub n: usize,
+    /// The seats that have left it.
+    pub left: u8,
 }
 
 impl<'a> Refs<'a> {
@@ -200,6 +202,7 @@ impl<'a> Refs<'a> {
             lki_free: r.lki_free,
             prog,
             n: r.n,
+            left: zone::left_seats(&r.header.seat_fields),
         }
     }
 }
@@ -387,7 +390,9 @@ impl Named {
 pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
     let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
     let n = r.n;
-    let stack = r.slots.iter().filter(move |a| a.zone == zone::stack(n));
+    // CR 800.4a: a spell or ability that only finishes its text is no object on the stack.
+    let stacked = move |a: &Slot| a.zone == zone::stack(n) && !zone::ceased(a, n, r.left);
+    let stack = r.slots.iter().filter(move |a| stacked(a));
     let src = stack.clone().map(|a| a.stack_source).filter(|&raw| {
         // Engine point (CR 609.7a): wrong, a card still where its ability was activated, such as in a
         // graveyard, is not offered.
@@ -408,7 +413,7 @@ pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
     let groups = !gx_state::mutant::on("source-pick-ignores-a-stack-group");
     let on_stack = r.slots.iter().enumerate();
     let group = on_stack.flat_map(move |(si, a)| {
-        let (first, k) = (groups && a.zone == zone::stack(n))
+        let (first, k) = (groups && stacked(a))
             .then(|| gx_state::event::emit::ability_group(r.slots, r.choices, si))
             .flatten()
             .and_then(|(at, _)| gx_state::event::stack_word::run(at))
@@ -419,7 +424,7 @@ pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
     let followed = r
         .slots
         .iter()
-        .filter(move |a| groups && a.zone == zone::stack(n))
+        .filter(move |a| groups && stacked(a))
         .filter_map(|a| followed(r, a));
     let shields = r.shields.iter().enumerate().filter_map(|(k, sh)| {
         let once = sh.flags & gx_state::event::emit::shield_flag::ONCE != 0;

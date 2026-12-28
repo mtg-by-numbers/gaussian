@@ -35,6 +35,7 @@ mod source_cost;
 use basic::basic_abilities;
 pub use basic::{
     BASIC_MANA_ROUTINE_BASE, basic_ability, basic_ability_by_routine, basic_mana_mask,
+    printed_lost, printed_lost_at,
 };
 pub use source_cost::{has_source_cost, with_source_cost};
 
@@ -186,9 +187,8 @@ pub fn try_classify(
     let Some(e) = chars::get(v, si) else {
         return Ok(None);
     };
-    if e.flags & ch_flag::LOST_ALL != 0 {
-        m = [0; 3];
-    }
+    let kept = !printed_lost(prog, &e, face);
+    m = m.map(|x| x & kept);
     let basic = if has_sub {
         basic_mana_mask(prog, &e, face)
     } else {
@@ -302,11 +302,11 @@ pub fn ability_at<'p>(
     si: usize,
     i: u8,
 ) -> Option<Ability<'p>> {
-    let flags = chars::flags_at(v.chars, si);
     let printed = face.and_then(|(card, f)| prog.ability(card, f, i));
     if printed.is_some() {
-        return printed.filter(|_| flags & ch_flag::LOST_ALL == 0);
+        return printed.filter(|_| printed_lost_at(prog, v, face, si) >> i & 1 == 0);
     }
+    let flags = chars::flags_at(v.chars, si);
     let granted = chars::grants_at(v.chars, si).1 != 0;
     let has_sub = flags & ch_flag::SUBTYPES != 0;
     if !granted && !has_sub {
@@ -330,7 +330,8 @@ const READER_MAX: usize = 24;
 /// use it inside one loop that writes nothing, never longer.
 pub struct Reader {
     own: u8,
-    lost: bool,
+    /// The printed abilities it does not have now ([`printed_lost_at`]).
+    lost: u8,
     basic: u8,
     n: u8,
     routines: [u16; READER_MAX],
@@ -354,7 +355,7 @@ impl Reader {
         }
         let mut out = Self {
             own: face.map_or(0, |(card, f)| own_count(prog, card, f)),
-            lost: flags & ch_flag::LOST_ALL != 0,
+            lost: printed_lost_at(prog, v, face, si),
             basic: 0,
             n: 0,
             routines: [0; READER_MAX],
@@ -381,7 +382,7 @@ impl Reader {
         let Some(j) = i.checked_sub(self.own) else {
             return face
                 .and_then(|(card, f)| prog.ability(card, f, i))
-                .filter(|_| !self.lost);
+                .filter(|_| self.lost >> i & 1 == 0);
         };
         match self
             .routines
@@ -705,7 +706,7 @@ pub fn decode_maybe_overflow(
         return u64::from(OVERFLOW);
     }
     let face = chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si);
-    let lost_all = chars::flags_at(v.chars, si) & ch_flag::LOST_ALL != 0;
+    let lost = printed_lost_at(prog, v, face, si);
     let mut out = 0u64;
     let mut own = 0u8;
     if let Some((card, f)) = face {
@@ -714,7 +715,7 @@ pub fn decode_maybe_overflow(
                 break;
             };
             own = i + 1;
-            if !lost_all && ab.mana == mana && !(tapped && ab.tap) {
+            if lost >> i & 1 == 0 && ab.mana == mana && !(tapped && ab.tap) {
                 out |= 1u64 << i;
             }
         }

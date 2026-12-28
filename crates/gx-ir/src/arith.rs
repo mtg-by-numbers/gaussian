@@ -103,6 +103,10 @@ pub enum History {
     Dilemmas,
 }
 
+/// The bound number that holds the number an ability had chosen as it resolves
+/// ([`Expr::PickNumber`]).
+pub const CHOSEN_NUMBER: u8 = 127;
+
 /// A number computed from other numbers (CR 107.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Expr {
@@ -316,6 +320,13 @@ pub enum Expr {
     // fam-conditions, appended
     /// How many players are of [`crate::players::Who`] (CR 603.4, 608.2h).
     PlayersWho(Box<crate::players::Who>),
+    // counters, appended (D-LABEL append)
+    /// The number from the first to the second that the controller chooses as this is reached
+    /// (CR 107.1, 608.2d); an `Effect::BindValue` of [`CHOSEN_NUMBER`] keeps it for [`Expr::ChosenNumber`].
+    PickNumber(u8, u8),
+    /// "The chosen number": of the resolving ability, or the one its source chose as it entered
+    /// (`crate::enter::Choose::Number`; CR 607.2d, 608.2d).
+    ChosenNumber,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

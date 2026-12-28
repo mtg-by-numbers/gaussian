@@ -1,0 +1,74 @@
+# The Saga (Oracle id 35c416c6-f522-4b4c-93db-75c4e01843d1) exiles a creature card from each graveyard. Its second chapter lets its controller cast
+# spells from among them until end of turn, each of them, with mana as though it were of any colour (CR 601.3,
+# 609.4b); a card it did not exile is none of them (CR 607.2a). It is over with the turn.
+scenario a-real-saga-lets-each-card-it-exiled-be-cast-with-any-mana
+cites 607.2a 609.4b
+source cr-rule 607.2a
+seats 3
+format commander
+tag exile cast multiplayer oracle
+def "Stand-in Saga" oracle 35c416c6-f522-4b4c-93db-75c4e01843d1
+def "Moss Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Saga" as @s
+card p1 battlefield "Red Peak" as @m
+card p1 battlefield "Red Peak" as @m2
+card p1 graveyard "Moss Elf" as @a
+card p2 graveyard "Moss Elf" as @b
+card p2 exile "Moss Elf" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+mana p1 {C}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a exile
+zone @b exile
+not-castable-as @a held-colour
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+castable-as @a held-colour
+castable-as @b held-colour
+not-castable-as @other held-colour
+
+[actions]
+p1 cast @a as held-colour pay @m
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a battlefield
+castable-as @b held-colour
+
+[actions]
+p1 cast @b as held-colour pay @m2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b battlefield
+controller @b p1

@@ -54,6 +54,9 @@ p1 choose yes
 
 [expect]
 decision p1 choose
+offered choose p3
+offered choose p4
+not-offered choose p2
 
 [actions]
 p1 choose p3

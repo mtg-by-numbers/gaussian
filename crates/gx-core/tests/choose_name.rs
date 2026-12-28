@@ -583,9 +583,35 @@ fn proxy_names(w: &mut World<NoLog>, pick: Decision) -> Decision {
     after
 }
 
+/// A number is offered from the lowest to the highest the register holds, no other, and the one picked is
+/// what the register holds then (CR 107.1, 608.2d).
+#[test]
+fn a_number_choice_offers_the_numbers_of_its_range() {
+    use gx_prog::op::{CHOICE_NUMBER, number_range};
+    for (lo, hi) in [(0u8, 13u8), (1, 10), (8, 31)] {
+        for n in [lo, lo + 1, hi] {
+            let range = number_range(lo, hi).expect("a range");
+            let text = format!(
+                "LOAD r0, #{range}\nCHOOSE_VALUE r0, #{CHOICE_NUMBER}, ctx.controller\nLOAD r1, #{range}\nCHOOSE_VALUE r1, #{CHOICE_NUMBER}, ctx.controller\nRET"
+            );
+            let mut w = World::start(Book::new(&text, &[]), 11, NoLog);
+            let spell = w.create_in_hand(CARD_SPELL, 0);
+            let ch = w.cast_and_resolve(spell, &mut Vec::new());
+            let all: Vec<u32> = (lo..=hi).map(|i| code(class::CHOOSE, i.into())).collect();
+            assert_eq!(w.offered(&ch), all, "{lo} to {hi}");
+            let i = w.find(&ch, code(class::CHOOSE, n.into())).expect("offered");
+            let _ = w.apply_armed(&ch, i);
+            assert_eq!(w.resolve_reg(0), u32::from(n), "{lo} to {hi}");
+        }
+    }
+    for (lo, hi) in [(3, 3), (4, 2), (0, 32), (9, 12)] {
+        assert_eq!(number_range(lo, hi), None);
+    }
+}
+
 /// `CHOOSE_VALUE` inside an open batch fails with `BatchNested`, and a
 /// Choice slot immediate past the name (`#0`) and the creature type
-/// (`#CHOICE_TYPE`) fails with `Operand`.
+/// (`#CHOICE_TYPE`, `#CHOICE_TYPE_EXCEPT`, `#CHOICE_NUMBER`) fails with `Operand`.
 #[test]
 fn choose_value_rejects_batch_nested_and_non_name_choice() {
     let run_ops = |ops: &[Op]| -> Result<(), ExecError> {
@@ -608,11 +634,11 @@ fn choose_value_rejects_batch_nested_and_non_name_choice() {
             .map(|_| ())
     };
 
-    // A Choice immediate no choice kind builds (2) -> Operand.
+    // A Choice immediate no choice kind builds (3) -> Operand.
     let bad_kind = Instr::new(
         Opcode::ChooseValue,
         Arg::Reg(0),
-        Arg::Imm(gx_prog::op::CHOICE_TYPE + 1),
+        Arg::Imm(gx_prog::op::CHOICE_NUMBER + 1),
         Arg::Ctx(gx_prog::op::Ctx::Controller),
     )
     .encode()

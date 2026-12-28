@@ -1,0 +1,65 @@
+# CR 400.2: a creature returned to its owner's hand (7f77a84e) was seen by every player as it went, so all of them
+# know that it is there; the other cards of the hand they do not know. A card discarded at random (af32ce11) is
+# seen in the graveyard and takes nothing from what they know.
+scenario a-real-creature-returned-to-a-hand-is-known-there-to-all
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+tag hand visibility oracle multiplayer
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Mind Reader" oracle 7f77a84e-5a4b-4834-aefa-3cecc175ae8e
+def "Chance Loss" oracle af32ce11-c026-4135-b1e3-10c6aa15c72c
+
+[setup]
+card p1 battlefield "Mind Reader" as @w counter loyalty 3
+card p1 battlefield "Moss Bear" as @a
+card p1 hand "Hill Brute" as @u
+card p1 hand "Chance Loss" as @s
+tape pick 2 1
+mana p1 {1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+known @u p1
+not-known @u p2
+not-known @u p3
+not-known @u p4
+
+[actions]
+p1 cast @s target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @u graveyard
+zone @a hand
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+known @u p1
+known @u p2
+known @u p3
+known @u p4
+

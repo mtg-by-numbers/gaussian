@@ -85,6 +85,31 @@ pub enum Kind {
     /// A creature in scope that passes [`Check::who`] assigns its combat damage as though it
     /// weren't blocked (CR 510.1c, 609.4): `pips[0]` 1 always, 0 if its controller so chooses.
     AssignAsUnblocked = 17,
+    // 18 is reserved.
+    /// A creature in scope that passes [`Check::who`] is declared only with at least as many other
+    /// creatures, and at most as many, as [`company`] writes into the pips (CR 506.5, 508.1c, 509.1b).
+    /// The least counts those that pass [`Check::by`], read with the check's source as "this".
+    Company = 19,
+}
+
+/// The pip bytes of a [`Kind::Company`] check.
+pub mod company {
+    use super::Pips;
+
+    /// The declaration it is about: 0 of attackers, 1 of blockers.
+    pub const ROLE: usize = 0;
+    /// How many others must be declared with it.
+    pub const LEAST: usize = 1;
+    /// How many others may be: 0, 1, or [`NO_LIMIT`].
+    pub const MOST: usize = 2;
+    /// The [`MOST`] of a creature that any number of others may be declared with.
+    pub const NO_LIMIT: u8 = u8::MAX;
+
+    /// The pips that say so. The last byte stays free for the check's condition.
+    #[must_use]
+    pub const fn pips(blocks: bool, least: u8, most: u8) -> Pips {
+        [blocks as u8, least, most, 0, 0, 0, 0, 0]
+    }
 }
 
 /// The count of a [`Kind::BlockExtra`] check of a creature that can block any number of

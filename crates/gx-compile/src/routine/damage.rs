@@ -10,6 +10,7 @@
 
 use gx_ir::effect::{Effect, Recipient, TargetBase, TargetKind};
 use gx_ir::filter::ObjRef;
+use gx_ir::value::Value;
 
 use super::seats;
 use super::{
@@ -49,6 +50,19 @@ fn is_object_target(s: u8, t: &Text<'_>) -> bool {
                 | TargetKind::UnpaidAltOnly(TargetBase::Object(_))
         )
     )
+}
+
+/// The number `n` of damage `e` deals: the counters of the target that deals it, or any other.
+fn dealt(e: &Effect, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if let Effect::DamageFrom {
+        source: ObjRef::Target(s),
+        ..
+    } = e
+        && let Some(n) = super::counters_on::of_dealer(n, *s, t)?
+    {
+        return Ok(n);
+    }
+    amount(n, c, t)
 }
 
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -122,7 +136,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
         _ => return Err("compile:damage op".into()),
     };
-    let n = amount(n, c, t)?;
+    let n = dealt(e, n, c, t)?;
     deal(&src, to, &n, alone, c, t)
 }
 

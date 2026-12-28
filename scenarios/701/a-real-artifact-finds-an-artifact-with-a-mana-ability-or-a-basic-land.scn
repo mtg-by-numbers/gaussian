@@ -1,0 +1,62 @@
+# A real artifact (Oracle id 373395b2) searches for an artifact with a mana ability or a basic land. One with an activated
+# mana ability and one with a triggered one (CR 605.1a, 605.1b) are offered; one with none, a creature with one and a land
+# that is not basic are not.
+scenario a-real-artifact-finds-an-artifact-with-a-mana-ability-or-a-basic-land
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag search mana oracle multiplayer
+def "Stand-in Key" oracle 373395b2-f04b-46c9-b9f4-4f6815b71009
+def "Stand-in Obelisk" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Stand-in Might" oracle d38ad188-515e-4865-a0ed-5d0fd4c7b453
+def "Stand-in Stone" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Stand-in Druid" oracle 069f6530-e65c-4d52-85f3-e0a2acd148c5
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Well" oracle 03fe19bb-8e22-4030-8299-2ddd2d5a7eb2
+
+[setup]
+card p1 battlefield "Stand-in Key" as @k
+card p1 library "Stand-in Obelisk" as @o
+card p1 library "Stand-in Might" as @g
+card p1 library "Stand-in Stone" as @s
+card p1 library "Stand-in Druid" as @d
+card p1 library "Stand-in Forest" as @f
+card p1 library "Stand-in Well" as @w
+mana p1 {1}
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @o
+offered choose @g
+offered choose @f
+not-offered choose @s
+not-offered choose @d
+not-offered choose @w
+known @s p1
+not-known @s p2
+
+[actions]
+p1 choose @g
+
+[expect]
+zone @g hand
+zone @k graveyard

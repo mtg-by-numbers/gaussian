@@ -24,6 +24,7 @@
 //! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
 //! | `PlayFromTop`, `CastFromHandFree`, `PlayFromGraveyardPerType` | the play permissions of [`crate::routine::m1p::permit`] | 601.3, 118.9 | built |
 //! | `Change::PlayRevealed { hand, alone }`, for you, your opponents or every player | [`kind::SHOWN`], `n` the players and the cards | 401.5, 402.3, 701.20 | built; any other player set refuses `engine:revealed players` |
+//! | `Change::LookFaceDown` | [`kind::SHOWN`], `n` `FACE_DOWN` with `ALONE` | 708.5 | built |
 //! | [`Repl::CantCast`](gx_ir::ability::Repl::CantCast) | [`kind::CANT_CAST`], `n` the players it binds, the filter the spells | 101.2, 601.3 | built ([`ban`]); any other player set refuses `engine:cast ban players` |
 //!
 //! But for a cast ban and revealed cards the subject must be the source's controller ("you"): the reader walks the
@@ -40,7 +41,7 @@ use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
-use gx_prog::player_rule::{PlayerRule, kind, whom};
+use gx_prog::player_rule::{PlayerRule, from_exile, kind, whom};
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
 const fn of_kind(kind: u8, n: u8) -> PlayerRule {
@@ -110,7 +111,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 },
             }
         }
-        Change::PlayRevealed { .. } => shown_rule(c, whom::CONTROLLER),
+        Change::PlayRevealed { .. } | Change::LookFaceDown => shown_rule(c, whom::CONTROLLER),
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
@@ -317,6 +318,14 @@ fn takes_condition(c: &Change) -> bool {
     }
 }
 
+/// The conditions that hold together when `c` does.
+fn in_all(c: &gx_ir::statics::StaticCond) -> Vec<&gx_ir::statics::StaticCond> {
+    match c {
+        gx_ir::statics::StaticCond::All(v) => v.iter().flat_map(in_all).collect(),
+        c => vec![c],
+    }
+}
+
 /// Compiles player rules that hold under a condition ("as long as this attacked this turn, you
 /// may play the top card of your library"; CR 611.3a, 601.3) into `face`, each with the place of the
 /// condition in `repl_conds` ([`gx_prog::player_rule::gate`]).
@@ -342,11 +351,28 @@ fn permit_while(
         row(&free, st, &mut face.player_rules)?;
         return Ok(());
     }
-    let Some(c) = s.cond.as_ref().map(|c| seat_cond(c, st)).transpose()? else {
-        return refused();
-    };
     let from = face.player_rules.len();
     row(&free, st, &mut face.player_rules)?;
+    let made = face.player_rules.get_mut(from..).unwrap_or_default();
+    // "During your turn" is a bit of a permission over exile, beside another condition or alone.
+    let own_turn = made.iter().all(|r| r.kind == kind::PLAY_FROM_EXILE)
+        && s.cond
+            .as_ref()
+            .is_some_and(|c| in_all(c).contains(&&StaticCond::DuringYourTurn));
+    let rest: Vec<_> = (s.cond.iter().flat_map(in_all))
+        .filter(|c| !own_turn || **c != StaticCond::DuringYourTurn)
+        .collect();
+    if own_turn {
+        made.iter_mut().for_each(|r| r.n |= from_exile::YOUR_TURN);
+    }
+    let c = match rest.as_slice() {
+        [] if own_turn => return Ok(()),
+        // Whom the source attacks is no fact of a rule about a player.
+        [one] if !matches!(one, StaticCond::DefenderControls { .. }) => {
+            crate::combat::gated::condition(one, st)?
+        }
+        _ => return refused(),
+    };
     for r in face.player_rules.iter_mut().skip(from) {
         r.n = gx_prog::player_rule::gate::with(r.n, face.repl_conds.len())
             .ok_or("engine:conditional replacement rows")?;
@@ -374,6 +400,16 @@ pub(crate) fn seat_cond(
             filter: crate::filter::compile_with(f, Site::Other, st, crate::filter::fills::STATE)?,
             ..Cond::NONE
         }),
+        // The source is there while its static is, so what is not so of it is so of its opposite.
+        StaticCond::Not(x) if matches!(**x, StaticCond::SourceMatches(_)) => {
+            let StaticCond::SourceMatches(f) = &**x else {
+                return Err("engine:player rule scope".to_owned());
+            };
+            seat_cond(
+                &StaticCond::SourceMatches(Box::new(Filter::Not(f.clone()))),
+                st,
+            )
+        }
         StaticCond::SourceUntapped => {
             let untapped = Filter::Not(Box::new(Filter::Tapped));
             seat_cond(&StaticCond::SourceMatches(Box::new(untapped)), st)
@@ -506,14 +542,15 @@ fn shown(s: &StaticAbility) -> Option<Result<Vec<PlayerRule>, Refusal>> {
 /// "`who` play with cards revealed" as a rule.
 fn shown_rule(c: &Change, who: u8) -> PlayerRule {
     use gx_prog::player_rule::shown;
-    let (hand, alone) = match c {
-        Change::PlayRevealed { hand, alone } => (*hand, *alone),
-        _ => (false, false),
+    let n = match c {
+        Change::PlayRevealed { hand, alone } => {
+            (if *hand { shown::HAND } else { 0 }) | if *alone { shown::ALONE } else { 0 }
+        }
+        _ => shown::FACE_DOWN | shown::ALONE,
     };
-    let cards = if hand { shown::HAND } else { 0 };
     PlayerRule {
         kind: kind::SHOWN | who,
-        n: cards | if alone { shown::ALONE } else { 0 },
+        n,
         ..PlayerRule::NONE
     }
 }

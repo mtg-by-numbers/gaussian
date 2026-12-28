@@ -106,7 +106,8 @@ pub(crate) fn range_with<G: EmitStore + ?Sized>(
 }
 
 /// [`range`] at stage 3 (CR 601.2d): only the targets chosen. An "up to"
-/// target left unchosen (`UNCHOSEN`, CR 601.2c) is given no share.
+/// target left unchosen (`UNCHOSEN`, CR 601.2c) is given no share. Nor is a target of
+/// another word ([`upto::divided_end`]).
 #[inline]
 pub(crate) fn divided<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -120,7 +121,12 @@ pub(crate) fn divided<G: EmitStore + ?Sized>(
     let gone = t.iter().enumerate().fold(0u8, |m, (i, &w)| {
         m | u8::from(w == gx_state::event::stack_word::UNCHOSEN) << i
     });
-    p.without(gone)
+    // Engine point (CR 601.2d): wrong, a target of another word takes a share.
+    if spell.modes != 0 || gx_state::mutant::on("other-word-takes-a-share") {
+        return p.without(gone);
+    }
+    let end = upto::divided_end(prog.up_to_targets(spell.routine));
+    p.without(gone | (0xff00u16 >> (8 - end)) as u8)
 }
 
 /// [`range`] of a modal spell, kept out of line so a spell that is not
@@ -242,7 +248,7 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if spell.divide > 0 && req > usize::from(spell.divide) {
         return Ok(false);
     }
-    let gift_only = promised != Some(true) && spell.gift;
+    let extra = promised == Some(true);
     let ignores = gx_state::mutant::on("mode-ignores-own-targets");
     for (off, t) in spell
         .targets
@@ -254,7 +260,7 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         let i = r.start + off;
         // 702.174m: a gift-only target exists only after a promise;
         // 115.6, 601.2c: an "up to" target may be left unchosen.
-        if (gift_only && t.gift_only) || t.kicked_only || upto::optional(up_to, i) {
+        if (!extra && t.gift_only) || t.kicked_only || upto::optional(up_to, i) {
             continue;
         }
         let found = super::candidates::feasible::joint::has_candidate(
@@ -269,7 +275,7 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     if upto::has_required_distinct_in(up_to, r.clone()) && !ignores {
         use super::candidates::feasible::joint;
-        let sk = joint::inactive_mask(spell.targets, gift_only, false, 0);
+        let sk = joint::inactive_mask(spell.targets, extra, 0);
         if promised.is_some() {
             return joint::copy_words(cx, spell.targets, r, (up_to, sk), slot, (seat, 0));
         }
@@ -391,22 +397,21 @@ fn copy_distinct_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     up_to: u16,
-    (g, k, alt): (bool, bool, u8),
+    (extra, alt): (bool, u8),
     (slot, seat): (u16, u8),
 ) -> Result<bool, StepError> {
     use super::candidates::feasible::joint;
     if !upto::has_required_distinct(up_to) {
         return Ok(true);
     }
-    let sk = joint::inactive_mask(spell.targets, g, k, alt);
+    let sk = joint::inactive_mask(spell.targets, extra, alt);
     let rg = 0..spell.targets.len().min(8);
     joint::copy_words(cx, spell.targets, rg, (up_to, sk), slot, (seat, 0))
 }
 
-fn copy_skip(t: &gx_prog::spell::Target, i: usize, (p, k, alt): (bool, bool, u8), up: u16) -> bool {
-    (t.gift_only && !p)
-        || (t.kicked_only && !k)
-        || (t.unkicked_only && k)
+fn copy_skip(t: &gx_prog::spell::Target, i: usize, (extra, alt): (bool, u8), up: u16) -> bool {
+    ((t.gift_only || t.kicked_only) && !extra)
+        || (t.unkicked_only && extra)
         || (i < 8 && (alt >> i) & 1 != 0)
         || upto::optional(up, i)
 }
@@ -424,14 +429,14 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Result<bool, StepError> {
     let promised = Some(super::gift::promised(cx.g, o));
     if spell.modes == 0 {
-        let kicked = gx_prog::casting::kick::total(super::announce::kicks_of(cx.g, o)) != 0;
+        let extra = super::announce::extra(cx.g, spell, o);
         let alt_skip = if cx.env.has_casting && !spell.targets.is_empty() {
             super::origin::inactive_alt_mask(cx.g, prog, o)
         } else {
             0
         };
         let up_to = prog.up_to_targets(spell.routine);
-        let flags = (promised == Some(true), kicked, alt_skip);
+        let flags = (extra, alt_skip);
         for (i, t) in spell.targets.iter().enumerate() {
             if !copy_skip(t, i, flags, up_to)
                 && first_candidate(cx, t, o.slot, (seat, 0))?.is_none()
@@ -439,13 +444,7 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 return rest_may_change(cx, spell, up_to, 0..spell.targets.len(), (o.slot, seat));
             }
         }
-        return copy_distinct_ok(
-            cx,
-            spell,
-            up_to,
-            (promised != Some(true), kicked, alt_skip),
-            (o.slot, seat),
-        );
+        return copy_distinct_ok(cx, spell, up_to, (extra, alt_skip), (o.slot, seat));
     }
     if spell.divide > 0
         && count(cx.g, prog, spell, o, cx.env.has_casting) > usize::from(spell.divide)

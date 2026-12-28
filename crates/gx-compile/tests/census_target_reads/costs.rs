@@ -111,7 +111,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*player, seen);
             filter(f, seen);
         }
-        Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
+        Library::RevealFound(_) | Library::Hideaway { .. } => {}
         Library::RevealMatching { player, filter: f, count } => {
             player_ref(*player, seen);
             filter(f, seen);

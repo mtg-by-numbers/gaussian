@@ -24,7 +24,9 @@
 //! A `TYPE` frame may also answer a `Resolve` frame: "choose a creature type"
 //! as a spell or ability resolves (CR 608.2d; `exec::choice::name`). Its
 //! answer goes into the routine's register and onto the resolving object as
-//! its chosen type ([`resolving`]); the same list and answer apply.
+//! its chosen type ([`keep`]); the same list and answer apply, but for the type "other than" names,
+//! kept in the frame's `filter` field ([`set_except`]). That choice passes to another player when its
+//! chooser has left (CR 800.4g, `choose/player.rs`).
 //!
 //! Cost: cold; runs only for a permanent whose entry asks for a choice.
 
@@ -35,7 +37,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::{Program, View};
 
-use super::{DEST, MAX, PICKED, REG, SEAT, SET, byte, has, kind};
+use super::{DEST, FILTER, MAX, PICKED, REG, SEAT, SET, byte, has, kind};
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -91,7 +93,7 @@ fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
         Question::Subtype(of) => (1..type_end(prog), of),
         // A name has a rule of its own (`choose::name`).
         Question::Name => (0..0, 0),
-        Question::Colour | Question::Option(_) | Question::Seat => {
+        Question::Colour | Question::Option(_) | Question::Seat | Question::Number => {
             (0..ask.options().unwrap_or(0), 0)
         }
     };
@@ -108,12 +110,27 @@ pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
     }
 }
 
+/// Whether `prog` has a creature type besides subtype id `except`, 0 for none (CR 101.3, 608.2d).
+pub(crate) fn any_type_but(prog: &dyn Program, except: u16) -> bool {
+    let row = chosen::row(chosen::kind::TYPE);
+    row.is_some_and(|r| offers(prog, r.ask).any(|id| id != except))
+}
+
+/// Records in the `TYPE` frame at `at` of a resolution the subtype id it does not offer, 0 for none.
+pub(crate) fn set_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    id: u16,
+) -> Result<(), StepError> {
+    cx.set(usize::from(at) + FILTER, 2, u64::from(id))
+}
+
 /// The frame kind that poses `ask`.
 pub(crate) const fn frame_kind(ask: Question) -> u8 {
     match ask {
         Question::Subtype(_) => kind::TYPE,
         Question::Colour => kind::COLOUR,
-        Question::Option(_) => kind::WORD,
+        Question::Option(_) | Question::Number => kind::WORD,
         Question::Seat => kind::PLAYER,
         Question::Name => kind::NAME,
     }
@@ -144,8 +161,8 @@ fn list_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The legal list of an entry choice: `CHOOSE | id` per creature-type
 /// subtype id, ascending (CR 205.3m), `CHOOSE | 0..4` for W U B R G
-/// (CR 105.1), or `CHOOSE | 0..1` for the two words (CR 607.2f), with no
-/// `DONE`.
+/// (CR 105.1), or `CHOOSE | 0..1` for the two words (CR 607.2f), or each number from the lowest to
+/// the highest printed (CR 107.1), with no `DONE`.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -163,6 +180,12 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         return;
     }
+    if let Some((lo, hi)) = numbers(cx, at) {
+        for i in lo..=hi {
+            sink.push(code(class::CHOOSE, u32::from(i)));
+        }
+        return;
+    }
     if list_copy(cx, at, sink) {
         return;
     }
@@ -172,7 +195,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return;
     }
     let Some(ask) = asked(k) else { return };
-    let skip = excluded(cx, at).map(u16::from);
+    let skip = excluded(cx, at);
     for i in offers(prog, ask).filter(|&i| Some(i) != skip) {
         if !sink.push(code(class::CHOOSE, u32::from(i))) {
             return;
@@ -197,23 +220,41 @@ fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .or_else(|| super::super::replace::counter_options(cx, g))
 }
 
-/// The colour index the entry colour choice in the frame at `at` does not
-/// offer ("choose a colour other than black", CR 105.1), read from the
-/// `Replace` frame it answers; `None` for any other entry choice. The other
-/// colours keep their option numbers.
-fn excluded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The lowest and the highest number the entry choice in the frame at `at` offers when it is one of
+/// a number (CR 107.1, 614.12), as the entering face prints them; `None` for any other.
+fn numbers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
-) -> Option<u8> {
-    if byte(cx.g, at + super::CKIND) & 0x0f != kind::COLOUR {
+) -> Option<(u8, u8)> {
+    if byte(cx.g, at + super::CKIND) & 0x0f != kind::WORD {
         return None;
     }
     let dest = cx.read(at + DEST, 2) as u16;
+    let g = cx.frame(dest).filter(|g| g.kind == FrameKind::Replace)?;
+    super::super::replace::entry_except(cx, g, chosen::kind::NUMBER).map(chosen::numbers)
+}
+
+/// The value the choice in the frame at `at` does not offer: the colour index of an entry's
+/// "choose a colour other than black" (CR 105.1), read from the `Replace` frame it answers, or the
+/// subtype id of a resolution's "creature type other than Wall" ([`set_except`]); `None` for any
+/// other. The other values keep their option numbers.
+fn excluded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<u16> {
+    let k = byte(cx.g, at + super::CKIND) & 0x0f;
+    let dest = cx.read(at + DEST, 2) as u16;
     let g = cx.frame(dest)?;
-    if g.kind != FrameKind::Replace {
-        return None;
+    match (k, g.kind) {
+        (kind::COLOUR, FrameKind::Replace) => {
+            super::super::replace::entry_except(cx, g, chosen::kind::COLOUR).map(u16::from)
+        }
+        (kind::TYPE, FrameKind::Resolve) => {
+            let id = cx.read(at + FILTER, 2) as u16;
+            (id != 0).then_some(id)
+        }
+        _ => None,
     }
-    super::super::replace::entry_except(cx, g, chosen::kind::COLOUR)
 }
 
 /// The `Replace` frame the entry choice in the frame at `at` answers and its
@@ -309,6 +350,14 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         cx.set(at + SET, 4, u64::from(arg_of(action)))?;
         return cx.set(at + PICKED, 1, 1);
     }
+    if let Some((lo, hi)) = numbers(cx, at) {
+        let i = arg_of(action);
+        if class_of(action) != class::CHOOSE || !(u32::from(lo)..=u32::from(hi)).contains(&i) {
+            return Err(StepError::OutOfRange);
+        }
+        cx.set(at + SET, 4, u64::from(i))?;
+        return cx.set(at + PICKED, 1, 1);
+    }
     if let Some((g, copy)) = copy_of(cx, at) {
         if class_of(action) != class::CHOOSE {
             return Err(StepError::OutOfRange);
@@ -369,6 +418,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let seat = byte(cx.g, at + SEAT);
     let live = cx.live_mask();
     let left = !has(live, seat);
+    let ck = byte(cx.g, at + super::CKIND);
+    if left && super::player::pass_on(cx, f.at, (ck, seat, live), true)? {
+        return Ok(Flow::Continue);
+    }
     if !left && byte(cx.g, at + PICKED) < byte(cx.g, at + MAX) {
         return Ok(Flow::Decide(Ask {
             seat,
@@ -398,8 +451,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 /// `Resolve` frame at `at` and onto the resolving object as a row of that
 /// kind's link, which the rest of its instructions read as "the
 /// chosen type" or "the chosen name" (CR 607.2; `crate::chosen::fill_resolving`). The row names the
-/// stack object, so it leaves with it (CR 400.7). No answer (the chooser left,
-/// CR 800.4a) writes nothing.
+/// stack object, so no other object reads it (CR 400.7); a spell that left with its
+/// controller has it too, for the rest of its text (CR 608.2m). No answer writes nothing.
 pub(super) fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,

@@ -33,6 +33,11 @@ pub struct PendingChoice {
     pub exert: Option<usize>,
     /// Whether the decision is a spell's optional splice picks (CR 702.47a).
     pub splice: bool,
+    /// Whether an untap step's list is of what untaps and not of what stays tapped, as it is
+    /// under a limit on untapping (CR 502.3); it says nothing of another step's list.
+    pub untaps: bool,
+    /// Whether a card's name is asked (CR 201.4).
+    pub names: bool,
     /// What an `OPTION` decision's numbers stand for; `None` for another kind.
     pub options: Option<Options>,
     /// The code that declines the open replacement, when it is a commander's
@@ -423,27 +428,26 @@ impl<G: Layout> Game<G> {
         Ok(Some(picked))
     }
 
+    /// The byte at `off` of the frame `dec` asks from, of a `Choose` frame only when `choose`.
+    fn choose_byte(&mut self, dec: &ctl::Decision, choose: bool, off: usize) -> Option<u8> {
+        let r = self.g.regions();
+        ctl::frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| !choose || f.kind == FrameKind::Choose)
+            .and_then(|f| r.frames.get(usize::from(f.at) + off).copied())
+    }
+
     pub(super) fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         use gx_core::control::{DecisionKind, Topic};
+        use gx_state::store::d04_control_stack::FrameChoose;
         let Some(dec) = self.pending()? else {
             return Ok(None);
         };
         if dec.kind != DecisionKind::Choose {
             return Ok(None);
         }
-        let ckind = {
-            let r = self.g.regions();
-            ctl::frame_at(r.frames, r.control.used, dec.frame)
-                .filter(|f| f.kind == FrameKind::Choose)
-                .and_then(|f| {
-                    let off = core::mem::offset_of!(
-                        gx_state::store::d04_control_stack::FrameChoose,
-                        ckind
-                    );
-                    r.frames.get(usize::from(f.at) + off).copied()
-                })
-                .map(|c| c & 0x0f)
-        };
+        let ckind = self
+            .choose_byte(&dec, true, core::mem::offset_of!(FrameChoose, ckind))
+            .map(|c| c & 0x0f);
         let mut choices = Vec::new();
         let mut done = false;
         for c in self.legal_codes(&dec)? {
@@ -488,6 +492,8 @@ impl<G: Layout> Game<G> {
         let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
             .then(|| self.options_of(&dec));
         let decline = self.commander_decline(&dec, &choices);
+        let untaps =
+            self.choose_byte(&dec, false, core::mem::offset_of!(FrameChoose, reg)) == Some(1);
         let entry = if ckind == Some(ckind::WORD) {
             Some(self.entry_asked(&dec)?)
         } else {
@@ -497,6 +503,8 @@ impl<G: Layout> Game<G> {
             decline,
             entry,
             splice,
+            untaps,
+            names: ckind == Some(gx_core::control::choose::kind::NAME),
             exert,
             options,
             topic,

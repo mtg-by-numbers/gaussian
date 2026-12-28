@@ -40,7 +40,7 @@ pub use choose::*;
 mod acts;
 pub use acts::*;
 mod play;
-pub use play::{GrantPrice, GrantUntil, PlayGrant};
+pub use play::{GrantCount, GrantPrice, GrantUntil, PlayGrant};
 mod target;
 pub use target::{Recipient, Target, TargetBase, TargetForm, TargetKind};
 mod body;
@@ -278,6 +278,8 @@ pub enum Effect {
     Transform(ObjSet),
     /// Each permanent of the set converts (CR 701.28a).
     Convert(ObjSet),
+    /// Each permanent of the set flips (CR 710.4).
+    Flip(ObjSet),
     // SEAM-LAY-1 (LAY-X1, seam 12-04)
     /// The controller unlocks a locked door of each Room of the set (CR 709.5f).
     UnlockDoor(ObjSet),
@@ -418,14 +420,14 @@ pub enum Effect {
     // SB-CTYPE (IR 135)
     /// The controller chooses a creature type as the ability resolves (CR
     /// 608.2d, 205.3m): "choose a creature type", "of the creature type of
-    /// your choice". The instructions after it read it as
+    /// your choice"; the type named is not offered ("other than Wall"). The instructions after it read it as
     /// [`Filter::ChosenType`](crate::filter::Filter::ChosenType) (CR 607.2).
-    ChooseCreatureType,
+    ChooseCreatureType(Option<String>),
     // fam-name
-    /// The controller chooses a card name, one of these, as the ability resolves (CR 201.4,
+    /// The player chooses a card name, one of these, as the ability resolves (CR 201.4,
     /// 608.2d). The instructions after it read it as
     /// [`Filter::ChosenName`](crate::filter::Filter::ChosenName) (CR 607.2).
-    ChooseCardName(crate::enter::CardNames),
+    ChooseCardName(PlayerRef, crate::enter::CardNames),
     // RS-702-24 (rules sub-orch run 35, IR 203)
     /// "You may pay [cost] for each [kind] counter on this" (CR 702.24a): one
     /// optional payment of the cost times the source's count as it resolves.
@@ -848,8 +850,27 @@ pub enum Effect {
     /// The body, done as many times as the number says, one after the other (CR 608.2c). The number
     /// is read once, before the first time (CR 608.2h).
     Repeat(Value, Vec<Effect>),
+    /// The whole body is done again from its first effect, with no memory of the time before (CR
+    /// 608.2c, 608.2h): always the last thing a pass does. With a number, the body is done at most
+    /// that many times in all; the number is read once, before the first time, and 0 is no time.
+    Again(Option<Value>),
     // fam-enter (appended)
     /// The permanent that the put before it in the body makes enters tapped, or with counters, if it
     /// passes a filter as it enters (CR 614.1c, 614.1d, 614.12).
     EntersWhen(Box<crate::enter::EntersWhen>),
+    // fam-actions (appended)
+    /// The player's life total is exchanged with another number (CR 701.12c, 701.12g): each becomes
+    /// what the other was, or nothing happens (CR 701.12a).
+    ExchangeLife(PlayerRef, LifeFor),
+}
+
+/// What a life total is exchanged with ([`Effect::ExchangeLife`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LifeFor {
+    /// The life total of this player (CR 701.12c).
+    Life(PlayerRef),
+    /// The power of this creature, which is then set to the life total (CR 701.12g, 613.4b).
+    Power(ObjRef),
+    /// Its toughness, likewise.
+    Toughness(ObjRef),
 }

@@ -34,7 +34,7 @@ fn expr(t: &Value) -> Option<&Value> {
 }
 
 /// Whether `v` holds a node of kind `k` anywhere.
-fn names(v: &Value, k: &str) -> bool {
+pub(in crate::lower) fn names(v: &Value, k: &str) -> bool {
     match v {
         Value::Obj(m) => {
             v.get("kind").and_then(Value::str) == Some(k) || m.iter().any(|(_, x)| names(x, k))
@@ -120,7 +120,7 @@ fn big_word_cap(a: &Value) -> Option<i32> {
 }
 
 /// `f` as the body of the triggered ability `a` reads its event (CR 603.2, 603.3d), else as is.
-fn in_event<T>(a: &Value, f: impl FnOnce() -> T) -> T {
+pub(in crate::lower) fn in_event<T>(a: &Value, f: impl FnOnce() -> T) -> T {
     let mut x = a;
     while raw(x, "kind").and_then(Value::str) == Some("WithPresentation") {
         x = raw(x, "args").and_then(|y| raw(y, "ability")).unwrap_or(&Value::Null);

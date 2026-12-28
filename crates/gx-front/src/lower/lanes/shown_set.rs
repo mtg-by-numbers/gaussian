@@ -311,7 +311,7 @@ fn others_choose(v: &Value, r: i64) -> bool {
 
 /// The body's instructions with each source renamed and its readers marked; `lead` effects
 /// come before the body's own.
-fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+pub(super) fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for j in 0..ins.len() {
@@ -363,6 +363,17 @@ pub(in crate::lower) fn one_found(ins: &[Value], set: &Value) -> bool {
             && args(n).int() == Some(1)
             && set.get(TESTS).and_then(Value::arr) == Some(std::slice::from_ref(field(a, "filter")))
     })
+}
+
+/// Whether `v` is a marked set: cards revealed or looked at, or some of them.
+pub(in crate::lower) fn shown(v: &Value) -> bool {
+    v.get(AT).is_some()
+}
+
+/// Whether `v` is a marked set cut down by a test: the cards revealed that pass it.
+pub(super) fn tested(v: &Value) -> bool {
+    let tests = v.get(TESTS).and_then(Value::arr);
+    shown(v) && tests.is_some_and(|t| !t.is_empty())
 }
 
 /// Renames the source `list[j]`, effect `at`, and marks its readers after it; `None` when one
@@ -466,7 +477,13 @@ fn still(v: &Value, taken: &[i64]) -> Option<Value> {
     if pick(set).is_some() {
         return Some(set.clone());
     }
-    let x = field(args(set), "excluding");
+    let x = match field(args(set), "excluding") {
+        x if kind(x) == Some("Union") => match args(x).arr()? {
+            [one] => one,
+            _ => return None,
+        },
+        x => x,
+    };
     (kind(set) == Some("Difference") && taken.contains(&pick(x)?)).then(|| {
         consume(set, "CR 400.7: a card that moved is not in the library set any more");
         with(v, "args", with(a, "objects", field(args(set), "objects").clone()))

@@ -1,0 +1,58 @@
+# Oracle id b9526bd5-ed83-466f-8819-e9a8487bbe77: with three age counters it divides 3 damage at its controller's end step (CR 601.2d,
+# 603.3d).
+scenario a-real-end-step-trigger-divides-as-much-damage-as-it-has-age-counters
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle trigger damage target multiplayer
+def "Card A" oracle b9526bd5-ed83-466f-8819-e9a8487bbe77
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A" as @d counter age 3
+card p1 battlefield "Card O" as @own
+card p2 battlefield "Card O" as @a
+card p3 battlefield "Card O" as @b
+card p4 battlefield "Card O" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @own
+
+[actions]
+p1 choose target @b
+p1 choose target @a
+p1 choose done
+
+[expect]
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 1
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @b 1
+damage @a 2
+damage @own 0
+damage @c 0
+stack 0

@@ -74,7 +74,7 @@ fn entering_transformed_lowers_to_battlefield_transformed() {
     let Some(rel) = release() else { return };
     let (layout, front) = text(&rel, ENTERS_TRANSFORMED);
     assert_eq!(layout, Layout::Transforming);
-    assert!(front.contains("BattlefieldTransformed"), "{front}");
+    assert!(front.contains("BattlefieldTurned(Transformed)"), "{front}");
 }
 
 #[test]

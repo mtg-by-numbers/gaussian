@@ -29,6 +29,10 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     n: usize,
     removed: bool,
 ) -> Result<Flow, StepError> {
+    if crate::control::replace::is_routine(cx, f) {
+        crate::control::replace::ended(cx, o)?;
+        return done(cx);
+    }
     let (si, has_run, ability, owner) = {
         let r = cx.g.regions();
         match gx_state::store::resolve(r.slots, o)
@@ -43,6 +47,14 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             None => (None, false, false, 0),
         }
     };
+    // CR 608.2m, 800.4a: the spell of a player who has left goes as their objects did.
+    if let Some(ev) = crate::control::leave::held_move(&cx.g.regions_ref(), o) {
+        crate::control::step::stage(cx, 0, ev)?;
+        return match crate::control::step::propose(cx, f.at, 1)? {
+            crate::control::step::Proposed::Suspended => mark(cx, f, flag::LEAVING),
+            crate::control::step::Proposed::Done(_) => done(cx),
+        };
+    }
     let live = si.is_some();
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     let dead = cx.read(f.at as usize + DEAD, 1) as u8;
@@ -105,15 +117,12 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         };
         crate::control::step::stage(cx, 0, ev)?;
         let mut staged = beside(cx, (si, o), (ability, removed), (host, protector), dest)?;
-        if shuffled && !gx_state::mutant::on("omen-no-shuffle") {
-            // CR 721.3d: the library it joined is shuffled (the row after the move).
-            let marker = crate::act::shuffle::marker(0, owner, o.to_u32());
-            crate::control::step::stage(cx, staged, marker)?;
-            staged += 1;
+        if shuffled {
+            staged += shuffled_in(cx, staged, owner, o)?;
         }
-        if crate::control::step::propose(cx, f.at, staged)?
-            == crate::control::step::Proposed::Suspended
-        {
+        staged += joining(cx, staged, sneaks)?;
+        let out = crate::control::step::propose(cx, f.at, staged)?;
+        if out == crate::control::step::Proposed::Suspended {
             wait(cx, f, sneaks)?;
             return mark(cx, f, flag::LEAVING);
         }
@@ -122,6 +131,36 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     done(cx)
+}
+
+/// Stages the row that has the entering creature attack as it enters (CR 702.190b, 508.4), when `sneaks` says
+/// whom; gives the count staged.
+fn joining<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    staged: usize,
+    sneaks: Option<u32>,
+) -> Result<usize, StepError> {
+    let Some(target) = sneaks.and_then(|t| t.checked_sub(1)) else {
+        return Ok(0);
+    };
+    crate::control::step::stage(cx, staged, crate::act::joins::marker(target))?;
+    Ok(1)
+}
+
+/// Stages the shuffle of the library of `owner` that `o` joined, the row after the move (CR 721.3d); gives
+/// the count staged.
+fn shuffled_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    staged: usize,
+    owner: u8,
+    o: ObjRef,
+) -> Result<usize, StepError> {
+    if gx_state::mutant::on("omen-no-shuffle") {
+        return Ok(0);
+    }
+    let marker = crate::act::shuffle::marker(0, owner, o.to_u32());
+    crate::control::step::stage(cx, staged, marker)?;
+    Ok(1)
 }
 
 /// Stages the rows that go with the leaving move, which is row 0; gives the count staged.

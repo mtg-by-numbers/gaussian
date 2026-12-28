@@ -31,21 +31,9 @@ const _: () = assert!(
         && gx_compile::layout::fused::AFTERMATH == gx_view::ce::part::split::AFTERMATH
 );
 
-/// Whether `l` has faces beyond face 0 the program serves: a transforming or
-/// modal double-faced card, an Adventure card, an Omen card (CR 721.1) or a
-/// split card.
+/// Whether `l` has faces beyond face 0 the program serves.
 fn has_extra_faces(l: &Lowered) -> bool {
-    !l.faces.is_empty()
-        && matches!(
-            l.layout,
-            Layout::Transforming
-                | Layout::Modal
-                | Layout::Adventure
-                | Layout::Omen
-                | Layout::Prepare
-                | Layout::Split
-                | Layout::Room
-        )
+    !l.faces.is_empty() && l.layout.names_other_faces()
 }
 
 /// How many faces past face 0 the program serves for `l`: its other faces, or

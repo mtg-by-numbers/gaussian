@@ -81,7 +81,7 @@ fn zone_of(text: &str) -> Place {
 
 /// Where the cards `set` of a permission lie, and the text that says which cards they are. `body` is the
 /// body around it and `before` the part of it that comes first.
-fn cards<'a>(set: &str, body: &'a str, before: &'a str) -> (Place, &'a str) {
+fn cards<'a>(set: &'a str, body: &'a str, before: &'a str) -> (Place, &'a str) {
     if let Some(at) = set.strip_prefix("One(Target(") {
         let list = opens(body, "targets: [")
             .first()
@@ -99,6 +99,11 @@ fn cards<'a>(set: &str, body: &'a str, before: &'a str) -> (Place, &'a str) {
     }
     if set.starts_with("One(Source)") {
         return (Place::Yard, "");
+    }
+    // The cards exiled with the source, also those exiled after the permission began (CR 607.2a, 611.2c).
+    if set.starts_with("Zone {") {
+        let zone = inside(set, "Zone ".len());
+        return (zone_of(zone), zone);
     }
     let Some(at) = ["MovedWhere(", "Moved("]
         .iter()

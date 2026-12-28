@@ -246,3 +246,18 @@ fn the_word_has_the_source_pick_bit_for_a_shield_of_a_chosen_source() {
     }
     assert!(!of(0, false, true));
 }
+
+/// CR 601.3: a rule that lets a player play cards from exile brings its bit, any other rule does not.
+#[test]
+fn the_word_has_the_exile_bit_for_a_permission_over_exile() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::PLAY_EXILE != 0
+    };
+    assert!(of(kind::PLAY_FROM_EXILE, true));
+    assert!(!of(kind::PLAY_FROM_TOP, true));
+    assert!(of(kind::PLAY_FROM_TOP, false));
+}

@@ -1,0 +1,39 @@
+# Four seats. A real enchantment (Oracle id eae87919-6322-4bd2-ae9c-b1ce25d686da) has a player who can't
+# discard a card mill one in place of a draw. p1 draws two cards for a real spell with no other card in
+# their hand: each draw is a card milled, and no card is drawn (CR 614.6).
+scenario a-real-draw-for-a-discard-mills-a-card-when-the-hand-is-empty
+cites 614.6 614.11
+source cr-rule 614.6
+seats 4
+format commander
+tag replace draw oracle multiplayer
+def "Card A" oracle eae87919-6322-4bd2-ae9c-b1ce25d686da
+def "Card B" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p2 battlefield "Card A" as @a
+card p1 hand "Card B" as @draws
+mana p1 {U}{U}{2}
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @draws
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @l1 graveyard
+zone @l2 graveyard
+count p1 hand 0
+library p1 @l3
+events Draw 0

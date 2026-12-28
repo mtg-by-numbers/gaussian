@@ -123,9 +123,23 @@ pub(in crate::routine) fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
     }
 }
 
-/// The rest, `s1`, to the bottom in a random order (CR 401.4).
-pub(in crate::routine) fn random_bottom(t: &mut Text<'_>) {
-    t.lines.push(format!("MOVE_SET s1, #{RANDOM_BOTTOM}, #0"));
+/// The rest, `s1`, to the bottom in a random order (CR 401.4); `open` when every player sees which
+/// cards were taken from them, if any: one that is alone stays known to who knew it (CR 401.2, 701.20a).
+/// With a card taken unseen only its owner, who looked, knows which one is left.
+pub(in crate::routine) fn random_bottom(open: bool, t: &mut Text<'_>) {
+    let cause = if open {
+        gx_prog::op::SHOWN_MOVE
+    } else {
+        gx_prog::op::OWNER_SAW_MOVE
+    };
+    t.lines
+        .push(format!("MOVE_SET s1, #{RANDOM_BOTTOM}, #{cause}"));
+}
+
+/// Whether every player sees which cards go to `to`: they were revealed, or the zone is public (CR 400.2).
+pub(in crate::routine) fn taken_openly(reveal: bool, to: Dest) -> bool {
+    use Destination::{Exile, Graveyard};
+    reveal || !matches!(to, Dest::Zone(z) if !matches!(z, Exile | Graveyard))
 }
 
 /// Compiles a `LookTake` (CR 701.20e, 701.20a, 401.4).
@@ -172,13 +186,14 @@ pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             // source's defending player follows an attack that is moved, so it is not that one.
             return Err("engine:put attacking the event's player".into());
         }
+        t.found_shown = *reveal;
         put_found(*to, *tapped, "ctx.controller", Some(r), t)?;
         if !matches!(to, Dest::Zone(_)) {
             // CR 303.4g, 608.2c: a card that could not enter goes with the rest.
             crate::routine::m1p::look::not_entered(0, r, c, t)?;
         }
     }
-    random_bottom(t);
+    random_bottom(*upto == 0 || taken_openly(*reveal, *to), t);
     Ok(())
 }
 
@@ -202,10 +217,10 @@ pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
             "PUT_ONTO_BATTLEFIELD {{o}}, ctx.controller, #{}",
             u8::from(*tapped)
         ),
-        Dest::Zone(Destination::Hand) => "MOVE {o}, #1, #0".into(),
+        Dest::Zone(Destination::Hand) => format!("MOVE {{o}}, #1, #{}", gx_prog::op::SHOWN_MOVE),
         Dest::Zone(Destination::Graveyard) => "MOVE {o}, #3, #0".into(),
         Dest::BattlefieldUnderOwner
-        | Dest::BattlefieldTransformed
+        | Dest::BattlefieldTurned(_)
         | Dest::BattlefieldAttacking
         | Dest::Zone(_) => {
             return Err("engine:put zone".into());
@@ -231,7 +246,7 @@ pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
-    random_bottom(t);
+    random_bottom(true, t);
     Ok(())
 }
 

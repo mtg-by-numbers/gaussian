@@ -1,0 +1,71 @@
+# CR 603.2, 113.7a. The creature with Oracle id bccbd5ae gets +1/+1 until end of turn as its controller activates an
+# ability of an artifact or creature, one sacrificed as the cost too. An ability of a planeswalker and one of p2's
+# creature are not heard.
+scenario a-real-artifact-creature-grows-for-its-controllers-abilities
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate oracle multiplayer
+def "Card A" oracle bccbd5ae-4e3f-43ee-a51b-d0ec2c645238
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card G" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+def "Card W" oracle 882619f7-69b4-4ce0-be4e-1e34e608f925
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card X" as @x
+card p1 battlefield "Card W" as @w counter loyalty 5
+card p2 battlefield "Card P" as @p
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @g target p2
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @x x 0
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w ability 0
+[expect]
+events TriggerPend 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @p target p3
+[expect]
+events TriggerPend 2
+stack 1
+power @a 4

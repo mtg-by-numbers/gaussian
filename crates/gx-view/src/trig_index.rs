@@ -263,6 +263,15 @@ fn grouping(row: u8) -> u8 {
         | of(this::ONCE_EACH_TURN, flags::ONCE_EACH_TURN)
 }
 
+/// [`flags::LOOK_BACK`] of a row that looks back in time (CR 603.10), or none.
+fn look_back(t: &Trigger<'_>) -> u8 {
+    if (t.on.looks_back() || rebuild::force_look_back(t)) && !rebuild::drop_look_back(t) {
+        flags::LOOK_BACK
+    } else {
+        0
+    }
+}
+
 fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
@@ -331,7 +340,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::ControlChange => (EventKind::ControlChange, 0),
             // CR 615.13: a prevention, whatever made it.
             On::DamagePrevented => (prevented_kind(), 0),
-            On::BecomesMonstrous => (EventKind::Designate, 0),
+            On::BecomesMonstrous | On::CompletesDungeon => (EventKind::Designate, 0),
             // Returned above: a state trigger has no event.
             On::State
             | On::ManifestDread
@@ -345,6 +354,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::BlockersDeclared
             | On::BecomesTarget
             | On::PlayerBecomesTarget
+            | On::Activated(_)
             | On::Connives
             | On::ExertAttack
             | On::Exerts
@@ -354,17 +364,13 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Dilemma
             | On::Scries
             | On::Surveils
+            | On::Proliferates
             | On::Explores
             | On::Exploits
             | On::Amasses => (EventKind::Act, 0),
         }
     };
-    let mut f = if (t.on.looks_back() || rebuild::force_look_back(t)) && !rebuild::drop_look_back(t)
-    {
-        flags::LOOK_BACK
-    } else {
-        0
-    };
+    let mut f = look_back(t);
     f |= if counters {
         last::flags_of(t.this)
     } else {

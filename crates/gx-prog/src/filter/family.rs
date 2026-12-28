@@ -17,6 +17,14 @@ impl Filter {
                 .any(|a| a.kind == atom::FAMILY)
     }
 
+    /// Whether an atom tests the abilities the candidate has now ([`atom::printed::NOW`]), so
+    /// [`Candidate::printed`](super::Candidate::printed) must hold them (CR 113.10, 613.1f).
+    pub fn reads_abilities_now(&self) -> bool {
+        self.reads_printed()
+            && (self.atoms.iter().take(usize::from(self.atoms_n)))
+                .any(|a| a.kind == atom::PRINTED && a.value as u8 & atom::printed::NOW != 0)
+    }
+
     /// Whether an atom tests the object the source is attached to now, so
     /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
     pub const fn reads_attached(&self) -> bool {

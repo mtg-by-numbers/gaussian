@@ -391,7 +391,7 @@ pub trait Program {
     fn hand_abilities(&self, _: u16, _: u8) -> u8 {
         0
     }
-    /// Printed ability kinds of a face in any zone (`atom::printed` bits, CR 702.29b, 702.77b). 0 by default.
+    /// Printed ability kinds of a face in any zone (`atom::printed::{CYCLING, REINFORCE}`, CR 702.29b, 702.77b), and `ANY` for a face with an ability (113.1a). 0 by default.
     fn printed_abilities(&self, _: u16, _: u8) -> u8 {
         0
     }
@@ -647,6 +647,26 @@ pub trait Program {
     /// in (CR 611.2b), a given ability included; asked once, for [`Self::rare`].
     fn has_source_while(&self) -> bool {
         any_text(self, |ops| gx_prog::op::while_source(ops) != 0)
+    }
+    /// Whether some delayed triggered ability reads its source (CR 603.7d, 608.2h), a given ability
+    /// included; asked once, for [`Self::rare`].
+    fn has_delayed_source(&self) -> bool {
+        let reads = |r: u16, ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
+            gx_prog::delayed::made_by(ops)
+                .filter_map(|k| self.part(r, k))
+                .filter_map(|p| self.trigger_by_routine(u16::try_from(p.arg).ok()?))
+                .any(|t| gx_prog::delayed::reads_source(&t.effect))
+        };
+        self.card_masks().is_some()
+            && (0..=u16::MAX).any(|r| {
+                self.spell_by_routine(r).is_some_and(|s| reads(r, s.ops))
+                    || self
+                        .ability_by_routine(r)
+                        .is_some_and(|a| reads(r, a.effect.ops))
+                    || self
+                        .trigger_by_routine(r)
+                        .is_some_and(|t| reads(r, t.effect.ops))
+            })
     }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.

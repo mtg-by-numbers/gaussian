@@ -1,0 +1,43 @@
+# Four seats. p1 is asked for the kind of counter to remove from a creature of p2 and leaves the game
+# instead. The rest of the ability still happens (CR 608.2m): p2, next in turn order, is asked for the kind
+# (CR 800.4g, 800.4h), one such counter is removed, and the turn goes on with p2 to act.
+scenario a-real-pick-of-a-counter-kind-is-the-next-players-when-the-chooser-leaves
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Unmaker" oracle 159427f7-27fe-490d-ac78-fed092952f51
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Unmaker" as @u counter +1/+1 6
+card p2 battlefield "Bear" as @b counter charge 2 counter shield 1 counter +1/+1 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @u ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 concede
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose charge
+
+[expect]
+decision p2 priority main1
+count p2 stack 0
+counter @b shield 1
+counter @b charge 1
+counter @b +1/+1 1

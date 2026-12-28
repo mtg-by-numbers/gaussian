@@ -17,7 +17,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
-use gx_ir::filter::PlayerSet;
+use gx_ir::filter::{ObjSet, PlayerSet};
 use gx_ir::flow::DayNight;
 
 /// The member `k` of an object, or null.
@@ -76,11 +76,31 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     if let Some(x) = act.get("Monstrosity") {
         return Some(monstrosity(actor, x));
     }
+    if let Some(x) = act.get("Saddle") {
+        return Some(saddle(actor, x));
+    }
     if let Some(x) = act.get("Detain") {
         return Some(detain(actor, x));
     }
     let x = act.get("PhaseOut").filter(|x| x.get("object").is_some())?;
     Some(phase_out(actor, x))
+}
+
+/// "[Object] becomes saddled" (CR 702.171b), by the ability's controller.
+fn saddle(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("saddle"))?;
+    if !is_you(actor) {
+        return Err(shape("saddle actor"));
+    }
+    let object = field(x, "object");
+    // CR 603.2: the object the trigger fired for is its one-member group.
+    let set = match kind(object) {
+        Some("EventSubject") => ObjSet::EventGroup,
+        _ => super::filter::one(obj_ref(object)?),
+    };
+    Ok(vec![Effect::KeywordAct(Box::new(
+        KeywordAct::BecomeSaddled(set),
+    ))])
 }
 
 /// "Detain [object]" (CR 701.35a): until the next turn of the ability's controller, the

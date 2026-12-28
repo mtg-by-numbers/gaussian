@@ -427,6 +427,22 @@ fn a_group_total_over_a_move_lowers_to_the_moved_sum() {
     }
 }
 
+/// CR 108.2b, 111.6: subtypes alone, with no zone named, are asked of the cards that permanents
+/// became, and a token is none. With the zone named the text asks about the permanents.
+#[test]
+fn subtypes_of_exiled_permanents_with_no_zone_ask_for_cards() {
+    let god = r#"{"args":"God","kind":"Subtype"}"#;
+    let there = r#"{"args":[{"args":"God","kind":"Subtype"},{"args":{"Shared":"Exile"},"kind":"InZone"}],"kind":"AllOf"}"#;
+    for (filter, card) in [(god, true), (there, false)] {
+        let count = matching(filter).replace("Before", "After");
+        let Some(r) = judge(&[EXILE_CREATURES, &gain_amount(&count)]) else {
+            return;
+        };
+        let l = r.expect("the count of the exiled Gods lowers");
+        assert_eq!(shown(&l).contains("Card]"), card, "{}", shown(&l));
+    }
+}
+
 /// The new object's characteristics (CR 400.7j) are not the last-known ones the
 /// set form captures: the "after" total keeps the refusal.
 #[test]

@@ -158,19 +158,19 @@ fn search_pick_takes_and_needs_the_program() {
 
 #[test]
 fn scry_split_bottoms_and_its_ordering_orders() {
-    // `SCRY` restarts at its own op; aux holds n = 3, the split not yet in.
+    // `SCRY` restarts at its own op; aux holds n = 3, and 0xFF until the split is in.
     let prog = OpsProg::new(SCRY, RET);
-    let c = library(&prog, 0, 3, (0, 3, 0), 3);
+    let c = library(&prog, 0, 3 | 0xFF << 8, (0, 3, 0), 3);
     assert_eq!(bounds_role(c), (0, 3, PickRole::Bottom));
-    // The split is in (bit 9): each pick is the next position of an end.
-    let c = library(&prog, 0, 3 | 1 << 9, (1, 1, 0), 2);
+    // The split is in, two cards stay: each pick is the next position of an end.
+    let c = library(&prog, 0, 3 | 2 << 8, (1, 1, 0), 2);
     assert_eq!(bounds_role(c), (1, 1, PickRole::Order));
 }
 
 #[test]
 fn surveil_split_goes_to_the_graveyard() {
     let prog = OpsProg::new(SURVEIL, RET);
-    let c = library(&prog, 0, 2, (0, 2, 0), 2);
+    let c = library(&prog, 0, 2 | 0xFF << 8, (0, 2, 0), 2);
     assert_eq!(bounds_role(c), (0, 2, PickRole::Graveyard));
 }
 

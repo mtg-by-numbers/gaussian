@@ -1,0 +1,63 @@
+# An enchantment makes its controller's nonland permanents all colours and their lands every basic land type
+# in addition to their other types (Oracle id 6b2e6a51-b9e6-4848-b7d7-98f02f2b897f). A land with no land type pays for a white, a blue, a black, a
+# red and a green spell, and an opponent's land is as it was.
+scenario a-real-enchantment-makes-lands-every-basic-land-type
+cites 305.7 305.6
+source cr-rule 305.7
+seats 2
+format commander
+tag layers mana oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Prism Line" oracle 6b2e6a51-b9e6-4848-b7d7-98f02f2b897f
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Moss Veil" oracle 727ab7f2-741e-4442-b5cb-e3032549fa87
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Return" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+autopay
+card p1 battlefield "Prism Line" as @line
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Bare Waste" as @theirs
+card p1 battlefield "Bare Waste" as @l0
+card p1 battlefield "Bare Waste" as @l1
+card p1 battlefield "Bare Waste" as @l2
+card p1 battlefield "Bare Waste" as @l3
+card p1 battlefield "Bare Waste" as @l4
+card p1 battlefield "Bare Waste" as @l5
+card p1 battlefield "Bare Waste" as @l6
+card p1 hand "Moss Veil" as @w
+card p1 hand "Stand-in Return" as @u
+card p1 hand "Stand-in Growth" as @g
+card p1 hand "Stand-in Spark" as @r
+card p1 hand "Stand-in Doom" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+subtype @l0 Plains
+subtype @l0 Island
+subtype @l0 Swamp
+subtype @l0 Mountain
+subtype @l0 Forest
+not-subtype @theirs Plains
+not-subtype @theirs Island
+not-subtype @theirs Swamp
+not-subtype @theirs Mountain
+not-subtype @theirs Forest
+colour @bear W U B R G
+
+[actions]
+p1 cast @w target @foe
+p1 cast @g target @bear
+p1 cast @u target @foe
+p1 cast @r target p2
+p1 cast @b target @foe
+
+[expect]
+count p1 stack 5

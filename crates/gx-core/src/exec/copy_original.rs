@@ -1,9 +1,9 @@
 //! The original of `COPY_STACK_OBJECT` (CR 707.10, 608.2h): a stack object,
-//! or a spell that left the stack, as an ability's event group last held it.
+//! or a spell or activated ability that left the stack, as an ability's event group last held it.
 
 use gx_state::event::emit::copies::{copy_c, copy_cause};
-use gx_state::event::emit::lki_row_spell;
 use gx_state::event::emit::patch::{PatchBody, copy_val};
+use gx_state::event::emit::{lki_row_ability, lki_row_spell};
 use gx_state::event::stack_word::{MAX_TARGETS, UNCHOSEN};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
@@ -20,7 +20,7 @@ pub(crate) struct CopyOriginal {
     pub(super) obj: ObjRef,
     /// Whether it had targets, so its copy's controller may choose new ones.
     pub(super) targets: bool,
-    /// The LKI row that holds the image of a spell that left the stack.
+    /// The LKI row that holds the image of a spell or ability that left the stack.
     row: Option<u32>,
 }
 
@@ -53,8 +53,10 @@ impl CopyOriginal {
             let s = r.slots.get(usize::from(self.obj.slot))?;
             return Some((s.card, s.face, s.stack_source));
         };
-        let e = chars::from_bytes(&r.lki.get(row as usize)?.chars_copy);
-        Some((e.copy as u16, (e.copy >> 16) as u8, 0))
+        let l = r.lki.get(row as usize)?;
+        let e = chars::from_bytes(&l.chars_copy);
+        let source = lki_row_ability(l, r.lki_spill).map_or(0, |a| a.source);
+        Some((e.copy as u16, (e.copy >> 16) as u8, source))
     }
 
     /// Its targets, as it has them or last had them (CR 608.2h), and how many.
@@ -150,7 +152,7 @@ pub(crate) fn original<G: EmitStore + ?Sized>(
     if gx_state::mutant::on("departed-spell-copies-nothing") {
         return None;
     }
-    let (row, targets) = crate::act::held_spell_row(g, group?, raw)?;
+    let (row, targets) = crate::act::held_spell_row(g, group, raw)?;
     Some(CopyOriginal {
         obj: ObjRef::from_u32(raw),
         targets,

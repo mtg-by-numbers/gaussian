@@ -60,6 +60,12 @@ group! {
     /// A token that is created as a copy of a card that may enter as a copy is never asked what to copy and
     /// enters as the printed card (wrong, CR 707.5, 614.12).
     TokenCopyNotAsked,
+    /// Of cards in graveyards only those in the chooser's own may be copied, though the text says "a
+    /// graveyard" (wrong, CR 404.1).
+    CopyLooksInOneGraveyard,
+    /// Any card in the graveyard may be copied, though the text asks for one put there from the
+    /// battlefield this turn (wrong, CR 700.4).
+    CopyIgnoresArrival,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -84,6 +90,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopiedBackKeepsFrontCost, "copied-back-face-keeps-front-cost"),
     (M::CopiedBackTokenHasFrontCost, "copied-back-token-has-front-cost"),
     (M::TokenCopyNotAsked, "entry-copy-skips-tokens"),
+    (M::CopyLooksInOneGraveyard, "entry-copy-own-graveyard-only"),
+    (M::CopyIgnoresArrival, "entry-copy-ignores-arrival"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -99,6 +107,9 @@ const HASTY: &str = "a-copy-with-haste-that-just-entered-may-attack";
 const TEMPORARY: &str = "a-copy-that-lasts-until-end-of-turn-is-the-artifact-again";
 const SPELL_COPY: &str = "a-spell-made-copy-has-the-copied-static-ability-that-grants-mana";
 const SPELL_COPY_ENDS: &str = "a-spell-made-copy-that-ends-no-longer-has-the-copied-static-ability";
+const ANY_YARD: &str = "a-real-creature-enters-as-a-copy-of-a-card-in-any-graveyard";
+const DIED: &str = "a-real-creature-copies-a-card-put-into-a-graveyard-from-the-battlefield-this-turn";
+const NOT_DIED: &str = "a-real-creature-does-not-copy-a-card-put-into-a-graveyard-from-a-hand";
 const COPIED: &str = "a-permanent-that-enters-as-a-copy-has-the-entry-and-trigger-of-the-copied-card";
 
 const FD_SIZE: &str =
@@ -175,6 +186,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.145c"],
         &[FACE_TOKEN_NIGHT],
     ),
+    (M::CopyLooksInOneGraveyard, &["707.5"], &[ANY_YARD]),
+    (M::CopyIgnoresArrival, &["707.5"], &[DIED, NOT_DIED]),
 ];
 
 /// The module each engine point breaks.
@@ -195,4 +208,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyLastsForGood, "gx-core::act::entering::copying"),
     (M::SpellCopyKeepsPrintedStatics, "gx-view::ce::statics"),
     (M::SingleFacedTokenTurns, "gx-view::chars::copy"),
+    (M::CopyLooksInOneGraveyard, "gx-core::control::replace"),
+    (M::CopyIgnoresArrival, "gx-core::control::replace"),
 ];

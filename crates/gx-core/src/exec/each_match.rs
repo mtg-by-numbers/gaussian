@@ -68,6 +68,20 @@ impl Exec<'_> {
         }
     }
 
+    /// Stops where `f` asks what a source that has left was blocking, more than its record
+    /// holds (CR 608.2h).
+    #[inline]
+    pub(in crate::exec) fn blocked_known<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        f: &pf::Filter,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let source = self.ctx_of(Ctx::Source);
+        crate::control::combat::blocked_known(&g.regions(), f, self.stack_obj, source)
+            .map_err(|err| ExecError::Emit { pc, row: 0, err })
+    }
+
     /// Whether the object a record names (slot and incarnation) is the one in
     /// its slot still or only changed zones since: a card keeps its slot for
     /// the game (CR 400.7), so a card there is the one named; a slot free, or
@@ -159,6 +173,7 @@ impl Exec<'_> {
         // CR 113.7a, 608.2h: a source that is gone has the objects attached to
         // it as it left, whichever zone they are in now.
         let held = Self::held_attached(g, f, source, pc)?;
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         let prog = self.work.derive.prog;
         let v = d.view();
         let mut r = g.regions();
@@ -216,7 +231,8 @@ impl Exec<'_> {
             }
             crate::facts::fill_damage_pair(&mut c, f, &r, &cx, o);
             c.worn |= shared;
-            if pf::test(f, &c, &cx) && !fails(f, &c, &e) {
+            // CR 800.4a: the resolving object itself, of a player who has left, is no object on the stack.
+            if pf::test(f, &c, &cx) && !fails(f, &c, &e) && !crate::exec::obj_ops::ceased(&r, s) {
                 return Ok(Some(o));
             }
         }

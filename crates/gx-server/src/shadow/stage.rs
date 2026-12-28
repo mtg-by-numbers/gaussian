@@ -528,7 +528,7 @@ impl<'a> Stager<'a> {
         if has("solved") {
             sl.ctl_base = with_solved(sl.ctl_base, true);
         }
-        if tr && matches!(lay, layout::TRANSFORMING | layout::MODAL) {
+        if tr && layout::double_faced(lay) {
             sl.face = 1;
         }
         if fl {

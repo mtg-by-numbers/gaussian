@@ -16,25 +16,145 @@ use crate::json::Value;
 use gx_ir::ability::Repl;
 use gx_ir::arith::Expr;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
-use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, DamageBody};
-use gx_ir::value::Value as Num;
+use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody};
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The most steps a body has (`gx_prog::repl::body::STEPS`).
 const STEPS: usize = 2;
 
-/// The replacement a `Damage` event `damage` with body `x` lowers to.
-pub(super) fn repl(damage: &Value, x: &Value) -> Option<Repl> {
+/// The replacement a damage event `event` with body `x` lowers to: `Damage`, `Measured` damage of so
+/// much, or damage counted by the point.
+pub(super) fn repl(event: &Value, x: &Value) -> Option<Repl> {
+    if let Some(m) = event.get("Measured") {
+        return measured(m, x);
+    }
+    if let Some(d) = event.get("EachPoint").and_then(|e| e.get("Damage")) {
+        return each_point(d, x);
+    }
+    let damage = event.get("Damage")?;
+    match of_one_colour(damage) {
+        Some(d) => when(&d, x, BodyWhen::SharesColour),
+        None => when(damage, x, BodyWhen::Always),
+    }
+}
+
+/// Damage of at least a stated size from one source (CR 614.1a): each source's damage is measured, so
+/// damage that is one event for each recipient has no reading.
+fn measured(m: &Value, x: &Value) -> Option<Repl> {
+    let damage = field(m, "event").get("Damage")?;
+    let n = constant(field(m, "amount"))?;
+    let of = match field(m, "comparison").str()? {
+        "GreaterOrEqual" => BodyWhen::AtLeast(n),
+        "LessOrEqual" => BodyWhen::AtMost(n),
+        _ => return None,
+    };
+    by_hit(damage, false).then(|| when(damage, x, of)).flatten()
+}
+
+/// "For each 1 damage that would be dealt to this, if it has a counter on it, remove one and prevent
+/// that 1 damage": as much of the damage as there are counters is prevented, and a counter is removed
+/// for each (CR 615.1, 122.1).
+fn each_point(damage: &Value, x: &Value) -> Option<Repl> {
+    let of = ["grouping", "subject"].map(|k| field(damage, k).str());
+    if of != [Some("Recipient"); 2] {
+        return None;
+    }
+    let test = args(only(field(x.get("body")?, "instructions"))?);
+    let [remove, prevent] = field(field(test, "then"), "instructions").arr()? else {
+        return None;
+    };
+    let BodyStep {
+        act: BodyAct::Remove(counter, BodyOn::Source),
+        fixed: 1,
+        ..
+    } = step(remove, None)?
+    else {
+        return None;
+    };
+    let while_there = Filter::Counters {
+        kind: counter::counter_id(counter),
+        cmp: Cmp::Gt,
+        value: Num::Fixed(0),
+    };
+    let has = args(field(test, "condition"));
+    let plain = kind(field(test, "condition")) == Some("ObjectMatches")
+        && kind(field(has, "object")) == Some("Source")
+        && filter::filter(field(has, "filter")).ok()? == while_there
+        && empty(field(field(test, "otherwise"), "instructions"))
+        && replace::prevents_all(replace::change(prevent)?);
+    let gone = BodyStep {
+        act: BodyAct::Remove(counter, BodyOn::Source),
+        ..one(BodyAct::Set)
+    };
+    let steps = vec![
+        one(BodyAct::PreventSome(BodyNumber::Counters(counter))),
+        gone,
+    ];
+    let mut b = plain.then(|| body(damage, true, steps))??;
+    // With no counter on it there is nothing to choose for it (CR 616.1).
+    b.objects = Some(filter::and(b.objects?, while_there));
+    Some(Repl::DamageBody(Box::new(b)))
+}
+
+/// `damage` "dealt to a creature by another creature if they share a color" without these words.
+fn of_one_colour(damage: &Value) -> Option<Value> {
+    let of_source = |v: &Value| kind(v) == Some("Damage") && args(v).str() == Some("Source");
+    let another = |f: &Value| {
+        kind(f) == Some("Not") && kind(args(f)) == Some("SameObject") && of_source(args(args(f)))
+    };
+    let shares = |f: &Value| {
+        kind(f) == Some("Shares")
+            && field(args(f), "property").str() == Some("Colors")
+            && of_source(field(args(f), "with"))
+    };
+    let all = field(damage, "recipients").get("Objects")?;
+    let parts = args((kind(all) == Some("AllOf")).then_some(all)?).arr()?;
+    let [who, a, b] = parts else { return None };
+    (another(a) && shares(b)).then_some(())?;
+    let d = damage.obj()?.iter().map(|(k, v)| {
+        let v = match k.as_str() {
+            "recipients" => Value::Obj(vec![("Objects".into(), who.clone())]),
+            _ => v.clone(),
+        };
+        (k.clone(), v)
+    });
+    Some(Value::Obj(d.collect()))
+}
+
+/// `damage` replaced by the body of `x` where it is as `of` says.
+fn when(damage: &Value, x: &Value, of: BodyWhen) -> Option<Repl> {
+    let mut b = read(damage, x, of != BodyWhen::Always)?;
+    b.when = of;
+    Some(Repl::DamageBody(Box::new(b)))
+}
+
+/// The body of `x`; a prevention alone is one only when `limited`: any damage has its own reader.
+fn read(damage: &Value, x: &Value, limited: bool) -> Option<DamageBody> {
     if !by_hit(damage, true) || field(damage, "subject").str() != Some("Recipient") {
         return None;
     }
     let (first, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
+    if rest.is_empty() && heals(first) {
+        let b = body(damage, false, vec![one(BodyAct::Heal)])?;
+        let own = b.objects == Some(Filter::SameObject(ObjRef::Source)) && b.players.is_none();
+        return own.then_some(b);
+    }
     let change = replace::change(first)?;
-    if let (Some(act), []) = (amount(change), rest) {
-        return body(
-            damage,
-            matches!(act, BodyAct::PreventSome(_)),
-            vec![one(act)],
-        );
+    if rest.is_empty() {
+        if limited && replace::prevents_all(change) {
+            return body(damage, true, Vec::new());
+        }
+        if let Some(n) = change.get("SetAmount").and_then(constant) {
+            let set = BodyStep {
+                times: 0,
+                fixed: n,
+                ..one(BodyAct::Set)
+            };
+            return by_hit(damage, false).then(|| body(damage, false, vec![set]))?;
+        }
+        let act = amount(change)?;
+        let prevents = matches!(act, BodyAct::PreventSome(_));
+        return body(damage, prevents, vec![one(act)]);
     }
     let prevents = replace::prevents_all(change);
     if !prevents && change.str() != Some("Cancel") {
@@ -42,7 +162,7 @@ pub(super) fn repl(damage: &Value, x: &Value) -> Option<Repl> {
     }
     // Damage that never happens is not damage prevented (CR 614.6).
     let result = field(args(first), "result").int().filter(|_| prevents);
-    if rest.is_empty() || rest.len() > STEPS {
+    if rest.len() > STEPS {
         return None;
     }
     let steps = rest.iter().map(|i| step(i, result));
@@ -57,17 +177,33 @@ pub(super) fn repl(damage: &Value, x: &Value) -> Option<Repl> {
     body(damage, prevents, steps)
 }
 
+/// Whether `i` removes the damage marked on the replacement's permanent.
+fn heals(i: &Value) -> bool {
+    let op = field(args(i), "operation");
+    let of = filter::set(field(args(op), "objects")).ok();
+    kind(i) == Some("Effect")
+        && kind(op) == Some("RemoveMarkedDamage")
+        && of == Some(ObjSet::One(ObjRef::Source))
+}
+
+/// A constant from 1 on.
+fn constant(v: &Value) -> Option<u8> {
+    let n = (kind(v) == Some("Constant")).then(|| args(v).int())??;
+    u8::try_from(n).ok().filter(|n| *n > 0)
+}
+
 /// The replacement of the `Damage` event `damage` by `steps`.
-fn body(damage: &Value, prevents: bool, steps: Vec<BodyStep>) -> Option<Repl> {
+fn body(damage: &Value, prevents: bool, steps: Vec<BodyStep>) -> Option<DamageBody> {
     let (objects, players) = replace::damage_recipients(field(damage, "recipients"))?;
-    Some(Repl::DamageBody(Box::new(DamageBody {
+    Some(DamageBody {
         sources: replace::damage_sources(damage)?,
         objects,
         players,
         kind: replace::damage_class(damage)?,
+        when: BodyWhen::Always,
         prevents,
         steps,
-    })))
+    })
 }
 
 /// The step `act` of a change that is the whole body.
@@ -149,6 +285,7 @@ pub(super) fn step(i: &Value, result: Option<i64>) -> Option<BodyStep> {
             (BodyAct::Remove(counters(p)?, on(p)?), you.then_some(n)?)
         }
         "Mill" => (BodyAct::Mill(who(field(a, "players"))?), field(a, "amount")),
+        "Move" if shuffled_in(a) => return Some(one(BodyAct::ShuffleIn)),
         "Move" => {
             let (of, n) = top_exiled(a)?;
             (BodyAct::ExileTop(of), n)
@@ -159,6 +296,7 @@ pub(super) fn step(i: &Value, result: Option<i64>) -> Option<BodyStep> {
             let token = replace::change_token(made, PlayerRef::You).ok()?;
             (BodyAct::Tokens(token), field(made, "amount"))
         }
+        "Draw" if dealer(field(a, "players")) => (BodyAct::DealerDraws, field(a, "amount")),
         "Draw" => (you(a).then_some(BodyAct::Draw)?, field(a, "amount")),
         "GainLife" => (you(a).then_some(BodyAct::GainLife)?, field(a, "amount")),
         _ => return None,
@@ -224,6 +362,29 @@ fn who(p: &Value) -> Option<BodyOn> {
         PlayerSet::One(PlayerRef::EventSubject) => Some(BodyOn::Affected),
         _ => None,
     }
+}
+
+/// Whether `p` is the controller of the source of the damage.
+fn dealer(p: &Value) -> bool {
+    let of = args(args(p));
+    kind(p) == Some("One")
+        && kind(args(p)) == Some("ControllerOf")
+        && kind(of) == Some("Damage")
+        && args(of).str() == Some("Source")
+}
+
+/// "Its owner shuffles it into their library" of what the damage would be dealt to.
+fn shuffled_in(a: &Value) -> bool {
+    let to = field(field(a, "destination"), "Library");
+    let arrival = field(to, "arrival");
+    let of = field(a, "objects");
+    kind(of) == Some("One")
+        && kind(args(of)) == Some("EventSubject")
+        && empty(field(a, "qualifiers"))
+        && field(to, "position").str() == Some("Shuffled")
+        && field(to, "order").str() == Some("DestinationDefault")
+        && empty(field(arrival, "counters"))
+        && empty(field(arrival, "states"))
 }
 
 /// "Exile the top N cards of that player's library": whose, and how many.

@@ -388,8 +388,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         }
         // The change a kind-limited replacement wraps takes its token's place in the same order.
         Repl::TokensOf { change, .. } => repl_rows(change, r, st),
-        Repl::PreventCombatDamageToSelf
-        | Repl::GainLifePlus(_)
+        Repl::GainLifePlus(_)
         | Repl::GainLifeTimes(_)
         | Repl::GetEnergyTimes(_)
         | Repl::PutCounters(_)
@@ -397,6 +396,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         | Repl::LoseLifeTimes { .. }
         | Repl::DrawInstead { .. }
         | Repl::TokensTimes(_)
+        | Repl::AnyTokensTimes(_)
         | Repl::DamageMultiply { .. }
         | Repl::DamagePlus { .. }
         | Repl::PreventDamage { .. }

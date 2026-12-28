@@ -1,0 +1,40 @@
+# CR 602.2b, 603.2, 601.2i. An ability is activated once its costs are paid. The creature the equipments with Oracle
+# ids 1d1d78af and bd56225e were attached to was sacrificed as the cost and is equipped no more: neither hears the
+# ability.
+scenario a-real-equipment-copies-no-ability-whose-cost-was-its-creature
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card Q" oracle 1d1d78af-7982-419d-b9be-2bf4c149d97d
+def "Card R" oracle bd56225e-8c80-4328-9ca0-0fff4969573d
+def "Card S" oracle 3e792338-4a21-4a06-ad94-39931118e06c
+
+[setup]
+card p1 battlefield "Card S" as @s
+card p1 battlefield "Card Q" attached @s as @q
+card p1 battlefield "Card R" attached @s as @r
+mana p1 {1}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @s target p3
+[expect]
+events TriggerPend 0
+zone @s graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p3 38
+stack 0

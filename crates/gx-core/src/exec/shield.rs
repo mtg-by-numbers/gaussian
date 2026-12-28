@@ -252,6 +252,18 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let f = g.facts();
+        // CR 101.2: a second ban for the rest of the game that says the same to the same player adds
+        // nothing, from whichever object, and no row of the table ever frees again. Only a ban has such
+        // a row (`SHIELD_BODY_ENDS`), and it reads neither its source nor that one's controller.
+        let said = |x: &Shield| (x.recipient, x.rider, x.source_filter, x.flags, x.expires());
+        if sh.expires() == shield_dur::STATIC && sh.flags & shield_flag::BODY != 0 {
+            let stands = crate::marks::used_rows(f.shields_free, f.shields.len())
+                .filter_map(|k| f.shields.get(k))
+                .any(|x| said(x) == said(sh));
+            if stands {
+                return Ok(());
+            }
+        }
         let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
         let row = (0..f.shields.len())
             .find(|&k| {

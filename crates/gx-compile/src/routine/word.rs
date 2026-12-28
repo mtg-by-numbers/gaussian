@@ -127,7 +127,7 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
                 from: gx_ir::library::Chosen::Set(s),
                 to: gx_ir::library::Dest::Battlefield
                     | gx_ir::library::Dest::BattlefieldUnderOwner
-                    | gx_ir::library::Dest::BattlefieldTransformed,
+                    | gx_ir::library::Dest::BattlefieldTurned(_),
                 ..
             } => Some(s),
             _ => None,

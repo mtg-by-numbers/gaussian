@@ -57,6 +57,7 @@ pub mod sba;
 pub mod ascend;
 
 pub mod follow;
+mod pairs;
 
 pub mod replace;
 
@@ -175,6 +176,10 @@ pub enum StepError {
     /// The question above the frame at this offset is asked again and again, nobody answers it and
     /// nothing changes: the routine would never end ([`again`]).
     SameQuestion(u16),
+    /// The store is a seat's redacted copy taken in the middle of a resolution
+    /// (`REDACTED_RESOLVE`): its `Resolve` frame registers were blanked, so the
+    /// game cannot play on from it (12 "Redact").
+    RedactedResolve,
 }
 
 impl From<EmitError> for StepError {
@@ -661,6 +666,26 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+#[cold]
+#[inline(never)]
+fn redacted_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Outcome, StepError> {
+    if cx.g.regions().control.depth == 0 {
+        return Err(StepError::NoGame);
+    }
+    if let Some(dec) = cx.decision()? {
+        return Ok(Outcome::Decision(dec));
+    }
+    Err(StepError::RedactedResolve)
+}
+
+#[cold]
+#[inline(never)]
+fn redacted_apply() -> Result<Outcome, StepError> {
+    Err(StepError::RedactedResolve)
+}
+
 /// Runs the top frame until a decision, the game's end, or a frame with no
 /// handler (04 "Algorithms"). The game's end is checked first, before a
 /// pending decision is returned (Neon-218 F4); with a decision pending it
@@ -674,7 +699,11 @@ pub fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     env: &mut Env<'_, C>,
 ) -> Result<Outcome, StepError> {
     let approx = env.mana_approx;
-    let r = run_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env));
+    let r = if g.regions().control.flags & gx_state::event::emit::REDACTED_RESOLVE != 0 {
+        redacted_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env))
+    } else {
+        run_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env))
+    };
     let r = count(env, r);
     watch(g, d, env, &r, (false, approx));
     r
@@ -793,7 +822,9 @@ pub fn apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     index: u16,
 ) -> Result<Outcome, StepError> {
     let approx = env.mana_approx;
-    let r = {
+    let r = if g.regions().control.flags & gx_state::event::emit::REDACTED_RESOLVE != 0 {
+        redacted_apply()
+    } else {
         let mut cx = Ctx::<J, L, G, C>::new(g, d, log, env);
         answer::answer_decision(&mut cx, tag, index).and_then(|()| run_step(&mut cx))
     };

@@ -51,18 +51,17 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // names, or a scry's or surveil's top cards still to place (the op's
     // own state, kept in `aux`).
     let mut head = 0;
-    let (filter, mask, source, ctl, within) = match posed_op(cx, f, last) {
+    let (filter, cards, source, ctl, within) = match posed_op(cx, f, last) {
         Some(op @ (Opcode::Scry | Opcode::Surveil)) => {
-            let st = crate::exec::library::ScryState::decode(kept[1] as u32);
-            let mask = if st.ordering {
-                st.pending(op == Opcode::Surveil).unwrap_or(0)
-            } else {
-                st.full()
-            };
-            (None, mask, 0, 0, None)
+            let surveil = op == Opcode::Surveil;
+            let cards = crate::exec::library::offered(cx.g, seat, kept[1] as u32, surveil);
+            (None, Some(cards), 0, 0, None)
         }
         // CR 701.62a: manifest dread offers the top two cards of the library.
-        Some(Opcode::Manifest) => (None, 0b11, 0, 0, None),
+        Some(Opcode::Manifest) => {
+            let cards = crate::exec::library::Cards::top(cx.g, seat, 2);
+            (None, Some(cards), 0, 0, None)
+        }
         _ => {
             let Some((filter, source, ctl, x)) =
                 posed_filter_nth(cx, f, last, Opcode::Search, (0, &mut head))
@@ -72,7 +71,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             let Ok(within) = look_set(cx, f, last, regs) else {
                 return Err(exec_error(e, last));
             };
-            (Some((filter, x)), 0, source, ctl, within)
+            (Some((filter, x)), None, source, ctl, within)
         }
     };
     let pair = pair_of(head);
@@ -114,8 +113,8 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             return Ok(Flow::Continue);
         }
         crate::control::choose::library::begin(cx, frame, (seat, owner), (&filter, &fcx), within)?;
-    } else {
-        crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
+    } else if let Some(cards) = cards {
+        crate::control::choose::library::begin_slots(cx, frame, cards.as_slice())?;
     }
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)

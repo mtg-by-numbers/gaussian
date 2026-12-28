@@ -86,9 +86,10 @@ fn a_put_attacking_compiles_to_the_put_loop_then_enter_attacking_and_reselect() 
     let want = assemble_text(
         "ADD r0, ctx.controller, k10\n\
          CHOOSE_HAND r0, #0, r0\n\
-         FOR_EACH_IN r0, s0, #8\n\
-         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\n\
+         FOR_EACH_IN r0, s0, #9\n\
          GET r1, ctx.self, #14\n\
+         ENTER_ATTACKING ctx.self, r1, #3\n\
+         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\n\
          ENTER_ATTACKING r0, r1\n\
          RESELECT r0, #0\n\
          NEXT #2\n\

@@ -12,7 +12,7 @@ use crate::dsl::{Expect, Zone};
 use crate::run::Observed;
 use gx_state::event::EventKind;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 
 pub(super) fn check(ok: bool, got: String) -> Observed {
     if ok {
@@ -56,7 +56,11 @@ impl<G: Layout> Game<G> {
             Expect::Zone(h, z) => self.zone_of(h, *z),
             Expect::Stale(h) | Expect::Live(h) => match self.bound(h) {
                 Some(b) => {
-                    let live = store::resolve(self.g.regions().slots, b.obj).is_some();
+                    // CR 800.4a: a spell that only runs its text to the end has ceased to exist.
+                    let r = self.g.regions();
+                    let left = zone::left_seats(&r.header.seat_fields);
+                    let live = store::resolve(r.slots, b.obj)
+                        .is_some_and(|si| !zone::ceased(&r.slots[usize::from(si)], r.n, left));
                     check(live == matches!(e, Expect::Live(_)), format!("live {live}"))
                 }
                 None => Observed::Unknown,

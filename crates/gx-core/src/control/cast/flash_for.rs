@@ -44,7 +44,8 @@ fn plus(t: &mut Pips, p: &Pips) {
 
 /// Whether the timing of a sorcery-timed face without flash lets `seat` begin
 /// it now (CR 117.1a, 601.3, 702.8a): sorcery timing or a permission to cast as
-/// though it had flash ([`Listing::sorcery_ok`]), else the face's own flash-for
+/// though it had flash ([`Listing::sorcery_ok`]; one that names the card in exile,
+/// `origin::exile_rule`), else the face's own flash-for
 /// record ([`listed`], filling `own`; asked only where `records`). The one
 /// question for a cast from hand and from anywhere else.
 pub(super) fn timely<
@@ -64,6 +65,7 @@ pub(super) fn timely<
     own: &mut Option<Spell<'p>>,
 ) -> Result<bool, StepError> {
     Ok(memo.sorcery_ok(cx, seat, (card_face.0, card_face.1, None))?
+        || super::origin::exile_rule::flash(cx, seat, slot)
         || (records && listed(cx, (seat, slot), card_face, spell, own)?))
 }
 

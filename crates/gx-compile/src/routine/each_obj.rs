@@ -32,20 +32,8 @@ pub(super) fn each_obj_ops(
     emit: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
     if let Some(r) = results::read(s) {
-        if r.filter.is_none()
-            && let Some(reg) = r.card(t)
-        {
-            let o = format!("r{reg}");
-            return if_there(&o, t, |t| {
-                if batch_one && !alone {
-                    t.lines.push("BATCH_OPEN".into());
-                }
-                emit(&o, &mut t.lines);
-                if batch_one && !alone {
-                    t.lines.push("BATCH_CLOSE".into());
-                }
-                Ok(())
-            });
+        if let Some(reg) = r.card(t) {
+            return one_card(reg, r.filter, batch_one && !alone, t, c, emit);
         }
         // CR 608.2c, 400.7j: the objects an earlier instruction picked and kept, or moved.
         if pick::kept(r.k) || !alone && results::has_set(usize::from(r.k), t) {
@@ -66,6 +54,48 @@ pub(super) fn each_obj_ops(
         ObjSet::Held if t.held => each_obj_ops(&ObjSet::EventGroup, opts, t, c, emit),
         set => each_zone_ops(set, alone, t, c, emit),
     }
+}
+
+/// Emits `emit` for the one card of an earlier instruction in register `reg`, when there is one and
+/// it passes `f` (CR 608.2c), in a batch of its own when `wrap`.
+fn one_card(
+    reg: u8,
+    f: Option<&Filter>,
+    wrap: bool,
+    t: &mut Text<'_>,
+    c: &mut Compiled,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
+    let o = format!("r{reg}");
+    let mark = t.next;
+    let test = match f {
+        Some(f) => Some((filter_ref(c, f, t)?, t.reg()?)),
+        None => None,
+    };
+    if_there(&o, t, |t| {
+        let skip = test.as_ref().map(|(f, yes)| {
+            t.lines.push(format!("TEST r{yes}, {f}, {o}"));
+            t.lines.push(String::new());
+            (t.lines.len() - 1, yes)
+        });
+        if wrap {
+            t.lines.push("BATCH_OPEN".into());
+        }
+        emit(&o, &mut t.lines);
+        if wrap {
+            t.lines.push("BATCH_CLOSE".into());
+        }
+        let end = t.pc();
+        if let Some((at, yes)) = skip
+            && let Some(l) = t.lines.get_mut(at)
+        {
+            *l = format!("JUMP_IF_NOT r{yes}, #{end}");
+        }
+        Ok(())
+    })?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    Ok(())
 }
 
 /// A set no filter finds by a scan, put into a set register of its own first: the top cards

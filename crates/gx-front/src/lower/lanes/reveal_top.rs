@@ -4,13 +4,14 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `Reveal { Take { 1, Top, Any card of one player's library } }` with result `r`, read later | `Library::RevealTop { player, n: 1 }` | 701.20a |
+//! | `Reveal { Take { 1, Top, Any card of one player's library } }` with result `r`, read later | `Library::RevealTops`, one player, one card | 701.20a |
 //! | `Reveal` or `LookAt` of one player's whole hand with `Observed(r)` readers (not a discard) | `Effect::Reveal` (`shown_set`) / `Effect::LookAtHand` | 701.20a, 701.20e, 402.3 |
 //! | `LookAt { Take { n, Top, Any card of one player's library } }` with `Observed(r)` readers | `Effect::LookAtTop { whose, n }` | 701.20e |
-//! | `PayCost(opt, [PlayerAction(LookAt\|Reveal top 1)])` + `If(PaymentChosen)` | `If(Count(Library) >= 1) { Optional { LookTop\|RevealTop, body } }` (nested optional reveal supported) | 701.20a, 701.20e |
+//! | `PayCost(opt, [PlayerAction(LookAt\|Reveal top 1)])` + `If(PaymentChosen)` | `If(Count(Library) >= 1) { Optional { LookTop\|RevealTops, body } }` (nested optional reveal supported) | 701.20a, 701.20e |
 //! | `Matching { filter, Observed(r) }` | `ObjSet::MovedWhere(i, filter)` (redundant `OwnedBy(owner)` stripped in hand) | 608.2c, 400.3, 108.3 |
 //! | `Observed(r)` as a `Move`'s objects | `ObjSet::Moved(i)` | 608.2c, 400.7 |
 //! | `ObjectProperty { CurrentOrLastKnown, p, Query { index 0, Observed(r) } }` | `Expr::Sum(p, Moved(i))` (`arith`) | 608.2h, 202.3 |
+//! | `Expr::Earlier { what: Revealed, measure: Of(p) }`, of a single card | the same | 608.2c, 608.2h |
 //! | `ObjectMatches { filter, Query { index 0, Observed(r) } }` (single-card source only) | `CountObjects(MovedWhere(i, filter)) >= 1` | 701.20e, 608.2c |
 //! | `PlayCards { cards: observed / top card, free, up to one, optional mana-value cap }` | `PlayCards { set, free: true, count: 1 }` (wrapped in `May` when un-capped `UpTo 1`) | 118.9, 202.3, 608.2g |
 //! | `ChooseObjects { you, up to one, Matching { f, InZone(Library, Observed(r)) }, CanMoveTo d }` then `Move { Selected, d }` | `If(Count(MovedWhere(i, f)) >= 1) { Optional(Move(Moved(i), d)) }` | 608.2d, 400.7 |
@@ -93,8 +94,12 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     }
     match k {
         OP | PAY_OP => Some(
-            player_ref(field(a, "player"))
-                .map(|player| Effect::Library(Box::new(Library::RevealTop { player, n: 1 }))),
+            player_ref(field(a, "player")).map(|player| {
+                Effect::Library(Box::new(Library::RevealTops {
+                    players: PlayerSet::One(player),
+                    n: gx_ir::value::Value::Fixed(1),
+                }))
+            }),
         ),
         LOOK_TOP => Some(
             player_ref(field(a, "whose")).and_then(|whose| {
@@ -542,13 +547,37 @@ fn retarget(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     Some(with(&node, "args", with(args(&node), key, marked)))
 }
 
+/// `Expr::Earlier { what: Revealed, measure: Of(p) }`, "that card's power", after a reveal of one
+/// card: the property `p` of it, read as `ObjectProperty` is.
+fn earlier_number(v: &Value, c: &Ctx<'_>) -> Option<Value> {
+    let a = args(v);
+    let empty = |k: &str| matches!(field(a, k), Value::Null);
+    if kind(v) != Some("Earlier") || !c.single || !["by", "filter", "result"].into_iter().all(empty) {
+        return None;
+    }
+    let p = field(a, "measure").get("Of")?;
+    if field(a, "what").str() != Some("Revealed") {
+        return None;
+    }
+    let card = obj(&[("index", Value::Int(0)), ("objects", marked_obs(c.r, c.at))]);
+    Some(of(
+        "ObjectProperty",
+        obj(&[
+            ("information", s("CurrentOrLastKnown")),
+            ("object", of("Query", card)),
+            ("property", p.clone()),
+        ]),
+    ))
+}
+
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
     match v {
         Value::Obj(m) => {
             if is_observed(v, c.r) {
                 return Err(());
             }
-            if let Some(node) = reorder_bottom(v, c)
+            if let Some(node) = earlier_number(v, c)
+                .or_else(|| reorder_bottom(v, c))
                 .or_else(|| matches_observed(v, c))
                 .or_else(|| retarget(v, c))
             {

@@ -35,6 +35,9 @@ pub mod source_lki_cause {
     /// An ability of the departing object that waits reads what it is attacking: the row
     /// keeps it (CR 608.2h; `spill::attacking`).
     pub const ATTACKED: u8 = 8;
+    /// Some ability of the game asks what blocked its source: the row keeps what blocked this one
+    /// (CR 608.2h; `spill::attached`).
+    pub const FOUGHT: u8 = 16;
 }
 
 /// `Slot.pile` bit of a stack ability whose second `Lki` row is its source's host's
@@ -133,7 +136,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if fresh {
             self.spills_counters(&mut spills, named)?;
             self.spills_attached(&mut spills, named)?;
-            self.spills_blocking(&mut spills, named);
+            self.spills_blocking(&mut spills, named, ev.cause & source_lki_cause::FOUGHT != 0);
         }
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
         let hit = self.attacked_now((row, fresh), (ev, source_lki_cause::ATTACKED), named)?;

@@ -1,11 +1,14 @@
 //! `gx-compile::routine::keyword_act::chosen`: `KeywordAct::CountersOnChosen`,
 //! one permanent the controller chooses gets counters (CR 122.1, 608.2d, 701.71a),
-//! and `KeywordAct::Exploit`, one creature they may sacrifice (CR 702.110a).
+//! `KeywordAct::Exploit`, one creature they may sacrifice (CR 702.110a), and `KeywordAct::Pair`, one
+//! they may pair the source with (CR 702.95a).
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `CountersOnChosen { set, counter, n }` | `COUNT rK, #f`; `LE rK, rK, #1`; `JUMP_IF rK, #one`; `CHOOSE_OBJ rS, #f, ctx.controller`; `JUMP #put`; one: `SET_OP sS, sS, #0`; `FOR_EACH_OBJ rO, #f, #put`; `SET_ADD sS, rO, #0`; `NEXT #..`; put: `FOR_EACH_IN rO, sS, #end`; `ADD_COUNTERS rO, #counter, n`; `NEXT #put` | 122.1, 608.2d |
 //! | `Exploit` | `CHOOSE_OBJ rS, #creatures you control, ctx.controller` up to one; `FOR_EACH_IN rO, sS, #end`; `BATCH_OPEN`; `MOVE rO, #3, #2`; `DESIGNATE rO, #DESIGNATE_EXPLOITED, ctx.controller`; `BATCH_CLOSE`; `NEXT` | 702.110a, 702.110b |
+//! | `Pair(set)` | `CHOOSE_OBJ rS, #f, ctx.controller` up to one; `FOR_EACH_IN rO, sS, #end`; `DESIGNATE rO, #DESIGNATE_PAIR, ctx.self`; `NEXT` | 702.95a, 702.95b |
+//! | `Pair(One(EventSubject))` | `DESIGNATE o, #DESIGNATE_PAIR, ctx.self` for the object of the event (`evmember`) | 702.95a, 702.95b |
 //!
 //! With two or more candidates the controller chooses one, in one pick list.
 //! With one it is taken and nothing is asked, and with none nothing happens.
@@ -16,12 +19,12 @@
 //! anything but a battlefield set, and `routine::amount`'s for `n`.
 
 use super::super::sacrifice::{CHOOSE_OBJ_UPTO, free_set};
-use super::super::{Compiled, Text, amount, counter, filter_ref};
+use super::super::{Compiled, Text, amount, counter, evmember, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::value::Value;
-use gx_prog::enter::DESIGNATE_EXPLOITED;
+use gx_prog::enter::{DESIGNATE_EXPLOITED, DESIGNATE_PAIR};
 
 /// Compiles `KeywordAct::CountersOnChosen { set, counter: k, n }` into `t`.
 pub(super) fn counters_on(
@@ -81,17 +84,10 @@ pub(super) fn exploit(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::You),
     ]);
-    let f = filter_ref(c, &yours, t)?;
-    let s = free_set(t, "exploit")?;
-    let (k, o) = (t.reg()?, t.reg()?);
     // Mutant: a creature must be sacrificed.
-    let upto = if crate::toggle::on("exploit-must-sacrifice") {
-        0
-    } else {
-        CHOOSE_OBJ_UPTO
-    };
-    t.lines.push(format!("ADD r{k}, ctx.controller, #{upto}"));
-    t.lines.push(format!("CHOOSE_OBJ r{s}, {f}, r{k}"));
+    let must = crate::toggle::on("exploit-must-sacrifice");
+    let s = one_or_none(&yours, "exploit", must, c, t)?;
+    let o = t.reg()?;
     let at = t.lines.len();
     let heard = format!("DESIGNATE r{o}, #{DESIGNATE_EXPLOITED}, ctx.controller");
     let mut each = vec![
@@ -110,5 +106,55 @@ pub(super) fn exploit(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         .push(format!("FOR_EACH_IN r{o}, s{s}, #{}", at + each.len() + 2));
     t.lines.extend(each);
     t.lines.push(format!("NEXT #{at}"));
+    Ok(())
+}
+
+/// Emits the pick of up to one permanent `of` passes (of one if `must`), and returns its set register.
+fn one_or_none(
+    of: &Filter,
+    what: &str,
+    must: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    let f = filter_ref(c, of, t)?;
+    let s = free_set(t, what)?;
+    let k = t.reg()?;
+    let upto = if must { 0 } else { CHOOSE_OBJ_UPTO };
+    t.lines.push(format!("ADD r{k}, ctx.controller, #{upto}"));
+    t.lines.push(format!("CHOOSE_OBJ r{s}, {f}, r{k}"));
+    Ok(s)
+}
+
+/// Compiles `KeywordAct::Pair(set)` (CR 702.95a to 702.95c) into `t`: the source is paired with the
+/// one object `set` names, or with the creature its controller picks, if they pick one.
+pub(super) fn pair(set: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() || t.batched {
+        return Err("engine:pair in a batch or a mana ability".into());
+    }
+    let op = |o: &str| format!("DESIGNATE {o}, #{DESIGNATE_PAIR}, ctx.self");
+    match set {
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => {
+            let s = one_or_none(filter, "pair", false, c, t)?;
+            let o = format!("r{}", t.reg()?);
+            let at = t.lines.len();
+            t.lines.extend([
+                format!("FOR_EACH_IN {o}, s{s}, #{}", at + 3),
+                op(&o),
+                format!("NEXT #{at}"),
+            ]);
+        }
+        ObjSet::One(ObjRef::EventSubject) => {
+            return evmember::each(c, t, |_, t, member| {
+                t.lines.push(op(member));
+                Ok(())
+            });
+        }
+        _ => return Err("engine:pair with a set".into()),
+    }
     Ok(())
 }

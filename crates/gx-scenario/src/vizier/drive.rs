@@ -438,7 +438,8 @@ impl Driver<'_> {
         if let Arg::Handle(h) = &v
             && self.yes_no_accepts(h)?
         {
-            self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])
+            self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+            self.named_under_yes_is_offered(by, value)
         } else if self.names_under_yes(by)? {
             // "You may choose a new target": the target is the yes (CR 608.2d, 115.7).
             self.choose_targets(by, one, false)
@@ -524,7 +525,8 @@ impl Driver<'_> {
                 Err(Refusal::illegal("incomplete cost payment"))
             };
         }
-        if complete {
+        // With modes or divisions the targets come later in the engine's own order.
+        if complete || modes.is_empty() {
             self.targets_complete(at, *by)?;
         }
         if mana && prep.is_none() {
@@ -559,6 +561,22 @@ impl Driver<'_> {
             && (self.pending_choice()?).is_some_and(|p| p.topic == "target" && !p.done);
         if asked && !self.picks_follow(at, by) {
             return Err(Refusal::illegal("too few targets"));
+        }
+        Ok(())
+    }
+
+    /// An object named where "do you?" is asked first is the yes, and then has to be one the
+    /// next pick offers: a case that ends here has named what cannot be chosen (CR 115.1).
+    fn named_under_yes_is_offered(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
+        if self.next_chooses(by) {
+            return Ok(());
+        }
+        let slots = self.object_slots(std::slice::from_ref(value));
+        let refused = self.pending_choice()?.is_some_and(|p| {
+            p.topic == "target" && !p.done && !slots.iter().any(|&s| super::ordinals::offers(&p, s))
+        });
+        if refused {
+            return Err(Refusal::illegal("the object named is not offered"));
         }
         Ok(())
     }

@@ -176,7 +176,14 @@ fn assert_redacted_hidden(g: &mut Game<n4::Store>, hidden_slots: &[usize]) {
         let n = redact(&n4::Store::BLOB, &raw[..end], seat, &mut out).expect("redact");
         assert_eq!(n, end);
         let mut dec = Box::new(n4::Store::EMPTY);
-        dec.decode(&out[..n]).expect("decode redacted");
+        assert_eq!(
+            dec.decode(&out[..n]),
+            Err(gx_blob::CodecError::Invalid(
+                gx_blob::Invalid::RedactedResolve
+            )),
+            "seat {seat}: decode refuses mid-resolution redacted copy"
+        );
+        dec.decode_view(&out[..n]).expect("decode redacted");
         let r = dec.regions();
         for &si in hidden_slots {
             assert_eq!(r.slots[si].card, 0, "seat {seat} saw slot {si} card id");

@@ -422,7 +422,7 @@ fn unkicked_only_order_and_mix_refuse() {
         vec![plain(), gift.clone(), unkicked_only(TargetBase::Any, Filter::Any)],
         vec![kicked(vec![damage(0)], vec![damage(0), damage(2)])],
     );
-    assert_eq!(err(&with_gift), "compile:kicked target with gift");
+    assert_eq!(err(&with_gift), "compile:gift target order");
 
     let gift_after = spell(
         vec![plain(), unkicked_only(TargetBase::Any, Filter::Any), gift],

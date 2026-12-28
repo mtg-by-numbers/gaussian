@@ -1,0 +1,49 @@
+# Four seats. A real Vehicle (Oracle id 8e7ac64d-42c3-4e3b-9a20-9f09ee9d8a7a) becomes an artifact creature
+# with a counter by its exhaust ability, and its controller draws a card for having activated it, first (CR
+# 702.177a, 603.2). The ability is then used up. p2's Vehicle of the same name is crewed by two of p2's
+# creatures instead (CR 702.122a), which is no exhaust ability.
+scenario a-real-vehicle-draws-for-its-own-exhaust-ability-and-is-crewed
+cites 702.177a 603.2
+source cr-rule 702.177a
+seats 4
+format commander
+tag trigger activated oracle multiplayer
+def "Card A" oracle 8e7ac64d-42c3-4e3b-9a20-9f09ee9d8a7a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card A" as @theirs
+card p2 battlefield "Card B" as @c
+mana p1 {8}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l11 hand
+counter @a +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+power @a 4
+has-type @a creature
+not-offered activate @a 0

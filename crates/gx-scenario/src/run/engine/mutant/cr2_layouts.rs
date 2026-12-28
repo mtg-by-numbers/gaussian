@@ -32,7 +32,7 @@ group! {
     AdventureStackWhole,
     /// An Adventurer card shows the Adventure's power outside the stack (CR 716.4).
     AdventureShown,
-    /// A flip card's front face has no mana value to keep (CR 710.1c).
+    /// A flipped permanent has no mana value (CR 710.1c).
     FrontCostDropped,
     /// A flip does nothing (CR 710.1).
     FlipNoop,
@@ -107,9 +107,12 @@ group! {
     NameUniverseCapped,
 }
 
-/// The engine point a variant also turns on: the mana cost of a granted
+/// The engine point a variant turns on: the flips', and the mana cost of a granted
 /// ability's source read from its other face (`act_sets::source_cost`).
 pub const POINTS: &[(M, &str)] = &[
+    (M::FlipNoop, "flip-noop"),
+    (M::FlipsBack, "flips-back"),
+    (M::FrontCostDropped, "flipped-mana-value-dropped"),
     (M::BackShown, "source-cost-reads-back-face"),
     (M::PrototypeWholeCost, "source-cost-reads-prototype"),
 ];

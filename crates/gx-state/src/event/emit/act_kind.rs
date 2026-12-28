@@ -75,6 +75,18 @@ pub const EXPLOITED: u8 = 18;
 /// `c` the player, `seat` who controls the spell or ability. Never written: heard as
 /// [`BECOMES_TARGET`] is, and only when a player is a target. Appended.
 pub const PLAYER_TARGETED: u8 = 19;
+/// An ability was activated (CR 602.2, 602.2b): `a` its source, `b` the ability on the stack, 0 for a mana
+/// ability, `c` its sort (`gx_prog::spell::ability_sort`) and `seat` who activated it. Never written: heard once
+/// its costs are paid, and only in a game with an ability that hears it. Appended.
+pub const ACTIVATED: u8 = 20;
+/// A routine is run in place of a draw (CR 121.6, 614.11): `a` the permanent whose effect it is, `b` the
+/// routine, `c` how many rows follow it that name the effects applied to the draw (CR 614.5), `seat` who
+/// would draw. Such a row: `a` the effect's source, `b` its shield row and routine, `c` its kind, qualifier
+/// and class, the flags its place among equals. Never written: they stand in a waiting batch alone. Appended.
+pub const DRAW_ROUTINE: u8 = 21;
+/// A player proliferated (CR 701.34a): one `Act` once the counters are put, also when they chose nothing.
+/// `seat` the player. Appended.
+pub const PROLIFERATED: u8 = 22;
 
 /// Which prevention a [`DAMAGE_PREVENTED`] row is about, for its `c`. Two rows of one batch
 /// with the same number are one prevention of damage from two sources (CR 615.13); outside its
@@ -125,4 +137,7 @@ pub const ALL: &[(u8, &str)] = &[
     (DAMAGE_PREVENTED, "DAMAGE_PREVENTED"),
     (EXPLOITED, "EXPLOITED"),
     (PLAYER_TARGETED, "PLAYER_TARGETED"),
+    (ACTIVATED, "ACTIVATED"),
+    (DRAW_ROUTINE, "DRAW_ROUTINE"),
+    (PROLIFERATED, "PROLIFERATED"),
 ];

@@ -29,6 +29,7 @@ pub(crate) fn check_store<const S: usize>(
     sections: &[Section],
     c: &Checked,
     empty_slots: &[gx_state::store::d01_store_identity_zones::Slot; S],
+    allow_redacted: bool,
 ) -> Result<(), CodecError> {
     use gx_state::store::d01_store_identity_zones::{Header, Slot};
     use gx_state::store::d04_control_stack::Control;
@@ -46,6 +47,9 @@ pub(crate) fn check_store<const S: usize>(
         }));
     }
     let ctl = read(Control::ZERO, region(bytes, sections, "control"))?;
+    if !allow_redacted && ctl.flags & gx_state::event::emit::REDACTED_RESOLVE != 0 {
+        return Err(CodecError::Invalid(Invalid::RedactedResolve));
+    }
     let l1 = ctl.depth != 0 || c.mark.is_some();
     if (c.header.level == LEVEL_L1) != l1 {
         return Err(CodecError::Invalid(Invalid::Level));

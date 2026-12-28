@@ -1,0 +1,34 @@
+# Four seats. A real instant (Oracle id f64ea1a7-0e10-4549-8056-25ebc2ce0175) destroys a creature printed white while
+# an effect makes it black. It was no white creature as it died, so nobody is dealt damage (CR 608.2h).
+scenario a-real-destroyed-creature-that-was-white-no-more-costs-nobody
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle destroy damage
+def "Stand-in Cloud" oracle f64ea1a7-0e10-4549-8056-25ebc2ce0175
+def "Stand-in Cat" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+def "Stand-in Dark" oracle 5667376e-e59c-4b17-b096-5d92cdfe3db1
+
+[setup]
+card p1 hand "Stand-in Cloud" as @c
+card p2 battlefield "Stand-in Cat" as @t
+card p3 battlefield "Stand-in Dark" as @r
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+life p2 40

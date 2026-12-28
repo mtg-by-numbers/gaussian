@@ -196,6 +196,13 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if owed_min_blockers(cx, seat, &active).is_some() {
             return Err(StepError::OutOfRange);
         }
+        // CR 509.1, 734.1: a declaration that nothing can make legal is taken back whole.
+        if active.has_block_company()
+            && cx.read(f.at as usize + DECLARED, 2) != 0
+            && owes_blocks(cx, seat, &active)
+        {
+            return super::attack::give_up(cx, f, PAY_LAYOUT);
+        }
     }
     if here && cx.env.derive.prog.has_combat_checks() {
         cx.set_pc(f.at, pc::TOTAL)?;
@@ -239,6 +246,7 @@ fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(s) => {
             cx.set(at + SEAT, 1, s as u64)?;
             cx.set(at + DECLARED, 2, 0)?;
+            super::attack::forget_back(cx, at + FLAGS)?;
             cx.set_pc(f.at, pc::DECLARE)
         }
         None => cx.set_pc(f.at, pc::SENT),
@@ -278,10 +286,10 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mine = blockers(cx, seat).with_extra(cx, &active);
     let mut blocks = Blocks::new(checks::declared_block_cost(cx, &active, seat));
     let solved = active
-        .has_block_reqs()
+        .judges_blocks()
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
-    let owes_req = solved.as_ref().is_some_and(|(_, m)| *m > 0);
+    let owes_req = solved.as_ref().is_some_and(owes);
     // Built at the first blocker: a seat with none pays nothing.
     let mut att: Option<Attackers> = None;
     for slot in super::members(&mine.offered(), 0) {
@@ -338,7 +346,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         class::DONE => {
             let active = checks::Active::collect_blocks(cx);
             if owed_min_blockers(cx, seat, &active).is_some()
-                || (active.has_block_reqs() && owes_blocks(cx, seat, &active))
+                || (active.judges_blocks() && owes_blocks(cx, seat, &active))
             {
                 return Err(StepError::OutOfRange);
             }
@@ -353,14 +361,22 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Whether `seat` still owes a tax-free block requirement (CR 509.1c).
+/// Whether `seat` still owes a tax-free block requirement, or a blocker the company it needs
+/// (CR 509.1b, 509.1c).
 fn owes_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     active: &checks::Active,
 ) -> bool {
     let mine = blockers(cx, seat).with_extra(cx, active);
-    build_solver(cx, seat, &mine, active).1 > 0
+    owes(&build_solver(cx, seat, &mine, active))
+}
+
+/// Whether the declaration `prob` holds still owes one of the `m` requirements, or some blocker the
+/// company it needs (CR 509.1b, 509.1c).
+#[inline]
+fn owes((prob, m): &(super::solver::BlockProblem, i32)) -> bool {
+    *m > 0 || !prob.stands()
 }
 
 fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -377,7 +393,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mine = blockers(cx, seat).with_extra(cx, &active);
     let mut blocks = Blocks::new(checks::declared_block_cost(cx, &active, seat));
     let solved = active
-        .has_block_reqs()
+        .judges_blocks()
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
     if !mine.offers(usize::from(u.obj.slot))

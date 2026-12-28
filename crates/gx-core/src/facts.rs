@@ -142,6 +142,7 @@ pub(crate) fn fill_damage_pair<B: ?Sized>(
     }
     if f.reads_seat_history() {
         fill_seat_history(c, r, (cand, cx.controller));
+        fill_pair(c, f, r, (cand, cx.source));
     }
 }
 
@@ -181,6 +182,27 @@ fn fill_seat_history<B: ?Sized>(
             c.seat_history |= gx_prog::spell::tally::counters_put_bits(rec.value, you);
         }
     }
+}
+
+/// Fills the bits of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that say whether `cand`
+/// is paired, and whether with `source` (CR 702.95b), when `f` asks.
+#[cold]
+fn fill_pair<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    (cand, source): (u32, u32),
+) {
+    if f.reads_pair() {
+        c.worn |= gx_view::chars::pairs::bits(pair_cells(r), cand, source);
+    }
+}
+
+/// What a pair is read from.
+pub(crate) fn pair_cells<'a, B: ?Sized>(
+    r: &'a gx_state::event::emit::Regions<'_, B>,
+) -> gx_view::chars::pairs::Cells<'a> {
+    (&*r.slots, &*r.links, &*r.links_free, r.n)
 }
 
 #[cold]

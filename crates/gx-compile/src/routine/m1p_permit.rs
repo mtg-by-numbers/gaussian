@@ -14,6 +14,7 @@
 //! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
 //! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
 //! | `PlayLimited { from, filter, free, your_turn, any_number }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
+//! | `PlayFromExile { cards, lands, casts, any_mana_type, flash }` | [`kind::PLAY_FROM_EXILE`], the terms in `n` ([`from_exile`]); the cards exiled with the source have no filter, others the filter that names them | 305.1, 601.3, 607.2a | built |
 //!
 //! Under a condition ("as long as this attacked this turn", CR 611.3a) the rule also names the row of
 //! `repl_conds` it holds under (`gx_prog::player_rule::gate`; `crate::player_rule`).
@@ -25,7 +26,7 @@
 use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::keyword::Keyword;
-use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
+use gx_prog::player_rule::{PlayerRule, from_exile, kind, limited, permit};
 
 /// The M1P-4 lane's resolving-effect compile path: not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
@@ -38,7 +39,7 @@ pub(crate) fn object_scope<T>() -> Result<T, Refusal> {
     Err("engine:player rule scope".into())
 }
 
-/// Whether `c` is one of the three play permissions.
+/// Whether `c` is one of the play permissions.
 pub(crate) const fn is_permit(c: &Change) -> bool {
     matches!(
         c,
@@ -48,6 +49,7 @@ pub(crate) const fn is_permit(c: &Change) -> bool {
             | Change::PlayFromGraveyardPerType
             | Change::PlayLandsFromGraveyard(_)
             | Change::PlayLimited { .. }
+            | Change::PlayFromExile { .. }
     )
 }
 
@@ -155,8 +157,59 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             ) | if *any_number { limited::ANY_NUMBER } else { 0 },
             filter: limited_filter(filter, st)?,
         },
-        _ => return not_built(),
+        c => return from_exile_rule(c, st),
     })
+}
+
+/// The rule of a [`Change::PlayFromExile`] (CR 305.1, 601.3); any other change is no permission here.
+fn from_exile_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
+    let Change::PlayFromExile {
+        cards,
+        lands,
+        casts,
+        any_mana_type,
+        flash,
+    } = c
+    else {
+        return not_built();
+    };
+    let bit = |on: &bool, bit: u8| if *on { bit } else { 0 };
+    Ok(PlayerRule {
+        kind: kind::PLAY_FROM_EXILE,
+        n: bit(lands, from_exile::LANDS)
+            | bit(casts, from_exile::CASTS)
+            | bit(any_mana_type, from_exile::ANY_MANA)
+            | bit(flash, from_exile::FLASH),
+        filter: exiled(cards, st)?,
+    })
+}
+
+/// The cards in exile a permission names (CR 607.2a): [`Filter::ANY`](gx_prog::filter::Filter::ANY)
+/// for all those exiled with the source, else the filter of the others. The two together, a face whose
+/// abilities each have a link of their own (CR 607.2h), and every card in exile refuse.
+fn exiled(
+    cards: &gx_ir::filter::ObjSet,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    use crate::routine::linked;
+    use gx_ir::filter::{Filter, ObjSet, Zone};
+    let other = || Err("engine:play permission cards".into());
+    if let Some((link, rest)) = linked::picked(cards) {
+        return match rest {
+            Filter::Any if linked::mapped(link) == 0 => Ok(gx_prog::filter::Filter::ANY),
+            _ => other(),
+        };
+    }
+    let ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter,
+    } = cards
+    else {
+        return other();
+    };
+    let f = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::EXILED)?;
+    if f.is_any() { other() } else { Ok(f) }
 }
 
 /// Compiles a `PlayLimited` filter, admitting only source-counter operands

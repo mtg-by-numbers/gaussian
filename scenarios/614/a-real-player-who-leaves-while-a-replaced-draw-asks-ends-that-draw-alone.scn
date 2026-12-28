@@ -1,0 +1,44 @@
+# Four seats. p1's real spell has each player draw two cards (Oracle id 6d42dff5-97ec-4768-b112-84a3584d0b87). p2 has a real creature
+# (e1bce9c3-300c-4a9d-abe0-a1f02d3a1105) that has them look at three cards in place of a draw. p2 leaves the
+# game while they are asked which one to take: nothing more is done for them (CR 800.4a), and the players
+# after them draw.
+scenario a-real-player-who-leaves-while-a-replaced-draw-asks-ends-that-draw-alone
+cites 614.11
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw leave decision oracle multiplayer
+def "Card A" oracle e1bce9c3-300c-4a9d-abe0-a1f02d3a1105
+def "Card B" oracle 6d42dff5-97ec-4768-b112-84a3584d0b87
+
+[setup]
+card p2 battlefield "Card A" as @a
+card p1 hand "Card B" as @draws
+mana p1 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @draws
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 priority main1
+count p3 hand 2
+count p4 hand 2
+count p1 hand 2
+count p1 stack 0
+events PushAbility 1

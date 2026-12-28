@@ -490,7 +490,9 @@ ops! {
     GainLife = 0x73 "GAIN_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [GainLife];
     LoseLife = 0x74 "LOSE_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
     SetLife = 0x75 "SET_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [GainLife LoseLife];
-    ExchangeLife = 0x76 "EXCHANGE_LIFE" Amount [Obj Obj None] reads [LIFE] chars [] emits [GainLife LoseLife];
+    // `c` absent: the totals of seats `a` and `b`. Else `b` is a permanent, whose size that takes part
+    // and the register that says whether the exchange was made are packed in it (`op::life_for`).
+    ExchangeLife = 0x76 "EXCHANGE_LIFE" Amount [Obj Obj IndexOr] reads [LIFE] chars [CHARS_PT] emits [GainLife LoseLife];
     PayLife = 0x77 "PAY_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
     DealDamage = 0x78 "DEAL_DAMAGE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES]
@@ -535,7 +537,7 @@ ops! {
         emits [ZoneMove PopStack TriggerPut];
     EndCombat = 0x94 "END_COMBAT" Turn [None None None] reads [STACK PENDING COMBAT] chars []
         emits [ZoneMove PopStack TriggerPut RemoveFromCombat];
-    EnterAttacking = 0x95 "ENTER_ATTACKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareAttacker];
+    EnterAttacking = 0x95 "ENTER_ATTACKING" Turn [Obj Obj IndexOr] reads [COMBAT ZONE] chars [] emits [DeclareAttacker];
     RemoveFromCombat = 0x96 "REMOVE_FROM_COMBAT" Turn [Obj None None] reads [COMBAT] chars []
         emits [RemoveFromCombat];
     LoseGame = 0x97 "LOSE_GAME" Turn [Obj None None] reads [SEAT_STATUS] chars [] emits [SeatLeaves];

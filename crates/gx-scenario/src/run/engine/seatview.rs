@@ -63,6 +63,8 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
             seat_view::redact_frames(r.frames, r.control, r.slots, seat, r.n);
             seat_view::redact_counts(r.frames, r.control, seat);
             seat_view::redact_drawn(r.frames, r.control, seat);
+            seat_view::redact_rows(r.frames, r.control, r.slots, seat, r.n);
+            seat_view::redact_hidden(r.slots, r.facts, r.order, r.zones, r.lki, seat, r.n);
         }
         let e2 = g
             .copy

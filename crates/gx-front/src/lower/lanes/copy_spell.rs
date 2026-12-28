@@ -96,7 +96,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             ObjRef::EventSubject
         } else {
             match obj_ref(obj) {
-                Ok(o @ (ObjRef::Target(_) | ObjRef::Source)) => o,
+                Ok(o @ (ObjRef::Target(_) | ObjRef::Source | ObjRef::EventOther)) => o,
                 _ => return Err(shape("copy spell object")),
             }
         };

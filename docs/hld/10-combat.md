@@ -208,8 +208,7 @@ not collected at all, so it neither forbids, requires nor charges.
 | `BeBlockedRequire(attacker, min)` | attacker | "must be blocked if able" | reward on the first unit (or the first `min` units) into the attacker |
 | `BlockerBound(attacker, min, max)` | attacker | menace (702.111), "can't be blocked by more than one" | arc capacity `max`; `min` handled by the branch |
 | `BlockCapacity(blocker, n)` | blocker | "can block an additional creature" | source arc capacity `n` |
-| `CountBound(side, max)` | declaration | "no more than two creatures can attack" | sink capacity |
-| `Alone(subject, mode)` | declaration | "can't attack alone", "can attack only alone" (506.5) | case split, at most three cases |
+| `Company(role, who, least, most, by)` | declaration | "can't attack alone", "can only attack alone" (506.5), "no more than two creatures can block" | the whole declaration judged as one set: see "Company" |
 | `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge; no reward until the seat chooses to pay it, then a free edge with its reward |
 | `CantBeBlockedBy(who, by)` | pair | "can't be blocked by ..." (509.1b) | edge removed when the scope covers the attacker, its `who` it passes and its `by` the blocker |
 | `MaxBlockers(who, n)` | attacker | "can't be blocked by more than N creatures" (509.1b) | a block is offered only while the declared blockers of the attacker are below the least `n` of the checks that cover it and whose `who` it passes; a menace attacker with no blocker yet needs room for two (702.111b), so both together make it unblockable |
@@ -272,10 +271,9 @@ and M is minus the best cost over the cases.
 extendable(prefix, option):
   T = taxed edges the seat has chosen to pay in prefix and option
   fix every decided creature's edges to its chosen value, and option for this one
-  if alone or count checks are violated by the fixed part alone: false
   M_T = the maximum with T's edges free and rewarded, other taxed edges unrewarded
   run the maximum with the fixed edges as lower bounds, same rewards
-  true iff it reaches M_T and the alone checks have a legal completion
+  true iff it reaches M_T by a set that the company checks allow
 ```
 
 The seat is never required to pay a tax (508.1d, 509.1c), so M, with no tax
@@ -294,9 +292,35 @@ option of each `Choose` costs one flow; the frame caches the unconstrained
 optimum and skips options whose edge is already in it.
 
 **Attacks** use the same model with targets in place of attackers (seats,
-planeswalkers, battles). Without count or alone checks the creatures are
+planeswalkers, battles). Without a company check the creatures are
 independent, and an option is extendable iff it obeys as many of that
 creature's requirements as its best option does: O(1) per option.
+
+**Company (CR 506.5, 508.1c, 509.1b).** "Can't attack alone", "can't block unless at least two
+other creatures block", "can only attack alone" and "no more than two creatures can attack" are one
+check kind, `Kind::Company`. It says of a creature how many others must be declared with it (`least`,
+counting those that pass `by`) and how many may be (`most`: none, one, or no limit). A limit of two
+on everybody is "at most one other" on every creature. `checks::company` reads the checks into a
+`Company`, whose `legal(set)` is the one test of a whole declaration, for attackers and blockers.
+
+- Creatures put onto the battlefield attacking or blocking are in no set (CR 508.4c, 509.4), and the
+  blockers of another defending player neither (CR 802.4b). Whom each attacker attacks does not matter.
+- *Attackers* (`combat::company`): an attack is listed only if later creatures can complete the
+  declaration to a legal set that obeys as many requirements as any legal declaration (CR 508.1d).
+  `DONE` is listed when the declared set is such a one. The best set with a limited creature has at most
+  two members, and all of those are tried. The best set without one is all creatures less those that
+  lack company, taken away until none is left.
+- *Blockers* (`solver::company`): the flow gives the best blocks without the check. If their set is
+  not legal, the question is split at a creature with too few or too many others: it does not block,
+  or it does and one of those that may join it does too. A part whose bound is no better than the best
+  legal answer is left out.
+- A creature that can attack or block only for a cost counts as company if its cost can be paid beside
+  the others'. Two creatures that would tap for mana may each be payable but not both. Then the
+  declaration can't be completed and is taken back whole (CR 734.1). The frame counts how often (two
+  bits of `flags`). After the third time company with a cost is not counted, so the declaration ends
+  whoever answers.
+
+A program without such a check pays one flag test for each list.
 
 #### Combat check (CR 506.4)
 
@@ -530,6 +554,18 @@ planeswalkers it controls (0: every defender; 256 added: the creature's
 controller chooses, not the ability's), so one defender is no question
 (508.4, 508.7, 101.3). A player the triggering event names lowers to
 `ENTER_ATTACKING` at `ctx.event_a`, with no choice.
+
+What enters attacking is an attacking creature as it enters, so "attacking creatures get +1/+0" applies to
+it before anything asks what entered (508.4, 611.3c). So an `ENTER_ATTACKING` with a third operand
+(`gx-prog::op::next_attack`) stands in front of the creation or the put: until the next op of its kind, it
+says what the objects of the coming batches attack. The run stages a marker row behind the moves it covers
+(`gx-core::act::joins`; no event, never emitted), and the commit declares each permanent they brought onto
+that attack after the batch's rows are written and before its triggers are matched. The ops above then settle
+whom it attacks, and do nothing for a creature that already attacks as they say. A sneaked spell (702.190b) stages
+the marker in its own proposal. Limits: before `RESELECT` the creature attacks the first defender it may, so
+a text that asks *whom* the entering creature attacks sees that one; and a run that stops for a choice of the
+entering object (`Exec::arriving` is not saved) puts it onto the attack after it has entered, as before. What a replacement adds to a creation (614.1a) is
+covered as well; for myriad its player is chosen once it is there.
 
 ### Read-sets and write-sets
 

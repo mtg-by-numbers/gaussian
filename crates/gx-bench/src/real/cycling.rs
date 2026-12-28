@@ -25,10 +25,7 @@ impl HandAbilities {
             .iter()
             .map(|r| gx_compile::cycling::hand_mask(&r.abilities))
             .collect();
-        let printed = rows
-            .iter()
-            .map(|r| gx_compile::cycling::printed_mask(&r.abilities))
-            .collect();
+        let printed = rows.iter().map(gx_compile::cycling::printed_of).collect();
         let yard = rows
             .iter()
             .any(|r| gx_compile::cycling::graveyard_any(&r.abilities));

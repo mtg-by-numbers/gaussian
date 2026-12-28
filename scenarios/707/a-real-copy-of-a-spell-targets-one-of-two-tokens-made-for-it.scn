@@ -35,6 +35,7 @@ p3 pass
 
 [expect]
 tokens p1 2
+decision p1 choose
 
 [expect]
 decision p1 choose

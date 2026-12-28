@@ -105,6 +105,19 @@ pub(crate) fn host_of(o: ObjRef, t: &mut Text<'_>) -> Option<Result<String, Refu
     }))
 }
 
+/// The register with the source of the ability that is target `i` (CR 113.7a), read as the body
+/// began; an op on a source that is gone does nothing (CR 608.2h).
+pub(crate) fn source_of(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
+    // Wrong, on purpose, for the scenario mutant: the ability itself.
+    if crate::toggle::on("source-of-ability-is-ability") {
+        return Ok(format!("r{i}"));
+    }
+    match t.copies.get(usize::from(i) + 16) {
+        Some(&k) if k != super::NO_COPY => Ok(format!("r{k}")),
+        _ => Err("engine:source of an ability".into()),
+    }
+}
+
 pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => Ok("ctx.self".into()),
@@ -124,6 +137,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
         ObjRef::AttachedToSourceLki => host_lki(t),
         ObjRef::GrantingObject => giver(t),
+        ObjRef::SourceOf(i) => source_of(i, t),
         ObjRef::EventOther => event_other(t),
         // CR 400.7: the register the move of target `i` left holds the object
         // it made (`exec::moved`), so the read takes it as it is.
@@ -233,9 +247,10 @@ pub(crate) fn emit_skips(
                 return Err("engine:object after a move not built: skip source".into());
             }
             // CR 400.7, 603.6c: the object the event's move made.
-            ObjRef::EventDestination | ObjRef::GrantingObject | ObjRef::EventOther => {
-                resolve_obj(ex, t)?
-            }
+            ObjRef::EventDestination
+            | ObjRef::GrantingObject
+            | ObjRef::SourceOf(_)
+            | ObjRef::EventOther => resolve_obj(ex, t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
             ObjRef::Manifested(k) => t.made_operand(k)?,
             ObjRef::Exiled(k) => t.exiled_operand(k)?,
@@ -451,7 +466,7 @@ fn seat_guard(r: Relation) -> Option<DynCompare> {
 /// noncreature permanent has neither (CR 208.3), and the engine keeps a 0 for it.
 fn sized(keep: &[Filter], guards: &[DynCompare]) -> bool {
     let size = |p: &Prop| matches!(p, Prop::Power | Prop::Toughness);
-    let asked = |f: &Filter| matches!(f, Filter::Compare(p, ..) if size(p));
+    let asked = |f: &Filter| matches!(f, Filter::Compare(p, ..) | Filter::Parity(p, _) if size(p));
     (keep.iter().any(asked)
         || (guards.iter()).any(|g| matches!(g, DynCompare::Compare { prop, .. } if size(prop))))
         && !keep.contains(&Filter::Type(CardType::Creature))

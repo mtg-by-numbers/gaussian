@@ -152,15 +152,17 @@ fn the_ten_other_colour_cards_lower() {
     assert_eq!(seen, 10, "every id is one face");
 }
 
-/// A choice of another count, with exceptions, or of another kind stays refused.
+/// A choice of another count or with exceptions stays refused, and one of a number that says no lowest
+/// and highest (CR 107.1).
 #[test]
 fn other_entry_choices_stay_refused() {
     let two = choice_with("CreatureType", "[]", &ONE.replace('1', "2"), "[]");
     let except = choice_with("CreatureType", "[]", ONE, r#"[{"kind":"Any"}]"#);
     let number = entry_choice("Number", "[]");
-    for x in [two, except, number] {
+    for x in [two, except] {
         assert_eq!(enter::ability(&x), Some(Err("shape:enter choice".into())));
     }
+    assert_eq!(enter::ability(&number), Some(Err("shape:choice of a number".into())));
 }
 
 /// CR 607.2: the `Chosen` filter leaf reads the source's choice.

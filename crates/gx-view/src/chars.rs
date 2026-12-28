@@ -85,6 +85,7 @@ const RLIST: usize = 16;
 /// eight-seat store's S (D17), the largest layout.
 const MAX_WORDS: usize = gx_state::store::n8::SET_WORDS;
 
+mod abilities;
 /// `ChEntry.flags` bits (06-ch-entry.toml).
 pub mod ch_flag;
 
@@ -108,12 +109,14 @@ mod copy;
 pub mod count;
 mod dep;
 pub mod devotion;
+pub mod pairs;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
-    ability_face, copies, every_creature_type, face_of, face_of_patched, is_transformed,
-    marked_frontless, marked_single_faced, own_mana_value, printed_face, rewrites_abilities,
-    single_faced_token, values_patched,
+    ability_face, copies, every_creature_type, face_mark_of, face_of, face_of_patched,
+    is_back_face_up, is_transformed, marked_frontless, marked_same_faces, marked_single_faced,
+    own_mana_value, printed_face, rewrites_abilities, same_faces_token, single_faced_token,
+    values_patched,
 };
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
@@ -131,7 +134,7 @@ mod level;
 pub use level::{casting_active, cda_active, level_of, record_active, rules_active};
 mod granted;
 pub use granted::{
-    high_water as granted_high_water, landwalks as granted_landwalks,
+    Kept, high_water as granted_high_water, landwalks as granted_landwalks,
     protections as granted_protections, protections_chosen as granted_protections_chosen,
     routines as granted_routines,
 };
@@ -143,6 +146,7 @@ pub use {granted::pool_writes, granted::records_read, members::words_visited};
 mod patch;
 mod pile_faces;
 mod protect;
+pub(crate) use protect::removes;
 pub use protect::{face_entry, protected_by_value, protected_from, value_entry};
 mod rules;
 pub use rules::{
@@ -434,7 +438,7 @@ impl Walk<'_, '_> {
     #[inline]
     pub(super) fn entries(&self) -> scope::entries::Entries<'_> {
         let r = self.sets.get(..self.words).unwrap_or(&[]);
-        scope::entries::Entries::Walk(self.walk, self.chars, r)
+        scope::entries::Entries::Walk(self.walk, self.chars, r, self.grants)
     }
 
     /// The members of `e`'s effect, once it has started (CR 613.6); `None` before, and for an
@@ -581,7 +585,11 @@ impl Walk<'_, '_> {
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
         let walk =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::LANDWALK != 0;
-        let pr = prot.then_some((p.op, p.arg, prot_marks));
+        let pr = prot.then(|| {
+            let id = (p.op == Op::AddKeywords).then(|| keyword::granted_filter_id(p.arg));
+            let kept = granted::Kept::of(self.prog, id.flatten(), e.src);
+            (p.op, p.arg, prot_marks, kept)
+        });
         let wk = walk.then_some((p.op, p.arg));
         for o in derive::members(mem) {
             let Some(x) = self.walk.get_mut(o) else {

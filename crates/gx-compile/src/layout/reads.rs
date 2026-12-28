@@ -12,11 +12,34 @@ impl Row {
     /// Whether any filter of this face asks who put counters on an object this turn
     /// (`Program::reads_counters_put`, CR 122.6): its statics' scopes and conditions too.
     pub fn reads_counters_put(&self) -> bool {
-        let put = Filter::reads_counters_put;
+        self.any_filter_at_all(Filter::reads_counters_put)
+    }
+
+    /// Whether any filter of this face asks what its source fights (`Program::reads_fought`, CR
+    /// 509.1g, 608.2h).
+    pub fn reads_fought(&self) -> bool {
+        self.any_filter_at_all(Filter::reads_fought)
+    }
+
+    /// Whether any filter of this face asks whether a creature is paired (`Program::reads_pairs`,
+    /// CR 702.95b).
+    pub fn reads_pairs(&self) -> bool {
+        self.any_filter_at_all(Filter::reads_pair)
+    }
+
+    /// [`Self::any_filter`], or one of its statics' scopes and conditions, its player rules or the
+    /// parts of its costs.
+    fn any_filter_at_all(&self, put: impl Fn(&Filter) -> bool + Copy) -> bool {
         self.any_filter(put)
             || (self.statics.iter()).any(|s| s.filters().any(put))
             || self.player_rules.iter().any(|r| put(&r.filter))
             || (self.abilities.iter()).any(|a| a.legs.iter().any(|l| put(&l.filter)))
+    }
+
+    /// Whether any filter of this face asks whether an object was cast
+    /// (`Program::reads_was_cast`, CR 601.2a).
+    pub fn reads_was_cast(&self) -> bool {
+        self.any_filter_at_all(Filter::reads_was_cast)
     }
 
     /// Whether two targets of this face must share a creature type (`Program::shares_target_types`,
@@ -57,7 +80,7 @@ impl Row {
         self.mode_when.iter().chain(triggers).map(|w| &w.cond)
     }
 
-    /// Whether `reads` holds for a filter of this face: a replacement's, a
+    /// Whether `reads` holds for a filter of this face: a replacement's, an entry's, a
     /// target's, a trigger's subject or condition, or one encoded in a
     /// routine's constant words.
     pub(super) fn any_filter(&self, reads: impl Fn(&Filter) -> bool + Copy) -> bool {
@@ -73,6 +96,7 @@ impl Row {
             || self.repl_conds.iter().any(|(c, _)| cond(c))
             || self.casting.conds.iter().any(|(_, c)| cond(c))
             || self.mode_conds().any(cond)
+            || self.enter.tests().any(cond)
             || ts(&self.targets)
             || in_words(&self.words, reads)
             || (self.abilities.iter()).any(|a| {

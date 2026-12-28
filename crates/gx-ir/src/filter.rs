@@ -183,6 +183,9 @@ pub enum ObjRef {
     /// or ability" of "whenever this creature becomes the target of a spell or ability". It is that
     /// very object as it was then (CR 400.7), last known once it left the stack (608.2h).
     EventOther,
+    /// The source of the ability on the stack that is target `i` (CR 113.7, 113.7a), as it was when
+    /// that ability was put there (CR 400.7), read before the body's first instruction.
+    SourceOf(u8),
 }
 
 /// One player the ability names.
@@ -339,6 +342,8 @@ pub enum Filter {
     SameObject(ObjRef),
     /// `prop cmp value`.
     Compare(Prop, Cmp, Value),
+    /// The property is an odd number (`true`) or an even one; zero is even (CR 107.1).
+    Parity(Prop, bool),
     /// Tapped (CR 110.5).
     Tapped,
     /// Attacking (CR 506.4).
@@ -498,6 +503,11 @@ pub enum Filter {
         /// Only +1/+1 counters count, not every kind.
         plus_one: bool,
     },
+    /// The creature is paired with another (CR 702.95b); under `Not`, "unpaired".
+    Paired {
+        /// Only with the ability's source: "the creature [this] is paired with".
+        with_source: bool,
+    },
     // #4988 shares a characteristic with an earlier target (D-LABEL append)
     /// The object shares the characteristic with the referenced object (CR
     /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".
@@ -606,6 +616,9 @@ pub enum Filter {
     /// The creature is goaded, by any player (CR 701.15b). Read only of what a trigger's
     /// event names: an attacker, or the source of combat damage.
     Goaded,
+    /// The object's spell, or the permanent it became, was cast (CR 601.2a, 603.4); a copy or an
+    /// object put onto the battlefield was not (CR 707.10, 400.7).
+    WasCast,
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.
@@ -619,6 +632,8 @@ pub enum Designation {
     Suspected,
     /// Prepared.
     Prepared,
+    /// Saddled (CR 702.171b).
+    Saddled,
     /// Cast with an optional additional cost paid (CR 601.2b), kicker or another: "was kicked" is
     /// this beside [`KeywordFamily::Kicker`].
     PaidOption,
@@ -698,6 +713,18 @@ pub enum KeywordFamily {
     Adventure,
     /// Kicker, multikicker included (CR 702.33c): the face has the keyword.
     Kicker,
+    /// Cycling, typecycling included (CR 702.29f): the card has the ability in every zone (CR 702.29b).
+    Cycling,
+    /// Any ability at all, as the object is now (CR 113.1a, 113.10): "with no abilities" is its `Not`.
+    AnyAbility,
+    /// A mana ability, activated or triggered (CR 605.1).
+    ManaAbility,
+    /// An activated ability (CR 602.1).
+    Activated,
+    /// An activated ability that is no mana ability (CR 605.1a).
+    ActivatedNotMana,
+    /// The card has a face on each side (CR 712.1).
+    DoubleFaced,
 }
 
 /// A set of objects (CR 109).

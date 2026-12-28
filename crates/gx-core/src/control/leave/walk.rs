@@ -11,7 +11,7 @@
 use gx_state::event::{Event, EventKind};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{Ending, GameStore, Leavers, Place, Rows, StepError, in_set, obj_u32, seat_in};
+use super::{Ending, GameStore, Leavers, Place, Rows, StepError, obj_u32, seat_in};
 
 /// Whether zone `z` is one of seat `s`'s own zones (library, hand, graveyard).
 fn own_zone(z: u8, s: u8) -> bool {
@@ -33,13 +33,31 @@ fn stays_point(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
         && s.status & gx_state::zone::status::PHASED_OUT != 0
 }
 
-impl Leavers<'_> {
+/// The move of card, token or copy `obj` (slot `s`, a game of `n` seats) as a player leaves (CR 800.4a): it
+/// ceases to exist when that player owns it (`owned`) or it is a token or copy on the stack, else, being
+/// another's and still under their control, it is exiled.
+pub(super) fn goes(
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    obj: u32,
+    n: usize,
+    owned: bool,
+) -> Event {
+    let not_card =
+        s.zone == zone::stack(n) && s.status & (zone::status::TOKEN | zone::status::COPY) != 0;
+    if owned || not_card {
+        Event::zone_move(0, obj, pack_dest(zone::NONE, Pos::Top), Cause::Cease)
+    } else {
+        Event::zone_move(0, obj, pack_dest(zone::exile(n), Pos::Top), Cause::Leave)
+    }
+}
+
+impl Leavers {
     pub(super) fn here(
         &self,
         s: &gx_state::store::d01_store_identity_zones::Slot,
         i: usize,
     ) -> bool {
-        s.zone != zone::NONE && !in_set(self.skip, i)
+        s.zone != zone::NONE && self.held != Some(i)
     }
 
     /// 800.4a, first step: every object a leaver owns ceases to exist; at
@@ -52,7 +70,6 @@ impl Leavers<'_> {
         limit: usize,
     ) -> Result<(), StepError> {
         let f = g.facts();
-        let gone = pack_dest(zone::NONE, Pos::Top);
         let mut left = limit;
         for (i, s) in f.slots.iter().enumerate().take(f.slot_high) {
             if left == 0 {
@@ -71,12 +88,7 @@ impl Leavers<'_> {
                 && at == place
                 && !stays_point(s)
             {
-                rows.push(Event::zone_move(
-                    0,
-                    obj_u32(i, s.incarnation),
-                    gone,
-                    Cause::Cease,
-                ))?;
+                rows.push(goes(s, obj_u32(i, s.incarnation), f.n, true))?;
                 left -= 1;
             }
         }
@@ -119,8 +131,6 @@ impl Leavers<'_> {
         use gx_view::derive::Buffer;
         let f = g.facts();
         let v = d.view();
-        let exile = pack_dest(zone::exile(f.n), Pos::Top);
-        let gone = pack_dest(zone::NONE, Pos::Top);
         for (i, s) in f.slots.iter().enumerate().take(f.slot_high) {
             if !self.here(s, i) {
                 continue;
@@ -145,14 +155,7 @@ impl Leavers<'_> {
             if !seat_in(self.mask, ctl) || self.returns(g, prog, obj, ending) {
                 continue;
             }
-            let not_card = s.zone == zone::stack(f.n)
-                && s.status & (zone::status::TOKEN | zone::status::COPY) != 0;
-            let (to, cause) = if not_card {
-                (gone, Cause::Cease)
-            } else {
-                (exile, Cause::Leave)
-            };
-            rows.push(Event::zone_move(0, obj, to, cause))?;
+            rows.push(goes(s, obj, f.n, false))?;
         }
         Ok(())
     }

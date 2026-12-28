@@ -128,8 +128,59 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(Some(ask(seat)))
 }
 
+/// Whether the spell cannot go on without a promise, and can with one (CR 702.174m, 601.2c, 734.1):
+/// a target only for the declined gift has no legal candidate, or none that can be paid for, or only
+/// a target of the promise makes the spell cheap enough. One test for a spell without such a target.
+/// When neither way goes on both are offered, as before a decision whose every answer is refused
+/// (`costmods::taxed::whole::announced`).
+fn must_promise<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    (o, spell): (ObjRef, &Spell<'_>),
+) -> Result<bool, StepError> {
+    if !spell.targets.iter().any(|t| t.unkicked_only || t.gift_only)
+        || gx_state::mutant::on("declined-gift-dead-end-unchecked")
+    {
+        return Ok(false);
+    }
+    let declined = super::announce::kick_dead_end(cx, spell, o, seat, false)?
+        || optional::gift(cx, f, (o, spell), false)?
+        || only_promised_pays(cx, f, seat, (o, spell))?;
+    Ok(declined && !stranded(cx, f, seat, (o, spell))?)
+}
+
+/// Whether the cost can be paid with what the targets of the promise take off, and not without them
+/// (CR 601.2b, 601.2f, 601.2h).
+fn only_promised_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    (o, spell): (ObjRef, &Spell<'_>),
+) -> Result<bool, StepError> {
+    if !cx.env.has_cost_mods || gx_state::mutant::on("promised-target-reduction-not-announced") {
+        return Ok(false);
+    }
+    let mut pays = |promised| {
+        let price = super::kick::Pay::build(cx, f, seat, spell, (o, promised))?;
+        price.map_or(Ok(true), |p| p.pays_total(cx, seat, [0; 8]))
+    };
+    Ok(!pays(false)? && pays(true)?)
+}
+
+/// Whether a promise leads to a target stage with nothing to choose or to pay for.
+fn stranded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    (o, spell): (ObjRef, &Spell<'_>),
+) -> Result<bool, StepError> {
+    Ok(super::announce::gift_dead_end(cx, spell, o, seat)?
+        || optional::gift(cx, f, (o, spell), true)?)
+}
+
 /// Lists the gift options (CR 601.2b, 702.174m, 601.2c, 734.1): `CHOOSE 0`
-/// (no promise), then — unless a required gift-only target has no legal
+/// (no promise) unless [`must_promise`], then — unless a required gift-only target has no legal
 /// candidate — each opponent of the caster still in the game as
 /// `CHOOSE seat + 1`, in turn order from the caster. Returns `true` when stage
 /// 1 is asking the gift.
@@ -145,12 +196,12 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !spell.gift || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::GIFT_ASKED != 0 {
         return Ok(false);
     }
-    if !sink.push(code(class::CHOOSE, 0)) {
+    if !must_promise(cx, f, seat, (o, spell))? && !sink.push(code(class::CHOOSE, 0)) {
         return Ok(true);
     }
     // 702.174m, 601.2c, 734.1, F24: no promise leads to a gift-only target
     // with no legal candidate.
-    if super::announce::gift_dead_end(cx, spell, o, seat)? || optional::gift(cx, f, (o, spell))? {
+    if stranded(cx, f, seat, (o, spell))? {
         return Ok(true);
     }
     let n = cx.seats().min(8);
@@ -183,6 +234,9 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(Answer::NotGift);
     }
     if v == 0 {
+        if must_promise(cx, f, seat, (o, spell))? {
+            return Err(StepError::OutOfRange);
+        }
         cx.set(at + FLAGS, 1, u64::from(fl | flag::GIFT_ASKED))?;
         cx.set(at + N_TGT, 1, target_count(spell, false) as u64)?;
         return Ok(Answer::Declined);
@@ -194,8 +248,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if usize::from(s) >= n
         || s == seat
         || (cx.live_mask() >> s) & 1 == 0
-        || super::announce::gift_dead_end(cx, spell, o, seat)?
-        || optional::gift(cx, f, (o, spell))?
+        || stranded(cx, f, seat, (o, spell))?
     {
         return Err(StepError::OutOfRange);
     }

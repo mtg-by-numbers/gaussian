@@ -62,7 +62,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Morph(_)
         | Keyword::Disguise(_)
         | Keyword::Gift
-        | Keyword::ProtectionFrom(_)
+        | Keyword::ProtectionFrom(_) | Keyword::ProtectionKeeps(..)
         | Keyword::ReadAhead
         | Keyword::Fuse
         | Keyword::Aftermath

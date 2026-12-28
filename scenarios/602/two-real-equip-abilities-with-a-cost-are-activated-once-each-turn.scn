@@ -1,0 +1,73 @@
+# An Equipment is attached as it enters and then moved by sacrificing another nonland permanent
+# (Oracle id bda5d0aa-3ed0-4f8c-80ae-f9cb8ed0ac82); another costs 3 life (Oracle id eda09ed4-7509-4d1e-b169-2b7c1c87e936), gives +3/+0 and makes its creature a Knight too. Each equip
+# ability is activated only once each turn.
+scenario two-real-equip-abilities-with-a-cost-are-activated-once-each-turn
+cites 602.5b
+source cr-rule 602.5b
+seats 2
+format commander
+tag attach keyword activate oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Shred Mail" oracle bda5d0aa-3ed0-4f8c-80ae-f9cb8ed0ac82
+def "Dark Blade" oracle eda09ed4-7509-4d1e-b169-2b7c1c87e936
+
+[setup]
+life p1 20
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Bear" as @cub
+card p1 battlefield "Stand-in Bear" as @lost
+card p1 hand "Shred Mail" as @mail
+card p1 hand "Dark Blade" as @blade
+await @hero "1/1"
+mana p1 {B}{B}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mail
+p1 pass
+p2 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+attached @mail @bear
+stats @bear 4 3
+
+[actions]
+p1 activate @mail target @cub sacrifice @lost
+p1 pass
+p2 pass
+
+[expect]
+zone @lost graveyard
+attached @mail @cub
+stats @cub 4 3
+not-offered activate @mail 0
+
+[actions]
+p1 cast @blade
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+attached @blade @hero
+stats @hero 4 1
+subtype @hero Knight
+subtype @hero Hero
+
+[actions]
+p1 activate @blade target @bear
+p1 pass
+p2 pass
+
+[expect]
+life p1 17
+attached @blade @bear
+stats @bear 5 2
+not-offered activate @blade 0

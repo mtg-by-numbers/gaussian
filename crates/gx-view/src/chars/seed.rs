@@ -413,6 +413,8 @@ struct ReachRead<'a, 'f> {
     facts: &'a Facts<'f>,
     prog: &'a dyn Program,
     chars: &'a [u8],
+    /// The pool of the grants `chars` counts (`chars_spill`).
+    spill: &'a [u8],
     /// Whether another player became active since the last walk (CR 102.1).
     turn_moved: bool,
 }
@@ -456,7 +458,7 @@ fn counted_members(rd: ReachRead<'_, '_>, e: &CeEntry, p: &Part, set: &mut [u32]
     let chosen = core::cell::Cell::new(None);
     let cx = super::scope::Cx {
         f: facts,
-        entries: super::scope::entries::Entries::Committed(chars),
+        entries: super::scope::entries::Entries::Committed(chars, rd.spill),
         prog,
         words: set.len(),
         stride,

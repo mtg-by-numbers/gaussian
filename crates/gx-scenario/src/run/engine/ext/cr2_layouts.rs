@@ -29,10 +29,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("back-face-up" | "front-face-up", [Arg::Handle(h)]) => match g.follow(h) {
             None => Observed::Differs("no object".into()),
             Some(si) => {
-                use gx_view::ce::part::{Program, layout};
-                let s = g.g.regions().slots[si];
-                let lay = g.prog.layout(s.card);
-                let back = s.face != 0 && matches!(lay, layout::TRANSFORMING | layout::MODAL);
+                let r = g.g.regions();
+                let s = r.slots[si];
+                let back = gx_view::chars::is_back_face_up(&g.prog, r.patches, &s);
                 if back == (f.word == "back-face-up") {
                     Observed::Holds
                 } else {

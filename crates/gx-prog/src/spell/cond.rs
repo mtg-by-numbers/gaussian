@@ -132,6 +132,9 @@ pub const ONLY_TARGET: i16 = 2;
 /// targets (CR 603.2, 608.2c): its event group is the targets that pass the filter as it triggers, not
 /// the spell.
 pub const TARGETS_ARE_GROUP: i16 = 4;
+/// The [`SPELL_TARGETS`] row's `value` bit for "that targets a creature or player": a target player passes
+/// as well (CR 115.9b).
+pub const OR_A_PLAYER: i16 = 8;
 /// The source's spell, or the permanent it became, was cast for its
 /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
 /// 702.74a, 603.4).
@@ -330,6 +333,10 @@ pub const COUNTER_NTH: u8 = 69;
 /// ability runs again as it resolves: the general intervening "if" (CR 603.4). The value names the
 /// ops ([`super::tested::span`]).
 pub const TESTED: u8 = 70;
+/// The delayed trigger still holds something: an object it was made with is where it was then, "if
+/// the player hasn't played the card" (CR 603.4, 603.7c, 400.7). Read of the record's held set, so
+/// only a delayed trigger that holds one has it.
+pub const HOLDS: u8 = 71;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -349,6 +356,7 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     OPPONENTS,
     MONARCH,
     TURN_HISTORY,
+    ATTACKED_THIS_TURN,
     ACTIVE,
     DEFENDER_MOST_LIFE,
     RENOWNED,
@@ -444,4 +452,5 @@ pub const ALL: &[(u8, &str)] = &[
     (LIFE_OVER_START, "LIFE_OVER_START"),
     (COUNTER_NTH, "COUNTER_NTH"),
     (TESTED, "TESTED"),
+    (HOLDS, "HOLDS"),
 ];

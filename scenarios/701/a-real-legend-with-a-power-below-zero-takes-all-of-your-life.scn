@@ -1,0 +1,39 @@
+# cf4b538d has power -1 for the turn. The exchange is made, p1 is at -1 and loses the game (CR 107.1b lets a
+# life total be set below 0).
+scenario a-real-legend-with-a-power-below-zero-takes-all-of-your-life
+cites 701.12g
+source cr-rule 701.12g
+seats 4
+format commander
+tag life exchange oracle multiplayer
+def "Card A" oracle cf4b538d-7115-406d-94bf-bfa25197b6ef
+def "Card B" oracle 252330b1-67cf-4d9e-a413-917ba61e731f
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p2 hand "Card B" as @w
+mana p1 {R}{R}{R}{R}
+mana p2 {G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e ability 0
+p1 pass
+p2 cast @w target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 0
+life p1 -1

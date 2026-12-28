@@ -489,9 +489,8 @@ fn classify_with(
     if m == [0; 3] && !granted && !has_sub {
         return Ok(None);
     }
-    if e.flags & chars::ch_flag::LOST_ALL != 0 {
-        m = [0; 3];
-    }
+    let kept = !act_sets::printed_lost(prog, e, face);
+    m = m.map(|x| x & kept);
     let basic = if has_sub {
         act_sets::basic_mana_mask(prog, e, face)
     } else {

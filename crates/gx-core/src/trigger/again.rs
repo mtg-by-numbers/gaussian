@@ -1,5 +1,5 @@
 //! `gx-core::trigger::again`: an ability that triggers an additional time
-//! (CR 603.2d).
+//! (CR 603.2d), or not at all (CR 101.2, 603.2).
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md) ("Observe").
 //! The observe step repeats each match it keeps [`extra`] more times, reading
@@ -85,13 +85,47 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return 0;
     }
+    let count = rows(g, d, prog, (e, at), false);
+    // Engine point (CR 603.2d): the extra triggers multiply instead of adding.
+    if count > 1 && gx_state::mutant::on("extra-triggers-multiply") {
+        return count * count;
+    }
+    count
+}
+
+/// Whether entry `e` does not trigger for the event at `at` because a permanent says that an
+/// object that enters or dies causes no ability to trigger (CR 101.2, 603.2). It is no limit on the ability:
+/// a delayed trigger goes on waiting. Expects a program with [`gx_prog::again`] rows.
+#[cold]
+#[inline(never)]
+pub(super) fn silenced<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> bool {
+    // Engine points: wrong, no permanent stops a trigger, or none stops a delayed one (CR 603.7a).
+    !(gx_state::mutant::on("stopped-triggers-trigger")
+        || e.flags & flags::DELAYED != 0 && gx_state::mutant::on("stopped-triggers-not-delayed"))
+        && matches!(at.ev.event_kind(), Some(K::ZoneMove | K::DeclareAttacker))
+        && rows(g, d, prog, (e, at), true) != 0
+}
+
+/// How many rows of the permanents on the battlefield apply to entry `e` for the event at `at`:
+/// those that keep it from triggering if `never`, those that make it trigger once more otherwise.
+fn rows<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (e, at): (&TrigEntry, &Seen<'_>),
+    never: bool,
+) -> usize {
     let v = d.view();
-    let Some(src_si) = slot_of(g, e.source) else {
+    let src = slot_of(g, e.source).and_then(|si| Some((chars::get(&v, si)?, si)));
+    if src.is_none() && !never {
         return 0;
-    };
-    let Some(src) = chars::get(&v, src_si) else {
-        return 0;
-    };
+    }
     let copies = chars::copies(v.ce_orders);
     let segment = |g: &mut G, j: usize| {
         let f = g.facts();
@@ -129,17 +163,16 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 break;
             };
             let who = (you, obj);
+            if a.never != never {
+                continue;
+            }
             if !when_ok(g, d, prog, &a, (si, who)) {
                 continue;
             }
-            if row_ok(g, d, prog, (e, at), (&src, src_si), (&a, who)) {
+            if row_ok(g, d, prog, (e, at), src, (&a, who)) {
                 count += 1;
             }
         }
-    }
-    // Engine point (CR 603.2d): the extra triggers multiply instead of adding.
-    if count > 1 && gx_state::mutant::on("extra-triggers-multiply") {
-        return count * count;
     }
     count
 }
@@ -192,17 +225,40 @@ fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// Whether extra-trigger row `a` of the permanent `who` (its controller, its
-/// object) applies to entry `e`, whose source's characteristics are `src` in
-/// slot `src_si`, for the event at `at`.
+/// object) applies to entry `e`, whose source's characteristics and slot are
+/// `src` (`None`: it is gone), for the event at `at`.
 fn row_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     prog: &dyn Program,
     (e, at): (&TrigEntry, &Seen<'_>),
-    (src, src_si): (&gx_state::store::d06_layers::ChEntry, usize),
+    src: Option<(gx_state::store::d06_layers::ChEntry, usize)>,
     (a, (you, obj)): (&gx_prog::again::Again, (u8, u32)),
 ) -> bool {
-    let slot_src = g.regions().slots.get(src_si);
+    // CR 603.2, 603.7d: "abilities" are those of any source, one that is gone too.
+    if a.never && a.sources == pf::Filter::ANY
+        // Engine point (CR 603.2): wrong, the abilities one side's permanents have are not told apart.
+        || a.never && gx_state::mutant::on("stopped-triggers-of-everybody")
+    {
+        return a
+            .cause
+            .is_some_and(|c| cause_ok(g, d, prog, &c, e, at, you));
+    }
+    let Some((src, src_si)) = src else {
+        return false;
+    };
+    let src = &src;
+    let r = g.regions();
+    let slot_src = r.slots.get(src_si);
+    // CR 110.1, 109.2: the abilities of permanents, so of no card in another zone. What leaves the
+    // battlefield is still there while a trigger looks back (CR 603.10a). CR 603.2d: a delayed
+    // trigger is no ability that the permanent has.
+    let there = slot_src.is_some_and(|s| s.zone == zone::battlefield(r.n));
+    if !(there || gx_state::mutant::on("trigger-rows-reach-every-zone"))
+        || a.never && e.flags & flags::DELAYED != 0
+    {
+        return false;
+    }
     let c = chars::candidate(prog, src, e.source, &a.sources, slot_src);
     // "Another creature", "a creature of the chosen type": the filter reads
     // the extra-trigger permanent as its source (CR 113.7).
@@ -275,6 +331,9 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if ev.event_kind() != Some(K::ZoneMove) {
             return false;
         }
+        if !hears_move(prog, e) {
+            return false;
+        }
         let class = super::observe::move_class(g, ev, at.from);
         if gx_view::trig_index::zone_classes(c.on) & (1 << class as u16) == 0 {
             return false;
@@ -295,6 +354,24 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         effect: gx_prog::spell::Spell::default(),
     };
     super::program::event_ok(g, d, prog, &t, e, at, you)
+}
+
+/// Whether entry `e` triggers on an object's entering, dying or leaving, not on what else the same
+/// move is: a land played (CR 305.1), a token created (CR 111.2), a permanent sacrificed (CR 701.21a)
+/// or a card that leaves a graveyard is another event than the one a cause row names. So is that a card
+/// is itself put into a graveyard from anywhere: its ability triggers from there (CR 603.6c, 603.10a).
+fn hears_move(prog: &dyn Program, e: &TrigEntry) -> bool {
+    use gx_prog::spell::{On, this};
+    prog.trigger_by_routine(e.ability & !ABILITY_RECORD)
+        .is_none_or(|t| {
+            matches!(t.on, On::Enter | On::EntersAttacking | On::Die | On::Leave)
+            // Engine point (CR 603.6c): wrong, a card's own way to a graveyard is its dying.
+            || t.on == On::ToGraveyard
+                && (t.this & this::RELATION_MASK != this::SOURCE
+                    || gx_state::mutant::on("own-graveyard-trigger-is-dying"))
+            // Engine point (CR 603.2): wrong, every ability that hears the move is meant.
+            || gx_state::mutant::on("move-cause-of-every-kind")
+        })
 }
 
 /// The event kind of the non-zone events an extra-trigger cause may name

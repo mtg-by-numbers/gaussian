@@ -47,7 +47,10 @@ mod game;
 mod known;
 pub mod library_order;
 mod link;
-pub use link::{GONE_LINKS, LINK_BY_VALUE, PAID_OBJECT_LINK};
+pub use link::{
+    CHOSEN_TYPE_LINK, GONE_LINKS, LINK_BY_VALUE, PAID_OBJECT_LINK, PLAY_PERMIT_LINK,
+    tag as link_tag,
+};
 mod marks;
 mod moves;
 mod objects;
@@ -81,8 +84,8 @@ pub use combat::{
     row_flag as combat_flag,
 };
 pub use control::{
-    CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
-    set_decision,
+    CONTROL_KINDS, DECISION_PENDING, NO_BODY, REDACTED_RESOLVE, emit_control, frame, frame_bytes,
+    frame_set, set_decision, withhold_rows,
 };
 pub use derived::{
     ANY_READ, CE_RECORDS, CHARS_READS, DerivedRegions, FRESH_WORD, OWED_READS, OWED_VIEWS,
@@ -100,22 +103,23 @@ pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
 pub use sets::{
     CHOOSE_KIND, COLLECT_NO_EXTRA, COLLECT_NONE, COLLECT_SPLIT_EXTRA, GAME_KIND, LkiTail, MAX_SETS,
-    RESOLVE_KIND, RESOLVE_OBJ, TURN_KIND, choose_pick, tail as set_tail,
+    REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ, TURN_KIND, choose_pick, tail as set_tail,
 };
 pub use shields::{
     SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,
 };
 pub use triggers::target::{LKI, LKI_FREE, LKI_REFS};
 pub use triggers::{
-    GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT, GROUP_TAG, GROUP_TAG_MASK,
-    HOST_ROW, KeptCells, LKI_WORDS as TRIG_LKI_WORDS, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS,
-    MAX_TAG_WORDS, MODE_TAG, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, SpellImage, TAG_BITS,
-    ability_giver, ability_group, ability_group_is_named, ability_group_whole,
-    ability_group_word_offset, ability_host_row, ability_other, ability_source_host,
-    ability_tag_run, ability_tag_word, attacked_kept_unread, bytes_to_words, chain_head,
-    combat_attacked, combat_blocked_by, decode_group, delayed_from_bytes, delayed_to_bytes,
-    encode_group, group_lki_cause, lki_from_bytes, lki_row_attached, lki_row_attacked,
-    lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
+    AbilityImage, FIGHTS, GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT,
+    GROUP_TAG, GROUP_TAG_MASK, HOST_ROW, KeptCells, LKI_WORDS as TRIG_LKI_WORDS, MAX_ATTACHED,
+    MAX_BLOCKING, MAX_SPELL_WORDS, MAX_TAG_WORDS, MODE_TAG, NO_LKI,
+    RECORD_WORDS as TRIG_RECORD_WORDS, SpellImage, TAG_BITS, ability_giver, ability_group,
+    ability_group_is_named, ability_group_whole, ability_group_word_offset, ability_host_row,
+    ability_other, ability_source_host, ability_tag_run, ability_tag_word, attacked_kept_unread,
+    bytes_to_words, chain_head, combat_attacked, combat_blocked_by, decode_group, delayed_add,
+    delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, lki_awaits,
+    lki_from_bytes, lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
+    lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
     lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lone_choice_at,
     lone_group_word, lowest_free, members_of, pend, pending_from_bytes, pending_lki,
     pending_to_bytes, pflag, put as trig_put, source_lki_cause,

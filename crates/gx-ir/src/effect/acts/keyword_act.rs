@@ -185,6 +185,12 @@ pub enum KeywordAct {
     /// made in exile, owned by the controller, who may cast it without paying its mana cost
     /// (CR 702.192a, 707.12).
     CastKeptCard,
+    /// The ability's source is paired with a creature of the set (CR 702.95a, 702.95b): with the one
+    /// object it names, or with one its controller picks from a set of permanents, or none.
+    Pair(ObjSet),
+    /// Each permanent of the set becomes saddled until the end of the turn (CR 702.171a,
+    /// 702.171b).
+    BecomeSaddled(ObjSet),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

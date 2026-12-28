@@ -20,6 +20,9 @@ use gx_state::store::d10_combat::{FlowArc, FlowNode};
 use super::Unit;
 use super::checks::Active;
 
+mod company;
+use company::Together;
+
 /// Most blockers or attackers modeled in one seat's block flow.
 pub(super) const MAX_SIDE: usize = 48;
 /// Most requirement-touched fresh menace attackers branched on (`2^10 = 1024`).
@@ -53,6 +56,7 @@ pub const fn block_extendable(_slot: u16, _row: u32) -> bool {
 }
 
 /// One defending seat's block-requirement instance (CR 509.1c).
+#[derive(Clone)]
 pub(super) struct BlockProblem {
     nb: usize,
     na: usize,
@@ -72,6 +76,8 @@ pub(super) struct BlockProblem {
     legal: [u64; MAX_SIDE],
     /// Bit `j` set iff blocker `i` can block attacker `j` with zero block cost (CR 509.1c).
     free: [u64; MAX_SIDE],
+    /// What checks say of who may block together (CR 509.1b).
+    together: Option<Together>,
 }
 
 impl BlockProblem {
@@ -91,6 +97,7 @@ impl BlockProblem {
             a_cap: [u16::MAX; MAX_SIDE],
             legal: [0; MAX_SIDE],
             free: [0; MAX_SIDE],
+            together: None,
         }
     }
 
@@ -229,6 +236,12 @@ impl BlockProblem {
                 .is_some_and(|&m| m & (1u64 << a_idx) != 0)
     }
 
+    /// Whether blocker `b_idx` may block attacker `a_idx`, but only for a cost.
+    pub(super) fn is_taxed(&self, b_idx: usize, a_idx: usize) -> bool {
+        let free = self.free.get(b_idx).copied().unwrap_or(0);
+        self.is_legal(b_idx, a_idx) && free & (1u64 << a_idx) == 0
+    }
+
     /// Direct requirement gain of declaring `(b_idx, a_idx)` (CR 509.1c).
     fn gain(&self, b_idx: usize, a_idx: usize) -> i32 {
         let br = self.blk_req.get(b_idx).copied().unwrap_or(0);
@@ -247,6 +260,9 @@ impl BlockProblem {
         skip_mask: u64,
         extra_a: Option<usize>,
     ) -> Option<i32> {
+        if let Some(t) = &self.together {
+            return self.together(nodes, arcs, t, (skip_mask, None, extra_a, None));
+        }
         self.max_reward_with(nodes, arcs, skip_mask, None, extra_a)
     }
 
@@ -258,7 +274,7 @@ impl BlockProblem {
         extra_b: Option<usize>,
         extra_a: Option<usize>,
     ) -> Option<i32> {
-        let (branch, n_branch) = self.menace_branches(skip_mask, extra_a);
+        let (branch, n_branch) = self.menace_branches(skip_mask, 0, extra_a);
         let cases = 1u32 << n_branch;
         let mut best: Option<i32> = None;
         for mask in 0..cases {
@@ -269,7 +285,9 @@ impl BlockProblem {
                 }
             }
             let fixed = (extra_b, extra_a);
-            if let Some(v) = solve_branch(self, nodes, arcs, skip_mask, fixed, active_menace) {
+            if let Some(v) =
+                solve_branch(self, nodes, arcs, (skip_mask, None), fixed, active_menace)
+            {
                 best = Some(best.map_or(v, |b| b.max(v)));
             }
         }
@@ -307,8 +325,11 @@ impl BlockProblem {
         } else {
             (skip_mask | (1u64 << b_idx), None)
         };
-        self.max_reward_with(nodes, arcs, mask, extra_b, Some(a_idx))
-            .is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
+        let rest = match &self.together {
+            Some(t) => self.together(nodes, arcs, t, (mask, extra_b, Some(a_idx), Some(b_idx))),
+            None => self.max_reward_with(nodes, arcs, mask, extra_b, Some(a_idx)),
+        };
+        rest.is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
     }
 
     /// Whether excluding `b_idx` on top of `skip_mask` still obeys `>= base_m`.
@@ -330,6 +351,7 @@ impl BlockProblem {
     fn menace_branches(
         &self,
         skip_mask: u64,
+        force: u64,
         extra_a: Option<usize>,
     ) -> ([usize; MAX_BRANCH], usize) {
         let mut out = [0usize; MAX_BRANCH];
@@ -352,7 +374,10 @@ impl BlockProblem {
                 }
                 if self.free.get(i).copied().unwrap_or(0) & bit != 0 {
                     free_cnt += 1;
-                    if self.blk_req.get(i).copied().unwrap_or(0) > 0 || self.pair_lure(i, j) > 0 {
+                    if self.blk_req.get(i).copied().unwrap_or(0) > 0
+                        || self.pair_lure(i, j) > 0
+                        || force & (1u64 << i) != 0
+                    {
                         touched = true;
                     }
                 }
@@ -578,38 +603,20 @@ fn attacker_cap(prob: &BlockProblem, j: usize, extra_a: Option<usize>, lb: u16) 
 }
 
 /// Solves one menace branch of `prob`; `None` if a lower bound or capacity
-/// cannot be satisfied.
+/// cannot be satisfied. `chosen` names blockers that must block, and then holds those that do.
 fn solve_branch(
     prob: &BlockProblem,
     nodes: &mut [FlowNode],
     arcs: &mut [FlowArc],
-    skip_mask: u64,
+    (skip_mask, chosen): (u64, Option<&mut u64>),
     (extra_b, extra_a): (Option<usize>, Option<usize>),
     active_menace: u64,
 ) -> Option<i32> {
+    let force = chosen.as_deref().copied().unwrap_or(0);
     let n_nodes = 2 + prob.nb + prob.na;
     let mut g = Graph::new(nodes, arcs, n_nodes)?;
-    let mut sum_lb = 0i32;
     let cap_max = u16::try_from(prob.nb).unwrap_or(u16::MAX);
-
-    for i in 0..prob.nb {
-        if skip_mask & (1u64 << i) != 0 {
-            continue;
-        }
-        let raw_cap = prob.b_cap.get(i).copied().unwrap_or(1);
-        let (cap, br) = if extra_b == Some(i) {
-            (raw_cap.saturating_sub(1), 0i16)
-        } else {
-            (raw_cap, prob.blk_req.get(i).copied().unwrap_or(0) as i16)
-        };
-        let b_node = (2 + i) as u16;
-        if cap >= 1 && !g.add_edge(SRC, b_node, 1, -br) {
-            return None;
-        }
-        if cap > 1 && !g.add_edge(SRC, b_node, cap - 1, 0) {
-            return None;
-        }
-    }
+    let mut sum_lb = add_source_arcs(&mut g, prob, skip_mask, force, extra_b)?;
 
     for j in 0..prob.na {
         let (lb, active, att_rew) = attacker_state(prob, j, extra_a, active_menace);
@@ -649,7 +656,45 @@ fn solve_branch(
     if sat_lb < sum_lb {
         return None;
     }
+    if let Some(chosen) = chosen {
+        *chosen = company::sources(&g);
+    }
     Some(-(total_cost + sum_lb * i32::from(BIG)))
+}
+
+/// The arcs from the source to each blocker not in `skip_mask`: how many of them `force` names, which
+/// must block. `None` when the graph has no more room.
+#[inline]
+fn add_source_arcs(
+    g: &mut Graph<'_>,
+    prob: &BlockProblem,
+    skip_mask: u64,
+    force: u64,
+    extra_b: Option<usize>,
+) -> Option<i32> {
+    let mut sum_lb = 0i32;
+    for i in 0..prob.nb {
+        if skip_mask & (1u64 << i) != 0 {
+            continue;
+        }
+        let raw_cap = prob.b_cap.get(i).copied().unwrap_or(1);
+        let (cap, br) = if extra_b == Some(i) {
+            (raw_cap.saturating_sub(1), 0i16)
+        } else {
+            (raw_cap, prob.blk_req.get(i).copied().unwrap_or(0) as i16)
+        };
+        let b_node = (2 + i) as u16;
+        let forced = force & (1u64 << i) != 0;
+        sum_lb += i32::from(forced);
+        let first = if forced { -BIG - br } else { -br };
+        if cap >= 1 && !g.add_edge(SRC, b_node, 1, first) {
+            return None;
+        }
+        if cap > 1 && !g.add_edge(SRC, b_node, cap - 1, 0) {
+            return None;
+        }
+    }
+    Some(sum_lb)
 }
 
 fn add_sink_arcs(g: &mut Graph<'_>, a_node: u16, lb: u16, att_rew: i16, cap_max: u16) -> bool {

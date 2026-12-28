@@ -1,14 +1,13 @@
-//! `gx-front::lower::lanes::evsubj_ref`: "that creature", the object a
-//! trigger's event is about, named by an effect in the trigger's body (CR
-//! 603.2, 608.2h).
+//! `gx-front::lower::lanes::evsubj_ref`: a trigger's intervening "if" about the object its event is
+//! about (CR 603.4). The object itself, named in the trigger's body, is `filter::obj_ref`'s.
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `ObjectRef::EventSubject`, while the body of a single-object trigger is lowered ([`evsubj::in_body`]) | `ObjRef::EventSubject` | 603.2, 608.2h |
-//! | `ObjectRef::EventSubject` anywhere else | `None`: the shared lowering's refusal | |
-//!
 //! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
 //! | an intervening "if there are at least N other ..." than the event's object, on an enters trigger whose event asks no less of the object ([`others`], [`beside`]) | a test on the event for N + 1 of the set, and the body in an `If` that counts the set without the object | 603.4, 608.2h |
+//!
+//! "If you cast it" on such a trigger is [`Filter::WasCast`] where the event already names your
+//! object (CR 601.2a); elsewhere it is refused.
 //!
 //! The compiler reads the reference as the one member of the trigger's event
 //! group (`routine::evmember`): a live member now, a member that left as it
@@ -19,26 +18,19 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
 use crate::lower::filter::filter as lower_filter;
-use crate::lower::{args, evsubj, kind, shape};
+use crate::lower::{args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::arith::Expr;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// This lane's hooks: the object reference and a trigger's intervening
-/// "if" on its subject.
+/// This lane's hook: a trigger's intervening "if" on its subject.
 pub const HOOKS: Hooks = Hooks {
-    obj_ref: Some(obj_ref),
     triggered: Some(triggered),
     ..Hooks::NONE
 };
-
-/// `EventSubject` inside a single-object trigger's body.
-fn obj_ref(v: &Value) -> Answer<ObjRef> {
-    (kind(v) == Some("EventSubject") && evsubj::in_body()).then_some(Ok(ObjRef::EventSubject))
-}
 
 /// When the event's object is asked about, which settles how the "if" is tested again.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -198,7 +190,9 @@ fn tested(
     at: Moment,
     rest: Result<Ability, crate::lower::Refusal>,
 ) -> Result<Ability, crate::lower::Refusal> {
-    let f = lower_filter(f)?;
+    // "If you cast it": the fact has no caster, so it stands only beside "your object" below.
+    let by_you = crate::lower::cast_filter::cast_by_you(f);
+    let f = if by_you { Filter::WasCast } else { lower_filter(f)? };
     let again = match at {
         Moment::Here => Some(retest(&f)?),
         Moment::Left => left_retest(&f)?,
@@ -210,6 +204,13 @@ fn tested(
         return Err(shape("event subject beside another intervening if"));
     }
     let objects = objects_of(&mut event).ok_or_else(|| shape("event subject condition"))?;
+    // CR 601.2a, 110.2a: no effect that is lowered takes a spell, or a permanent as it enters (once
+    // one is, this line is wrong and "you cast" needs the caster), so a permanent that entered
+    // under your control and was cast is one you cast. It is not asked again who
+    // controls it: a permanent taken after it entered is still one you cast (CR 603.4).
+    if by_you && !members(objects).contains(&&Filter::Controller(Relation::You)) {
+        return Err(shape("cast by you of another's object"));
+    }
     // Scoped wrong lowering (CR 603.4): the test on resolution is dropped.
     if let Some(cond) = again.filter(|_| !crate::toggle::on("subject-if-not-retested")) {
         body.effects = vec![Effect::If {
@@ -277,6 +278,7 @@ fn own(f: &Filter) -> bool {
         Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().all(own),
         Filter::Not(x) => own(x),
         Filter::Compare(_, _, Num::Fixed(_))
+        | Filter::WasCast
         | Filter::Type(_)
         | Filter::Supertype(_)
         | Filter::Subtype(_)

@@ -1,0 +1,36 @@
+# Every creature of p1 attacks each combat if able (Oracle id c30e89fa, which is tapped). Card A
+# (Oracle id 58edb282) cannot attack alone and no other creature of p1 is able to attack, so it does
+# not. The creature with defender (Oracle id 35e684fd) can never attack, so it is no company.
+scenario a-real-creature-that-cannot-attack-alone-stays-home-though-it-must-attack
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Chief" oracle c30e89fa-8993-468d-b2ee-093c3950f520
+def "Stand-in Loner" oracle 58edb282-a124-47bc-b123-1c34b6804f48
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Chief" as @chief tapped
+card p1 battlefield "Stand-in Loner" as @a
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+out-of-combat @a
+untapped @a
+out-of-combat @wall

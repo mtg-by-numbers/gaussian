@@ -1,0 +1,49 @@
+# A creature that flips has the name, type line, text and size of its lower half, and the colour and mana cost of the
+# card (CR 710.1b, 710.1c). It is red with mana value 4 before and after, no longer hasty, legendary now, and only the
+# lower half's ability adds 1 to the damage of a red source.
+scenario a-real-flipped-creature-keeps-its-colour-and-cost
+cites 710.1c 710.2
+source cr-rule 710.1c
+engine-only "the damage is an op: it makes the event the triggered ability of the card under test reads"
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Sparkler" oracle 47795817-73e5-4af6-bd1e-d69b193e8e9e
+
+[setup]
+card p1 battlefield "Sparkler" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+stats @g 1 1
+colour @g R
+mana-value @g 4
+has-keyword @g haste
+
+[actions]
+p1 op DEAL_DAMAGE @g p3 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+stats @g 2 2
+colour @g R
+mana-value @g 4
+is-legendary @g
+not-keyword @g haste
+has-keyword @g protection
+
+[actions]
+p1 op DEAL_DAMAGE @g p2 1
+
+[expect]
+life p2 38
+live @g

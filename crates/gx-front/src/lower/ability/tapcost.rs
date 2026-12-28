@@ -8,7 +8,8 @@
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(Constant n)] }` | `TapUntapped { count, set }` |
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(AnnouncedX)] }` | `TapX { set }` (the X no mana symbol shows, CR 107.3a, 601.2b) |
 //! | `ChangeTapState { tapped: true, selections: [`One(AttachedTo(Source))`, choose: null] }` | `TapHost` ("tap enchanted creature", CR 701.26a) |
-//! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set }` |
+//! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set, saddle: false }` |
+//! | `Mechanic { mechanic: Saddle, amount: N }` ([`saddle`]) | an activated ability at sorcery speed: `TapPower { power: N, set: other creatures you control, saddle: true }`, then `BecomeSaddled` |
 //!
 //! The `Not Tapped` atom goes: the leg taps untapped permanents only
 //! (CR 602.2b, 702.122a). The set must be a battlefield zone set the
@@ -24,12 +25,12 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::filter::set;
-use super::{Refusal, args, field, kind, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::Ability;
-use gx_ir::cost::CostPart;
-use gx_ir::effect::{Effect, KeywordAct};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::ability::{Ability, Limits};
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::{Body, Effect, KeywordAct};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The cost part `k` with arguments `a` lowers to, or `None` for another
 /// key's arm.
@@ -218,5 +219,43 @@ fn power(a: &Value) -> Result<CostPart, Refusal> {
     Ok(CostPart::TapPower {
         power,
         set: tap_set(field(sel, "objects"), false)?,
+        saddle: false,
+    })
+}
+
+/// Saddle N (CR 702.171a): crew's cost, over creatures and without its bonus, at sorcery speed;
+/// the source becomes saddled. `None` when `x` is more than a constant N.
+pub(in crate::lower) fn saddle(x: &Value) -> Option<Ability> {
+    if !null(x.get("cost")) || !null(x.get("filter")) {
+        return None;
+    }
+    let creatures = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    Some(Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::TapPower {
+                power: constant(field(x, "amount"))?,
+                set: ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: creatures,
+                },
+                saddle: true,
+            }],
+        },
+        limits: Limits {
+            sorcery: !crate::toggle::on("saddle-any-time"),
+            ..Limits::default()
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::KeywordAct(Box::new(KeywordAct::BecomeSaddled(
+                ObjSet::One(ObjRef::Source),
+            )))],
+            ..Default::default()
+        },
     })
 }

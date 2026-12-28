@@ -7,11 +7,11 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pend,
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_add, delayed_to_bytes, pend,
     pending_to_bytes, trig_put,
 };
-use gx_state::event::{EmitError, Event, EventKind as K, emit};
-use gx_state::journal::NoJournal;
+use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::journal::{NoJournal, Undo};
 use gx_state::store::d08_triggers::{Delayed, Pending};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -204,4 +204,59 @@ fn a_delayed_record_holds_its_named_lki_row() {
     let e = em(&mut g, &mut d, Event::new(K::DelayedAdd, 1), &dw);
     assert!(e.is_err());
     assert!(*g == before);
+}
+
+/// (CR 603.7d, 608.2h; `delayed_add::SOURCE`): each waiting record of a source that leaves takes one
+/// reference to the source's one row, a record that names a row already is left alone, `DelayedEnd` gives
+/// the reference back whether or not the ability fired, and an undo while they wait restores all of it.
+#[test]
+fn a_delayed_record_holds_its_source_as_it_left() {
+    let (mut g, mut d) = game();
+    let lki0 = taken(&g.lki_free);
+    let rec = Delayed {
+        source: 5,
+        named_lki: NO_LKI,
+        ..Delayed::ZERO
+    };
+    let mut dw = [0u16; TRIG_RECORD_WORDS];
+    assert!(bytes_to_words(&delayed_to_bytes(&rec), &mut dw));
+    for _ in 0..3 {
+        em(&mut g, &mut d, Event::new(K::DelayedAdd, 1), &dw).unwrap();
+    }
+    let image = |tag: u16| {
+        let mut w = [tag; TRIG_LKI_WORDS];
+        w[..2].copy_from_slice(&[5, 0]);
+        w
+    };
+    let keep = |row: u32| {
+        Event::new(K::DelayedAdd, 2)
+            .with_cause(delayed_add::SOURCE)
+            .with_c(row)
+    };
+    let before = *g;
+    let h = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    for row in 0..2 {
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &keep(row), &image(9)).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0 + 1, "one row for one departure");
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), h, &mut [], &[]).unwrap();
+    assert_eq!(g.delayed, before.delayed);
+    assert_eq!(g.lki, before.lki);
+    assert_eq!(g.lki_free, before.lki_free);
+
+    for row in 0..2 {
+        em(&mut g, &mut d, keep(row), &image(9)).unwrap();
+    }
+    let r = g.delayed[0].named_lki;
+    assert_eq!((g.delayed[1].named_lki, g.delayed[2].named_lki), (r, NO_LKI));
+    assert_eq!(g.lki[usize::from(r)].refs, 2);
+    // The record has its row: a second image changes nothing.
+    em(&mut g, &mut d, keep(0), &image(7)).unwrap();
+    assert_eq!((g.delayed[0].named_lki, taken(&g.lki_free)), (r, lki0 + 1));
+    for row in 0..3 {
+        em(&mut g, &mut d, Event::new(K::DelayedEnd, 3).with_c(row), &[]).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0, "the last record frees it");
+    // No such record: refused.
+    assert!(em(&mut g, &mut d, keep(0), &image(9)).is_err());
 }

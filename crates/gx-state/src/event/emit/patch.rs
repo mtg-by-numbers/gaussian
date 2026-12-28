@@ -13,6 +13,38 @@ use crate::store::d11_copy_faces::Patch;
 /// Layer-1a copy-effect code, mirrored from `gx_view::ce::part::layer::L1A`.
 pub const LAYER_L1A: u8 = 1;
 
+/// Patch template marks mirrored from `gx_prog::copy` (`SINGLE_FACED`,
+/// `SAME_FACES`, `SAME_FACES_BACK`; checked equal in `gx-view`, since
+/// `gx-state` never depends on `gx-prog`).
+pub const PATCH_SINGLE_FACED: u16 = 0xFFFF;
+/// Mirrored `gx_prog::copy::SAME_FACES`.
+pub const PATCH_SAME_FACES: u16 = 0xFFFE;
+/// Mirrored `gx_prog::copy::SAME_FACES_BACK`.
+pub const PATCH_SAME_FACES_BACK: u16 = 0xFFFD;
+
+/// Whether the leaf-most face mark in `patch`'s chain is [`PATCH_SAME_FACES_BACK`]
+/// (CR 707.8a): a created token copy of a back-face-up double-faced permanent
+/// that is itself a copy enters with `status::TRANSFORMED` set.
+#[cold]
+#[inline(never)]
+pub fn enters_same_faces_back(patches: &[Patch], mut patch: u8) -> bool {
+    let mut steps = 0;
+    while patch != 0 && steps < 16 {
+        let Some(p) = patches.get(usize::from(patch - 1)) else {
+            return false;
+        };
+        match p.template {
+            PATCH_SAME_FACES_BACK => return true,
+            PATCH_SAME_FACES | PATCH_SINGLE_FACED => return false,
+            _ => {
+                patch = p.parent;
+                steps += 1;
+            }
+        }
+    }
+    false
+}
+
 /// `CopyVal` packing helpers mirrored from `gx_view::ce::part::copy_val`
 /// (checked equal by a `gx-view` test; `gx-state` never depends on `gx-view`).
 pub mod copy_val {
@@ -431,6 +463,24 @@ impl<B: MarkOps> Regions<'_, B> {
                     break;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Journals patch `id` and all its parents whole, for a drop whose count another drop of the same event
+    /// may change.
+    pub(super) fn patch_chain_save(&mut self, id: u8, ev: u16) -> Result<(), EmitError> {
+        let mut cur = id;
+        for _ in 0..self.patches.len() {
+            let Some(row) = cur.checked_sub(1).map(usize::from) else {
+                break;
+            };
+            let Some(p) = self.patches.get(row).copied() else {
+                break;
+            };
+            self.save_patch(row, ev)?;
+            self.save_patch_free(row, ev)?;
+            cur = p.parent;
         }
         Ok(())
     }

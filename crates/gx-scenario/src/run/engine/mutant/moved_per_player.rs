@@ -38,6 +38,14 @@ group! {
     SomePlayerIsTheLastOne,
     /// The set of players an earlier loop kept holds every player (wrong, CR 608.2c).
     KeptPlayersAreAll,
+    /// "The greatest number of cards a player discarded this way" counts the hands once they are
+    /// empty (wrong, CR 608.2h).
+    HandsCountedAfterTheDiscards,
+    /// "With mana value 2 or 3" takes the first number alone (wrong, CR 202.3).
+    TheFirstNumberAlone,
+    /// "If any of that damage was dealt by a Warrior" hears the damage of any creature (wrong,
+    /// CR 510.3a).
+    DamageDealtByUnread,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -110,6 +118,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CountsAPlayerWhoDeclined,
         &["608.2h"],
         &["a-real-permanent-makes-a-token-for-each-opponent-who-made-one"],
+    ),
+    (
+        M::HandsCountedAfterTheDiscards,
+        &["701.9a"],
+        &[
+            "a-real-sorcery-draws-each-player-the-most-cards-one-of-them-discarded",
+            "a-real-creature-ability-draws-each-player-the-most-cards-one-of-them-discarded",
+        ],
+    ),
+    (
+        M::TheFirstNumberAlone,
+        &["202.1"],
+        &[
+            "a-real-enchantment-hears-a-creature-spell-of-mana-value-five",
+            "a-real-hero-takes-an-equipment-of-mana-value-two-or-three-as-it-enters",
+        ],
+    ),
+    (
+        M::DamageDealtByUnread,
+        &["510.1b"],
+        &["a-real-creature-draws-nothing-for-combat-damage-no-warrior-dealt"],
     ),
     (
         M::StopsAskingAfterAPlayerPaid,
@@ -190,6 +219,12 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::players",
     ),
     (M::KeptPlayersAreAll, "gx-compile::routine::players::kept"),
+    (
+        M::HandsCountedAfterTheDiscards,
+        "gx-front::lower::players::took",
+    ),
+    (M::TheFirstNumberAlone, "gx-front::lower::filter"),
+    (M::DamageDealtByUnread, "gx-front::lower::dmgtrig"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -209,5 +244,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::PaysBeforeTheNextIsAsked => "pays-before-the-next-is-asked",
         M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
+        M::HandsCountedAfterTheDiscards => "counts-the-hands-after-the-discards",
+        M::TheFirstNumberAlone => "takes-the-first-number-alone",
+        M::DamageDealtByUnread => "damage-dealt-by-unread",
     }
 }

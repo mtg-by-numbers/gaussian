@@ -556,6 +556,21 @@ impl Driver<'_> {
         Ok(all_modes_listed(sp, m0) && ok(self.eng.cast_probe(h))?.0 != CP::Mode)
     }
 
+    /// The next object the case names for a cost; `done` when it names no more.
+    fn pick_cost(
+        &mut self,
+        by: usize,
+        costs: &[(&'static str, String)],
+        ci: &mut usize,
+    ) -> Result<(), Refusal> {
+        let Some(c) = costs.get(*ci) else {
+            return self.pick(by, Arg::Word("done".into()));
+        };
+        *ci += 1;
+        let ch = self.handle(&c.1)?;
+        self.pick(by, ch)
+    }
+
     fn step_cast(
         &mut self,
         (at, by, mut xl, h, info, alt, hold_mana): (
@@ -628,24 +643,19 @@ impl Driver<'_> {
                 }
                 CP::Mode | CP::Target if dn => self.pick(by, Arg::Word("done".into()))?,
                 CP::Share if self.share(by, divisions, &mut di)? => {}
-                CP::CostLeg if ci < costs.len() => {
-                    ci += 1;
-                    let ch = self.handle(&costs[ci - 1].1)?;
-                    self.pick(by, ch)?;
-                }
+                CP::CostLeg if ci < costs.len() => self.pick_cost(by, costs, &mut ci)?,
+                // CR 702.180b: the creature the case names with the cast, or none.
+                CP::Harmonize => self.pick_cost(by, costs, &mut ci)?,
                 CP::Mana if !hold_mana => self.pay_auto(at, by)?,
                 _ => break,
             }
         }
-        if alt.is_some_and(|w| !aok && w != ualt) {
-            return Err(Refusal::illegal("cast form illegal"));
-        }
-        if km == Some(true) && !kmd {
-            return Err(Refusal::illegal("the extra cost cannot be paid"));
-        }
+        check_form_and_extra_cost((alt, aok, ualt), (km, kmd))?;
         check_unused_choices(choices, &used, ks)?;
         let ti = self.untargeted_player(h, targets, ti);
-        unused_spell_choice(mi < sp.len(), ti < targets.len(), xl.is_some())?;
+        let mode_left = (mi < sp.len()).then_some(mi > 0);
+        let target_left = (ti < targets.len()).then_some(ti + gt > 0);
+        unused_spell_choice(mode_left, target_left, xl.is_some())?;
         if ci < costs.len() {
             // No cost of the spell asked for the object: it cannot pay one (CR 601.2h).
             return Err(Refusal::illegal(
@@ -656,15 +666,36 @@ impl Driver<'_> {
     }
 }
 
-/// A spell choice the fixture made and the spell never asked for: a lone value
-/// for X is corpus skew, any other extra is illegal.
-fn unused_spell_choice(modes: bool, targets: bool, x: bool) -> Result<(), Refusal> {
-    match (modes || targets, x) {
-        (false, true) => Err(Refusal::unsupported(
+/// A spell choice the fixture made and the spell did not take: a lone value
+/// for X is corpus skew. A mode or target is illegal when the spell asked for
+/// that kind and stopped; where it never asked, the engine judged nothing.
+/// `modes` and `targets` hold whether the kind was asked, when one is left.
+fn unused_spell_choice(modes: Option<bool>, targets: Option<bool>, x: bool) -> Result<(), Refusal> {
+    match (modes, targets, x) {
+        (None, None, true) => Err(Refusal::unsupported(
             "corpus:variable-x-unused",
             "a value for X on a spell with no X",
         )),
-        (false, false) => Ok(()),
-        _ => Err(Refusal::illegal("extra spell choice")),
+        (None, None, false) => Ok(()),
+        _ if modes == Some(true) || targets == Some(true) => {
+            Err(Refusal::illegal("extra spell choice"))
+        }
+        _ => Err(super::never_asked(
+            "a mode or target on a spell that asks none",
+        )),
     }
+}
+
+/// The cast is in the form the case says, and the extra cost it names was asked for.
+fn check_form_and_extra_cost(
+    (alt, asked, taken): (Option<bool>, bool, bool),
+    (kicked, kick_asked): (Option<bool>, bool),
+) -> Result<(), Refusal> {
+    if alt.is_some_and(|w| !asked && w != taken) {
+        return Err(Refusal::illegal("cast form illegal"));
+    }
+    if kicked == Some(true) && !kick_asked {
+        return Err(Refusal::illegal("the extra cost cannot be paid"));
+    }
+    Ok(())
 }

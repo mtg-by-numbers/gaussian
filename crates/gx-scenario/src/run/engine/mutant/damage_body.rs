@@ -18,6 +18,14 @@ group! {
     /// A number read as the damage would be dealt is 0: none is added or prevented (wrong, CR
     /// 614.1a, 615.1).
     BodyNumberIgnored,
+    /// The replacement applies whatever the amount and the source of the damage (wrong, CR 614.1a).
+    BodyAnyDamage,
+    /// Two colourless creatures, or two multicoloured ones, share a colour (wrong, CR 105.2).
+    BodySharesNoColour,
+    /// "Can't draw more than one card each turn" stops every draw outside the player's draw step (wrong, CR 121.2b).
+    DrawLimitOfTheStep,
+    /// A choice to draw two cards is offered to a player who may draw one (wrong, CR 121.2b).
+    DrawLimitOffersSeveral,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -28,6 +36,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DrawBodyDropped, "replaced-draw-body-dropped"),
     (M::EarlierDrawIsFirst, "draw-before-the-step-is-its-first"),
     (M::BodyNumberIgnored, "replaced-damage-body-number-ignored"),
+    (M::BodyAnyDamage, "replaced-damage-body-any-damage"),
+    (M::BodySharesNoColour, "replaced-damage-shares-no-colour"),
+    (M::DrawLimitOfTheStep, "draw-limit-of-the-step"),
+    (M::DrawLimitOffersSeveral, "draw-limit-offers-several"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -43,7 +55,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-real-attackers-mill-instead-of-dealing-combat-damage",
             "a-real-artifact-exiles-a-players-library-instead-of-damage",
             "a-real-creature-trades-counters-for-tokens-as-its-damage-is-prevented",
+            "a-real-bird-prevents-its-damage-and-each-sources-controller-draws",
+            "a-real-angel-shuffles-the-creature-it-fights-into-its-owners-library",
         ],
+    ),
+    (
+        M::BodyDropped,
+        &["614.1a"],
+        &["a-real-mutant-heals-what-it-was-dealt-before-as-it-is-dealt-damage"],
     ),
     (
         M::BodyPerSource,
@@ -61,6 +80,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-creature-draws-in-place-of-each-draw-of-an-opponent",
             "a-real-creature-makes-a-token-in-place-of-each-draw-of-an-opponent",
+            "a-real-enchantment-takes-a-counter-in-place-of-a-draw-by-choice",
         ],
     ),
     (
@@ -75,6 +95,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-adds-its-power-to-the-noncombat-damage-of-your-sources",
             "a-real-enchantment-adds-its-counters-to-the-damage-of-your-sources",
             "a-real-equipment-prevents-as-much-damage-as-you-have-creatures",
+            "a-real-instant-makes-every-damage-of-the-turn-two",
+            "a-real-hydra-trades-a-counter-for-each-damage-while-it-has-one",
+        ],
+    ),
+    (
+        M::BodyAnyDamage,
+        &["614.1a", "615.1"],
+        &[
+            "a-real-ruling-makes-four-or-more-damage-three-before-or-after-a-doubling",
+            "a-real-ward-lowers-only-big-damage-of-instants-and-sorceries-to-its-player",
+            "a-real-giant-prevents-the-small-damage-of-each-source",
+            "a-real-giant-prevents-small-damage-unless-it-is-doubled-first",
+            "a-real-accord-prevents-damage-between-two-creatures-of-one-colour",
+        ],
+    ),
+    (
+        M::DrawLimitOfTheStep,
+        &["121.2b"],
+        &[
+            "a-real-spirit-lets-every-player-draw-one-card-in-each-turn",
+            "a-real-elf-limits-the-draws-of-its-opponents-alone",
+        ],
+    ),
+    (
+        M::DrawLimitOffersSeveral,
+        &["121.2b"],
+        &[
+            "a-real-offer-of-more-draws-than-the-turn-allows-is-not-made",
+            "a-real-number-of-draws-stops-at-what-each-player-may-draw",
+        ],
+    ),
+    (
+        M::BodySharesNoColour,
+        &["105.2"],
+        &[
+            "two-real-colourless-creatures-share-no-colour-and-hurt-each-other",
+            "two-real-creatures-of-two-colours-each-share-none-of-them",
         ],
     ),
 ];
@@ -87,4 +144,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DrawBodyDropped, "gx-core::replace::body"),
     (M::EarlierDrawIsFirst, "gx-core::control::step::draws"),
     (M::BodyNumberIgnored, "gx-core::replace::body"),
+    (M::BodyAnyDamage, "gx-core::replace::body"),
+    (M::BodySharesNoColour, "gx-core::replace::body"),
+    (M::DrawLimitOfTheStep, "gx-core::replace::drawn"),
+    (M::DrawLimitOffersSeveral, "gx-core::replace::drawn"),
 ];

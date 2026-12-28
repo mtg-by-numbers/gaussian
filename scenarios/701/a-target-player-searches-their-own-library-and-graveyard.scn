@@ -1,6 +1,6 @@
 # A real sorcery (Oracle id 72075231-e3b3-46cc-b994-2d95b24cf904) has a target player search their library
 # and/or graveyard for a named card. The target answers, sees their own library, and shuffles it; the spell's
-# controller sees only what is revealed.
+# controller sees only what is revealed, and knows that card in the hand it went to (CR 701.20a, 400.2).
 scenario a-target-player-searches-their-own-library-and-graveyard
 cites 701.23a 701.24a
 source cr-rule 701.23a
@@ -54,7 +54,7 @@ p3 choose @deep
 decision p1 priority main1
 zone @deep hand
 count p3 hand 1
-not-known @deep p1
+known @deep p1
 zone @worn graveyard
 events Reveal 1
 events Shuffle 1

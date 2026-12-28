@@ -8,9 +8,8 @@
 
 group! {
     LaterText;
-    /// A resolving spell that left the stack, or left the game with its
-    /// caster, loses the parts of its text not begun, and a fused spell the
-    /// rest of the half that runs (wrong, CR 608.2m, 702.102d, 702.47b).
+    /// A resolving spell that its own text moved off the stack loses the parts of its
+    /// text not begun (wrong, CR 608.2m, 702.102d, 702.47b).
     LaterTextLost,
     /// A part of the text kept for a spell that stayed runs a second time (wrong, CR 702.102d).
     LaterTextTwice,
@@ -49,13 +48,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["a-right-half-that-exiles-its-spell-happens-once"],
 ), (
     M::LaterTextLost,
-    &["702.47b", "800.4"],
+    &["702.47b"],
     &[
         "a-spell-that-shuffles-itself-away-still-follows-the-text-spliced-onto-it",
-        "a-caster-leaves-as-the-right-half-of-their-fused-spell-asks-and-it-goes-on",
-        "a-caster-leaves-in-the-left-half-of-their-fused-spell-and-the-right-half-resolves",
-        "a-caster-leaves-at-the-question-of-their-spell-and-its-spliced-damage-is-dealt",
-        "a-caster-leaves-at-the-question-of-their-spell-and-its-spliced-damage-kills-its-target",
     ],
 ), (
     M::CopyDropsSplicedTexts,

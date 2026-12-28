@@ -163,6 +163,11 @@ impl Cx<'_, '_> {
         if f.reads_counters_put() {
             c.seat_history = self.counters_put(obj, you);
         }
+        // CR 702.95b, 611.3a.
+        if f.reads_pair() {
+            let cells = (facts.slots, facts.links, facts.links_free, facts.n);
+            c.worn |= super::pairs::bits(cells, obj, e.src);
+        }
         let mut cx = FilterCx {
             controller: you,
             source: e.src,

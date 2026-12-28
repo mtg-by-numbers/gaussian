@@ -22,6 +22,16 @@ pub struct Hosts {
     pub controller: Option<Relation>,
 }
 
+/// The Auras a protection an Aura grants does not remove (CR 702.16n). Another protection from the
+/// same quality still does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum KeptAuras {
+    /// "This effect doesn't remove this Aura."
+    Granter,
+    /// "This effect doesn't remove Auras."
+    All,
+}
+
 /// A keyword (CR 702) with a signature bit and an engine reader.
 ///
 /// Not `Copy`: a protection quality is an object [filter](crate::filter::Filter),
@@ -111,6 +121,8 @@ pub enum Keyword {
     /// other property of an object). Boxed because a filter may name a
     /// keyword ([`crate::filter::Filter::Keyword`]).
     ProtectionFrom(Box<crate::filter::Filter>),
+    /// 702.16n: a granted protection that "doesn't remove" some of the Auras attached to its grantee.
+    ProtectionKeeps(Box<crate::filter::Filter>, KeptAuras),
     // SEAM-LAY-1 (LAY-S1, seam 12-04)
     /// 702.155a: read ahead.
     ReadAhead,
@@ -207,8 +219,8 @@ pub enum Keyword {
     /// 702.141a: encore, the cost to exile the card from its graveyard.
     Encore(ManaCost),
     // #4792 equip variants (D-LABEL append)
-    /// 702.6a, 702.6c: equip with a cost that is not plain mana, or with a
-    /// limit on its target. `target` is the whole filter the one target must
+    /// 702.6a, 702.6c: equip with a cost that is not plain mana, with a limit
+    /// on its target or on how often it is activated. `target` is the whole filter the one target must
     /// pass (a creature its controller controls, and the limit beside it); it
     /// is tested as the ability is activated and as it resolves (608.2b), and
     /// the Equipment stays attached when the creature stops passing it.
@@ -217,6 +229,8 @@ pub enum Keyword {
         cost: crate::cost::Cost,
         /// What the target must be.
         target: Box<crate::filter::Filter>,
+        /// "Activate only once each turn" (CR 602.5b).
+        once_each_turn: bool,
     },
     // #5218 (D-LABEL append): printed-keyword markers. The face's own
     // ability the keyword expands to is lowered beside them; a marker carries

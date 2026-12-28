@@ -1,0 +1,78 @@
+# Four seats. A real creature (Oracle id a0e40eb1-a909-405b-8fb4-3759df8edf7f) is blocked by two creatures;
+# its ability can target them, and not the blocker of another attacker. It is activated for each and
+# destroyed. One target is still a creature that blocked it as it left, and takes 1 (CR 608.2b, 608.2h);
+# the other was exiled, so that ability does nothing.
+scenario a-real-ability-still-hits-a-blocker-of-its-source-that-left
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle combat block activate target damage multiplayer
+def "Stand-in Salamander" oracle a0e40eb1-a909-405b-8fb4-3759df8edf7f
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Stand-in Salamander" as @sal
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Rough Colossus" as @a
+card p2 battlefield "Rough Colossus" as @b
+card p2 battlefield "Rough Colossus" as @other
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sal p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @sal
+p2 block @b @sal
+p2 block @other @hound
+
+p1 activate @m1
+p1 activate @sal ability 0
+
+[expect]
+offered target @a
+offered target @b
+not-offered target @other
+
+[actions]
+p1 choose @a
+p1 activate @m2
+p1 activate @sal ability 0 target @b
+p1 op DESTROY @sal
+p1 op EXILE @b
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @sal graveyard
+damage @a 1
+damage @other 0

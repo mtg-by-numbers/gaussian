@@ -12,7 +12,7 @@
 
 use super::{Affected, Event, K, ReplEntry, ReplError, Rows, affected, amount, filters, shield};
 use super::{Bits, ReplIndex, alike, repl_index, then, tokens};
-use gx_prog::repl::body::{self, Step, act, on};
+use gx_prog::repl::body::{self, Body, Step, act, on, when};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -43,8 +43,10 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if ev.event_kind() != Some(K::DamageDealt) {
         return Ok(());
     }
-    if let Some(s) = (b.steps.first()).filter(|s| matches!(s.act, act::MORE | act::PREVENT)) {
-        return change(g, ch, rows, (at, &ev), (e, s));
+    match b.steps[0].act {
+        act::MORE | act::PREVENT | act::SET => return change(g, ch, rows, (at, &ev), (e, b)),
+        act::HEAL => return heal(rows, (at, &ev)),
+        _ => {}
     }
     // CR 615.12: damage that can't be prevented stays, and what does not count the damage
     // prevented is still done.
@@ -65,8 +67,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         n
     };
     let you = filters::doer_of(g, ch, e).filter(|&s| !crate::exec::each::left(g, s));
-    // Engine point (CR 614.6, 615.5, wrong): what follows is left out.
-    let you = you.filter(|_| !gx_state::mutant::on("replaced-damage-body-dropped"));
+    let you = you.filter(|_| !dropped());
     let mut moved = 0;
     for s in b.steps.iter().filter(|_| n != 0) {
         let Some(you) = you else { break };
@@ -77,6 +78,8 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         match s.act {
             act::PUT | act::REMOVE => counters(rows, (at, &ev), e, (s, count, you))?,
             act::TOKENS => create(g, rows, (at, &ev), (s.what, count, you))?,
+            act::DRAW => draws(g, ch, rows, &ev, count)?,
+            act::SHUFFLE_IN => shuffled(g, rows, &ev)?,
             act::MILL | act::EXILE_TOP => {
                 moved = top(g, rows, (at, &ev), (s, count, you), moved)?;
             }
@@ -89,8 +92,119 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     Ok(())
 }
 
-/// The damage `ev` of row `at` with the number step `s` reads added to it, or prevented of it (CR
-/// 614.1a, 615.1): the number is as the damage would be dealt, and one below 0 is 0 (CR 107.1b).
+/// Whether body entry `e` is for the damage `ev` as it stands now, after what already changed it
+/// (CR 614.1a, 616.1f).
+#[cold]
+#[inline(never)]
+pub(super) fn hears<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
+    let Some(b) = body::row(e.routine).and_then(|k| prog.repl_body(k)) else {
+        return true;
+    };
+    // Engine point (CR 614.1a, wrong): which damage it is for is not asked.
+    if gx_state::mutant::on("replaced-damage-body-any-damage") {
+        return true;
+    }
+    match b.when {
+        when::AT_LEAST => amount(ev) >= u32::from(b.than),
+        when::AT_MOST => amount(ev) <= u32::from(b.than),
+        when::SHARES_COLOUR => shares_colour(g, ch, ev),
+        _ => true,
+    }
+}
+
+/// Whether the damage `ev` is dealt to an object by another one that shares a colour with it (CR
+/// 105.2); a source that left has the colours it last had (CR 113.7a, 608.2h).
+fn shares_colour<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> bool {
+    let (Some(by), Affected::Obj(to)) = (super::source(ev), affected(ev)) else {
+        return false;
+    };
+    let of = |g: &mut G, obj| {
+        let left = super::source::departed_chars(g, obj);
+        let now = super::slot_of(g, obj).and_then(|si| gx_view::chars::get(ch, si));
+        left.or(now).map_or(0, |c| gx_view::chars::colours(&c))
+    };
+    // The field also says "colourless" and "multicoloured", which are no colours (CR 105.2).
+    // Engine point (CR 105.2, wrong): two objects share those as well.
+    let colours = if gx_state::mutant::on("replaced-damage-shares-no-colour") {
+        u32::MAX
+    } else {
+        gx_prog::filter::atom::SHARED_COLOURS
+    };
+    by != to && u32::from(of(g, by)) & u32::from(of(g, to)) & colours != 0
+}
+
+/// Engine point (CR 614.6, 615.5, wrong): what follows the damage is left out.
+fn dropped() -> bool {
+    gx_state::mutant::on("replaced-damage-body-dropped")
+}
+
+/// Engine point (CR 614.1a, 615.1, wrong): the number is not asked for.
+fn unasked() -> bool {
+    gx_state::mutant::on("replaced-damage-body-number-ignored")
+}
+
+/// What was marked on the object the damage `ev` of row `at` is for is removed, and the damage is
+/// dealt: damage of several sources at one time is one event, so all of that stays (CR 120.4, 120.6).
+fn heal(rows: &mut Rows<'_>, (at, ev): (usize, &Event)) -> Result<(), ReplError> {
+    let Affected::Obj(obj) = affected(ev) else {
+        return Ok(());
+    };
+    let clear = Event::new(K::ClearDamage, ev.batch).with_a(obj);
+    if rows.rows().contains(&clear) || dropped() {
+        return Ok(());
+    }
+    crate::act::entering::insert(rows, at, clear)
+}
+
+/// The controller of the source of the damage `ev` draws `count` cards, behind all the damage of
+/// that time (CR 121.2, 615.5).
+fn draws<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    ev: &Event,
+    count: u32,
+) -> Result<(), ReplError> {
+    let Some(seat) = super::damage_to::dealer(g, ch, ev) else {
+        return Ok(());
+    };
+    for _ in 0..count {
+        rows.push(Event::draw(ev.batch, seat, 0))?;
+    }
+    Ok(())
+}
+
+/// The object the damage `ev` would be dealt to is shuffled into its owner's library, behind all
+/// the damage of that time; the library is shuffled wherever the object goes (CR 701.24c).
+fn shuffled<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    ev: &Event,
+) -> Result<(), ReplError> {
+    let Affected::Obj(obj) = affected(ev) else {
+        return Ok(());
+    };
+    let moves = |r: &Event| r.event_kind() == Some(K::ZoneMove) && r.a == obj;
+    if rows.rows().iter().any(moves) {
+        return Ok(());
+    }
+    let owner = super::owner_of(g, obj).ok_or(ReplError::Staging)?;
+    let to = pack_dest(zone::library(usize::from(owner)), Pos::Top);
+    rows.push(Event::zone_move(ev.batch, obj, to, Cause::Effect))?;
+    rows.push(crate::act::shuffle::marker(ev.batch, owner, 0))?;
+    Ok(())
+}
+
+/// The damage `ev` of row `at` as the first step of `b` changes it (CR 614.1a, 615.1): a number is
+/// added to it or prevented of it, or it becomes one. The number is as the damage would be dealt,
+/// and one below 0 is 0 (CR 107.1b). Counters a second step removes are one for each 1 damage the
+/// number reaches, also of damage that can't be prevented (CR 615.12).
 #[cold]
 #[inline(never)]
 fn change<G: EmitStore + Source + ?Sized>(
@@ -98,14 +212,32 @@ fn change<G: EmitStore + Source + ?Sized>(
     ch: &View<'_>,
     rows: &mut Rows<'_>,
     (at, ev): (usize, &Event),
-    (e, s): (&ReplEntry, &Step),
+    (e, b): (&ReplEntry, &Body),
 ) -> Result<(), ReplError> {
-    // Engine point (CR 614.1a, 615.1, wrong): the number is not asked for.
-    let n = if gx_state::mutant::on("replaced-damage-body-number-ignored") {
+    let [s, then] = &b.steps;
+    if s.act == act::SET {
+        return set(
+            rows,
+            at,
+            if unasked() {
+                amount(ev)
+            } else {
+                u32::from(s.fixed)
+            },
+        );
+    }
+    let n = if unasked() {
         0
     } else {
-        number(g, ch, e, s.what)
+        number(g, ch, e, s.what).saturating_sub(taken(rows, e, then))
     };
+    if then.act == act::REMOVE {
+        let count = n.min(amount(ev));
+        let you = filters::doer_of(g, ch, e).filter(|_| count != 0);
+        if let Some(you) = you {
+            counters(rows, (at, ev), e, (then, count, you))?;
+        }
+    }
     let left = if s.act == act::MORE {
         amount(ev).saturating_add(n)
     } else if shield::unpreventable(Some(ev)) {
@@ -114,12 +246,31 @@ fn change<G: EmitStore + Source + ?Sized>(
     } else {
         amount(ev).saturating_sub(n)
     };
-    if left == 0 {
+    set(rows, at, left)
+}
+
+/// Row `at` with `n` damage; none is no event.
+fn set(rows: &mut Rows<'_>, at: usize, n: u32) -> Result<(), ReplError> {
+    if n == 0 {
         rows.remove(at);
     } else {
-        *rows.ev.get_mut(at).ok_or(ReplError::Staging)? = super::with_amount(ev, left);
+        let r = rows.ev.get_mut(at).ok_or(ReplError::Staging)?;
+        *r = super::with_amount(r, n);
     }
     Ok(())
+}
+
+/// The counters step `then` already removes from the source of `e` for other damage of that time.
+fn taken(rows: &Rows<'_>, e: &ReplEntry, then: &Step) -> u32 {
+    let gone = |r: &&Event| {
+        r.event_kind() == Some(K::RemoveCounters)
+            && r.a == e.source
+            && r.c() & 0xFF == u32::from(then.what & 0xFF)
+    };
+    if then.act != act::REMOVE {
+        return 0;
+    }
+    rows.rows().iter().filter(gone).map(amount).sum()
 }
 
 /// The number `what` ([`body::number`]) names for the effect `e`.
@@ -165,6 +316,16 @@ fn for_draw<G: EmitStore + Source + ?Sized>(
     (at, ev): (usize, &Event),
     (e, b): (&ReplEntry, &body::Body),
 ) -> Result<(), ReplError> {
+    if b.steps[0].act == act::RUN {
+        // The row waits for its routine, with what was applied to it (CR 614.5, 614.11).
+        let run = Event::new(K::Act, ev.batch)
+            .with_cause(gx_state::event::emit::act_kind::DRAW_ROUTINE)
+            .with_a(e.source)
+            .with_b(u32::from(b.steps[0].what))
+            .with_seat(ev.seat());
+        *rows.ev.get_mut(at).ok_or(ReplError::Staging)? = run;
+        return Ok(());
+    }
     let you = filters::doer_of(g, ch, e).filter(|&s| !crate::exec::each::left(g, s));
     // Engine point (CR 614.6, wrong): nothing is done in place of the draw.
     let you = you.filter(|_| !gx_state::mutant::on("replaced-draw-body-dropped"));
@@ -175,6 +336,13 @@ fn for_draw<G: EmitStore + Source + ?Sized>(
         match s.act {
             act::TOKENS => create(g, rows, (at, ev), (s.what, count, you))?,
             act::GAIN => rows.insert_child(at, Event::gain_life(ev.batch, you, count, 0))?,
+            act::PUT if s.on == on::SOURCE => {
+                let put = Event::new(K::AddCounters, ev.batch)
+                    .with_a(e.source)
+                    .with_c(u32::from(s.what & 0xFF) | count.min(0xFFFF) << 8)
+                    .with_seat(you);
+                rows.insert_child(at, put)?;
+            }
             act::DRAW => {
                 for _ in 0..count {
                     rows.insert_child(at, Event::draw(ev.batch, you, 0))?;

@@ -150,7 +150,7 @@ fn library_role(
     // A restarting op keeps a non-zero state word; a finished one's is 0.
     match op_at(d.pc).map(|i| i.op) {
         Some(op @ (Opcode::Scry | Opcode::Surveil)) if aux != 0 => {
-            Some(if crate::exec::ScryState::decode(aux).ordering {
+            Some(if crate::exec::ScryState::decode(aux).ordering() {
                 PickRole::Order
             } else if op == Opcode::Scry {
                 PickRole::Bottom

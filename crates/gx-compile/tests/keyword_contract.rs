@@ -86,6 +86,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         // the kind instead of naming a `Keyword::<name>` kind.
         K::Protection(_) => None, // 702.16a: the colours of a protection mask
         K::ProtectionFrom(_) => None, // 702.16a: the objects a quality matches
+        K::ProtectionKeeps(..) => None, // 702.16n: the quality and the Auras it leaves
         K::Landwalk(_) => None,   // 702.14a: the basic land types walked
         K::Enchant(_) => None,    // 702.5a: the hosts the Aura may enchant
         K::Equip(_) => None,      // 702.6a: the equip mana cost
@@ -204,6 +205,7 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
     let parameterised = [
         Keyword::Protection(0),
         Keyword::ProtectionFrom(Box::new(gx_ir::filter::Filter::Any)),
+        Keyword::ProtectionKeeps(Box::new(gx_ir::filter::Filter::Any), gx_ir::keyword::KeptAuras::All),
         Keyword::Landwalk(0),
         Keyword::Enchant(gx_ir::keyword::Hosts {
             types: 0,

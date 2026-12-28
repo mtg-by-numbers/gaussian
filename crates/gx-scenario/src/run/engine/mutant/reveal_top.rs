@@ -58,8 +58,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::TestOfTopCardIgnored, "gx-front::lower::lanes::reveal_top"),
-    (M::TopCardOfTheController, "gx-compile::routine::reveal_top"),
-    (M::SecondCardIsRevealed, "gx-compile::routine::reveal_top"),
+    (M::TopCardOfTheController, "gx-compile::routine::reveal_set"),
+    (M::SecondCardIsRevealed, "gx-compile::routine::reveal_set"),
     (M::StillOnTopAlways, "gx-front::lower::lanes::reveal_top"),
     (M::LandNamesCountedAsLands, "gx-front::lower::lanes::reveal_top"),
     (M::StillOnTopNever, "gx-front::lower::lanes::reveal_top"),

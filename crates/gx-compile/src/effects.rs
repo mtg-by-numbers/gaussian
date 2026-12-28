@@ -50,7 +50,7 @@ use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use crate::routine::{
-    Compiled, Text, emit_guards, emit_skips, eval_guards, event_group_filter_ref, filter_ref,
+    Compiled, Text, emit_guards, emit_skips, eval_guards, event_group_filter_ref, filter_ref, m1p,
     patch_skips, set_filter_seats,
 };
 use crate::rule::Ring;
@@ -203,6 +203,7 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         // CR 608.2h, 303.4: the host now, or the one the source last had.
         ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
         ObjRef::GrantingObject => crate::routine::giver(t)?,
+        ObjRef::SourceOf(i) => crate::routine::source_of(*i, t)?,
         ObjRef::EventOther => crate::routine::event_other(t)?,
         // CR 400.7, 400.7j, 611.2c: the register the move of target `i` left
         // holds the object it made (`exec::moved`).
@@ -289,7 +290,10 @@ fn parts(
                     power: Amount::Fixed(p),
                     toughness: Amount::Fixed(t),
                 } => EffectPart::new(Op::ModPt { p, t }, false),
-                Change::Pump { .. } | Change::PumpExpr { .. } => {
+                // Layer 7c. Of `Times` each affected object gets +X/+Y, X and Y its power
+                // and toughness, or twice them, as the effect begins (CR 701.10b,
+                // 701.11b, 611.2c), read into the registers by `line` for each object.
+                Change::Pump { .. } | Change::PumpExpr { .. } | Change::Times { .. } => {
                     let (p, t) = regs.ok_or("engine:effect two X pumps")?;
                     EffectPart::new(
                         Op::ModPt {
@@ -313,23 +317,10 @@ fn parts(
                     false,
                 ),
                 Change::Control => EffectPart::new(Op::Control, false),
-                // Layer 7c: each affected object gets +X/+Y, X and Y its power
-                // and toughness, or twice them, as the effect begins (CR 701.10b,
-                // 701.11b, 611.2c), read into the registers by `line` for each object.
-                Change::Times { .. } => {
-                    let (p, t) = regs.ok_or("engine:effect two X pumps")?;
-                    EffectPart::new(
-                        Op::ModPt {
-                            p: i16::from(p),
-                            t: i16::from(t),
-                        },
-                        true,
-                    )
-                }
                 Change::Rule(ref r) => block::rule_part(x, r, st)?,
                 // A seat's rules (CR 601.3e, 101.2, 104.2b, 104.3a, 121.3): an effect's
                 // recipient is an object, so they have no home here.
-                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws => {
+                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws(_) => {
                     return Err("engine:player rule effect".to_owned());
                 }
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
@@ -350,11 +341,13 @@ fn parts(
                 | Change::PlayLimited { .. } => {
                     return crate::routine::m1p::permit::not_built();
                 }
-                Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
+                Change::RetainMana(_) => return m1p::mana::not_built(),
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
                 Change::PlayRevealed { .. } => return Err(not_built("revealed cards")),
-                Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
+                // CR 611.2a: what an effect permits is a permission of its own (`cast_permit`).
+                Change::PlayFromExile { .. } => return m1p::permit::not_built(),
+                Change::NoLifeGain | Change::LookFaceDown => return m1p::small::not_built(),
                 Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })
         })
@@ -452,8 +445,27 @@ fn has_part(e: &Effect) -> bool {
                 | Effect::Amass { .. }
                 | Effect::KeywordAct(_)
                 | Effect::GainControlThen(..)
-                | Effect::SeatAbility(_)
         )
+        || seat::given(e).is_some()
+        || crate::routine::exchange::part(e).is_some()
+}
+
+/// The part of an effect that makes one and no other, `None` for every other effect.
+fn lone_part(
+    e: &Effect,
+    chooses: bool,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Option<Result<EffectPart, Refusal>> {
+    match seat::given(e) {
+        Some(x) => Some(seat::part(x, chooses, st, granted)),
+        None => crate::routine::exchange::part(e),
+    }
+}
+
+/// The part that sets the power or the toughness (`sides`) of its object to what the X registers hold (CR 613.4b).
+pub(crate) fn set_size(sides: (bool, bool)) -> Result<EffectPart, Refusal> {
+    dynamic::set_base_part(Some(X_REGS), sides)
 }
 
 /// [`table`] with the card's granted list, which a grant part appends to.
@@ -465,8 +477,12 @@ pub(crate) fn table_with(
     let mut t = Table::new();
     let mut before: Option<&Effect> = None;
     let all = crate::walk::all(&b.effects);
-    let chooses =
-        (all.iter()).any(|e| matches!(e, Effect::ChooseCreatureType | Effect::ChooseCardName(_)));
+    let chooses = (all.iter()).any(|e| {
+        matches!(
+            e,
+            Effect::ChooseCreatureType(_) | Effect::ChooseCardName(..)
+        )
+    });
     for e in all {
         let prev = before.replace(e);
         if t.len() == MAX_EFFECTS && has_part(e) {
@@ -487,8 +503,8 @@ pub(crate) fn table_with(
         if !copy_given(e).is_empty() {
             t.push(copy_parts(e, st, granted)?);
         }
-        if let Effect::SeatAbility(x) = e {
-            t.push(vec![seat::part(x, chooses, st, granted)?]);
+        if let Some(p) = lone_part(e, chooses, st, granted) {
+            t.push(vec![p?]);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
         // (`routine::seam::amass`'s `ADD_EFFECT`).

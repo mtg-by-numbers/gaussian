@@ -509,7 +509,7 @@ fn release_candidate_condition_names() {
     let schema = Schema::new(&rel.schema).expect("schema");
     let cases = [
         ("680766e2-637b-40bc-a15f-0b4dc55bd619", "shape:candidate block pair this turn"),
-        ("09117016-5fd1-4590-9867-aad65d3097e3", "shape:cast filter without a zone"),
+        ("09117016-5fd1-4590-9867-aad65d3097e3", "shape:candidate mana spent"),
         ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "shape:additional cost parts"),
     ];
     for (id, want) in cases {

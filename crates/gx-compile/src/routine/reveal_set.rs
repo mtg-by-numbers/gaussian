@@ -1,10 +1,10 @@
 //! `gx-compile::routine::reveal_set`: more cards revealed as one set that later instructions
-//! read (CR 701.20a, 701.20b, 608.2c), beside [`reveal_top`](super::reveal_top).
+//! read (CR 701.20a, 701.20b, 608.2c).
 //!
 //! | IR, effect `i` | Ops | CR |
 //! |---|---|---|
 //! | `Library::RevealMatching { player, filter, count }` | `SET_OP sN, sN, #0`; `rK` = the count, at least 0; loop: none left of `rK` ends; `TAKE_TOP sT, seat, rI` (the one card at the next depth); no card there ends; `REVEAL`; `SET_ADD sN`; `TEST rY, #filter`; `SUB rK, rK, rY` | 701.20a, 107.1b |
-//! | `Library::RevealTops { players, n }` | `SET_OP sN, sN, #0`; `FOR_EACH_SEAT`: `TAKE_TOP sT, seat, n` joined to `sN`; then one batch of a `REVEAL` of each card | 701.20a, 101.4 |
+//! | `Library::RevealTops { players, n }` | `SET_OP sN, sN, #0`; `FOR_EACH_SEAT`: `TAKE_TOP sT, seat, n` joined to `sN`; then one batch of a `REVEAL` of each card. One player: `TAKE_TOP sN, seat, n` alone | 701.20a, 101.4 |
 //! | `Library::RevealAtRandom { player }` | `CHOOSE_RANDOM r, #any, seat` over the hand; `SET_ADD sN, r`; `REVEAL r`; an empty hand leaves an empty set | 701.20a, 701.9b |
 //!
 //! Each then reads the properties a later `Sum(p, Moved(i))` asks for and records the set
@@ -37,8 +37,19 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
 }
 
-/// The emptied set register the reveal leaves its cards in.
-fn open(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+/// Whether `l` is the reveal of the top card of one player's library: a set of one object at most.
+pub(super) fn is_top_card(l: &Library) -> bool {
+    matches!(
+        l,
+        Library::RevealTops {
+            players: PlayerSet::One(_),
+            n: Value::Fixed(1)
+        }
+    )
+}
+
+/// The set register the reveal leaves its cards in, not emptied yet.
+fn room(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
     if t.batched {
         return Err(sacrifice::THIS_WAY.into());
     }
@@ -46,7 +57,12 @@ fn open(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
         return Err("engine:look in a mana ability".into());
     }
     c.library = true;
-    let set = sacrifice::free_set(t, "reveal")?;
+    sacrifice::free_set(t, "reveal")
+}
+
+/// [`room`], emptied.
+fn open(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let set = room(c, t)?;
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
     Ok(set)
 }
@@ -108,33 +124,64 @@ fn matching(
 
 /// `RevealTops` (module docs).
 fn tops(players: &PlayerSet, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let PlayerSet::One(who) = players {
+        return tops_of_one(who, n, c, t);
+    }
     let set = open(c, t)?;
     let mark = t.next;
     let n = amount(n, c, t)?;
-    if let PlayerSet::One(who) = players {
-        let seat = player(who, t)?;
-        t.lines.push(format!("TAKE_TOP s{set}, {seat}, {n}"));
-    } else {
-        let scope = match players {
-            // Wrong compile (scenario mutant, CR 101.4): "each player" is each opponent.
-            PlayerSet::All if on("shown-tops-of-opponents-only") => seats::OPPONENTS,
-            PlayerSet::All => seats::ALL,
-            PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
-            _ => return Err("engine:reveal tops players".into()),
-        };
-        let one = sacrifice::free_set(t, "reveal")?;
-        let seat = t.reg()?;
-        let head = t.pc();
-        t.lines.push(String::new());
-        t.lines.push(format!("TAKE_TOP s{one}, r{seat}, {n}"));
-        t.lines.push(format!("SET_OP s{set}, s{one}, #2"));
-        t.lines.push(format!("NEXT #{head}"));
-        let end = t.pc();
-        t.lines[head] = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
-    }
+    let scope = match players {
+        // Wrong compile (scenario mutant, CR 101.4): "each player" is each opponent.
+        PlayerSet::All if on("shown-tops-of-opponents-only") => seats::OPPONENTS,
+        PlayerSet::All => seats::ALL,
+        PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
+        _ => return Err("engine:reveal tops players".into()),
+    };
+    let one = sacrifice::free_set(t, "reveal")?;
+    let seat = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("TAKE_TOP s{one}, r{seat}, {n}"));
+    t.lines.push(format!("SET_OP s{set}, s{one}, #2"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines[head] = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
     let r = t.reg()?;
     each_in(set, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     close(set, mark, c, t)
+}
+
+/// `RevealTops` of one player: the set is what `TAKE_TOP` took.
+fn tops_of_one(
+    who: &PlayerRef,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let set = room(c, t)?;
+    // Wrong compile (scenario mutant, CR 701.20a, 400.3): the controller's library.
+    let seat = if on("reveal-top-of-the-controller") {
+        "ctx.controller".to_owned()
+    } else {
+        player(who, t)?
+    };
+    let cards = amount(n, c, t)?;
+    // Wrong compile (scenario mutant, CR 701.20a): the second card from the top, not the top.
+    if on("reveal-top-reads-the-next-card") {
+        let k = t.reg()?;
+        t.lines.push(format!("LOAD r{k}, #{ONE_ROOT}"));
+        t.lines.push(format!("MUL r{k}, r{k}, #{ONE_ROOT}"));
+        t.lines.push(format!("ADD r{k}, r{k}, {cards}"));
+        t.lines.push(format!("ADD r{k}, r{k}, #1"));
+        t.lines.push(format!("TAKE_TOP s{set}, {seat}, r{k}"));
+    } else {
+        t.lines.push(format!("TAKE_TOP s{set}, {seat}, {cards}"));
+    }
+    let r = t.reg()?;
+    each_in(set, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    sacrifice::capture(set, *n != Value::Fixed(1), t)?;
+    sacrifice::record_this_way_reg(t, set);
+    Ok(())
 }
 
 /// `RevealAtRandom` (module docs).

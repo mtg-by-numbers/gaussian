@@ -97,7 +97,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ControllerMayBeProxy,
         &["800.4g"],
-        &["an-opponents-choice-passes-to-another-opponent-when-they-leave"],
+        &[
+            "a-choice-passed-on-from-leaver-to-leaver-ends-with-the-last-opponent",
+            "an-opponents-choice-passes-to-another-opponent-when-they-leave",
+        ],
     ),
     (
         M::DepartedLifeSetOrExchanged,

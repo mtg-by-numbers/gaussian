@@ -184,21 +184,25 @@ pub(crate) fn group_lki_row<G: EmitStore + ?Sized>(
 /// image (CR 608.2h, 707.10; `SPELL` entries). None for a row without one.
 pub(crate) fn held_spell_row<G: EmitStore + ?Sized>(
     g: &mut G,
-    group_at: u16,
+    group: Option<u16>,
     obj: u32,
 ) -> Option<(usize, bool)> {
-    held_spell(g, group_at, obj).map(|(row, img)| (row, !img.targets().is_empty()))
+    held_spell(g, group, obj).map(|(row, img)| (row, !img.targets().is_empty()))
 }
 
-/// [`held_spell_row`]'s row and the image it keeps.
+/// [`held_spell_row`]'s row and the image it keeps: a member of the event group, or the event's other object,
+/// the ability that was activated or that targets, which is no member of it (CR 603.2).
 pub(crate) fn held_spell<G: EmitStore + ?Sized>(
     g: &mut G,
-    group_at: u16,
+    group: Option<u16>,
     obj: u32,
 ) -> Option<(usize, SpellImage)> {
-    let (first, count) = stack_word::run(group_at)?;
+    let on = resolving_stack_slot(g);
     let r = g.regions();
-    for &t in r.targets.get(first..first + count)? {
+    let (first, count) = group.and_then(stack_word::run).unwrap_or((0, 0));
+    let other = on.and_then(|si| gx_state::event::emit::ability_other(r.slots, r.choices, si));
+    let members = r.targets.get(first..first + count)?;
+    for &t in members.iter().chain(other.and_then(|at| r.targets.get(at))) {
         if t.incarnation != 0 {
             continue;
         }
@@ -218,7 +222,7 @@ pub(crate) fn held_spell<G: EmitStore + ?Sized>(
 #[cold]
 #[inline(never)]
 pub(crate) fn held_spell_x<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<i16> {
-    let group = resolving_group(g)?;
+    let group = resolving_group(g);
     let (_, img) = held_spell(g, group, obj)?;
     Some(i16::try_from(img.cast_x).unwrap_or(i16::MAX))
 }

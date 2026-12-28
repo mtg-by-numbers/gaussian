@@ -47,13 +47,16 @@ const fn put(id: u8) -> (u8, u8, u16) {
 }
 
 /// Compiles "`players` can't gain life", "can't draw cards" and "can't get counters" (CR 101.2, 119.7,
-/// 121.3, 122.1): one row of the can't class for each change that drops the life gain, the one draw
+/// 121.3, 122.1), or no more than one card each turn (CR 121.2b): one row of the can't class for each change that drops the life gain, the one draw
 /// (CR 121.2) or the counters whatever would cause them. `Ok(false)` when no change of the static is one; a
 /// condition, another subject or a change of another kind beside it refuses.
 pub(crate) fn seat_event(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refusal> {
     let event = |c: &Change| match c {
         Change::NoLifeGain => Some(Ok((kind::GAIN_LIFE, qual::ANY, 0))),
-        Change::NoDraws => Some(Ok((kind::DRAW, qual::ANY, 0))),
+        Change::NoDraws(0) => Some(Ok((kind::DRAW, qual::ANY, 0))),
+        // CR 121.2b: each draw is asked for itself, so of several the first is made.
+        Change::NoDraws(1) => Some(Ok((kind::DRAW, qual::DRAWN_BEFORE, 0))),
+        Change::NoDraws(_) => Some(Err("engine:draw limit".into())),
         Change::Rule(r) => match **r {
             Rule::CantHappen(Happening::ReceiveCounters(k)) => {
                 Some(k.map_or(Ok(0), crate::routine::counter::seat_of).map(put))

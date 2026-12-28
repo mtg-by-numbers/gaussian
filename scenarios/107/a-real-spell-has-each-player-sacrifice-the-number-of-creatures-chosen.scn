@@ -1,0 +1,97 @@
+# Oracle id d64e96bf-6815-462c-93b4-c9c22dc43eda: 2 is chosen, then 0, then 1. Each player chooses their own creatures, one with fewer
+# sacrifices them all, and with 0 chosen nobody sacrifices anything (CR 107.1, 701.21a).
+scenario a-real-spell-has-each-player-sacrifice-the-number-of-creatures-chosen
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle choice sacrifice multiplayer
+def "Card A" oracle d64e96bf-6815-462c-93b4-c9c22dc43eda
+def "Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 hand "Card A" as @s0
+card p1 hand "Card A" as @s1
+card p1 hand "Card A" as @s2
+card p1 battlefield "Wall" as @a0
+card p1 battlefield "Wall" as @a1
+card p1 battlefield "Wall" as @a2
+card p2 battlefield "Wall" as @b0
+card p4 battlefield "Wall" as @d0
+card p4 battlefield "Wall" as @d1
+card p4 battlefield "Wall" as @d2
+card p4 battlefield "Wall" as @d3
+mana p1 {9}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered choose @a0
+not-offered choose @d0
+zone @b0 battlefield
+
+[actions]
+p1 choose @a0
+p1 choose @a2
+
+[expect]
+zone @a0 battlefield
+
+[actions]
+p2 choose @b0
+p4 choose @d1
+p4 choose @d2
+
+[expect]
+decision p1 priority main1
+zone @a0 graveyard
+zone @a1 battlefield
+zone @a2 graveyard
+zone @b0 graveyard
+zone @d0 battlefield
+zone @d1 graveyard
+zone @d2 graveyard
+zone @d3 battlefield
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+decision p1 priority main1
+zone @a1 battlefield
+zone @d0 battlefield
+zone @d3 battlefield
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose @a1
+p4 choose @d3
+
+[expect]
+decision p1 priority main1
+zone @a1 graveyard
+zone @d0 battlefield
+zone @d3 graveyard

@@ -298,7 +298,6 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         modes::Picked::all(spell.targets.len()).without(joint::inactive_mask(
             spell.targets,
-            true,
             kicked,
             skip,
         ))

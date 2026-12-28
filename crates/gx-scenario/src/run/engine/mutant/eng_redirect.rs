@@ -50,6 +50,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-damage-to-a-player-is-dealt-to-the-redirecting-creature-instead",
             "a-real-aura-redirects-damage-to-you-to-the-enchanted-creature",
+            "a-real-aura-sends-its-creatures-damage-to-the-player-who-controls-it",
         ],
     ),
     (

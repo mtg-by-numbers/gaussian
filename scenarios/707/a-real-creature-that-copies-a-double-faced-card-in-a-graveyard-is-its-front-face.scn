@@ -1,0 +1,44 @@
+# A double-faced card in a graveyard has the characteristics of its front face, so the copy is that face; it has one face
+# itself and does not transform (CR 707.5, 712.8a, 701.27a).
+scenario a-real-creature-that-copies-a-double-faced-card-in-a-graveyard-is-its-front-face
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Echo" oracle 895527a6-e3b2-454d-a3be-c0036630ec73
+def "Two Faces" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+
+[setup]
+card p2 graveyard "Two Faces" as @two
+card p2 battlefield "Two Faces" as @twin
+card p1 hand "Echo" as @e
+mana p1 {4}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @two
+
+[expect]
+stats @e 2 3
+has-keyword @e vigilance
+not-keyword @e flying
+
+[actions]
+p1 op SET_FACE @e 0 0
+
+p1 op SET_FACE @twin 0 0
+
+[expect]
+stats @e 2 3
+stats @twin 2 1

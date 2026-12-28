@@ -1,0 +1,70 @@
+# An instant of p1 scries six. p2 has seen the second and the third card. Two cards go to the bottom in the order p1 names,
+# four back on top. Until the last answer the old top card is on top and p2 knows no other of the six (CR 401.2); after it
+# the new one is, and p2 knows none of them.
+scenario a-scry-of-six-orders-both-ends-out-of-sight
+cites 701.22a 401.2
+source cr-rule 701.22a
+seats 4
+format commander
+tag scry library visibility multiplayer
+def "Far Sight" instant cost {U} does "SCRY ctx.controller, #6, ctx.controller; SET_OP s0, s0, #0; RET"
+
+[setup]
+card p1 hand "Far Sight" as @sight
+mana p1 {U}
+card p1 library "Filler Card" as @a
+card p1 library "Filler Card" as @b
+card p1 library "Filler Card" as @c
+card p1 library "Filler Card" as @d
+card p1 library "Filler Card" as @e
+card p1 library "Filler Card" as @f
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOOK_AT @b p2
+p1 op LOOK_AT @c p2
+
+[expect]
+known @b p2
+known @c p2
+
+[actions]
+p1 cast @sight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 choose @f
+p1 choose done
+p1 choose @e
+
+[expect]
+library p1 @a
+not-known @b p2
+not-known @c p2
+not-known @e p2
+
+[actions]
+p1 choose @a
+p1 choose @c
+p1 choose @f
+
+[expect]
+library p1 @e @a @c @d
+count p1 library 15
+not-known @a p2
+not-known @b p2
+not-known @c p2
+known @b p1
+
+[actions]
+p2 op MILL p1 13
+
+[expect]
+library p1 @f @b

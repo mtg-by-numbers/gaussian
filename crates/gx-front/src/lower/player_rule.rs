@@ -286,14 +286,17 @@ fn prohibited(c: &Value) -> Option<&Value> {
 }
 
 /// Whether every change of a static is an event that can't happen to players: "players can't gain
-/// life", "can't draw cards" or "can't get counters" (CR 101.2, 119.7, 121.3, 122.1), which
+/// life", "can't draw cards", or no more than so many each turn, or "can't get counters" (CR 101.2,
+/// 119.7, 121.2b, 121.3, 122.1), which
 /// `lower::statics` lowers for any set of players.
 pub(super) fn all_events_cant_happen(changes: &[Value]) -> bool {
     !changes.is_empty()
-        && changes.iter().filter_map(prohibited).count() == changes.len()
-        && changes.iter().filter_map(prohibited).all(|a| {
-            matches!(a.str(), Some("GainLife" | "Draw"))
-                || super::rule::cant_happen(a, true).is_some()
+        && changes.iter().all(|c| {
+            super::statics::draw_limit(args(c)).is_some()
+                || prohibited(c).is_some_and(|a| {
+                    matches!(a.str(), Some("GainLife" | "Draw"))
+                        || super::rule::cant_happen(a, true).is_some()
+                })
         })
 }
 

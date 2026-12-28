@@ -48,7 +48,6 @@ pub fn carries_group(on: &On) -> bool {
         | On::LeaveGraveyard
         | On::Damage
         | On::BecomesTarget
-        | On::PlayerBecomesTarget
         | On::BlockersDeclared
         | On::Unblocked
         | On::Unattached
@@ -67,6 +66,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::Dilemma
         | On::Scries
         | On::Surveils
+        | On::Proliferates
+        | On::CompletesDungeon
         | On::Amasses
         | On::GetsEnergy
         | On::Room
@@ -78,6 +79,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::DayNightChanges
         | On::PlayerLoses
         | On::DamagePrevented
+        | On::PlayerBecomesTarget
+        | On::Activated(_)
         | On::State
         | On::Chapter => false,
     }

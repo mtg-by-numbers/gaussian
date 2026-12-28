@@ -1,0 +1,86 @@
+# cf4b538d is a 4/4. With +3/+3 for the turn its power is 7: p1 goes from 40 to 7 and the power is set to
+# 40, with the +3 on top. A counter adds one more. The ability again: life 44, power 7 + 3 + 1. It has
+# lifelink.
+scenario a-real-legend-exchanges-your-life-with-its-power
+cites 701.12g
+source cr-rule 701.12g
+seats 4
+format commander
+tag life exchange oracle multiplayer
+def "Card A" oracle cf4b538d-7115-406d-94bf-bfa25197b6ef
+def "Card B" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Card C" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p1 hand "Card B" as @grow
+card p1 hand "Card C" as @cnt
+mana p1 {G}{G}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grow target @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @e ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 7
+power @e 43
+toughness @e 7
+events LoseLife 1
+
+[actions]
+p1 cast @cnt target @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @e 44
+toughness @e 8
+
+[actions]
+p1 activate @e ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+power @e 11
+toughness @e 8
+events GainLife 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @e p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 29
+life p1 55

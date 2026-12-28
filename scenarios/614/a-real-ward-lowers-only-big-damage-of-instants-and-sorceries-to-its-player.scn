@@ -1,0 +1,60 @@
+# Card A (Oracle id 0edf0988): an instant that would deal its player p2 3 damage deals 2. It says nothing about 1
+# damage, about 3 damage to another player, or about the 3 combat damage of a creature (CR 614.1a, 614.6).
+scenario a-real-ward-lowers-only-big-damage-of-instants-and-sorceries-to-its-player
+cites 614.1a 614.6
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Stand-in Ward" oracle 0edf0988-9ed8-4fe6-aa47-4921870f05a8
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p2 battlefield "Stand-in Ward"
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 hand "Stand-in Bolt" as @b1
+card p1 hand "Stand-in Bolt" as @b2
+card p1 graveyard "Stand-in Spark" as @s
+mana p1 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 cast @b2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DEAL_DAMAGE @s p2 1
+
+[expect]
+life p3 37
+life p2 37
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @giant p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 34

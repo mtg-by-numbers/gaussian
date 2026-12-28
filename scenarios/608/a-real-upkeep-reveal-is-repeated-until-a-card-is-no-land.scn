@@ -1,0 +1,56 @@
+# Four seats. A real creature (Oracle id 1636c4d2-f699-4af7-8508-dbce2f0b7b52): as its controller's
+# upkeep begins the top card of their library is revealed; a land goes to the graveyard and the
+# process is done again. Two lands go, the third card stays on top, and the land under it is not
+# touched (CR 608.2c). The creature gets a counter for each land.
+scenario a-real-upkeep-reveal-is-repeated-until-a-card-is-no-land
+cites 608.2h 701.20a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger repeat reveal library multiplayer oracle
+def "Stand-in Djinn" oracle 1636c4d2-f699-4af7-8508-dbce2f0b7b52
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Djinn" as @djinn
+card p1 library "Green Grove" as @a
+card p1 library "Green Grove" as @b
+card p1 library "Moss Bear" as @c
+card p1 library "Green Grove" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c library
+zone @d library
+known @c p2
+not-known @d p1
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @djinn +1/+1 2
+decision p1 priority

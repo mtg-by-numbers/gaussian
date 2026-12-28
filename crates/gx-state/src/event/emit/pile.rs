@@ -426,6 +426,10 @@ impl<B: MarkOps> Regions<'_, B> {
     fn pile_known(&self, to: u8, own: u8) -> u8 {
         match zone::kind(to, self.n) {
             ZoneKind::Library => zone::widen_seat(own, self.seat_facts),
+            // Every seat saw which cards they are (CR 400.2).
+            ZoneKind::Hand => {
+                zone::known_in_hand(0, ZoneKind::Battlefield, own, self.n, self.seat_facts)
+            }
             k => zone::known_after_widened(k, own, self.n, self.seat_facts),
         }
     }

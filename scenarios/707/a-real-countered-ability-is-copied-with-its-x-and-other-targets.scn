@@ -1,0 +1,71 @@
+# CR 608.2h, 707.10, 707.10c. The artifact with Oracle id bbf9494c lets its controller pay {2} to copy an ability they
+# activated. An opponent counters that ability first: the copy is made of it as it last was, with X 2 and two targets
+# of its own.
+scenario a-real-countered-ability-is-copied-with-its-x-and-other-targets
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card X" as @x
+card p1 battlefield "Stand-in Forest" tapped as @f1
+card p1 battlefield "Stand-in Forest" tapped as @f2
+card p1 battlefield "Stand-in Forest" tapped as @f3
+card p1 battlefield "Stand-in Forest" tapped as @f4
+card p2 hand "Card C" as @c
+mana p2 {1}{U}
+await-ability @one @x
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @x x 2 target @f1 target @f2
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+stack 1
+zone @c graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target @f3
+p1 choose target @f4
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+untapped @f3
+untapped @f4
+tapped @f1
+tapped @f2
+stack 0

@@ -1,0 +1,60 @@
+# Card A (Oracle id 3cd13364) blocks only with another creature. p2 blocks with a bear first; that
+# is no company for the creature of p3, who has no other blocker (CR 802.4b). p4 has a bear beside
+# it: the two must both block, or it does not.
+scenario a-real-creature-that-cannot-block-alone-counts-only-its-own-players-blockers
+cites 802.4b
+source cr-rule 802.4b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Raider" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Coward" oracle 3cd13364-3ee8-4a00-986a-489b0ccf90c7
+
+[setup]
+card p1 battlefield "Stand-in Raider" as @x
+card p1 battlefield "Stand-in Raider" as @y
+card p1 battlefield "Stand-in Raider" as @z
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Coward" as @a3
+card p4 battlefield "Stand-in Coward" as @a4
+card p4 battlefield "Stand-in Bear" as @b4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @y p3
+p1 attack @z p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b2 @x
+
+[expect]
+decision p4 blockers
+done-offered
+offered block @a4 @z
+
+[actions]
+p4 block @a4 @z
+
+[expect]
+done-not-offered
+offered block @b4 @z
+
+[actions]
+p4 block @b4 @z
+
+[expect]
+blocking @a4
+blocking @b4
+out-of-combat @a3

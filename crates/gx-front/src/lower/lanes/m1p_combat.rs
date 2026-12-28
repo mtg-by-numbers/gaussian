@@ -200,7 +200,8 @@ fn names_attacker(v: &Value) -> bool {
         return matches!(args(v).str(), Some("Attacker" | "Other"));
     }
     v.arr().is_some_and(|xs| xs.iter().any(names_attacker))
-        || v.obj().is_some_and(|kv| kv.iter().any(|(_, x)| names_attacker(x)))
+        || v.obj()
+            .is_some_and(|kv| kv.iter().any(|(_, x)| names_attacker(x)))
 }
 
 /// Whole `by: null` `Attack` batch on `Any`, or uncounted single-defender batch on you.
@@ -212,7 +213,10 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
     let a = at(b, "event").get("Attack")?;
     if let Some(walkers) = single_defender_batch(b) {
         return Some(filter(at(a, "attackers")).map(|attackers| {
-            TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender { attackers, walkers }))
+            TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender {
+                attackers,
+                walkers,
+            }))
         }));
     }
     let min = batch_min(at(b, "count"))?;
@@ -263,9 +267,12 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
         if walkers {
             return None;
         }
-        return Some(filter(at(a, "attackers")).map(|f| {
-            TriggerEvent::AttacksEnchantedPlayer { attackers: attack_of(f, by), min }
-        }));
+        return Some(
+            filter(at(a, "attackers")).map(|f| TriggerEvent::AttacksEnchantedPlayer {
+                attackers: attack_of(f, by),
+                min,
+            }),
+        );
     }
     let attackers = match filter(at(a, "attackers")) {
         Ok(f) => attack_of(f, by),
@@ -273,13 +280,19 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     };
     // "One of your opponents" says nothing more only when the attackers are
     // yours: another player's creatures may attack you, which is no trigger.
-    let opponents = match set {
-        PlayerSet::All => false,
-        PlayerSet::Opponents(PlayerRef::You) => true,
-        _ => return None,
-    };
-    Some(Ok(if walkers || (opponents && !yours(&attackers)) {
-        TriggerEvent::AttacksEachDefender { attackers, min, opponents, walkers }
+    let opponents = set == PlayerSet::Opponents(PlayerRef::You);
+    // CR 508.3a: "attacks you with two or more creatures"; one or more is `AttacksDefender`.
+    let you = set == PlayerSet::One(PlayerRef::You) && min >= 2;
+    if !(set == PlayerSet::All || opponents || you) {
+        return None;
+    }
+    Some(Ok(if walkers || you || (opponents && !yours(&attackers)) {
+        TriggerEvent::AttacksEachDefender {
+            attackers,
+            min,
+            players: set,
+            walkers,
+        }
     } else {
         TriggerEvent::AttacksPlayer { attackers, min }
     }))
@@ -306,10 +319,9 @@ fn yours(f: &Filter) -> bool {
 /// An `Attack` with no member besides the three it names.
 fn plain_attack(a: &Value) -> bool {
     !a.obj().is_some_and(|kv| {
-            kv.iter().any(|(k, x)| {
-                !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null()
-            })
-        })
+        kv.iter()
+            .any(|(k, x)| !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null())
+    })
 }
 
 /// Whether `b` is the per-player attack batch [`attacks_player`] lowers.

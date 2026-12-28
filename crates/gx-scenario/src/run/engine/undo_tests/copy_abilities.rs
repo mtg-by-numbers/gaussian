@@ -51,6 +51,17 @@ fn copies_with_other_types_and_supertypes_are_undone_saved_and_loaded() {
     );
 }
 
+/// The mana ability of a basic land type goes with the type and comes back with it (CR 305.6).
+#[test]
+fn a_land_creatures_mana_without_its_land_type_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "305/a-real-copy-of-a-land-creature-that-is-only-an-artifact-has-no-land-types-mana",
+    );
+    each_action_undone_and_forked(
+        "305/a-land-creature-that-is-an-enchantment-alone-loses-its-land-types-mana",
+    );
+}
+
 #[test]
 fn copies_of_spells_with_exceptions_are_undone_saved_and_loaded() {
     each_action_undone_and_forked(

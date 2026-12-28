@@ -1,0 +1,55 @@
+# Four seats. With a real creature (Oracle id 1e4032f6-9741-4845-9325-781c9e489172) p1 exiles the top card
+# face down for each card they would draw (CR 614.11, 406.3): seven for its first ability. Its second
+# returns every card exiled with it to its owner's hand (CR 607.2a), and p1 loses that much life.
+scenario a-real-draw-replaced-by-a-face-down-exile-is-given-back-for-life
+cites 614.11 607.2a
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw exile oracle multiplayer
+def "Card A" oracle 1e4032f6-9741-4845-9325-781c9e489172
+
+[setup]
+card p1 battlefield "Card A" as @a
+mana p1 {B}{B}{B}{B}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p1 library "Filler Card" as @l14
+card p1 library "Filler Card" as @l15
+card p1 library "Filler Card" as @l16
+card p1 library "Filler Card" as @l17
+card p1 library "Filler Card" as @l18
+card p1 library "Filler Card" as @l19
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+zone @l11 exile
+zone @l17 exile
+zone @l18 library
+face-down @l11
+
+[actions]
+p1 activate @a ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 7
+zone @l11 hand
+zone @l17 hand
+life p1 33

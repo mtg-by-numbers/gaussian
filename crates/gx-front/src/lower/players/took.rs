@@ -15,6 +15,9 @@
 //! instruction acts for them too (`crate::lower::players`). It takes the acts a player who says yes always does ([`always`]).
 //! "For each opponent who does" is a bound number that goes up by one for each player kept.
 //!
+//! "The greatest number of cards a player discarded this way" after each player discards their hand
+//! is the most cards in one hand before the first discard ([`most_discarded`]).
+//!
 //! A discard by all, then something done to those who can't: the players with a card in hand are kept
 //! before the discard, and the later instruction acts for the others.
 //!
@@ -30,7 +33,7 @@ pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-pub(super) fn obj(members: &[(&str, Value)]) -> Value {
+pub(in crate::lower) fn obj(members: &[(&str, Value)]) -> Value {
     Value::Obj(
         members
             .iter()
@@ -39,7 +42,7 @@ pub(super) fn obj(members: &[(&str, Value)]) -> Value {
     )
 }
 
-pub(super) fn node(k: &str, a: Value) -> Value {
+pub(in crate::lower) fn node(k: &str, a: Value) -> Value {
     obj(&[("kind", Value::Str(k.into())), ("args", a)])
 }
 
@@ -103,7 +106,7 @@ fn is_failed_opponents(v: &Value, res: i64) -> bool {
     opp >= 1 && took == 1
 }
 
-pub(super) fn has_kind(v: &Value, want: &str) -> bool {
+pub(in crate::lower) fn has_kind(v: &Value, want: &str) -> bool {
     kind(v) == Some(want)
         || match v {
             Value::Obj(m) => m.iter().any(|(_, x)| has_kind(x, want)),
@@ -159,7 +162,7 @@ fn bind(val: Value) -> Value {
 }
 
 /// The bound number `id` becomes `val`.
-pub(super) fn bind_as(id: i64, val: Value) -> Value {
+pub(in crate::lower) fn bind_as(id: i64, val: Value) -> Value {
     let op = node("BindValue", obj(&[("value", val)]));
     node(
         "Effect",
@@ -546,6 +549,83 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// Hands discarded, then as many cards drawn by each as the player who discarded the most did:
+/// what a player discards is the hand they had (CR 701.9a), so the number is the most cards in one hand, found before the first of them discards (CR 608.2h).
+fn most_discarded(ins: &[Value]) -> Option<Vec<Value>> {
+    fn most(v: &Value) -> bool {
+        kind(v) == Some("Game") && args(v).str() == Some("MostDiscardedThisWay")
+    }
+    fn holds(v: &Value) -> bool {
+        most(v)
+            || match v {
+                Value::Obj(m) => m.iter().any(|(_, x)| holds(x)),
+                Value::Arr(xs) => xs.iter().any(holds),
+                _ => false,
+            }
+    }
+    fn read(v: &Value) -> Value {
+        match v {
+            _ if most(v) => node("BoundValue", Value::Int(0)),
+            Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), read(x))).collect()),
+            Value::Arr(xs) => Value::Arr(xs.iter().map(read).collect()),
+            _ => v.clone(),
+        }
+    }
+    let [each, after @ ..] = ins else {
+        return None;
+    };
+    let every = kind(field(args(each), "players")) == Some("All")
+        || field(args(each), "players").str() == Some("All");
+    let [act] = field(field(args(each), "body"), "instructions").arr()? else {
+        return None;
+    };
+    if kind(each) != Some("ForEachPlayer")
+        || !every
+        || !after.iter().any(holds)
+        || ins.iter().any(|x| has_kind(x, "BindValue"))
+        || !discards_hand(field(args(act), "operation"), field(args(each), "binding"))
+    {
+        return None;
+    }
+    let hands = obj(&[
+        ("aggregation", Value::Str("Maximum".into())),
+        ("players", field(args(each), "players").clone()),
+        ("number", Value::Str("CardsInHand".into())),
+    ]);
+    let mut out = vec![bind(node("AmongPlayers", hands)), each.clone()];
+    // Wrong lowering (scenario mutant): the hands are counted once they are empty.
+    if crate::toggle::on("counts-the-hands-after-the-discards") {
+        out.reverse();
+    }
+    out.extend(after.iter().map(read));
+    Some(out)
+}
+
+/// Whether `op` is the discard by the loop's player `b` of as many cards as they have in hand.
+fn discards_hand(op: &Value, b: &Value) -> bool {
+    let theirs = |v: &Value| {
+        kind(v) == Some("One") && kind(args(v)) == Some("Bound") && {
+            args(args(v)).int().unwrap_or(0) == b.int().unwrap_or(0)
+        }
+    };
+    let hand = args(field(args(op), "amount"));
+    let scope = field(field(args(hand), "scope"), "Players");
+    kind(op) == Some("Discard")
+        && theirs(field(args(op), "players"))
+        && kind(field(args(op), "amount")) == Some("CountObjects")
+        && kind(hand) == Some("Zone")
+        && field(args(hand), "kind").str() == Some("Card")
+        && (field(args(hand), "filter").str() == Some("Any")
+            || kind(field(args(hand), "filter")) == Some("Any"))
+        && field(scope, "zone").str() == Some("Hand")
+        && theirs(field(scope, "players"))
+        && args(op).obj().is_some_and(|m| {
+            // How the cards are picked makes no difference to a whole hand.
+            (m.iter())
+                .all(|(k, v)| matches!(k.as_str(), "amount" | "players" | "random") || v.is_null())
+        })
+}
+
 /// The instructions `ins` of a body whose later step counts, or acts for, the players who did
 /// (or could not do) what a loop of the body asked of each, lowered with that number bound or
 /// those players kept; `None` for any other body.
@@ -556,13 +636,14 @@ pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusa
     if let Some(r) = super::willing::body(ins).or_else(|| super::vote::body(ins)) {
         return Some(r);
     }
-    let copy = match rewrite_pair(ins).or_else(|| rewrite_kept(ins)) {
-        Some(copy) => copy,
-        None => match rewrite_empty(ins)? {
-            Ok(copy) => copy,
-            Err(no) => return Some(Err(no)),
-        },
-    };
+    let copy =
+        match (rewrite_pair(ins).or_else(|| rewrite_kept(ins))).or_else(|| most_discarded(ins)) {
+            Some(copy) => copy,
+            None => match rewrite_empty(ins)? {
+                Ok(copy) => copy,
+                Err(no) => return Some(Err(no)),
+            },
+        };
     let since = crate::fields::mark();
     let lowered = instructions(&copy);
     // #3536: the reader's count of players is the copy's bound number: the members the

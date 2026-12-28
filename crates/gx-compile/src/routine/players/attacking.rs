@@ -5,10 +5,11 @@
 //!
 //! | IR body | Ops |
 //! |---|---|
-//! | one `TokensEnter` that makes one token `Attacking(Some(Bound))` (or `AttackingOrWalker`) | `COLLECT_NEXT s0`; `FOR_EACH_SEAT` pushes each seat plus one on a base-16 list `l`; `BATCH_OPEN`; one `CREATE_TOKEN` per digit; `BATCH_CLOSE`; `FOR_EACH_IN o, s0`: the digit of the same list is the seat, `ENTER_ATTACKING o, seat` and, "or a planeswalker", `RESELECT o, seat + 1` |
+//! | one `TokensEnter` that makes one token `Attacking(Some(Bound))` (or `AttackingOrWalker`) | `COLLECT_NEXT s0`; `FOR_EACH_SEAT` pushes each seat plus one on a base-16 list `l`; `BATCH_OPEN`; one `CREATE_TOKEN` per digit; `BATCH_CLOSE`; `FOR_EACH_IN o, s0`: the digit of the same list is the seat, `ENTER_ATTACKING o, seat` and, "or a planeswalker", `RESELECT o, #512`: the player it attacks and their planeswalkers |
 //!
 //! The tokens are in creation order, the order the list is popped in, so token
-//! `i` attacks the `i`-th seat. Any other body keeps `players::line`'s loop.
+//! `i` attacks the `i`-th seat. One that a replacement adds is on the attack of the token it was added to
+//! already (`gx-core::act::joins`), so the list says nothing to it. Any other body keeps `players::line`'s loop.
 
 use super::super::{Compiled, Text, tokens};
 use crate::filter::Refusal;
@@ -67,6 +68,13 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let top = t.pc();
     t.lines.push(String::new());
     pop(t, p, d, q);
+    // Wrong compile (scenario mutant, CR 508.4): the token is never put onto the attack.
+    let attacks = !crate::toggle::on("attacking-token-not-attacking");
+    if attacks {
+        // It attacks as it enters (611.3c).
+        t.lines.push(format!("SUB r{q}, r{d}, #1"));
+        t.lines.push(tokens::next_attack(&format!("r{q}"), 0));
+    }
     t.batched = true;
     let made = tokens::make(k, c, t);
     t.batched = false;
@@ -74,6 +82,9 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     t.lines.push(format!("JUMP #{top}"));
     t.lines[top] = format!("JUMP_IF_NOT r{p}, #{}", t.lines.len());
     t.lines.push("BATCH_CLOSE".into());
+    if attacks {
+        t.lines.push(tokens::NEXT_ATTACK_OFF.into());
+    }
     // Each token at its own seat.
     let o = t.reg()?;
     t.lines.push(format!("LOAD r{p}, r{l}"));
@@ -81,12 +92,11 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     t.lines.push(String::new());
     pop(t, p, d, q);
     t.lines.push(format!("SUB r{d}, r{d}, #1"));
-    // Wrong compile (scenario mutant, CR 508.4): the token is never put onto the attack.
-    if !crate::toggle::on("attacking-token-not-attacking") {
+    if attacks {
         t.lines.push(format!("ENTER_ATTACKING r{o}, r{d}"));
         if walker && !crate::toggle::on("attacking-walker-not-offered") {
-            t.lines.push(format!("ADD r{q}, r{d}, #1"));
-            t.lines.push(format!("RESELECT r{o}, r{q}"));
+            t.lines
+                .push(format!("RESELECT r{o}, #{}", tokens::ITS_PLAYER));
         }
     }
     t.lines.push(format!("NEXT #{each}"));

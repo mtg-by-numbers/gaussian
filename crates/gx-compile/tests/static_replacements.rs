@@ -14,6 +14,16 @@ use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow, FromThen};
 
+/// All combat damage to this is prevented (CR 615.1, 510.2).
+fn no_combat_damage() -> Repl {
+    Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::SameObject(ObjRef::Source),
+        players: None,
+        kind: DamageClass::Combat,
+    }
+}
+
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
         types: vec![CardType::Creature],
@@ -31,7 +41,7 @@ fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
 #[test]
 fn prevent_combat_damage_to_self_compiles() {
     assert_eq!(
-        row(vec![Ability::Replacement(Repl::PreventCombatDamageToSelf)]),
+        row(vec![Ability::Replacement(no_combat_damage())]),
         vec![ReplDef {
             kind: kind::DAMAGE_DEALT,
             zq: 0,
@@ -69,22 +79,27 @@ fn gain_life_plus_compiles() {
 }
 
 /// CR 614.1a, 111.1: "twice that many tokens" is one row on a token creation
-/// (`qual::CREATED`) of the controller, repeating the row `n` times.
+/// (`qual::CREATED`) of the controller, or of anyone, repeating the row `n` times.
 #[test]
 fn tokens_times_compiles() {
-    assert_eq!(
-        row(vec![Ability::Replacement(Repl::TokensTimes(2))]),
-        vec![ReplDef {
-            kind: kind::ZONE_MOVE,
-            zq: 1,
-            qualifier: qual::CREATED,
-            class: class::OTHER,
-            flags: 0,
-            routine: routine::code(routine::REPEAT, 2),
-            affected: filter::YOU,
-            source: filter::ANY,
-        }]
-    );
+    for (r, affected) in [
+        (Repl::TokensTimes(2), filter::YOU),
+        (Repl::AnyTokensTimes(2), filter::ANY),
+    ] {
+        assert_eq!(
+            row(vec![Ability::Replacement(r)]),
+            vec![ReplDef {
+                kind: kind::ZONE_MOVE,
+                zq: 1,
+                qualifier: qual::CREATED,
+                class: class::OTHER,
+                flags: 0,
+                routine: routine::code(routine::REPEAT, 2),
+                affected,
+                source: filter::ANY,
+            }]
+        );
+    }
 }
 
 /// CR 614.1a, 111.1: a token rider is a creation row of the controller whose
@@ -221,7 +236,7 @@ fn definitions_keep_print_order() {
     let defs = row(vec![
         Ability::Replacement(Repl::GainLifePlus(2)),
         Ability::Keyword(gx_ir::keyword::Keyword::Flying),
-        Ability::Replacement(Repl::PreventCombatDamageToSelf),
+        Ability::Replacement(no_combat_damage()),
     ]);
     assert_eq!(defs.len(), 2);
     assert_eq!(defs[0].kind, kind::GAIN_LIFE);
@@ -664,6 +679,7 @@ fn a_draw_that_becomes_something_else_compiles() {
             players,
             later,
             instead,
+            optional: false,
         };
         compile_repl(r).map(|d| (d[0].kind, d[0].affected, d[0].routine))
     };
@@ -707,6 +723,7 @@ fn a_replaced_draw_under_a_seat_comparison_is_refused() {
             players: PlayerSet::One(PlayerRef::You),
             later: false,
             instead: DrawnInstead::Draw(2),
+            optional: false,
         };
         assert_eq!(
             compile_repl(Repl::When {
@@ -767,6 +784,7 @@ fn damage_that_is_replaced_names_a_body_row() {
             objects: Some(Filter::SameObject(ObjRef::Source)),
             players: None,
             kind: DamageClass::Any,
+            when: gx_ir::shield::BodyWhen::Always,
             prevents: false,
             steps: vec![BodyStep {
                 act,
@@ -830,6 +848,7 @@ fn a_number_the_board_gives_is_named_in_the_body_row() {
                     objects: Some(Filter::SameObject(ObjRef::Source)),
                     players: None,
                     kind: DamageClass::Any,
+                    when: gx_ir::shield::BodyWhen::Always,
                     prevents,
                     steps: vec![BodyStep {
                         act: step,
@@ -846,6 +865,45 @@ fn a_number_the_board_gives_is_named_in_the_body_row() {
         assert_eq!((first.act, first.what), want);
         assert_eq!(row.repl_bodies[0].prevents, prevents);
         assert_eq!(row.repl[0].flags != 0, prevents);
+    }
+}
+
+/// CR 614.1a: the amount a body applies to, and the amount the damage becomes, stand in the body row.
+#[test]
+fn the_amount_a_body_applies_to_is_in_the_body_row() {
+    use gx_ir::shield::{BodyAct, BodyStep, BodyWhen, DamageBody};
+    use gx_prog::repl::body::{act, when};
+    for (of, want) in [
+        (BodyWhen::Always, (when::ALWAYS, 0)),
+        (BodyWhen::AtLeast(4), (when::AT_LEAST, 4)),
+        (BodyWhen::AtMost(3), (when::AT_MOST, 3)),
+        (BodyWhen::SharesColour, (when::SHARES_COLOUR, 0)),
+    ] {
+        let card = Card {
+            types: vec![CardType::Creature],
+            pt: Some((2, 2)),
+            abilities: vec![Ability::Replacement(Repl::DamageBody(Box::new(
+                DamageBody {
+                    sources: Filter::Any,
+                    objects: Some(Filter::SameObject(ObjRef::Source)),
+                    players: None,
+                    kind: DamageClass::Any,
+                    when: of,
+                    prevents: false,
+                    steps: vec![BodyStep {
+                        act: BodyAct::Set,
+                        times: 0,
+                        fixed: 2,
+                        prevented: false,
+                    }],
+                },
+            )))],
+            ..Card::default()
+        };
+        let row = compile(&card, &Subtypes::default()).expect("compiles");
+        let body = &row.repl_bodies[0];
+        assert_eq!((body.when, body.than), want);
+        assert_eq!((body.steps[0].act, body.steps[0].fixed), (act::SET, 2));
     }
 }
 

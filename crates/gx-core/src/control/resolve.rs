@@ -638,11 +638,22 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The frame pops and the active player receives priority (117.3b), unless
-/// the turn or combat phase is being ended (CR 725.1c, 725.2c: no priority).
+/// the turn or combat phase is being ended (CR 725.1c, 725.2c: no priority), or it was a routine run in
+/// place of a draw, whose effect goes on (CR 614.11).
 fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Flow, StepError> {
+    let part = (cx.top()).is_some_and(|f| super::replace::is_routine(cx, f));
     cx.pop()?;
+    if part {
+        // Engine point (CR 704.3, 603.3, wrong): a player gets priority as if an ability had resolved.
+        if gx_state::mutant::on("draw-routine-ends-as-an-ability") {
+            to_active(cx)?;
+            let holder = priority::holder(cx.g);
+            priority::push(cx, holder)?;
+        }
+        return Ok(Flow::Continue);
+    }
     super::loops::on_resolve(cx)?;
     if !super::turn_end::ending(cx) {
         to_active(cx)?;

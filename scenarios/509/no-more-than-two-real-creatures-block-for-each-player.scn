@@ -1,0 +1,67 @@
+# No more than two creatures can attack and no more than two can block (Oracle id a1034a02). Each
+# defending player declares apart from the others (CR 802.4b): p2 blocks with two of three
+# creatures, and p3 may still block with two.
+scenario no-more-than-two-real-creatures-block-for-each-player
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Cavern" oracle a1034a02-36cf-4586-a001-9dc3fb76e904
+def "Stand-in Raider" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p4 battlefield "Stand-in Cavern" as @cavern
+card p1 battlefield "Stand-in Raider" as @x
+card p1 battlefield "Stand-in Raider" as @y
+card p1 battlefield "Stand-in Raider" as @z
+card p2 battlefield "Stand-in Bear" as @a2
+card p2 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Bear" as @c2
+card p3 battlefield "Stand-in Bear" as @a3
+card p3 battlefield "Stand-in Bear" as @b3
+card p3 battlefield "Stand-in Bear" as @c3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @y p3
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a2 @x
+p2 block @c2 @x
+
+[expect]
+decision p3 blockers
+out-of-combat @b2
+out-of-combat @z
+offered block @a3 @y
+
+[actions]
+p3 block @a3 @y
+
+[expect]
+offered block @b3 @y
+
+[actions]
+p3 block @b3 @y
+
+[expect]
+blocking @b3
+out-of-combat @c3

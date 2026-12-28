@@ -1,0 +1,74 @@
+# Soulbond (663ef3c9): as it enters, its controller may pair it with another unpaired creature
+# they control; an opponent's creature is no choice. Both of the pair get the bonus and
+# nothing else does. While they are paired the next creature to enter makes nobody choose.
+scenario a-soulbond-creature-pairs-with-one-its-controller-picks-as-it-enters
+cites 702.95a 702.95b 702.95d 603.4
+source cr-rule 702.95a
+seats 4
+format commander
+tag oracle multiplayer trigger static
+def "Pond Kin" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Reed Eel" oracle 10706fd1-7847-4316-be8d-59b56143ce45
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Bond Sage" oracle 663ef3c9-f897-4875-b029-82ee6672db00
+
+[setup]
+card p1 hand "Bond Sage" as @s
+card p1 hand "Moss Bear" as @late
+card p1 battlefield "Pond Kin" as @a
+card p1 battlefield "Reed Eel" as @b
+card p2 battlefield "Leaf Spirit" as @o
+mana p1 {2}{G}{1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 stack 1
+stats @s 2 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @s
+not-offered choose @o
+offered choose done
+
+[actions]
+p1 choose @a
+[expect]
+decision p1 priority main1
+stats @s 3 3
+stats @a 2 2
+stats @b 2 1
+stats @o 3 3
+
+[actions]
+p1 cast @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+count p1 stack 0
+zone @late battlefield
+stats @late 2 2
+stats @s 3 3
+stats @a 2 2

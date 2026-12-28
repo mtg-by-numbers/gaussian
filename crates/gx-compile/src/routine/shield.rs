@@ -141,7 +141,9 @@ pub(super) fn prevent_next(
             }
             SHIELD_REDIRECT_DEST | (u16::from(reg) << SHIELD_PROPS_SHIFT)
         }
-        Some(RedirectTo::AttachedHost) => return Err("engine:redirect to the host".into()),
+        Some(RedirectTo::AttachedHost | RedirectTo::HostController) => {
+            return Err("engine:redirect to the host".into());
+        }
         Some(RedirectTo::SourceController | RedirectTo::Object(_)) => {
             return Err("engine:redirect shield form".into());
         }

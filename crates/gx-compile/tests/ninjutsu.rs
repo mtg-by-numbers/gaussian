@@ -60,7 +60,7 @@ fn unblocked_and_ninjutsu_compile_and_refuse_bad_sites() {
     let rec = u16::from(leg::MOVE) << 8 | u16::from(prop::ATTACKED);
     assert!(a.legs.iter().any(|l| l.kind == RECORD_PAID && l.n == rec));
     let want = assemble_text(
-        "LOAD r0, ctx.self\nPUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\nENTER_ATTACKING r0, ctx.event_a\nRET",
+        "LOAD r0, ctx.self\nENTER_ATTACKING ctx.self, ctx.event_a, #1\nPUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\nENTER_ATTACKING r0, ctx.event_a\nRET",
     )
     .expect("ops");
     assert_eq!(format!("{:?}", a.ops), format!("{want:?}"));

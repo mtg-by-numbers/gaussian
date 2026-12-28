@@ -420,6 +420,7 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
         .to_u32();
         let mut c = chars::candidate(prog, &e, o, f, Some(s));
         crate::facts::fill_turn_history(&mut c, f, &r, si);
+        crate::facts::fill_damage_pair(&mut c, f, &r, cx, o);
         // CR 700.9, 122.1: "modified" reads the object's counters and attachments.
         if f.reads_counters() {
             let st = (&*r.slots, &*r.counter_spill);
@@ -774,7 +775,7 @@ pub(super) fn spell_targets<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let v = d.view();
     let cx = context(g, &v, &c.filter, (ctl, source), Some(ev));
     let only = c.value & cond::ONLY_TARGET != 0;
-    targets::any(g, &v, prog, (&c.filter, &cx), ev, only, |t| {
+    targets::any(g, &v, prog, (&c.filter, &cx), ev, (only, false), |t| {
         each(t);
         false
     });
@@ -916,7 +917,11 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
         cond::SPELL_TARGETS => {
             let only = c.value & cond::ONLY_TARGET != 0;
-            ev.is_some_and(|e| targets::any(g, &v, prog, (&c.filter, &cx), e, only, |_| true))
+            // Engine point (CR 115.9b): a player it targets is not looked at.
+            let player = c.value & cond::OR_A_PLAYER != 0
+                && !gx_state::mutant::on("activated-aims-at-objects-alone");
+            let how = (only, player);
+            ev.is_some_and(|e| targets::any(g, &v, prog, (&c.filter, &cx), e, how, |_| true))
         }
         k if distinct::property(k).is_some() => distinct::holds(g, &v, prog, c, &cx),
         // CR 603.4, 702.105a, 508.3a: seat comparisons and attacked-player tests; unknown kinds are false.

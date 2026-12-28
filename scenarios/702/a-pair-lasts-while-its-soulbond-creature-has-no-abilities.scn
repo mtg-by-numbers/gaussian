@@ -1,0 +1,77 @@
+# A soulbond creature (663ef3c9) loses all abilities until end of turn while it is paired. The
+# bonus is gone, but not the pair (CR 702.95e names no such end): the bonus is back next turn, and
+# a creature that enters meanwhile makes nobody choose.
+scenario a-pair-lasts-while-its-soulbond-creature-has-no-abilities
+cites 702.95e 613.1f 702.95b
+source cr-rule 702.95e
+seats 4
+format commander
+tag oracle multiplayer static layers
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bond Sage" oracle 663ef3c9-f897-4875-b029-82ee6672db00
+def "Tusk Gift" oracle c0307f8d-b39a-4180-8a45-ddc019ee39f6
+
+[setup]
+card p1 battlefield "Bond Sage" as @s
+card p1 hand "Moss Bear" as @a
+mana p1 {1}{G}{1}{G}{U}
+card p1 hand "Moss Bear" as @late
+card p1 hand "Tusk Gift" as @w
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @s 3 3
+stats @a 3 3
+
+[actions]
+p1 cast @w target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @s 3 3
+stats @a 2 2
+
+[actions]
+p1 cast @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+stats @late 2 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stats @s 3 3
+stats @a 3 3
+stats @late 2 2

@@ -8,9 +8,10 @@ use gx_view::sba_cand::counter;
 
 /// The printed ability kinds of a def (CR 702.29b, 702.77b: cycling and
 /// reinforce exist in every zone): an ability row with the cycling bit
-/// (`gx_compile::cycling::CYCLING`) or reinforce bit (`REINFORCE`).
+/// (`gx_compile::cycling::CYCLING`) or reinforce bit (`REINFORCE`); and whether it has an
+/// ability at all (CR 113.1a), any line of the def that is not a characteristic.
 pub(super) fn kinds(p: &ScenarioProgram, card: u16, face: u8) -> u8 {
-    use gx_prog::filter::atom::printed::{CYCLING, REINFORCE};
+    use gx_prog::filter::atom::printed::{ANY, CYCLING, REINFORCE};
     let Some(r) = p.face_at(card, face) else {
         return 0;
     };
@@ -20,6 +21,23 @@ pub(super) fn kinds(p: &ScenarioProgram, card: u16, face: u8) -> u8 {
     }
     if r.abilities.iter().any(|a| a.zone & 0x40 != 0) {
         mask |= REINFORCE;
+    }
+    if r.spell
+        || r.face.keywords != 0
+        || !(r.abilities.is_empty()
+            && r.triggers.is_empty()
+            && r.statics.is_empty()
+            && r.casting.is_empty()
+            && r.cost_mods.is_empty()
+            && r.grants.is_empty()
+            && r.combat_checks.is_empty()
+            && r.player_rules.is_empty()
+            && r.again.is_empty())
+        || r.morph_cost.is_some()
+        || r.cant_be_countered
+        || r.gift
+    {
+        mask |= ANY;
     }
     mask
 }

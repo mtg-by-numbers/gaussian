@@ -217,7 +217,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 48 | effect | `CeAdd` | c ce record, a payload offset, flags keep stamp | `CE`, `TIMESTAMP` | 611.2 |
 | 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |
 | 50 | effect | `ShieldUse` | a source of the prevented damage, c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
-| 51 | effect | `DelayedAdd` | c delayed record | `DELAYED`, `LKI` | 603.7 |
+| 51 | effect | `DelayedAdd` | c delayed record, cause (bit 0: record c takes the staged last-known row of its source, which leaves; bit 1: with its facts word) | `DELAYED`, `LKI` | 603.7, 603.7d, 608.2h |
 | 52 | effect | `DelayedEnd` | c delayed record | `DELAYED`, `LKI` | 603.7c |
 | 53 | effect | `TriggerPend` | c pending record, a payload offset of the record; the LKI images, the event group and each object's facts word (4 u16 words, D-ARCH1) follow per the cause bits; b what the source was attacking as it left plus 1 when the ability reads it, else 0 | `PENDING`, `LKI`, `STACK` | 603.2, 608.2h |
 | 54 | effect | `TriggerPut` | a the new stack object (put; it takes the row's LKI references, D17; 0 releases them), c pending record, cause put or drop | `PENDING`, `LKI`, `STACK`, `DESIGNATION` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
@@ -249,7 +249,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 89 | effect | `TargetLki` | a payload offset of the staged image, b the resolving object, c target index i | `CONTROL` | 608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (36-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail |
 | 90 | control | `SaveLine` | a the savepoint's frame line after it | `CONTROL` | 734.1: a guard opens or releases a savepoint under an open undo mark, which moves the line below which frame writes are journalled; logged under Full only, so a replay journals the same bytes and holds the same line |
 | 91 | zone | `LibraryRandomBottom` | seat, c payload offset of `[count: u16, slot_0..slot_{count-1}]` (`1 <= count <= MAX_SHUFFLE`) | `ORDER`, `KNOWN`, `INCARNATION`, `CONTROL` | put cards on the bottom of a library in a random order (401.4; 701.20d, 701.20e for the cleared reveal and new incarnation): rotates listed cards to the bottom, clears `known` and `status::REVEALED`, and advances `incarnation`; the listed cards leave every set register of the set tail (400.7) |
-| 92 | effect | `GroupLki` | a payload offset of the staged 36-word `Lki` image, b stack triggered ability `ObjRef` (when cause bit 0 is 1), c pending record (when cause bit 0 is 0), cause bit 0 pending or stack, bit 1 when the member's facts word (4 u16 words, D-ARCH1) follows the image and bit 2 when the member is a spell a copy ability names, so the row also keeps its X, choices and targets (`lki_spill_kind::SPELL`) | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
+| 92 | effect | `GroupLki` | a payload offset of the staged 36-word `Lki` image, b stack triggered ability `ObjRef` (when cause bit 0 is 1), c pending record (when cause bit 0 is 0), cause bit 0 pending or stack, bit 1 when the member's facts word (4 u16 words, D-ARCH1) follows the image and bit 2 when the member is a spell or an activated ability a copy ability names, so the row also keeps its X, choices and targets (`lki_spill_kind::SPELL`), and of an ability its source, amount and paid object (`ABILITY`) | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
 | 93 | effect | `SourceLki` | a payload offset of the staged 36-word `Lki` image (`old` is the departing source's live `ObjRef`), b the stack ability `ObjRef`, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image, bit 1 when the image is of the object the activated ability's cost named (its choice word 0) and the row goes in `pile`, bit 2 when it is of the object the ability's source is or last was attached to (its second row: `pile`, or `cast_x` of a triggered ability, marked by `pile` bit 13), bit 3 when the row keeps what the source is attacking | `STACK`, `LKI` | 113.7a, 608.2h: a stack ability whose source leaves its zone takes a reference on the source's `Lki` row (shared by equal image, D17) and stores row + 1 in `cast_flags` bits 0 to 12; activated and triggered alike |
 | 94 | combat | `ReselectAttack` | a attacker, b new target (a seat index, or a planeswalker's or battle's `ObjRef`), c a permanent target's layer-2 controller + 1 (0: the store's) | `COMBAT` | 508.7a: rewrites one attacker row's `target` and its `defending` seat (508.5); `declared_target`, the header's `attacked_seats` and every history tally stay (the creature did not attack again); `defending` gains the new defender (506.2, 802.2) and an attacked planeswalker or battle gets its `ATTACKED` row |
 | 95 to 95 | none | free | | | ordinary growth; the ordinal test fails a 113th kind |
@@ -567,6 +567,9 @@ of prior bytes, the final 16-byte events of a mana ability that rollback may
 not reverse: one that moved a card to or out of a library (not to the stack),
 shuffled a library or revealed library cards, plus the earlier mana abilities
 of the cast when a kept one paid a mana cost ([05](05-cast-resolve.md)).
+The `SeatLeaves` of a player who left in the middle of another
+player's cast is kept the same way, under that cast's own mark
+(`push_keep_of`; [13](13-multiplayer.md) "Leave").
 
 A hand reveal is reversible and is undone. Rollback skips `keep` records while
 it restores bytes, then re-emits them in order through `emit` and the
@@ -1045,7 +1048,9 @@ than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs`), so a per-
 - Where: the block pairs while both are in combat (`docs/hld/layouts/10-block-pair.toml`); a departed
   blocker's attackers in its LKI spill (`lki_spill_kind::BLOCKING`, `facts.rs`, written by
   `gx-state/src/event/emit/triggers/spill/attached.rs`); read by `Filter::BlockedBy`
-  (`gx-ir/src/filter.rs`).
+  (`gx-ir/src/filter.rs`). The other way round a departed attacker's blockers are there too
+  (`lki_spill_kind::BLOCKED_BY`, as many as the pool has entries for, only with `rare::FOUGHT`), read by
+  `Filter::BlockingObject` for the source alone.
 - Needed: the lowering, and the LKI branch for a target. The card destroys its target and then reads it,
   so the blocker has left; today only the source takes that branch (`combat/mod.rs`, `src && ...`).
 - No storage and no clear of its own: the table clears at CR 511.3.

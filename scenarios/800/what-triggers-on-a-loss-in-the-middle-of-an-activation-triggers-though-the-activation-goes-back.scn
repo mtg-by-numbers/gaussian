@@ -1,0 +1,48 @@
+# p1's ability has a target that an opponent chooses among their own creatures. p2 is named and leaves, and no other
+# opponent has a creature, so the ability goes back (CR 601.2c, 602.2b). p2 still lost, so p1's "whenever a player
+# loses the game" ability is on the stack (CR 104.3a, 603.2).
+scenario what-triggers-on-a-loss-in-the-middle-of-an-activation-triggers-though-the-activation-goes-back
+cites 800.4g 104.3a
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card 12326d23" oracle 12326d23-1fb5-4084-a23a-d6e2c90ea36c
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card ac74bd52" oracle ac74bd52-a450-486f-8161-816fd8d966d0
+
+[setup]
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}
+card p1 battlefield "Card 12326d23" as @s
+card p1 battlefield "Stand-in Giant" as @m
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Card ac74bd52" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @m
+p1 choose target p2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 5

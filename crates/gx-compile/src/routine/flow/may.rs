@@ -67,7 +67,7 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
     }
     // "You may cast any number of" them is the same list, asked again after each cast (CR 107.1c).
     if let Some(r) = crate::routine::results::read(&x.set) {
-        return Some(crate::routine::reveal_top::cast(r, x, true, c, t));
+        return Some(crate::routine::play_shown::cast(r, x, true, c, t));
     }
     match x.set {
         ObjSet::Zone { .. } => Some(crate::effects::play_cards(x, true, c, t)),
@@ -75,10 +75,10 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
         ObjSet::One(
             ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source | ObjRef::GrantingObject,
         ) if x.count == 1 || x.copies.is_some() => {
-            Some(crate::routine::reveal_top::may_cast(x, true, c, t))
+            Some(crate::routine::play_shown::may_cast(x, true, c, t))
         }
         ObjSet::One(ObjRef::TargetBecame(_)) if x.copies.is_some() => {
-            Some(crate::routine::reveal_top::may_cast(x, true, c, t))
+            Some(crate::routine::play_shown::may_cast(x, true, c, t))
         }
         _ => None,
     }
@@ -216,9 +216,11 @@ fn line_with(
     if let Some(idx) = once {
         t.lines.push(format!("ONCE_MARK #{idx}"));
     }
+    let left = t.this_way.mark();
     run_steps(steps, c, t)?;
     close(
         Close {
+            left,
             jump,
             d,
             none,
@@ -235,7 +237,7 @@ fn is_this_way_head(e: &Effect) -> bool {
     matches!(
         e,
         Effect::Discard(_) | Effect::Move(..) | Effect::LookAtTop { .. }
-    ) || matches!(e, Effect::Library(l) if matches!(**l, gx_ir::library::Library::RevealTop { .. }))
+    ) || matches!(e, Effect::Library(l) if crate::routine::reveal_set::is_top_card(l))
 }
 
 /// The "may" forms that are one pick list and no yes or no, which have no
@@ -267,9 +269,10 @@ fn shortcut(
 }
 
 /// What the question of a "may" left open for [`close`]: the jump a no takes,
-/// its answer register, the jump of a question not asked, and `found_live`
-/// before the steps.
+/// its answer register, the jump of a question not asked, and how many results were left and
+/// `found_live` before the steps.
 struct Close {
+    left: usize,
     jump: usize,
     d: u8,
     none: Option<usize>,
@@ -285,6 +288,7 @@ fn close(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let Close {
+        left,
         jump,
         d,
         none,
@@ -307,7 +311,10 @@ fn close(
         fill(t, skip, format!("JUMP #{at_else}"));
     }
     t.found_live = found_before;
+    // CR 608.2c: what the steps moved is not there on a no.
+    let moved = t.this_way.close_arm(left);
     crate::routine::created::lines(other, c, t)?;
+    t.this_way.rejoin(left, moved);
     t.found_live |= found_first | found_before;
     let end = t.pc();
     fill(t, past, format!("JUMP #{end}"));
@@ -333,14 +340,8 @@ fn became_guard(
     let Some(Effect::Move(set, _)) = steps.first() else {
         return Err("compile:may became".into());
     };
-    let s = crate::routine::sacrifice::free_set(t, "may move")?;
     let mark = t.next;
-    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
-    // The question moves nothing: the object is still to be moved by the step itself, so it is no
-    // member of the batch that step makes.
-    let ones = core::mem::take(&mut t.batch_ones);
-    crate::routine::each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
-    t.batch_ones = ones;
+    let s = crate::routine::follow::gathered(set, "may move", c, t)?;
     let n = t.reg()?;
     t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
     let at = t.pc() + 2 + usize::from(inverted);

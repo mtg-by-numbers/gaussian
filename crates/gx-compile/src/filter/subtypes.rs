@@ -25,7 +25,7 @@ pub const EXTRA_NAME_CAP: u16 = 0x3FFF;
 pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
     mana: std::cell::RefCell<Vec<ManaEntry>>,
-    granted: std::cell::RefCell<Vec<gx_prog::filter::Filter>>,
+    granted: std::cell::RefCell<Vec<(gx_prog::filter::Filter, u8)>>,
     /// The program's mana riders: row `r` of `Program::mana_riders` is the
     /// `r`th distinct [`RiderKey`] compiled with this table.
     riders: std::cell::RefCell<Vec<RiderKey>>,
@@ -255,9 +255,10 @@ impl Subtypes {
     }
 
     /// The id (1 to 255) of the protection quality `f` a layer-6 grant names
-    /// (CR 702.16a, 613.1f), one new id per distinct filter in compile order;
-    /// more than 255 refuse `compile:granted protection qualities`.
-    pub fn granted_protection(&self, f: gx_prog::filter::Filter) -> Result<u8, Refusal> {
+    /// (CR 702.16a, 613.1f) and of what it `keeps` ([`gx_prog::filter::keeps`]), one new id per
+    /// distinct pair in compile order; more than 255 refuse `compile:granted protection qualities`.
+    pub fn granted_protection(&self, f: gx_prog::filter::Filter, keeps: u8) -> Result<u8, Refusal> {
+        let f = (f, keeps);
         let mut list = self.granted.borrow_mut();
         let k = match list.iter().position(|x| *x == f) {
             Some(k) => k,
@@ -272,7 +273,22 @@ impl Subtypes {
     /// The program's granted protection qualities in id order (id `k` is
     /// `granted_protections()[k - 1]`, `Program::granted_protection_filter`).
     pub fn granted_protections(&self) -> Vec<gx_prog::filter::Filter> {
-        self.granted.borrow().iter().take(255).cloned().collect()
+        self.granted
+            .borrow()
+            .iter()
+            .take(255)
+            .map(|x| x.0)
+            .collect()
+    }
+
+    /// What each of [`Self::granted_protections`] keeps (`Program::granted_protection_keeps`).
+    pub fn granted_keeps(&self) -> Vec<u8> {
+        self.granted
+            .borrow()
+            .iter()
+            .take(255)
+            .map(|x| x.1)
+            .collect()
     }
 
     /// The id of subtype `name`, given a new one on first use.

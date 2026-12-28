@@ -1,0 +1,41 @@
+# As a real battle (Oracle id 323437f5) enters, its controller scries, then reveals the top card, and draws a card if that
+# card has a face on each side (CR 712.1) or is a land. This one has one face, and no card is drawn.
+scenario a-real-battle-draws-for-a-top-card-with-an-adventure
+cites 712.1
+source cr-rule 712.1
+seats 4
+format commander
+tag battle double-faced oracle multiplayer
+def "Stand-in Siege" oracle 323437f5-cc6c-4579-b591-499476dffb3c
+def "Stand-in Tale" oracle 0296d57e-e5b9-456f-bb21-eb584adefb4c
+
+[setup]
+card p1 hand "Stand-in Siege" as @a
+card p1 library "Stand-in Tale" as @t
+card p1 library "Filler Card" as @u
+mana p1 {G}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @t
+p1 choose @u
+
+[expect]
+zone @t library
+count p1 hand 0

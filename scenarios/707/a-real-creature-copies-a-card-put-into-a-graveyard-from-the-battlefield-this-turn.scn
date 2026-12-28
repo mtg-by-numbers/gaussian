@@ -1,0 +1,60 @@
+# Only a creature card that was put into a graveyard from the battlefield this turn may be copied, whoever owns it; one that was
+# there before may not (CR 707.5, 700.4). The copy is one type more.
+scenario a-real-creature-copies-a-card-put-into-a-graveyard-from-the-battlefield-this-turn
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Sleeper" oracle e12da2a1-e390-4487-b154-69e439cb7b05
+def "Golem" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dryad" oracle 03af9d24-2df6-4318-82f2-8abdd22206f1
+def "Swell" oracle 120446cc-f55b-40db-915d-2669c1083e56
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 graveyard "Bear" as @bear
+card p1 graveyard "Swell" as @swell
+card p3 graveyard "Golem" as @golem
+card p2 battlefield "Dryad" as @there
+card p1 hand "Sleeper" as @e
+card p1 battlefield "Black Fen" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @there
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @there
+not-offered choose @bear
+not-offered choose @golem
+
+[actions]
+p1 choose @there
+
+[expect]
+stats @e 2 2
+subtype @e Phyrexian
+subtype @e Dryad
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41

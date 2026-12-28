@@ -149,10 +149,17 @@ fn only_face(f: &Filter) -> bool {
     match f {
         Filter::SharesWith(SharedProp::CardTypes, _)
         | Filter::Compare(Prop::ManaValue, Cmp::Eq | Cmp::Lt, _) => true,
+        // CR 709.3a, 716.3a: "mana value 1 or 2" is that of the half or the Adventure too.
+        Filter::AnyOf(v) if !v.is_empty() && v.iter().all(of_value) => true,
         Filter::Not(n) if matches!(**n, Filter::Type(CardType::Land)) => false,
         // Wrong compile (scenario mutant, CR 601.3e): the card is asked.
         _ => printed(f) && !of_types(f) && !crate::toggle::on("cast-type-asked-of-the-card"),
     }
+}
+
+/// A test of the mana value alone.
+fn of_value(f: &Filter) -> bool {
+    matches!(f, Filter::Compare(Prop::ManaValue, ..))
 }
 
 /// A test of the printed card types and subtypes alone.

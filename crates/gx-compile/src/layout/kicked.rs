@@ -277,7 +277,9 @@ fn walk_only(list: &[Effect], ctx: Ctx, seen: &mut Seen) {
             } => {
                 put(ctx, seen, routine::targets::cond_mask(cond));
                 let (t_ctx, e_ctx) = match (cond, ctx) {
-                    (Cond::Kicked, Ctx::Outside) => (Ctx::Kicked, Ctx::Unkicked),
+                    (Cond::Kicked | Cond::GiftPromised, Ctx::Outside) => {
+                        (Ctx::Kicked, Ctx::Unkicked)
+                    }
                     (Cond::KickedWith(_), Ctx::Outside) => (Ctx::With, Ctx::Outside),
                     _ => (ctx, ctx),
                 };
@@ -360,7 +362,25 @@ pub(crate) fn has_modes(list: &[Effect]) -> bool {
 
 /// The kicked-target checks of a spell body: the plain-target refusal, then
 /// the placement of every `KickedOnly` and `UnkickedOnly` slot (CR 702.33d, 702.33g).
-pub(super) fn check(b: &Body, targets: &[Target]) -> Result<(), Refusal> {
+pub(super) fn check(row: &super::Row, b: &Body, targets: &[Target]) -> Result<(), Refusal> {
+    // The engine reads one optional extra (`cast::announce::extra`), and no X beside a gift's.
+    let gift = |t: &Target| matches!(t.kind, TargetKind::GiftOnly(_));
+    let own = |t: &Target| matches!(t.kind, TargetKind::UnkickedOnly(_));
+    let kick = row
+        .casting
+        .records
+        .iter()
+        .any(gx_prog::casting::Casting::is_kick);
+    if row.gift
+        && (kick && targets.iter().any(|t| gift(t) || own(t))
+            || row.x != 0 && targets.iter().any(own))
+    {
+        return Err("engine:gift targets with a kicker or {X}".into());
+    }
+    // The two kinds together are a gift's alone (CR 702.174m), never a kicker's.
+    if !row.gift && targets.iter().any(gift) && targets.iter().any(own) {
+        return Err("compile:kicked target with gift".into());
+    }
     let (mut only, mut unkicked) = (0u8, 0u8);
     for (i, t) in targets.iter().enumerate().take(8) {
         match t.kind {

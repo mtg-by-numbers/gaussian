@@ -20,6 +20,7 @@ pub(super) fn amount(ev: &Event) -> u32 {
 
 const _: () = assert!(
     routine::ZONE_BATTLEFIELD == crate::exec::zone_code::BATTLEFIELD as u16
+        && routine::ZONE_HAND == crate::exec::zone_code::HAND as u16
         && routine::ZONE_EXILE == crate::exec::zone_code::EXILE as u16
 );
 

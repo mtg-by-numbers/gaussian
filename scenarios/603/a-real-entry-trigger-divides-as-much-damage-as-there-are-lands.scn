@@ -1,0 +1,70 @@
+# Oracle id 1c995c80-3301-409b-822b-9297aa260823: with five lands its controller divides 5 between two of the three creatures of its
+# opponents: from 1 to 4 for the first, and the rest for the second (CR 601.2d, 603.3d).
+scenario a-real-entry-trigger-divides-as-much-damage-as-there-are-lands
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle trigger damage target multiplayer
+def "Card A" oracle 1c995c80-3301-409b-822b-9297aa260823
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card L" oracle 02418479-9455-417f-a6a1-004356faff37
+
+[setup]
+card p1 hand "Card A" as @d
+card p1 battlefield "Card L" x 5
+card p1 battlefield "Card O" as @own
+card p2 battlefield "Card O" as @a
+card p3 battlefield "Card O" as @b
+card p4 battlefield "Card O" as @c
+mana p1 {5}{G}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @a
+not-offered target @own
+
+[actions]
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode 1
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 4
+p1 choose 1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @a 4
+damage @b 1
+damage @c 0
+damage @own 0
+stack 0

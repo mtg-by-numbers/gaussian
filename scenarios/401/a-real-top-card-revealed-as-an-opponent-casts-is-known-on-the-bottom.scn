@@ -1,0 +1,45 @@
+# CR 401.2, 701.20a: as an opponent casts a spell, p1 reveals the top card of their library (15fbb7b1), which is no
+# creature card, and puts it on the bottom. Every player saw the card and where it went, so all of them know it
+# there, and none knows the new top card.
+scenario a-real-top-card-revealed-as-an-opponent-casts-is-known-on-the-bottom
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag library visibility oracle multiplayer
+def "Deep Listener" oracle 15fbb7b1-c62d-4f82-9f35-2c10299779f4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Open Mind" oracle 0ac7bacd-944d-44f4-927b-28e8c0a4371d
+
+[setup]
+card p1 battlefield "Deep Listener" as @w
+card p1 library "Open Mind" as @a
+card p1 library "Moss Bear" as @t
+card p2 hand "Moss Bear" as @s
+mana p2 {1}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+library p1 @t
+zone @a library
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+not-known @t p1
+not-known @t p2
+not-known @t p3
+not-known @t p4

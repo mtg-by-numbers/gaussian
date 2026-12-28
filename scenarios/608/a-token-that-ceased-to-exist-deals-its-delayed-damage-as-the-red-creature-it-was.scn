@@ -1,0 +1,86 @@
+# The attacker is a token copy: it dies and ceases to exist, and its delayed ability still deals the
+# damage of a red source.
+scenario a-token-that-ceased-to-exist-deals-its-delayed-damage-as-the-red-creature-it-was
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag delayed damage source lki oracle
+def "Red Lifter" oracle 8c3495bf-02e7-4ad9-949d-92eb3d2b662a
+def "Red Ram" oracle 473c9f27-2091-4d87-b279-64b3662c9af8
+def "Tall Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Small Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Mirror Card" oracle a34b7416-cfe3-4a1e-a8c1-a3056b747519
+
+[setup]
+card p1 battlefield "Red Lifter" as @q
+card p1 battlefield "Red Ram" as @o
+card p1 battlefield "Mirror Card" as @r
+card p2 battlefield "Tall Giant" as @k
+await-copy @a @o
+card p1 hand "Small Bolt" as @b1
+card p1 battlefield "Red Land" as @m1
+card p1 hand "Small Bolt" as @b2
+card p1 battlefield "Red Land" as @m2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @r target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @k @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m1
+p1 cast @b1 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m2
+p1 cast @b2 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+stale @a
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k graveyard

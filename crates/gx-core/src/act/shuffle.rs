@@ -78,7 +78,8 @@ impl<C: ChanceSource> ShuffleSource for Via<'_, C> {
     }
 }
 
-/// The marker for `card`'s move into `seat`'s library (see the module doc).
+/// The marker for `card`'s move into `seat`'s library (see the module doc); `card` 0 for an effect
+/// that shuffles the library whatever becomes of the card (CR 701.24c).
 pub(crate) const fn marker(batch: u16, seat: u8, card: u32) -> Event {
     Event::shuffle(batch, seat, NO_ORDER, SourceFlag::Rng)
         .with_cause(MARK)
@@ -91,8 +92,11 @@ pub(super) fn read(ev: &Event) -> Option<(u8, u32)> {
 }
 
 /// Whether an earlier row of the batch still moves `card` to the top of
-/// `seat`'s library.
+/// `seat`'s library; so for no card.
 fn joined(before: &[Event], seat: u8, card: u32) -> bool {
+    if card == 0 {
+        return true;
+    }
     let to = pack_dest(zone::library(usize::from(seat)), Pos::Top);
     before
         .iter()

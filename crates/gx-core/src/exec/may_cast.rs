@@ -19,6 +19,7 @@
 
 use gx_prog::casting::exiled_gains;
 use gx_prog::op::{Ctx, Opcode};
+use gx_prog::side::Permit;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::Source;
 
@@ -28,6 +29,13 @@ use crate::control::cast::origin::{foretell, permit};
 use crate::marks::link::{GIVEN_SUSPEND, PLAY_PERMIT, PLOTTED};
 
 impl Exec<'_> {
+    /// Permission `i` of this routine and its row in the program.
+    fn permit_row<G: EmitStore + Source>(&self, g: &mut G, i: u16) -> Option<(&Permit, u16)> {
+        let prog = self.work.derive.prog;
+        let at = prog.permit_made(self.routine_id(g), u8::try_from(i).ok()?)?;
+        Some((prog.permit(at)?, at))
+    }
+
     /// The permission mark (`marks::link::PLAY_PERMIT`) by which `seat` may play the card `obj` as
     /// permission `i` of this routine says, given now (CR 601.3, 611.2a): `PERMIT`'s, and that of
     /// each op which exiles a card for a player to play. Two permissions on one card are two marks,
@@ -39,17 +47,39 @@ impl Exec<'_> {
         i: u16,
         (pc, op): (u16, Opcode),
     ) -> Result<Event, ExecError> {
-        let (prog, routine) = (self.work.derive.prog, self.routine_id(g));
-        let row = u8::try_from(i)
-            .ok()
-            .and_then(|i| prog.permit_made(routine, i))
-            .and_then(|at| Some((prog.permit(at)?, at)));
-        let Some((p, row)) = row else {
+        let Some((p, row)) = self.permit_row(g, i) else {
             return Err(ExecError::Operand { pc, op });
         };
         let r = g.regions();
         let now = (r.turn_plan.active, r.turn_plan.cursor);
-        let value = permit::mark(p, row, seat, now);
+        let mut value = permit::mark(p, row, seat, now);
+        if p.one {
+            // CR 611.2a: each permission for one card is another: the first of its rows not in use. Past
+            // the last of them the game stops with a word: two would be one.
+            let taken = |v: u16| {
+                crate::marks::used_rows(r.links_free, r.links.len())
+                    .filter_map(|i| r.links.get(i))
+                    .any(|l| l.owner == obj && l.link == PLAY_PERMIT && l.value == v)
+            };
+            let given = |k| permit::mark(p, row + k, seat, now);
+            // Engine point: wrong, the second permission of an ability is the first again.
+            if !gx_state::mutant::on("one-of-permits-are-one") {
+                value = (0..gx_prog::side::ONE_ROWS)
+                    .map(given)
+                    .find(|&v| !taken(v))
+                    .ok_or(ExecError::Emit {
+                        pc,
+                        row: 0,
+                        err: gx_state::event::EmitError::Capacity(
+                            gx_state::journal::CapacityExceeded {
+                                what: gx_state::journal::Capacity::Pool,
+                                need: 1,
+                                free: 0,
+                            },
+                        ),
+                    })?;
+            }
+        }
         Ok(Event::new(K::LinkSet, 0)
             .with_a(obj)
             .with_b(u32::from(PLAY_PERMIT) | (u32::from(value) << 16))
@@ -71,7 +101,9 @@ impl Exec<'_> {
         ) else {
             return Ok(());
         };
-        if live(g, obj).is_none() {
+        // CR 607.2a, 608.2h: the cards exiled with a source that is gone are still those.
+        let named = |p: (&Permit, u16)| p.0.exiled_with;
+        if live(g, obj).is_none() && !self.permit_row(g, Self::imm(i)).is_some_and(named) {
             return Ok(());
         }
         let seat = Self::seat(g, who, pc, op)?;

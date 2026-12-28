@@ -1,0 +1,56 @@
+# An opponent chooses the mode of p1's spell. p3, whom p1 named, leaves instead of answering: p1 names another
+# opponent, who chooses it (CR 700.2e, 800.4g).
+scenario another-opponent-chooses-the-mode-when-the-one-asked-leaves
+cites 800.4g 700.2e
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card L" oracle 67f68a0f-bd3d-47ba-ad99-95c1a2acd170
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card L" as @lore
+mana p1 {4}{U}
+autopay
+card p1 library "Ash Bear" x 12
+card p2 library "Ash Bear" x 12
+card p3 library "Ash Bear" x 12
+card p4 library "Ash Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lore
+p1 choose 2
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 concede
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p4
+not-offered choose p3
+stack 1
+
+[actions]
+p1 choose 3
+
+[expect]
+decision p4 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p4 choose 0
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+stack 0
+zone @lore graveyard

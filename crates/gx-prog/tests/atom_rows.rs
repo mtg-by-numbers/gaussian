@@ -121,7 +121,14 @@ const PINNED: &[Pinned] = &[
         f::STACK,
         p::EVENT_PLAYER,
     ),
-    ("PRINTED", n::PRINTED, cf::CHARS_COPY, 0, 0, p::PRINTED),
+    (
+        "PRINTED",
+        n::PRINTED,
+        cf::CHARS_COPY | cf::CHARS_ABILITIES | cf::CHARS_TYPES | cf::CHARS_SUBTYPES,
+        0,
+        0,
+        p::PRINTED,
+    ),
     ("SEAT_OFFSET", 0, cf::CHARS_CONTROLLER, 0, 0, p::SEATS),
     ("UNBLOCKED", n::DEFENDER, 0, f::COMBAT, 0, p::COMBAT),
     ("FACT", n::DEFENDER, 0, f::DESIGNATION, 0, 0),
@@ -359,6 +366,8 @@ const PINNED: &[Pinned] = &[
         p::COMBAT | p::EVENT_PLAYER,
     ),
     ("CHOSEN_PLAYER", n::CHOSEN, cf::CHARS_CONTROLLER, 0, 0, p::CHOSEN),
+    ("WAS_CAST", n::DEFENDER, 0, f::DESIGNATION, 0, 0),
+    ("PAIRED", n::MARK, 0, f::LINK, 0, p::DAMAGE),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

@@ -4,7 +4,7 @@
 # f15b3b76-d38a-48db-bb44-3296183c8641) then adds that many creatures: four, one for each token of
 # the event as it is then.
 scenario a-real-many-more-tokens-count-every-token-after-a-doubler
-cites 616.1f
+cites 616.1f 614.1a
 source cr-rule 616.1f
 seats 2
 format duel

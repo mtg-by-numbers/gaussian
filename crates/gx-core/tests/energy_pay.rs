@@ -19,7 +19,7 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Timing, mana_bit};
 use gx_prog::spell_legs;
-use gx_state::event::{Event, mana};
+use gx_state::event::{Event, mana, open_mark, rollback};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -378,6 +378,34 @@ fn a_payment_of_any_amount_of_energy_is_one_bounded_pick() {
     assert_eq!(w.energy(seat), 1, "two counters left, one remains");
     assert_eq!(w.hand(seat), hand + 2, "that many cards");
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 107.14, 107.1c: each amount that is listed can be paid, also past 31, and one that is not is
+/// refused. After an undo the same question stands, with the counters back.
+#[test]
+fn each_amount_listed_past_thirty_one_is_paid_again_after_an_undo() {
+    use gx_core::control::{StepError, choose};
+    let mut w = World::new(&[SCALE], 249);
+    let d = w.priority();
+    let seat = d.seat;
+    let mut q = w.activate_and_pass(&d, 0);
+    assert_eq!((q.kind, q.count), (DecisionKind::Choose, 250), "0 to 249");
+    for paid in [31u16, 32, 33, 249] {
+        let refused = w.with(|cx| {
+            let f = cx.frame(q.frame).expect("its frame");
+            choose::resume(cx, f, q, code(class::CHOOSE, 250))
+        });
+        assert_eq!(refused, Err(StepError::OutOfRange), "one more than is held");
+        let i = w.index(&q, code(class::CHOOSE, paid.into())).expect("listed");
+        let mark = open_mark::<J, (), St>(&mut w.g, &()).expect("a mark");
+        let _ = w.apply(&q, i);
+        assert_eq!(w.energy(seat), 249 - paid, "{paid} are paid");
+        let mut keeps = [Event::ZERO; 16];
+        rollback::<J, (), St>(&mut w.g, &mut w.d, &mut (), mark, &mut keeps, &[]).expect("undone");
+        assert_eq!(w.energy(seat), 249);
+        q = decision(w.step());
+        assert_eq!((q.kind, q.count), (DecisionKind::Choose, 250));
+    }
 }
 
 /// CR 107.14, 107.1b: a pick of 0 pays nothing and nothing follows; a payer

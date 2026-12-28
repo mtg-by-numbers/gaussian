@@ -1,0 +1,73 @@
+# Four seats. A real enchantment (Oracle id 214cfbc8-369e-4035-9b65-80d0e0024889) exiles an instant card of its controller that died
+# as a face-down creature. They may cast it until the end of their next turn (CR 611.2a), though the
+# enchantment is gone, for its cost: not while they can't pay. After that turn it stays in exile.
+scenario a-real-permission-of-a-creature-that-died-lasts-to-the-end-of-the-next-turn
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle trigger face-down exile cast duration multiplayer
+def "Stand-in Veil" oracle 214cfbc8-369e-4035-9b65-80d0e0024889
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Veil" as @veil
+card p1 battlefield "Quick Aid" as @aid face-down
+card p1 battlefield "Quick Aid" as @second face-down
+card p1 battlefield "White Plain" as @a tapped
+card p1 battlefield "White Plain" as @b tapped
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @aid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @veil
+
+[expect]
+zone @aid exile
+zone @second exile
+not-castable-impulse @aid
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+castable-impulse @aid
+
+[actions]
+p1 cast @aid as impulse pay @a pay @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aid graveyard
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+zone @second exile
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+zone @second exile
+not-castable-impulse @second

@@ -77,6 +77,9 @@ pub mod link {
     /// Id on a permanent, or on a spell or ability on the stack, holding the card name chosen for
     /// it (a name id; CR 201.4, 607.2d, 608.2d, 614.12).
     pub const CHOSEN_NAME: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::NAME);
+    /// Id on a permanent holding the number its controller chose as it entered (CR 107.1, 607.2d,
+    /// 614.12).
+    pub const CHOSEN_NUMBER: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::NUMBER);
     /// Id on a spell on the stack holding how many +1/+1 counters effects had it enter with, over
     /// all of them (CR 614.1c, 614.12); read as it enters. An object-lifetime mark (CR 400.7).
     pub const ENTERS_WITH_PLUS: u16 = gx_prog::enter::ENTERS_WITH[0].link;
@@ -111,6 +114,10 @@ pub mod link {
     /// 122.6): who put them (`gx_prog::spell::tally::COUNTERS_PUT`, which says what the value
     /// holds), written by `act::counters_put`. Per-turn; no row in a game that does not ask.
     pub const COUNTERS_PUT: u16 = gx_prog::spell::tally::COUNTERS_PUT;
+    /// Id on one of two paired creatures (CR 702.95b): `value` is the other's 16-bit tag. Written by
+    /// `exec::pair`, read by `gx_view::chars::pairs`, freed by `control::pairs` as the pair ends (CR
+    /// 702.95e) and with its owner.
+    pub const PAIRED: u16 = gx_prog::enter::PAIR_LINK;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -504,6 +511,7 @@ pub mod link {
         (CHOSEN_SIZE, "CHOSEN_SIZE"),
         (CHOSEN_PLAYER, "CHOSEN_PLAYER"),
         (CHOSEN_NAME, "CHOSEN_NAME"),
+        (CHOSEN_NUMBER, "CHOSEN_NUMBER"),
         (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
@@ -628,6 +636,7 @@ pub mod link {
         (DISCARDED, "DISCARDED"),
         (OWN_ENTRY, "OWN_ENTRY"),
         (COUNTERS_PUT, "COUNTERS_PUT"),
+        (PAIRED, "PAIRED"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),
@@ -688,6 +697,7 @@ pub mod link {
         (CONVOKED, CONVOKED),
         (TAP_PAID, TAP_PAID),
         (PAID_OBJECT, PAID_OBJECT),
+        (PAIRED, PAIRED),
         LATER_OBJECT,
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),

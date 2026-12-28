@@ -100,11 +100,13 @@ impl OracleBook {
                 on => on,
             };
         }
-        // CR 603.2: a real "becomes the target" row hears a permanent become crewed.
+        // CR 603.2: a real "becomes the target" row, and "activates an ability", hears a permanent become crewed.
         if self.mutation == Mutation::TriggerEventMisread
             && matches!(
                 t.on,
-                gx_prog::spell::On::BecomesTarget | gx_prog::spell::On::PlayerBecomesTarget
+                gx_prog::spell::On::BecomesTarget
+                    | gx_prog::spell::On::PlayerBecomesTarget
+                    | gx_prog::spell::On::Activated(_)
             )
         {
             t.on = gx_prog::spell::On::Crewed;
@@ -412,6 +414,11 @@ impl Program for OracleBook {
         self.book.rare() & gx_prog::rare::SOURCE_WHILE != 0
     }
 
+    /// As `has_source_pick`.
+    fn has_delayed_source(&self) -> bool {
+        self.book.rare() & gx_prog::rare::DELAYED_SOURCE != 0
+    }
+
     fn has_turn_rules(&self) -> bool {
         // The wrong engine that drops every attack requirement reads no row of one either.
         self.mutation != Mutation::Cr2Combat(mutant::cr2_combat::M::MustAttackDropped)
@@ -462,7 +469,10 @@ impl Program for OracleBook {
         fn has_damage_pairs(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
         fn reads_counters_put(&self) -> bool;
+        fn reads_fought(&self) -> bool;
+        fn reads_was_cast(&self) -> bool;
         fn shares_target_types(&self) -> bool;
+        fn reads_pairs(&self) -> bool;
         fn has_prevented_trigger(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
@@ -499,6 +509,7 @@ impl Program for OracleBook {
         fn target_counts(&self, routine: u16) -> u16;
         fn run_word(&self, routine: u16) -> u8;
         fn prints_zero_mana(&self, routine: u16) -> bool;
+        fn ability_sort(&self, routine: u16) -> u8;
         fn mana_with_prev(&self, routine: u16) -> bool;
         fn has_run_words(&self) -> bool;
         fn target_totals(&self, routine: u16) -> &[gx_prog::spell::TargetTotal];
@@ -546,6 +557,7 @@ impl Program for OracleBook {
         fn madness_x(&self, card: u16, face: u8) -> u8;
         fn has_first_tap(&self) -> bool;
         fn has_first_counter(&self) -> bool;
+        fn has_activated_trigger(&self) -> bool;
         fn has_miracle(&self) -> bool;
         fn miracle(&self, card: u16, face: u8) -> bool;
         fn has_rebound(&self) -> bool;
@@ -590,6 +602,7 @@ impl Program for OracleBook {
         fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
         fn protection_filters(&self, card: u16, face: u8) -> &[Filter];
         fn granted_protection_filter(&self, id: u8) -> Option<&Filter>;
+        fn granted_protection_keeps(&self, id: u8) -> u8;
         fn trigger_batch(&self, routine: u16) -> bool;
         fn has_static_conds(&self) -> bool;
         fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;

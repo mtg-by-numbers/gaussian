@@ -1,0 +1,88 @@
+# The enchantment (Oracle id 6106ba65-f07b-41ec-8b59-e052bbde5529) exiles the top card of an opponent's library in each upkeep of its controller, who
+# may play each for as long as it is exiled, with mana of any type. As the monarch they may also cast one of them
+# this turn without paying. They pay for the first: that permission is used, and the free one stands (CR 601.3).
+# The second is cast free, and the third may be cast no more but for its cost.
+scenario a-real-court-lets-one-card-be-cast-free-beside-one-paid-for
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag exile cast oracle
+def "Stand-in Court" oracle 6106ba65-f07b-41ec-8b59-e052bbde5529
+def "Moss Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Court" as @s
+card p1 battlefield "Red Peak" as @m
+card p1 battlefield "Red Peak" as @m2
+card p2 library "Moss Elf" as @d0
+card p2 library "Moss Elf" as @a
+card p2 library "Moss Elf" as @d1
+card p2 library "Moss Elf" as @b
+card p2 library "Moss Elf" as @d2
+card p2 library "Moss Elf" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {C}{C}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p2 end
+p2 pass
+p1 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p1 pass-to p1 main1
+
+[expect]
+zone @a exile
+castable-as @a held-any
+castable-as @a plotted
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p1 pass-to p2 end
+p2 pass
+p1 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p1 pass-to p1 main1
+
+[expect]
+castable-as @a held-any
+castable-as @b plotted
+castable-as @c plotted
+
+[actions]
+p1 cast @a as held-any pay @m
+p1 pass
+p2 pass
+
+[expect]
+zone @a battlefield
+castable-as @b plotted
+castable-as @c plotted
+
+[actions]
+p1 cast @b as plotted
+p1 pass
+p2 pass
+
+[expect]
+zone @b battlefield
+not-castable-as @c plotted
+castable-as @c held-any

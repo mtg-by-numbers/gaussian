@@ -55,6 +55,7 @@ use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
 use super::At;
+use crate::act;
 use crate::trigger::{self, TrigError, link};
 
 /// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD` (from the
@@ -252,6 +253,41 @@ impl Exec<'_> {
         member
             .filter(|m| m.incarnation == 0)
             .map_or(NO_LKI, |m| m.slot)
+    }
+
+    /// The last-known row a program record begins with, and its flag: the object it follows when that is
+    /// kept (`link::KEPT`), else its source when that is gone already.
+    fn lki_row<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, key): (bool, u32),
+        routine: u16,
+        source: u32,
+    ) -> (u16, u8) {
+        if !program {
+            return (NO_LKI, 0);
+        }
+        match self.kept_row(g, delayed::keeps(key as u16)) {
+            NO_LKI => (self.source_row(g, routine, source), 0),
+            row => (row, link::KEPT),
+        }
+    }
+
+    /// The last-known row of `source` that the resolving ability holds, for a delayed trigger of
+    /// `routine` that reads it, when the source is gone already (CR 603.7d, 608.2h); [`NO_LKI`] while it
+    /// is there: `act::delayed_source` then takes it as it leaves.
+    fn source_row<G: EmitStore + ?Sized>(&self, g: &mut G, routine: u16, source: u32) -> u16 {
+        use gx_state::event::push_ability::LKI_MASK;
+        let r = g.regions();
+        let gone = store::resolve(r.slots, ObjRef::from_u32(source)).is_none();
+        if source == 0 || !gone || !act::delayed_source::reads(self.work.derive.prog, routine) {
+            return NO_LKI;
+        }
+        store::resolve(r.slots, ObjRef::from_u32(self.stack_obj))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .filter(|s| s.stack_source == source)
+            .and_then(|s| (s.cast_flags & LKI_MASK).checked_sub(1))
+            .unwrap_or(NO_LKI)
     }
 
     /// Resolves a non-held delayed record's linked object and whether it is
@@ -538,7 +574,8 @@ impl Exec<'_> {
         let Some((player, card)) = self.kept_with(g, keys, (source, controller)) else {
             return Ok(());
         };
-        let mut flags = ((key >> 7) & 1) as u8;
+        let (named_lki, kept) = self.lki_row(g, (program, key), routine, source);
+        let mut flags = kept | ((key >> 7) & 1) as u8;
         if named_key {
             flags |= link::NAMED;
         } else if named != 0 {
@@ -554,16 +591,15 @@ impl Exec<'_> {
         if held_set.is_some() {
             flags |= Self::held_flags((program, routine), kind);
         }
-        if phase_until {
-            flags |= link::PHASE_UNTIL;
-        }
+        flags |= u8::from(phase_until) * link::PHASE_UNTIL;
+        let expires = Self::expiry(g, program, key);
         let rec = Delayed {
             source,
             named,
             routine,
             subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
-            named_lki: self.kept_row(g, program && delayed::keeps(key as u16)),
-            expires: Self::expiry(g, program, key),
+            named_lki,
+            expires,
             kind,
             qualifier,
             controller,

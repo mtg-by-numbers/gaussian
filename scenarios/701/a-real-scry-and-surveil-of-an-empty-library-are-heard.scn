@@ -1,0 +1,72 @@
+# p1's library is empty. Card A (Oracle id 1285a519) scries 1 and card B (Oracle id 18d16129) surveils 1: there is no
+# card to look at and p1 is asked nothing, but p1 has scried and surveiled. Card C (Oracle id 0efbf29c), which counts
+# scries, gets a counter (CR 701.22d), and card D (Oracle id 3bb7041c), which counts surveils, gets one (CR 701.25d).
+scenario a-real-scry-and-surveil-of-an-empty-library-are-heard
+cites 701.22d 701.25d
+source cr-rule 701.25d
+seats 4
+format commander
+tag scry trigger oracle multiplayer
+def "Stand-in Wane" oracle 1285a519-b3a8-4014-8f33-89f3beb0c00b
+def "Stand-in Recall" oracle 18d16129-da25-4120-a343-64ce962abba2
+def "Stand-in Verse" oracle 0efbf29c-09a0-4472-83ad-8d692c0232a5
+def "Stand-in Gnat" oracle 3bb7041c-4f3e-4123-9181-3442ea0c98e8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Wane" as @wane
+card p1 hand "Stand-in Recall" as @recall
+card p1 battlefield "Stand-in Verse" as @verse
+card p1 battlefield "Stand-in Gnat" as @gnat
+card p2 battlefield "Plain Cub" as @cub
+card p3 battlefield "Plain Cub" as @other
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {B}{B}{B}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wane target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @verse verse 1
+counter @gnat +1/+1 0
+
+[actions]
+p1 cast @recall target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @other hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @verse verse 1
+counter @gnat +1/+1 1
+count p1 library 0
+alive p1

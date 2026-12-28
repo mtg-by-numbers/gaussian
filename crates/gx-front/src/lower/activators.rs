@@ -22,7 +22,7 @@ use super::{act_cond, filter::number};
 use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use crate::toggle;
-use gx_ir::ability::{ActCond, Limits};
+use gx_ir::ability::{AbilitySort, ActCond, Limits};
 use gx_ir::cost::CostPart;
 use gx_ir::filter::Filter;
 use gx_ir::value::Value as Num;
@@ -52,12 +52,14 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Re
         cond: None,
         any_player,
         once,
+        sort: None,
     };
     let c = field(l, "condition");
     let word = l.get("keyword").and_then(Value::str);
     // CR 702.193a: a power-up ability is once ever, and costs less the turn its source entered.
     if word == Some("PowerUp") && once && null(Some(c)) && empty(Some(mods)) {
         lim.cond = Some(ActCond::PowerUp);
+        lim.sort = Some(AbilitySort::PowerUp);
         return Ok((lim, None));
     }
     if !null(l.get("keyword")) && !(word == Some("Exhaust") && once) {
@@ -68,6 +70,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Re
         keyword(word, &mut lim)?;
         return Ok((lim, None));
     }
+    lim.sort = (word == Some("Exhaust")).then_some(AbilitySort::Exhaust);
     let cond = if null(Some(c)) {
         None
     } else {
@@ -111,6 +114,7 @@ fn keyword(word: Option<&str>, lim: &mut Limits) -> Result<(), Refusal> {
         ),
         _ => return Err(refuse()),
     };
+    lim.sort = (cond == ActCond::Boast).then_some(AbilitySort::Boast);
     lim.cond = (!toggle::on(always)).then_some(cond);
     lim.once_each_turn = !toggle::on(often);
     Ok(())

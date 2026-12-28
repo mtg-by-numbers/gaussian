@@ -246,9 +246,23 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     spell: &Spell<'_>,
     way: Way,
 ) -> Result<bool, StepError> {
+    // CR 601.2b, 702.174m: a gift costs nothing, so the spell with its promise may be payable.
+    let gift = spell.gift && spell.targets.iter().any(|t| t.unkicked_only);
+    Ok(hopeless_as(cx, active, who, spell, (way, way.branch == 2))?
+        && (!gift || hopeless_as(cx, active, who, spell, (way, true))?))
+}
+
+/// [`hopeless`] with the targets of a spell that has its optional extra (`extra`), or has not.
+fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    who: (u8, u16, u16, u8),
+    spell: &Spell<'_>,
+    (way, extra): (Way, bool),
+) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (seat, slot, card, face) = who;
-    let (alt, kicked) = (way.branch == 1, way.branch == 2);
+    let alt = way.branch == 1;
     let flex = if cx.env.flex_pips && way.printed_cost {
         prog.flex_pips(card, face)
     } else {
@@ -263,7 +277,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(false);
     }
     let by_cost = cx.env.has_casting.then_some((card, face, alt));
-    let skip = unfilled(prog, spell, by_cost, kicked);
+    let skip = unfilled(prog, spell, by_cost, extra);
     let more = active.eases() && chooses_more(prog, spell, skip);
     if more && !gx_state::mutant::on("target-tax-lone-target-eases") {
         return Ok(false);
@@ -343,7 +357,7 @@ fn unfilled(
     let skip = by_cost.map_or(0, |(card, face, alt)| {
         inactive_alt_mask_for(prog, card, face, alt)
     });
-    joint::inactive_mask(spell.targets, true, kicked, skip)
+    joint::inactive_mask(spell.targets, kicked, skip)
 }
 
 /// Whether the cast could choose something besides, a further mode or a place that it may leave empty

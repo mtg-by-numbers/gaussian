@@ -5,10 +5,9 @@
 
 use std::fmt::Write;
 
-use super::runs;
 use gx_scenario::dsl::{self, Setup, Step, Zone};
 use gx_scenario::run::engine::twin::{self, Compared};
-use gx_scenario::run::{self, Outcome};
+use gx_scenario::{ledger, run};
 
 /// The other card: a creature for no mana, so that it can be cast, turned face up and counted
 /// where the card it stands for could not. A real one beside real cards, a stub beside stubs.
@@ -55,32 +54,99 @@ fn texts(text: &str, zone: Zone) -> Option<(String, String)> {
     Some((a, b))
 }
 
+/// The scenarios are dealt to the two parts (`corpus_a`, `corpus_b`) by a hash of their path, so a
+/// scenario stays in its part when others are added. Each part is its own process and needs no run
+/// of the corpus: every scenario passes (`proves.rs`, in `corpus`), so each is compared, but for
+/// those with real cards where there is no card data.
+const PARTS: u64 = 2;
+
+fn part_of(path: &str) -> u64 {
+    let byte = |h: u64, b: u8| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    path.bytes().fold(0xcbf2_9ce4_8422_2325, byte) % PARTS
+}
+
 #[test]
-fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards() {
-    let (root, _, clean) = runs::clean();
-    let jobs: Vec<(&str, Zone)> = clean
-        .iter()
-        .filter(|r| r.outcome == Outcome::Pass)
-        .flat_map(|r| [Zone::Library, Zone::Hand].map(|z| (r.path.as_str(), z)))
+fn every_scenario_is_in_exactly_one_part() {
+    let root = ledger::root().expect("repo root");
+    let files = run::files(&root);
+    let mut held = [0; PARTS as usize];
+    for p in &files {
+        let path = p.strip_prefix(&root).unwrap_or(p).display().to_string();
+        held[part_of(&path) as usize] += 1;
+    }
+    println!("parts: {held:?} of {} scenarios", files.len());
+    assert_eq!(held.iter().sum::<usize>(), files.len());
+    assert!(held.iter().all(|&n| n > 0), "a part is empty: {held:?}");
+}
+
+#[test]
+fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards_shard_a() {
+    hidden_cards(0);
+}
+
+#[test]
+fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards_shard_b() {
+    hidden_cards(1);
+}
+
+fn hidden_cards(part: u64) {
+    let root = ledger::root().expect("repo root");
+    let cards = gx_front::ogram::default_dir().is_some();
+    let paths: Vec<String> = (run::files(&root).iter())
+        .map(|p| p.strip_prefix(&root).unwrap_or(p).display().to_string())
+        .filter(|p| part_of(p) == part)
+        .collect();
+    let jobs: Vec<(&str, Zone)> = (paths.iter())
+        .flat_map(|p| [Zone::Library, Zone::Hand].map(|z| (p.as_str(), z)))
         .collect();
     let done = run::par_map(&jobs, run::threads(), |(path, zone)| {
         let text = std::fs::read_to_string(root.join(path)).expect("a scenario");
-        let (a, b) = texts(&text, *zone)?;
+        if !cards && dsl::parse(&text).is_ok_and(|sc| sc.uses_oracle()) {
+            return None;
+        }
         let game = |t: &str| dsl::parse(t).unwrap_or_else(|e| panic!("{path}: {e:?}"));
-        Some(twin::compare(&game(&a), &game(&b)))
+        match texts(&text, *zone) {
+            Some((a, b)) => Some(twin::compare_with_reorders(
+                &game(&a),
+                &game(&b),
+                *zone == Zone::Library,
+            )),
+            // A library-only scenario whose library cards are all named still gets the
+            // two-copy hidden reorder check.
+            None if *zone == Zone::Library => Some(twin::compare_reorders(&game(&text))),
+            None => None,
+        }
     });
-    let (mut games, mut hidden, mut parted, mut leaks) = (0, 0, 0, Vec::new());
+    let (mut games, mut hidden, mut reorders, mut parted, mut leaks) = (0, 0, 0, 0, Vec::new());
     for ((path, zone), c) in jobs.iter().zip(done) {
-        let Some(Compared { hidden: h, parted: p, leak, .. }) = c else { continue };
-        games += usize::from(h > 0);
+        let Some(Compared {
+            hidden: h,
+            reorders: r,
+            parted: p,
+            leak,
+            ..
+        }) = c
+        else {
+            continue;
+        };
+        games += usize::from(h > 0 || r > 0);
         hidden += h;
+        reorders += r;
         parted += usize::from(p);
         if let Some((line, seat, what)) = leak {
-            leaks.push(format!("{path}: other cards in {zone:?}, line {line}, p{}: {what}", seat + 1));
+            leaks.push(format!(
+                "{path}: other cards or reorder in {zone:?}, line {line}, p{}: {what}",
+                seat + 1
+            ));
         }
     }
-    println!("twins: {games} games, {hidden} seat blobs with a hidden card that differs, {parted} games parted");
+    println!(
+        "twins: {} comparisons, {games} games, {hidden} seat blobs with a hidden card that differs, \
+         {reorders} seat blob pairs across hidden reorders, {parted} games parted",
+        jobs.len()
+    );
     assert!(games > 0, "no game had a hidden card that differs");
+    assert!(reorders > 0, "no game compared seat blobs across hidden reorders");
     assert!(
         leaks.is_empty(),
         "{} game(s) show a seat something of a card it may not look at:\n{}",
@@ -174,5 +240,114 @@ fn a_question_about_an_opening_hand_is_not_shown_to_the_others() {
     let (no, other) = (play("Asked", "p1 choose done\n"), play("Twin Card", ""));
     for seat in 1..4 {
         assert!(no[seat] == other[seat], "p{} can tell the two apart", seat + 1);
+    }
+}
+
+/// CR 401.2 (#7825): p1 knows `@a`, `@b`, `@c` in p2's library; p2 scries 2
+/// and sends `@a` to the bottom in one branch and `@b` in the other. Comparing
+/// p1's exported copy before and after reveals nothing about which card went to
+/// the bottom: p1's post-scry copies are byte-identical while p2's differ.
+#[test]
+fn a_scry_to_the_bottom_gives_p1_the_same_exported_copy_whichever_card_went() {
+    use gx_blob::StoreCodec as _;
+    let root = gx_scenario::ledger::root().expect("repo root");
+    let text_a = std::fs::read_to_string(
+        root.join("scenarios/401/a-real-scry-that-sends-one-of-two-to-the-bottom-hides-which.scn"),
+    )
+    .expect("scenario");
+    let text_b = text_a.replace("p2 choose @a", "p2 choose @b");
+    assert_ne!(text_a, text_b, "the two scry choices differ");
+    let before_text = text_a.split("p2 choose @a").next().expect("prefix");
+    let before = twin::seats(&dsl::parse(before_text).expect("parses")).expect("before scry");
+    let after_a = twin::seats(&dsl::parse(&text_a).expect("parses")).expect("branch a");
+    let after_b = twin::seats(&dsl::parse(&text_b).expect("parses")).expect("branch b");
+    assert_ne!(before[0].0, after_a[0].0, "scry changed p2's library");
+    assert_eq!(
+        after_a[0].0, after_b[0].0,
+        "p1's exported copy must not distinguish whether @a or @b went to the bottom"
+    );
+    assert_ne!(after_a[1].0, after_b[1].0, "p2 sees which card went to the bottom");
+    // Post-scry copy (L0) decodes cleanly.
+    let mut g = Box::new(gx_state::store::n4::Store::EMPTY);
+    g.decode(&after_a[0].0).expect("post-scry copy decodes");
+}
+
+/// #7825: in `608/a-real-look-exiles-two-cards-for-an-opponent-to-take-one`,
+/// `Resolve` registers stay hidden for every seat (including the asked player),
+/// `StoreCodec::decode` refuses the mid-resolution redacted copy with
+/// `CodecError::Invalid(Invalid::RedactedResolve)`, and `gx-core::control`
+/// refuses to play on from it (`StepError::RedactedResolve`) even when loaded
+/// via `decode_view`.
+#[test]
+fn mid_resolution_redacted_copy_hides_registers_and_refuses_to_play_on() {
+    use gx_blob::{CodecError, Invalid, StoreCodec as _};
+    use gx_core::control::{Env, StepError, StoreRng, apply, control_generation, step};
+    use gx_state::event::emit::{DECISION_PENDING, RESOLVE_KIND, frame};
+    use gx_state::journal::NoJournal;
+    use gx_state::scratch::n4::Scratch;
+    use gx_state::store::d04_control_stack::FrameResolve;
+    use gx_state::store::n4::{Derived, Store};
+
+    struct EmptyProg;
+    impl gx_view::ce::part::Program for EmptyProg {
+        fn face(&self, _: u16, _: u8) -> gx_view::ce::part::Face {
+            Default::default()
+        }
+    }
+
+    let root = gx_scenario::ledger::root().expect("repo root");
+    let text = std::fs::read_to_string(
+        root.join("scenarios/608/a-real-look-exiles-two-cards-for-an-opponent-to-take-one.scn"),
+    )
+    .expect("scenario");
+    let mid = text.split("p3 choose yes").next().expect("mid-resolution prefix");
+    let copies = twin::seats(&dsl::parse(mid).expect("parses")).expect("plays to mid-res");
+    for (seat, (blob, open)) in copies.iter().enumerate() {
+        assert!(*open, "seat {seat}: decision is open mid-resolution");
+        let mut store = Box::new(Store::EMPTY);
+        assert_eq!(
+            store.decode(blob),
+            Err(CodecError::Invalid(Invalid::RedactedResolve)),
+            "seat {seat}: decode must refuse mid-resolution redacted copy"
+        );
+        store.decode_view(blob).expect("decode_view");
+        let mut at = usize::from(store.control.top);
+        let mut saw_resolve = false;
+        for _ in 0..store.control.depth {
+            let kind = store.frames[at + frame::KIND];
+            let below = u16::from_le_bytes([
+                store.frames[at + frame::BELOW],
+                store.frames[at + frame::BELOW + 1],
+            ]);
+            if kind == RESOLVE_KIND {
+                saw_resolve = true;
+                let r0 = at + core::mem::offset_of!(FrameResolve, regs);
+                let r1 = at + core::mem::offset_of!(FrameResolve, iter);
+                let aux = at + core::mem::offset_of!(FrameResolve, aux);
+                assert!(store.frames[r0..r1].iter().all(|&b| b == 0), "seat {seat}: regs");
+                assert_eq!(&store.frames[aux..aux + 4], &[0; 4], "seat {seat}: aux");
+            }
+            if below == frame::NONE_BELOW {
+                break;
+            }
+            at = usize::from(below);
+        }
+        assert!(saw_resolve, "scenario must be mid-resolution");
+
+        let (mut d, mut x) = (Box::new(Derived::ZERO), Box::new(Scratch::ZERO));
+        let tag = control_generation(&mut *d);
+        let mut rng = StoreRng;
+        let mut env = Env::new(&mut rng, &EmptyProg, &mut *x);
+        assert_eq!(
+            apply::<NoJournal, (), Store, StoreRng>(&mut *store, &mut *d, &mut (), &mut env, tag, 0),
+            Err(StepError::RedactedResolve),
+            "seat {seat}: apply must refuse to play on"
+        );
+        store.control.flags &= !DECISION_PENDING;
+        assert_eq!(
+            step::<NoJournal, (), Store, StoreRng>(&mut *store, &mut *d, &mut (), &mut env),
+            Err(StepError::RedactedResolve),
+            "seat {seat}: step must refuse to advance"
+        );
     }
 }

@@ -1,0 +1,73 @@
+# Card A (Oracle id 1463795b) lets each player draw one card in a turn, and card B (Oracle id 8ccb3bca) lets each
+# opponent of p1 draw up to three. p2 has drawn one, so no number is left to choose and p2 is not asked; p3 and p4 may
+# choose 0 or 1, not more (CR 121.2b, 121.3). When card A has left, another card B offers the whole three.
+scenario a-real-number-of-draws-stops-at-what-each-player-may-draw
+cites 121.2b
+source cr-rule 121.2b
+seats 4
+format commander
+tag draw static cant trigger choice oracle multiplayer
+def "Stand-in Law" oracle 1463795b-ec0c-44d6-ae1a-55f78d9843ec
+def "Stand-in Servant" oracle 8ccb3bca-73da-450d-a9d0-61d3e2bd05a5
+
+[setup]
+card p1 battlefield "Stand-in Law" as @law
+card p1 hand "Stand-in Servant" as @first
+card p1 hand "Stand-in Servant" as @second
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p2 1
+p1 op MOVE @first battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+offered mode 1
+not-offered mode 2
+not-offered mode 3
+
+[actions]
+p3 choose 1
+
+[expect]
+decision p4 choose
+not-offered mode 2
+
+[actions]
+p4 choose 0
+
+[expect]
+count p2 library 8
+count p3 library 8
+count p4 library 9
+
+[actions]
+p1 op MOVE @second battlefield
+p1 op MOVE @law graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered mode 3
+
+[actions]
+p2 choose 3
+p3 choose 2
+p4 choose 0
+
+[expect]
+count p2 library 5
+count p3 library 6
+count p4 library 9

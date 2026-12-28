@@ -1,0 +1,52 @@
+# CR 611.3a, 305.1. Four seats. "During your turn, if an opponent lost life this turn, you may play lands and cast spells
+# from among cards exiled with this enchantment" (Oracle id b391a4ce). The land it exiles in p1's upkeep is played once p3 has
+# lost life, not after p1 has.
+scenario a-real-enchantment-lets-its-player-play-the-exiled-land-once-an-opponent-lost-life
+cites 611.3a 607.2a 305.1
+source cr-rule 611.3a
+seats 4
+format commander
+tag exile permission cast oracle multiplayer
+def "Stand-in Pit" oracle b391a4ce-52ce-4a8c-bbe5-6053951ee1d4
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Pit" as @e
+card p1 library "Green Grove" as @land
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main1
+
+[expect]
+zone @land exile
+not-playable @land
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+not-playable @land
+
+[actions]
+p1 op LOSE_LIFE p3 1
+
+[expect]
+playable @land
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield

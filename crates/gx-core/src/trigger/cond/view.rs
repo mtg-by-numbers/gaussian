@@ -85,6 +85,8 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
             gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
             some_player::turn_history(g, prog, c, (ctl, source), actor, id)
         }),
+        // CR 508.1, 611.3a: "as long as you attacked this turn", or didn't (value 0).
+        cond::ATTACKED_THIS_TURN => super::attacked_this_turn(g, ctl) == (c.value != 0),
         cond::MAX_SPEED => max_speed_holds(g, v, c, ctl, None),
         cond::OPP_MORE_LIFE
         | cond::OPP_MORE_COUNT

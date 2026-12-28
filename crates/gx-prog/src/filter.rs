@@ -14,6 +14,16 @@ use crate::op::spec::facet::{self as f, FacetSet};
 
 use eval::holds;
 
+/// Which Auras a granted protection does not remove (CR 702.16n, `Program::granted_protection_keeps`).
+pub mod keeps {
+    /// It removes any with the quality.
+    pub const NONE: u8 = 0;
+    /// Not the Aura that grants it.
+    pub const GRANTER: u8 = 1;
+    /// Not any Aura.
+    pub const AURAS: u8 = 2;
+}
+
 /// Clauses a filter holds, at most (02-filter `clause_count`).
 pub const MAX_CLAUSES: usize = 4;
 /// Residual atoms a filter holds, at most.
@@ -202,6 +212,10 @@ pub mod cmp {
     pub const GT: u8 = 4;
     /// Greater than or equal.
     pub const GE: u8 = 5;
+    /// An odd number; the atom's value is not read (CR 107.1).
+    pub const ODD: u8 = 6;
+    /// An even number, zero among them; the atom's value is not read (CR 107.1).
+    pub const EVEN: u8 = 7;
     /// Flag on a code: the right side is operand 0 plus the value
     /// ([`FilterCx::x`]; the announced X, CR 107.3a, unless the filter's
     /// operand names another value).
@@ -575,6 +589,8 @@ pub struct Candidate {
     /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
     /// only for a filter that [reads it](Filter::reads_commander).
     pub commander: bool,
+    /// Whether it was cast ([`atom::WAS_CAST`]), filled beside `turn_history`, else false.
+    pub was_cast: bool,
     /// The seat it attacks, as a [`defender`] code (CR 508.1b) in the low
     /// nibble, and the seat it was declared against plus 1 (CR 508.7a) in the
     /// high one ([`defender::declared`]), and the [`defender::HAD_TO`] bit (CR

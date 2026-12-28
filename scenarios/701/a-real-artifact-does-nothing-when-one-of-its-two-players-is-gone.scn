@@ -1,0 +1,42 @@
+# b48befc5 targets p2 and p3, and p3 leaves the game in response: p2 keeps the total. A second one has p1
+# and p2 exchange theirs.
+scenario a-real-artifact-does-nothing-when-one-of-its-two-players-is-gone
+cites 701.12c
+source cr-rule 701.12c
+seats 4
+format commander
+tag life exchange oracle multiplayer
+def "Card A" oracle b48befc5-a9f2-4a64-a16d-c883b034ea9c
+
+[setup]
+life p2 9
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card A" as @c2
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 0 target p2 target p3
+p3 concede
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+life p2 9
+count p1 stack 0
+
+[actions]
+p1 activate @c2 ability 0 target p2 target p1
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+life p2 40
+life p1 9

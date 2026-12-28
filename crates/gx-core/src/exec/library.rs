@@ -56,7 +56,7 @@ mod mill;
 mod put_attached;
 mod scry;
 pub(crate) use mill::asked as mill_asked;
-pub(crate) use scry::State as ScryState;
+pub(crate) use scry::{Cards, State as ScryState, offered};
 
 /// `SEARCH`'s counts flag: a choice among the looked-at cards of `s1`
 /// (the module doc).
@@ -113,6 +113,8 @@ pub mod put_flag {
     /// It enters under its owner's control, whatever the seat operand
     /// (CR 110.2a).
     pub const OWNER: u16 = 32;
+    /// It enters flipped (CR 110.5b, 710.2).
+    pub const FLIPPED: u16 = 64;
 }
 
 /// Every `PUT_ONTO_BATTLEFIELD` flag bit.
@@ -121,7 +123,8 @@ const KNOWN_FLAGS: u16 = put_flag::TAPPED
     | put_flag::CONVERTED
     | put_flag::PLUS_ONE
     | put_flag::MINUS_ONE
-    | put_flag::OWNER;
+    | put_flag::OWNER
+    | put_flag::FLIPPED;
 
 /// The `AddCounters` row of the one counter a put object enters with (CR
 /// 122.6, 614.1c): it names the object the move makes (CR 400.7) and follows
@@ -329,10 +332,8 @@ impl Exec<'_> {
             // stack it goes to its owner's graveyard instead.
             // Engine point (CR 712.11a): wrong, any card with a second face
             // enters transformed.
-            if !matches!(
-                self.work.derive.prog.layout(sl.card),
-                layout::TRANSFORMING | layout::MODAL
-            ) && !gx_state::mutant::on("put-transformed-any-layout")
+            if !layout::double_faced(self.work.derive.prog.layout(sl.card))
+                && !gx_state::mutant::on("put-transformed-any-layout")
             {
                 return Ok(());
             }
@@ -357,6 +358,15 @@ impl Exec<'_> {
                 return self.moved::<J, L, G>(g, d, log, a, o, pc);
             }
             face |= enter_face::TRANSFORMED | 1;
+        }
+        // CR 110.5b, 710.2: a flip card shows its lower half; any other card has
+        // the status alone, which what it copies may read.
+        // Wrong engine (CR 710.2): it enters unflipped.
+        if flags & put_flag::FLIPPED != 0
+            && !super::faces::turn::noop(gx_state::event::emit::face_change::FLIP)
+        {
+            let half = self.work.derive.prog.layout(sl.card) == layout::FLIP;
+            face |= enter_face::FLIPPED | u32::from(half);
         }
         // CR 303.4h, 303.4i: the host an effect puts it onto the battlefield
         // attached to, if it may be.

@@ -1,6 +1,6 @@
 //! `gx-front::lower::replace_draw`: a draw that becomes no draw, more draws, more
-//! draws with a loss of life, a win of the game, or one thing its replacement's controller does
-//! (CR 104.2b, 121.6, 614.1a, 614.11).
+//! draws with a loss of life, a win of the game, or one thing its replacement's controller does,
+//! always or when that player so chooses (CR 104.2b, 121.6, 614.1a, 614.10, 614.11).
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -9,7 +9,7 @@ use super::{args, filter, kind, replace_body};
 use crate::json::Value;
 use gx_ir::ability::{DrawnInstead, Repl};
 use gx_ir::filter::{PlayerRef, PlayerSet};
-use gx_ir::shield::{BodyAct, BodyStep};
+use gx_ir::shield::{BodyAct, BodyOn, BodyStep};
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -52,10 +52,24 @@ pub(super) fn repl(player: &Value, x: &Value) -> Option<Repl> {
     {
         return None;
     }
-    let (cancel, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
-    if change(cancel)?.str() != Some("Cancel") {
-        return None;
-    }
+    let all = x.get("body")?.get("instructions")?.arr()?;
+    let chosen = chosen(all).filter(|_| yours);
+    let rest = match &chosen {
+        Some(c) => c,
+        None => cancelled(all)?,
+    };
+    let instead = plain(rest, yours).or_else(|| run(rest, yours))?;
+    Some(Repl::DrawInstead {
+        players,
+        later,
+        instead,
+        optional: chosen.is_some(),
+    })
+}
+
+/// What needs no question and no result in place of a draw: no draw, more draws, a loss of life with
+/// them, a win, or one thing done a fixed number of times.
+fn plain(rest: &[Value], yours: bool) -> Option<DrawnInstead> {
     let ops: Option<Vec<&Value>> = rest
         .iter()
         .map(|i| (kind(i) == Some("Effect")).then(|| field(args(i), "operation")))
@@ -67,7 +81,7 @@ pub(super) fn repl(player: &Value, x: &Value) -> Option<Repl> {
             .then(|| constant(field(a, "amount")))
             .flatten()
     };
-    let instead = match ops?.as_slice() {
+    Some(match ops?.as_slice() {
         [] => DrawnInstead::Nothing,
         [one] => {
             let a = args(one);
@@ -85,21 +99,127 @@ pub(super) fn repl(player: &Value, x: &Value) -> Option<Repl> {
         }
         [draw, lose] => DrawnInstead::DrawAndLose(number(draw, "Draw")?, number(lose, "LoseLife")?),
         _ => return None,
-    };
-    Some(Repl::DrawInstead {
-        players,
-        later,
-        instead,
     })
+}
+
+/// Anything else that `rest` has the player who would draw do in its place, as the text of an ability of
+/// that player (CR 614.11). `yours`: only your draws are replaced. A text that names this permanent's
+/// controller beside another player's draw is not read.
+fn run(rest: &[Value], yours: bool) -> Option<DrawnInstead> {
+    let steps = Value::Arr(rest.iter().map(drawn_not).collect());
+    let whole = Value::Obj(vec![("instructions".into(), steps)]);
+    let text = drawer(&whole, yours)?;
+    let since = crate::fields::mark();
+    let body = super::ability::body(Some(&text), Vec::new()).ok()?;
+    crate::fields::read_rewritten(since, &whole, &text);
+    Some(DrawnInstead::Run(Box::new(body)))
+}
+
+/// `v` without the steps that say once more that the draw doesn't happen.
+fn drawn_not(v: &Value) -> Value {
+    match v {
+        Value::Arr(all) => {
+            let steps = all.iter().filter(|v| !cancels(v));
+            Value::Arr(steps.map(drawn_not).collect())
+        }
+        Value::Obj(all) => {
+            let one = |(k, v): &(String, Value)| (k.clone(), drawn_not(v));
+            Value::Obj(all.iter().map(one).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// `v` with the player who would draw as the ability's controller; `None` when it names this permanent's
+/// controller and that may be another player.
+fn drawer(v: &Value, yours: bool) -> Option<Value> {
+    let you = || Value::Str("AbilityController".into());
+    Some(match v {
+        Value::Str(s) if s == "EventSubject" => you(),
+        Value::Str(s) if s == "AbilityController" => yours.then(you)?,
+        Value::Arr(all) => {
+            let steps = all.iter().map(|v| drawer(v, yours));
+            Value::Arr(steps.collect::<Option<_>>()?)
+        }
+        Value::Obj(all) => {
+            let one = |(k, v): &(String, Value)| Some((k.clone(), drawer(v, yours)?));
+            Value::Obj(all.iter().map(one).collect::<Option<_>>()?)
+        }
+        other => other.clone(),
+    })
+}
+
+/// The instructions after the change that cancels the draw.
+fn cancelled(all: &[Value]) -> Option<&[Value]> {
+    let (first, rest) = all.split_first()?;
+    cancels(first).then_some(rest)
+}
+
+/// Whether `i` is the change that cancels the draw.
+fn cancels(i: &Value) -> bool {
+    change(i).and_then(Value::str) == Some("Cancel")
+}
+
+/// What you may do in place of your draw: of the programs you choose from, those before the last, when
+/// the last one draws the card after all; more than one of them are a choice of their own. The data may
+/// cancel the draw before the choice too.
+fn chosen(all: &[Value]) -> Option<Vec<Value>> {
+    let [one] = cancelled(all).unwrap_or(all) else {
+        return None;
+    };
+    let op = args(one).get("operation")?;
+    let a = args(op);
+    let you = |who: &Value| filter::player_set(who).ok() == Some(PlayerSet::One(PlayerRef::You));
+    let (last, first) = field(a, "options").arr()?.split_last()?;
+    let steps = |o| args(o).get("instructions")?.arr();
+    let [drawn] = cancelled(steps(last)?)? else {
+        return None;
+    };
+    let draw = args(drawn).get("operation")?;
+    let whole = kind(one) == Some("Effect")
+        && kind(op) == Some("ChooseAction")
+        && you(field(a, "actor"))
+        && matches!(field(a, "villainous"), Value::Bool(false))
+        && kind(drawn) == Some("Effect")
+        && kind(draw) == Some("Draw")
+        && you(field(args(draw), "players"))
+        && constant(field(args(draw), "amount")) == Some(1);
+    if !whole {
+        return None;
+    }
+    let done: Option<Vec<Vec<Value>>> = (first.iter())
+        .map(|o| Some(cancelled(steps(o)?)?.to_vec()))
+        .collect();
+    let mut done = done?;
+    if let [_] = done.as_slice() {
+        return done.pop();
+    }
+    let put = |v: &Value, k: &str, new: Value| super::anyof::with(v, k, &new);
+    let options = (first.iter().zip(done))
+        .map(|(o, d)| put(o, "args", put(args(o), "instructions", Value::Arr(d))))
+        .collect();
+    let op = put(op, "args", put(a, "options", Value::Arr(options)));
+    Some(vec![put(one, "args", put(args(one), "operation", op))])
+}
+
+/// Whether `instead` is done to the permanent the replacement belongs to.
+pub(super) fn on_source(instead: &DrawnInstead) -> bool {
+    matches!(
+        instead,
+        DrawnInstead::Step(BodyStep {
+            act: BodyAct::Put(..),
+            ..
+        })
+    )
 }
 
 /// The one instruction `i` done in place of the draw by the replacement's controller.
 fn done(i: &Value) -> Option<BodyStep> {
     let step = replace_body::step(i, None)?;
-    // Counters and milled cards in place of a draw: no card that is served has them.
+    // Counters elsewhere and milled cards in place of a draw: no card that is served has them.
     let known = matches!(
         step.act,
-        BodyAct::Draw | BodyAct::GainLife | BodyAct::Tokens(_)
+        BodyAct::Draw | BodyAct::GainLife | BodyAct::Tokens(_) | BodyAct::Put(_, BodyOn::Source)
     );
     (known && step.fixed != 0).then_some(step)
 }

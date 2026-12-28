@@ -34,13 +34,13 @@ pub(super) const MAX_SHARES: usize = 2 * (stack_word::MAX_RUN - 1);
 const _: () = assert!(stack_word::run_words(MAX_SHARES) == stack_word::MAX_RUN);
 const _: () = assert!(MAX_SHARES < u64::BITS as usize);
 
-/// The amount `spell`, stack object `o` cast by `seat` in the frame at `at`, divides (CR 601.2d):
-/// its constant, or the most targets its run word allows.
-pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The amount `spell`, stack object `o` of `seat`, divides (CR 601.2d, 602.2b, 603.3d): its constant,
+/// or the most targets its run word allows (`run::allowed`, which says what `ability` and `at` are).
+pub(in crate::control) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spell: &Spell<'_>,
+    (spell, ability): (&Spell<'_>, bool),
     (o, seat): (ObjRef, u8),
-    at: usize,
+    at: Option<usize>,
 ) -> Result<u16, StepError> {
     if spell.divide & DIVIDE_READ == 0 {
         return Ok(spell.divide);
@@ -48,7 +48,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if spell.divide != DIVIDE_WORD {
         return Ok(0);
     }
-    super::run::allowed(cx, (o, seat), spell, at)
+    super::run::allowed(cx, (o, seat), (spell, ability), at)
 }
 
 /// The entry where the picks of `spell`'s run word start, when it divides over one.

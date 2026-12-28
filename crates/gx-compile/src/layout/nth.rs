@@ -60,6 +60,13 @@ fn tally(
         (On::Discard, _) | (_, TriggerEvent::ZoneChange { .. }) if n == 1 => {
             first_batch(ev, &mut c.watches, st)?
         }
+        // CR 701.25d: each surveil counts once, however many cards.
+        (On::Surveils, _) if n == 1 => routine::m1p::history::watch_in(
+            WatchEdge::Surveilled,
+            &Filter::Any,
+            &mut c.watches,
+            st,
+        )?,
         // No M1 card gains or loses life a second or later time in a turn:
         // the tally counts points, so "the second time" is not the tally's `2`.
         (On::GainLife, _) => return Err("engine:nth life gain".into()),
@@ -130,18 +137,29 @@ fn first_batch(ev: &TriggerEvent, watches: &mut Vec<Watch>, st: &Subtypes) -> Re
     routine::m1p::history::batches_of(edge, &cards, watches, st)
 }
 
-/// Whether the first time each turn of `ev` is counted by [`first_batch`]: any batch of discards, and
-/// a batch of cards put into a graveyard from anywhere.
-fn by_batches(on: On, ev: &TriggerEvent) -> bool {
-    on == On::Discard
-        || matches!(
-            ev,
-            TriggerEvent::ZoneChange {
-                from: None,
-                to: Zone::Graveyard,
-                ..
-            }
-        )
+/// Whether the first time each turn of `ev` is counted by a watch: a surveil, any batch of discards, and a
+/// batch of cards put into a graveyard from anywhere ([`first_batch`]).
+fn by_watch((on, batch): (On, bool), ev: &TriggerEvent) -> bool {
+    on == On::Surveils
+        || batch
+            && (on == On::Discard
+                || matches!(
+                    ev,
+                    TriggerEvent::ZoneChange {
+                        from: None,
+                        to: Zone::Graveyard,
+                        ..
+                    }
+                ))
+}
+
+/// Whether a wrong compile takes the first time of `on` for the once-each-turn mark.
+fn marked_first(on: On) -> bool {
+    if on == On::Surveils {
+        crate::toggle::on("first-surveil-is-once-each-turn")
+    } else {
+        crate::toggle::on("first-batch-is-once-each-turn")
+    }
 }
 
 /// The condition of "the Nth counter is put" (CR 122.7, 603.2).
@@ -248,10 +266,11 @@ pub(super) fn cond(
         {
             (tally(on, (n, from_nth), ev, body, (st, c))?, 0)
         }
-        // CR 603.2, 603.2c: "one or more" for the first time each turn. Wrong compile (scenario
-        // mutant): the once-each-turn mark, which misses what happened before the source was there.
-        Some(1) if batch && by_batches(on, ev) => {
-            if crate::toggle::on("first-batch-is-once-each-turn") {
+        // CR 603.2, 603.2c, 701.25d: "one or more", or a surveil, for the first time each turn. Wrong
+        // compile (scenario mutants): the once-each-turn mark, which misses what happened before the
+        // source was there.
+        Some(1) if by_watch((on, batch), ev) => {
+            if marked_first(on) {
                 return Ok((plain()?, this::ONCE_EACH_TURN));
             }
             (tally(on, (1, false), ev, body, (st, c))?, 0)

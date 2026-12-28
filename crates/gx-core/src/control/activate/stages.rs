@@ -335,7 +335,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             return Ok(Flow::Continue);
         }
     }
-    finish(cx, f, seat)
+    finish(cx, f, seat, src)
 }
 
 /// The "tapped for mana" rows that heard the tap of the mana ability in `f`
@@ -356,7 +356,7 @@ pub(super) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if let Some(flow) = mana_trigger::tap_for_mana(cx, f, (seat, src), produced, (done, resume))? {
         return Ok(flow);
     }
-    finish(cx, f, seat)
+    finish(cx, f, seat, src)
 }
 
 /// The end of a mana ability's activation, once its effect and its rows ran.
@@ -364,11 +364,18 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
+    src: ObjRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     // CR 605.1b, 605.4a: the sacrifice rows the ability's own sacrifices pended
     // run now, after the mana it made was read for "tapped for mana" above.
     mana_trigger::sacrificed_for_mana(cx, seat)?;
+    // CR 602.2, 605.3b: a trigger may name a sort of ability that a mana ability can be of.
+    if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED != 0
+        && let Some(ab) = super::frame_ability(cx, f)
+    {
+        crate::trigger::activated::mana_heard(cx, src, seat, ab.effect.routine)?;
+    }
     // Every part is paid and the mana is added: the activation stands (CR
     // 605.3b), so a marked mana ability's mark closes.
     if marked(cx, f) {

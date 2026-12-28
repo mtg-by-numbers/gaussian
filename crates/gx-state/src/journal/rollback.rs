@@ -173,6 +173,34 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         None
     }
 
+    /// Whether a rollback to mark `h` would bring an event of `kind` back ([`Self::copy_keeps`]).
+    /// Reads only; `false` when `h` is not open.
+    #[cold]
+    pub fn keeps_kind(&self, h: MarkHandle, kind: crate::event::EventKind) -> bool {
+        let Ok(i) = self.resolve(h) else {
+            return false;
+        };
+        let (mut at, end) = (
+            self.marks.get(i).map_or(0, |m| m.buffer_at as usize),
+            self.head(),
+        );
+        while at < end {
+            let Some(size) = self.record_size(at, end) else {
+                return false;
+            };
+            let hd = self.read_header(at);
+            if hd.region == region::KEEP && self.keep_live(&hd, i) {
+                let body = self.rec().get(at + UndoRec::SIZE..).unwrap_or(&[]);
+                let rows = body.as_chunks::<KEEP_BYTES>().0.iter();
+                if (rows.take(hd.len as usize)).any(|r| kept_row(r).event_kind() == Some(kind)) {
+                    return true;
+                }
+            }
+            at += size;
+        }
+        false
+    }
+
     /// Whether keep record `hd` comes back from a rollback to mark `i`: its
     /// owner (the mark newest when it was pushed) is mark `i` or a newer
     /// open one. A closed mark's keeps were committed with it, so an

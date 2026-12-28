@@ -11,13 +11,13 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::filter::and;
-use gx_front::lower::{ability};
+use gx_front::lower::{ability, mech};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 
 fn json(s: &str) -> Value {
@@ -191,8 +191,36 @@ fn crew_is_a_power_tap_cost() {
             Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
             Filter::Not(Box::new(Filter::Tapped)),
         ])),
+        saddle: false,
     };
     assert_eq!(parts, vec![want]);
+}
+
+/// CR 702.171a: saddle 3 taps other creatures its controller controls for a total power of 3, at
+/// sorcery speed only, and its source becomes saddled; a saddle of no number is refused.
+#[test]
+fn saddle_is_a_power_tap_cost_at_sorcery_speed() {
+    let read = |amount: &str| {
+        let sample = format!(
+            r#"{{"args":{{"amount":{amount},"cost":null,"filter":null,"mechanic":"Saddle"}},"kind":"Mechanic"}}"#
+        );
+        mech::ability(&json(&sample)).expect("a mechanic")
+    };
+    let saddle = read(r#"{"args":3,"kind":"Constant"}"#).expect("the sample lowers");
+    let Ability::Activated { cost, limits, body } = &saddle else {
+        panic!("saddle lowers to an activated ability: {saddle:?}");
+    };
+    let others = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    let set = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: others };
+    assert_eq!(cost.parts, vec![CostPart::TapPower { power: 3, set, saddle: true }]);
+    assert!(limits.sorcery);
+    let became = KeywordAct::BecomeSaddled(ObjSet::One(ObjRef::Source));
+    assert_eq!(body.effects, vec![Effect::KeywordAct(Box::new(became))]);
+    assert!(read("null").is_err());
 }
 
 /// CR 702.122a: crew's effect makes the Vehicle an artifact creature until

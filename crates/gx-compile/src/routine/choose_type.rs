@@ -3,8 +3,10 @@
 //!
 //! | Effect | Ops | CR |
 //! |---|---|---|
-//! | `ChooseCreatureType` | `CHOOSE_VALUE rD, #CHOICE_TYPE, ctx.controller` | 608.2d, 205.3m, 607.2 |
-//! | `ChooseCardName` | `CHOOSE_VALUE rD, #name_choice(rule), ctx.controller` | 608.2d, 201.4, 201.4a |
+//! | `ChooseCreatureType(None)` | `CHOOSE_VALUE rD, #CHOICE_TYPE, ctx.controller` | 608.2d, 205.3m, 607.2 |
+//! | `ChooseCreatureType(Some(t))` | `LOAD rD, #t`, `CHOOSE_VALUE rD, #CHOICE_TYPE_EXCEPT, ctx.controller` | 608.2d, 205.3m |
+//! | `BindValue(k, PickNumber(lo, hi))` | `LOAD rD, #number_range(lo, hi)`, `CHOOSE_VALUE rD, #CHOICE_NUMBER, ctx.controller`; `Expr::ChosenNumber` reads `rD` | 608.2d, 107.1 |
+//! | `ChooseCardName(who, of)` | `CHOOSE_VALUE rD, #name_choice(rule), who` | 608.2d, 201.4, 201.4a |
 //!
 //! The engine poses one decision listing every creature type of the program
 //! and keeps the answer on the resolving spell or ability as its chosen type
@@ -17,36 +19,79 @@ use super::Text;
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
 use gx_ir::enter::CardNames;
-use gx_ir::filter::CardType;
+use gx_ir::filter::{CardType, PlayerRef};
 
-/// Emits the choice (module docs).
-pub(super) fn line(t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Emits the choice of a creature type, `except` not offered (module docs).
+pub(super) fn line(except: Option<&str>, t: &mut Text<'_>) -> Result<(), Refusal> {
     let d = t.reg()?;
-    t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-        gx_prog::op::CHOICE_TYPE
-    ));
-    Ok(())
-}
-
-/// Emits the choice of a card name, one of `of`: the resolving object keeps it, and every later
-/// filter with `Filter::ChosenName` reads it there.
-pub(super) fn name(of: CardNames, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let imm = gx_prog::op::choose::name_choice(name_rule(of).ok_or("engine:card name rule")?);
-    let d = t.reg()?;
+    // Wrong compile (CR 608.2d): "other than" is not read.
+    let except = except.filter(|_| !crate::toggle::on("excepted-type-offered"));
+    let imm = match except {
+        Some(of) => {
+            t.lines.push(format!("LOAD r{d}, #{}", t.st.id(of)?));
+            gx_prog::op::CHOICE_TYPE_EXCEPT
+        }
+        None => gx_prog::op::CHOICE_TYPE,
+    };
     t.lines
         .push(format!("CHOOSE_VALUE r{d}, #{imm}, ctx.controller"));
     Ok(())
 }
 
+/// The lowest and the highest number a choice from `lo` to `hi` offers.
+pub(crate) fn ends(lo: u8, hi: u8) -> (u8, u8) {
+    // Wrong compile (CR 608.2d, 614.12): the lowest number is not read.
+    let from_zero = crate::toggle::on("chosen-number-from-zero");
+    // Wrong compile (CR 608.2d, 614.12): the highest number is not offered.
+    let short = crate::toggle::on("chosen-number-below-the-highest");
+    (if from_zero { 0 } else { lo }, hi - u8::from(short))
+}
+
+/// "The chosen number" as the ability that chose it resolves: the register of its answer. No routine
+/// reads the number its source chose as it entered.
+pub(super) fn chosen_number(t: &Text<'_>) -> Result<String, Refusal> {
+    let id = gx_ir::arith::CHOSEN_NUMBER;
+    let kept = t.bound_values.iter().rev().find(|b| b.0 == id);
+    kept.map(|b| format!("r{}", b.1))
+        .ok_or_else(|| "engine:chosen value site".into())
+}
+
+/// Emits the controller's choice of a number from `lo` to `hi`; the operand that holds it.
+pub(super) fn number(lo: u8, hi: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let (lo, hi) = ends(lo, hi);
+    let range = gx_prog::op::number_range(lo, hi).ok_or("engine:range of a chosen number")?;
+    let d = t.reg()?;
+    t.lines.push(format!("LOAD r{d}, #{range}"));
+    let imm = gx_prog::op::CHOICE_NUMBER;
+    t.lines
+        .push(format!("CHOOSE_VALUE r{d}, #{imm}, ctx.controller"));
+    Ok(format!("r{d}"))
+}
+
+/// Emits the choice by `who` of a card name, one of `of`: the resolving object keeps it, and every later
+/// filter with `Filter::ChosenName` reads it there.
+pub(super) fn name(who: PlayerRef, of: CardNames, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let imm = gx_prog::op::choose::name_choice(name_rule(of).ok_or("engine:card name rule")?);
+    // Wrong compile (CR 608.2d): the controller chooses for the player named.
+    let you = crate::toggle::on("card-name-chosen-by-controller");
+    let seat = super::player(if you { &PlayerRef::You } else { &who }, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("CHOOSE_VALUE r{d}, #{imm}, {seat}"));
+    Ok(())
+}
+
+/// The register the latest `CHOOSE_VALUE` of an immediate `is` holds for wrote its answer to.
+fn latest(t: &Text<'_>, is: impl Fn(u16) -> bool) -> Option<u8> {
+    t.lines.iter().rev().find_map(|l| {
+        let mut args = l.strip_prefix("CHOOSE_VALUE r")?.split(", ");
+        let (r, imm) = (args.next()?, args.next()?.strip_prefix('#')?);
+        is(imm.parse().ok()?).then(|| r.parse().ok())?
+    })
+}
+
 /// The register the latest choice of a card name wrote the name to, as [`reg`] for a creature type.
 pub(super) fn name_reg(t: &Text<'_>) -> Option<u8> {
-    t.lines.iter().rev().find_map(|l| {
-        let (r, of) = l.strip_prefix("CHOOSE_VALUE r")?.split_once(", #")?;
-        let imm = of.strip_suffix(", ctx.controller")?.parse().ok()?;
-        gx_prog::op::choose::name_rule(imm)?;
-        r.parse().ok()
-    })
+    latest(t, |imm| gx_prog::op::choose::name_rule(imm).is_some())
 }
 
 /// The number of the rule `of` in `gx_prog::chosen::NAME_RULES` (CR 201.4a), if it has one.
@@ -68,13 +113,8 @@ pub(crate) fn name_rule(of: CardNames) -> Option<u8> {
 /// The register the latest creature-type choice of the routine wrote its subtype id to, read from
 /// the lines emitted so far (module docs); `None` before a choice.
 pub(crate) fn reg(t: &Text<'_>) -> Option<u8> {
-    let tag = format!(", #{}, ctx.controller", gx_prog::op::CHOICE_TYPE);
-    t.lines.iter().rev().find_map(|l| {
-        l.strip_prefix("CHOOSE_VALUE r")?
-            .strip_suffix(tag.as_str())?
-            .parse()
-            .ok()
-    })
+    use gx_prog::op::{CHOICE_TYPE, CHOICE_TYPE_EXCEPT};
+    latest(t, |imm| matches!(imm, CHOICE_TYPE | CHOICE_TYPE_EXCEPT))
 }
 
 /// The register of [`reg`] while an effect of the body sets a creature type from it: the effect

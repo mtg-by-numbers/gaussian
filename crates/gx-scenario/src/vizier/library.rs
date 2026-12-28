@@ -266,7 +266,7 @@ impl Driver<'_> {
             && !self.library.probing
             && self.order_list_short(by, ts.len())?
         {
-            return Err(Refusal::illegal("the order leaves out a card"));
+            return Err(super::never_asked("an order that leaves out a card"));
         }
         if let PickList::Targets(ts) = picks
             && !self.library.probing

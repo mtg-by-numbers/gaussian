@@ -141,6 +141,9 @@ pub const DESIGNATE_EXPLOITED: u8 = 25;
 /// `DESIGNATE obj, id`: `obj` is exiled instead of being put anywhere else from the battlefield,
 /// by the fact unearth writes, with no end step of its own (CR 614.1a).
 pub const DESIGNATE_LEAVES_EXILED: u8 = 26;
+/// `DESIGNATE seat, DESIGNATE_PROLIFERATED, #0`: the seat proliferated (CR 701.34a); the engine stages
+/// `Act(PROLIFERATED)`.
+pub const DESIGNATE_PROLIFERATED: u8 = 33;
 /// `DESIGNATE seat, DESIGNATE_UNTAP_SKIP, v`: permanents don't untap during `seat`'s next untap step
 /// (CR 502.3, 611.2a): `v` is the mask of their card types, with bit 15 for those of every player.
 pub const DESIGNATE_UNTAP_SKIP: u8 = 30;
@@ -167,6 +170,15 @@ pub const DESIGNATE_ENTERS_WHEN: u8 = 31;
 
 /// The bit of the `DESIGNATE` id beside [`DESIGNATE_ENTERS_WHEN`]: "it enters tapped" (CR 614.1d).
 pub const ENTERS_WHEN_TAPPED: u16 = 0x100;
+
+/// `DESIGNATE obj, DESIGNATE_PAIR, partner`: the creature `obj` is paired with the creature `partner`,
+/// if each is still an unpaired creature that the ability's controller controls on the battlefield; else
+/// nothing happens (CR 702.95b to 702.95d). The value is an object.
+pub const DESIGNATE_PAIR: u8 = 32;
+
+/// The link id of a pair (`gx-core::marks::link::PAIRED`): one row, whose owner is one of the two
+/// creatures and whose value is the tag of the other (CR 702.95b).
+pub const PAIR_LINK: u16 = 0x7FA8;
 
 /// The kinds an effect may add to a spell: +1/+1, loyalty, and the counters of a given sunburst
 /// (charge, or +1/+1 on a creature; CR 702.44a). A further kind is a row.

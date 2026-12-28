@@ -1,0 +1,55 @@
+# The ability makes a token and flips its source when its controller has ten creatures, the token counted (CR 710.1b, 608.2c).
+scenario a-real-tenth-creature-flips-the-maker
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Brooder" oracle e448e27c-f66d-4369-8215-7f7275e456e1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leafling" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Brooder" as @b
+card p1 battlefield "Bear" x 6
+card p1 battlefield "Leafling" as @leaf
+mana p1 {G}{G}{G}{4}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 1 1
+
+[actions]
+p1 op UNTAP @b
+p1 activate @b ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 3 3
+
+[actions]
+p1 activate @b ability 0 target @b
+p1 choose @leaf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @leaf graveyard
+stats @b 6 6

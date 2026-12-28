@@ -43,6 +43,7 @@ mod run_word;
 pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_unplayable, is_land};
 #[path = "linked.rs"]
 mod linked;
+pub(crate) use linked::{exiled_by, exiler};
 #[path = "m1p_choose.rs"]
 mod m1p_choose;
 #[path = "m1p_combat.rs"]
@@ -63,6 +64,8 @@ mod may_cast;
 mod meld;
 #[path = "once_taken.rs"]
 mod once_taken;
+#[path = "pair.rs"]
+mod pair;
 #[path = "prepare.rs"]
 pub(super) mod prepare;
 #[path = "query.rs"]

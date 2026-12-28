@@ -46,9 +46,15 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
     }
     let (k, x) = split(v)?;
     let o = operand(x, st)?;
-    // CR 603.2: the trigger path reads only the source's own characteristic or counters.
-    if site == Site::TriggerSubject && !matches!(o.kind, kind::PROP_OF | kind::COUNTERS_OF) {
+    // CR 603.2: the trigger path reads only the source's own characteristic, counters or choice.
+    if site == Site::TriggerSubject
+        && !matches!(o.kind, kind::PROP_OF | kind::COUNTERS_OF | kind::CHOSEN)
+    {
         return Err(NUMBER.into());
+    }
+    // CR 607.2d: only the trigger path reads what the source chose as it entered.
+    if o.kind == kind::CHOSEN && site != Site::TriggerSubject {
+        return Err("engine:chosen value site".into());
     }
     if matches!(o.kind, kind::SUM_GROUP | kind::EVENT_AMOUNT) && site != Site::TriggerTarget {
         return Err(NUMBER.into());
@@ -107,6 +113,11 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             // instruction before it did (CR 603.12).
             Expr::EventAmount | Expr::Performed(crate::routine::reflexive::CARRIED) => {
                 Ok(read(kind::EVENT_AMOUNT, 0, 0, 0))
+            }
+            // CR 607.2d: the number the source chose as it entered.
+            Expr::ChosenNumber => {
+                let number = u64::from(gx_prog::chosen::kind::NUMBER);
+                Ok(read(kind::CHOSEN, 0, 0, number))
             }
             // CR 119.1: the controller's life total.
             Expr::Life(PlayerRef::You) => Ok(read(kind::LIFE, 0, 0, 0)),

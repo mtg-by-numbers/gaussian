@@ -340,6 +340,7 @@ impl Exec<'_> {
                 .pull(&*g, d, ViewId::Chars)
                 .map_err(derive_err(pc))?;
         }
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         for i in idx..count {
             let Some(o) = Self::group_member_at(g, first + i) else {
                 continue;
@@ -413,6 +414,7 @@ impl Exec<'_> {
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         let mut n = 0u32;
         for i in 0..count {
             let Some(o) = Self::group_member_at(g, first + i) else {
@@ -773,6 +775,9 @@ impl Exec<'_> {
             },
             // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
             prop::ATTACKED => attacked_by::of(g, &d.view(), si),
+            // CR 113.7a: an ability on the stack, whose source may be gone.
+            prop::SOURCE_OF => (g.regions().slots.get(si).map(|s| s.stack_source))
+                .filter(|&s| s != 0 && s != gx_state::event::emit::SOURCELESS),
             _ => e.and_then(|e| number(&e, p)),
         })
     }

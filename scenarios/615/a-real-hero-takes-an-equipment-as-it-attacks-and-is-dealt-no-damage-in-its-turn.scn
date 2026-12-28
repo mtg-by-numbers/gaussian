@@ -1,0 +1,49 @@
+# The creature may take an Equipment as it attacks too, and all damage that would be dealt to it during its
+# controller's turn is prevented (Oracle id ae50be07, CR 615.1): it is blocked by a creature with power 5 and stays.
+scenario a-real-hero-takes-an-equipment-as-it-attacks-and-is-dealt-no-damage-in-its-turn
+cites 615.1
+source cr-rule 615.1
+seats 4
+format commander
+tag equipment prevention oracle multiplayer
+def "Stand-in Hero" oracle ae50be07-c8bc-45db-b47d-701c5d9ee633
+def "Five Drop" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Blade Three" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @h
+card p1 battlefield "Blade Three" as @b
+card p2 battlefield "Five Drop" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @h p2
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @x @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @b @h
+zone @h battlefield

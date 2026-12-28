@@ -1,0 +1,71 @@
+# One white Aura draws a card as it enters and has a colour chosen (Oracle id 70d39ca3-1bbd-47ec-8723-2abe35b6dc51): red. Another may be cast at
+# instant speed (Oracle id fe9f2a67-b8af-48fd-83cd-d15168d2e64f): in response to a black spell its controller chooses black, and that spell does
+# nothing (CR 608.2b). Each protection is from its own Aura's colour and both Auras stay.
+scenario two-real-auras-of-a-chosen-colour-protect-and-one-draws-a-card
+cites 702.16n 607.2d
+source cr-rule 702.16n
+seats 2
+format commander
+tag keyword protection attach oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Drawing Choice" oracle 70d39ca3-1bbd-47ec-8723-2abe35b6dc51
+def "Sudden Choice" oracle fe9f2a67-b8af-48fd-83cd-d15168d2e64f
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Bear" as @cub
+card p1 hand "Drawing Choice" as @draw
+card p1 hand "Sudden Choice" as @flash
+card p2 hand "Stand-in Doom" as @doom
+card p2 hand "Stand-in Spark" as @spark
+mana p1 {W}{W}{W}{W}{W}
+mana p2 {B}{B}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @draw target @bear
+p1 pass
+p2 pass
+p1 choose R
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2
+attached @draw @bear
+
+[actions]
+p1 pass
+p2 cast @doom target @bear
+p2 pass
+p1 cast @flash target @bear
+p1 pass
+p2 pass
+p1 choose B
+p1 pass
+p2 pass
+
+[expect]
+zone @doom graveyard
+zone @bear battlefield
+attached @draw @bear
+attached @flash @bear
+
+[actions]
+p1 pass
+p2 cast @spark
+
+[expect]
+not-offered target @bear
+offered target @cub
+
+[actions]
+p2 choose target @cub
+
+[expect]
+zone @spark stack

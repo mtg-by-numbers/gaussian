@@ -19,6 +19,10 @@ group! {
     FaceDownExileShownToItsOwner,
     /// A card taken from a look and exiled face down is known to nobody (CR 406.3).
     LookTakeFaceDownUnseen,
+    /// The player who may play a card face down in exile may not look at it (CR 406.3).
+    PlayGrantHidesTheCards,
+    /// What another player may play is the controller's to play (CR 601.3).
+    PlayGrantToTheController,
 }
 
 /// The `gx_state::mutant::on` name the engine point turns on.
@@ -67,6 +71,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["406.3"],
         &["a-real-look-at-an-opponents-cards-hides-one-that-one-player-may-cast"],
     ),
+    (M::PlayGrantHidesTheCards, &["406.3"], &["a-real-spell-lets-two-players-play-what-each-of-them-exiled"]),
+    (M::PlayGrantToTheController, &["406.3"], &["a-real-spell-lets-two-players-play-what-each-of-them-exiled"]),
 ];
 
 /// The module each mutation breaks.
@@ -79,6 +85,8 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::FaceDownExileShownToItsOwner, "gx-core::exec::m1p_impulse"),
     (M::LookTakeFaceDownUnseen, "gx-compile::routine::m1p_look"),
+    (M::PlayGrantHidesTheCards, "gx-compile::routine::cast_permit"),
+    (M::PlayGrantToTheController, "gx-compile::routine::cast_permit"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -89,6 +97,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::ActingPlayerIsYou => Some("acting-player-is-you"),
         M::TokensForTheFirstPlayerOnly => Some("tokens-for-the-first-player-only"),
         M::LookTakeFaceDownUnseen => Some("look-take-face-down-unseen"),
+        M::PlayGrantHidesTheCards => Some("play-grant-hides-the-cards"),
+        M::PlayGrantToTheController => Some("play-grant-to-the-controller"),
         M::FaceDownExileShownToItsOwner => None,
     }
 }

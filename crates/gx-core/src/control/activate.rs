@@ -738,7 +738,7 @@ fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Flow::Continue);
     }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    super::leave::back_to(cx, h)?;
     // A mark taken after the announcement ([`room::mark`]) leaves the frame.
     if no_stack && cx.top().is_some_and(|t| t.at == f.at) {
         cx.pop()?;
@@ -796,6 +796,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // with none to `TOTAL`.
             let first = modes::first_stage(&ab);
             if n == 0 && !costs::records_x(&ab) && first != stage::MODE {
+                targets::keep_for_triggers(cx, at, o)?;
                 let next = if first == stage::ANNOUNCE {
                     first
                 } else {

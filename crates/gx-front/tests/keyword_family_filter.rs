@@ -63,6 +63,33 @@ fn other_families_refuse_by_name() {
     }
 }
 
+/// "With an activated ability" of a kind is a family, "with a mana ability" one that a triggered
+/// ability has too (CR 605.1); a kind the reader does not know refuses.
+#[test]
+fn the_kinds_of_activated_ability_are_families() {
+    let of = |k: &str| filter(&json(&format!(r#"{{"kind":"HasActivatedAbility","args":{k}}}"#)));
+    for (k, family) in [
+        (r#""Cycling""#, KeywordFamily::Cycling),
+        (r#""Any""#, KeywordFamily::Activated),
+        (r#""Mana""#, KeywordFamily::ManaAbility),
+        (r#"{"Not":"Mana"}"#, KeywordFamily::ActivatedNotMana),
+    ] {
+        assert_eq!(of(k), Ok(Filter::HasFamily(family)), "{k}");
+    }
+    for k in [r#"{"Not":"Cycling"}"#, r#"{"Is":"TapSymbolInCost"}"#, r#""Loyalty""#] {
+        assert_eq!(of(k), Err("ObjectFilter::HasActivatedAbility".to_owned()), "{k}");
+    }
+}
+
+/// "With no abilities" is the negation of having any (CR 113.1a), and "double-faced" a family.
+#[test]
+fn no_abilities_and_double_faced_are_families() {
+    let of = |k: &str| filter(&json(&format!(r#"{{"kind":"State","args":"{k}"}}"#)));
+    let any = Filter::HasFamily(KeywordFamily::AnyAbility);
+    assert_eq!(of("NoAbilities"), Ok(Filter::Not(Box::new(any))));
+    assert_eq!(of("DoubleFaced"), Ok(Filter::HasFamily(KeywordFamily::DoubleFaced)));
+}
+
 /// Real pool cards whose only reason was the family now lower, and the ones
 /// with another reason keep that one.
 #[test]

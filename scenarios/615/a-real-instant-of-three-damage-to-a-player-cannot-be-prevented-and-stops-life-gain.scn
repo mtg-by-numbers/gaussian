@@ -1,0 +1,61 @@
+# Four seats. A real instant (Oracle id a6fc0b0c-9ba2-47f2-ab92-26fd20d0f86d) says that players
+# can't gain life and damage can't be prevented this turn, and deals 3 damage to a player: a
+# permanent that prevents 1 of all damage to its player prevents none of it (CR 615.12), and a gain
+# of life after it gives none (CR 119.7).
+scenario a-real-instant-of-three-damage-to-a-player-cannot-be-prevented-and-stops-life-gain
+cites 615.12 119.7
+source cr-rule 615.12
+seats 4
+format commander
+tag replacement damage life oracle multiplayer
+def "Stand-in Card" oracle a6fc0b0c-9ba2-47f2-ab92-26fd20d0f86d
+def "Old Armor" oracle e5fa232a-c8f2-4532-88bf-60d1223181b0
+def "Kind Word" oracle 6b232bb7-d372-4174-a049-5f8d620810e6
+def "Small Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in Card" as @k
+card p1 hand "Kind Word" as @m
+card p1 hand "Small Bolt" as @s
+card p1 hand "Small Bolt" as @s2
+card p2 battlefield "Old Armor" as @u
+mana p1 {R}{R}{W}{W}{W}{W}{R}
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+
+[actions]
+p1 cast @k target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+
+[actions]
+p1 cast @s2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+life p1 40

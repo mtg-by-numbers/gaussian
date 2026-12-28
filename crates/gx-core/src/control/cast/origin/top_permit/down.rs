@@ -24,6 +24,7 @@
 //! Cost: one program read for an offered card with no face-down cast.
 
 use core::mem::offset_of;
+use core::ops::ControlFlow;
 
 use gx_prog::player_rule::{kind, permit};
 use gx_state::event::EmitStore;
@@ -35,15 +36,17 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::derive::Program;
 
-use super::{Permits, Src, TYPES_OF, each_turn, header_byte, open_types, passes, passes_as, spent};
+use super::{
+    Kinds, Src, TYPES_OF, each_listed, each_turn, header_byte, open_types_listed, passes, passes_as,
+};
 use crate::control::cast::{Listing, costmods, facedown, operand};
 use crate::control::{Ctx, GameStore};
 use crate::legal::{Sink, class, code};
 
 /// Pushes the face-down cast of the library's top card `(slot, card)` when a
-/// permission of `p` covers the face-down spell and its cost is payable now;
-/// `false` when the sink is full. It sorts before the cast of the printed face
-/// (mode `FACE_DOWN` under [`super::TOP`]'s).
+/// `PLAY_FROM_TOP` permission covers the face-down spell and its cost is
+/// payable now; `false` when the sink is full. It sorts before the cast of the
+/// printed face (mode `FACE_DOWN` under [`super::TOP`]'s).
 ///
 /// A permission that grants a keyword to what is cast by it is not read: the
 /// grant is the cast's mode ([`super::grant`]), which here is `FACE_DOWN`. Its
@@ -61,7 +64,6 @@ pub(super) fn push<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
 ) -> bool {
     let prog = cx.env.derive.prog;
     // Engine point (CR 708.4, wrong): the top card is offered no face-down cast.
@@ -73,16 +75,25 @@ pub(super) fn push<
     // Engine point (CR 601.3e, wrong): the permission is asked about the
     // printed face, not the face-down spell.
     let printed = gx_state::mutant::on("top-permit-face-down-reads-printed");
-    let covered = p
-        .of_kind(kind::PLAY_FROM_TOP)
-        .filter(|s| s.n & permit::GRANT_HASTE == 0)
-        .any(|s| {
-            if printed {
-                passes(prog, cx.g, seat, card, None, s)
+    let covered = each_listed(
+        cx,
+        memo,
+        seat,
+        |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE == 0,
+        |g, s| {
+            let ok = if printed {
+                passes(prog, g, seat, card, None, s)
             } else {
-                passes_as(prog, cx.g, seat, spell, s)
+                passes_as(prog, g, seat, spell, s)
+            };
+            if ok {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
             }
-        });
+        },
+    )
+    .is_break();
     !covered
         || !facedown::castable(cx, seat, (slot, card), memo)
         || sink.push(code(class::CAST, operand(slot, 0, cast_as::FACE_DOWN)))
@@ -183,24 +194,28 @@ pub(super) fn yard<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
+    kinds: Kinds,
 ) -> bool {
+    if !kinds.has(Kinds::GRAVE_TYPE | Kinds::LIMITED) {
+        return true;
+    }
     let prog = cx.env.derive.prog;
     let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
     if !prog.has_face_down_cast(card) || z != Some(zone::graveyard(usize::from(seat))) {
         return true;
     }
-    let used = spent(cx.g, p);
     // CR 601.3: the rule for each type is for the seat's own turns.
-    let by_type = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat && {
-        let types = if reads_printed() {
-            prog.face(card, 0).types
-        } else {
-            prog.face_down(prog.face_down_profile(card)).types
+    let by_type = kinds.has(Kinds::GRAVE_TYPE)
+        && header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
+        && {
+            let types = if reads_printed() {
+                prog.face(card, 0).types
+            } else {
+                prog.face_down(prog.face_down_profile(card)).types
+            };
+            open_types_listed(cx, memo, seat, types) != 0
         };
-        open_types(types, &used, p) != 0
-    };
-    let by_turn = each_turn::covers_down(prog, cx.g, seat, card, &used, p);
+    let by_turn = kinds.has(Kinds::LIMITED) && each_turn::covers_down_listed(cx, memo, seat, card);
     if !(by_type || by_turn) || !facedown::castable(cx, seat, (slot, card), memo) {
         return true;
     }

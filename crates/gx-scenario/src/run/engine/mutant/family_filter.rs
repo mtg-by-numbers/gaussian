@@ -21,6 +21,14 @@ group! {
     /// "Has convoke" reads the face alone, not what a static ability gives the spell
     /// (wrong, CR 702.51a, 611.3a).
     GivenConvokeUnheard,
+    /// "With no abilities" reads the face alone, not a keyword or an ability an effect gave
+    /// (wrong, CR 113.10, 613.1f).
+    AbilitiesNowPrintedOnly,
+    /// "With no abilities" reads what the face prints of an object that lost it all
+    /// (wrong, CR 613.1f).
+    AbilitiesNowKeepTheLost,
+    /// The mana ability a basic land type gives is no ability (wrong, CR 305.6).
+    AbilitiesNowLandTypeUnread,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -33,6 +41,9 @@ pub const POINTS: &[(M, &str)] = &[
         "family-filter-flashback-reads-other-keywords",
     ),
     (M::GivenConvokeUnheard, "given-convoke-unheard"),
+    (M::AbilitiesNowPrintedOnly, "abilities-now-printed-only"),
+    (M::AbilitiesNowKeepTheLost, "abilities-now-keep-the-lost"),
+    (M::AbilitiesNowLandTypeUnread, "abilities-now-land-type-unread"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenario.
@@ -53,6 +64,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.51"],
         &["a-spell-given-convoke-by-a-static-ability-has-convoke"],
     ),
+    (
+        M::AbilitiesNowPrintedOnly,
+        &["122.1b"],
+        &["a-real-enchantment-stops-counting-a-creature-that-gains-an-ability"],
+    ),
+    (
+        M::AbilitiesNowKeepTheLost,
+        &["613.1f"],
+        &["a-real-enchantment-counts-a-creature-that-lost-its-abilities"],
+    ),
+    (
+        M::AbilitiesNowLandTypeUnread,
+        &["305.6"],
+        &["a-real-enchantment-does-not-count-a-land-creature-with-a-basic-type"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -62,4 +88,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FamilyFilterFlashbackUnread, "gx-view::chars"),
     (M::FamilyFilterFlashbackReadsOtherKeywords, "gx-view::chars"),
     (M::GivenConvokeUnheard, "gx-core::trigger::program"),
+    (M::AbilitiesNowPrintedOnly, "gx-view::chars"),
+    (M::AbilitiesNowKeepTheLost, "gx-view::chars"),
+    (M::AbilitiesNowLandTypeUnread, "gx-view::chars"),
 ];

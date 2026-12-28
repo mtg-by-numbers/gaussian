@@ -77,6 +77,8 @@ pub enum CastPending {
     /// A divided amount's share (CR 601.2d).
     Share,
     CostLeg,
+    /// The creature harmonize may tap (CR 702.180b), asked at the total.
+    Harmonize,
     /// A hybrid or Phyrexian symbol's payment (CR 107.4e, 107.4f, 601.2b).
     Flex,
     Mana,
@@ -542,6 +544,12 @@ impl<G: Layout> Game<G> {
         Ok(self.listed(code(class::CHOOSE, 0))? || self.listed(code(class::CHOOSE, 1))?)
     }
 
+    /// Whether `obj` was cast for an alternative cost, as the core's facts hold it.
+    fn alt_fact(&mut self, obj: u32) -> bool {
+        let facts = gx_core::facts::of(&mut *self.g, None, obj);
+        gx_state::facts::get(facts, gx_state::facts::ALT) != 0
+    }
+
     fn cast_probe(&mut self, h: &str) -> Result<(CastPending, bool, bool, bool), Refusal> {
         use core::mem::offset_of as off;
         use gx_state::store::d05_cast_resolve::CastFrame as CF;
@@ -568,6 +576,7 @@ impl<G: Layout> Game<G> {
                     cast::stage::TARGETS => p = CastPending::Target,
                     cast::stage::COSTS => p = CastPending::CostLeg,
                     cast::stage::DIVIDE => p = CastPending::Share,
+                    cast::stage::TOTAL => p = CastPending::Harmonize,
                     cast::stage::ANNOUNCE => {
                         let b = &r.frames[usize::from(d.frame)..];
                         let ob = u32::from_le_bytes(b[off!(CF, obj)..][..4].try_into().unwrap());
@@ -615,13 +624,7 @@ impl<G: Layout> Game<G> {
         let dn = matches!(p, CastPending::Mode | CastPending::Target)
             && self.listed(code(class::DONE, 0))?;
         let win = p == CastPending::Mana && self.window_open()?;
-        let alt = fa
-            || ob_h.is_some_and(|o| {
-                gx_state::facts::get(
-                    gx_core::facts::of(&mut *self.g, None, o),
-                    gx_state::facts::ALT,
-                ) != 0
-            });
+        let alt = fa || ob_h.is_some_and(|o| self.alt_fact(o));
         Ok((p, dn, win, alt))
     }
 }

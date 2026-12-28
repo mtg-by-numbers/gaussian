@@ -27,6 +27,10 @@
 //! #(PART | part)` names it by the running routine's effect part `part`
 //! ([`PART`]) and puts it at once, so its row's event is never read.
 
+use crate::op::d02_ir_program_filters::Op;
+use crate::op::{Arg, Ctx, Instr, Opcode};
+use crate::spell::Spell;
+
 /// The `DELAY` filter operand of a compiled card's delayed trigger: the
 /// program row's own filter (`gx-view::trig_index::filter::PROGRAM`).
 pub const PROGRAM: u16 = 0x8000;
@@ -157,6 +161,35 @@ pub const fn held_of(k: u16) -> Option<u8> {
     }
     let s = ((k >> HELD_SHIFT) & 7) as u8;
     if s <= 5 { Some(s) } else { None }
+}
+
+/// Whether the ability `t` reads what its source is (CR 603.7d, 608.2h): it has the source deal damage,
+/// reads a value of it, or has a target, which protection or hexproof from a quality of the source
+/// makes illegal (CR 702.11d, 702.16b).
+pub fn reads_source(t: &Spell<'_>) -> bool {
+    const SOURCE: Arg = Arg::Ctx(Ctx::Source);
+    let reads = |op: &Op| {
+        let damage = op.is(Opcode::DealDamage)
+            || op.is(Opcode::DealDamageUnpreventable)
+            || op.is(Opcode::DealDamageExcess);
+        (damage || op.is(Opcode::Get))
+            && Instr::decode(*op).is_ok_and(|i| match damage {
+                true => i.args[0] == SOURCE,
+                false => i.args[1] == SOURCE,
+            })
+    };
+    !t.targets.is_empty() || t.ops.iter().any(reads)
+}
+
+/// The effect parts of the routine of `ops` whose rows are the delayed triggers it makes ([`PROGRAM`]).
+pub fn made_by(ops: &[Op]) -> impl Iterator<Item = u8> + '_ {
+    let part = |op: &Op| match Instr::decode(*op).ok()?.args {
+        [Arg::Imm(part), Arg::Imm(filter), _] if filter == PROGRAM => u8::try_from(part).ok(),
+        _ => None,
+    };
+    ops.iter()
+        .filter(|op| op.is(Opcode::Delay))
+        .filter_map(part)
 }
 
 #[cfg(test)]

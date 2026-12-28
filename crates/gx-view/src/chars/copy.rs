@@ -44,31 +44,74 @@ fn patch_chain(patches: &[Patch], mut patch: u8) -> ([Link; MAX_PATCH_DEPTH], us
     (chain, len)
 }
 
-/// Whether the patch chain of `patch` holds [`gx_prog::copy::SINGLE_FACED`].
+const _: () = assert!(
+    gx_state::event::emit::patch::PATCH_SINGLE_FACED == gx_prog::copy::SINGLE_FACED
+        && gx_state::event::emit::patch::PATCH_SAME_FACES == gx_prog::copy::SAME_FACES
+        && gx_state::event::emit::patch::PATCH_SAME_FACES_BACK == gx_prog::copy::SAME_FACES_BACK
+);
+
+/// The leaf-most face mark in `patch`'s chain: [`gx_prog::copy::SINGLE_FACED`],
+/// [`gx_prog::copy::SAME_FACES`], [`gx_prog::copy::SAME_FACES_BACK`], or `0` for none (CR 707.8a).
+pub fn face_mark_of(patches: &[Patch], patch: u8) -> u16 {
+    use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
+    let (chain, len) = patch_chain(patches, patch);
+    chain
+        .iter()
+        .take(len)
+        .find_map(|&(t, _)| matches!(t, SINGLE_FACED | SAME_FACES | SAME_FACES_BACK).then_some(t))
+        .unwrap_or(0)
+}
+
+/// Whether the leaf-most face mark in `patch`'s chain is [`gx_prog::copy::SINGLE_FACED`].
 pub fn marked_single_faced(patches: &[Patch], patch: u8) -> bool {
-    marked(patches, patch, &[gx_prog::copy::SINGLE_FACED])
+    face_mark_of(patches, patch) == gx_prog::copy::SINGLE_FACED
+}
+
+/// Whether the leaf-most face mark in `patch`'s chain is [`gx_prog::copy::SAME_FACES`] or
+/// [`gx_prog::copy::SAME_FACES_BACK`]: both faces of the double-faced token carry the same
+/// copied values (CR 707.8a).
+pub fn marked_same_faces(patches: &[Patch], patch: u8) -> bool {
+    matches!(
+        face_mark_of(patches, patch),
+        gx_prog::copy::SAME_FACES | gx_prog::copy::SAME_FACES_BACK
+    )
 }
 
 /// Whether the patch chain of `patch` says that its values, if a back face's, are of no front face:
-/// a single-faced token's or a copied back face's ([`gx_prog::copy::COPIED_BACK`], CR 202.3b, 707.8a).
+/// a single-faced token's or a same-faces double-faced token's (CR 202.3b, 707.8a).
 pub fn marked_frontless(patches: &[Patch], patch: u8) -> bool {
-    use gx_prog::copy::{COPIED_BACK, SINGLE_FACED};
-    marked(patches, patch, &[SINGLE_FACED, COPIED_BACK])
-}
-
-/// Whether the patch chain of `patch` holds one of `marks`.
-fn marked(patches: &[Patch], patch: u8, marks: &[u16]) -> bool {
-    let (chain, len) = patch_chain(patches, patch);
-    chain.iter().take(len).any(|(t, _)| marks.contains(t))
+    face_mark_of(patches, patch) != 0
 }
 
 /// Whether the object in `slot` is a token that only has a double-faced card's
-/// copiable values (CR 707.8a, 712.9): its patch chain holds the mark
-/// ([`marked_single_faced`]). A card is never marked, whatever it copies.
+/// copiable values (CR 707.8a, 712.9): its patch chain's leaf-most face mark is
+/// [`gx_prog::copy::SINGLE_FACED`]. A card is never marked, whatever it copies.
 pub fn single_faced_token(patches: &[Patch], slot: &Slot) -> bool {
     slot.status & status::TOKEN != 0
         && marked_single_faced(patches, copy_val::patch(slot.base))
         && !gx_state::mutant::on("single-faced-token-copy-turns")
+}
+
+/// Whether the object in `slot` is a double-faced token whose front and back faces hold the same
+/// copied face (CR 707.8a): its patch chain's leaf-most face mark is
+/// [`gx_prog::copy::SAME_FACES`] or [`gx_prog::copy::SAME_FACES_BACK`]. A card is never one.
+pub fn same_faces_token(patches: &[Patch], slot: &Slot) -> bool {
+    slot.status & status::TOKEN != 0 && marked_same_faces(patches, copy_val::patch(slot.base))
+}
+
+/// Whether the permanent in `slot` currently has its back face up (CR 701.27h, 707.8a):
+/// `status::TRANSFORMED` for a [`same_faces_token`], else [`is_transformed`] off its card and face.
+#[inline]
+pub fn is_back_face_up(prog: &dyn Program, patches: &[Patch], slot: &Slot) -> bool {
+    if same_faces_token(patches, slot) {
+        slot.status & status::TRANSFORMED != 0
+    } else {
+        is_transformed(
+            prog,
+            (slot.card, slot.face),
+            single_faced_token(patches, slot),
+        )
+    }
 }
 
 /// Whether a permanent represented by the one card or token `card` with face `face` up is a
@@ -76,21 +119,32 @@ pub fn single_faced_token(patches: &[Patch], slot: &Slot) -> bool {
 /// 712.1). What it copies says nothing about that. `single` is [`single_faced_token`].
 #[inline]
 pub fn is_transformed(prog: &dyn Program, (card, face): (u16, u8), single: bool) -> bool {
-    face != 0 && !single && matches!(prog.layout(card), layout::TRANSFORMING | layout::MODAL)
+    face != 0 && !single && layout::double_faced(prog.layout(card))
 }
 
 /// The status of the object in `slot`, with [`status::TRANSFORMED`] on a transformed permanent
-/// ([`is_transformed`]). The store has no such bit.
+/// ([`is_transformed`], [`same_faces_token`]).
 #[inline]
 pub(super) fn shown_status(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> u16 {
     let st = f.status(slot);
     if gx_state::mutant::LIVE && turned_mutants(prog, slot) {
         return st | status::TRANSFORMED;
     }
-    if slot.face == 0 {
-        return st;
+    let out = if slot.face == 0 {
+        st
+    } else {
+        back_status(f, prog, slot, st)
+    };
+    if gx_state::mutant::LIVE
+        && out & status::TRANSFORMED != 0
+        && slot.status & status::TOKEN != 0
+        // Engine point (CR 707.8a): wrong, no token is.
+        && gx_state::mutant::on("token-back-face-is-not-transformed")
+    {
+        out & !status::TRANSFORMED
+    } else {
+        out
     }
-    st | back_status(f, prog, slot)
 }
 
 /// Engine points (CR 701.27h): wrong, a double-faced permanent with its front face up is transformed;
@@ -101,29 +155,33 @@ fn turned_mutants(prog: &dyn Program, slot: &Slot) -> bool {
         || (slot.pile != 0 && gx_state::mutant::on("melded-permanent-is-transformed"))
 }
 
-/// [`status::TRANSFORMED`] for a transformed permanent in `slot`, whose face is not its first, else 0.
+/// `st` with [`status::TRANSFORMED`] for a transformed permanent in `slot`, whose face is not its
+/// first, else cleared.
 #[cold]
 #[inline(never)]
-fn back_status(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> u16 {
+fn back_status(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, st: u16) -> u16 {
     if slot.zone != zone::battlefield(f.n)
         // CR 708.2, 712.12a: face down it shows neither face.
         || slot.status & status::FACE_DOWN != 0
         // CR 701.27h: an object that more than one card represents never is.
         || slot.pile != 0
-        // Engine point (CR 707.8a): wrong, no token is.
-        || (slot.status & status::TOKEN != 0 && gx_state::mutant::on("token-back-face-is-not-transformed"))
         // Engine point (CR 701.27h, 712.1): wrong, no modal one is.
         || (prog.layout(slot.card) == layout::MODAL
             && gx_state::mutant::on("modal-back-face-is-not-transformed"))
     {
-        return 0;
+        return st & !status::TRANSFORMED;
+    }
+    // CR 707.8a: a same-faces double-faced token tracks which face is up in `slot.status`, not in
+    // `slot.face` (which holds the copied face index).
+    if same_faces_token(f.patches, slot) {
+        return st;
     }
     let turned = is_transformed(
         prog,
         (slot.card, slot.face.max(1)),
         single_faced_token(f.patches, slot),
     );
-    u16::from(turned) * status::TRANSFORMED
+    st | (u16::from(turned) * status::TRANSFORMED)
 }
 
 /// A patch's size, when it has one, replaces the face's power and toughness.
@@ -501,10 +559,22 @@ fn back_value(prog: &dyn Program, patches: &[Patch], v: u32, own: u8) -> u8 {
     let (card, patch) = (copy_val::card(v), copy_val::patch(v));
     // Engine point (CR 707.8a): wrong, a copy with exceptions has no front face.
     let bare = patch != 0 && gx_state::mutant::on("copy-exception-loses-front-face");
-    if matches!(prog.layout(card), layout::TRANSFORMING | layout::FLIP)
-        && !bare
-        && !marked_frontless(patches, patch)
-    {
+    // Engine point (CR 710.1c): wrong, a flipped permanent has no mana value.
+    if prog.layout(card) == layout::FLIP && gx_state::mutant::on("flipped-mana-value-dropped") {
+        return 0;
+    }
+    // Engine point (CR 202.3b, 707.8a): wrong, a token copy of a double-faced permanent copying a
+    // back face takes the copied card's front mana cost.
+    let frontless = marked_frontless(patches, patch)
+        && !(marked_same_faces(patches, patch)
+            && gx_state::mutant::on("copied-back-token-has-front-cost"));
+    // CR 710.1c: a flip card has one mana cost, whatever faces the token that copies it has.
+    let front = match prog.layout(card) {
+        layout::FLIP => true,
+        layout::TRANSFORMING => !frontless,
+        _ => false,
+    };
+    if front && !bare {
         prog.face(card, 0).mana_value
     } else {
         own
@@ -546,7 +616,7 @@ fn face_mutants(prog: &dyn Program, slot: &Slot) -> u8 {
         && (gx_state::mutant::on("transformed-shows-front-face")
             && prog.layout(slot.card) == layout::TRANSFORMING
             || gx_state::mutant::on("back-face-reads-front")
-                && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::MODAL))
+                && layout::double_faced(prog.layout(slot.card)))
     {
         0
     } else {
@@ -685,6 +755,14 @@ pub(super) fn apply(
         v = door_face(prog, facts, si, v);
     }
     let mut s = sig_of(x);
+    // CR 110.5b, 710.2: which half of a flip card it shows is its own status.
+    if prog.layout(copy_val::card(v)) == layout::FLIP
+        // Engine point (CR 710.2): wrong, a flipped permanent shows the upper half of what it copies.
+        && !gx_state::mutant::on("flipped-copy-shows-upper-half")
+    {
+        let flipped = field(s, sig::STATUS, 16) as u16 & status::FLIPPED != 0;
+        v = copy_val::pack(copy_val::card(v), u8::from(flipped), copy_val::patch(v));
+    }
     if field(s, sig::STATUS, 16) as u16 & status::FACE_DOWN != 0
         && !gx_state::mutant::on("face-down-copy-shows-copied-values")
     {

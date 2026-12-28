@@ -1,0 +1,49 @@
+# CR 707.10c. The controller of the Aura with Oracle id 0af6f3ce chooses the target the loyalty ability already has:
+# the copy and the ability each deal their damage to that player.
+scenario a-real-copy-of-a-loyalty-ability-may-keep-its-target
+cites 707.10 603.2
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card U" oracle 0af6f3ce-59e8-4797-aa1b-dbdb5288fe3d
+def "Card W" oracle 882619f7-69b4-4ce0-be4e-1e34e608f925
+
+[setup]
+card p1 battlefield "Card W" as @w counter loyalty 5
+card p1 battlefield "Card U" attached @w as @u
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @w ability 2 target p2
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 38
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 36
+counter @w loyalty 3
+stack 0

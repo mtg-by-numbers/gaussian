@@ -64,7 +64,7 @@ fn either_order_is_taken() {
     }
 }
 
-/// CR 510.1c: a held assignment is still checked, and one the engine is never
+/// CR 510.1c: a held assignment is still read; one whose total the engine is never shown, and one the engine is never
 /// asked for is not passed over.
 #[test]
 fn a_held_assignment_is_not_dropped() {
@@ -73,7 +73,7 @@ fn a_held_assignment_is_not_dropped() {
     }
     let short = "A assign combat_damage from $b = [$y: 0, $z: 1];";
     let (code, out) = run(&format!("{short}\n{FIRST}"));
-    assert_eq!(code, Code::Illegal, "{out}");
+    assert_eq!(code, Code::Unsupported, "{out}");
     let (code, out) = run(&format!("{SECOND}\nA pass priority;"));
     assert_eq!(code, Code::Unsupported, "{out}");
     let (code, out) = run(&format!("{SECOND}\n{SECOND}"));

@@ -29,12 +29,14 @@ use crate::store::d01_store_identity_zones::{CounterCell, Slot};
 use crate::store::d06_layers::{ChEntry, LkiSpill, LkiSpillPool};
 use crate::zone::END;
 
+mod ability;
 mod attached;
 mod attacking;
 mod kept;
+pub use ability::{AbilityImage, lki_awaits, lki_row_ability};
 pub use attached::{
-    MAX_ATTACHED, MAX_BLOCKING, combat_blocked_by, lki_row_attached, lki_row_blocking,
-    lki_row_objects_retarget,
+    FIGHTS, MAX_ATTACHED, MAX_BLOCKING, combat_blocked_by, lki_row_attached, lki_row_blocked_by,
+    lki_row_blocking, lki_row_objects_retarget,
 };
 pub use attacking::{
     attacked_kept_unread, combat_attacked, lki_row_attacked, lki_row_attacked_retarget,
@@ -72,9 +74,9 @@ pub(in crate::event::emit) struct Spills {
     /// Departing host's attached objects (`spills_attached`) and count.
     host: u32,
     pub(super) natt: u8,
-    /// Departing blocker's blocked attackers (`spills_blocking`) and count.
-    blocker: u32,
-    pub(super) nblk: u8,
+    /// A creature that departs from a combat (`spills_blocking`), and how many it fought are kept.
+    fighter: u32,
+    pub(super) nblk: u16,
 }
 
 impl Spills {
@@ -90,7 +92,7 @@ impl Spills {
         nspell: 0,
         host: 0,
         natt: 0,
-        blocker: 0,
+        fighter: 0,
         nblk: 0,
     };
 }
@@ -188,7 +190,7 @@ pub(super) fn entries_for(facts: Option<u64>, s: &Spills) -> usize {
         + usize::from(s.ncells).div_ceil(CELLS_PER_ENTRY)
         + usize::from(s.nspell)
         + attached::entries(s.natt)
-        + attached::entries(s.nblk)
+        + usize::from(s.nblk).div_ceil(CELLS_PER_ENTRY)
 }
 
 /// Most words a spell's image takes: 8 entries of three, X and the flags, the
@@ -286,7 +288,10 @@ pub fn lki_row_spell(l: &Lki, spill: &[LkiSpill]) -> Option<SpellImage> {
 /// Rewrites each target word of the spell image row `l` holds with `f`, in
 /// place: the canonical form renumbers object references (`gx-blob`). A
 /// player is a small number and `f` leaves it.
+///
+/// An ability's source is one too, and so are its choices (CR 702.49c: a returned attacker's defender).
 pub fn lki_row_spell_retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -> u32) {
+    let ability = ability::retarget(l, spill, &f);
     let (ids, n) = spell_chain(l, spill);
     let Some(counts) = ids
         .first()
@@ -303,7 +308,8 @@ pub fn lki_row_spell_retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -
         ((counts >> 22) & 0x1f) as usize,
         ((counts >> 27) & 0x1f) as usize,
     );
-    for w in 2 + nc..2 + nc + nt {
+    let from = if ability { 2 } else { 2 + nc };
+    for w in from..2 + nc + nt {
         let Some(e) = ids
             .get(w / WORDS_PER_ENTRY)
             .filter(|_| w / WORDS_PER_ENTRY < n)
@@ -409,7 +415,7 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<(), EmitError> {
         let Some(slot) = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
             .and_then(|si| self.slots.get(usize::from(si)))
-            .filter(|x| x.stack_source == 0 && x.zone == zone::stack(self.n))
+            .filter(|x| ability::has_image(x) && x.zone == zone::stack(self.n))
         else {
             return Ok(());
         };
@@ -420,7 +426,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(pool_full());
         }
         s.spell = obj;
-        s.nspell = words.div_ceil(WORDS_PER_ENTRY) as u8;
+        s.nspell = words.div_ceil(WORDS_PER_ENTRY) as u8 + u8::from(slot.stack_source != 0);
         Ok(())
     }
 
@@ -475,6 +481,10 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> u16 {
         let (words, total) = self.spell_words(s.spell);
         s.nspell = 0;
+        let ability = crate::store::resolve(self.slots, ObjRef::from_u32(s.spell))
+            .and_then(|si| self.slots.get(usize::from(si)).copied())
+            .filter(|x| x.stack_source != 0);
+        let head = ability.map_or(head, |x| self.chain_ability(s, head, &x));
         let (mut first, mut prev) = (head, self.spill_last(head));
         for chunk in words.get(..total).unwrap_or(&[]).chunks(WORDS_PER_ENTRY) {
             let id = self.spill_pop(s);
@@ -587,15 +597,18 @@ impl<B: MarkOps> Regions<'_, B> {
         else {
             return head;
         };
-        self.chain_cells(s, head, |r| cells.next(r.counter_spill))
+        self.chain_words(s, head, lki_spill_kind::COUNTERS, |r| {
+            cells.next(r.counter_spill)
+        })
     }
 
     /// Writes the cells `next` gives into planned `COUNTERS` entries at the end of the chain that
     /// starts at `head` (`END` for none); returns the chain's head.
-    fn chain_cells(
+    fn chain_words(
         &mut self,
         s: &mut Spills,
         head: u16,
+        kind: u8,
         mut next: impl FnMut(&Self) -> Option<u32>,
     ) -> u16 {
         let (mut first, mut prev) = (head, self.spill_last(head));
@@ -613,7 +626,7 @@ impl<B: MarkOps> Regions<'_, B> {
             if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
                 *e = LkiSpill {
                     next: END,
-                    kind: lki_spill_kind::COUNTERS,
+                    kind,
                     count,
                     items,
                 };

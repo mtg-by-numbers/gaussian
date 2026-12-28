@@ -101,8 +101,14 @@ pub(crate) struct Rare {
     pub(crate) damage_pairs: bool,
     /// `Program::reads_counters_put`: some row asks who put counters on an object (CR 122.6).
     pub(crate) counters_put: bool,
+    /// `Program::reads_fought`: some row asks what its source fights (CR 509.1g, 608.2h).
+    pub(crate) fought: bool,
+    /// `Program::reads_was_cast`: some row asks whether an object was cast (CR 601.2a).
+    pub(crate) was_cast: bool,
     /// `Program::shares_target_types`: two targets of some row must share a creature type (CR 608.2h).
     pub(crate) target_types: bool,
+    /// `Program::reads_pairs`: some row asks whether a creature is paired (CR 702.95b).
+    pub(crate) pairs: bool,
     /// `Program::reads_arrivals`: some row reads the graveyard arrival code (CR 400.7).
     pub(crate) arrivals: bool,
     /// `Program::has_prevented_trigger`: some row has the trigger (CR 615.13).
@@ -119,6 +125,8 @@ pub(crate) struct Rare {
     /// `Program::has_first_counter`: some trigger asks for the first time counters were put on a permanent
     /// this turn (CR 603.2, 122.6).
     pub(crate) first_counter: bool,
+    /// `Program::has_activated_trigger`: some trigger hears an ability that is activated (CR 602.2).
+    pub(crate) activated: bool,
 }
 
 impl Rare {
@@ -131,7 +139,10 @@ impl Rare {
             spell_copy: rows.iter().any(Row::copies_spell),
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
             counters_put: rows.iter().any(Row::reads_counters_put),
+            fought: rows.iter().any(Row::reads_fought),
+            was_cast: rows.iter().any(Row::reads_was_cast),
             target_types: rows.iter().any(Row::shares_target_types),
+            pairs: rows.iter().any(Row::reads_pairs),
             arrivals: rows.iter().any(Row::reads_arrivals),
             prevented: (rows.iter()).any(|r| {
                 r.triggers
@@ -148,6 +159,8 @@ impl Rare {
                 use gx_prog::spell::{GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE};
                 r.asks_first(GOT_COUNTER | GOT_PLUS_ONE | GOT_CHARGE)
             }),
+            activated: (rows.iter().flat_map(|r| &r.triggers))
+                .any(|t| matches!(t.on, gx_prog::spell::On::Activated(_))),
         }
     }
 
@@ -182,8 +195,17 @@ macro_rules! rare_methods {
         fn reads_counters_put(&$s) -> bool {
             $s.rare.counters_put
         }
+        fn reads_fought(&$s) -> bool {
+            $s.rare.fought
+        }
+        fn reads_was_cast(&$s) -> bool {
+            $s.rare.was_cast
+        }
         fn shares_target_types(&$s) -> bool {
             $s.rare.target_types
+        }
+        fn reads_pairs(&$s) -> bool {
+            $s.rare.pairs
         }
         fn reads_arrivals(&$s) -> bool {
             $s.rare.arrivals
@@ -193,6 +215,9 @@ macro_rules! rare_methods {
         }
         fn has_first_counter(&$s) -> bool {
             $s.rare.first_counter
+        }
+        fn has_activated_trigger(&$s) -> bool {
+            $s.rare.activated
         }
         fn has_prevented_trigger(&$s) -> bool {
             $s.rare.prevented

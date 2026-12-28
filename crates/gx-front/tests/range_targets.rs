@@ -258,11 +258,9 @@ const ROWS: [(&str, usize, usize); 25] = [
 ];
 
 /// Cards whose range the lane leaves alone, and the reason each reports.
-const REFUSED: [(&str, &str); 2] = [
+const REFUSED: [(&str, &str); 1] = [
     // Non-kicker cost branch site.
     ("8025313d-048d-4a43-bc01-22398939a7e7", "shape:conditional cast cost"),
-    // Divided (CR 601.2d).
-    ("0aa2ab46-c5ad-462b-b441-dbbc4b2c3532", "shape:cost count"),
 ];
 
 /// Red before: each of the first table refused with `Count::Between`.

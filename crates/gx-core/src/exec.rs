@@ -63,6 +63,7 @@ mod route;
 pub(crate) use route::entered_attacker;
 pub(crate) use route::prepare::copy_rows as prepared_copy_rows;
 pub(crate) use route::prepare::remake as remake_prepared_copy;
+pub(crate) use route::{exiled_by, exiler};
 mod seat_ops;
 mod sets;
 mod shield;
@@ -150,6 +151,10 @@ pub struct Exec<'w> {
     arrival_no_abilities: bool,
     /// The staged rows hold a removal of counters that goes only with another event ([`counters::TIED`]).
     tied: bool,
+    /// What the objects the next batches bring onto the battlefield attack as they enter (CR 508.4): a
+    /// marker of `act::joins`, `Event::ZERO` for none. A run that waits for a choice drops it: the plain
+    /// `ENTER_ATTACKING` that follows puts them onto the attack.
+    arriving: Event,
 }
 
 /// An operand value: present, or read from a dead register (the op skips).
@@ -197,6 +202,7 @@ impl<'w> Exec<'w> {
             result: 0,
             arrival_no_abilities: false,
             tied: false,
+            arriving: Event::ZERO,
         }
     }
 
@@ -583,6 +589,10 @@ impl<'w> Exec<'w> {
             }
             Opcode::ExchangeLife => {
                 // CR 701.12a with 119.5, 119.7, 119.8 (`exec/game_end.rs`).
+                if c != Arg::None {
+                    self.exchange_life_for(g, d, routine, ins, pc)?;
+                    return Ok(None);
+                }
                 let (x, y) = (
                     Self::seat(g, get!(a), pc, op)?,
                     Self::seat(g, get!(b), pc, op)?,

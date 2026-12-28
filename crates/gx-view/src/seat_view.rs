@@ -31,8 +31,8 @@
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
 use gx_state::event::emit::{
-    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, RESOLVE_KIND, TURN_KIND, choose_pick,
-    frame, set_tail,
+    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE, RESOLVE_KIND, TURN_KIND,
+    choose_pick, frame, set_tail,
 };
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::{
@@ -41,6 +41,9 @@ use gx_state::store::d04_control_stack::{
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d10_combat::Combatant;
 use gx_state::zone::{self, ZoneKind, status};
+
+mod hidden;
+pub use hidden::{redact_hidden, redact_rows};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::SeatView;
@@ -409,20 +412,27 @@ pub fn redact_counts(frames: &mut [u8], control: &mut Control, seat: u8) {
     }
     let used = usize::from(control.used).min(frames.len());
     let mut at = usize::from(control.top);
+    let mut has_resolve = false;
     for _ in 0..control.depth {
-        let Some(&[_, _, s0, s1, _, _, b0, b1]) = frames.get(at..at + frame::HEADER) else {
-            return;
+        let Some(&[kind, _, s0, s1, _, _, b0, b1]) = frames.get(at..at + frame::HEADER) else {
+            break;
         };
         let end = at + usize::from(u16::from_le_bytes([s0, s1]));
         let Some(f) = frames.get_mut(at..end).filter(|_| end <= used) else {
-            return;
+            break;
         };
+        if kind == RESOLVE_KIND && f.len() >= FrameResolve::SIZE {
+            has_resolve = true;
+        }
         redact_frame_counts(f, asked);
         let below = u16::from_le_bytes([b0, b1]);
         if below == frame::NONE_BELOW {
-            return;
+            break;
         }
         at = usize::from(below);
+    }
+    if has_resolve {
+        control.flags |= REDACTED_RESOLVE;
     }
 }
 

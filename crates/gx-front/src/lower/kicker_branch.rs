@@ -118,7 +118,7 @@ fn lower(
     let (targets, paid) =
         if prefix == unpaid_targets.len() || crate::toggle::on("kicked-any-number-min-one") {
             (
-                targets(&paid_targets, &unpaid_targets, unpaid_targets.len())?,
+                targets(&paid_targets, &unpaid_targets, unpaid_targets.len(), KICKED)?,
                 paid,
             )
         } else {
@@ -127,7 +127,7 @@ fn lower(
                 return Err(shape("kicker branch targets"));
             }
             let (pt, pb) = branch(field(x, "paid"), true, max - shift, (prefix, shift))?;
-            (targets(&pt, &unpaid_targets, prefix)?, pb)
+            (targets(&pt, &unpaid_targets, prefix, KICKED)?, pb)
         };
     Ok(vec![
         Ability::Casting(Box::new(casting)),
@@ -199,6 +199,15 @@ fn branch_parts<'a>(v: &'a Value, why: &str) -> Result<(Vec<Target>, &'a Value),
     Ok((targets, body))
 }
 
+/// The body `b` with its targets and effects only, all that a branch has room for.
+fn plain(b: &Body) -> Body {
+    Body {
+        targets: b.targets.clone(),
+        effects: b.effects.clone(),
+        ..Default::default()
+    }
+}
+
 /// One `Spell` branch's targets and effects, spreading any "up to N",
 /// fixed multi-target, or "any number of" target word (CR 702.33d, 601.2c).
 fn branch(
@@ -241,7 +250,15 @@ fn branch(
     let v = delayed.as_ref().unwrap_or(v);
     let (ts, bd) = branch_parts(v, "kicker branch fields")?;
     if shift == 0 {
-        return Ok((ts, program(bd)?));
+        let out = program(bd);
+        // A branch is a spell's text: what only the readers of a whole ability take, they take here.
+        if out.is_err()
+            && let Ok(Ability::Spell(b)) = super::ability::ability(v)
+            && b == plain(&b)
+        {
+            return Ok((b.targets, b.effects));
+        }
+        return Ok((ts, out?));
     }
     let shifted = shift_from(bd, from as i64, shift as i64);
     let since = crate::fields::mark();
@@ -380,7 +397,7 @@ fn alt_targets(paid: &[Target], unpaid: &[Target]) -> Result<(Vec<Target>, usize
 
 /// `v` with every target slot `>= from` moved up by `by` (`Target { slot }`
 /// and `Targets(slot)`), but for an ability in it with targets of its own.
-fn shift_from(v: &Value, from: i64, by: i64) -> Value {
+pub(super) fn shift_from(v: &Value, from: i64, by: i64) -> Value {
     if super::modal::own_targets(v) {
         return v.clone();
     }
@@ -437,11 +454,20 @@ fn same_prefix(paid: &Target, unpaid: &Target) -> bool {
             && paid.players == unpaid.players
 }
 
-/// The announced targets: the unpaid ones, then the paid-only extras as
-/// [`TargetKind::KickedOnly`] slots, or as [`TargetKind::UpTo`] slots when
-/// continuing an optional word (promoted to kicked-only by `gx-compile` while
-/// keeping their up-to mask, CR 702.33g, 601.2c).
-fn targets(paid: &[Target], unpaid: &[Target], prefix: usize) -> Result<Vec<Target>, Refusal> {
+/// The kind of a target chosen only when the spell was kicked.
+const KICKED: fn(TargetBase) -> TargetKind = TargetKind::KickedOnly;
+
+/// The announced targets: the `prefix` both branches share, the unpaid ones
+/// after it as [`TargetKind::UnkickedOnly`] slots, then the paid-only extras as
+/// `only` ([`TargetKind::KickedOnly`], or [`TargetKind::GiftOnly`] of a promised gift), or as
+/// [`TargetKind::UpTo`] slots when continuing an optional word (promoted by `gx-compile` while
+/// keeping their up-to mask, CR 702.33g, 702.174m, 601.2c).
+pub(super) fn targets(
+    paid: &[Target],
+    unpaid: &[Target],
+    prefix: usize,
+    only: fn(TargetBase) -> TargetKind,
+) -> Result<Vec<Target>, Refusal> {
     let total = unpaid.len() + paid.len().saturating_sub(prefix);
     if prefix < unpaid.len() && total > super::lanes::m1_t4::MAX_TARGETS {
         return Err(shape("kicker branch targets"));
@@ -467,7 +493,7 @@ fn targets(paid: &[Target], unpaid: &[Target], prefix: usize) -> Result<Vec<Targ
             continue;
         }
         out.push(Target {
-            kind: TargetKind::KickedOnly(b),
+            kind: only(b),
             ..t.clone()
         });
     }

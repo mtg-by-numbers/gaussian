@@ -141,8 +141,10 @@ impl Exec<'_> {
         } else {
             gx_view::chars::chosen::Marks::EMPTY
         };
-        Ok(gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen)
-            || gx_state::mutant::on("effect-attach-ignores-enchant"))
+        Ok(
+            gx_view::sba_cand::attach::host_fits((prog, v.chars_spill), &e, &he, chosen)
+                || gx_state::mutant::on("effect-attach-ignores-enchant"),
+        )
     }
 
     /// Handles `ATTACH_TO token, host` inside an open batch where `token` is a

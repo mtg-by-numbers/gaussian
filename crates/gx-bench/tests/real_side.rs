@@ -21,9 +21,8 @@ const PERMIT: Permit = Permit {
     until: side::until::END_OF_TURN,
     cast_only: false,
     price: side::price::OWN,
-    spells: None,
     cond: gx_prog::spell::Cond::NONE,
-    into_exile: false,
+    ..Permit::PLAIN
 };
 
 #[test]

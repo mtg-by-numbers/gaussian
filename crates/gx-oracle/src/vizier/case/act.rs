@@ -324,6 +324,12 @@ impl Reader<'_> {
                         of: of.clone(),
                         word: w.clone(),
                     },
+                    // A card's name (CR 201.4) keeps its quote, which no word has.
+                    (Err(_), Tok::Str(n)) => Act::ChooseWord {
+                        by,
+                        of: of.clone(),
+                        word: format!("\"{n}"),
+                    },
                     (Err(_), _) => return Err(uns("action:choose-value", s)),
                 },
             }),

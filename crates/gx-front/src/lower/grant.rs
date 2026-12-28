@@ -94,6 +94,23 @@ pub(super) fn expand(
             .map(|x| Change::GrantAbility(Box::new(x)))
             .collect());
     }
+    // CR 702.108a, 613.1f: granted prowess is the triggered ability, one for each grant
+    // (CR 702.108b), beside the bit "a creature with prowess" reads.
+    if kind(c) == Some("GrantKeyword")
+        && kind(super::ability::keyword_node(args(c))) == Some("Prowess")
+    {
+        let mut out = vec![
+            Change::GrantAbility(Box::new(super::mech::prowess())),
+            Change::GrantKeyword(Keyword::Prowess),
+        ];
+        if crate::toggle::on("granted-prowess-is-a-word") {
+            out.remove(0);
+        }
+        return Ok(out);
+    }
+    if kind(c) == Some("LandTypes") {
+        return super::cda::every_basic(args(c));
+    }
     if kind(c) == Some("GrantAbility")
         && let Some(inner) = self_rules(args(c))
     {
@@ -294,6 +311,9 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
             super::ability::ability(inner).map(|x: Ability| Change::GrantAbility(Box::new(x)))
         }
         Some("Mechanic") => granted_mechanic(inner),
+        Some("ProtectionExcept") => {
+            super::mech::protection_except(args(inner)).map(Change::GrantKeyword)
+        }
         _ => Err("Change::GrantAbility".to_owned()),
     }
 }

@@ -44,6 +44,10 @@ pub struct Body {
     /// a step that counts the damage prevented counts none (CR 615.12). Without it the damage is
     /// replaced and never happens (CR 614.6).
     pub prevents: bool,
+    /// The damage it applies to ([`when`]), read as each source would deal it.
+    pub when: u8,
+    /// The amount [`when`](Self::when) compares with.
+    pub than: u8,
     /// What is done; [`Step::NONE`] for no step.
     pub steps: [Step; STEPS],
 }
@@ -54,6 +58,8 @@ impl Body {
     pub const fn of(prevents: bool) -> Self {
         Self {
             prevents,
+            when: when::ALWAYS,
+            than: 0,
             steps: [Step::NONE; STEPS],
         }
     }
@@ -96,6 +102,19 @@ impl Step {
     }
 }
 
+/// Which damage a [`Body`] applies to, a fact of the damage itself; a fact of the board is a
+/// condition of the replacement's row.
+pub mod when {
+    /// Any damage.
+    pub const ALWAYS: u8 = 0;
+    /// `than` damage or more.
+    pub const AT_LEAST: u8 = 1;
+    /// `than` damage or less.
+    pub const AT_MOST: u8 = 2;
+    /// Damage to an object by another one that shares a colour with it (CR 105.2).
+    pub const SHARES_COLOUR: u8 = 3;
+}
+
 /// What a [`Step`] does.
 pub mod act {
     /// Nothing.
@@ -118,6 +137,16 @@ pub mod act {
     pub const MORE: u8 = 8;
     /// [`number`](super::number) `what` of the damage is prevented, the rest stays (CR 615.1).
     pub const PREVENT: u8 = 9;
+    /// The damage becomes `fixed` (CR 614.1a).
+    pub const SET: u8 = 10;
+    /// What the damage would be dealt to is shuffled into its owner's library (CR 701.24).
+    pub const SHUFFLE_IN: u8 = 11;
+    /// The damage stays, and what was marked on the object before is removed (CR 120.6).
+    pub const HEAL: u8 = 12;
+    /// Routine `what` of the program, that of a trigger of the card which no event triggers, is run
+    /// by the player who would draw in place of the draw (CR 121.6, 614.11). It is the one step of
+    /// its body. In a compiled card `what` is the trigger's place on the face.
+    pub const RUN: u8 = 13;
 }
 
 /// The number an [`act::MORE`] or [`act::PREVENT`] step reads as the damage would be dealt; a
@@ -137,6 +166,8 @@ pub mod on {
     pub const AFFECTED: u8 = 1;
     /// The permanent the replacement belongs to.
     pub const SOURCE: u8 = 2;
+    /// The controller of the source of the damage, the last one of a source that is gone.
+    pub const DEALER: u8 = 3;
 }
 
 #[cfg(test)]

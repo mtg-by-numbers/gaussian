@@ -1,0 +1,67 @@
+# Four seats. A real creature (Oracle id 7a315db3-e66c-4648-b7a0-5aef2ce9b580) gets a +1/+1 counter whenever
+# its controller activates a power-up ability and whenever another creature enters under their control. p1
+# casts a real creature (51c1f21d-1512-4885-bfdc-58790cf77d51), one counter, and activates its power-up
+# ability for {6} less {3}, one more; the Robot that makes is the third (CR 702.193a, 603.6a). p2's watcher
+# gets none.
+scenario a-real-power-up-ability-or-a-creature-entering-puts-a-counter
+cites 702.193a 603.2
+source cr-rule 702.193a
+seats 4
+format commander
+tag trigger activated oracle multiplayer
+def "Card A" oracle 7a315db3-e66c-4648-b7a0-5aef2ce9b580
+def "Card B" oracle 51c1f21d-1512-4885-bfdc-58790cf77d51
+
+[setup]
+card p1 battlefield "Card A" as @w
+card p2 battlefield "Card A" as @theirs
+card p1 hand "Card B" as @b
+mana p1 {6}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+counter @w +1/+1 1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 2
+counter @b +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 2
+counter @w +1/+1 3
+counter @theirs +1/+1 0

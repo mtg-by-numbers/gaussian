@@ -28,8 +28,6 @@ group! {
     CastGroupFirstTargetOnly,
     /// A row about "a spell" hears an ability too: what targets is not asked (CR 603.2).
     BecomesTargetOfAnything,
-    /// "Counter that spell or ability" names the permanent it targets (CR 603.2 broken).
-    TargetingSpellIsThePermanent,
     /// "Whenever you become the target" asks who targets, not who is targeted (CR 603.2 broken).
     PlayerTargetAsksTheCaster,
     /// What a permanent was a target of this turn is not remembered, so each time is the first (CR 603.2).
@@ -47,6 +45,14 @@ group! {
     /// "That spell or ability" is whatever stands next on the stack as the trigger resolves, not what
     /// made the permanent a target (CR 603.2, 608.2h).
     EventOtherIsNextOnTheStack,
+    /// "Whenever you activate a loyalty ability" hears any activated ability (CR 606.1 broken).
+    LoyaltyHearsAnyAbility,
+    /// The source of an activated ability is nothing once it was paid as a cost (CR 113.7a broken).
+    ActivatedForgetsItsSource,
+    /// "An ability that targets a creature or player" hears no target player (CR 115.1 broken).
+    ActivatedAimsAtObjectsAlone,
+    /// An Equipment hears an ability whose cost took the creature it was attached to (CR 602.2b, 603.2 broken).
+    ActivatedFindsAHostThatLeft,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,7 +65,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastGroupIsTheSpell, "cast-group-is-the-spell"),
     (M::CastGroupFirstTargetOnly, "cast-group-first-target-only"),
     (M::BecomesTargetOfAnything, "becomes-target-of-anything"),
-    (M::TargetingSpellIsThePermanent, "targeting-spell-is-the-permanent"),
     (M::PlayerTargetAsksTheCaster, "player-target-asks-the-caster"),
     (M::TargetedTurnNotWritten, "targeted-turn-not-written"),
     (M::TappedTurnNotWritten, "tapped-turn-not-written"),
@@ -68,6 +73,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FirstCounterOfAnyKind, "first-counter-of-any-kind"),
     (M::LeaveAliveHearsADeath, "leave-alive-hears-a-death"),
     (M::EventOtherIsNextOnTheStack, "event-other-is-next-on-the-stack"),
+    (M::LoyaltyHearsAnyAbility, "activated-loyalty-is-any-ability"),
+    (M::ActivatedForgetsItsSource, "activated-forgets-a-source-that-left"),
+    (M::ActivatedAimsAtObjectsAlone, "activated-aims-at-objects-alone"),
+    (M::ActivatedFindsAHostThatLeft, "activated-finds-a-host-that-left"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -153,11 +162,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::TargetingSpellIsThePermanent,
-        &["603.2"],
-        &["a-real-artifact-counters-a-spell-that-targets-its-controller"],
-    ),
-    (
         M::PlayerTargetAsksTheCaster,
         &["603.2"],
         &["a-real-artifact-counters-a-spell-that-targets-its-controller"],
@@ -205,6 +209,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2"],
         &["a-real-creature-counters-the-spell-that-made-it-a-target-not-the-trigger-below-it"],
     ),
+    (
+        M::LoyaltyHearsAnyAbility,
+        &["603.2"],
+        &["a-real-creature-burns-an-opponent-for-a-loyalty-ability-and-for-a-creature"],
+    ),
+    (
+        M::ActivatedForgetsItsSource,
+        &["603.2"],
+        &["a-real-creature-punishes-an-opponent-for-an-ability-of-a-creature-that-was-sacrificed"],
+    ),
+    (
+        M::ActivatedAimsAtObjectsAlone,
+        &["603.2"],
+        &["a-real-creature-copies-an-ability-that-targets-a-creature-or-a-player"],
+    ),
+    (
+        M::ActivatedFindsAHostThatLeft,
+        &["602.2b"],
+        &["a-real-equipment-copies-no-ability-whose-cost-was-its-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -217,7 +241,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastGroupIsTheSpell, "gx-core::trigger::group"),
     (M::CastGroupFirstTargetOnly, "gx-core::trigger::group"),
     (M::BecomesTargetOfAnything, "gx-core::trigger::program"),
-    (M::TargetingSpellIsThePermanent, "gx-core::trigger::observe"),
     (M::PlayerTargetAsksTheCaster, "gx-core::trigger::program::keyword"),
     (M::TargetedTurnNotWritten, "gx-core::trigger::becomes_target"),
     (M::TappedTurnNotWritten, "gx-core::trigger::tapped"),
@@ -226,4 +249,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FirstCounterOfAnyKind, "gx-core::trigger::tapped"),
     (M::LeaveAliveHearsADeath, "gx-view::trig_index::classes"),
     (M::EventOtherIsNextOnTheStack, "gx-core::trigger::group"),
+    (M::LoyaltyHearsAnyAbility, "gx-core::trigger::program"),
+    (M::ActivatedForgetsItsSource, "gx-core::trigger::activated"),
+    (M::ActivatedAimsAtObjectsAlone, "gx-core::trigger::cond"),
+    (M::ActivatedFindsAHostThatLeft, "gx-core::trigger::activated"),
 ];

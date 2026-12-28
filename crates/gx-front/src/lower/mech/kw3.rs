@@ -42,6 +42,7 @@ pub mod ravenous;
 pub mod reconfigure;
 pub mod recover;
 pub mod scavenge;
+mod soulbond;
 pub mod transfigure;
 pub mod transmute;
 pub mod unearth;
@@ -74,6 +75,7 @@ pub const MECHANICS: &[&str] = &[
     "Escape",
     "Champion",
     "Enlist",
+    "Soulbond",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -100,11 +102,10 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // Never one ability: their own modules make their abilities
         // (`dedup::push_ability`). CR 702.45a (two triggers); 702.58a, 702.44a,
         // 702.32a, 702.156a, 702.63a-b (entry counters and triggers); 702.153a,
-        // 702.166a, 702.56a, 702.78a (an optional cost, a cast trigger); 702.72a.
+        // 702.166a, 702.56a, 702.78a (an optional cost, a cast trigger); 702.72a, 702.95a.
         "Bushido" | "Graft" | "Sunburst" | "Fading" | "Ravenous" | "Vanishing"
-        | "VanishingEnters" | "Casualty" | "Bargain" | "Replicate" | "Conspire" | "Champion" => {
-            Err(refused())
-        }
+        | "VanishingEnters" | "Casualty" | "Bargain" | "Replicate" | "Conspire" | "Champion"
+        | "Soulbond" => Err(refused()),
         // CR 702.154a: the optional cost to attack; the engine's own trigger
         // follows it.
         "Enlist" if unit => Ok(enlist()),
@@ -160,7 +161,7 @@ fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| mayhem::mechanic(name, x))
 }
 
-/// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
+/// The abilities of a printed bushido, casualty, fading or soulbond ability `a`, which lower to
 /// several (`dedup::push_ability`), or `None` when `a` is none of them.
 pub fn cost_and_triggers(
     a: &Value,
@@ -175,6 +176,7 @@ pub fn cost_and_triggers(
         .or_else(|| ravenous::abilities(a))
         .or_else(|| vanishing::abilities(a))
         .or_else(|| champion::abilities(a))
+        .or_else(|| soulbond::abilities(a))
 }
 
 /// Whether this module or its child lowers mechanic `m`.

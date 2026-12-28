@@ -29,6 +29,7 @@
 
 use crate::filter::Refusal;
 use crate::routine::cast_permit::{made, own};
+use crate::routine::library::EXILED;
 use crate::routine::{Compiled, Text, filter_ref, player};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, PlayerRef};
@@ -99,7 +100,7 @@ pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             Some(_) if timed => return Err("engine:impulse held condition".into()),
             Some(cond) => watched(cond, c, t)?,
         },
-        into_exile: false,
+        ..Permit::PLAIN
     };
     let window = w::CONTROLLER.put(1) | w::FACE_DOWN.put(u16::from(face_down));
     emit(owner, n, false, (window, row), c, t)
@@ -167,7 +168,9 @@ fn emit(
     let mut window = window | w::CHOOSE.put(u16::from(choose_one)) | w::PERMIT.put(u16::from(i));
     // CR 608.2c, 603.7c: a later instruction that reads these cards (a delayed trigger that holds
     // them) finds them in a set register the op leaves them in.
-    let result = if t.this_way.read() {
+    // CR 607.2a: so do the link rows of a face that reads the cards exiled with it.
+    let linked = crate::routine::linked::face_link().is_some();
+    let result = if t.this_way.read() || linked {
         if choose_one {
             return Err("engine:impulse choose one".into());
         }
@@ -180,7 +183,10 @@ fn emit(
     };
     t.lines.push(format!("IMPULSE_EXILE {who}, {n}, #{window}"));
     if let Some(reg) = result {
-        crate::routine::sacrifice::record_this_way_reg(t, reg);
+        if t.this_way.read() {
+            crate::routine::sacrifice::record_this_way_reg(t, reg);
+        }
+        crate::routine::linked::moved(reg, EXILED, t)?;
     }
     Ok(())
 }

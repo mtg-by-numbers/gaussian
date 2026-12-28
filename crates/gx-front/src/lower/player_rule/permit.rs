@@ -11,7 +11,9 @@
 //! | `PlayPermission` `PlayLand` of cards in the graveyard | `Change::PlayLandsFromGraveyard(filter)` | 305.1, 305.2, 601.3 |
 //! | `PlayPermission` `CastSpell` of cards in the graveyard, the hand (`cost` `Free`) or the top card of the library, `limit` `EachTurn` 1 | `Change::PlayLimited { .. }` | 118.9, 601.3, 514.2 |
 //! | the same of cards in the graveyard, with no limit | the same with `any_number` | 601.3 |
+//! | `PlayPermission` of cards in exile: those exiled with this, or those a filter names by owner or counter | `Change::PlayFromExile { .. }`, one for lands and spells ([`exiled`]) | 305.1, 601.3, 607.2a |
 //! | `Visibility` of the top card to the affected player | `look` of the static's first top permission | 401.5 |
+//! | `Visibility` of creatures others control to the affected player | `Change::LookFaceDown` | 708.5 |
 //! | `SpendManaAs` over the spells of a top permission | its `any_mana_type` or `any_colour` | 609.4b |
 //!
 //! `PlayLand` over the top card is the first row limited to land cards, and `Either` (lands and spells) is two
@@ -34,10 +36,10 @@
 
 use super::only;
 use crate::json::Value;
-use crate::lower::filter::filter;
+use crate::lower::filter::{filter, is_linked, linked_set};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Filter, Zone};
+use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
 use gx_ir::keyword::Keyword;
 
 /// The payload of a `PlayerRule` change and its key.
@@ -66,13 +68,15 @@ fn no_extras(p: &Value) -> Result<(), Refusal> {
 pub(super) fn owned(c: &Value) -> bool {
     match payload(c) {
         Some(("Visibility", v)) => {
-            revealed(c).is_none() && top_card(v.get("objects").unwrap_or(&Value::Null))
+            let cards = v.get("objects").unwrap_or(&Value::Null);
+            revealed(c).is_none() && (top_card(cards) || others_creatures(cards))
         }
         Some(("SpendManaAs", _)) => true,
         Some(("PlayPermission", p)) => {
             let cards = p.get("cards").unwrap_or(&Value::Null);
             origin(p).is_some_and(|z| match z {
                 "Library" => top_card(cards),
+                "Exile" => exile_cards(cards).is_some(),
                 _ => zone_filter(cards, z).is_some(),
             })
         }
@@ -91,6 +95,88 @@ pub(super) fn revealed(c: &Value) -> Option<Change> {
     let hand = zone_cards(cards, "Hand");
     let alone = false;
     (hand || top_card(cards)).then_some(Change::PlayRevealed { hand, alone })
+}
+
+/// "Creatures you don't control" or "creatures your opponents control", the same players in a
+/// free-for-all. Every player sees a face-up one, so a look at them is one at the face-down ones.
+fn others_creatures(v: &Value) -> bool {
+    let whose = |f: &Value| {
+        kind(f) == Some("ControlledBy")
+            && matches!(kind(args(f)), Some("OthersThan" | "OpponentsOf"))
+            && kind(args(args(f))) == Some("AbilityController")
+    };
+    let creature = |f: &Value| kind(f) == Some("CardType") && args(f).str() == Some("Creature");
+    let z = args(v);
+    let shared = |s| matches!(only(s), Some(("Shared", x)) if x.str() == Some("Battlefield"));
+    let f = z.get("filter").unwrap_or(&Value::Null);
+    kind(v) == Some("Zone")
+        && kind(z) == Some("Permanent")
+        && z.get("scope").is_some_and(shared)
+        && kind(f) == Some("AllOf")
+        && matches!(args(f).arr(), Some([c, w]) if creature(c) && whose(w))
+}
+
+/// Whether `c` is a permission over cards in exile ([`exiled`]).
+pub(super) fn over_exile(c: &Value) -> bool {
+    matches!(payload(c), Some(("PlayPermission", p)) if origin(p) == Some("Exile")) && owned(c)
+}
+
+/// The set `v` when it is cards in the shared exile, "the card exiled with this" said as the one of its
+/// set too (CR 607.3).
+fn exile_cards(v: &Value) -> Option<&Value> {
+    let v = match kind(v) {
+        Some("One") if kind(args(v)) == Some("Query") => {
+            let q = args(args(v));
+            let set = q.get("objects")?;
+            (q.get("index").and_then(Value::int) == Some(0) && is_linked(set)).then_some(set)?
+        }
+        _ => v,
+    };
+    let scope = args(v).get("scope").and_then(|s| s.get("Shared"));
+    let exile = kind(v) == Some("Zone") && scope.and_then(Value::str) == Some("Exile");
+    (exile && kind(args(v)) == Some("Card")).then_some(v)
+}
+
+/// `PlayFromExile` of the permission `p` (CR 305.1, 601.3, 607.2a): at the cards' own costs, with mana of
+/// any type and as though they had flash where the terms say so. Any other term refuses by shape, a
+/// limit to a number of spells each turn (`shape:play permission limit`) too.
+fn exiled(p: &Value, (lands, casts): (bool, bool)) -> Result<Change, Refusal> {
+    let set = exile_cards(p.get("cards").unwrap_or(&Value::Null));
+    let set = set.ok_or_else(|| shape("play permission"))?;
+    let cards = match linked_set(set) {
+        Some(s) => s?,
+        None => ObjSet::Zone {
+            zone: Zone::Exile,
+            players: None,
+            filter: filter(args(set).get("filter").unwrap_or(&Value::Null))?,
+        },
+    };
+    if spells(p)? != Filter::Any {
+        return Err(shape("play permission"));
+    }
+    let (mut any_mana_type, mut flash) = (false, false);
+    if let Some(t) = terms(p) {
+        if !null(t.get("limit")) {
+            return Err(shape("play permission limit"));
+        }
+        plain_terms(t, &["cost", "spend_as", "flash"])?;
+        any_mana_type = match t.get("spend_as").and_then(Value::str) {
+            None if null(t.get("spend_as")) => false,
+            Some("AnyType") => true,
+            _ => return Err(shape("spend mana as")),
+        };
+        flash = matches!(t.get("flash"), Some(Value::Bool(true)));
+        if t.get("cost").and_then(Value::str) != Some("Normal") {
+            return Err(shape("play permission terms"));
+        }
+    }
+    Ok(Change::PlayFromExile {
+        cards: Box::new(cards),
+        lands,
+        casts,
+        any_mana_type,
+        flash,
+    })
 }
 
 /// The one origin zone of a permission.
@@ -429,20 +515,29 @@ fn own_turn(d: &Value) -> bool {
     kind(d) == Some("One") && matches!(kind(args(d)), Some("AbilityController" | "Affected"))
 }
 
-/// The changes one permission is, what the static says of the top card beside it.
-fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
-    no_extras(p)?;
-    let limit = terms(p).and_then(|t| Some((t, t.get("limit")?)));
-    if let Some((t, _)) = limit.filter(|(_, l)| l.get("EachTurn").is_some()) {
-        return Ok(vec![limited(p, t)?]);
-    }
-    let deny = || shape("play permission");
-    let (lands, casts) = match p.get("action").and_then(Value::str) {
+/// Whether the permission `p` is to play lands, and whether to cast spells (CR 601.1a).
+fn plays_and_casts(p: &Value) -> Result<(bool, bool), Refusal> {
+    Ok(match p.get("action").and_then(Value::str) {
         Some("PlayLand") => (true, false),
         Some("CastSpell") => (false, true),
         Some("Either") => (true, true),
-        _ => return Err(deny()),
-    };
+        _ => return Err(shape("play permission")),
+    })
+}
+
+/// The changes one permission is, what the static says of the top card beside it.
+fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
+    no_extras(p)?;
+    let (lands, casts) = plays_and_casts(p)?;
+    if origin(p) == Some("Exile") {
+        return Ok(vec![exiled(p, (lands, casts))?]);
+    }
+    let limit = terms(p).and_then(|t| Some((t, t.get("limit")?)));
+    let each_turn = |l: &Value| l.get("EachTurn").is_some();
+    if let Some((t, _)) = limit.filter(|(_, l)| each_turn(l)) {
+        return Ok(vec![limited(p, t)?]);
+    }
+    let deny = || shape("play permission");
     let mut out = Vec::new();
     match origin(p) {
         // CR 118.9: cast from the hand without paying the mana cost.
@@ -519,11 +614,17 @@ fn per_type(p: &Value, either: bool) -> Result<Change, Refusal> {
 /// its order, the look and the way mana is spent as a part of the one they belong to.
 pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<Change>, Refusal> {
     let (mut perms, mut beside) = (Vec::new(), Beside::default());
+    let mut out = Vec::new();
     for (k, v) in rules.filter_map(payload) {
         match k {
             "PlayPermission" => perms.push(v),
             "Visibility" => {
                 let seen = v.get("audience").and_then(Value::str) == Some("AffectedPlayer");
+                // CR 708.5: a look at others' face-down creatures is no part of a permission.
+                if seen && others_creatures(v.get("objects").unwrap_or(&Value::Null)) {
+                    out.push(Change::LookFaceDown);
+                    continue;
+                }
                 if !seen || beside.look {
                     return Err(shape("library visibility"));
                 }
@@ -545,7 +646,6 @@ pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<
     if beside.spend.is_some() && pays.is_none() {
         return Err(shape("spend mana as"));
     }
-    let mut out = Vec::new();
     // CR 401.5: a look at the top card alone, with no permission to join.
     if beside.look && looks.is_none() {
         let (hand, alone) = (false, true);

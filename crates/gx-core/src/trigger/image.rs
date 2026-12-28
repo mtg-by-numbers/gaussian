@@ -119,6 +119,37 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     gx_state::event::emit::lki_to_bytes(&rec)
 }
 
+/// The image and the facts word of `p`'s source, when it has left: as the batch found it, or for a
+/// delayed trigger as its record keeps it (CR 603.7d, 608.2h). `None` for a source that is there, or
+/// one nothing remembers.
+pub(super) fn left_source<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    p: &Pending,
+    before: Before<'_>,
+) -> Option<([u8; Lki::SIZE], u64)> {
+    if p.source == 0 || slot_of(g, p.source).is_some() {
+        return None;
+    }
+    kept_image(g, d, p, before)
+}
+
+/// [`left_source`] of a source that is gone.
+#[inline(never)]
+fn kept_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    p: &Pending,
+    before: Before<'_>,
+) -> Option<([u8; Lki::SIZE], u64)> {
+    if p.ability & ABILITY_RECORD != 0 {
+        return super::held::kept_source(g, p);
+    }
+    let bf = zone::battlefield(g.regions().n);
+    let facts = facts_before(g, p.source, before);
+    Some((lki_image(g, d, p.source, bf, before), facts))
+}
+
 /// Copies an `Lki` image and, when it has one, its facts word into `w` at
 /// `at`; returns the cause bit that says the word is there (`0` when it is
 /// not).
@@ -183,10 +214,7 @@ pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             return s;
         }
     }
-    if p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
-        let bf = zone::battlefield(g.regions().n);
-        let facts = facts_before(g, p.source, before);
-        let img = lki_image(g, d, p.source, bf, before);
+    if let Some((img, facts)) = left_source(g, d, p, before) {
         s.cause |= pbit::SOURCE_LKI;
         let bit = put_image(&mut s.w, at, img, facts, pbit::SOURCE_FACTS);
         s.cause |= bit;

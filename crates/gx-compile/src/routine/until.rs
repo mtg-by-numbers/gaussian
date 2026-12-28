@@ -37,7 +37,7 @@
 
 use super::{Compiled, Text, m1p};
 use crate::filter::Refusal;
-use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::effect::{Body, Destination, Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, Zone};
 
 /// The engine's "until" return routine (`gx-core::marks::routine::UNTIL_RETURN`).
@@ -94,6 +94,15 @@ pub(super) fn others(b: &Body) -> u8 {
     super::asof::Plan::of(&rest).this_way().0 & returned
 }
 
+/// Refuses, on a face that reads "each card exiled with it" (CR 607.2a), an exile that writes no link:
+/// the picks of a list are linked, and all that match a filter, until the source leaves.
+fn linkable(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> Result<(), Refusal> {
+    if !end && (matches!(s, ObjSet::ChosenUpTo(_)) || is_zone(s, d, t)) {
+        return Ok(());
+    }
+    super::linked::refuse_unlinked("an until")
+}
+
 /// Compiles the exile at effect `t.this_way.at` that a later return reads.
 pub(super) fn exile(
     s: &ObjSet,
@@ -103,10 +112,7 @@ pub(super) fn exile(
 ) -> Result<(), Refusal> {
     // M1P-17: the same exile and link, returned at the next end step.
     let end = t.this_way.ends();
-    // CR 607.2a: "each card exiled with it": the picks of a list are linked; no other form is.
-    if end || !matches!(s, ObjSet::ChosenUpTo(_)) {
-        super::linked::refuse_unlinked("an until")?;
-    }
+    linkable(s, d, end, t)?;
     let refused = || {
         if end {
             m1p::delayed::refused()
@@ -118,7 +124,7 @@ pub(super) fn exile(
         return r;
     }
     let objs = exile_objs(s, d, &refused)?;
-    if t.batched || (!end && objs.iter().any(|o| matches!(o, ObjRef::Source))) {
+    if t.batched || (!end && objs.iter().any(|o| not_returned(o, t.targets))) {
         return Err(refused());
     }
     let resolved: Vec<String> = objs
@@ -171,6 +177,31 @@ pub(super) fn exile(
     }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
     Ok(())
+}
+
+/// Whether the return as the source leaves is not for `o`: the source, and a target of another zone than
+/// the battlefield, which a card exiled from there goes back to (CR 610.3).
+fn not_returned(o: &ObjRef, targets: &[Target]) -> bool {
+    match o {
+        ObjRef::Source => true,
+        ObjRef::Target(i) => !(targets.get(usize::from(*i))).is_some_and(from_battlefield),
+        _ => false,
+    }
+}
+
+/// Whether the target `x` is a permanent (CR 109.2, 610.3).
+fn from_battlefield(x: &Target) -> bool {
+    use TargetKind as K;
+    match x.kind {
+        K::Object(z) => z == Zone::Battlefield,
+        K::GiftOnly(b)
+        | K::KickedOnly(b)
+        | K::UnkickedOnly(b)
+        | K::UnpaidAltOnly(b)
+        | K::PaidAltOnly(b)
+        | K::UpTo(b, _) => b == TargetBase::Object(Zone::Battlefield),
+        _ => false,
+    }
 }
 
 /// Whether an instruction beside the return reads what the exile of the `one` object leaves in
@@ -325,8 +356,18 @@ fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
 /// Compiles `Move(Zone, Exile)` that a later `ReturnAfter` reads ("exile all artifacts your
 /// opponents control until this leaves", CR 610.3, 610.3a): nothing when the source has left,
 /// else one `MOVE_SET` of all the filter matches (CR 608.2f), then the return record that holds
-/// the ones that reached exile.
+/// the ones that reached exile. A set from another zone refuses.
 fn exile_all(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // CR 610.3: each goes back to the zone it left, and the return of a set is to the battlefield.
+    if !matches!(
+        s,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            ..
+        }
+    ) {
+        return Err(REFUSED.into());
+    }
     let a = t.reg()?;
     let left = guard(a, t);
     let reg = super::sacrifice::free_set(t, "until")?;
@@ -338,6 +379,7 @@ fn exile_all(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     if !crate::toggle::on("until-return-dropped") {
         hold(reg, ROUTINE, t);
     }
+    super::linked::moved(reg, 5, t)?;
     let after = t.pc();
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");

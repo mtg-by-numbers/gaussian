@@ -1,5 +1,6 @@
 //! `gx-front::lower::again`: a static that makes another ability trigger an
-//! additional time (CR 603.2d), the release's `TriggerRule::TriggersAgain`.
+//! additional time (CR 603.2d), the release's `TriggerRule::TriggersAgain`, or
+//! that keeps abilities from triggering (CR 101.2, 603.2), its `DoesntTrigger`.
 //!
 //! The sources are the ability's source objects (`AbilityOf`), their
 //! controller included; the cause, when present, lowers as a trigger event.
@@ -17,15 +18,21 @@ use gx_ir::filter::Filter;
 
 /// `Ability::TriggerRule` (the payload `x`) as [`Ability::TriggersAgain`].
 pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
-    match x.get("rule").and_then(Value::str) {
-        Some("TriggersAgain") => {}
+    let never = match x.get("rule").and_then(Value::str) {
+        Some("TriggersAgain") => false,
+        Some("DoesntTrigger") => true,
         other => return Err(format!("TriggerRule::{}", other.unwrap_or("?"))),
-    }
+    };
     let a = x
         .get("abilities")
         .ok_or_else(|| shape("trigger rule abilities"))?;
-    let Filter::AbilityOf(sources) = filter(a)? else {
-        return refuse("ObjectFilter", a);
+    let sources = if never && null(Some(a)) {
+        Filter::Any
+    } else {
+        let Filter::AbilityOf(sources) = filter(a)? else {
+            return refuse("ObjectFilter", a);
+        };
+        *sources
     };
     let cause = match x.get("cause") {
         // Engine point (CR 603.2d): the cause is not read.
@@ -36,7 +43,8 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
     };
     Ok(Ability::TriggersAgain(Box::new(TriggersAgain {
         cause,
-        sources: *sources,
+        sources,
+        never,
         condition: None,
     })))
 }

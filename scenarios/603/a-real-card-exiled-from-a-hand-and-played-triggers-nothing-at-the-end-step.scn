@@ -1,0 +1,40 @@
+# Three seats. An enchantment (Oracle id b3488947-7142-4e6c-9c92-2728469b3ad9) has the player whose upkeep it is exile a
+# card at random from their hand, which they may play that turn. They play the land, so no ability goes on
+# the stack at the next end step: its "if" is false as the event occurs (CR 603.4).
+scenario a-real-card-exiled-from-a-hand-and-played-triggers-nothing-at-the-end-step
+cites 603.4 603.7c
+source cr-rule 603.4
+seats 3
+format commander
+tag delayed exile hand oracle multiplayer
+def "Odd World" oracle b3488947-7142-4e6c-9c92-2728469b3ad9
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Odd World" as @w
+card p2 hand "Plain Forest" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @land exile
+
+[actions]
+p2 pass-to p2 main1
+p2 play @land
+p2 pass-to p2 end
+
+[expect]
+decision p2 priority end
+stack 0
+zone @land battlefield
+count p2 graveyard 0

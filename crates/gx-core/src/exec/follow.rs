@@ -114,6 +114,9 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.create_floor = 0;
+        if self.arriving.kind != 0 {
+            self.mark_arrivals(g);
+        }
         let no_abilities = core::mem::take(&mut self.arrival_no_abilities);
         if self.staged == 0 {
             return Ok(());

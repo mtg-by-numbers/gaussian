@@ -36,8 +36,9 @@ fn myriad_compiles_to_one_attack_trigger_per_instance() {
             assert_eq!((t.on, t.this), (On::Attacks, this::SOURCE));
             assert_eq!(count(&t.ops, Opcode::ChooseMay), 1);
             assert_eq!(count(&t.ops, Opcode::CreateTokenCopyTapped), 1);
-            // The copies, and the tokens a replacement adds to them (CR 614.6).
-            assert_eq!(count(&t.ops, Opcode::EnterAttacking), 2);
+            // As they enter (CR 611.3c), and its end; then the copies, and the tokens a
+            // replacement adds to them (CR 614.6).
+            assert_eq!(count(&t.ops, Opcode::EnterAttacking), 4);
             assert_eq!(count(&t.ops, Opcode::Delay), 1);
             assert_eq!(count(&t.ops, Opcode::BatchOpen), 1);
             assert_eq!(count(&t.ops, Opcode::BatchClose), 1);

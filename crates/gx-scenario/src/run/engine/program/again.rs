@@ -67,6 +67,7 @@ pub(super) fn row(
             cause,
             when: None,
             seat: None,
+            never: false,
         });
     }
     Ok(())

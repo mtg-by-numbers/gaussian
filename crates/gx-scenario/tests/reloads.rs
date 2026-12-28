@@ -78,6 +78,24 @@ fn part(n: usize) {
     assert!(wrong.is_empty(), "{} lines\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// CR 601.3 (#7806): a board with >8 distinct static play permissions saves and
+/// reloads cleanly after setup and after every action.
+#[test]
+fn nine_play_permissions_roundtrips_save_and_load() {
+    if !cfg!(debug_assertions) {
+        return eprintln!("reloads: SKIP: a debug build only");
+    }
+    let root = ledger::root().expect("repo root");
+    let path = root.join("scenarios/611/a-real-seat-with-nine-play-permissions-does-not-stall.scn");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let (r, seen) = reloads::checked(None, || {
+        run::run_file(&root, &path, &inputs.pin, &mut CoreEngine::new())
+    });
+    assert_eq!(r.outcome, Outcome::Pass, "{}: {:?}", r.path, r.outcome);
+    assert!(seen.loads > 0, "expected reload checks");
+    assert!(seen.found.is_empty(), "{:?}", seen.found);
+}
+
 /// The checks see a wrong load, whichever part of it is wrong.
 #[test]
 fn a_wrong_load_is_seen() {

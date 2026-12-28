@@ -159,6 +159,18 @@ pub enum Rule {
     CantBeRegenerated,
     /// The event can't happen to the objects, or to the players a static of players names (CR 614.17).
     CantHappen(Happening),
+    /// Each object is declared as an attacker, or as a blocker, only together with others (CR 506.5,
+    /// 508.1c, 509.1b).
+    Company {
+        /// Whether it is about blockers and not attackers.
+        blocks: bool,
+        /// At least so many others that pass `others`.
+        least: u8,
+        /// At most so many others of any kind.
+        most: Option<u8>,
+        /// Which others are company; the source is the object itself.
+        others: Filter,
+    },
 }
 
 /// An event that a [`Rule::CantHappen`] forbids.
@@ -260,6 +272,7 @@ impl Rule {
             Self::UntapLimit(..) => (38, 0),
             Self::CantBeRegenerated => (39, 0),
             Self::CantHappen(h) => (40, hash_of(h)),
+            Self::Company { .. } => (41, hash_of(self)),
         };
         (4, a, b, None)
     }

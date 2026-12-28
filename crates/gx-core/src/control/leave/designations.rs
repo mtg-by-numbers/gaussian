@@ -19,7 +19,7 @@ use crate::control::step::active;
 /// clearing any battle's protector when its protector is leaving (CR 310.11).
 pub(super) fn handover<G: GameStore>(
     g: &mut G,
-    lv: &Leavers<'_>,
+    lv: &Leavers,
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
     let n = {

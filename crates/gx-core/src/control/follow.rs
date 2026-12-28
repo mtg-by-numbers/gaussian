@@ -254,7 +254,7 @@ fn emit_change_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             echo::regain(cx, ev.a, ev.seat(), b)?;
         }
     }
-    Ok(())
+    super::pairs::taken(cx, changes)
 }
 
 /// Proposes the `n` staged 800.4c exiles as one batch through `act`, so the

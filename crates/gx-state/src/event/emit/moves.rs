@@ -171,17 +171,26 @@ impl<B: MarkOps> Regions<'_, B> {
             if b & enter_face::TAPPED != 0 {
                 sl.status |= status::TAPPED;
             }
+            if b & enter_face::FLIPPED != 0 {
+                sl.status |= status::FLIPPED;
+            }
         }
     }
 
-    /// The card in slot `si`, just put into a library `to`, is known there to the seats `b` names ([`seen`]).
+    /// The card in slot `si`, just put into a library `to`, is known there to the seats `b` names ([`seen`]);
+    /// one put into a hand that every player saw go (`seen::SHOWN`) is known there to all (CR 400.2, 701.20a).
     #[cold]
     #[inline(never)]
     fn seen_put(&mut self, si: usize, b: u32, to: u8) {
-        if zone::kind(to, self.n) == ZoneKind::Library
-            && let Some(sl) = self.slots.get_mut(si)
-        {
-            sl.known = (b >> seen::SEATS) as u8;
+        let known = match zone::kind(to, self.n) {
+            ZoneKind::Library => (b >> seen::SEATS) as u8,
+            ZoneKind::Hand if b & seen::SHOWN != 0 && !zone::lost_in_hand() => {
+                ((1u32 << self.n) - 1) as u8
+            }
+            _ => return,
+        };
+        if let Some(sl) = self.slots.get_mut(si) {
+            sl.known = known;
         }
     }
 
@@ -310,7 +319,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, ev.flags(), to, create);
         self.entry_face_mutants(si, (from, to), ev.b, create);
-        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16, patch);
+        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16, patch, to);
         self.patch_move_put(patch, cease);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         let hosts = super::attach::hosts_moved(was, self.slots.get(si).map_or(0, |s| s.attached));
@@ -401,12 +410,24 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// D20, CR 111.4, 707.10: what a made object is (`made`: token, copy),
     /// with its `base`; a zone move carries both.
-    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32, patch: u8) {
-        if let Some(sl) = self.slots.get_mut(si)
-            && (made.0 || made.1)
-        {
-            sl.status |=
-                if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
+    #[inline]
+    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32, patch: u8, to: u8) {
+        if made.0 || made.1 {
+            self.made_put_cold(si, made, base, patch, to);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn made_put_cold(&mut self, si: usize, made: (bool, bool), base: u32, patch: u8, to: u8) {
+        let back = patch != 0
+            && made.0
+            && to == zone::battlefield(self.n)
+            && patch::enters_same_faces_back(self.patches, patch);
+        if let Some(sl) = self.slots.get_mut(si) {
+            sl.status |= if made.0 { status::TOKEN } else { 0 }
+                | if made.1 { status::COPY } else { 0 }
+                | if back { status::TRANSFORMED } else { 0 };
             sl.base = base | u32::from(patch) << 24;
         }
     }
@@ -494,7 +515,14 @@ impl<B: MarkOps> Regions<'_, B> {
                 let plan = self.plan_move(slot, lib, zone::hand(s), Pos::Bottom)?;
                 self.journal_move(&plan, ev.batch)?;
                 self.save_tally(s, tally::DRAWS, ev.batch)?;
+                // Every seat sees that it is the top card: who knew it there knows it in the hand (CR 400.2).
+                let lost = zone::lost_in_hand();
+                let knew = self.slots.get(usize::from(slot));
+                let knew = knew.map_or(0, |s| if lost { 0 } else { s.known });
                 let r = self.apply_plan(&plan)?;
+                if let Some(s) = self.slots.get_mut(usize::from(slot)).filter(|_| knew != 0) {
+                    s.known |= knew;
+                }
                 if let Some(t) = self
                     .history
                     .get_mut(s)
@@ -511,6 +539,16 @@ impl<B: MarkOps> Regions<'_, B> {
                 ))
             }
         }
+    }
+
+    /// Whether cards are left in the hand `from` that a card has just been cast out of face down: nobody sees
+    /// which one it was (CR 402.3).
+    #[cold]
+    #[inline(never)]
+    fn cards_left_in_hand(&self, from: u8) -> bool {
+        zone::kind(from, self.n) == ZoneKind::Hand
+            && !zone::segment(self.order, self.zones, self.index, from).is_empty()
+            && !zone::hand_stays_known()
     }
 
     /// `PushSpell` (CR 601.2a): card `a` moves to the top of the stack. Its
@@ -553,17 +591,20 @@ impl<B: MarkOps> Regions<'_, B> {
         self.marks_sweep_put(swept);
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
-        let sl = self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))?;
-        sl.stack_ability = routine;
-        // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
-        sl.face = ev.c() as u8;
         // Engine point (CR 400.7g): wrong, the permission it was cast by stays
         // with the card; the stack object does not get it.
-        sl.cast_as = if crate::mutant::on("cast-permission-dropped-on-stack") {
+        let cast_as = if crate::mutant::on("cast-permission-dropped-on-stack") {
             0
         } else {
             (ev.c() >> 8) as u8
         };
+        let down = cast_as == super::cast_as::FACE_DOWN;
+        let one_of_a_hand = down && self.cards_left_in_hand(from);
+        let sl = self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))?;
+        sl.stack_ability = routine;
+        // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
+        sl.face = ev.c() as u8;
+        sl.cast_as = cast_as;
         // Engine point (CR 712.8): a spell cast with no face named goes on the
         // stack back face up.
         if sl.face == 0 && sl.cast_as == 0 && crate::mutant::on("dfc-cast-back-by-default") {
@@ -572,7 +613,6 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 708.4, 702.168b: a spell cast face down is face down with the
         // profile in `c` bits 16..23 (0 the plain 2/2, 2 disguised with ward
         // {2}) as it is put on the stack; the carry resolves it so.
-        let down = sl.cast_as == super::cast_as::FACE_DOWN;
         if down {
             sl.status |= status::FACE_DOWN;
             sl.down = (ev.c() >> 16) as u8;
@@ -584,8 +624,10 @@ impl<B: MarkOps> Regions<'_, B> {
             sl.set_controller(c);
         }
         // CR 708.5: its controller may look at a face-down spell, and who knew the card before
-        // it was cast still does. Engine point: wrong, every seat knows it as any other spell.
+        // it was cast still does, but for a card out of a hand with others in it: nobody sees which it
+        // is (402.3). Engine point: wrong, every seat knows it as any other spell.
         if down && !crate::mutant::on("face-down-cast-known-to-all") {
+            let knew = if one_of_a_hand { 0 } else { knew };
             sl.known = knew | zone::widen_seat(sl.controller(), self.seat_facts);
         }
         Ok((
@@ -809,6 +851,8 @@ pub mod enter_face {
     pub const TRANSFORMED: u32 = 1 << 8;
     /// It enters tapped (the `TAPPED` status, 614.1d).
     pub const TAPPED: u32 = 1 << 9;
+    /// It enters flipped (the `FLIPPED` status, CR 110.5b, 710.2); [`FACE`] says the face.
+    pub const FLIPPED: u32 = 1 << 10;
     /// `ZoneMove` cause `Create`, `flags` bit 3: the created battlefield
     /// permanent enters tapped (CR 614.1d, 707.2); sets `status::TAPPED`
     /// without emitting `Tap`.

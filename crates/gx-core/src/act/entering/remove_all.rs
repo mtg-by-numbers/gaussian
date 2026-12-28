@@ -116,6 +116,8 @@ struct EnterInfo {
     is_copy: bool,
     /// The one card or token it is, by the face that will be up, whatever it copies.
     shown: (u16, u8),
+    /// For a `SetFace` with `SAME_FACE_FLAG`, whether the permanent will have its back face up.
+    same_turn_back: Option<bool>,
     tapped: bool,
     commander: bool,
     prev_inc: u16,
@@ -135,6 +137,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
             is_token: ev.flags() & CREATE_TOKEN != 0,
             is_copy: ev.flags() & CREATE_EXTRA == CREATE_COPY,
             shown: (card, face),
+            same_turn_back: None,
             tapped: ev.flags() & enter_face::CREATE_TAPPED != 0,
             commander: false,
             prev_inc: r.slots.get(si).map_or(0, |s| s.incarnation),
@@ -153,6 +156,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
     } else {
         super::grant::enters_under(r.n, slot, ev)
     };
+    let same_turn = turn && ev.flags() & gx_state::event::emit::face_change::SAME_FACE_FLAG != 0;
     let (card, face) = mf.unwrap_or((slot.card, super::enter_face_of(ev, slot)));
     Some(EnterInfo {
         card,
@@ -169,6 +173,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
                 super::enter_face_of(ev, slot)
             },
         ),
+        same_turn_back: same_turn.then_some(ev.c() != 0),
         tapped: if turn {
             slot.status & status::TAPPED != 0
         } else {
@@ -177,6 +182,28 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
         commander: chars::is_commander(slot),
         prev_inc: ObjRef::from_u32(ev.a).incarnation,
     })
+}
+
+/// Whether an entering or transforming permanent is a transformed permanent (CR 701.27h, 707.8a).
+fn entering_transformed(
+    prog: &dyn Program,
+    patches: &[gx_state::store::d11_copy_faces::Patch],
+    info: &EnterInfo,
+    made: Exceptions,
+) -> bool {
+    if let Some(back) = info.same_turn_back {
+        return back;
+    }
+    if info.is_token && made.id() != 0 {
+        let single = match made.over(patches, |all| chars::face_mark_of(all, made.id())) {
+            gx_prog::copy::SAME_FACES_BACK => return true,
+            gx_prog::copy::SAME_FACES => return false,
+            gx_prog::copy::SINGLE_FACED => true,
+            _ => false,
+        };
+        return chars::is_transformed(prog, info.shown, single);
+    }
+    chars::is_transformed(prog, info.shown, false)
 }
 
 /// Builds the entering permanent's prospective battlefield characteristics for
@@ -215,10 +242,7 @@ fn prospective<G: EmitStore + ?Sized>(
     if info.is_copy {
         st |= 1u64 << 5; // 02-signature status bit 5: copy
     }
-    // CR 707.8a: a token copy of a double-faced permanent has both faces, unless its copy says otherwise.
-    let single =
-        info.is_token && made.over(r.patches, |all| chars::marked_single_faced(all, made.id()));
-    if chars::is_transformed(prog, info.shown, single) {
+    if entering_transformed(prog, r.patches, &info, made) {
         st |= 1u64 << pf::status::TRANSFORMED;
     }
     if !info.is_token && !info.is_copy {

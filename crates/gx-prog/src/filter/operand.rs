@@ -42,6 +42,9 @@ pub mod kind {
     /// is compared with by its property `prop` ([`share`](crate::filter::host_ref::share)). Read
     /// by the [`SHARES_SET`](crate::filter::host_ref::SHARES_SET) atom.
     pub const SET: u8 = 12;
+    /// What the scan's source chose as it entered: the value of kind `arg` of
+    /// [`chosen`](crate::chosen) (CR 607.2d); one that chose nothing has none, and its atom fails.
+    pub const CHOSEN: u8 = 13;
     /// The `reg` of an [`EVENT_AMOUNT`] that is the X its source was cast with (CR 107.3m).
     pub const CAST_X: u8 = 1;
     /// The `reg` of a [`COUNTERS_OF`] that reads the scan's controller, not its source.

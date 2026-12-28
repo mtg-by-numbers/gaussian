@@ -381,3 +381,24 @@ fn real_discard_instead_faces_lower() {
         });
     }
 }
+
+/// CR 614.1a, 700.4: what would die goes to exile or to its owner's hand. A library is refused: two that
+/// die at one time go there in the order their owner chooses (CR 401.4).
+#[test]
+fn what_would_die_goes_to_exile_or_a_hand_but_no_library() {
+    let to = |place: &str| {
+        let a = replacement_ability(
+            "Battlefield",
+            &to_graveyard(r#""Battlefield""#, SELF),
+            &[effect(&format!(r#"{{"SetDestination":"{place}"}}"#))],
+        );
+        match ability::ability(&a) {
+            Ok(Ability::Replacement(Repl::DiesInstead { to, .. })) => Some(to),
+            _ => None,
+        }
+    };
+    assert_eq!(to("Exile"), Some(Destination::Exile));
+    assert_eq!(to("OwnersHand"), Some(Destination::Hand));
+    assert_eq!(to("OwnersLibraryTop"), None);
+    assert_eq!(to("OwnersLibraryBottom"), None);
+}

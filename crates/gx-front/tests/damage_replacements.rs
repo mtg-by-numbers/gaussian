@@ -20,6 +20,16 @@ use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, CounterRider, DamageClass, RedirectTo, Repl};
 use gx_ir::shield::{DamageEdit, DamageHow};
 
+/// All combat damage to this is prevented (CR 615.1, 510.2).
+fn no_combat_damage() -> Repl {
+    Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::SameObject(ObjRef::Source),
+        players: None,
+        kind: DamageClass::Combat,
+    }
+}
+
 /// The `Replacement` abilities of a face, as the release writes them.
 fn replacements(card: &Value) -> Vec<Value> {
     card.get("abilities")
@@ -346,13 +356,12 @@ fn every_other_shape_keeps_its_refusal() {
 }
 
 /// CR 615.1a, 510.2: "prevent all combat damage that would be dealt to this"
-/// from any source stays the M1 shape: this lane's hook leaves it to
-/// `lower::replace` (three census cards compile from it).
+/// from any source is one prevention, as any other set of damage is.
 #[test]
-fn combat_damage_to_this_stays_the_m1_shape() {
+fn combat_damage_to_this_is_a_prevention_like_any_other() {
     for prefix in ["7c565975", "84ee74e9", "964e065f"] {
         if lowers(prefix).is_some_and(|got| {
-            assert_eq!(got, Repl::PreventCombatDamageToSelf, "{prefix}");
+            assert_eq!(got, no_combat_damage(), "{prefix}");
             true
         }) {
             continue;
@@ -511,7 +520,7 @@ fn the_either_red_spell_or_planeswalker_plus_two_lowers() {
                         ]),
                         Filter::Controller(Relation::You),
                     ]), Filter::Zone(Zone::Stack)]),
-objects: Filter::Any,
+                    objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
                     amount: 2,
@@ -522,7 +531,7 @@ objects: Filter::Any,
                         Filter::Colour(Colour::R),
                         Filter::Controller(Relation::You),
                     ]), Filter::Zone(Zone::Battlefield)]),
-objects: Filter::Any,
+                    objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
                     amount: 2,

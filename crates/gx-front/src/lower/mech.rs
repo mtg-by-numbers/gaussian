@@ -24,14 +24,14 @@ use super::ability::{announcement, cost};
 use super::filter::{colour, filter};
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, Repl, TriggerEvent};
+use gx_ir::ability::{Ability, AbilitySort, Limits, Repl, TriggerEvent};
 use gx_ir::casting::{Casting, Pips};
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
-use gx_ir::keyword::{Hosts, Keyword};
+use gx_ir::keyword::{Hosts, KeptAuras, Keyword};
 use gx_ir::statics::StaticCond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -80,6 +80,7 @@ pub const MECHANICS: &[&str] = &[
     "Ninjutsu",
     "CommanderNinjutsu",
     "Station",
+    "Saddle",
     "Daybound",
     "Nightbound",
     "Banding",
@@ -130,7 +131,7 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// CR 702.108a: prowess expands into a trigger on casting a noncreature
 /// spell that gives this creature +1/+1 until end of turn.
-fn prowess() -> Ability {
+pub(super) fn prowess() -> Ability {
     let spells = kw2::prowess_spells();
     Ability::Triggered {
         event: TriggerEvent::Cast {
@@ -245,6 +246,70 @@ pub(crate) fn protection(p: &Value) -> Result<Keyword, Refusal> {
     qualities(p)
         .map(|f| Keyword::ProtectionFrom(Box::new(f)))
         .map_err(|_| "engine:protection quality".into())
+}
+
+/// "Protection from <quality>. This effect doesn't remove this Aura" (or "Auras"), CR 702.16n: a
+/// colour, each colour, the chosen colour or card types, and the Auras it keeps.
+pub(super) fn protection_except(a: &Value) -> Result<Keyword, Refusal> {
+    let refused = || Refusal::from("engine:protection quality");
+    super::statics::check_keys(a, &["from", "keeps"])?;
+    let term = |v: &Value, family: &str| -> Option<(String, Vec<Value>)> {
+        let x = (kind(v) == Some("Term")).then(|| args(v))?;
+        (x.get("family")?.str()? == family).then_some(())?;
+        let operands = x.get("operands").and_then(Value::arr).unwrap_or(&[]);
+        Some((x.get("form")?.str()?.to_owned(), operands.to_vec()))
+    };
+    let (form, of) = a
+        .get("from")
+        .and_then(|f| term(f, "Protectable"))
+        .ok_or_else(refused)?;
+    let from = match (form.as_str(), of.as_slice()) {
+        ("FromColor", [c]) => {
+            let (form, names) = term(c, "ProtectableColor").ok_or_else(refused)?;
+            let every = ["White", "Blue", "Black", "Red", "Green"];
+            let named = |v: &Value| {
+                let x = (kind(v) == Some("Vocabulary")).then(|| args(v))?;
+                (x.get("family")?.str()? == "Color").then_some(())?;
+                colour(x.get("form")?.str()?)
+            };
+            let colours: Option<Vec<_>> = match (form.as_str(), names.as_slice()) {
+                ("TheChosenColor", []) => {
+                    return kept(a)
+                        .map(|k| Keyword::ProtectionKeeps(Box::new(Filter::ChosenColour), k));
+                }
+                ("AnyColor", []) => every.iter().map(|n| colour(n)).collect(),
+                ("Colors", [_, ..]) => names.iter().map(named).collect(),
+                _ => None,
+            };
+            let mut one = colours.ok_or_else(refused)?.into_iter().map(Filter::Colour);
+            match (one.next(), one.len()) {
+                (Some(c), 0) => c,
+                (Some(c), _) => Filter::AnyOf(std::iter::once(c).chain(one).collect()),
+                _ => return Err(refused()),
+            }
+        }
+        ("FromTypes", [f]) if kind(f) == Some("Filter") => filter(args(f))?,
+        _ => return Err(refused()),
+    };
+    kept(a).map(|k| Keyword::ProtectionKeeps(Box::new(from), k))
+}
+
+/// The Auras the protection `a` "doesn't remove": the one it is on, or all. "Already attached"
+/// (CR 702.16p) and any other set refuse.
+fn kept(a: &Value) -> Result<KeptAuras, Refusal> {
+    use super::filter::set;
+    let keeps = a.get("keeps").unwrap_or(&Value::Null);
+    let k = super::filter::object_kind(args(keeps).get("kind").unwrap_or(&Value::Null));
+    let auras = k.map(|k| super::filter::and(k, Filter::Subtype("Aura".into())));
+    match set(keeps) {
+        Ok(ObjSet::One(ObjRef::Source)) => Ok(KeptAuras::Granter),
+        Ok(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) if Ok(&filter) == auras.as_ref() => Ok(KeptAuras::All),
+        _ => Err("engine:protection that keeps some attachments".into()),
+    }
 }
 
 /// The basic land types, landwalk mask order (CR 205.3i).
@@ -393,8 +458,8 @@ fn attaches_source_to_target0(op: &Value) -> bool {
 
 /// Equip (CR 702.6a): its cost, sorcery timing, one target "creature you
 /// control" (perhaps with a limit on it, CR 702.6c), attach the source to it.
-/// Plain mana and no limit is `Keyword::Equip`; any other cost, or a limit on
-/// the target, is `Keyword::EquipWhere`. An `{X}` cost, a target of another
+/// Plain mana and no limit is `Keyword::Equip`; any other cost, a limit on
+/// the target, or "only once each turn" (CR 602.5b), is `Keyword::EquipWhere`. An `{X}` cost, a target of another
 /// kind and any other limit on the ability are variants the engine does not run.
 fn equip(x: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:equip variant".to_owned();
@@ -412,7 +477,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     let sorcery = l
         == Limits {
             sorcery: true,
-            once_each_turn: false,
+            once_each_turn: l.once_each_turn,
             cond: None,
             ..Limits::default()
         };
@@ -428,7 +493,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     if !(sorcery && attach) {
         return Err(refused());
     }
-    match (mana_only(&paid), t.filter == yours) {
+    match (mana_only(&paid), t.filter == yours && !l.once_each_turn) {
         (Some(m), true) => Ok(Keyword::Equip(m)),
         _ => {
             // CR 702.6a, 702.6c: "you control" holds beside any limit; a
@@ -446,6 +511,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
             Ok(Keyword::EquipWhere {
                 cost: paid,
                 target: Box::new(t.filter.clone()),
+                once_each_turn: l.once_each_turn,
             })
         }
     }
@@ -510,6 +576,29 @@ fn station(x: &Value) -> Option<Ability> {
     })
 }
 
+/// CR 702.107a: outlast: pay the cost and tap to put a +1/+1 counter on this permanent, at sorcery speed.
+fn outlast(cost: ManaCost) -> Ability {
+    Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Mana(cost), CostPart::Tap],
+        },
+        limits: Limits {
+            sorcery: true,
+            sort: Some(AbilitySort::Outlast),
+            ..Limits::default()
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddCounters {
+                on: ObjSet::One(ObjRef::Source),
+                counter: Counter::PlusOne,
+                count: Num::Fixed(1),
+            }],
+            ..Default::default()
+        },
+    }
+}
+
 /// An `Ability::Mechanic`: outlast expands into its ability, fortify
 /// carries its cost; every other name is engine work.
 fn mechanic(x: &Value) -> Result<Ability, Refusal> {
@@ -519,28 +608,10 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)
     };
     match name {
-        // CR 702.107a: pay the cost and tap to put a +1/+1 counter on this
-        // permanent, at sorcery speed.
-        "Outlast" => Ok(Ability::Activated {
-            cost: Cost {
-                parts: vec![CostPart::Mana(c()?), CostPart::Tap],
-            },
-            limits: Limits {
-                sorcery: true,
-                ..Limits::default()
-            },
-            body: Body {
-                targets: Vec::new(),
-                effects: vec![Effect::AddCounters {
-                    on: ObjSet::One(ObjRef::Source),
-                    counter: Counter::PlusOne,
-                    count: Num::Fixed(1),
-                }],
-                ..Default::default()
-            },
-        }),
+        "Outlast" => Ok(outlast(c()?)),
         // CR 702.184a: tap another creature, charge counters equal to its power.
         "Station" => station(x).ok_or_else(refused),
+        "Saddle" => super::ability::tapcost::saddle(x).ok_or_else(refused),
         "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
         // CR 702.46a: a dies trigger that may return a Spirit card of mana
         // value N or less from the graveyard to hand.

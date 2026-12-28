@@ -1,0 +1,76 @@
+# CR 603.2. The creature with Oracle id ea7302b3 lets its controller pay {R} to copy an ability they activate of an
+# artifact, but not one of a creature that is no artifact, or one of p2's artifact.
+scenario a-real-creature-copies-an-ability-of-an-artifact-for-red-mana
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy oracle multiplayer
+def "Card A" oracle ea7302b3-c9a2-4bc4-81b8-3a8d1d7c3b8b
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card X" as @x
+card p1 battlefield "Card P" as @p
+card p2 battlefield "Card X" as @y
+card p1 battlefield "Stand-in Forest" tapped as @f1
+card p1 battlefield "Stand-in Forest" tapped as @f2
+mana p1 {R}{1}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @p target p2
+[expect]
+events TriggerPend 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @x x 1 target @f1
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+untapped @f2
+tapped @f1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+untapped @f1
+stack 0
+
+[actions]
+p1 pass
+p2 activate @y x 0
+[expect]
+events TriggerPend 1
+stack 1

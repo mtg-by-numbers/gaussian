@@ -1,0 +1,66 @@
+# CR 603.2, 115.9b, 602.5a. The token that the creature with Oracle id 0a66ce8b makes has an ability with a creature as
+# its target: activated in its controller's next turn it is copied for another creature.
+scenario a-real-tokens-ability-that-targets-a-creature-is-copied
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy oracle multiplayer
+def "Card A" oracle 0a66ce8b-af99-411f-8ecb-52a5d2f6af3d
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 battlefield "Stand-in Bear" sick as @b
+await @t "Mercenary"
+mana p1 {R}{W}{2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @t target @b
+[expect]
+events TriggerPend 2
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+power @t 2
+power @b 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+power @b 3
+stack 0

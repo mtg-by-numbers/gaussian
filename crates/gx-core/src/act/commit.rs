@@ -10,11 +10,11 @@ use gx_state::event::{EmitError, EmitStore, Event, commit_guard, guard, next_bat
 use gx_state::journal::{FullLog, Journal};
 use gx_view::derive::{Buffer, PullCx, Source};
 
-use super::quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
+use super::quiet::{blockers_fell, empty_batch, leave_combat, quiet};
 use super::shuffle::Pay;
 use super::{
-    ActError, Run, combat_skip, gone_token, left_types, listen, lki, observe, patch_hold, resolved,
-    take_batch, tally, while_over,
+    ActError, Run, combat_skip, delayed_source, gone_token, joins, left_types, listen, lki,
+    observe, patch_hold, resolved, take_batch, tally, while_over,
 };
 use crate::control::replace::Waiting;
 use crate::replace::{ReplError, Rows};
@@ -279,6 +279,11 @@ where
     if rows.is_empty() {
         return empty_batch::<J, L, G>((g, d, log), batch);
     }
+    debug_assert!(
+        !(0..rows.len()).any(|i| crate::replace::drawn::runs(rows, i))
+            || crate::replace::drawn::written(),
+        "a routine run in place of a draw is no event"
+    );
     // CR 609.7a: before the snapshots, which read the store the rows find.
     if rare & (gx_prog::rare::SOURCE_PICK | gx_prog::rare::SOURCE_WHILE) != 0 {
         if rare & gx_prog::rare::SOURCE_PICK != 0 {
@@ -293,6 +298,10 @@ where
     // CR 608.2h: what one of two targets that share a creature type last had.
     if rare & gx_prog::rare::LEFT_TYPES != 0 {
         left_types::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, rows, batch)?;
+    }
+    // CR 603.7d, 608.2h: a source that leaves while a delayed trigger waits is remembered.
+    if rare & gx_prog::rare::DELAYED_SOURCE != 0 {
+        delayed_source::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, rows, batch)?;
     }
     if lki::watching(g, rows, batch) {
         return lki::snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {
@@ -337,7 +346,7 @@ where
     let room = rare_rows
         && (crate::trigger::room::any(pcx.prog, rows)
             || crate::trigger::door::any(g, pcx.prog, rows));
-    let reflex = crate::trigger::repl_reflex::any(rows);
+    let (reflex, joins) = joins::marked(rows);
     // CR 106.12a: the source of a mana ability that leaves for its own mana, where that is heard.
     let tapped = rare_rows && crate::trigger::tapped::any(g, pcx.prog, rows, rare);
     let taken = rare_rows && crate::trigger::initiative::any_taken(pcx.prog, rows);
@@ -355,7 +364,7 @@ where
         && !room
         && !taken
         && !held
-        && !reflex
+        && !(reflex || joins)
         && !tapped
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
@@ -377,12 +386,12 @@ where
                 .map_err(ActError::Trigger)?;
         }
         let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
-        let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
+        let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken, joins));
         let attacked = lki::any_heard(g, &*d, pcx.prog, rows, matches);
-        let counters = lki::any_counted(g, &*d, pcx.prog, rows, matches);
-        if attacked || counters || any_attached && !matches.as_slice().is_empty() {
+        let kept = lki::any_kept(g, &*d, pcx.prog, rows, matches);
+        if attacked || kept || any_attached && !matches.as_slice().is_empty() {
             let prog = pcx.prog;
-            let asked = (matches, counters);
+            let asked = (matches, kept);
             lki::with_left((g, d, prog), rows, asked, |g, d, matches, left| {
                 commit_phases::<J, L, G>(
                     (g, d, log, pcx),
@@ -458,12 +467,12 @@ fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, left, batch): (&[Event], lki::LeftRows<'_>, u16),
     (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, Option<&tally::Pre<'_>>),
-    (combat, inherent_dmg, speed_loss, siege_watch, (room, taken)): (
+    (combat, inherent_dmg, speed_loss, siege_watch, (room, taken, joins)): (
         u8,
         bool,
         bool,
         Option<&crate::trigger::siege::SiegeWatch>,
-        (bool, bool),
+        (bool, bool, bool),
     ),
     matches: &mut crate::trigger::Matches,
 ) -> Result<(), ActError>
@@ -482,25 +491,20 @@ where
             take_batch(g, batch)?;
             lki::emit_snaps::<J, L, G>(g, d, log, snaps, (rows, pcx.prog, batch))?;
         }
-        // A ceased token's patch outlives its row for the batch's triggers:
-        // only a batch some trigger looks back at can need it. The ordinary
-        // batch pays one test of `matches`.
+        // A ceased token's patch outlives its row for a batch that some trigger looks back at.
         let held = if matches.as_slice().is_empty() {
             None
         } else {
             patch_hold::hold::<J, L, G>((g, d, log), rows, batch)?
         };
-        emit_rows::<J, L, G>(g, d, log, pcx.prog, rows, batch, pay)?;
-        if let Some(pre) = pre {
-            tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
-        }
+        joins::write::<J, L, G>((g, d, log, pcx), rows, (batch, pay, pre), joins)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             if held.is_none() || !gx_state::mutant::on("ceased-token-trigger-lost") {
                 crate::trigger::pend::<J, L, G>(g, d, log, (rows, left), batch, matches)?;
             }
             // Phase 4 with no pull when only the rows were written since
             // phase 2's pull and no refresh could hear them (`after_unheard`).
-            let unheard = snaps.is_empty()
+            let unheard = (snaps.is_empty() & !joins)
                 && matches.as_slice().is_empty()
                 && !pcx.prog.has_ascend()
                 && listen::after_unheard(&*d, rows, matches.fresh());

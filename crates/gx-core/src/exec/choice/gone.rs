@@ -13,6 +13,7 @@ use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
 use gx_view::repl_index;
 
+use super::super::counters::movable_counters;
 use super::super::obj_ops::live_existing;
 use super::super::{Exec, Routine, amount};
 
@@ -46,7 +47,8 @@ fn guarded(
 impl Exec<'_> {
     /// The kinds of counter in `kinds` that the pick of a kind into `reg` at `pc` can't take, a bit for each of the
     /// first eight: the instruction that reads the pick would put one where it can't be put (CR 608.2d, 614.17b). No
-    /// card bans a kind of a higher id alone, and the kinds stand in the order of their ids.
+    /// card bans a kind of a higher id alone, and the kinds stand in the order of their ids. All of them, where the
+    /// pick is to move and can't: the object it would go to is gone (CR 122.5).
     #[cold]
     #[inline(never)]
     pub(super) fn barred_kinds<G: EmitStore + Source>(
@@ -64,13 +66,22 @@ impl Exec<'_> {
             |w: Arg| matches!(w, Arg::Imm(i) if gx_prog::op::counter_in(i & 0xff) == Some(reg));
         let next = routine.ops.get(usize::from(pc) + 1);
         let onto = match next.and_then(|&w| Instr::decode(w).ok()) {
-            Some(i) if i.op == Opcode::MoveCounters && picked(i.args[2]) => Some((i.args[1], i.op)),
+            Some(i) if i.op == Opcode::MoveCounters && picked(i.args[2]) => {
+                // Engine point (CR 608.2d): wrong, a kind is asked for though none can move.
+                if !gx_state::mutant::on("kind-asked-for-a-gone-destination")
+                    && !self.moves_any(g, routine, &i, pc, kinds)
+                {
+                    return u8::MAX;
+                }
+                Some((i.args[1], i.op))
+            }
             Some(i) if i.op == Opcode::AddCounters && picked(i.args[1]) => Some((i.args[0], i.op)),
             _ => None,
         };
         // Engine point (CR 608.2d): wrong, counters that can't be put are offered.
         let wrong = gx_state::mutant::on("barred-kinds-offered");
-        let Some((onto, op)) = onto.filter(|_| !wrong) else {
+        let bans = self.work.derive.prog.has_cant_move() && !wrong;
+        let Some((onto, op)) = onto.filter(|_| bans) else {
             return 0;
         };
         let Ok(Some(to)) = self.val(routine, onto, pc, op) else {
@@ -80,6 +91,23 @@ impl Exec<'_> {
             let ev = self.put_event(to, u32::from(k) | 1 << 8);
             out | u8::from(self.barred(g, d, &ev)) << i
         })
+    }
+
+    /// Whether `mv`, a move of a counter of one of `kinds`, could move one (CR 122.5).
+    fn moves_any<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        mv: &Instr,
+        pc: u16,
+        kinds: &[u8],
+    ) -> bool {
+        let at = |a: Arg| self.val(routine, a, pc, mv.op).ok().flatten();
+        let (Some(from), Some(to), Some(&k)) = (at(mv.args[0]), at(mv.args[1]), kinds.first())
+        else {
+            return false;
+        };
+        movable_counters(g, from, to, k, 1) != 0
     }
 
     /// Whether a yes to the `CHOOSE_MAY reg, seat` at `pc` could only put counters where they can't be put (CR 608.2d,
@@ -312,10 +340,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let pcx = &mut self.work.derive;
-        if repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).is_err()
-            || !repl_index::read(&*d).is_ok_and(|idx| idx.has_cant(kind))
-        {
+        if !self.may_stop(g, d, kind) {
             return false;
         }
         let (regs, back) = (self.regs, self.pc);
@@ -323,6 +348,38 @@ impl Exec<'_> {
         let first = self.first_event(g, d, routine, end);
         (self.regs, self.pc) = (regs, back);
         first.is_some_and(|ev| self.barred(g, d, &ev))
+    }
+
+    /// Whether some effect in play says that events of `kind` can't happen, whatever it asks of them.
+    fn may_stop<G: EmitStore + Source>(&mut self, g: &mut G, d: &mut G::Derived, kind: K) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let pcx = &mut self.work.derive;
+        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).is_ok()
+            && repl_index::read(&*d).is_ok_and(|idx| idx.has_cant(kind))
+    }
+
+    /// The numbers of cards from 1 to `n - 1` that `seat` may not draw now, a bit for each (CR 121.2b,
+    /// 121.3): what a choice of how many to draw leaves out.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn barred_draws<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (seat, n): (u8, u8),
+    ) -> u32
+    where
+        G::Derived: Buffer,
+    {
+        if !self.work.derive.prog.has_repl_defs() || !self.may_stop(g, d, K::Draw) {
+            return 0;
+        }
+        let several = |i: u8| Event::draw(0, seat, 0).with_c(u32::from(i) - 1);
+        (1..n)
+            .filter(|&i| self.barred(g, d, &several(i)))
+            .fold(0, |m, i| m | 1 << i)
     }
 
     /// The `DRAW` or `GAIN_LIFE` that the ops from the `pc` on come to before `end`, as its event; `None` when they do
@@ -347,7 +404,8 @@ impl Exec<'_> {
                 let seat = Self::seat(g, self.val(routine, a, at, op).ok()??, at, op).ok()?;
                 let n = amount(self.val(routine, b, at, op).ok()??);
                 let ev = match op {
-                    Opcode::Draw => Event::draw(0, seat, 0),
+                    // `c` tells a choice to draw several from one card (CR 121.2b).
+                    Opcode::Draw => Event::draw(0, seat, 0).with_c(n.saturating_sub(1)),
                     _ => Event::gain_life(0, seat, n, self.ctx_of(Ctx::Source)),
                 };
                 return (n > 0).then_some(ev);

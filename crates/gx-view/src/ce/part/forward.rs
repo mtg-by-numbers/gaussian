@@ -255,6 +255,9 @@ macro_rules! forward_program {
         fn prints_zero_mana(&$s, routine: u16) -> bool {
             $inner.prints_zero_mana(routine)
         }
+        fn ability_sort(&$s, routine: u16) -> u8 {
+            $inner.ability_sort(routine)
+        }
         fn mana_with_prev(&$s, routine: u16) -> bool {
             $inner.mana_with_prev(routine)
         }
@@ -399,6 +402,9 @@ macro_rules! forward_program {
         fn has_first_counter(&$s) -> bool {
             $inner.has_first_counter()
         }
+        fn has_activated_trigger(&$s) -> bool {
+            $inner.has_activated_trigger()
+        }
         fn has_miracle(&$s) -> bool {
             $inner.has_miracle()
         }
@@ -477,6 +483,9 @@ macro_rules! forward_program {
         fn has_source_while(&$s) -> bool {
             $inner.has_source_while()
         }
+        fn has_delayed_source(&$s) -> bool {
+            $inner.has_delayed_source()
+        }
         fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
             $inner.player_rules(card, face)
         }
@@ -554,6 +563,9 @@ macro_rules! forward_program {
         }
         fn granted_protection_filter(&$s, id: u8) -> Option<&gx_prog::filter::Filter> {
             $inner.granted_protection_filter(id)
+        }
+        fn granted_protection_keeps(&$s, id: u8) -> u8 {
+            $inner.granted_protection_keeps(id)
         }
         fn granted_static(&$s, routine: u16) -> Option<$crate::ce::part::GrantedStatic<'_>> {
             $inner.granted_static(routine)
@@ -723,8 +735,17 @@ macro_rules! forward_program {
         fn reads_counters_put(&$s) -> bool {
             $inner.reads_counters_put()
         }
+        fn reads_fought(&$s) -> bool {
+            $inner.reads_fought()
+        }
+        fn reads_was_cast(&$s) -> bool {
+            $inner.reads_was_cast()
+        }
         fn shares_target_types(&$s) -> bool {
             $inner.shares_target_types()
+        }
+        fn reads_pairs(&$s) -> bool {
+            $inner.reads_pairs()
         }
         fn reads_arrivals(&$s) -> bool {
             $inner.reads_arrivals()

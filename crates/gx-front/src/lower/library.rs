@@ -57,7 +57,7 @@ use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Counter, Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::library::{Chosen, Dest, Library, Turned};
 use gx_ir::value::Value as Amount;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -582,8 +582,8 @@ enum BfState {
     Plain,
     /// Enters tapped and attacking (CR 508.4).
     Attacking(Option<PlayerRef>),
-    /// Enters transformed: back face up (CR 712.11a).
-    Transformed,
+    /// Enters transformed (CR 712.11a) or flipped (CR 710.2).
+    Turned(Turned),
     /// Enters attached to an object (CR 303.4h, 301.5e).
     AttachedTo(ObjRef),
 }
@@ -598,8 +598,10 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     let Some([s]) = states.and_then(Value::arr) else {
         return Err(shape("arrival"));
     };
-    if s.str() == Some("Transformed") {
-        return Ok(BfState::Transformed);
+    match s.str() {
+        Some("Transformed") => return Ok(BfState::Turned(Turned::Transformed)),
+        Some("Flipped") => return Ok(BfState::Turned(Turned::Flipped)),
+        _ => {}
     }
     if let Some(h) = s.get("AttachedTo") {
         // CR 303.4h: any one object the text names; the program refuses what it cannot resolve.
@@ -629,8 +631,8 @@ fn put_battlefield_state(
                 at,
             })))
         }
-        BfState::Transformed if counters.is_none() => {
-            // CR 712.11a, 110.2a: enter transformed under the named controller,
+        BfState::Turned(turned) if counters.is_none() => {
+            // CR 712.11a, 710.2, 110.2a: enter transformed or flipped under the named controller,
             // or under each moved card's own owner (`OWNER_EACH`).
             let controller = match to {
                 Dest::Battlefield => controller,
@@ -639,7 +641,7 @@ fn put_battlefield_state(
             };
             Ok(Effect::Library(Box::new(Library::Put {
                 from: Chosen::Set(from),
-                to: Dest::BattlefieldTransformed,
+                to: Dest::BattlefieldTurned(turned),
                 tapped,
                 controller,
             })))

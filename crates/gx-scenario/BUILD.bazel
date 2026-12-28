@@ -349,8 +349,8 @@ gx_tests(
         "vizier_unasked",
         "vizier_who_pays",
     ],
-    # `cite_homes` takes most of a bundle's time by itself. Every check over the whole corpus is
-    # in `corpus`: one process runs each scenario on each engine once, on four threads of its own.
+    # `cite_homes` takes most of a bundle's time by itself. Every check that reads the runs of
+    # the whole corpus is in `corpus`, one process that makes each run once.
     solo = [
         "cite_homes",
         "corpus",
@@ -372,6 +372,7 @@ gx_tests(
         "payment_truth": ["a", "b", "c", "d"],
         "proof": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"],
         "reloads": ["a", "b", "c"],
+        "corpus": ["a", "b"],
         "template": ["a"],
         "trials": ["a", "b", "c"],
     },
@@ -380,7 +381,11 @@ gx_tests(
     # The pull request's part of the payment check, in two targets: in one it took over 128 s.
     pr_shards = {"payment_truth": ["e"]},
     shard_cpus = {
-        "corpus": 4,
+        # `corpus` holds one table of runs that its checks share; `corpus_a` and `corpus_b`
+        # are the hidden-card twins, a share of the scenarios each (`corpus/twins.rs`).
+        "corpus": 8,
+        "corpus_a": 4,
+        "corpus_b": 4,
         "payment_truth": 4,
         "payment_truth_a": 4,
         "payment_truth_b": 4,

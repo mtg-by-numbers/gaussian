@@ -7,9 +7,20 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::ability::{Ability, Repl};
+use gx_front::ir::ability::{Ability, DamageClass, Repl};
+use gx_front::ir::filter::{Filter, ObjRef};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
+
+/// All combat damage to this is prevented (CR 615.1, 510.2).
+fn no_combat_damage() -> Repl {
+    Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::SameObject(ObjRef::Source),
+        players: None,
+        kind: DamageClass::Combat,
+    }
+}
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -79,7 +90,7 @@ fn refusal(a: &Value) -> Option<String> {
 fn prevent_combat_damage_to_self_lowers() {
     assert_eq!(
         ability::ability(&prevent_combat()),
-        Ok(Ability::Replacement(Repl::PreventCombatDamageToSelf))
+        Ok(Ability::Replacement(no_combat_damage()))
     );
 }
 
@@ -218,6 +229,12 @@ fn token_doubler_lowers() {
         ability::ability(&tokens(3, "", YOU)),
         Ok(Ability::Replacement(Repl::TokensTimes(3)))
     );
+    // Whoever creates them.
+    assert_eq!(
+        ability::ability(&tokens(2, "", "null")),
+        Ok(Ability::Replacement(Repl::AnyTokensTimes(2)))
+    );
+    assert!(ability::ability(&tokens(1, "", "null")).is_err());
     // A recipe that is not a defined token stays refused.
     assert_eq!(
         refusal(&tokens(1, r#"{"words":"CreatingEffect"}"#, YOU)),
@@ -592,6 +609,7 @@ fn a_draw_becomes_something_else() {
             players,
             later,
             instead,
+            optional: false,
         };
         assert_eq!(yours(&then), Ok(Ability::Replacement(want)));
     }
@@ -601,6 +619,7 @@ fn a_draw_becomes_something_else() {
         players: PlayerSet::One(PlayerRef::You),
         later: true,
         instead: DrawnInstead::Draw(2),
+        optional: false,
     };
     assert_eq!(ability::ability(&later), Ok(Ability::Replacement(want)));
 }
@@ -699,4 +718,85 @@ fn damage_is_changed_by_a_number_the_board_gives() {
     assert_eq!(less(&own), Some((true, BodyAct::PreventSome(BodyNumber::Power))));
     assert_eq!(less(&yours), Some((true, BodyAct::PreventSome(BodyNumber::Creatures))));
     assert_eq!(more(&power(r#"{"kind":"EventSubject"}"#)), None);
+}
+
+/// "If a source would deal N or more damage", or damage to this of N or less (CR 614.1a, 615.1): the
+/// amount a body applies to is in its own field. Damage that is one event for each recipient, or a
+/// comparison no card has, keeps the refusal.
+#[test]
+fn damage_of_so_much_has_the_amount_in_its_body() {
+    use gx_front::ir::shield::{BodyAct, BodyWhen};
+    let read = |event: &str, cmp: &str, n: i64, change: &str| {
+        let event = format!(
+            r#"{{"Measured":{{"event":{event},"comparison":"{cmp}","amount":{{"kind":"Constant","args":{n}}}}}}}"#
+        );
+        match ability::ability(&replacement("Battlefield", &event, &[effect(0, &modify(change))])) {
+            Ok(Ability::Replacement(Repl::DamageBody(b))) => Some((
+                b.when,
+                b.prevents,
+                b.steps.iter().map(|s| (s.act.clone(), s.fixed)).collect::<Vec<_>>(),
+            )),
+            _ => None,
+        }
+    };
+    let own = damage_event("Any", SELF, ANY);
+    let three = r#"{"SetAmount":{"kind":"Constant","args":3}}"#;
+    let all = r#"{"PreventDamage":"All"}"#;
+    assert_eq!(
+        read(&own, "GreaterOrEqual", 4, three),
+        Some((BodyWhen::AtLeast(4), false, vec![(BodyAct::Set, 3)]))
+    );
+    assert_eq!(
+        read(&own, "LessOrEqual", 3, all),
+        Some((BodyWhen::AtMost(3), true, Vec::new()))
+    );
+    assert_eq!(read(&own, "Equal", 3, all), None);
+    let batch = own.replace("SourceRecipient", "Recipient");
+    assert_eq!(read(&batch, "GreaterOrEqual", 4, three), None);
+}
+
+/// "You may skip that draw instead" and "you may put a counter on this instead" (CR 614.10, 614.11): a
+/// choice whose last program draws the card is an optional replacement by its first. A choice of an
+/// opponent, or a last program that does something else, keeps the refusal.
+#[test]
+fn a_draw_you_may_replace_is_optional() {
+    use gx_front::ir::ability::DrawnInstead;
+    use gx_front::ir::shield::{BodyAct, BodyOn};
+    let cancel = || effect(0, &modify(r#""Cancel""#));
+    let choose = |actor: &str, first: &[String], last: &[String]| {
+        let program =
+            |i: &[String]| format!(r#"{{"kind":"Program","args":{{"instructions":[{}]}}}}"#, i.join(","));
+        effect(
+            1,
+            &format!(
+                r#"{{"kind":"ChooseAction","args":{{"actor":{actor},"villainous":false,"options":[{},{}]}}}}"#,
+                program(first),
+                program(last)
+            ),
+        )
+    };
+    let event = format!(r#"{{"Player":{{"event":"Draw","players":{YOU}}}}}"#);
+    let read = |body: &[String]| match ability::ability(&replacement("Battlefield", &event, body)) {
+        Ok(Ability::Replacement(Repl::DrawInstead { instead, optional, .. })) => Some((instead, optional)),
+        _ => None,
+    };
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let draw = || effect(2, &operation("Draw", one, YOU));
+    let gain = || effect(2, &operation("GainLife", one, YOU));
+    let keep = [cancel(), draw()];
+    assert_eq!(
+        read(&[choose(YOU, &[cancel()], &keep)]),
+        Some((DrawnInstead::Nothing, true))
+    );
+    let put = effect(
+        3,
+        r#"{"kind":"PutCounters","args":{"placements":[{"amount":{"kind":"Constant","args":1},"kind":{"PowerToughness":[1,1]},"recipients":{"kind":"Objects","args":{"kind":"One","args":{"kind":"Source"}}},"selection":null}]}}"#,
+    );
+    let Some((DrawnInstead::Step(step), true)) = read(&[cancel(), choose(YOU, &[cancel(), put], &keep)]) else {
+        panic!("a counter in place of the draw is not read");
+    };
+    assert!(matches!(step.act, BodyAct::Put(_, BodyOn::Source)));
+    let theirs = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    assert_eq!(read(&[choose(theirs, &[cancel()], &keep)]), None);
+    assert_eq!(read(&[choose(YOU, &[cancel()], &[cancel(), gain()])]), None);
 }

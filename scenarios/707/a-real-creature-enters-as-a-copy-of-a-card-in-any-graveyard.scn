@@ -1,0 +1,62 @@
+# A creature may enter as a copy of any creature card in a graveyard: every player's graveyard is looked at, no card that is no
+# creature and no permanent is offered. It enters with the counters of the card it copies, and that card's "enters" trigger
+# is its own (CR 707.5, 614.12, 404.1).
+scenario a-real-creature-enters-as-a-copy-of-a-card-in-any-graveyard
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Echo" oracle 895527a6-e3b2-454d-a3be-c0036630ec73
+def "Golem" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dryad" oracle 03af9d24-2df6-4318-82f2-8abdd22206f1
+def "Swell" oracle 120446cc-f55b-40db-915d-2669c1083e56
+
+[setup]
+card p1 graveyard "Bear" as @bear
+card p1 graveyard "Swell" as @swell
+card p3 graveyard "Golem" as @golem
+card p2 battlefield "Dryad" as @there
+card p1 hand "Echo" as @e
+mana p1 {4}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+offered choose @golem
+not-offered choose @there
+not-offered choose @swell
+not-offered choose @e
+
+[actions]
+p1 choose @golem
+
+[expect]
+stats @e 3 3
+counter @e +1/+1 3
+zone @golem graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+stats @there 2 2

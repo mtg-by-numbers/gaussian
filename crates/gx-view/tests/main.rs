@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    abilities_now = "abilities_now.rs",
     act_sets_oracle = "act_sets_oracle.rs",
     act_sets_reader = "act_sets_reader.rs",
     act_sets_source_cost = "act_sets_source_cost.rs",

@@ -11,6 +11,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Refusal;
+use crate::json::Value;
 use gx_ir::filter::{Filter, KeywordFamily};
 use gx_ir::keyword::Keyword;
 
@@ -28,4 +29,19 @@ pub(super) fn filter(name: &str) -> Result<Filter, Refusal> {
         "Kicker" => fact(KeywordFamily::Kicker),
         _ => Err(format!("KeywordFamily::{name}")),
     }
+}
+
+/// The filter of "with an activated ability", of the kind `a` names (`HasActivatedAbility`): "with a
+/// mana ability" is of a triggered one too (CR 605.1b), and cycling is one (CR 702.29a).
+pub(super) fn ability(a: &Value) -> Result<Filter, Refusal> {
+    let family = match a.str() {
+        Some("Any") => KeywordFamily::Activated,
+        Some("Mana") => KeywordFamily::ManaAbility,
+        Some("Cycling") => KeywordFamily::Cycling,
+        None if a.get("Not").and_then(Value::str) == Some("Mana") => {
+            KeywordFamily::ActivatedNotMana
+        }
+        _ => return Err("ObjectFilter::HasActivatedAbility".into()),
+    };
+    Ok(Filter::HasFamily(family))
 }

@@ -1,0 +1,51 @@
+# Card A (Oracle id b7902113) of p1 is on a creature of p2: the damage of a spell is dealt to p2
+# instead. Then it is on a creature p3 owns and p4 controls, and p4 is dealt the damage (CR 614.9).
+scenario a-real-aura-sends-its-creatures-damage-to-the-player-who-controls-it
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage redirect aura oracle multiplayer
+def "Stand-in Bond" oracle b7902113-9ddf-4d81-a76a-b54b8a36c154
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @host
+card p3 battlefield "Stand-in Bear" as @lent controller p4
+card p1 battlefield "Stand-in Bond" attached @host as @bond
+card p1 hand "Stand-in Bolt" as @b1
+card p1 hand "Stand-in Bolt" as @b2
+mana p1 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1 target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @host 0
+zone @host battlefield
+life p2 37
+
+[actions]
+p1 op ATTACH_TO @bond @lent
+p1 cast @b2 target @lent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @lent 0
+life p2 37
+life p3 40
+life p4 37

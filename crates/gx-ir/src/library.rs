@@ -37,6 +37,15 @@ pub enum Chosen {
     Set(ObjSet),
 }
 
+/// Which other face a permanent enters with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Turned {
+    /// Transformed: back face up (CR 712.11a, 714.4).
+    Transformed,
+    /// Flipped: the lower half of a flip card (CR 710.2).
+    Flipped,
+}
+
 /// Where a [`Library::Put`] puts its objects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dest {
@@ -46,8 +55,8 @@ pub enum Dest {
     Zone(Destination),
     /// Onto the battlefield under each object's own owner's control (CR 110.2a, 400.6).
     BattlefieldUnderOwner,
-    /// Onto the battlefield transformed: back face up (CR 712.11a, 714.4).
-    BattlefieldTransformed,
+    /// Onto the battlefield with its other face: transformed or flipped.
+    BattlefieldTurned(Turned),
     /// Onto the battlefield tapped and attacking the player the event names
     /// (CR 508.4, 508.3a, 506.3): a look-take's put, nothing else.
     BattlefieldAttacking,
@@ -492,18 +501,6 @@ pub enum Library {
         /// The result register the found cards are kept in.
         into: u8,
     },
-    // SIGN: #4769 PR 1, appended
-    /// `player` reveals the top `n` cards of their library (CR 701.20a): every
-    /// seat sees each, and each stays in the library (CR 701.20b). The cards are
-    /// the instruction's own set, read by a later `ObjSet::Moved(i)` or
-    /// `ObjSet::MovedWhere(i, filter)`, as they are wherever they have gone
-    /// (CR 608.2c, 400.7); an empty library reveals none.
-    RevealTop {
-        /// Whose library.
-        player: PlayerRef,
-        /// How many cards from the top.
-        n: u8,
-    },
     /// Put `from` onto the battlefield under `controller`, tapped if `tapped`,
     /// with optional entering `counters`, and attacking `at` (or the
     /// controller's choice of a player or planeswalker when `None`; CR 508.4,
@@ -622,7 +619,7 @@ pub enum Library {
     /// them match `filter` or the library has no more (CR 701.20a). The cards revealed stay in
     /// the library (CR 701.20b) and are the instruction's own set, read by a later
     /// `ObjSet::Moved(i)` or `ObjSet::MovedWhere(i, filter)`, as those of
-    /// [`Library::RevealTop`] are. A `count` below 1 reveals none (CR 107.1b).
+    /// [`Library::RevealTops`] are. A `count` below 1 reveals none (CR 107.1b).
     RevealMatching {
         /// Whose library, and who reveals.
         player: PlayerRef,
@@ -633,7 +630,10 @@ pub enum Library {
     },
     // SIGN: #7296 PR 6, appended
     /// Each of `players` reveals the top `n` cards of their library, all at once (CR 101.4,
-    /// 701.20a): one set of all those cards, read as [`Library::RevealTop`]'s is.
+    /// 701.20a). Every seat sees each, and each stays in the library (CR 701.20b). They are the
+    /// instruction's one set, read by a later `ObjSet::Moved(i)` or `ObjSet::MovedWhere(i,
+    /// filter)`, as they are wherever they have gone (CR 608.2c, 400.7); an empty library
+    /// reveals none.
     RevealTops {
         /// Whose libraries.
         players: PlayerSet,
@@ -642,7 +642,7 @@ pub enum Library {
     },
     // SIGN: #7296 PR 7, appended
     /// `player` reveals one card of their hand chosen at random (CR 701.20a, 701.9b), which
-    /// stays there; the set is read as [`Library::RevealTop`]'s is, and an empty hand reveals
+    /// stays there; the set is read as [`Library::RevealTops`]'s is, and an empty hand reveals
     /// none.
     RevealAtRandom {
         /// Whose hand, and who reveals.

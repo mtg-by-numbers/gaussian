@@ -5,7 +5,7 @@
 //!
 //! Two kinds or more are a question to `seat`, one `OPTION` frame that lists them
 //! (`control::choose::counter_kind`). One kind is taken unasked, and `dst` stays 0 when there
-//! is none (a kind that can't be put where it goes is none, CR 614.17b), or when the object is gone (CR 608.2b): `ADD_COUNTERS`, `REMOVE_COUNTERS` and
+//! is none (a kind that can't be put or moved where it goes is none, CR 122.5, 614.17b), or when the object is gone (CR 608.2b): `ADD_COUNTERS`, `REMOVE_COUNTERS` and
 //! `MOVE_COUNTERS` with `COUNTER_IN + dst` then do nothing.
 //!
 //! It refuses inside an open batch with [`ExecError::BatchNested`] (D4) and in a mana ability.
@@ -61,7 +61,7 @@ impl Exec<'_> {
         let mut kinds = [0u8; 256];
         let n = super::super::counters::kinds_of(g, o, &mut kinds);
         let there = kinds.get(..n).unwrap_or(&[]);
-        let barred = if self.work.derive.prog.has_cant_move() {
+        let barred = if n > 1 || self.work.derive.prog.has_cant_move() {
             self.barred_kinds(g, d, routine, (pc, reg), there)
         } else {
             0

@@ -1,0 +1,59 @@
+# CR 402.3, 401.2: the creature returned to p1's hand (7f77a84e) is the only card there. When p1 puts a card from
+# their hand on top of their library (8460abd9), every player can tell which card that is. The next card of the
+# library and p2's hand stay hidden.
+scenario the-only-real-card-of-a-hand-is-known-on-top-of-the-library
+cites 402.3 401.2
+source cr-rule 402.3
+seats 4
+format commander
+tag hand visibility oracle multiplayer
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Mind Reader" oracle 7f77a84e-5a4b-4834-aefa-3cecc175ae8e
+def "Homebound" oracle 8460abd9-ab5d-4a7e-8132-185b4a310190
+
+[setup]
+card p1 battlefield "Mind Reader" as @w counter loyalty 3
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Homebound" as @h
+card p1 library "Hill Brute" as @t
+card p2 hand "Hill Brute" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+not-known @z p1
+known @z p2
+not-known @z p3
+not-known @z p4
+
+[actions]
+p1 activate @h
+p1 choose @a
+
+[expect]
+zone @a library
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+not-known @t p1
+not-known @t p2
+not-known @t p3
+not-known @t p4
+

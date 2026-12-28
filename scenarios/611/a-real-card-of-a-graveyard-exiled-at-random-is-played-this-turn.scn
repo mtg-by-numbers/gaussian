@@ -1,0 +1,54 @@
+# Four seats. A real creature (Oracle id 9918eb7b-054e-4b1c-afc7-1163ab642d50) attacks while its
+# controller's graveyard holds seven cards. One of them, chosen at random, is exiled, and p1 may
+# play that card, no other, until the turn ends (CR 601.3, 611.2a).
+scenario a-real-card-of-a-graveyard-exiled-at-random-is-played-this-turn
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle combat trigger random exile land duration multiplayer
+def "Stand-in Orc" oracle 9918eb7b-054e-4b1c-afc7-1163ab642d50
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Orc" as @orc
+card p1 graveyard "Green Grove" as @a
+card p1 graveyard "Green Grove" as @b
+card p1 graveyard "Filler Card" x 5
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+tape pick 7 1
+turn p1 begin-combat number 5
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @orc p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+zone @a graveyard
+zone @b exile
+zone @orc battlefield
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+playable @b
+not-playable @a
+
+[actions]
+p1 play @b
+
+[expect]
+zone @b battlefield

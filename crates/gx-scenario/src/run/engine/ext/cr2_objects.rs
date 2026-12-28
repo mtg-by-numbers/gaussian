@@ -108,10 +108,15 @@ fn observe_playable<G: Layout>(g: &mut Game<G>, want: bool, args: &[Arg]) -> Obs
 }
 
 impl<G: Layout> Game<G> {
-    /// `stack`: total objects on the stack across all seats (CR 405.1).
+    /// `stack`: total objects on the stack across all seats (CR 405.1), without one that has
+    /// ceased to exist and only runs its text to the end (CR 608.2m, 800.4a).
     fn stack_count(&mut self, want: i64) -> Observed {
         let r = self.g.regions();
-        let got = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).len();
+        let left = zone::left_seats(&r.header.seat_fields);
+        let got = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+            .iter()
+            .filter(|&&i| !zone::ceased(&r.slots[usize::from(i)], r.n, left))
+            .count();
         verdict(i64::try_from(got) == Ok(want), format!("stack {got}"))
     }
 

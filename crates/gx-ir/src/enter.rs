@@ -108,6 +108,10 @@ pub enum Choose {
     /// An opponent of the player it would enter under, who controls it from the moment it is on the
     /// battlefield (CR 614.1c, 616.1b, 110.2). Settled before the rest of its entry; nothing is kept.
     Under,
+    // counters, appended (D-LABEL append)
+    /// A number from the first to the second (CR 107.1, 614.12), kept on the permanent and read as
+    /// [`crate::arith::Expr::ChosenNumber`] (CR 607.2d).
+    Number(u8, u8),
 }
 
 /// The names a player may choose from, by what the card with the name is ("a nonland card name"),
@@ -122,13 +126,12 @@ pub struct CardNames {
     pub no_basic_land: bool,
 }
 
-/// "As this enters, you may have it enter as a copy of a permanent on the battlefield that
-/// passes `filter`" (CR 614.1c, 614.12, 707.2, 707.5): its controller chooses a permanent, not a
-/// target, or none; the copy takes that permanent's copiable values and enters as the card they
-/// name (CR 707.6, 614.12).
+/// "As this enters, you may have it enter as a copy of a permanent on the battlefield, or of a card in
+/// a graveyard, that passes `filter`" (CR 614.1c, 614.12, 707.2, 707.5): its controller chooses one, not a
+/// target, or none; the copy takes its copiable values and enters as the card they name (CR 707.6, 614.12).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CopyEntry {
-    /// The permanents it may copy, read as they are on the battlefield now.
+    /// What it may copy, read as it is now: cards in graveyards when it asks for that zone, else permanents.
     pub filter: Filter,
     /// It enters tapped when it is a copy (the same replacement says so, CR 614.1d); it does not
     /// when its controller copies nothing.

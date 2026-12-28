@@ -41,6 +41,12 @@ macro_rules! items {
                         .any(|(c, f)| gx_prog::player_rule::skips(self.player_rules(c, f)))
                 })
             };
+            let from_exile = || {
+                self.card_masks().is_none_or(|m| {
+                    m.cards_with_rules()
+                        .any(|(c, f)| gx_prog::player_rule::plays_exile(self.player_rules(c, f)))
+                })
+            };
             // A program with player rules and no bitset cannot tell whom they bind.
             let wide = || {
                 self.card_masks().is_none_or(|m| {
@@ -62,6 +68,7 @@ macro_rules! items {
                 | flag(self.has_miracle(), r::MIRACLE)
                 | flag(self.has_first_tap(), r::FIRST_TAP)
                 | flag(self.has_first_counter(), r::FIRST_COUNTER)
+                | flag(self.has_activated_trigger(), r::ACTIVATED)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
                 | match self.has_player_rules() {
@@ -71,24 +78,44 @@ macro_rules! items {
                 }
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
                 | flag(self.has_source_while(), r::SOURCE_WHILE)
+                | flag(self.has_delayed_source(), r::DELAYED_SOURCE)
                 | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
                 | flag(
                     self.has_player_rules() && (wide() || self.gives_land_ban()),
                     r::WIDE_RULE,
                 )
                 | flag(self.has_player_rules() && guard(), r::TARGET_BAN)
+                | flag(self.has_player_rules() && from_exile(), r::PLAY_EXILE)
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
                 | flag(self.reads_counters_put(), r::COUNTERS_PUT)
+                | flag(self.reads_fought(), r::FOUGHT)
+                | flag(self.reads_was_cast(), r::WAS_CAST)
                 | flag(self.shares_target_types(), r::LEFT_TYPES)
+                | flag(self.reads_pairs(), r::PAIR)
         }
         /// Whether some filter asks who put counters on an object this turn (CR 122.6;
         /// `gx_prog::filter::atom::COUNTERS_PUT`): each put is marked only then. False by default.
         fn reads_counters_put(&self) -> bool {
             false
         }
+        /// Whether some filter asks what blocks its source, or what its source blocks (CR 509.1g,
+        /// 608.2h): what blocked an attacker as it left is kept only then. False by default.
+        fn reads_fought(&self) -> bool {
+            false
+        }
+        /// Whether some filter asks whether an object was cast (CR 601.2a;
+        /// `gx_prog::filter::atom::WAS_CAST`). False by default.
+        fn reads_was_cast(&self) -> bool {
+            false
+        }
         /// Whether two targets of some spell or ability must share a creature type (CR 205.3m,
         /// 608.2h): what the first last had is kept only then. False by default.
         fn shares_target_types(&self) -> bool {
+            false
+        }
+        /// Whether some filter asks whether a creature is paired (CR 702.95b;
+        /// `gx_prog::filter::atom::PAIRED`). False by default.
+        fn reads_pairs(&self) -> bool {
             false
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga

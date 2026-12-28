@@ -121,3 +121,18 @@ pub(super) fn tokens_each(
     out.push(def);
     Ok(())
 }
+
+/// CR 614.1a, 111.1: each creation row under the control of `whose`, you or anyone, is repeated `n`
+/// times.
+pub(super) fn times(n: u8, whose: u16) -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: ENTER,
+        qualifier: qual::CREATED,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::REPEAT, u16::from(n)),
+        affected: whose,
+        source: filter::ANY,
+    }
+}

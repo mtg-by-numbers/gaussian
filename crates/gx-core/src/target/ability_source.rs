@@ -5,8 +5,9 @@
 //! The ability has no types or colours of its own (CR 113.1c). The clauses of the filter
 //! that carry the [`stack_fact::SOURCE`](gx_prog::filter::atom::stack_fact::SOURCE) atom are
 //! tested on a second candidate: the source's characteristics, live or as it last existed
-//! (CR 113.7a, 608.2h), under the ability's own controller, owner, zone and status, since
-//! "you control" there is about the ability (CR 113.8).
+//! (CR 113.7a, 608.2h), under the ability's own controller, owner and status, since "you
+//! control" there is about the ability (CR 113.8). The zone is the source's: "an ability from an
+//! artifact" asks for an artifact on the battlefield, "from an artifact source" for any (CR 109.2).
 //!
 //! [`aims`] answers "that targets a creature you control" and "with a single target" (CR
 //! 115.9) in the same byte: the clauses that carry
@@ -24,9 +25,10 @@ use gx_view::derive::Buffer;
 
 use super::source_entry;
 use crate::control::{Ctx, GameStore, StepError};
+use crate::exec::zone_code;
 
-/// The signature fields that stay the ability's: controller, owner, zone and status.
-const OWN: u128 = 0xffff_ffff << sig::CTL | 0xffff << sig::STATUS;
+/// The signature fields that stay the ability's: controller, owner and status.
+const OWN: u128 = 0xffff << sig::CTL | 0xffff << sig::STATUS;
 
 /// The X values (0 to 63, from `base`; all of them without one) for which `spec`'s filter
 /// takes the ability on the stack `v`, in slot `si`, by what its source is; 0 for a spell.
@@ -61,6 +63,10 @@ pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         OWN
     };
     c.sig = c.sig & !own_bits | own & own_bits;
+    // Engine point (CR 109.2): wrong, every source counts as a permanent.
+    if gx_state::mutant::on("ability-source-zone-ignored") {
+        c.sig |= 1 << (sig::ZONE + u32::from(zone_code::BATTLEFIELD));
+    }
     c.worn = stack_fact::SOURCE | aims;
     Ok(match base {
         Some(base) => filter::x_mask_from(&spec.filter, &c, fx, base),

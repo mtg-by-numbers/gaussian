@@ -154,12 +154,14 @@ fn turns(face: u8, keyword: u8) -> bool {
 }
 
 /// Whether the permanent in `s` has another face to turn to (CR 701.27d,
-/// 712.9): its card is double-faced, it does not show a copied face, and it is
+/// 712.9): its card is double-faced (or it is a double-faced token whose faces
+/// share copied values, CR 707.8a), it does not show a copied face, and it is
 /// no token made with only that card's copiable values (CR 707.8a).
 fn has_other_face(prog: &dyn Program, patches: &[Patch], s: &Slot) -> bool {
-    s.face <= 1
-        && prog.layout(s.card) == layout::TRANSFORMING
-        && !chars::single_faced_token(patches, s)
+    chars::same_faces_token(patches, s)
+        || (s.face <= 1
+            && prog.layout(s.card) == layout::TRANSFORMING
+            && !chars::single_faced_token(patches, s))
 }
 
 /// CR 702.145c, 702.145f: the immediate check, run before the state-based
@@ -184,6 +186,42 @@ pub(super) fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(None);
     }
     hook_cold(cx)
+}
+
+/// The `SetFace` event that turns `s` (at slot `si`) when its keyword `k` disagrees with `now`,
+/// or `None` when it stays as it is (CR 702.145c, 702.145f, 707.8a).
+fn turn_event(
+    prog: &dyn Program,
+    patches: &[Patch],
+    (si, s): (u16, &Slot),
+    (now, k, skip_night, skip_day): (u8, u8, bool, bool),
+) -> Option<Event> {
+    let same = chars::same_faces_token(patches, s);
+    let up = if same {
+        u8::from(s.status & status::TRANSFORMED != 0)
+    } else {
+        s.face
+    };
+    let wrong = now != day_night::NEITHER
+        && k != kw::NONE
+        && turns(up, k)
+        && !shows(now, k)
+        && !(skip_night && k == kw::NIGHT)
+        && !(skip_day && k == kw::DAY);
+    if !wrong || !has_other_face(prog, patches, s) {
+        return None;
+    }
+    let obj = ObjRef {
+        slot: si,
+        incarnation: s.incarnation,
+    };
+    Some(
+        Event::new(K::SetFace, 0)
+            .with_a(obj.to_u32())
+            .with_cause(face_change::TRANSFORM)
+            .with_c(u32::from(up == 0))
+            .with_flags(if same { face_change::SAME_FACE_FLAG } else { 0 }),
+    )
 }
 
 #[cold]
@@ -218,30 +256,14 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             let k = keyword_of(prog, &v, s, usize::from(si));
             seen |= k;
-            let wrong = now != day_night::NEITHER
-                && k != kw::NONE
-                && turns(s.face, k)
-                && !shows(now, k)
-                && !(skip_night && k == kw::NIGHT)
-                && !(skip_day && k == kw::DAY);
-            // A permanent with no other face keeps the keyword and stays.
-            if !wrong || !has_other_face(prog, r.patches, s) {
+            let Some(ev) = turn_event(prog, r.patches, (si, s), (now, k, skip_night, skip_day))
+            else {
                 continue;
-            }
+            };
             let Some(dst) = rows.get_mut(n) else {
                 break;
             };
-            let to = u32::from(s.face == 0);
-            *dst = Event::new(K::SetFace, 0)
-                .with_a(
-                    ObjRef {
-                        slot: si,
-                        incarnation: s.incarnation,
-                    }
-                    .to_u32(),
-                )
-                .with_cause(face_change::TRANSFORM)
-                .with_c(to);
+            *dst = ev;
             n += 1;
         }
         // CR 702.145d, 702.145g: neither day nor night with a daybound

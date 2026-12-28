@@ -52,6 +52,10 @@ enum DamageStop {
     Forced(ForcedStep),
 }
 
+/// The shares of the blockers, the share past them, and what of the assignment
+/// the engine may never be shown.
+type Planned = (Vec<u32>, u32, Option<&'static str>);
+
 impl Driver<'_> {
     /// Advances through combat priority to the engine's `kind::DAMAGE` choice
     /// (or validates a forced single-recipient assignment of that step),
@@ -153,7 +157,7 @@ impl Driver<'_> {
         shares: &[(Target, u32)],
     ) -> Result<(), Refusal> {
         let src = dv.attacker_slot;
-        let (blk, over) = self.plan_assign(dv, source, shares)?;
+        let (blk, over, unjudged) = self.plan_assign(dv, source, shares)?;
         while let Some(cur) = self.combat_division()? {
             if cur.attacker_slot != src {
                 break;
@@ -169,7 +173,7 @@ impl Driver<'_> {
             };
             self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(n))])?;
         }
-        Ok(())
+        unjudged.map_or(Ok(()), |what| Err(super::never_asked(what)))
     }
 
     fn settle_after_assign(&mut self, hold: bool) -> Result<(), Refusal> {
@@ -331,7 +335,7 @@ impl Driver<'_> {
         dv: &CombatDivision,
         source: &str,
         shares: &[(Target, u32)],
-    ) -> Result<(Vec<u32>, u32), Refusal> {
+    ) -> Result<Planned, Refusal> {
         let mut blk = vec![None::<u32>; dv.blockers.len()];
         let (mut over, mut pw_ctrl) = (None::<u32>, None::<u32>);
         for (target, amount) in shares {
@@ -372,26 +376,24 @@ impl Driver<'_> {
         }
         let blocker_shares: Vec<u32> = blk.into_iter().map(Option::unwrap_or_default).collect();
         let (over_share, ctrl_share) = (over.unwrap_or(0), pw_ctrl.unwrap_or(0));
+        // The engine is asked every share but the last: what only the whole
+        // assignment breaks, it may never be shown.
         let sum = blocker_shares.iter().map(|&n| u64::from(n)).sum::<u64>()
             + u64::from(over_share)
             + u64::from(ctrl_share);
-        if sum != u64::from(dv.total) {
-            return Err(Refusal::illegal(format!("assigned {sum} != {}", dv.total)));
-        }
-        if (over_share > 0 || ctrl_share > 0)
-            && dv
-                .blockers
-                .iter()
-                .zip(&blocker_shares)
-                .any(|(&(_, lethal), &n)| n < lethal)
-        {
-            return Err(Refusal::illegal("trample requires lethal blocker damage"));
-        }
+        let short = (blocker_shares.iter().zip(&dv.blockers)).any(|(&n, &(_, lethal))| n < lethal);
+        let unjudged = if sum != u64::from(dv.total) {
+            Some("a combat damage assignment that does not total the power")
+        } else if (over_share > 0 || ctrl_share > 0) && short {
+            Some("trample damage past a blocker assigned less than lethal")
+        } else {
+            None
+        };
         if ctrl_share > 0 && dv.walker_controller.is_none_or(|(_, l)| over_share < l) {
             return Err(Refusal::illegal(
                 "trample requires lethal planeswalker damage",
             ));
         }
-        Ok((blocker_shares, over_share))
+        Ok((blocker_shares, over_share, unjudged))
     }
 }

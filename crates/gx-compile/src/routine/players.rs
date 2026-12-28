@@ -37,7 +37,7 @@ use super::choose_among::map as map_lists;
 use super::{Compiled, Text, filter_ref, line as effect};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{ChooseCards, Effect, Recipient};
+use gx_ir::effect::{ChooseCards, Effect, LifeFor, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -333,7 +333,7 @@ fn makes_or_moves(e: &Effect) -> bool {
             **l,
             Library::Put {
                 from: Chosen::Set(ObjSet::Zone { .. }),
-                to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
+                to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_),
                 ..
             }
         );
@@ -397,6 +397,14 @@ pub(super) fn unflushed(batch: &[String]) -> Result<(), Refusal> {
         return Err("engine:set life beside another change in a batch".into());
     }
     Ok(())
+}
+
+/// What a life total is exchanged with, for the seat in register `r`.
+fn life_for(with: &LifeFor, k: u8, r: u8) -> LifeFor {
+    match with {
+        LifeFor::Life(q) => LifeFor::Life(player(q, k, r)),
+        size => *size,
+    }
 }
 
 /// `p` with the loop's bound player `k` read from register `r`.
@@ -731,6 +739,9 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
         Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
+        Effect::ExchangeLife(p, with) => {
+            Effect::ExchangeLife(player(p, k, r), life_for(with, k, r))
+        }
         // CR 608.2c, 701.26: "untap each nonland permanent they control", at each seat.
         Effect::Tap(s) => Effect::Tap(super::bound_count::set(s, k, r)),
         Effect::Untap(s) => Effect::Untap(super::bound_count::set(s, k, r)),
@@ -742,6 +753,7 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
             Effect::MayCast(Box::new([all(&a[0]), all(&a[1])]))
         }
+        Effect::ChooseCardName(p, of) => Effect::ChooseCardName(player(p, k, r), *of),
         Effect::ChooseAmongBy(p, v) => {
             let all = |l: &Vec<Effect>| l.iter().map(|x| bind(x, k, r)).collect();
             Effect::ChooseAmongBy(player(p, k, r), v.iter().map(all).collect())
@@ -774,6 +786,7 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
         Effect::Repeat(n, v) => {
             Effect::Repeat(number(n, k, r), v.iter().map(|x| bind(x, k, r)).collect())
         }
+        Effect::Again(n) => Effect::Again(n.as_ref().map(|n| number(n, k, r))),
         Effect::TokensEnter(x) => Effect::TokensEnter(Box::new(gx_ir::tokens::TokensEnter {
             make: bind(&x.make, k, r),
             state: x.state,

@@ -114,7 +114,7 @@ use timing::{header_byte, main_phase, stack_empty};
 mod begin;
 mod resolving;
 mod until_cast;
-pub use begin::{Ready, begin, open, prepare, push_spell};
+pub use begin::{Ready, begin, chosen, open, push_spell};
 pub(crate) use resolving::face_payable;
 pub(super) use resolving::keep_unlisted;
 pub use resolving::{
@@ -539,7 +539,7 @@ pub fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    super::leave::back_to(cx, h)?;
     // Engine point (CR 734.2): the seat whose cast was reversed loses priority.
     if gx_state::mutant::on("reversal-passes-priority") {
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;

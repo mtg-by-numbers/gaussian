@@ -113,7 +113,8 @@ pub(in crate::control::cast) fn kicks<
     Ok(lo)
 }
 
-/// Whether the targets that a promised gift adds cannot be paid for (CR 702.174a, 702.174m).
+/// Whether the targets that a gift adds once `promised`, or those of its spell without a promise,
+/// cannot be paid for (CR 702.174a, 702.174m).
 #[inline(never)]
 pub(in crate::control::cast) fn gift<
     J: Journal,
@@ -124,12 +125,13 @@ pub(in crate::control::cast) fn gift<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (o, spell): (ObjRef, &Spell<'_>),
+    promised: bool,
 ) -> Result<bool, StepError> {
     if unread() || !spell.targets.iter().any(|t| t.gift_only) {
         return Ok(false);
     }
     let then = Then {
-        gift: true,
+        gift: promised,
         ..Then::SAME
     };
     match Asking::then_before_x(cx, (f, o), spell, then) {

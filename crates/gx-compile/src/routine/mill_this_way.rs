@@ -407,7 +407,8 @@ pub(super) fn move_matching(
         c.library = true;
         // Wrong compile (mutant `exiled-rest-top-of-library`): put the rest on top.
         let zone = u16::from(!crate::toggle::on("exiled-rest-top-of-library")) * 1024;
-        t.lines.push(format!("MOVE_SET s{tmp}, #{zone}, #0"));
+        let cause = super::pick::shown(k, d, t);
+        t.lines.push(format!("MOVE_SET s{tmp}, #{zone}, #{cause}"));
         return Ok(());
     }
     let bottom = d == Destination::LibraryBottom;
@@ -439,7 +440,8 @@ pub(super) fn move_matching(
             // CR 401.4: the picks go there together, and their owner arranges them there.
             t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
         }
-        return look::order_rest(zone, "ctx.controller", c, t);
+        let shown = super::pick::shown(k, d, t) != 0;
+        return look::order_rest(zone, "ctx.controller", shown, c, t);
     }
     let op = dest::move_op(d, c)?;
     let shown = super::pick::shown(k, d, t);

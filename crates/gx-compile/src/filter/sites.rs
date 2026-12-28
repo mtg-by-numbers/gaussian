@@ -154,6 +154,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::DEALT_DAMAGE_TO_EVENT_OBJECT
             | atom::DEALT_DAMAGE_TO_PLAYER => "damage by the source",
             atom::COUNTERS_PUT => "counters put this turn",
+            atom::PAIRED => "paired creatures",
             atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
@@ -311,7 +312,7 @@ pub const SITES: &[Row] = &[
         name: "scope",
         site: Site::Static,
         fills: fills::SCOPE,
-        facts: &[Counters, Attached, Defender, Chosen],
+        facts: &[Counters, Printed, Attached, Defender, Chosen],
     },
     // The replacement probe reads no attachment (`ProgFilters::code`) and no
     // combat state; the entry's choice and the damage pair are filled (`program_filter`).
@@ -343,7 +344,7 @@ pub const SITES: &[Row] = &[
         name: "trigger condition",
         site: Site::Other,
         fills: fills::COND,
-        facts: &[Defender, Defending, Chosen, Operands, Counters],
+        facts: &[Defender, Defending, Chosen, Operands, Counters, Mark],
     },
     // The same count for a permanent that enters (`act::entering`).
     Row {
@@ -357,6 +358,13 @@ pub const SITES: &[Row] = &[
         name: "gate",
         site: Site::Static,
         fills: fills::GATE,
+        facts: &[Counters],
+    },
+    // The cards in exile that a permanent lets its player play (`cast::origin::exile_rule`).
+    Row {
+        name: "exiled",
+        site: Site::Other,
+        fills: fills::EXILED,
         facts: &[Counters],
     },
     // The potential scan skips an activation filter that reads a choice.

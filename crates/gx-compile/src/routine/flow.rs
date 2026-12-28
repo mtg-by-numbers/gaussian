@@ -849,16 +849,21 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let d = t.reg()?;
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
     if here {
-        // CR 400.7, 603.4: "if it's on the battlefield" asks where the source is, not where it
-        // last was. `TEST` answers for a departed one as it last existed (CR 608.2h);
-        // `BASE_PT` does not: its register is dead, the jump is not taken and the answer is no.
-        let live = t.reg()?;
-        t.lines.push(format!("BASE_PT r{live}, {o}, #1"));
-        t.lines.push(format!("EQ r{live}, r{live}, r{live}"));
-        t.lines.push(format!("JUMP_IF r{live}, #{}", t.pc() + 2));
-        t.lines.push(format!("LOAD r{d}, #0"));
+        only_live(d, &o, t)?;
     }
     Ok(format!("r{d}"))
+}
+
+/// The test `r{d}` of the object `o` that asks where it is (CR 400.7, 603.4: "if it's on the
+/// battlefield") is no for one that left. `TEST` answers for a departed one as it last existed (CR
+/// 608.2h); `BASE_PT` does not: its register is dead, the jump is not taken and the answer is no.
+pub(super) fn only_live(d: u8, o: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let live = t.reg()?;
+    t.lines.push(format!("BASE_PT r{live}, {o}, #1"));
+    t.lines.push(format!("EQ r{live}, r{live}, r{live}"));
+    t.lines.push(format!("JUMP_IF r{live}, #{}", t.pc() + 2));
+    t.lines.push(format!("LOAD r{d}, #0"));
+    Ok(())
 }
 
 /// The filter `f` when it asks if the target `o`, a spell on the stack, was kicked (CR 702.33d).

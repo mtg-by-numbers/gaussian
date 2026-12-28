@@ -6,8 +6,8 @@
 use super::hooks::Hooks;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
-use gx_state::event::emit::shield_flag;
 use gx_prog::op::Opcode;
+use gx_state::event::emit::shield_flag;
 use std::any::Any;
 
 group! {
@@ -27,12 +27,39 @@ group! {
     /// The draw of an optional replacement that its player declined leaves no card for the action
     /// that follows it (CR 121.6c broken: the draw was not replaced).
     DeclinedReplacementLosesTheCard,
+    /// A draw that the routine run in place of a draw makes is a new event, so the effect that runs it is
+    /// applied again (CR 614.5 broken).
+    RoutineDrawStartsUnapplied,
+    /// The rows that stand for such a routine are written with the draws behind them (CR 614.6 broken).
+    DrawRoutineRowsWritten,
+    /// Such a routine ends as an ability does: the active player gets priority in the middle of the effect
+    /// that draws, with state-based actions and triggers (CR 603.3, 704.3 broken).
+    DrawRoutineEndsAsAnAbility,
+    /// The player who would draw causes a discard that is made in place of the draw, and not the controller of
+    /// the effect that replaces it (CR 614.6 broken).
+    DrawRoutineDiscardByTheDrawer,
 }
 
 /// The `gx_state::mutant::on` name each point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::ReplacedDrawKeepsItsCard, "replaced-draw-keeps-its-card"),
-    (M::DeclinedReplacementLosesTheCard, "declined-replacement-loses-the-drawn-card"),
+    (
+        M::DeclinedReplacementLosesTheCard,
+        "declined-replacement-loses-the-drawn-card",
+    ),
+    (
+        M::RoutineDrawStartsUnapplied,
+        "routine-draw-starts-unapplied",
+    ),
+    (M::DrawRoutineRowsWritten, "draw-routine-rows-written"),
+    (
+        M::DrawRoutineEndsAsAnAbility,
+        "draw-routine-ends-as-an-ability",
+    ),
+    (
+        M::DrawRoutineDiscardByTheDrawer,
+        "draw-routine-discard-by-the-drawer",
+    ),
 ];
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
@@ -41,19 +68,31 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::ShieldMadeTooLate, &["614.4"], &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"]),
-    (M::ReplacedDrawEndsSequence, &["121.6b"], &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"]),
-    (M::ReplacedDrawKeepsItsCard, &["614.11b"], &["a-replaced-draw-skips-the-action-on-the-cards-drawn-instead"]),
-(
-    M::ShieldMadeTooLate,
-    &["615.4", "614.4"],
-    &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
-),
-(
-    M::ReplacedDrawEndsSequence,
-    &["614.11a", "121.6b"],
-    &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
-),
+    (
+        M::ShieldMadeTooLate,
+        &["614.4"],
+        &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
+    ),
+    (
+        M::ReplacedDrawEndsSequence,
+        &["121.6b"],
+        &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
+    ),
+    (
+        M::ReplacedDrawKeepsItsCard,
+        &["614.11b"],
+        &["a-replaced-draw-skips-the-action-on-the-cards-drawn-instead"],
+    ),
+    (
+        M::ShieldMadeTooLate,
+        &["615.4", "614.4"],
+        &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
+    ),
+    (
+        M::ReplacedDrawEndsSequence,
+        &["614.11a", "121.6b"],
+        &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
+    ),
     (
         M::ReplacedDrawKeepsItsCard,
         &["121.6c", "614.11b"],
@@ -69,13 +108,55 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DeclinedReplacementLosesTheCard,
         &["121.6c"],
         &["a-real-draw-whose-dredge-is-declined-still-discards-the-card-it-drew"],
-    )];
+    ),
+    (
+        M::RoutineDrawStartsUnapplied,
+        &["614.5"],
+        &["a-real-replaced-draw-is-not-replaced-twice-by-one-effect"],
+    ),
+    (
+        M::DrawRoutineRowsWritten,
+        &["614.6"],
+        &["a-real-draw-replaced-by-a-look-at-three-takes-one-and-buries-two"],
+    ),
+    (
+        M::DrawRoutineEndsAsAnAbility,
+        &["603.3"],
+        &["a-real-look-in-place-of-a-draw-ends-without-putting-triggers-on-the-stack"],
+    ),
+    (
+        M::DrawRoutineEndsAsAnAbility,
+        &["614.11a"],
+        &["a-real-look-in-place-of-a-draw-ends-without-state-based-actions"],
+    ),
+    (
+        M::DrawRoutineDiscardByTheDrawer,
+        &["614.6"],
+        &[
+            "a-real-card-discarded-in-place-of-a-draw-for-an-opponents-effect-enters-the-battlefield",
+        ],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[(M::ShieldMadeTooLate, "gx-core::exec::effect"),
+pub const HOMES: &[(M, &str)] = &[
+    (M::ShieldMadeTooLate, "gx-core::exec::effect"),
     (M::ReplacedDrawEndsSequence, "gx-core::exec"),
     (M::ReplacedDrawKeepsItsCard, "gx-core::exec::seat_ops"),
-    (M::DeclinedReplacementLosesTheCard, "gx-core::exec::seat_ops"),
+    (
+        M::DeclinedReplacementLosesTheCard,
+        "gx-core::exec::seat_ops",
+    ),
+    (
+        M::RoutineDrawStartsUnapplied,
+        "gx-core::control::replace::ran",
+    ),
+    (M::DrawRoutineRowsWritten, "gx-core::control::replace::ran"),
+    (
+        M::DrawRoutineDiscardByTheDrawer,
+        "gx-core::replace::filters",
+    ),
+    (M::DrawRoutineEndsAsAnAbility, "gx-core::control::resolve"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -88,7 +169,11 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 fn live_shields<G: Layout>(g: &mut Game<G>) -> Vec<usize> {
     let r = g.g.regions();
     (0..r.shields.len())
-        .filter(|&k| r.shields_free.get(k / 32).is_some_and(|w| w & (1 << (k % 32)) == 0))
+        .filter(|&k| {
+            r.shields_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) == 0)
+        })
         .collect()
 }
 

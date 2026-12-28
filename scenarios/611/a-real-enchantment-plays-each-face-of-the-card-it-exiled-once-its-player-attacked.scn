@@ -1,0 +1,108 @@
+# CR 611.3a, 601.1a. Four seats. An enchantment of p1 (Oracle id 873e739c) lets p1 play the cards it exiled
+# while p1 has attacked in the turn. They are exiled as creatures that entered this turn attack: one with a creature on
+# its front and a land on its back is cast or played as the land, one of two halves is cast as the half its player chooses. In p1's next turn,
+# before an attack, neither is played.
+scenario a-real-enchantment-plays-each-face-of-the-card-it-exiled-once-its-player-attacked
+cites 611.3a 601.1a 607.2a
+source cr-rule 611.3a
+seats 4
+format commander
+tag exile permission cast oracle multiplayer
+def "Stand-in Flame" oracle 873e739c-edf4-46a7-9024-5caaf87f507e
+def "Stand-in Raider" oracle 695ebb35-55fd-4ed1-8cbe-e3fc1223115b
+def "Stand-in Elk" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+def "Stand-in Halves" oracle 836ecd67-6487-4f3d-9e08-013746be829a
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dark Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Flame" as @e
+card p1 hand "Stand-in Raider" as @a
+card p1 hand "Stand-in Raider" as @b
+card p1 graveyard "Stand-in Raider" as @dead
+card p1 battlefield "Green Grove" x 3
+card p1 battlefield "Dark Mire" x 6
+card p1 library "Stand-in Elk" as @elk
+card p1 library "Stand-in Halves" as @half
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 op MOVE @b battlefield
+
+[expect]
+zone @elk library
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+zone @elk exile
+zone @half exile
+castable-impulse @elk
+playable @elk face 1
+
+[actions]
+p1 cast @half face 1 as half
+p1 choose 1
+p1 choose 1
+p1 choose target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead battlefield
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+zone @elk exile
+not-castable-impulse @elk
+not-playable @elk face 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+playable @elk face 1
+
+[actions]
+p1 play @elk face 1
+
+[expect]
+zone @elk battlefield

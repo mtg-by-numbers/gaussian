@@ -34,8 +34,8 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::ChooseAmong(_)
                 | gx_ir::effect::Effect::ChooseSubset(_)
                 | gx_ir::effect::Effect::ChooseAmongBy(..)
-                | gx_ir::effect::Effect::ChooseCreatureType
-                | gx_ir::effect::Effect::ChooseCardName(_)
+                | gx_ir::effect::Effect::ChooseCreatureType(_)
+                | gx_ir::effect::Effect::ChooseCardName(..)
         )
     })
 }
@@ -137,16 +137,8 @@ pub(crate) fn ability_row(
         return Err("engine:set in a mana ability".into());
     }
     parts::check_mana_counts(mana, &c)?;
-    // CR 602.5b, 500.4: an activation condition that compares a this-turn
-    // tally with a constant reads it like a row does (CR 104.4b, 733.4).
     let mut tally = c.tally;
-    for l in &legs {
-        if l.n & gx_prog::spell::tally::ACT_HISTORY != 0
-            && let Some((id, _)) = gx_prog::spell::tally::history_of(&l.filter)
-        {
-            tally.compares(id, i32::from(l.n & 0xFF));
-        }
-    }
+    compared(&legs, &mut tally);
     Ok(AbilityRow {
         cost: p,
         tap,
@@ -159,6 +151,7 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         zero_mana: cost.parts.contains(&zero),
+        sort: limits.sort.map_or(0, super::targeting::ability_sort),
         counts: upto::ability_counts(body, &legs)?,
         run_word: crate::routine::ability_run_index(body)?,
         picks,
@@ -180,6 +173,18 @@ pub(crate) fn ability_row(
         watches: c.watches,
         ..AbilityRow::default()
     })
+}
+
+/// CR 602.5b, 500.4: an activation condition that compares a this-turn tally with a constant reads it like
+/// a row does (CR 104.4b, 733.4).
+fn compared(legs: &[spell::Leg], tally: &mut gx_prog::spell::tally::Clamp) {
+    for l in legs {
+        if l.n & gx_prog::spell::tally::ACT_HISTORY != 0
+            && let Some((id, _)) = gx_prog::spell::tally::history_of(&l.filter)
+        {
+            tally.compares(id, i32::from(l.n & 0xFF));
+        }
+    }
 }
 
 /// Row-aligned token and effect tables for `row.triggers`.
@@ -426,7 +431,7 @@ pub(super) fn abilities<'a>(
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
             Ability::CanBeCommander | Ability::DeckCopies(_) => {}
-            Ability::Replacement(r) => repl_row(r, st, row)?,
+            Ability::Replacement(r) => repl_row(r, st, row, granted)?,
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
             // CR 723.3a: the entry row carries it (`gx_prog::enter::Entry::prepared`).
@@ -486,7 +491,12 @@ fn anchored(
 }
 
 /// Compiles a replacement or prevention ability onto `row` (CR 614.1, 615.1).
-fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+fn repl_row(
+    r: &gx_ir::ability::Repl,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
+) -> Result<(), Refusal> {
     use gx_ir::ability::Repl;
     if let Repl::CantCast { who, spells } = r {
         return crate::player_rule::ban((*who, spells), None, st, row);
@@ -504,12 +514,21 @@ fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<()
     {
         return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
     }
+    // CR 614.11: what is done in place of a draw is a row of the face that no event triggers.
+    let run = match r {
+        Repl::DrawInstead {
+            instead: gx_ir::ability::DrawnInstead::Run(b),
+            ..
+        } => Some(crate::routine::reflexive::row(b, None, st, granted)?),
+        _ => None,
+    };
     let mut pf = crate::replace::ProgFilters::with_conds(
         st,
         &mut row.repl_filters,
         &mut row.repl_conds,
         &mut row.repl_bodies,
     );
+    pf.run = run;
     crate::replace::row(r, &mut row.repl, &mut pf)
 }
 

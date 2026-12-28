@@ -60,7 +60,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     // dropped, so a card that can be cast is cast.
     let forced = crate::toggle::on("split-found-choice-skipped");
     let after = counted(c, t, |c, t| match cast {
-        Effect::PlayCards(x) => crate::routine::reveal_top::may_cast(x, !forced, c, t),
+        Effect::PlayCards(x) => crate::routine::play_shown::may_cast(x, !forced, c, t),
         Effect::PlayHidden { link } if forced => crate::routine::hidden::line(*link, true, t),
         Effect::PlayHidden { link } => {
             let d = t.reg()?;

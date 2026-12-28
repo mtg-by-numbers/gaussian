@@ -35,8 +35,8 @@ pub(in crate::act) struct GroupSnap {
     lki_words: LkiWords,
     /// Whether the words carry the member's facts word (D-ARCH1).
     facts: bool,
-    /// Whether the member is a spell that an ability of the program copies:
-    /// its row keeps the spell's image too (CR 608.2h, 707.10).
+    /// Whether the member is a spell or ability that an ability of the program copies:
+    /// its row keeps its image too (CR 608.2h, 707.10).
     spell: bool,
     /// Whether a trigger that waits counts the objects of its event by whom they attack: the row
     /// keeps what the member was attacking (CR 608.2h).
@@ -53,18 +53,21 @@ impl GroupSnap {
     };
 }
 
-/// Whether `group_at`'s `targets` run contains live `ObjRef` `obj`.
+/// Whether `group_at`'s `targets` run contains live `ObjRef` `obj`, or an image that awaits its row.
 #[inline]
-fn group_has_live(targets: &[ObjRef], group_at: u16, obj: ObjRef) -> bool {
+fn group_has_live<B: ?Sized>(r: &Regions<'_, B>, group_at: u16, obj: ObjRef) -> bool {
     if obj.incarnation == 0 {
         return false;
     }
     let Some((first, count)) = stack_word::run(group_at) else {
         return false;
     };
-    targets
-        .get(first..first + count)
-        .is_some_and(|run| run.contains(&obj))
+    r.targets.get(first..first + count).is_some_and(|run| {
+        run.iter().any(|&t| {
+            t == obj
+                || t.incarnation == 0 && emit::lki_awaits(r.lki, r.lki_free, r.lki_spill, t, obj)
+        })
+    })
 }
 
 /// Reports `(pending_has_group, stack_has_group)` for the current store state.
@@ -126,11 +129,11 @@ pub(super) fn group_watching<B: ?Sized>(
         let obj = ObjRef::from_u32(ev.a);
         (pend
             && used_pending(r.pending_free, r.pending.len())
-                .any(|row| waits_for(r.targets, pending_group(r, row), obj)))
+                .any(|row| waits_for(r, pending_group(r, row), obj)))
             || (stk
                 && stack
                     .iter()
-                    .any(|&slot| waits_for(r.targets, stack_group(r, slot), obj)))
+                    .any(|&slot| waits_for(r, stack_group(r, slot), obj)))
     })
 }
 
@@ -169,9 +172,10 @@ pub(super) fn pack_group_lki(
     (words, facts != 0)
 }
 
-/// Whether the group at `group_at` of a trigger, or none, holds the live object `obj`.
-fn waits_for(targets: &[ObjRef], group_at: Option<u16>, obj: ObjRef) -> bool {
-    group_at.is_some_and(|at| group_has_live(targets, at, obj))
+/// Whether the group at `group_at` of a trigger, or none, holds the live object `obj`, or the image of an
+/// ability of `obj` that does not know yet what its source last was (CR 113.7a, 608.2h).
+fn waits_for<B: ?Sized>(r: &Regions<'_, B>, group_at: Option<u16>, obj: ObjRef) -> bool {
+    group_at.is_some_and(|at| group_has_live(r, at, obj))
 }
 
 /// Whether seat `s` is out of the game. A trigger of theirs that waits, or that is on the stack below
@@ -216,8 +220,8 @@ pub(super) fn record_group<B: ?Sized>(
     let obj = ObjRef::from_u32(ev.a);
     let pends = pending_any
         && used_pending(r.pending_free, r.pending.len())
-            .any(|row| waits_for(r.targets, pending_group(r, row), obj));
-    if !pends && !(stack.iter()).any(|&slot| waits_for(r.targets, stack_group(r, slot), obj)) {
+            .any(|row| waits_for(r, pending_group(r, row), obj));
+    if !pends && !(stack.iter()).any(|&slot| waits_for(r, stack_group(r, slot), obj)) {
         return true;
     }
     if out.iter().take(*n).any(|x| x.old == ev.a) {
@@ -231,17 +235,18 @@ pub(super) fn record_group<B: ?Sized>(
         old: ev.a,
         lki_words,
         facts,
-        // A spell on the stack, in a program that copies one: one test, no walk.
-        spell: prog.has_spell_copy() && p.slot.stack_source == 0 && p.slot.zone == zone::stack(r.n),
+        // A spell or an activated ability on the stack, in a program that copies one: one test, no walk.
+        spell: prog.has_spell_copy()
+            && (p.slot.stack_source == 0
+                || p.slot.cast_flags & gx_state::event::push_ability::ACTIVATED != 0)
+            && p.slot.zone == zone::stack(r.n),
         attacked: left::attacks_no_battle(r, v, ev.a)
             && ((pending_any
                 && used_pending(r.pending_free, r.pending.len()).any(|row| {
-                    waits_for(r.targets, pending_group(r, row), obj)
-                        && left::pending_counts(r, prog, row)
+                    waits_for(r, pending_group(r, row), obj) && left::pending_counts(r, prog, row)
                 }))
                 || stack.iter().any(|&slot| {
-                    waits_for(r.targets, stack_group(r, slot), obj)
-                        && left::stack_counts(r, prog, slot)
+                    waits_for(r, stack_group(r, slot), obj) && left::stack_counts(r, prog, slot)
                 })),
     };
     *n += 1;
@@ -320,7 +325,7 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
         loop {
             let r = g.regions();
             let row = used_pending(r.pending_free, r.pending.len())
-                .find(|&row| row >= from && waits_for(r.targets, pending_group(&r, row), obj));
+                .find(|&row| row >= from && waits_for(&r, pending_group(&r, row), obj));
             let Some(row) = row.filter(|_| !(one && told)) else {
                 break;
             };
@@ -335,7 +340,7 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
             let r = g.regions();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
             let mut rest = stack.iter().enumerate().skip(from);
-            let next = rest.find(|&(_, &slot)| waits_for(r.targets, stack_group(&r, slot), obj));
+            let next = rest.find(|&(_, &slot)| waits_for(&r, stack_group(&r, slot), obj));
             let Some((k, &slot)) = next.filter(|_| !(one && told)) else {
                 break;
             };

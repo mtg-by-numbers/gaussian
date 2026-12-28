@@ -15,8 +15,9 @@
 //! passes the card spends it. A rule for any number of spells (`limited::ANY_NUMBER`) spends nothing.
 
 use core::mem::offset_of;
+use core::ops::ControlFlow;
 
-use gx_prog::player_rule::{kind, limited};
+use gx_prog::player_rule::{PlayerRule, kind, limited};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -25,11 +26,11 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::ce::part::layout;
 use gx_view::chars;
-use gx_view::derive::{Buffer, Program};
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Permits, Src, TOP, TYPES, castable, down, faces, gather, header_byte,
-    passes_face, spent,
+    FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk, faces,
+    header_byte, passes_face, spent_of,
 };
 use crate::control::cast::{Listing, flag, operand};
 use crate::control::{Ctx, GameStore, StepError};
@@ -78,61 +79,80 @@ fn zone_of(z: u8, seat: u8) -> Option<(u8, u8)> {
     }
 }
 
-/// The source whose use is unspent, or that has any number of them, and covers the card and
-/// face `at`, of the entry `entry`, in the zone `zbits` names, cast `free` or not, and face down or not, now; with the
-/// row it would write, `None` for a rule that counts no use. Such a rule comes first: the seat keeps
-/// the uses it has.
-fn pick<G: EmitStore>(
+/// The wrong engine offers the cast on any turn.
+fn any_turn() -> bool {
+    gx_state::mutant::on("limited-permit-any-turn")
+}
+
+fn want_limited(r: &PlayerRule, zbits: u8, free: bool, mine: bool, any_turn: bool) -> bool {
+    r.kind == kind::PLAY_LIMITED
+        && r.n & limited::ZONE == zbits
+        && (r.n & limited::FREE != 0) == free
+        && (mine || any_turn || r.n & limited::YOUR_TURN == 0)
+}
+
+fn usable<G: EmitStore + ?Sized>(
     (prog, g): (&dyn Program, &mut G),
     seat: u8,
     (at, entry): ((u16, u8), Option<gx_state::store::d06_layers::ChEntry>),
-    (zbits, free, face_down): (u8, bool, bool),
-    used: &[(ObjRef, u16)],
-    p: &Permits,
-) -> Option<(ObjRef, Option<u16>)> {
-    let mine = header_byte(g, offset_of!(SeatHeader, active)) == seat;
-    // The wrong engine offers the cast on any turn.
-    let any_turn = gx_state::mutant::on("limited-permit-any-turn");
+    face_down: bool,
+    s: &Src,
+) -> Option<Option<u16>> {
     // The wrong engine counts every cast as a use.
-    let counts =
-        |s: &Src| s.n & limited::ANY_NUMBER == 0 || gx_state::mutant::on("unlimited-permit-burned");
-    let sources = || p.of_kind(kind::PLAY_LIMITED);
-    let free_first = sources()
-        .filter(|s| !counts(s))
-        .chain(sources().filter(|s| counts(s)));
-    let mut it = free_first;
-    it.find_map(|s| {
-        let row = used
-            .iter()
-            .find(|(o, _)| *o == s.obj)
-            .map_or(0, |&(_, v)| v);
-        let ok = s.n & limited::ZONE == zbits
-            && (s.n & limited::FREE != 0) == free
-            && (mine || any_turn || s.n & limited::YOUR_TURN == 0)
-            && !(counts(s) && row & bit(s.idx) != 0)
-            && if face_down {
-                down::covers(prog, g, seat, at.0, s)
-            } else {
-                passes_face(prog, g, seat, at, entry, s)
-            };
-        ok.then(|| (s.obj, counts(s).then_some(row | bit(s.idx))))
-    })
+    let counts = s.n & limited::ANY_NUMBER == 0 || gx_state::mutant::on("unlimited-permit-burned");
+    let row = if counts {
+        let v = spent_of(g, s.obj);
+        if v & bit(s.idx) != 0 {
+            return None;
+        }
+        Some(v | bit(s.idx))
+    } else {
+        None
+    };
+    let ok = if face_down {
+        down::covers(prog, g, seat, at.0, s)
+    } else {
+        passes_face(prog, g, seat, at, entry, s)
+    };
+    ok.then_some(row)
 }
 
 /// Whether a rule with an unspent use lets `seat` cast `card` face down from
 /// its graveyard for a cost, now (CR 601.3, 708.4). A rule that lets a card be
 /// cast without paying its mana cost is none: that and the {3} of the
 /// face-down cast are both alternative costs (CR 118.9a).
-pub(super) fn covers_down<G: EmitStore>(
-    prog: &dyn Program,
-    g: &mut G,
+pub(super) fn covers_down_listed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     card: u16,
-    used: &[(ObjRef, u16)],
-    p: &Permits,
 ) -> bool {
-    let how = (limited::GRAVE, false, true);
-    pick((prog, g), seat, ((card, 0), None), how, used, p).is_some()
+    let prog = cx.env.derive.prog;
+    let (mine, any) = (
+        header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
+        any_turn(),
+    );
+    each_listed(
+        cx,
+        memo,
+        seat,
+        |r| want_limited(r, limited::GRAVE, false, mine, any),
+        |g, s| {
+            if usable((prog, g), seat, ((card, 0), None), true, s).is_some() {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    )
+    .is_break()
 }
 
 /// Pushes the limited casts of the offered card `(slot, card)` (CR 118.9,
@@ -151,9 +171,9 @@ pub(super) fn push<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
+    kinds: Kinds,
 ) -> bool {
-    if !p.any(kind::PLAY_LIMITED) {
+    if !kinds.has(Kinds::LIMITED) {
         return true;
     }
     let prog = cx.env.derive.prog;
@@ -166,7 +186,6 @@ pub(super) fn push<
             (FACE, Some(FREE_FACE)),
             sink,
             memo,
-            p,
         )
     {
         return false;
@@ -183,7 +202,7 @@ pub(super) fn push<
         }
         let free = (!faces::at_own_cost(prog, card, true)).then(|| faces::limited(i, true));
         let codes = (faces::limited(i, false), free);
-        if !face(cx, seat, (slot, card, f), codes, sink, memo, p) {
+        if !face(cx, seat, (slot, card, f), codes, sink, memo) {
             return false;
         }
     }
@@ -206,7 +225,6 @@ fn face<
     codes: (u8, Option<u8>),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
 ) -> bool {
     let prog = cx.env.derive.prog;
     let Some((zbits, mode)) =
@@ -226,13 +244,29 @@ fn face<
     let entry = (f == 0)
         .then(|| chars::get(&cx.d.view(), usize::from(slot)))
         .flatten();
-    let used = spent(cx.g, p);
+    let (mine, any) = (
+        header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
+        any_turn(),
+    );
     for (free, nibble) in [(false, Some(codes.0)), (true, codes.1)] {
         let Some(nibble) = nibble else {
             continue;
         };
-        let how = (zbits, free, false);
-        if pick((prog, cx.g), seat, ((card, f), entry), how, &used, p).is_none() {
+        let covered = each_listed(
+            cx,
+            memo,
+            seat,
+            |r| want_limited(r, zbits, free, mine, any),
+            |g, s| {
+                if usable((prog, g), seat, ((card, f), entry), false, s).is_some() {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            },
+        )
+        .is_break();
+        if !covered {
             continue;
         }
         // CR 118.9: no mana cost is paid; additional costs still apply.
@@ -258,12 +292,11 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     obj: ObjRef,
     mark: u8,
 ) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
     // The wrong engine never records the use it spends.
-    if gx_state::mutant::on("limited-permit-never-burned") {
+    if !prog.has_play_permits() || gx_state::mutant::on("limited-permit-never-burned") {
         return Ok(());
     }
-    let p = gather(cx, seat)?;
-    let prog = cx.env.derive.prog;
     let Some((card, z)) =
         cx.g.regions()
             .slots
@@ -275,15 +308,36 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some((zbits, _)) = zone_of(z, seat) else {
         return Ok(());
     };
+    cx.pull(ViewId::Chars)?;
     let f = faces::marked(prog, (card, zbits == limited::GRAVE), mark);
     let entry = (f == 0)
         .then(|| chars::get(&cx.d.view(), usize::from(obj.slot)))
         .flatten();
-    let used = spent(cx.g, &p);
-    let free = mark & 1 != 0;
-    let how = (zbits, free, mark & down::MARK != 0);
-    let Some((src, Some(value))) = pick((prog, cx.g), seat, ((card, f), entry), how, &used, &p)
-    else {
+    let (mine, any) = (
+        header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
+        any_turn(),
+    );
+    let (free, face_down) = (mark & 1 != 0, mark & down::MARK != 0);
+    let mut first = None;
+    let unlimited = each_walk(
+        prog,
+        cx.g,
+        &cx.d.view(),
+        seat,
+        |r| want_limited(r, zbits, free, mine, any),
+        |g, s| match usable((prog, g), seat, ((card, f), entry), face_down, s) {
+            Some(None) => ControlFlow::Break(()),
+            Some(Some(v)) => {
+                if first.is_none() {
+                    first = Some((s.obj, v));
+                }
+                ControlFlow::Continue(())
+            }
+            None => ControlFlow::Continue(()),
+        },
+    )
+    .is_break();
+    let Some((src, value)) = (!unlimited).then_some(first).flatten() else {
         return Ok(());
     };
     let b = cx.batch()?;

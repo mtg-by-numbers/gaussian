@@ -13,13 +13,14 @@ use super::shield::{SHIELD_ALL, next_amount, to_each};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
-use gx_ir::ability::DamageClass;
+use gx_ir::ability::{Ability, DamageClass};
 use gx_ir::continuous::Duration;
-use gx_ir::effect::Recipient;
+use gx_ir::effect::{Recipient, SeatAbility};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{
     MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo, RedirectTo, RiderThen,
 };
+use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
 use gx_prog::op::{SHIELD_BODY_COUNTED, SHIELD_BODY_ONCE, SHIELD_NO_RECIPIENT};
 use gx_prog::repl::permanent;
@@ -221,7 +222,9 @@ fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
                 RedirectTo::Controller => permanent::DAMAGE_TO_CONTROLLER,
                 RedirectTo::SourceController => permanent::DAMAGE_TO_DEALER,
                 RedirectTo::Target(_) | RedirectTo::Object(_) => permanent::DAMAGE_TO_KEPT,
-                RedirectTo::AttachedHost => return Err("engine:redirect to the host".into()),
+                RedirectTo::AttachedHost | RedirectTo::HostController => {
+                    return Err("engine:redirect to the host".into());
+                }
             };
             return Ok(dmgrepl_any::template(dk, 0, permanent::damage_to(sub)));
         }
@@ -242,6 +245,57 @@ fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
         }
     };
     Ok(dmgrepl_any::template(dk, flags::PREVENTION, routine))
+}
+
+/// Compiles a [`SeatAbility`] that says an event can't happen to some players (CR 101.2, 119.7): the rows a
+/// permanent with its words has ([`crate::replace::cant::seat_event`]), for each of the players as the
+/// effect is made. The opponents of a player are the same all game, and a row for each of them does not
+/// end as its maker leaves (CR 800.4a).
+pub(super) fn event_ban(
+    x: &SeatAbility,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let players = match (crate::effects::seat::event_ban(x), x.seat) {
+        (Some(PlayerSet::One(PlayerRef::You)), seat) => PlayerSet::One(seat),
+        (Some(who), PlayerRef::You) => *who,
+        _ => return Err("engine:seat ability".into()),
+    };
+    // Wrong compile (scenario mutant `MadeBanForItsMaker`): the players are not read.
+    let players = if crate::toggle::on("made-ban-for-its-maker") {
+        PlayerSet::One(PlayerRef::You)
+    } else {
+        players
+    };
+    let Ability::Static(s) = &x.ability else {
+        return Err("engine:seat ability".into());
+    };
+    let mut rows = Vec::new();
+    let own = StaticAbility {
+        scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+        ..s.clone()
+    };
+    crate::replace::cant::seat_event(&own, &mut rows)?;
+    // Wrong compile (scenario mutant `MadeBanEndsWithTheTurn`): each ends at the cleanup.
+    let ends = if crate::toggle::on("made-ban-ends-with-the-turn") {
+        ends(&Duration::EndOfTurn)?
+    } else if x.until == Duration::Indefinite {
+        // CR 611.2a: for the rest of the game.
+        gx_prog::op::with_body_ends(0, 2).ok_or("engine:replacement duration")?
+    } else {
+        ends(&x.until)?
+    };
+    for def in rows {
+        // The row of a counter is for permanents too (`filter::PLAYER_YOU`).
+        if def.affected != filter::YOU {
+            return Err("engine:seat ability".into());
+        }
+        let form = ends | u16::from(c.push_shield(def)?);
+        to_each(&Recipient::Players(players), c, t, |o| {
+            format!("SHIELD {o}, #{SHIELD_ALL}, #{form}")
+        })?;
+    }
+    Ok(())
 }
 
 /// The duration in the `SHIELD` form.

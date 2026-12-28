@@ -5,7 +5,7 @@
 //!
 //! `CHOOSE_VALUE dst, #n, seat`, `n` from `gx_prog::op::choose::name_choice` (0: any name), zeroes `dst` and stops the run with
 //! [`ExecError::Choose`] of kind [`kind::NAME`] at the op after it. Choice
-//! kinds: a card name, of a rule (CR 201.4a), and `#1`, a creature type; any
+//! kinds: a card name, of a rule (CR 201.4a), `#1`, a creature type, `#2`, one but a given type, and `#3`, a number (`super::option`); any
 //! other Choice immediate below `OPTION_BASE` is [`ExecError::Operand`]. Inside an open batch it refuses with
 //! [`ExecError::BatchNested`] (D4). A dead seat register skips cleanly with
 //! `dst = 0` (CR 608.2b).
@@ -19,7 +19,7 @@
 //! creature type chosen as the spell or ability resolves (CR 608.2d,
 //! 205.3m): the same suspension with a `kind::TYPE` frame, whose answer
 //! `choose::chosen` delivers into `dst` and onto the resolving object as its
-//! chosen type (CR 607.2).
+//! chosen type (CR 607.2). With `#CHOICE_TYPE_EXCEPT` the type whose id `dst` holds is not offered.
 
 use gx_prog::op::{Arg, Instr};
 use gx_state::event::EmitStore;
@@ -54,15 +54,25 @@ impl Exec<'_> {
         {
             return self.choose_counter_kind(g, d, routine, ins, (on, pc));
         }
+        if b == Arg::Imm(gx_prog::op::CHOICE_NUMBER) {
+            return self.choose_number_step(g, routine, ins, pc);
+        }
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };
         // CR 608.2d, 205.3m: a creature type, delivered by the entry-choice
         // family into `reg` and onto the resolving object (`choose::chosen`).
-        let (kind, min) = match b {
-            Arg::Imm(gx_prog::op::CHOICE_TYPE) => (kind::TYPE, 1),
+        let (kind, [min, max]) = match b {
+            Arg::Imm(gx_prog::op::CHOICE_TYPE) => (kind::TYPE, [0; 2]),
+            Arg::Imm(gx_prog::op::CHOICE_TYPE_EXCEPT) => {
+                let id = self
+                    .val(routine, a, pc, op)?
+                    .and_then(|v| u16::try_from(v).ok());
+                let id = id.ok_or(ExecError::Operand { pc, op })?;
+                (kind::TYPE, id.to_le_bytes())
+            }
             Arg::Imm(i) => match gx_prog::op::choose::name_rule(i) {
-                Some(rule) => (kind::NAME, rule),
+                Some(rule) => (kind::NAME, [rule, 0]),
                 None => return Err(ExecError::Operand { pc, op }),
             },
             _ => return Err(ExecError::Operand { pc, op }),
@@ -82,9 +92,10 @@ impl Exec<'_> {
             pc: pc.wrapping_add(1),
             kind,
             seat,
-            // One is picked; for a name, `min` carries the rule it must obey (CR 201.4a).
+            // One is picked: the two carry the rule a name must obey (CR 201.4a), or the type that
+            // is not offered ([`name_resolve`]).
             min,
-            max: 1,
+            max,
             reg,
         })
     }
@@ -113,10 +124,12 @@ pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     else {
         return Err(exec_error(e, last));
     };
+    // The rule of a name, or the subtype id not offered, 0 for none (`choose_value_step`).
+    let rule = u16::from_le_bytes([min, max]);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     // CR 101.3: nothing to choose among poses nothing and `reg` stays 0.
     let none = if kind == crate::control::choose::kind::TYPE {
-        !crate::control::choose::any_candidate(cx.env.derive.prog, crate::chosen::CHOSEN_TYPE_LINK)
+        !crate::control::choose::chosen::any_type_but(cx.env.derive.prog, rule)
     } else {
         !crate::control::choose::name::any(cx.env.derive.prog, min)
     };
@@ -127,7 +140,7 @@ pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         kind,
         seat,
         min: 1,
-        max,
+        max: 1,
         apnap: false,
         dest: f.at,
         reg,
@@ -135,6 +148,8 @@ pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let at = crate::control::choose::push(cx, &spec)?;
     if kind == crate::control::choose::kind::NAME {
         crate::control::choose::name::set_rule(cx, at, min)?;
+    } else {
+        crate::control::choose::chosen::set_except(cx, at, rule)?;
     }
     Ok(Flow::Continue)
 }

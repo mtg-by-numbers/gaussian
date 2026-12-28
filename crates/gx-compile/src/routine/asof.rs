@@ -112,6 +112,7 @@ fn decide(what: ObjRef, read: Read, (before, start): (u8, u8)) -> AsOf {
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget
         | ObjRef::Paid(_) => AsOf::LastKnown,
+        ObjRef::SourceOf(_) => AsOf::Start,
         ObjRef::TargetBecame(_)
         | ObjRef::SourceBecame
         | ObjRef::SourceCard
@@ -167,6 +168,15 @@ impl Plan {
     /// body changes who controls them and names that controller.
     pub fn start(&self) -> u8 {
         self.start
+    }
+
+    /// Bit mask of the targets `i` whose source, as an ability, the body names (CR 113.7a): read
+    /// as the body begins, since an ability that was countered is no more.
+    pub(super) fn sources(&self) -> u8 {
+        self.tags.iter().fold(0, |m, t| match t.what {
+            ObjRef::SourceOf(i) if i < 8 => m | 1 << i,
+            _ => m,
+        })
     }
 
     /// The [`Plan::start`] targets whose controller a filter names: it reads the controller

@@ -192,6 +192,16 @@ pub(in crate::lower) struct Map {
 }
 
 impl Map {
+    /// The first slot's word over `n` places, and each of the `others` slots after it on one.
+    pub(super) fn first_of(n: i64, others: usize) -> Self {
+        let after = (0..others as i64).map(|i| n + i);
+        Self {
+            start: core::iter::once(0).chain(after).collect(),
+            count: core::iter::once(n).chain((0..others).map(|_| 1)).collect(),
+            whole: vec![n > MAX_WORD],
+        }
+    }
+
     fn slot(&self, s: i64) -> Option<(i64, i64)> {
         let i = usize::try_from(s).ok()?;
         Some((*self.start.get(i)?, *self.count.get(i)?))

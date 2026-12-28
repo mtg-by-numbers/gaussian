@@ -55,6 +55,17 @@ pub(crate) fn has_required_distinct_in(mask: u16, range: core::ops::Range<usize>
     (((mask >> 8) & !mask) & rmask) != 0
 }
 
+/// One past the last target of the word an amount is divided over (CR 601.2d), for a spell or
+/// ability with no modes and up-to mask `mask`: that word is the first and has optional places, so
+/// what follows the last optional one is of another word ("any number of targets. Tap two target
+/// permanents"), which takes no share and may name the same target again (CR 115.3). 8 when no place is optional.
+pub(crate) fn divided_end(mask: u16) -> usize {
+    match mask as u8 {
+        0 => 8,
+        m => 8 - m.leading_zeros() as usize,
+    }
+}
+
 /// One past the last target of the word of target `i`, among `n` targets.
 pub(crate) fn word_end(mask: u16, i: usize, n: usize) -> usize {
     let mut j = i + 1;

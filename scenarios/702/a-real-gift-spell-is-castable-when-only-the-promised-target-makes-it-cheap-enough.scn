@@ -1,0 +1,52 @@
+# Spells of e233cb5b's controller that target a creature cost {2} less. 03e356ae costs {4}{U} and
+# targets a creature only with its gift promised: with {2}{U} it can be cast, promised, and only so
+# (CR 601.2b, 601.2c, 601.2f).
+scenario a-real-gift-spell-is-castable-when-only-the-promised-target-makes-it-cheap-enough
+cites 702.174m
+source cr-rule 702.174m
+seats 4
+format commander
+tag static cast targets oracle multiplayer
+def "Ink Fighter" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Deep Read" oracle 03e356ae-f1e8-4730-8d2b-b9e2f32db915
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ink Fighter" as @k
+card p1 hand "Deep Read" as @v
+card p2 battlefield "Moss Bear" as @b
+mana p1 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable @v
+
+[actions]
+p1 cast @v
+
+[expect]
+decision p1 choose
+not-offered gift none
+offered gift p2
+offered gift p3
+offered gift p4
+
+[actions]
+p1 choose 3
+p1 choose target p1
+
+[expect]
+offered target @b
+not-offered target @k
+
+[actions]
+p1 choose target @b
+[expect]
+decision p1 priority main1
+gift-promised @v
+pool p1 0

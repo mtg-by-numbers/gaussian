@@ -215,6 +215,7 @@ fn fixed(o: &Value) -> bool {
                 | "AttachedToCurrentOrLastKnown"
                 | "EventSubject"
                 | "Result"
+                | "SourceOf"
         )
     )
 }

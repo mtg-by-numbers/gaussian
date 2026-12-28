@@ -238,6 +238,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // CR 702.51c: only an entry's counter amount reads it (`crate::enter`).
         Expr::ConvokeCount(_) => Err("engine:convoke count outside an entry".into()),
         Expr::RollDie(sides) => super::dice::roll(*sides, t),
+        Expr::PickNumber(lo, hi) => super::choose_type::number(*lo, *hi, t),
+        Expr::ChosenNumber => super::choose_type::chosen_number(t),
         Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
         Expr::Max(a, b) => binary("MAX", a, b, c, t),
         Expr::Min(a, b) => binary("MIN", a, b, c, t),
@@ -319,6 +321,9 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
         ObjRef::AttachedToSourceLki => super::guards::host_lki(t)?,
         ObjRef::GrantingObject => return Err("engine:granting object as a property operand".into()),
+        ObjRef::SourceOf(_) => {
+            return Err("engine:source of an ability as a property operand".into());
+        }
         ObjRef::EventOther => {
             return Err("engine:event's other object as a property operand".into());
         }

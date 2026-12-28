@@ -371,9 +371,21 @@ pub(super) fn kept(
     }
 }
 
+/// A register for a count an instruction leaves: when a branch `skips` that instruction the count
+/// stays as it was, which is 0 only in a register no line wrote.
+pub(super) fn count_reg(skips: bool, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let mut n = t.reg()?;
+    while skips && named(&t.lines, &format!("r{n}")) {
+        n = t.reg()?;
+    }
+    Ok(n)
+}
+
 /// Compiles a counter kept under `id`: how many it countered is taken right after it, for each later
 /// `Count(Moved(id))` (CR 701.6a, 608.2c). A spell or ability that is countered leaves the stack, and
-/// so every set, wherever it is put instead; one that can't be countered stays in both.
+/// so every set, wherever it is put instead; one that can't be countered stays in both. An effect
+/// that replaces "would be countered" would take a spell off the stack uncountered: none is lowered
+/// (`ReplacementEvent::Countered`), and the one that is first must be asked here.
 fn countered(id: u8, e: &Effect, c: &mut super::Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Effect::Counter(set, _) = e else {
         return Err("engine:kept move".into());
@@ -381,7 +393,8 @@ fn countered(id: u8, e: &Effect, c: &mut super::Compiled, t: &mut Text<'_>) -> R
     if !t.bound.is_empty() || t.batched {
         return Err("engine:kept move in a loop or batch".into());
     }
-    let n = t.reg()?;
+    let skips = (t.this_way.moving(t.this_way.at, &t.lines)).unwrap_or(false);
+    let n = count_reg(skips, t)?;
     let mark = t.next;
     let s = super::sacrifice::free_set_past_library(t, "kept counter")?;
     t.lines.push(format!("SET_OP s{s}, s{s}, #0"));

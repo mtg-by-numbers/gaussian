@@ -68,13 +68,7 @@ impl Exec<'_> {
         if flags & !FLAGS != 0 {
             return Err(ExecError::Unsupported(op));
         }
-        self.need_flush(pc)?;
-        self.aux &= !cast_flag::EXILES;
-        let (cap, asked) = if flags & cast_flag::FACE_FILTER != 0 {
-            (0xFFFF, Some(self.face_filter(g, d, routine, c, pc, op)?))
-        } else if let Some(cap) = self.val(routine, c, pc, op)? {
-            (cap, None)
-        } else {
+        let Some((cap, asked)) = self.cast_terms(g, d, routine, (flags, c), pc, op)? else {
             return Ok(());
         };
         let (t, reg) = self.set_reg(g, a, pc, op)?;
@@ -421,6 +415,36 @@ impl Exec<'_> {
             Self::put_word::<J, L, G>(g, d, log, dst + w, v, pc)?;
         }
         Ok(())
+    }
+
+    /// What a `CAST` may cast: the most mana value, and the filter of [`cast_flag::FACE_FILTER`].
+    /// `None` for a cap that is not known, and when its controller has left while the text goes on (CR
+    /// 608.2m, 800.4a): they cast nothing.
+    #[inline]
+    fn cast_terms<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (flags, c): (u16, Arg),
+        pc: u16,
+        op: Opcode,
+    ) -> Result<Option<(u32, Option<gx_prog::filter::Filter>)>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.need_flush(pc)?;
+        let ctl = self.controller_seat(g, pc, op)?;
+        if super::super::each::left(g, ctl) {
+            self.aux = 0;
+            return Ok(None);
+        }
+        self.aux &= !cast_flag::EXILES;
+        if flags & cast_flag::FACE_FILTER != 0 {
+            let f = self.face_filter(g, d, routine, c, pc, op)?;
+            return Ok(Some((0xFFFF, Some(f))));
+        }
+        Ok(self.val(routine, c, pc, op)?.map(|cap| (cap, None)))
     }
 
     /// The seat that controls the resolving routine's controller slot.

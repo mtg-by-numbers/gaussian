@@ -1,0 +1,47 @@
+# Card A (Oracle id ab26fbe2) of p1 comes when p2 has drawn two cards in this turn: p2 draws no more (CR 121.2b) and
+# isn't asked by card B (Oracle id fbfa8b3f), which would replace a draw (CR 614.17c). p1 is no opponent and draws on.
+# With card A gone p2 is asked again.
+scenario a-real-draw-beyond-the-turns-first-meets-no-replacement
+cites 121.2b 614.17c
+source cr-rule 121.2b
+seats 4
+format commander
+tag draw static cant replace oracle multiplayer
+def "Stand-in Page" oracle ab26fbe2-e808-48b9-8d0d-3fbb6c3d554f
+def "Stand-in Lizard" oracle fbfa8b3f-58a7-44ca-8c22-6747b56fdcb9
+
+[setup]
+card p1 hand "Stand-in Page" as @page
+card p2 battlefield "Stand-in Lizard" as @lizard
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p2 1
+p2 choose 32768
+p1 op DRAW p2 1
+p2 choose 32768
+p1 op MOVE @page battlefield
+p1 op DRAW p2 1
+
+[expect]
+decision p1 priority
+count p2 library 7
+
+[actions]
+p1 op DRAW p1 3
+
+[expect]
+count p1 library 6
+
+[actions]
+p1 op MOVE @page graveyard
+p1 op DRAW p2 1
+p2 choose 32768
+
+[expect]
+count p2 library 6

@@ -23,6 +23,7 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let left = t.this_way.mark();
     crate::routine::line(pick, c, t)?;
     let Some(set) = t.lines.iter().rev().find_map(|l| {
         l.strip_prefix("MOVE_SET s")?
@@ -42,9 +43,12 @@ pub(super) fn line(
     let jump = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
+    // CR 608.2c: the card picked is not there when none was.
+    let picked = t.this_way.close_arm(left);
     if !never {
         crate::routine::created::lines(otherwise, c, t)?;
     }
+    t.this_way.rejoin(left, picked);
     t.found_live |= found_before;
     let end = t.pc();
     fill(

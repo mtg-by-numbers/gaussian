@@ -1,5 +1,5 @@
 //! "Reveal the top card of your library", then act on it by what it is
-//! (`lower::judge`; CR 701.20a, 608.2c, 608.2h): `Library::RevealTop`, and its
+//! (`lower::judge`; CR 701.20a, 608.2c, 608.2h): `Library::RevealTops`, and its
 //! readers `ObjSet::Moved(i)` and `ObjSet::MovedWhere(i, filter)`, `i` the
 //! reveal's effect index. An `Observed` that names no such reveal keeps its refusal.
 
@@ -95,7 +95,7 @@ fn a_type_test_then_a_move() {
         return;
     };
     let s = shown(&r.expect("the reveal and its readers lower"));
-    assert!(s.contains("RevealTop") && s.contains("MovedWhere(0,") && s.contains("Moved(0)"), "{s}");
+    assert!(s.contains("RevealTops") && s.contains("MovedWhere(0,") && s.contains("Moved(0)"), "{s}");
 }
 
 /// CR 608.2h, 202.3: the number is the card's mana value; the move of the top card

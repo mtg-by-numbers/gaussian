@@ -36,8 +36,16 @@ pub(super) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Re
     if rows.len() >= MAX_ROWS {
         return Err("engine:extra trigger count".into());
     }
-    let sources = compile(&x.sources, st)?;
+    let sources = match &x.sources {
+        // CR 603.2: "abilities" are those of objects in every zone, delayed ones too.
+        gx_ir::filter::Filter::Any if x.never => gx_prog::filter::Filter::ANY,
+        f => compile(f, st)?,
+    };
     let cause = x.cause.as_ref().map(|ev| cause(ev, st)).transpose()?;
+    // CR 101.2: only entering and dying are read as what stops an ability.
+    if x.never && !matches!(&cause, Some(c) if matches!(c.on, On::Enter | On::Die)) {
+        return Err("engine:event that causes no trigger".into());
+    }
     let (when, seat) = match x.condition.as_ref() {
         // CR 702.195b, 611.3a: the controller's designation, no test of the permanent.
         Some(StaticCond::EnduringStory) => (None, Some(crate::statics::STORY as u8)),
@@ -48,6 +56,7 @@ pub(super) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Re
         cause,
         when,
         seat,
+        never: x.never,
     });
     Ok(())
 }

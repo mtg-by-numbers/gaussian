@@ -21,9 +21,10 @@
 //! **A choice outlives its chooser** (CR 800.4g). A single chooser's choice
 //! posed by a resolving spell or ability, whose chooser left the game before
 //! picking, is made by a player the resolving object's controller picks
-//! ([`kind::PLAYER`], `choose/player.rs`): the frame keeps [`PASS_ON`] in its
-//! choice byte and gains a `PLAYER` frame above it, whose pick becomes its
-//! own `seat`, so it poses the same choice to the new chooser. A `PAY`,
+//! ([`kind::PLAYER`], `choose/player.rs`): the frame gains a
+//! `PLAYER` frame above it, whose pick becomes its
+//! own `seat`, so it poses the same choice to the new chooser. Once that
+//! controller has left too, the next live seat in turn order chooses. A `PAY`,
 //! `YES_NO` or `FLOW` choice is "whether to pay a cost" (800.4f) and stays
 //! declined, as does an APNAP round (each seat makes its own choice) and any
 //! choice of a rule's own (800.4h, `control::replace`).
@@ -59,7 +60,7 @@ use gx_view::derive::{Buffer, ViewId};
 
 // The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
 // `DAMAGE`, `PLAYER`), and the kind table itself (`kind`).
-mod chosen;
+pub(crate) mod chosen;
 mod counter_kind;
 mod damage;
 pub mod departed;
@@ -185,12 +186,6 @@ pub const APNAP: u8 = 0x80;
 /// `ckind` bit on an `OBJECT` choice: the candidates are permanents of any
 /// controller and seats, `CHOOSE_OBJS` (`choose/mixed.rs`, CR 701.34a).
 pub const MIXED: u8 = 0x20;
-
-/// `ckind` bit: this single chooser's choice has passed to a `PLAYER` frame
-/// above it (CR 800.4g, `choose/player.rs`). The bit is cleared when that
-/// frame hands its pick over; a frame that keeps it with no seat left to
-/// choose declines as before (CR 800.4a).
-pub const PASS_ON: u8 = 0x40;
 
 /// `ckind` bit on a `PAY` ask: "unless you pay" (CR 118.12), read by [`is_unless`].
 pub const UNLESS: u8 = 0x10;

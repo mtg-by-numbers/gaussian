@@ -116,6 +116,10 @@ fn real_bushido_triggers_compile() {
     {
         seen += 1;
         let mut only = l.card.clone();
+        // CR 710.1c: a flip card may have it on its lower half.
+        for f in &l.faces {
+            only.abilities.extend(f.abilities.iter().cloned());
+        }
         only.abilities.retain(|a| {
             matches!(
                 a,

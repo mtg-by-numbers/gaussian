@@ -205,6 +205,7 @@ fn a_printed_replacement_is_made_for_a_turn() {
         players,
         later: false,
         instead: DrawnInstead::Step(BodyStep { act, times: 0, fixed: 5, prevented: false }),
+        optional: false,
     };
     let (you, other) = (PlayerSet::One(PlayerRef::You), PlayerSet::Opponents(PlayerRef::You));
     let r = made(draw(you, BodyAct::GainLife), None, true).expect("compiles");

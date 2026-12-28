@@ -699,7 +699,9 @@ pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if stale || renews_targets(cx, at) && copys_new_targets(cx, o) {
         return new_targets_chosen(cx, f).map(Some);
     }
-    if !super::modes::targets_legal(cx, o, spell)? {
+    // CR 608.2b: each target was legal as it was chosen, and only a departure (CR 800.4a) changes one in
+    // the middle of the cast. That is seen as the spell resolves, as of an activated ability.
+    if !super::modes::targets_legal(cx, o, spell)? && !super::super::leave::gone_since(cx, at) {
         return super::abandon(cx, f).map(Some);
     }
     if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {

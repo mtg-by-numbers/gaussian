@@ -1,0 +1,47 @@
+# 0cdece2a: p2, at 40, goes to 13 and the toughness of the plant is 40. Players can't gain life, which stops
+# no loss. A second plant of p1, with p2 now at 13 and a toughness of 13, exchanges equal values: nothing
+# moves.
+scenario a-real-plant-exchanges-an-opponents-life-with-its-toughness
+cites 701.12g
+source cr-rule 701.12g
+seats 4
+format commander
+tag life exchange oracle multiplayer
+def "Card A" oracle 3e5ca524-8dd1-4f7f-a467-5210d768b8a1
+def "Card B" oracle 0cdece2a-0bdf-4e6d-9ddc-4a8d58b2ec29
+
+[setup]
+card p3 battlefield "Card A" as @dino
+card p1 battlefield "Card B" as @t
+card p1 battlefield "Card B" as @t2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 13
+toughness @t 40
+power @t 0
+life p1 40
+
+[actions]
+p1 activate @t2 ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 13
+toughness @t2 13
+events LoseLife 1

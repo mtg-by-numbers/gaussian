@@ -350,6 +350,16 @@ pub const ATTACKING_EVENT_PLAYER: u8 = 69;
 /// 109.4): [`FilterCx::chosen_player`](super::FilterCx::chosen_player); with none chosen it
 /// matches nothing.
 pub const CHOSEN_PLAYER: u8 = 70;
+/// The candidate's spell, or the permanent it became, was cast (CR 601.2a, 603.4): the facts
+/// word names the zone it was cast from. A copy or an object put onto the battlefield was not
+/// (CR 707.10, 400.7). Read against [`Candidate::was_cast`](super::Candidate::was_cast); the
+/// engine writes the fact for every card only where [`rare::WAS_CAST`](crate::rare::WAS_CAST)
+/// is set.
+pub const WAS_CAST: u8 = 71;
+/// The candidate is paired with another creature (CR 702.95b): `value` is a [`worn`] bit,
+/// [`worn::PAIRED`] or [`worn::PAIRED_WITH_SOURCE`], read against
+/// [`Candidate::worn`](super::Candidate::worn); `EQ` it is, `NE` it is not.
+pub const PAIRED: u8 = 72;
 /// The colour bits (white to green; CR 105.1) of the signature's colour field that
 /// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
 pub const SHARED_COLOURS: u32 = 0x1f;
@@ -436,7 +446,8 @@ pub const ROWS: &[Row] = &[
     row!(DEFENDING_PLAYER, needs: n::DEFENDING, parts: p::DEFENDING, chars: cf::CHARS_CONTROLLER, ctx: f::COMBAT),
     // CR 603.2: controller against the subject seat the trigger's stack object holds.
     row!(EVENT_PLAYER, needs: n::EVENT_PLAYER, parts: p::EVENT_PLAYER, chars: cf::CHARS_CONTROLLER, ctx: f::STACK),
-    row!(PRINTED, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_COPY),
+    // CR 113.10, 305.6: an ability the object has now may be granted, lost, or a land type's.
+    row!(PRINTED, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_COPY | cf::CHARS_ABILITIES | cf::CHARS_TYPES | cf::CHARS_SUBTYPES),
     // CR 115.1c: controller against a relative seat offset.
     row!(SEAT_OFFSET, parts: p::SEATS, chars: cf::CHARS_CONTROLLER),
     // CR 509.1h, 702.49c: unblocked status reads combat rows.
@@ -516,6 +527,9 @@ pub const ROWS: &[Row] = &[
     // CR 508.1b, 603.2: combat rows and the player the stack object's event names.
     row!(ATTACKING_EVENT_PLAYER, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_PLAYER, own: f::COMBAT, ctx: f::STACK),
     row!(CHOSEN_PLAYER, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_CONTROLLER),
+    // CR 601.2a: the cast-from field of the facts word, filled beside the designations.
+    row!(WAS_CAST, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(PAIRED, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -686,6 +700,20 @@ pub mod printed {
     pub const CYCLING: u8 = 1;
     /// Reinforce (CR 702.77b).
     pub const REINFORCE: u8 = 2;
+    /// Any ability at all (CR 113.1a). `Program::printed_abilities` says it of the face; a
+    /// candidate has it of the object as it is now ([`NOW`]).
+    pub const ANY: u8 = 4;
+    /// A mana ability, activated or triggered (CR 605.1).
+    pub const MANA: u8 = 8;
+    /// An activated ability that is no mana ability (CR 602.1, 605.1a).
+    pub const ACTIVATED: u8 = 16;
+    /// Not of an ability: the card has a face on each side (CR 712.1).
+    pub const TWO_FACES: u8 = 32;
+    /// An activated mana ability (CR 605.1a).
+    pub const MANA_ACTIVATED: u8 = 64;
+    /// What a candidate has of its abilities as they are now: printed, granted, given by a basic
+    /// land type, or lost (CR 113.10, 305.6, 613.1f).
+    pub const NOW: u8 = ANY | MANA | ACTIVATED | MANA_ACTIVATED;
 }
 
 /// Bits of a [`WORN`] atom's mask and of [`Candidate::worn`](super::Candidate::worn).
@@ -703,6 +731,10 @@ pub mod worn {
     /// The object has something in common with the filter's set
     /// ([`host_ref::SHARES_SET`](super::super::host_ref::SHARES_SET)); no mask of a `WORN` atom holds it.
     pub const SHARES_SET: u8 = 16;
+    /// It is paired with another creature (CR 702.95b).
+    pub const PAIRED: u8 = 32;
+    /// It is paired with the ability's source.
+    pub const PAIRED_WITH_SOURCE: u8 = 64;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

@@ -110,7 +110,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ThatManyIsOne,
         &["614.1a"],
-        &["a-that-many-token-replacement-adds-as-many-as-the-event-makes"],
+        &[
+            "a-that-many-token-replacement-adds-as-many-as-the-event-makes",
+            "a-real-many-more-tokens-count-every-token-after-a-doubler",
+        ],
     ),
     (
         M::MayDeclinedApplies,

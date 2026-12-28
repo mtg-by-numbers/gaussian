@@ -161,7 +161,7 @@ pub fn fill_worn(
     if f.reads_worn()
         && let Some(host) = get(v, si)
     {
-        c.worn = bits((&|x| get(v, x), prog), store, (si, you), &host);
+        c.worn |= bits((&|x| get(v, x), prog), store, (si, you), &host);
     }
     if f.reads_host() {
         c.host = host_bits((&|x| get(v, x), prog), store.0, (si, you));
@@ -207,7 +207,7 @@ pub fn fill_worn_walk(
         return;
     }
     if f.reads_worn() {
-        c.worn = bits((entry, prog), store, (si, you), host);
+        c.worn |= bits((entry, prog), store, (si, you), host);
     }
     if f.reads_host() {
         c.host = host_bits((entry, prog), store.0, (si, you));

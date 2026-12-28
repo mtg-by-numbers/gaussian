@@ -1,0 +1,55 @@
+# Oracle id f68b90af-9502-4d99-aadf-2bfcea8a655a: the controller of the target is asked for the colour and leaves the game before choosing: the
+# creature leaves too (CR 800.4a), the ability's controller names another player to choose (CR 800.4g), and the
+# game goes on.
+scenario a-real-choice-of-a-target-s-controller-who-leaves-passes-to-another-player
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle choice multiplayer leave
+def "Card A" oracle f68b90af-9502-4d99-aadf-2bfcea8a655a
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p3 battlefield "Ox" as @ox
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 concede
+
+[expect]
+stale @ox
+decision p1 choose
+offered choose p2
+not-offered choose p3
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose 0
+
+[expect]
+stack 0
+not-keyword @s protection
+decision p1 priority

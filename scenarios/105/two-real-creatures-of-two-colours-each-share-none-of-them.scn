@@ -1,0 +1,35 @@
+# Card A (Oracle id 50343947) prevents damage between creatures that share a colour. Two creatures of two colours each,
+# four colours in all, are both multicoloured, which is no colour (CR 105.2): the damage is dealt. Between two
+# green ones it is not.
+scenario two-real-creatures-of-two-colours-each-share-none-of-them
+cites 105.2 615.1
+source cr-rule 105.2
+engine-only "the damage is an op: a card that makes one creature damage another would only add its own cast to the same event"
+seats 4
+format commander
+tag prevention damage color oracle multiplayer
+def "Stand-in Accord" oracle 50343947-d127-4479-9c1b-8f5040a97afb
+def "Stand-in Seraph" oracle 1a89c623-c9c3-443c-bbd3-834767b6bdb8
+def "Stand-in Mino" oracle 5f079a75-899e-467d-b443-3b87ce2fb548
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p4 battlefield "Stand-in Accord"
+card p1 battlefield "Stand-in Seraph" as @v
+card p2 battlefield "Stand-in Mino" as @a
+card p4 battlefield "Stand-in Bear" as @g1
+card p3 battlefield "Stand-in Bear" as @g2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @a @v 1
+p1 op DEAL_DAMAGE @g1 @g2 1
+
+[expect]
+damage @g2 0
+damage @v 1

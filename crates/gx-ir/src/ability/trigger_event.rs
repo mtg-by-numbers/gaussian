@@ -216,9 +216,6 @@ pub enum TriggerEvent {
         /// What the targeting object itself must be: "of a spell", "of an Aura
         /// spell"; [`Filter::Any`] for a spell or ability.
         of: Filter,
-        /// The body's one object is the targeting spell or ability, "counter that spell or
-        /// ability", not the permanent.
-        names_it: bool,
     },
     // #2152 (D-LABEL, appended)
     /// An attacking creature passing the filter isn't blocked (CR 508.3f,
@@ -373,8 +370,8 @@ pub enum TriggerEvent {
     /// planeswalker they control": once for each player the declaration
     /// attacks, a planeswalker's controller included when `walkers`, with
     /// `min` or more attackers passing `attackers` against that player
-    /// (CR 508.3b, 603.2c). `opponents` leaves out the trigger's controller and
-    /// their planeswalkers. A battle is never a defender here (CR 310.9d), and
+    /// (CR 508.3b, 603.2c). Only the defenders in `players` and their planeswalkers
+    /// are heard. A battle is never a defender here (CR 310.9d), and
     /// a creature put onto the battlefield attacking was never declared (CR
     /// 508.4). `AttacksPlayer` is this with neither flag.
     AttacksEachDefender {
@@ -382,8 +379,8 @@ pub enum TriggerEvent {
         attackers: Filter,
         /// The least number of such attackers of one player, 1 or more.
         min: u8,
-        /// Only the controller's opponents count as defenders.
-        opponents: bool,
+        /// Which players count as defenders: all, your opponents, or you.
+        players: PlayerSet,
         /// A planeswalker's controller is attacked when it is.
         walkers: bool,
     }, // SIGN: #4969 part 1 (D-LABEL append)
@@ -597,4 +594,31 @@ pub enum TriggerEvent {
         /// What the spell or ability must be.
         of: Filter,
     },
+    /// A player of `players` activates an ability (CR 602.2), heard once its costs are paid, and one that is
+    /// no mana ability (CR 605.1a) unless `mana`. The body's one object is that ability and the event's player who activated it.
+    Activated {
+        /// Who activates it, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the ability's source must be, as it is or as it last existed (CR 113.7a).
+        source: Filter,
+        /// Only an ability of this sort.
+        sort: Option<super::AbilitySort>,
+        /// A mana ability too.
+        mana: bool,
+        /// What the ability must target (CR 115.9b), a [`Filter::HasTargetMatching`] or that and a player.
+        targets: Option<Filter>,
+    },
+    /// A player of the set does `deed` (CR 603.2), an occurrence of its own each time. No object.
+    Does(PlayerDeed, PlayerSet),
+}
+
+/// What a player does or has happen to them that a trigger of [`TriggerEvent::Does`] hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayerDeed {
+    /// The Ring tempts them (CR 701.54d).
+    RingTempts,
+    /// They proliferate (CR 701.34a), also when they choose nothing.
+    Proliferates,
+    /// They complete a dungeon (CR 309.7).
+    CompletesDungeon,
 }

@@ -27,14 +27,14 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::m1_thisway::with;
-use super::m1p_look::permanent;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::instructions_at;
 use crate::lower::arith::named;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
+use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::players::plain_loop;
-use crate::lower::result_set::{CARDS, player_cards};
+use crate::lower::result_set::{CARDS, kept, player_cards};
 use crate::lower::{Refusal, args, constant, kind, null, shape};
 use gx_ir::effect::{Effect, KEPT, Pick, PickRule};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
@@ -414,7 +414,12 @@ pub(crate) fn run(
             }
             Some((all, out))
         }
-        "WithSelections" if each.is_none() => Some((1, prepared(args(op), a, base))),
+        "WithSelections" if each.is_none() => {
+            Some(match prepared_and_read(args(op), a, &ins[at + 1..], base) {
+                Some(out) => (all, out),
+                None => (1, prepared(args(op), a, base)),
+            })
+        }
         "PutCounters" if each.is_none() => Some((1, picked_counters(op, a, base + at)?)),
         _ => None,
     }
@@ -695,19 +700,48 @@ fn prepared(
     base: usize,
 ) -> Result<Vec<Effect>, Refusal> {
     let steps = field(x, "steps").arr().unwrap_or(&[]);
-    let action = node(
-        "Effect",
-        obj(vec![
-            ("result", field(inst, "result").clone()),
-            ("operation", field(x, "action").clone()),
-        ]),
-    );
+    let action = node("Effect", with(inst, "operation", field(x, "action").clone()));
     let since = crate::fields::mark();
     let out = steps_from(steps, 0, std::slice::from_ref(&action), base);
     if out.is_ok() {
         crate::fields::read_rewritten(since, field(x, "action"), field(args(&action), "operation"));
     }
     out
+}
+
+/// A `WithSelections` that moves cards of a player's zone and every instruction of `rest` after it,
+/// when one of them names what it moved: the move keeps its cards (CR 608.2c).
+fn prepared_and_read(
+    x: &Value,
+    inst: &Value,
+    rest: &[Value],
+    base: usize,
+) -> Answer<Vec<Effect>> {
+    let steps = field(x, "steps").arr()?;
+    let of_a_player = |s| player_cards(field(s, "objects"));
+    steps.iter().all(of_a_player).then_some(())?;
+    let r = field(inst, "result").int()?;
+    let act = node("Effect", with(inst, "operation", field(x, "action").clone()));
+    let list = kept::later(rest, u64::try_from(r).ok()?, &act)?;
+    // Test-only wrong lowering (CR 608.2c): nothing after the move knows its cards.
+    if crate::toggle::on("earlier-chosen-move-forgotten") {
+        for x in rest {
+            crate::fields::consume(x, "CR 608.2c: the wrong lowering forgets the cards");
+        }
+        return Some(prepared(x, args(&act), base));
+    }
+    let act = kept::keep(&act, r);
+    let since = crate::fields::mark();
+    let out = prepared(x, args(&act), base).and_then(|mut out| {
+        out.extend(instructions_at(&list, base + out.len())?);
+        Ok(out)
+    });
+    if out.is_ok() {
+        for (old, new) in rest.iter().zip(&list) {
+            crate::fields::read_rewritten(since, old, new);
+        }
+    }
+    Some(out)
 }
 
 fn steps_from(
@@ -773,7 +807,7 @@ fn picked(
         sets.insert(0, lower_set(reads.from)?);
     }
     if reads.enters {
-        let enter = |s| narrowed(s, |f| Some(permanent(f)));
+        let enter = |s| narrowed(s, |f| Some(restrict_to_permanent(f)));
         sets = sets.into_iter().map(enter).collect::<Option<_>>().ok_or_else(|| shape("pick set"))?;
     }
     if sets.len() > 1 && holds(&marked, reads.id + IDS) {

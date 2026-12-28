@@ -1,0 +1,52 @@
+# Card A (Oracle id c665544f) of p1: a token made under p2's control is two, as one of p1's own is. Counters on a
+# creature of p3 are doubled, those on a land are not. A second one of p4 doubles the tokens again, and with
+# both gone one token is one.
+scenario a-real-enchantment-doubles-the-tokens-and-counters-of-every-player
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace tokens counters oracle multiplayer
+def "Stand-in Season" oracle c665544f-557b-4631-a1dc-39571470ca2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Season" as @first
+card p4 hand "Stand-in Season" as @second
+card p3 battlefield "Stand-in Bear" as @bear
+card p3 battlefield "Stand-in Grove" as @land
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @bear p2
+p1 op CREATE_TOKEN_COPY @bear p1
+p1 op ADD_COUNTERS @bear +1/+1 1
+p1 op ADD_COUNTERS @land +1/+1 1
+
+[expect]
+tokens p2 2 creature
+tokens p1 2 creature
+counter @bear +1/+1 2
+counter @land +1/+1 1
+
+[actions]
+p1 op MOVE @second battlefield
+p1 op CREATE_TOKEN_COPY @bear p3
+p3 choose @first
+
+[expect]
+tokens p3 4 creature
+
+[actions]
+p1 op MOVE @first graveyard
+p1 op MOVE @second graveyard
+p1 op CREATE_TOKEN_COPY @bear p4
+
+[expect]
+tokens p4 1 creature

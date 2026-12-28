@@ -1,0 +1,35 @@
+# Four seats. A real artifact reveals the top card: a creature card makes a token, a land goes onto the
+# battlefield, any other card gains p1 2 life. The top card is an instant: it stays there, and p1 gains 2.
+scenario a-revealed-card-that-is-no-creature-and-no-land-stays-on-top-and-gains-life
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag library reveal zone life oracle multiplayer
+def "Satchel" oracle 75a4ddf5-1b3c-4dde-a6e4-4346e46cebf1
+def "Moss Plot" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Black End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Satchel" as @s
+mana p1 {2}
+card p1 library "Black End" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top library
+tokens p1 0
+known @top p3
+life p1 42

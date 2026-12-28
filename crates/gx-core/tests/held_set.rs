@@ -22,7 +22,7 @@ use gx_prog::delayed;
 use gx_prog::filter::{Atom, Filter, SUBTYPE_CELLS, Subtypes, atom, cmp};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Opcode, assemble};
-use gx_prog::spell::{On, Spell, Trigger, seat, tally};
+use gx_prog::spell::{Cond, On, Spell, Trigger, cond, seat, tally};
 use gx_state::event::emit::{
     COLLECT_NONE, NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, frame_bytes, frame_set, open_mark, rollback,
     set_tail,
@@ -47,6 +47,8 @@ const SOURCE_CARD: u16 = 2;
 const ROUTINE_ACT: u16 = 100;
 const ROUTINE_TRIG_END: u16 = 200;
 const ROUTINE_TRIG_REPEAT: u16 = 201;
+/// The end step's trigger that asks whether it still holds something (`cond::HOLDS`).
+const ROUTINE_TRIG_HOLDS: u16 = 202;
 /// `Delayed.flags` bit 4 (`gx_core::trigger::link::HELD`).
 const FLAG_HELD: u8 = 16;
 
@@ -116,6 +118,7 @@ impl Program for Guide {
         let target = match i {
             0 => ROUTINE_TRIG_END,
             1 => ROUTINE_TRIG_REPEAT,
+            2 => ROUTINE_TRIG_HOLDS,
             _ => return None,
         };
         Some(Part {
@@ -137,7 +140,16 @@ impl Program for Guide {
         }
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        matches!(routine, ROUTINE_TRIG_END | ROUTINE_TRIG_REPEAT).then(|| self.trigger_row(routine))
+        matches!(routine, ROUTINE_TRIG_END..=ROUTINE_TRIG_HOLDS).then(|| self.trigger_row(routine))
+    }
+    fn trigger_cond(&self, routine: u16) -> Cond {
+        match routine {
+            ROUTINE_TRIG_HOLDS => Cond {
+                kind: cond::HOLDS,
+                ..Cond::NONE
+            },
+            _ => Cond::NONE,
+        }
     }
 }
 
@@ -518,6 +530,41 @@ fn once_fire_and_expiry_and_seat_leave_clear_held_rows() {
             "leaver's delayed record ended"
         );
         assert_eq!(w.all_held_rows(), 0, "seat leave cleared all held rows");
+    }
+}
+
+/// CR 603.4, 603.7c, 400.7: a trigger that asks "if any of them is still there" is silent once none
+/// is, and its record ends at the next cleanup; one that still holds a card waits for its step.
+#[test]
+fn a_record_that_asks_for_what_it_holds_ends_when_it_holds_nothing() {
+    for left in [0usize, 1] {
+        let mut w = World::new();
+        while w.current().kind != DecisionKind::Priority {
+            w.pass();
+        }
+        let turn1 = w.g.turn_plan.turn_no;
+        let other = (w.g.turn_plan.active + 1) % 4;
+        let src = w.put(SOURCE_CARD, other, zone::battlefield(4));
+        let cards = [0, 0].map(|_| w.put(FILL, other, zone::exile(4)));
+        let key = delayed::held(0) | delayed::ONCE;
+        let asm = format!("DELAY #2, #{}, #{key}\nRET", delayed::PROGRAM);
+        w.run_delay(src, other, &cards, &asm).unwrap();
+        for c in &cards[left..] {
+            w.with(|cx| {
+                let b = cx.batch().unwrap();
+                let to = pack_dest(zone::hand(usize::from(other)), Pos::Top);
+                let mv = Event::zone_move(b, c.to_u32(), to, Cause::Effect);
+                cx.emit_with(&mv, &[]).unwrap();
+            });
+        }
+        w.dec = None;
+        while w.g.turn_plan.turn_no == turn1 {
+            w.pass();
+        }
+        assert_eq!(w.used_delayed_rows().len(), left, "{left} card left");
+        let fired = w.fire_end_step(other);
+        assert_eq!(fired.len(), left, "{left} card left");
+        assert_eq!(w.all_held_rows(), 0);
     }
 }
 

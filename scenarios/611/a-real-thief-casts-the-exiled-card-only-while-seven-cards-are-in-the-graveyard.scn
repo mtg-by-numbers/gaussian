@@ -1,0 +1,60 @@
+# CR 611.3a, 607.2a. Four seats. p1 casts a creature (Oracle id 56c412be) and exiles a creature card from p2's hand. With six
+# cards in p1's graveyard it is not cast; with the seventh it is, for black mana.
+scenario a-real-thief-casts-the-exiled-card-only-while-seven-cards-are-in-the-graveyard
+cites 611.3a 607.2a 609.4b
+source cr-rule 611.3a
+seats 4
+format commander
+tag exile permission cast oracle multiplayer
+def "Stand-in Thief" oracle 56c412be-daab-4461-931f-1e2ea8ecd75d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 hand "Stand-in Thief" as @t
+card p1 battlefield "Dark Mire" x 2
+card p1 graveyard "Filler Card" x 6
+card p2 hand "Stand-in Bear" as @bear
+mana p1 {2}{U}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+
+[expect]
+zone @bear exile
+not-castable-as @bear held-any
+
+[actions]
+p1 op MILL p1 1
+
+[expect]
+count p1 graveyard 7
+castable-as @bear held-any
+
+[actions]
+p1 cast @bear as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+controller @bear p1

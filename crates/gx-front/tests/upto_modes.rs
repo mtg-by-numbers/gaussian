@@ -5,7 +5,7 @@
 //! an "X target" or "up to X target" word (CR 107.3a): a word its mode's body
 //! acts on as one set takes one place and is a run word (#6639), and any
 //! other takes the places the other modes leave of five; the body keeps its
-//! count entry. Wider words keep `shape:cost count`.
+//! count entry. Wider words keep `shape:target count`.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
