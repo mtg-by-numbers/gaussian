@@ -635,14 +635,14 @@ pub mod trial {
         Heard,
         /// That the source of a triggered mana ability can leave.
         HearerLeaves,
-        /// That a condition can read what the walk over the board has no name for.
-        Unnamed,
+        /// That a condition can look at a size.
+        Sizes,
         /// That a card on its way to the stack can change what the rows hang on.
         Moved,
     }
 
     impl Forgets {
-        /// Those that a scenario shows. [`Self::Unnamed`] is shown by a test of `gx-core`: no card
+        /// Those that a scenario shows. [`Self::Sizes`] is shown by a test of `gx-core`: no card
         /// that compiles has such a condition on anything a payment reads.
         pub const ALL: [Self; 10] = [
             Self::Givers,

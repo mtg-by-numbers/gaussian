@@ -5,10 +5,11 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
 use gx_prog::filter::Filter;
-use gx_prog::op::Opcode;
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::part::{Does, Part, Takes, To, from};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
+use gx_prog::touch::Touch;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
@@ -18,7 +19,6 @@ use gx_view::sba_cand::counter;
 
 use super::super::super::question::any_card;
 use super::super::super::question::hand::mark;
-use super::super::super::question::steady::{by, of_filter};
 use super::super::costs::{self, event, pick};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::{self, Board, Can};
@@ -40,18 +40,19 @@ pub(super) fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let who = (seat, slot, false, None, None);
     for l in ab.costs {
         let p = l.part();
-        can.does |= match p.does {
-            Does::Give => by::MOVE | by::LAND,
-            Does::Life => by::LIFE,
-            Does::Put | Does::Take | Does::Loyalty => by::COUNTER | by::LAND,
-            _ => 0,
-        };
+        // What it gives up says itself from which zones it goes, where it is named.
+        if !p.gives() || p.takes == Takes::Nobody {
+            can.does = can.does.and(p.changes());
+        }
         can.far |= matches!(p.does, Does::Put | Does::Take) && p.takes != Takes::Source;
         if p.gives_source() {
             mark(&mut can.gone, slot);
         } else if p.takes == Takes::Host {
             if let Some(h) = costs::host(cx, slot) {
                 mark(&mut can.taken, h);
+                if p.gives() {
+                    mark(&mut can.gone, h);
+                }
             }
         } else if !matches!(p.takes, Takes::Nobody | Takes::Source) {
             // As a pick, whatever chooses them: X, all of them or chance.
@@ -68,18 +69,9 @@ pub(super) fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             });
         }
     }
-    for op in ab.effect.ops {
-        let is = |o| op.is(o);
-        if is(Opcode::DealDamage) || is(Opcode::LoseLife) {
-            can.does |= by::LIFE | by::SEAT;
-        }
-        if is(Opcode::GainLife) {
-            can.does |= by::LIFE;
-        }
-        if is(Opcode::AddCounters) || is(Opcode::RemoveCounters) {
-            can.does |= by::COUNTER | by::LAND;
-        }
-    }
+    // An effect that does more is no row: its step is made in the game.
+    let held = ab.effect.ops.iter().filter_map(Op::changes);
+    can.does = held.fold(can.does, Touch::and);
 }
 
 /// What became of a cost part.
@@ -183,8 +175,7 @@ fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         (Does::Give | Does::Tap, Takes::Pick) if row.pick == 0 => {
             // What the filter reads must stay as it is while the payment is open.
-            let told = of_filter(&l.filter) & !by::MOVE & (board.does | by::OTHER) == 0;
-            open(!told || !picks(cx, at, (ab, l, p), b, row)?)
+            open(l.filter.moved_by(board.does) || !picks(cx, at, (ab, l, p), b, row)?)
         }
         _ => Held::Open,
     })

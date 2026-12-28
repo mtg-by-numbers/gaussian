@@ -1,0 +1,60 @@
+# {B}{B}{B}{B}{B}{B} is due. One source adds a mana for each creature card in the graveyard, another adds {B}
+# for each black one, and one black creature card is there. Each card discarded adds {B}. The first card in
+# the hand is a green creature card, which only one of the two sources counts; the second is black, and both
+# count it. So it takes the second to pay (CR 601.2g, 605.3a, 608.2h).
+scenario a-card-discarded-for-mana-is-counted-though-the-first-in-the-hand-counts-for-one-source-less
+cites 601.2g 605.3a 608.2h
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle b52148c3-fe97-4cc0-a814-a5a0f5d426f6
+def "Card B" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle ad0db433-a406-4ef0-8ffa-416af610c4e7
+def "Card E" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Card F" oracle 4fe8af73-c84a-44bd-9739-ee5c8b027874
+def "Card G" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Card A" as @count
+card p1 battlefield "Card B" as @imp
+card p1 battlefield "Card F" as @black
+card p1 battlefield "Card G" as @ring
+card p1 graveyard "Card E" as @there
+card p1 hand "Card C" as @green
+card p1 hand "Card E" as @second
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 activate @imp ability 0
+p1 choose @second
+
+[expect]
+zone @second graveyard
+pool p1 1
+
+[actions]
+p1 activate @imp ability 0
+p1 choose @green
+p1 activate @ring ability 0
+p1 activate @black ability 1
+
+[expect]
+pool p1 4
+
+[actions]
+p1 activate @count ability 2
+
+[expect]
+zone @spell stack
+tapped @black
+pool p1 1

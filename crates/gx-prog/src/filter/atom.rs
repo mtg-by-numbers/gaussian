@@ -5,6 +5,7 @@
 
 use crate::op::spec::chars_field::{self as cf, FieldMask};
 use crate::op::spec::facet::{self as f, FacetSet};
+use crate::touch::Touch;
 
 use super::{needs as n, parts as p};
 
@@ -390,6 +391,9 @@ pub struct Row {
     pub parts: u32,
     /// Read-sets: `(chars_reads, self_reads, ctx_reads)`.
     pub reads: (FieldMask, FacetSet, FacetSet),
+    /// What changes it while the object stays where it is and is what it is, beside `reads`: these name the
+    /// word a mark of this turn is kept in, not the event that sets it (`Filter::touch`).
+    pub turn: Touch,
 }
 
 impl Row {
@@ -400,6 +404,7 @@ impl Row {
         needs: 0,
         parts: p::UNKNOWN,
         reads: (0, 0, 0),
+        turn: Touch::ALL,
     };
 }
 
@@ -411,6 +416,7 @@ macro_rules! row {
         $(, chars: $ch:expr)?
         $(, own: $o:expr)?
         $(, ctx: $c:expr)?
+        $(, turn: $t:expr)?
     ) => {
         Row {
             kind: $k,
@@ -418,6 +424,7 @@ macro_rules! row {
             needs: 0 $(| $n)?,
             parts: 0 $(| $p)?,
             reads: (0 $(| $ch)?, 0 $(| $o)?, 0 $(| $c)?),
+            turn: Touch::NONE$(.and($t))?,
         }
     };
 }
@@ -465,9 +472,9 @@ pub const ROWS: &[Row] = &[
     row!(UNBLOCKED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
     // CR 403.4, 701.37b, 702.112b, 701.60a, 702.171b, 702.33d: the facts word and the slot.
     row!(FACT, needs: n::DEFENDER, own: f::DESIGNATION),
-    row!(WAS_DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(WAS_DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION, turn: Touch::of(f::DAMAGE)),
     row!(ATTACKED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
-    row!(DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION, turn: Touch::of(f::DAMAGE)),
     row!(ATTACHED_TO_SOURCE, needs: n::ATTACHED, parts: p::SOURCE, own: f::ATTACH, ctx: f::ZONE),
     row!(ATTACHED_TO_TARGET, needs: n::ATTACHED | n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
     // CR 700.9: shares `needs::COUNTERS`; attachment chain, counter cells, and controllers.
@@ -487,18 +494,18 @@ pub const ROWS: &[Row] = &[
     // Keeps legacy `CHARS_PT` read-set from the former default arm.
     row!(CONTROLLER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT),
     row!(SOURCE_NAME, parts: p::SOURCE_NAME, chars: cf::CHARS_NAME),
-    row!(ACTIVATED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(ACTIVATED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION, turn: Touch::of(f::ACT_LOG)),
     row!(HAD_TO_ATTACK, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
     // CR 509.1h, 509.2: combat rows and block pairs.
     row!(BLOCKED_BY_SOURCE, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT, ctx: f::COMBAT),
     // `parts` stays `COMBAT` without `TARGETS`: combat fill reads its target (`gx-core` `combat/mod.rs`).
     row!(BLOCKED_BY_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT),
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
-    row!(WAS_DEALT_DAMAGE_BY_SOURCE, needs: n::MARK, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
+    row!(WAS_DEALT_DAMAGE_BY_SOURCE, needs: n::MARK, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK, turn: Touch::of(f::DAMAGE)),
     // CR 702.51c: the source's convoke link rows.
-    row!(CONVOKED_SOURCE, needs: n::DEFENDER | n::MARK, parts: p::COMBAT, ctx: f::LINK),
+    row!(CONVOKED_SOURCE, needs: n::DEFENDER | n::MARK, parts: p::COMBAT, ctx: f::LINK, turn: Touch::of(f::TAPPED)),
     // CR 120.3a, 510.2: the candidate's own per-turn seat rows.
-    row!(DEALT_DAMAGE_TO_PLAYER, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
+    row!(DEALT_DAMAGE_TO_PLAYER, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK, turn: Touch::of(f::DAMAGE)),
     // CR 105.2: the candidate's colours.
     row!(SHARES_COLOUR, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_COLORS),
     // CR 205.2a: the candidate's card types.
@@ -506,7 +513,7 @@ pub const ROWS: &[Row] = &[
     // CR 301.5, 303.4, 613: shares `needs::COUNTERS`; attachment link and host state.
     row!(HOST, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_TYPES | cf::CHARS_CONTROLLER, own: f::ATTACH | f::CHARS_BASE | f::CONTROLLER | f::COMBAT | f::PHASING | f::ZONE, ctx: f::CONTROLLER),
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
-    row!(DEALT_DAMAGE_TO_EVENT_OBJECT, needs: n::MARK | n::EVENT_PLAYER, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
+    row!(DEALT_DAMAGE_TO_EVENT_OBJECT, needs: n::MARK | n::EVENT_PLAYER, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK, turn: Touch::of(f::DAMAGE)),
     // CR 301.5, 303.4, 608.2h, 205.3m: attachment link and host creature types.
     row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES | cf::CHARS_NAME, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
     row!(ATTACHED_TO_EVENT_OBJECT, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_OBJECT, own: f::ATTACH),
@@ -532,9 +539,9 @@ pub const ROWS: &[Row] = &[
     // CR 205.2a, 205.3m: the candidate's card types or creature types.
     row!(ALIKE, needs: n::TARGETS | n::SUBTYPES, parts: p::TARGETS, chars: cf::CHARS_TYPES | cf::CHARS_SUBTYPES),
     // CR 115.1: read of a seat, never of a candidate object.
-    row!(SEAT_QUALITY),
+    row!(SEAT_QUALITY, turn: Touch::ALL),
     // CR 122.6: the candidate's own per-turn mark of the seats that put counters on it.
-    row!(COUNTERS_PUT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    row!(COUNTERS_PUT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, turn: Touch::of(f::COUNTERS)),
     // CR 508.1b, 603.2: combat rows and the player the stack object's event names.
     row!(ATTACKING_EVENT_PLAYER, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_PLAYER, own: f::COMBAT, ctx: f::STACK),
     row!(CHOSEN_PLAYER, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_CONTROLLER),

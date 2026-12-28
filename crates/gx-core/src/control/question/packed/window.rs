@@ -142,7 +142,7 @@ impl Window {
             asked: [([0; PLAIN], [0; mana::CELLS], Answer::No); ASKED],
             askeds: 0,
         };
-        fill_under(cx, seat, w.of, (None, rest), &mut w.b)?;
+        fill_under(cx, seat, (w.of, None), (None, rest), &mut w.b)?;
         w.begun = begun(cx, under.get(..n).unwrap_or(&[]), &mut w.b)?;
         w.begun.last |= w.b.rest;
         Ok(w)

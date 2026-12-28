@@ -273,7 +273,7 @@ fn a_hand_reading_part_names_what_a_card_leaving_the_hand_can_change() {
         .with_b(u32::from(HOST)));
         kept(&mut w, &p);
         let mut got = Vec::new();
-        let mask = chars::hand_stack_writes(&p, &w.d.view(), &mut |s| got.push(s));
+        let mask = chars::hand_stack_writes(&derive::Source::facts(&*w.g), &p, &w.d.view(), &mut |s| got.push(s));
         assert_eq!((mask, got), (want, slots), "{what}");
     }
 }

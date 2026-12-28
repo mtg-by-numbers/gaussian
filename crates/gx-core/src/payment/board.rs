@@ -49,9 +49,8 @@ pub struct Board {
     /// The rows of what is still to be paid for a mana ability under way, a bit each: one of them is used
     /// next, and once.
     pub rest: u64,
-    /// Whether the way of the play's card to the stack could change what is here (CR 601.2a): the seat
-    /// was read with the card there, though it is not there yet.
-    pub moved: bool,
+    /// The slot and the face of the card that the play still has to put on the stack (CR 601.2a).
+    pub card: Option<(u16, u8)>,
 }
 
 /// The rows `set`, a bit each, once a row is put at place `at` ([`Board::put_row`]).
@@ -98,7 +97,7 @@ impl Board {
         help: 0,
         keep: 0,
         rest: 0,
-        moved: false,
+        card: None,
     };
 
     /// Leaves out the rows that `keep` says no to.

@@ -8,7 +8,6 @@ use gx_prog::spell::{Leg, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone;
 
 use super::super::super::question::{Asked, Skip, left};
 use super::super::super::{Ctx, GameStore, admit, commander};
@@ -37,8 +36,8 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied();
     let s = s.ok_or(Skip::NoPlay)?;
-    let (card, command) = (s.card, commander::from_command(cx.g, seat, slot));
-    if s.zone != zone::hand(usize::from(seat)) && !command {
+    let (card, (hand, _, command)) = (s.card, super::cast_from(cx.g, seat, slot, a));
+    if !hand && !command {
         return Err(Skip::Special);
     }
     let recs = prog.casting(card, face);

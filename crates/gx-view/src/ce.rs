@@ -24,8 +24,8 @@ mod apart;
 mod build;
 pub(crate) mod builtin;
 pub(crate) mod cond;
-pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
-pub use cond::{designated, designations_given, seat_has};
+pub(crate) use cond::{cond_at, link_owner, status_source};
+pub use cond::{cond_of_itself, cond_touch, designated, designations_given, seat_has};
 mod delta;
 pub(crate) use delta::for_granted_parts;
 pub use delta::tap_scoped;
@@ -57,6 +57,7 @@ pub(crate) use build::key;
 use delta::{Diff, compare};
 use gx_state::event::emit::{ce_flag, ce_scope, dur};
 use gx_state::event::facet::{self, FacetSet};
+use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use part::{layer, zone_bit};
 use quiet::quiet;
@@ -295,6 +296,11 @@ pub fn entries<'v>(v: &'v View<'_>) -> impl Iterator<Item = CeEntry> + 'v {
         .iter()
         .take(count(v))
         .map(|b| entry_from_bytes(b))
+}
+
+/// The entries whose source is `o`: the object there is now, not another that its slot held before (CR 400.7).
+pub fn of_source<'v>(v: &'v View<'_>, o: ObjRef) -> impl Iterator<Item = CeEntry> + 'v {
+    entries(v).filter(move |e| e.src == o.to_u32())
 }
 
 /// Whether the entry set changed since `chars` last consumed it.
@@ -811,7 +817,7 @@ fn finish_orders(
     (diff, old_flags, old_sum, old_special, old_word): (Diff, u16, u32, u32, u32),
 ) {
     let o = &mut *r.parts.ce_orders;
-    crate::chars::seed::record_reads(r.prog, o, &*r.parts.ce_entries);
+    crate::chars::seed::record_reads(r.facts, r.prog, o, &*r.parts.ce_entries);
     // The fresh mask carries the bit the pull reads with it (gx-state
     // `set_dyn`): set only when the last build saw a live-zone dynamic static.
     r.parts.dr.set_dyn(dyn_codes != 0);

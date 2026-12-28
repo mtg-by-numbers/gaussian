@@ -799,7 +799,7 @@ colours are no part of its identity is refused (`shape:cda colour identity`): th
 
 A static ability may apply only while a condition holds. The single table of
 condition codes and their properties is `gx-prog::static_cond::gate` (one row per
-code: zone mask, `DYN_CODES` wake bit, whether decided at the `ce` build, in the
+code: the store facets and the zones it reads, `DYN_CODES` wake bit, whether decided at the `ce` build, in the
 layer walk, or by another rule, index packing in `CeEntry.reserve`, negation, and
 combat tap reads; re-exported through `gx-view::ce::part::static_cond` and
 `gx-compile::statics::cond`). Build-time conditions (`When::Build`) drop false
@@ -923,6 +923,13 @@ levels, and a larger one is refused as the card compiles (`engine:static tree si
   leaves read is final when the tree is asked (CR 613.1, 613.8) and no effect waits on it.
 - **What wakes it**: the wake bits of its leaves, recorded together by the build. A reader that
   looks at entries by their code asks a tree's leaves instead (`ce::cond::any_code`).
+- **What a payment changes**: a tree that reads permanents, a hand, a graveyard or life is refused by name
+  (`engine:static tree changed by a payment`) unless every part of the static says only how its object
+  attacks, blocks or untaps, which no cost reads. Beside such a tree the payment search can run out of real
+  steps before it finds the way to pay ([05](05-cast-resolve.md), "Real steps inside a listing"; #7638, #7780).
+  A tree or a designation beside a part about other objects than its source is refused too
+  (`engine:static for others ends in a payment`): the search takes the end of that part for a change that a
+  cost could feel, and offers a creature for a sacrifice that loses the payment (CR 601.2g, 611.3b).
 - **"Some player"**: the condition below is asked of each player of the group in turn, who stands as
   its "you" (CR 109.5). The players are those in the game (CR 800.4a), so the tree also wakes when a
   player leaves. A condition of the source or its host is refused there.

@@ -200,7 +200,7 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         // below 0 leaves, or what a card in the graveyard adds to (CR 602.5b, 601.2g).
         let starts = |l: &Leg| {
             let changes = condition(l.kind) && !requires::stays_off(l);
-            changes && steady::of_leg(l) != 0
+            changes && l.touch().meets(steady::ANYTHING)
         };
         // And life it costs can be gained first (CR 119.4, 601.2g).
         let mut gains = |l: &Leg| {

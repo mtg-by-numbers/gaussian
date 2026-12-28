@@ -15,6 +15,8 @@ use gx_prog::op::spec::{chars_field as cf, facet};
 use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, leg, tally};
 use gx_prog::spell_legs;
+use gx_prog::static_cond::zone_bit;
+use gx_prog::touch::Touch;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
@@ -24,9 +26,10 @@ use gx_view::chars::ch_flag::{RULE_SPARE_SHIFT, spare};
 use gx_view::derive::{Buffer, Program, View};
 use gx_view::repl_index;
 
+use super::super::super::activate::question::{lasting, life_replaced};
 use super::super::super::{Ctx, GameStore, StepError, activate};
 use super::super::{Asked, condition, how, left, passive};
-use super::{by, does, lasting, of_filter, of_leg, of_static, pays_alone};
+use super::does;
 use crate::judge::How;
 
 /// Whether no mana ability of `seat` that is off can come on while it pays what `a` asks, and none
@@ -45,9 +48,9 @@ pub(in crate::control) fn stays_off<
     if gx_state::mutant::on("attack-cost-nothing-turns-on") {
         return Ok(true);
     }
-    let does = does(a);
+    let does = does(cx, a);
     let more = a.idle || a.dry || a.unfed || a.counters;
-    if more || !pays_alone(cx, a) || starts(cx, seat, does) {
+    if more || life_replaced(cx, a) || starts(cx, seat, does) {
         return Ok(false);
     }
     let unread = a.left & left::AMOUNT != 0;
@@ -96,7 +99,7 @@ fn falls(ab: &Ability<'_>) -> bool {
 
 /// Whether part `l` of a cost, or a condition, that is not met now is not met either once what
 /// paying `does` has happened and no power has grown.
-fn waits_in_vain(l: &Leg, does: u8) -> bool {
+fn waits_in_vain(l: &Leg, does: Touch) -> bool {
     let modes = spell_legs::FEWER
         | leg::LIFE_ABOVE_START
         | leg::YOUR_TURN
@@ -104,12 +107,13 @@ fn waits_in_vain(l: &Leg, does: u8) -> bool {
         | leg::MAX_SPEED
         | tally::ACT_HISTORY;
     // What leaves makes no permanent and no card in hand that would do.
-    let sized = || of_filter(&without_size(&l.filter)) & does & !by::MOVE == 0;
+    let sized = || !without_size(&l.filter).moved_by(does);
     if condition(l.kind) {
         let counts = l.kind == leg::REQUIRES_CONTROL && l.n & modes == 0;
-        return of_leg(l) & does == 0 || counts && sized();
+        return !l.touch().meets(does) || counts && sized();
     }
-    let takes = how(l.kind).is_some_and(|h| h != How::Yard || does & by::MOVE == 0);
+    let comes = does.zones & zone_bit::GRAVEYARD != 0;
+    let takes = how(l.kind).is_some_and(|h| h != How::Yard || !comes);
     matches!(l.kind, leg::SACRIFICE_SELF | leg::LIFE) || (takes || passive(l)) && sized()
 }
 
@@ -138,7 +142,7 @@ fn without_size(f: &Filter) -> Filter {
 fn starts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    does: u8,
+    does: Touch,
 ) -> bool {
     let (v, prog, r) = (cx.d.view(), cx.env.derive.prog, cx.g.regions());
     let copies = chars::copies(v.ce_orders);
@@ -153,13 +157,13 @@ fn starts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let of = s.and_then(|s| Some((s, chars::ability_face(prog, copies, s, v.chars, at)?)));
             of.is_some_and(|(s, id)| {
                 let theirs = s.controller() != seat;
-                let leaves = !theirs && does & by::MOVE != 0;
+                let leaves = !theirs && does.zones & zone_bit::BATTLEFIELD != 0;
                 let mut statics = 0..prog.statics(id.0, id.1).len() as u8;
                 let mut defs = prog.repl_defs(id.0, id.1).iter();
                 statics.any(|i| {
-                    let could = of_static(prog, id, i, theirs) & does;
-                    could != 0 && !ends(prog, id, i, could)
-                        || (could != 0 || leaves) && !gives(prog, id, i)
+                    let could = ce::cond_touch(prog, (id.0, id.1, i), theirs).both(does);
+                    let any = could != Touch::NONE;
+                    any && !ends(prog, id, i, could) || (any || leaves) && !gives(prog, id, i)
                 }) || defs.any(|d| {
                     let cond = repl_index::program::cond_row(d.affected).is_some();
                     d.class == repl_index::class::CANT && (leaves || cond)
@@ -187,13 +191,9 @@ fn grows(v: &View<'_>, prog: &dyn Program) -> bool {
 
 /// Whether what paying could do to the condition of static ability `i` of `(card, face)`, `could`,
 /// can only end it.
-fn ends(prog: &dyn Program, (card, face): (u16, u8), i: u8, could: u8) -> bool {
+fn ends(prog: &dyn Program, (card, face): (u16, u8), i: u8, could: Touch) -> bool {
     prog.static_cond_arg(card, face, i).1 & cond::NOT == 0
-        && match prog.static_cond(card, face, i) {
-            cond::SOURCE_UNTAPPED => true,
-            cond::CONTROLS_AT_LEAST => could == by::MOVE,
-            _ => false,
-        }
+        && could.facets & !cond::gate(prog.static_cond(card, face, i)).ends == 0
 }
 
 /// Whether static ability `i` of `(card, face)` does no more than give power, toughness and

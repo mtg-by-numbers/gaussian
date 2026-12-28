@@ -327,9 +327,9 @@ struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     terms: Terms,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
-    /// [`Board::moved`] of the question: a step made where the card is would count that card, as one of
-    /// the hand or of a graveyard, though it is on the stack by then (CR 601.2a, 601.2g). None is made.
-    moved: bool,
+    /// The card of the play, which goes on the stack before the first step (CR 601.2a, 601.2g): a step made
+    /// where it is would count it, as one of the hand or of a graveyard. And the zone it is in till then.
+    card: Option<((u16, u8), u8)>,
     /// The way to the board before each open step, and to the one that stands.
     way: [Log; 1 + LEVELS as usize],
     at: usize,
@@ -357,6 +357,9 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         (seat, of, terms): (u8, Of, Terms),
         (b, out): (&Board, [u32; SLOT_WORDS]),
     ) -> Self {
+        let slots = cx.g.regions().slots;
+        let zone = |slot: u16| slots.get(usize::from(slot)).map(|s| s.zone);
+        let card = b.card.and_then(|id| Some((id, zone(id.0)?)));
         let mut keep = [0; SLOT_WORDS];
         for (i, &slot) in b.seat.slots.iter().enumerate() {
             if b.keep >> i & 1 != 0 {
@@ -369,12 +372,12 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             of,
             terms,
             total: (b.total, b.admit),
-            moved: b.moved,
+            card,
             way: [Log::start(b, out); 1 + LEVELS as usize],
             at: 0,
             ways: [0; 1 + LEVELS as usize],
             stands: None,
-            there: true,
+            there: card.is_none(),
             made: 0,
             last: *b,
             under: &[],
@@ -424,6 +427,11 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     fn run(&mut self, log: &Log) -> Result<Went, StepError> {
         self.undo()?;
         self.stands = Some(guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?);
+        if let Some(((slot, face), _)) = self.card
+            && !cast::on_stack::stay(self.cx, (slot, self.seat, face))?
+        {
+            return Ok(Went::Fails);
+        }
         self.made += log.recs().len() as u32;
         let (went, ways) = run(self.cx, self.seat, log)?;
         if let Some(known) = self.ways.get_mut(self.at) {
@@ -476,9 +484,6 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         (way, owe): (u16, u8),
         to: &mut Board,
     ) -> Result<Made, StepError> {
-        if self.moved {
-            return Ok(Made::Unseen);
-        }
         // Another open step may have been made after it since.
         let ways = self.ways.get_mut(self.at).ok_or(StepError::OutOfRange)?;
         if way == 0 {
@@ -501,7 +506,8 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             // Short: its cost needs a window of its own, which a step does not open.
             Went::Short | Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
         }
-        if fill(self.cx, self.seat, self.of, self.terms.price, to).is_err() {
+        let of = (self.of, self.card.map(|c| c.1));
+        if fill_under(self.cx, self.seat, of, (self.terms.price, None), to).is_err() {
             return Ok(Made::Unseen);
         }
         log.out = self.terms.apply(self.cx, to).1;
@@ -509,12 +515,8 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         for (i, &slot) in to.seat.slots.iter().enumerate() {
             to.keep |= Set::from(hand::has(&self.keep, slot)) << i & to.seat.field;
         }
-        // What was made counts the card where it is, once the board after it reads the move.
-        let Some(at) = self
-            .way
-            .get_mut(self.at + 1)
-            .filter(|_| !to.moved && log.seal(to).is_some())
-        else {
+        let at = self.way.get_mut(self.at + 1);
+        let Some(at) = at.filter(|_| log.seal(to).is_some()) else {
             return Ok(Made::Unseen);
         };
         *at = log;

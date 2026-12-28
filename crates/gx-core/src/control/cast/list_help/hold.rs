@@ -194,7 +194,7 @@ pub(in crate::control::cast) fn moved_differs<
         return Ok(false);
     }
     let prog = cx.env.derive.prog;
-    let w = gx_view::chars::hand_stack_writes(prog, &cx.d.view(), &mut |_| {});
+    let w = gx_view::chars::hand_stack_writes(&cx.g.facts(), prog, &cx.d.view(), &mut |_| {});
     Ok(w & !CHARS_PT != 0 || met.reads_unnoted() || met.fields & w != 0)
 }
 

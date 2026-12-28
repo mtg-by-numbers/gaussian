@@ -120,9 +120,9 @@ fn a_turn_history_of_some_opponent_refuses() {
         some(StaticCond::TurnHistory(History::DamageTaken, 1)).err().as_deref(),
         Some("engine:static tree player history")
     );
-    // A tree the walk could decide, which the payment check does not know yet (#7770).
+    // A tree the walk could decide, which a payment can change beside a cost that reads a size (#7780).
     assert_eq!(
         some(StaticCond::LifeAtLeast(10)).err().as_deref(),
-        Some("engine:static condition beside a payment")
+        Some("engine:static tree changed by a payment (#7780)")
     );
 }

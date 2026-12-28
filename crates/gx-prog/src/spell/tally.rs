@@ -6,6 +6,10 @@
 //! no `gx-state` edge; renumbering the row in `gx-state` must renumber these
 //! too (the scenarios under `scenarios/603/` fail otherwise).
 
+use crate::op::spec::facet as f;
+use crate::static_cond::zone_bit as z;
+use crate::touch::Touch;
+
 /// Life gained this turn (CR 119.9): its points, so "the first time" compares
 /// the tally with the gain's own amount.
 pub const LIFE_GAINED: u16 = 0;
@@ -111,36 +115,58 @@ pub const ACTIVATIONS: u16 = 26;
 pub const LEFT_GRAVEYARD: u16 = 27;
 /// Every this-turn tally id above, with its name: the registry the id
 /// test reads (no id twice, every constant listed, every id under
-/// [`WATCH_FROM`]). A new tally is a line here.
-pub const ALL: &[(u16, &str)] = &[
-    (LIFE_GAINED, "LIFE_GAINED"),
-    (DRAWS, "DRAWS"),
-    (CASTS, "CASTS"),
-    (DAMAGE_TAKEN, "DAMAGE_TAKEN"),
-    (LIFE_LOST, "LIFE_LOST"),
-    (CREATURES_DIED, "CREATURES_DIED"),
-    (NONLAND_ENTERED, "NONLAND_ENTERED"),
-    (LEFT_BATTLEFIELD, "LEFT_BATTLEFIELD"),
-    (CREATURE_LEFT_BATTLEFIELD, "CREATURE_LEFT_BATTLEFIELD"),
-    (CREATURE_DIED_CONTROLLED, "CREATURE_DIED_CONTROLLED"),
-    (CREATURE_ENTERED, "CREATURE_ENTERED"),
-    (FREERUNNING_DAMAGE, "FREERUNNING_DAMAGE"),
-    (SPEED_TRIGGERED, "SPEED_TRIGGERED"),
-    (NONCREATURE_SPELLS_CAST, "NONCREATURE_SPELLS_CAST"),
-    (INSTANT_SORCERY_SPELLS_CAST, "INSTANT_SORCERY_SPELLS_CAST"),
-    (SACRIFICES, "SACRIFICES"),
-    (CRIMES, "CRIMES"),
-    (DESCENDED, "DESCENDED"),
-    (TOKENS_CREATED, "TOKENS_CREATED"),
-    (OPPONENTS_ATTACKED, "OPPONENTS_ATTACKED"),
-    (CAST_FROM_YARD, "CAST_FROM_YARD"),
-    (ACTIVATED_FROM_YARD, "ACTIVATED_FROM_YARD"),
-    (LANDS_PLAYED, "LANDS_PLAYED"),
-    (CAST_MANA, "CAST_MANA"),
-    (DILEMMAS, "DILEMMAS"),
-    (ACTIVATIONS, "ACTIVATIONS"),
-    (LEFT_GRAVEYARD, "LEFT_GRAVEYARD"),
+/// [`WATCH_FROM`]); and what moves it ([`touch`]). A new tally is a line here.
+pub const ALL: &[(u16, &str, Touch)] = &[
+    (LIFE_GAINED, "LIFE_GAINED", LIFE),
+    (DRAWS, "DRAWS", Touch::at(z::LIBRARY)),
+    (CASTS, "CASTS", BEFORE),
+    (DAMAGE_TAKEN, "DAMAGE_TAKEN", LIFE),
+    (LIFE_LOST, "LIFE_LOST", LIFE),
+    (CREATURES_DIED, "CREATURES_DIED", FIELD),
+    (NONLAND_ENTERED, "NONLAND_ENTERED", FIELD),
+    (LEFT_BATTLEFIELD, "LEFT_BATTLEFIELD", FIELD),
+    (
+        CREATURE_LEFT_BATTLEFIELD,
+        "CREATURE_LEFT_BATTLEFIELD",
+        FIELD,
+    ),
+    (CREATURE_DIED_CONTROLLED, "CREATURE_DIED_CONTROLLED", FIELD),
+    (CREATURE_ENTERED, "CREATURE_ENTERED", FIELD),
+    (FREERUNNING_DAMAGE, "FREERUNNING_DAMAGE", LIFE),
+    (SPEED_TRIGGERED, "SPEED_TRIGGERED", LIFE),
+    (NONCREATURE_SPELLS_CAST, "NONCREATURE_SPELLS_CAST", BEFORE),
+    (
+        INSTANT_SORCERY_SPELLS_CAST,
+        "INSTANT_SORCERY_SPELLS_CAST",
+        BEFORE,
+    ),
+    (SACRIFICES, "SACRIFICES", FIELD),
+    (CRIMES, "CRIMES", BEFORE),
+    (DESCENDED, "DESCENDED", Touch::at(z::GRAVEYARD)),
+    (TOKENS_CREATED, "TOKENS_CREATED", FIELD),
+    (OPPONENTS_ATTACKED, "OPPONENTS_ATTACKED", BEFORE),
+    (CAST_FROM_YARD, "CAST_FROM_YARD", BEFORE),
+    (ACTIVATED_FROM_YARD, "ACTIVATED_FROM_YARD", BEFORE),
+    (LANDS_PLAYED, "LANDS_PLAYED", FIELD),
+    (CAST_MANA, "CAST_MANA", Touch::of(f::POOL)),
+    (DILEMMAS, "DILEMMAS", BEFORE),
+    (ACTIVATIONS, "ACTIVATIONS", Touch::of(f::ACT_LOG)),
+    (LEFT_GRAVEYARD, "LEFT_GRAVEYARD", Touch::at(z::GRAVEYARD)),
 ];
+
+/// Life a player pays, loses or gains, and damage to them (CR 119.2).
+const LIFE: Touch = Touch::of(f::LIFE);
+/// A permanent that comes or leaves.
+const FIELD: Touch = Touch::at(z::BATTLEFIELD);
+/// Nothing a payment does: a spell is cast, a mode or a target chosen, an ability put on the stack and an
+/// attack declared before a cost is paid or after it (CR 601.2i, 602.2b, 603.3, 508.1).
+const BEFORE: Touch = Touch::of(f::TALLY);
+
+/// What moves the count `id`, its flags left aside. What a watch counts only its program knows.
+pub fn touch(id: u16) -> Touch {
+    let row = ALL.iter().find(|r| r.0 == id & 0xFF);
+    row.map_or(Touch::ALL, |r| r.2)
+}
 
 /// The tallies `act` writes only for a program that reads them
 /// (`Program::tally_reads`), a mask by id: [`DESCENDED`], [`TOKENS_CREATED`],

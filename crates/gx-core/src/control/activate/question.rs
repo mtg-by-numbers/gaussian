@@ -10,9 +10,11 @@ pub(in crate::control) use counted::lasting;
 
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::spec::facet;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, Pips, Timing, leg};
 use gx_prog::spell_legs;
+use gx_prog::touch::Touch;
 use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -22,7 +24,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::question::hand::{Hand, mark};
-use super::super::question::steady::{self, by, conditional, reads_counters};
+use super::super::question::steady::{self, conditional, reads_counters};
 use super::super::question::{
     Asked, Skip, Without, begin, condition, finish, given, holding, how, keyed, left, measures,
     mixed, passive, turn,
@@ -301,23 +303,24 @@ pub(super) fn in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     ab: &Ability<'_>,
     picked: Option<&Leg>,
 ) -> Hand {
-    let mut hand = Hand::TAPS;
+    let mut hand = Hand {
+        does: ab.changes(),
+        ..Hand::NOTHING
+    };
     let one = picked.filter(|l| l.n == 1);
     let one = one.and_then(|p| ab.costs.iter().position(|l| l == p));
     for (i, l) in ab.costs.iter().enumerate() {
         match (l.kind, how(l.kind)) {
             (leg::SACRIFICE_SELF, _) => {
                 mark(&mut hand.leaves, who.1);
-                (hand.buries, hand.moves) = (true, true);
+                hand.buries = true;
             }
             (spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE, _) => {
                 mark(&mut hand.leaves, who.1);
-                hand.moves = true;
             }
             (leg::LIFE, _) | (_, Some(How::Tap)) => {}
             (k, Some(how)) if k != leg::MOVE => {
                 hand.buries |= how == How::Leave;
-                hand.moves = true;
                 if one == Some(i) {
                     continue;
                 }
@@ -327,7 +330,7 @@ pub(super) fn in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 });
             }
             (k, None) if passive(l) && !counted(k) => {}
-            _ => (hand.helps, hand.moves) = (true, true),
+            _ => hand.helps = true,
         }
     }
     // The ability itself could give life: the question does not hold that.
@@ -529,7 +532,8 @@ pub(in crate::control) fn life_replaced<
         EventKind::GainLife,
     ];
     let life = |u: &Use| u.life != 0 || u.hurts != 0 || u.gives != 0;
-    a.facts().uses.iter().any(life) && kinds.into_iter().any(|k| tap::watched(cx, k))
+    let begun = a.begun.meets(Touch::of(facet::LIFE));
+    (begun || a.facts().uses.iter().any(life)) && kinds.into_iter().any(|k| tap::watched(cx, k))
 }
 
 /// The mana abilities of `seat`; `true` when one counts the board and none gives life. With `reads` those are read
@@ -619,11 +623,11 @@ fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for l in ab.costs {
         let untap = l.kind == spell_legs::UNTAP_SELF;
         if untap || condition(l.kind) && !costs::stays_off(l) {
-            a.waits |= if untap {
-                by::TAP
+            a.waits = a.waits.and(if untap {
+                Touch::of(facet::TAPPED)
             } else {
                 steady::of_own_leg(cx, at, l)?
-            };
+            });
             a.conditions.1 = true;
         }
     }

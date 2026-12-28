@@ -13,6 +13,8 @@ use core::cell::Cell;
 use gx_prog::filter::Filter;
 use gx_prog::op::spec::facet;
 use gx_prog::spell::Ability;
+use gx_prog::static_cond::zone_bit;
+use gx_prog::touch::Touch;
 use gx_state::event::emit::attached_to;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
@@ -22,7 +24,7 @@ use gx_view::ce::part::{Part, Static};
 use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::{ce, chars, repl_index};
 
-use super::super::super::question::steady::{self, by};
+use super::super::super::question::steady::{self, PAYS};
 use super::super::costs::tap;
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError, each};
 use super::Rest;
@@ -33,7 +35,7 @@ use crate::replace;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Can {
     /// See [`Board`].
-    pub(super) does: u8,
+    pub(super) does: Touch,
     /// See [`Board`].
     pub(super) far: bool,
     /// The objects that a cost could take besides its source, or tap.
@@ -59,8 +61,8 @@ pub(super) struct Board {
     pub(super) counters: bool,
     /// Something reads a hand.
     pub(super) hand: bool,
-    /// What the mana abilities of the seat could change ([`by`]).
-    pub(super) does: u8,
+    /// What the mana abilities of the seat could change, and the way of a card to the stack.
+    pub(super) does: Touch,
     /// Some mana ability puts a counter on another object than its source, or takes one from there.
     pub(super) far: bool,
     /// The objects that a cost of a mana ability could make leave their zone.
@@ -94,23 +96,17 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let watched = |cx: &mut Ctx<'_, '_, J, L, G, C>, k| tap::watched(cx, k);
     let leaves = can.gone.iter().any(|&w| w != 0);
-    let (life, counters) = (can.does & by::LIFE != 0, can.does & by::COUNTER != 0);
-    let if_so = |so, bits| if so { bits } else { 0 };
-    let moves = by::MOVE | by::HAND | by::LAND;
-    let want = by::TAP
-        | by::HAND
-        | if_so(leaves, moves)
-        | if_so(life, by::LIFE | by::SEAT)
-        | if_so(counters, by::COUNTER);
-    let felt = steady::felt(cx, seat, want);
+    let felt = steady::felt(cx, seat, can.does);
+    let counters = can.does.facets & facet::COUNTERS != 0;
     Ok(Board {
         mana: watched(cx, EventKind::AddMana),
         triggers: Triggers::read(cx, can)?,
-        tap: felt & by::TAP != 0 || watched(cx, EventKind::Tap),
-        there: felt & moves != 0,
-        life: life && (felt & (by::LIFE | by::SEAT) != 0 || watched(cx, EventKind::LoseLife)),
-        counters: counters && (felt & by::COUNTER != 0 || scoped(cx, facet::COUNTERS)),
-        hand: felt & by::HAND != 0,
+        tap: felt.meets(PAYS) || watched(cx, EventKind::Tap),
+        there: felt.zones != 0,
+        life: can.does.facets & facet::LIFE != 0
+            && (felt.meets(Touch::HURTS) || watched(cx, EventKind::LoseLife)),
+        counters: counters && (felt.facets & facet::COUNTERS != 0 || scoped(cx, facet::COUNTERS)),
+        hand: felt.zones & zone_bit::HAND != 0,
         does: can.does,
         far: can.far,
         gone: can.gone,

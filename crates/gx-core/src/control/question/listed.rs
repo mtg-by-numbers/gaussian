@@ -4,6 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::spell::{Ability, Pips};
+use gx_prog::touch::Touch;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -37,9 +38,12 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<Asked, Skip> {
     gx_state::mutant::trial::asked(code);
     let play = decode(code);
-    let fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
+    let begun = match play {
+        Action::Cast { slot, .. } => from_yard(cx, slot),
+        _ => Touch::NONE,
+    };
     let mut a = over(cx, seat, None, |cx, a| {
-        a.fresh = fresh;
+        a.begun = begun;
         a.symbols = symbols;
         match play {
             Action::Cast {
@@ -79,12 +83,12 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // Engine point (wrong): what pays is read with the card still in the hand.
     let moved = moved && !gx_state::mutant::on("listing-judge-reads-in-hand");
     let id = ((slot, face), way, (moved, told));
-    let fresh = !from_yard(cx, slot);
+    let begun = from_yard(cx, slot);
     let mut a = if moved {
         // The board that the listing keeps has the card in the hand.
         let mut a = Asked::new();
         begin(cx, seat, &mut a)?;
-        (a.fresh, a.in_hand) = (fresh, false);
+        (a.begun, a.in_hand) = (begun, false);
         cast::question::listed(cx, seat, id, None, &mut a)?;
         let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
             finish(cx, seat, None, &mut a)?;
@@ -94,7 +98,7 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         a
     } else {
         over(cx, seat, None, |cx, a| {
-            a.fresh = fresh;
+            a.begun = begun;
             cast::question::listed(cx, seat, id, None, a)
         })?
     };
@@ -221,7 +225,7 @@ pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Result<Asked, Skip> {
     let mut a = Asked::new();
     begin(cx, who.1, &mut a)?;
-    a.fresh = !under_way(cx, who.0);
+    a.begun = under_way(cx, who.0);
     a.in_hand = false;
     cast::question::announced(cx, who, cost, &mut a)?;
     finish(cx, who.1, None, &mut a)?;

@@ -20,8 +20,8 @@ pub(crate) const ALWAYS: u8 = zone_bit::BATTLEFIELD | zone_bit::EXILE;
 /// whose length is counted and the graveyards whose cards are (CR 604.3). A
 /// full-walk entry that is neither a condition's nor one of the counts named
 /// here reads every zone.
-fn zones(prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
-    let mut z = dynamic::zones(orders, ents);
+fn zones(f: &Facts<'_>, prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
+    let mut z = dynamic::zones(f, prog, orders, ents);
     for i in 0..ce::count_raw(orders) {
         if ce::scope_flags_at(ents, i).1 & flag::FULL_WALK == 0 {
             continue;
@@ -44,8 +44,8 @@ fn zones(prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
 /// read cards in a hand or on the stack (CR 604.3, 611.3a): a counted size of a
 /// hand, or a condition that reads either zone. `ce`'s build calls it once the
 /// entries and the header's dynamic codes are written.
-pub(crate) fn record_reads(prog: &dyn Program, orders: &mut [u8], ents: &[u8]) {
-    if zones(prog, orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
+pub(crate) fn record_reads(f: &Facts<'_>, prog: &dyn Program, orders: &mut [u8], ents: &[u8]) {
+    if zones(f, prog, orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
         let at = head::SPECIAL;
         let word = ce::special(orders) | head::special::READS_HAND_STACK;
         if let Some(b) = orders.get_mut(at..at + 4) {
@@ -86,6 +86,7 @@ fn reads_pt(prog: &dyn Program, e: &super::CeEntry, cond: u8) -> bool {
 /// or [`WIDE`] for a part that reaches others, so the caller can ask whether
 /// one of them could be a target.
 pub fn hand_stack_writes(
+    f: &Facts<'_>,
     prog: &dyn Program,
     v: &derive::View<'_>,
     each: &mut dyn FnMut(u16),
@@ -95,7 +96,7 @@ pub fn hand_stack_writes(
     if !board_reads_hand_or_stack(v) {
         return 0;
     }
-    if dynamic::zones(orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
+    if dynamic::zones(f, prog, orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
         return ALL;
     }
     let mut reads = false;
@@ -201,7 +202,7 @@ pub(super) fn counts_moved(
     let (orders, ents, chars) = (&*parts.ce_orders, &*parts.ce_entries, &*parts.chars);
     let control = ce::special(orders) & head::special::CONTROL_REACHED != 0;
     let seen = || {
-        let zones = zones(prog, orders, ents);
+        let zones = zones(f, prog, orders, ents);
         derive::members(set).any(|si| !unread(f, chars, zones, si))
     };
     added

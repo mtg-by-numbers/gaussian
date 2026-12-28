@@ -9,6 +9,7 @@
 use super::part::static_cond;
 use super::{Program, head};
 use crate::derive::Facts;
+use gx_prog::touch::Touch;
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::{Seat, Slot};
 use gx_state::zone::status;
@@ -22,17 +23,7 @@ pub(crate) fn cond_at(entries: &[u8], i: usize) -> u8 {
 /// Slot facets the recorded `codes` ([`head::dyn_code`]) read on their own
 /// source only (CR 611.3a): `TAPPED`, `COMBAT`, and `COUNTERS`.
 pub(crate) const fn own_status_reads(codes: u16) -> FacetSet {
-    let mut f = 0;
-    if codes & head::dyn_code::SOURCE_UNTAPPED != 0 {
-        f |= facet::TAPPED;
-    }
-    if codes & head::dyn_code::SOURCE_ATTACKING != 0 {
-        f |= facet::COMBAT;
-    }
-    if codes & head::dyn_code::SOURCE_STATE != 0 {
-        f |= facet::COUNTERS | facet::TAPPED | facet::COMBAT;
-    }
-    f
+    head::dyn_code::reads(codes).own
 }
 
 /// Whether slot `si`'s face has any static whose condition reads its own
@@ -94,6 +85,34 @@ fn any_code(
             .static_cond_tree(card, face, idx)
             .is_some_and(|c| c.leaves.iter().any(|l| ask(l.code))),
         code => ask(code),
+    }
+}
+
+/// What could change the condition of static `(card, face, idx)` while a cost is paid, of a tree
+/// whatever could change a part of it (CR 601.2g, 611.3a); `theirs` as in [`static_cond::touch`].
+pub fn cond_touch(prog: &dyn Program, (card, face, idx): (u16, u8, u8), theirs: bool) -> Touch {
+    let one = |code, arg, f| static_cond::touch(code, arg, f, theirs);
+    match prog.static_cond(card, face, idx) {
+        static_cond::NONE => Touch::NONE,
+        static_cond::COMPOUND => prog
+            .static_cond_tree(card, face, idx)
+            .map_or(Touch::ALL, |c| c.touch(theirs)),
+        code => one(
+            code,
+            prog.static_cond_arg(card, face, idx).0,
+            prog.static_cond_filter(card, face, idx),
+        ),
+    }
+}
+
+/// Whether the condition of static `(card, face, idx)` looks at the source of the static and at no
+/// other object (CR 611.3a, 122.1).
+pub fn cond_of_itself(prog: &dyn Program, (card, face, idx): (u16, u8, u8)) -> bool {
+    match prog.static_cond(card, face, idx) {
+        static_cond::COMPOUND => prog
+            .static_cond_tree(card, face, idx)
+            .is_some_and(|c| c.of_itself()),
+        code => static_cond::of_itself(code, prog.static_cond_filter(card, face, idx)),
     }
 }
 
@@ -280,6 +299,23 @@ pub(crate) fn entry_filter<'p>(f: &Facts<'_>, prog: &'p dyn Program, slot: &Slot
     prog.static_cond_filter(card, face, (e.reserve >> 8) as u8)
 }
 
+/// The zones whose cards the condition that entry `i` of `ents` carries reads (CR 611.3a): of a tree
+/// those of its leaves.
+pub(crate) fn entry_zones(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], i: usize) -> u8 {
+    let code = super::cond_at(ents, i);
+    let tree = || {
+        let e = super::entry_from_bytes(ents.get(super::CeEntry::SIZE * i..)?);
+        let (card, face) =
+            super::statics::entry_face(f, prog, f.slots.get(usize::from(e.src as u16))?, &e);
+        prog.static_cond_tree(card, face, (e.reserve >> 8) as u8)
+    };
+    match code {
+        static_cond::NONE => 0,
+        static_cond::COMPOUND => tree().map_or(static_cond::zones(code), |c| c.zones()),
+        _ => static_cond::zones(code),
+    }
+}
+
 /// The filter beside the static of entry `e`, whose size counts by it
 /// ([`gx_prog::count::counts_filter`]). `reserve` names a static by its condition, which this one
 /// has not, so it is found by its routine.
@@ -315,7 +351,7 @@ mod table_tests {
         match code {
             sc::NONE | sc::MONARCH => (z::ALL, 0, false, false, 0, false, true, true, true),
             sc::TEN_PERMANENTS => (z::ALL, 0, false, false, 0, false, false, false, false),
-            sc::CITYS_BLESSING => (z::ALL, 0, false, false, 2, false, true, true, true),
+            sc::CITYS_BLESSING => (0, 0, false, false, 2, false, true, true, true),
             sc::SOURCE_UNTAPPED => (
                 0,
                 d::SOURCE_UNTAPPED,
@@ -480,7 +516,13 @@ mod table_tests {
                 1 => u16::from(code),
                 _ => u16::from(code) | (7u16 << 8),
             };
-            assert_eq!(static_cond::zones(code), z, "zones({code})");
+            // Pinned beside the battlefield and exile, which the walk always reads.
+            let beside = !crate::chars::seed::ALWAYS;
+            assert_eq!(
+                static_cond::zones(code) & beside,
+                z & beside,
+                "zones({code})"
+            );
             assert_eq!(head::dyn_code::bit(code), wake, "dyn_code::bit({code})");
             assert_eq!(walks_full(code, true), wk_t, "walks_full({code}, true)");
             assert_eq!(walks_full(code, false), wk_f, "walks_full({code}, false)");
