@@ -182,3 +182,29 @@ fn a_pick_by_each_player_is_one_kept_set() {
     let e = lower(&[each(&one, "All"), each(&moved, "All")]).expect("lowers");
     assert_eq!(e[1..], [Effect::Move(ObjSet::Moved(left), Destination::Hand)]);
 }
+
+/// CR 608.2d: "a creature card and/or a land card" as the one step of a selection is one pick of up to
+/// one of each kind, kept as one set. One of each number has to be chosen, so it is refused.
+#[test]
+fn a_step_of_one_for_each_kind_is_one_pick_of_two_sets() {
+    let of = |kinds: &str, n: u8| {
+        let from = cards("Hand");
+        lower(&[format!(
+            r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"WithSelections","args":{{
+                "steps":[{{"binding":0,"chooser":{{"Players":{{"kind":"One","args":{YOU}}}}},
+                    "constraints":[{{"OneForEach":[{kinds}]}}],
+                    "count":{{"UpTo":{{"kind":"Constant","args":{n}}}}},"objects":{from}}}],
+                "action":{{"kind":"Move","args":{{"objects":{{"kind":"Prepared","args":0}},
+                    "destination":{{"OwnersHand":{{}}}}}}}}}}}}}}}}"#
+        )])
+    };
+    let two = r#"{"kind":"CardType","args":"Creature"},{"kind":"CardType","args":"Land"}"#;
+    let e = of(two, 2).expect("lowers");
+    let x = pick(&e[0]);
+    assert_eq!((&x.n, x.up_to, x.also.len()), (&Some(Value::Fixed(1)), true, 1));
+    assert_eq!(e[1..], [Effect::Move(ObjSet::Moved(x.keep), Destination::Hand)]);
+    assert!(of(two, 3).is_err(), "three of two kinds");
+    let one = r#"{"kind":"Property","args":{"property":"ManaValue","test":{"kind":"Compare","args":{
+        "comparison":"Equal","value":{"kind":"Constant","args":1}}}}}"#;
+    assert_eq!(of(one, 1).expect_err("refused"), "shape:pick for each number");
+}

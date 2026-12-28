@@ -153,6 +153,23 @@ pub(in crate::control::activate) fn outlasts<
     have >= need
 }
 
+/// CR 602.2, 102.3: "only your opponents may activate this ability", read for who now controls the
+/// source; the offers and the admission of an answer both reach it.
+fn not_controller<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    // Engine point: the controller is offered too.
+    if gx_state::mutant::on("opponents-only-controller-too") {
+        return true;
+    }
+    cx.env.cond_fields |= gx_state::event::chars_field::CHARS_CONTROLLER;
+    cx.pull(ViewId::Chars).is_ok()
+        && gx_view::chars::get(&cx.d.view(), usize::from(slot))
+            .is_some_and(|e| e.controller() != seat)
+}
+
 /// CR 602.5b, 102.1: "activate only during your turn", its upkeep, a turn that is not yours, or
 /// a combat timing window (CR 506.8g).
 fn turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -195,6 +212,10 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return life(cx, seat, l.n);
     }
     if l.n & leg::YOUR_TURN != 0 {
+        // The whole `n`: a combat window's code uses the low bits too.
+        if l.n == leg::YOUR_TURN | spell_legs::NOT_CONTROLLER {
+            return not_controller(cx, seat, slot);
+        }
         return turn(cx, seat, l.n);
     }
     if l.n & leg::CARDS_IN != 0 {

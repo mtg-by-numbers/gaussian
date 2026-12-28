@@ -294,22 +294,39 @@ fn load_runs(
 }
 
 /// The row frame `f` with `rows` and `cursor` has its applied set for: `cursor` itself, but for a
-/// read-ahead-stage frame that saved a place ([`super::asked`]).
+/// read-ahead-stage frame that saved a place ([`super::asked`]). The number of rows when it asks about none:
+/// the last row was a token that isn't made ([`super::entry::turns::unmade`]).
 #[inline(always)]
 pub(super) fn asked_row(f: FrameRef, rows: &Rows<'_>, cursor: usize) -> Result<usize, StepError> {
     if f.pc == super::AHEAD && cursor > 0 {
         return asked_ahead(f, rows, cursor);
     }
-    if cursor >= rows.n {
+    if cursor >= rows.n && (rows.n != 0 || !matches!(f.pc, super::ENTRY | super::AHEAD)) {
         return Err(StepError::BadFrame(f.at));
     }
     Ok(cursor)
 }
 
+/// Gives the row the frame asks about its applied set, when it asks about one.
+#[inline(always)]
+pub(super) fn set_asked(
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+    row: usize,
+    applied: Bits,
+) -> Result<(), StepError> {
+    if row == rows.n {
+        return Ok(());
+    }
+    rows.set_applied(row, applied)
+        .map_err(|_| StepError::BadFrame(f.at))
+}
+
 #[cold]
 #[inline(never)]
 fn asked_ahead(f: FrameRef, rows: &Rows<'_>, cursor: usize) -> Result<usize, StepError> {
-    super::asked(f.pc, rows.rows(), cursor).ok_or(StepError::BadFrame(f.at))
+    let past = super::entry::turns::past(cursor, rows.n).then_some(rows.n);
+    (super::asked(f.pc, rows.rows(), cursor).or(past)).ok_or(StepError::BadFrame(f.at))
 }
 
 fn decode_into<G: EmitStore + ?Sized>(
@@ -327,8 +344,7 @@ fn decode_into<G: EmitStore + ?Sized>(
     load_rows(&frame, &o, k, rows)?;
     let row = asked_row(f, rows, cursor)?;
     let applied = frame.set(o.applied(), o.sets)?;
-    rows.set_applied(row, applied)
-        .map_err(|_| StepError::BadFrame(f.at))?;
+    set_asked(f, rows, row, applied)?;
     load_runs(&frame, &o, slots, rows, row, staging)?;
     rows.result = frame.u8_at(o.result())?;
     Ok((batch, cursor))

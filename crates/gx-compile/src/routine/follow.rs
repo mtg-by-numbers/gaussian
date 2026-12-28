@@ -245,24 +245,27 @@ std::thread_local! {
     static SOURCE_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static NAMES_ATTACKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static DECLARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static STATE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Runs `f` with [`source_live`] set from `ev` (CR 608.2h, 122.2): any event but the source's own
-/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]); [`names_attacked`]; and
-/// [`declared`].
+/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]); [`names_attacked`];
+/// [`declared`]; and [`state`].
 pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
-    struct Restore(bool, bool, bool);
+    struct Restore(bool, bool, bool, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             SOURCE_LIVE.with(|c| c.set(self.0));
             NAMES_ATTACKED.with(|c| c.set(self.1));
             DECLARED.with(|c| c.set(self.2));
+            STATE.with(|c| c.set(self.3));
         }
     }
     let _r = Restore(
         SOURCE_LIVE.with(|c| c.replace(!own_leave(ev))),
         NAMES_ATTACKED.with(|c| c.replace(ev.names_attacked())),
         DECLARED.with(|c| c.replace(is_declaration(ev))),
+        STATE.with(|c| c.replace(matches!(ev, TriggerEvent::State(_)))),
     );
     f()
 }
@@ -286,8 +289,186 @@ pub(super) fn declared() -> bool {
     DECLARED.with(std::cell::Cell::get)
 }
 
+/// Whether the trigger whose body is compiled waits for a state of the game (CR 603.8).
+pub(super) fn state() -> bool {
+    STATE.with(std::cell::Cell::get)
+}
+
 pub(super) fn source_live() -> bool {
     SOURCE_LIVE.with(std::cell::Cell::get)
+}
+
+/// The `FOLLOW` subject operand for what the source became in `zone` (CR 400.7e, 713.8c).
+pub(super) fn source_subject(zone: Zone) -> Result<gx_prog::op::Arg, Refusal> {
+    match zone {
+        Zone::Graveyard => Ok(gx_prog::op::FOLLOW_SOURCE_GRAVE),
+        Zone::Exile => Ok(gx_prog::op::FOLLOW_SOURCE_EXILE),
+        z => Err(format!("engine:source became {z:?}")),
+    }
+}
+
+/// `ObjRef::SourceBecame` as an operand: `FOLLOW` on the resolving ability's
+/// source in `t.became` into a fresh register (CR 400.7, 400.7e, 713.8c).
+pub(crate) fn source_destination(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let subject = source_subject(t.became)?;
+    let r = t.reg()?;
+    let r = format!("r{r}");
+    t.lines.push(follow(&r, subject, "r0"));
+    Ok(r)
+}
+
+/// The two cards of `ObjSet::One(ObjRef::EventDestination | ObjRef::SourceBecame)` in the copy of a
+/// routine for a melded permanent that left as two ([`for_both`]; CR 713.8c), each in its register,
+/// which is dead when that card has moved on. `None` in the routine itself, for every other set,
+/// and inside a batch.
+pub(super) fn both_cards(s: &ObjSet, t: &mut Text<'_>) -> Result<Option<[String; 2]>, Refusal> {
+    if !t.both || t.batched {
+        return Ok(None);
+    }
+    let (first, subject) = match *s {
+        ObjSet::One(ObjRef::EventDestination) => {
+            (event_destination(t)?, gx_prog::op::FOLLOW_SUBJECT)
+        }
+        ObjSet::One(ObjRef::SourceBecame) => (source_destination(t)?, source_subject(t.became)?),
+        _ => return Ok(None),
+    };
+    let other_reg = t.reg()?;
+    debug_assert!(other_reg != 0, "second register of FOLLOW cannot be r0");
+    let other = format!("r{other_reg}");
+    if let Some(l) = t.lines.last_mut() {
+        *l = follow(&first, subject, &other);
+    }
+    Ok(Some([first, other]))
+}
+
+/// Whether `one.ops[..at]` and `copy.ops[..at]` execute the same prefix before reaching `at`:
+/// identical ops and operands, except forward `Slot::Pc` jumps pointing strictly past `at` (which
+/// skip over `at` and therefore were not taken on any path reaching `at`).
+fn prefix_matches(
+    one: &[gx_prog::op::d02_ir_program_filters::Op],
+    copy: &[gx_prog::op::d02_ir_program_filters::Op],
+    at: usize,
+) -> bool {
+    use gx_prog::op::{Arg, Instr, Slot};
+    let Ok(at_u16) = u16::try_from(at) else {
+        return false;
+    };
+    for (o1, o2) in one
+        .get(..at)
+        .into_iter()
+        .flatten()
+        .zip(copy.get(..at).into_iter().flatten())
+    {
+        if o1 == o2 {
+            continue;
+        }
+        let (Ok(i1), Ok(i2)) = (Instr::decode(*o1), Instr::decode(*o2)) else {
+            return false;
+        };
+        if i1.op != i2.op {
+            return false;
+        }
+        for ((a1, a2), s) in i1.args.iter().zip(i2.args.iter()).zip(i1.op.info().slots) {
+            let skip_past = matches!(
+                (a1, a2, s),
+                (Arg::Imm(v1), Arg::Imm(v2), Slot::Pc) if *v1 > at_u16 && *v2 > at_u16
+            );
+            if a1 != a2 && !skip_past {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Appends the two-card `copy` behind `one` and patches `one`'s first `FOLLOW` to jump into it.
+fn join_both(
+    one: &super::Compiled,
+    copy: &super::Compiled,
+) -> Option<(Vec<gx_prog::op::d02_ir_program_filters::Op>, u8)> {
+    use gx_prog::op::{Arg, Instr, Opcode, Slot};
+    let by = u16::try_from(one.ops.len()).ok()?;
+    let at = one.ops.iter().position(|o| o.is(Opcode::Follow))?;
+    let at_u16 = u16::try_from(at).ok()?;
+    // The registers hold the same where the copy goes on.
+    if !copy.ops.get(at)?.is(Opcode::Follow) || !prefix_matches(&one.ops, &copy.ops, at) {
+        return None;
+    }
+    // Only append `copy.ops[at..]` when nothing in it jumps before `at`; otherwise append all.
+    let jumps_before = copy.ops.get(at..)?.iter().any(|op| {
+        Instr::decode(*op).is_ok_and(|i| {
+            i.args
+                .iter()
+                .zip(i.op.info().slots)
+                .any(|(a, s)| matches!((a, s), (Arg::Imm(v), Slot::Pc) if *v < at_u16))
+        })
+    });
+    let (start, entry_pc) = if jumps_before {
+        (0usize, by.checked_add(at_u16)?)
+    } else {
+        (at, by)
+    };
+    let mut ops = one.ops.clone();
+    for op in copy.ops.get(start..)? {
+        let mut i = Instr::decode(*op).ok()?;
+        for (a, s) in i.args.iter_mut().zip(i.op.info().slots) {
+            if let (Arg::Imm(v), Slot::Pc) = (*a, s) {
+                let shifted = if jumps_before {
+                    v.checked_add(by)?
+                } else {
+                    v.checked_sub(at_u16)?.checked_add(by)?
+                };
+                *a = Arg::Imm(shifted);
+            }
+        }
+        ops.push(i.encode().ok()?);
+    }
+    let first = ops.get_mut(at)?;
+    let mut i = Instr::decode(*first).ok()?;
+    i.args[2] = Arg::Imm(entry_pc);
+    *first = i.encode().ok()?;
+    let (a, b) = (one.regs, copy.regs);
+    Some((ops, (a & 15).max(b & 15) | (a & 0xF0).max(b & 0xF0)))
+}
+
+/// The routine `one` with its copy for a melded permanent that left as two cards behind its end
+/// (CR 713.8c), when `copy` acts on both: the first `FOLLOW` of the routine names where the copy
+/// goes on from it, so a permanent of one card runs the routine as it was. The two are one compile
+/// of one body, alike up to that `FOLLOW`; a copy that needs other parts, or more than a routine
+/// holds, is left out, and the routine then acts on the first card alone.
+pub(super) fn for_both(
+    one: super::Compiled,
+    copy: impl FnOnce() -> Result<super::Compiled, Refusal>,
+) -> super::Compiled {
+    use gx_prog::op::Opcode;
+    if !one.ops.iter().any(|o| o.is(Opcode::Follow))
+        || crate::toggle::on("event-object-is-one-card")
+    {
+        return one;
+    }
+    // What a routine is made of beside its ops, registers, and appended constant words.
+    let parts = |c: &super::Compiled| {
+        let mut c = c.clone();
+        (c.ops, c.regs) = (Vec::new(), 0);
+        c.closed.clear();
+        c.words.clear();
+        format!("{c:?}")
+    };
+    let Some(copy) = copy()
+        .ok()
+        .filter(|b| b.ops != one.ops && b.words.starts_with(&one.words) && parts(b) == parts(&one))
+    else {
+        return one;
+    };
+    match join_both(&one, &copy) {
+        Some((ops, regs)) => super::Compiled {
+            ops,
+            regs,
+            words: copy.words,
+            ..one
+        },
+        None => one,
+    }
 }
 
 /// `ObjRef::EventDestination` as an operand: `FOLLOW` on the resolving
@@ -298,7 +479,13 @@ pub(crate) fn event_destination(t: &mut Text<'_>) -> Result<String, Refusal> {
         return Err("engine:object after a move not built: operand event".into());
     }
     let r = t.reg()?;
-    t.lines
-        .push(format!("FOLLOW r{r}, {}", gx_prog::op::FOLLOW_SUBJECT));
-    Ok(format!("r{r}"))
+    let r = format!("r{r}");
+    t.lines.push(follow(&r, gx_prog::op::FOLLOW_SUBJECT, "r0"));
+    Ok(r)
+}
+
+/// The op that reads the event subject's or source's new card into `card`, and its second card into
+/// `other` (`r0`: not asked for).
+fn follow(card: &str, subject: gx_prog::op::Arg, other: &str) -> String {
+    format!("FOLLOW {card}, {subject}, {other}")
 }

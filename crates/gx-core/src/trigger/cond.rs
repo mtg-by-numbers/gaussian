@@ -25,6 +25,7 @@
 //! observe step does before it tests a subject.
 
 mod arms;
+mod caused;
 mod view;
 
 pub(crate) use arms::source_cast_x;
@@ -39,6 +40,7 @@ mod targets;
 pub(super) mod tested;
 mod turn_count;
 
+use crate::control::combat::require::ring_bearer_cond;
 use gx_prog::filter::{self as pf, FilterCx, cmp};
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -269,21 +271,31 @@ fn subject_count<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, id: u8) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
 
-/// CR 603.4, 726.2: whether the monarch is one of the players `c` names: the
-/// controller `ctl`, some player, or some opponent of `ctl`; negated by `cmp`
-/// ("if there is no monarch"). Engine points: the test always holds, and the
+/// The bit of designation `id` in a seat's designations. Engine point: every one is the monarch's.
+pub(crate) fn designation_bit(id: u8) -> u8 {
+    if gx_state::mutant::on("designation-read-as-monarch") {
+        return 1 << gx_state::event::designation::MONARCH;
+    }
+    1 << (id & 7)
+}
+
+/// CR 603.4, 726.2, 727.2: whether the monarch, or who has the designation `c`
+/// names, is one of the players `c` names: the controller `ctl`, some player, or
+/// some opponent of `ctl`; negated by `cmp` ("if there is no monarch"). Engine points: the test always holds, and the
 /// controller alone is asked.
 pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> bool {
     use gx_prog::spell::cond::monarch;
-    let bit = 1u8 << gx_state::event::designation::MONARCH;
+    let [who, id] = c.value.to_le_bytes();
+    let who = i16::from(who);
+    let bit = designation_bit(id);
     let mine = usize::from(ctl);
-    let alone = c.value == monarch::YOU || gx_state::mutant::on("monarch-trigger-cond-reads-you");
+    let alone = who == monarch::YOU || gx_state::mutant::on("monarch-trigger-cond-reads-you");
     let mut seats = g.regions().seats.iter().enumerate();
     let is = seats.any(|(s, x)| {
         let asked = if alone {
             s == mine
         } else {
-            c.value == monarch::ANY || s != mine
+            who == monarch::ANY || s != mine
         };
         asked && x.designations & bit != 0
     });
@@ -427,6 +439,10 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
             chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
             chars::fill_worn(&mut c, f, (v, prog), st, (si, cx.controller));
         }
+        // CR 208.4b, 702.51a: a base size, or what its face or an effect gives it.
+        if f.reads_printed() {
+            chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(s), &e);
+        }
         if f.reads_defender() && f.reads_combat_defender() {
             c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);
             c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, o, cx, 0);
@@ -435,47 +451,6 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
             on(si, &e);
         }
     }
-}
-
-/// The first object (lowest slot) passing the filter of [`cond::COUNT`] row
-/// `c` for an ability controlled by `ctl` whose source is `source`: the card a
-/// reveal land's controller shows (CR 701.20a, 614.12), read exactly as the
-/// count of [`holds`] reads its objects. `None` when `c` is no count or no
-/// object passes.
-pub(crate) fn first_match<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    prog: &dyn Program,
-    c: &Cond,
-    (ctl, source): (u8, u32),
-) -> Option<u32> {
-    if c.kind != cond::COUNT {
-        return None;
-    }
-    let cx = FilterCx {
-        controller: ctl,
-        source,
-        attached: 0,
-        source_card: 0,
-        protector: crate::chosen::protector_cx(g, &c.filter, source),
-        ..FilterCx::default()
-    };
-    let v = d.view();
-    let r = g.regions();
-    r.slots.iter().enumerate().find_map(|(si, s)| {
-        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
-            return None;
-        }
-        let e = chars::get(&v, si)?;
-        let o = ObjRef {
-            slot: si as u16,
-            incarnation: s.incarnation,
-        }
-        .to_u32();
-        let mut cand = chars::candidate(prog, &e, o, &c.filter, Some(s));
-        crate::facts::fill_turn_history(&mut cand, &c.filter, &r, si);
-        pf::test(&c.filter, &cand, &cx).then_some(o)
-    })
 }
 
 /// The number of `ctl`'s opponents still in the game: every other seat whose
@@ -536,6 +511,21 @@ pub(super) fn step_row<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> b
         return crate::control::cast::turn_bound::combat_window_ok(g, ctl, c.value as u8);
     }
     i16::from(g.regions().turn_plan.cursor) == c.value
+}
+
+/// Whether [`cond::FIRST_TURNS`] holds (CR 500.1, 102.1): the turns `ctl` has begun, an extra one
+/// too (CR 500.7) and a skipped one not (CR 614.10), and only while the turn is theirs.
+fn first_turns<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> bool {
+    let r = g.regions();
+    // Engine point (CR 102.1): another player's turn counts by the turns `ctl` has begun.
+    let theirs = r.turn_plan.active == ctl || gx_state::mutant::on("first-turns-on-any-turn");
+    let begun = r
+        .seat_facts
+        .get(usize::from(ctl))
+        .map_or(0, |f| f.turns_taken);
+    // Engine point: the last of them is left out.
+    let last = c.value - i16::from(gx_state::mutant::on("first-turns-end-early"));
+    (theirs && i32::from(begun) <= i32::from(last)) == (c.cmp != cmp::NE)
 }
 
 /// Whether [`cond::ACTIVE`] holds (CR 102.1, 603.4): `value` bit 0 is
@@ -613,6 +603,10 @@ pub(super) fn life<G: EmitStore + ?Sized>(
 /// a look-back event is matched before the batch is written, so the mark is
 /// still there (CR 603.10a).
 fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
+    // Engine point (CR 607.2m): wrong, the abilities of every word function.
+    if gx_state::mutant::on("anchor-ignored") {
+        return true;
+    }
     let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
     // Engine point: a token copy's anchored ability reads no anchor, so it
     // functions whatever word the copy chose.
@@ -836,9 +830,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::COUNT_VS_DEFENDING => count_vs_defending(g, &v, prog, c, &cx),
         // CR 603.4, 122.1: a count against the source's counters of one kind.
         cond::COUNT_VS_COUNTERS => count_vs_counters(g, &v, prog, c, &cx),
-        cond::RING_BEARER => {
-            crate::control::combat::require::ring_bearer_cond(g, &v, prog, source, ctl)
-        }
+        cond::RING_BEARER => ring_bearer_cond(g, &v, prog, (source, ctl), c.value != 0),
         // CR 607.2m, 614.12b: an ability anchored to a word functions only
         // while its object's word choice is that word (CR 607.2f). The mark
         // names the object (CR 400.7), so a source whose slot now holds
@@ -886,6 +878,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => step_row(g, c, ctl),
+        cond::FIRST_TURNS => first_turns(g, c, ctl),
         cond::DURING_COMBAT => during_combat(g),
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the
@@ -923,8 +916,10 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             let how = (only, player);
             ev.is_some_and(|e| targets::any(g, &v, prog, (&c.filter, &cx), e, how, |_| true))
         }
+        // CR 603.2, 608.2: what causes the event, as it occurs.
+        cond::CAUSED => ev.is_some_and(|e| caused::holds((g, &v, prog), c, (&cx, ctl), e)),
         k if distinct::property(k).is_some() => distinct::holds(g, &v, prog, c, &cx),
         // CR 603.4, 702.105a, 508.3a: seat comparisons and attacked-player tests; unknown kinds are false.
-        _ => compare::holds(g, &v, prog, c, &cx, ctl),
+        _ => compare::holds(g, &v, prog, c, &cx, (ctl, ev)),
     }
 }

@@ -1,0 +1,55 @@
+# As it attacks, each other creature its controller has with base power and toughness 1/1 gets +X/+X for its two +1/+1
+# counters (Oracle id df72b5d6, CR 208.4b): one with a counter becomes 4/4. A 2/2 made 1/1 by a spell becomes 3/3, and
+# a 2/1 stays.
+scenario a-real-attacker-pumps-each-other-creature-of-base-size-one
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag creature attack oracle multiplayer
+def "Stand-in Nourisher" oracle df72b5d6-6f9e-4d6b-acf6-7dec4ff35468
+def "Stand-in Shrink" oracle 3e554ab4-8179-4d3e-84ba-9a67b51cff7f
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "One Drop" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Thin Bear" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Stand-in Nourisher" as @z counter +1/+1 2
+card p1 battlefield "One Drop" as @a counter +1/+1 1
+card p1 battlefield "Two Drop" as @b
+card p1 battlefield "Thin Bear" as @c
+card p1 hand "Stand-in Shrink" as @g
+mana p1 {U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @z p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 4
+toughness @a 4
+power @b 3
+toughness @b 3
+power @c 2
+toughness @c 1
+power @z 3

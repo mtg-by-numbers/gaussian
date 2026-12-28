@@ -86,16 +86,6 @@ fn resolving_stack_slot<G: EmitStore + ?Sized>(g: &mut G) -> Option<usize> {
     resolving_slot(g, true)
 }
 
-/// The controller of the object the innermost `Resolve` frame resolves: the
-/// player whose spell or ability is causing what happens now (CR 608.2,
-/// 701.9a). Unlike [`resolving_stack_slot`] it has no `stack.first()`
-/// fallback: with no `Resolve` frame there is no causing spell or ability (the
-/// cleanup discard, CR 514.1; a discard paid as a cost, CR 118.8), so `None`.
-pub(crate) fn resolving_controller<G: EmitStore + ?Sized>(g: &mut G) -> Option<u8> {
-    let si = resolving_slot(g, false)?;
-    g.regions().slots.get(si).map(|s| s.controller())
-}
-
 /// [`resolving_stack_slot`], with the `stack.first()` fallback when `fallback`.
 pub(in crate::act) fn resolving_slot<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -396,6 +386,22 @@ pub(crate) fn source_card_for_target<G: EmitStore + ?Sized>(g: &mut G, source: u
     live_public_obj(g, source)
 }
 
+/// Resolves the top source LKI row for a resolving ability, applying the two
+/// Aura LKI mutants once: `None` means no row (fall back to the live object),
+/// `Some(None)` means a mutant hid the row, `Some(Some(l))` returns the row.
+fn source_lki_found<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> Option<Option<Lki>> {
+    let l = top_source_lki_row(g, source)?;
+    if gx_state::mutant::on("aura-new-object-lost") {
+        return Some(None);
+    }
+    // CR 400.7f broken: an Aura that left in the same event as its host
+    // (its row still names the host) finds no new object.
+    if l.attached != 0 && gx_state::mutant::on("aura-lost-with-host") {
+        return Some(None);
+    }
+    Some(Some(l))
+}
+
 /// Source card object reference (`FilterCx::source_card`) for a filter
 /// evaluated inside a resolving routine (CR 400.2, 400.7, 400.7e, 603.6,
 /// 704.5d).
@@ -405,25 +411,122 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
     if source == 0 {
         return 0;
     }
-    if let Some(l) = top_source_lki_row(g, source) {
-        if gx_state::mutant::on("aura-new-object-lost") {
-            return 0;
-        }
-        // CR 400.7f broken: an Aura that left in the same event as its host
-        // (its row still names the host) finds no new object.
-        if l.attached != 0 && gx_state::mutant::on("aura-lost-with-host") {
-            return 0;
-        }
-        return public_new_ref(g, &l);
+    match source_lki_found(g, source) {
+        Some(Some(l)) => public_new_ref(g, &l),
+        Some(None) => 0,
+        None => live_public_obj(g, source),
     }
-    live_public_obj(g, source)
 }
 
-/// The object the resolving trigger's event subject became (CR 400.7, 400.7e,
-/// 603.10a): the `new_ref` of its held subject row while that exact incarnation
-/// is still live in the public zone it moved to; `0` outside a resolving
-/// trigger, with no subject row, past a hidden zone, or once it moved again.
-pub(crate) fn event_subject_became<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
+/// Whether `l` could have left a `marks::link::PILE_FIRST` row (CR 713.8c): it must have left
+/// the battlefield to a public zone, and unless the slot was freed its card must have
+/// `layout::MELD`. Skips the link-table walk on ordinary cards.
+fn may_have_pile_other<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    l: &Lki,
+) -> bool {
+    if l.new_ref == 0 {
+        return false;
+    }
+    let r = g.regions();
+    if l.from != zone::battlefield(r.n) || !zone::kind(l.to, r.n).is_public() {
+        return false;
+    }
+    let si = usize::from(ObjRef::from_u32(l.new_ref).slot);
+    if !zone::bit(r.free, si) {
+        return r
+            .slots
+            .get(si)
+            .is_some_and(|s| prog.layout(s.card) == gx_view::ce::part::layout::MELD);
+    }
+    true
+}
+
+/// The second card of the melded permanent whose first card became `first` in zone `to`,
+/// while that second card is still live and phased in in `to` (CR 713.8c); `0` for none.
+/// Reads `marks::link::PILE_FIRST` rows written only when a melded permanent leaves to a public zone.
+#[cold]
+#[inline(never)]
+fn pile_other_in<G: EmitStore + ?Sized>(g: &mut G, first: u32, to: u8) -> u32 {
+    let r = g.regions();
+    let want = crate::marks::link::tag(first);
+    let words = r.links.len().div_ceil(32).min(r.links_free.len());
+    for (w_idx, &word) in r.links_free.iter().take(words).enumerate() {
+        let mut live = !word;
+        while live != 0 {
+            let b = live.trailing_zeros() as usize;
+            live &= live - 1;
+            let Some(rec) = r.links.get(w_idx * 32 + b) else {
+                break;
+            };
+            if rec.link != crate::marks::link::PILE_FIRST || rec.value != want {
+                continue;
+            }
+            let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.owner)) else {
+                continue;
+            };
+            if r.slots
+                .get(usize::from(si))
+                .is_some_and(|s| s.zone == to && s.status & zone::status::PHASED_OUT == 0)
+            {
+                return rec.owner;
+            }
+        }
+    }
+    0
+}
+
+/// The objects the resolving ability's source became in zone kind `want` (graveyard or exile;
+/// CR 400.7, 400.7e, 713.8c): `(first, other)`, each `0` when gone or in another zone.
+pub(crate) fn source_became_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    source: u32,
+    want: zone::ZoneKind,
+    need_other: bool,
+) -> (u32, u32) {
+    if source == 0 {
+        return (0, 0);
+    }
+    match source_lki_found(g, source) {
+        Some(None) => return (0, 0),
+        Some(Some(l)) => {
+            if zone::kind(l.to, g.regions().n) != want {
+                return (0, 0);
+            }
+            let first = public_new_ref(g, &l);
+            let other = if (need_other || first == 0) && may_have_pile_other(g, prog, &l) {
+                pile_other_in(g, l.new_ref, l.to)
+            } else {
+                0
+            };
+            return (first, other);
+        }
+        None => {}
+    }
+    let live = live_public_obj(g, source);
+    if live == 0 {
+        return (0, 0);
+    }
+    let r = g.regions();
+    let si = usize::from(ObjRef::from_u32(live).slot);
+    let ok = r
+        .slots
+        .get(si)
+        .is_some_and(|s| zone::kind(s.zone, r.n) == want);
+    (if ok { live } else { 0 }, 0)
+}
+
+/// The object(s) the resolving trigger's event subject became (CR 400.7, 400.7e,
+/// 603.10a, 713.8c): `(first, other)`, where `first` is `new_ref` of its held subject row
+/// while that exact incarnation is live in the public zone it moved to, and `other` is the
+/// second card of a melded permanent when `need_other || first == 0`.
+pub(crate) fn event_subject_became_pair<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    need_other: bool,
+) -> (u32, u32) {
     // A batch with several subjects names no one of them.
     if let Some(si) = resolving_stack_slot(g) {
         let r = g.regions();
@@ -431,13 +534,19 @@ pub(crate) fn event_subject_became<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
             .and_then(|(at, _)| crate::trigger::held::group_run(r.targets, at))
             .is_some_and(|(_, n)| n > 1);
         if many {
-            return 0;
+            return (0, 0);
         }
     }
-    match resolving_subject_row(g) {
-        Some(l) => public_new_ref(g, &l),
-        None => 0,
-    }
+    let Some(l) = resolving_subject_row(g) else {
+        return (0, 0);
+    };
+    let first = public_new_ref(g, &l);
+    let other = if (need_other || first == 0) && may_have_pile_other(g, prog, &l) {
+        pile_other_in(g, l.new_ref, l.to)
+    } else {
+        0
+    };
+    (first, other)
 }
 
 /// Resolving triggered ability's held subject `Lki` row (`cast_x`, D17; CR

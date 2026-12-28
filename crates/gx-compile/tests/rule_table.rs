@@ -106,7 +106,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 48] = [
+    let table: [Row; 50] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -138,10 +138,12 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(UntapEachOtherStep, "player rule", pr),
         rr(MayStayTapped, "player rule", pr),
         rr(CantBeCountered, "player rule", pr),
+        rr(SpellsCantBeCountered(Filter::Any, true), "player rule", pr),
         rr(NoLegendRule, "player rule", pr),
         rr(CantPlayLands, "player rule", pr),
         rr(HandSizeBy(-1), "player rule", pr),
         rr(CantBeTargeted(Filter::Spell), "player rule", pr),
+        rr(CantActivateSome(gx_ir::rule::Activated::NotMana, Filter::Any), "player rule", pr),
         rr(DamageFloor(1), "player rule", pr),
         rr(UntapLimit(1, Filter::Any), "player rule", pr),
         rr(
@@ -200,8 +202,9 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
             MayStayTapped | CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_)
             | CantBeRegenerated
-            | CantHappen(_) => {}
-            CantBeTargeted(_) | DamageFloor(_) | UntapLimit(..) => {}
+            | CantHappen(_)
+            | SpellsCantBeCountered(..) => {}
+            CantBeTargeted(_) | CantActivateSome(..) | DamageFloor(_) | UntapLimit(..) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
             MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
             CantAttackYou { .. }

@@ -143,6 +143,7 @@ files! {
     vizier_library = "vizier_library.rs",
     vizier_mana_source = "vizier_mana_source.rs",
     vizier_meld = "vizier_meld.rs",
+    vizier_named = "vizier_named.rs",
     vizier_names = "vizier_names.rs",
     vizier_numbers = "vizier_numbers.rs",
     vizier_observe = "vizier_observe.rs",

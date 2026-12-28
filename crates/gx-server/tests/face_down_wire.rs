@@ -7,6 +7,7 @@ gx_alloc::install!();
 
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, Scratch, St};
+use gx_server::record::Happened;
 use gx_server::view::{Defs, For, write_event, write_view_with};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
@@ -176,7 +177,10 @@ fn hidden_exile(card: u16, seat: u8) -> String {
     out.obj();
     out.arr_at("events");
     for ev in &rows {
-        write_event(&mut out, &mut f, ev);
+        let obj = |v: u32| f.g.slots.get(usize::from(v as u16)).copied();
+        let objs = [obj(ev.a), obj(ev.b)];
+        let h = Happened { ev: *ev, objs, left: 0 };
+        write_event(&mut out, &mut f, &h);
     }
     out.end_arr();
     out.end_obj();

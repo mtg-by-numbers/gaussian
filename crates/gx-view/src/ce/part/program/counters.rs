@@ -89,6 +89,8 @@ macro_rules! items {
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
                 | flag(self.reads_counters_put(), r::COUNTERS_PUT)
                 | flag(self.reads_fought(), r::FOUGHT)
+                | flag(self.reads_crewed(), r::CREWED)
+                | flag(self.reads_base_size(), r::BASE_SIZE)
                 | flag(self.reads_was_cast(), r::WAS_CAST)
                 | flag(self.shares_target_types(), r::LEFT_TYPES)
                 | flag(self.reads_pairs(), r::PAIR)
@@ -101,6 +103,16 @@ macro_rules! items {
         /// Whether some filter asks what blocks its source, or what its source blocks (CR 509.1g,
         /// 608.2h): what blocked an attacker as it left is kept only then. False by default.
         fn reads_fought(&self) -> bool {
+            false
+        }
+        /// Whether some filter asks what crewed or saddled a permanent this turn (CR 702.122c,
+        /// 702.171c): the creatures tapped for it are noted only then. False by default.
+        fn reads_crewed(&self) -> bool {
+            false
+        }
+        /// Whether some filter asks for a base power or toughness (CR 208.4b): the layer walk keeps
+        /// it only then. False by default.
+        fn reads_base_size(&self) -> bool {
             false
         }
         /// Whether some filter asks whether an object was cast (CR 601.2a;

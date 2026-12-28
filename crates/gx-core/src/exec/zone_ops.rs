@@ -88,6 +88,9 @@ impl Exec<'_> {
         {
             return Ok(true);
         }
+        if prog.has_turn_rules() && crate::marks::turn_rule::shields(g, prog, si) {
+            return Ok(true);
+        }
         if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {
             return Ok(false);
         }

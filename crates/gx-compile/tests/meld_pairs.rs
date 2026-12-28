@@ -13,11 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The meld cards that are not supported though a card of their pair is, by Oracle id, each with
 /// the kinds it misses.
 const UNSUPPORTED: &[(&str, &[&str])] = &[
-    // A half: its trigger has a condition of three parts.
-    (
-        "42bccda5-1754-4619-b94f-7a72f934a718",
-        &["engine:intervening if reads Test"],
-    ),
     // The half with the meld instruction of the pair whose card, below, does not lower.
     (
         "df2af646-3e5b-43a3-8f3e-50565889f456",

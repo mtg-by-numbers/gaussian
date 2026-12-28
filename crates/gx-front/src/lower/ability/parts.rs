@@ -47,9 +47,15 @@ pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::super::players::by_each(op) {
         return r;
     }
+    if let Some(r) = super::beneath(op) {
+        return r;
+    }
     match kind(op) {
         Some("CreateTokens") if kind(field(args(op), "players")) == Some("Union") => {
             unions::tokens_for_each(args(op))
+        }
+        Some("CreateTokens") if unions::all_but_one(field(args(op), "players")) => {
+            unions::tokens_but_for(args(op))
         }
         Some("CreateTokens") => super::super::tokens::effects(args(op)),
         // Written by `players::took` only: the looped player is kept for a later loop.

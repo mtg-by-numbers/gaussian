@@ -4,6 +4,7 @@
 //! | Member | IR | CR |
 //! |---|---|---|
 //! | `activators` | [`Limits::any_player`]; null is the controller alone | 602.2 |
+//! | `modifiers`: only your opponents may activate | [`Limits::any_player`], [`ActCond::ByAnOpponent`] | 602.2 |
 //! | `once`, `once_each_turn`, `sorcery` | the limit of that name | 602.5b, 602.5d |
 //! | `keyword` | `Exhaust` keeps "only once"; `Boast` and `Forecast` are a condition with once each turn | 702.177a, 702.142a, 702.57b |
 //! | `keyword`: `PowerUp`, with `once` | [`ActCond::PowerUp`] | 702.193a |
@@ -36,14 +37,37 @@ fn refuse() -> Refusal {
     shape("activation limits")
 }
 
+/// The one condition of the two an ability may word, its own and how often a turn. "Only your opponents may
+/// activate" takes that place too (CR 602.2).
+fn one_cond(
+    own: Option<ActCond>,
+    most: Option<ActCond>,
+    theirs: bool,
+) -> Result<Option<ActCond>, Refusal> {
+    let theirs = theirs.then_some(ActCond::ByAnOpponent);
+    match [own, most, theirs]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        _ => Err(refuse()),
+    }
+}
+
 /// An activated ability's [`Limits`] and the generic cost reduction its modifiers carry (CR
 /// 602.5, 601.2f). Every activated ability, equip among them, reads its limits here.
 pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Refusal> {
     let l = l.unwrap_or(&Value::Null);
     let mods = field(l, "modifiers");
+    let theirs = opponents_only(mods);
+    let none = Value::Arr(Vec::new());
+    let mods = if theirs { &none } else { mods };
     let most = max_per_turn(mods)?;
     let red = if most.is_some() { None } else { reduce(mods)? };
-    let any_player = any_player(l)?;
+    let any_player = any_player(l)? || theirs;
     let once = once(l)?;
     let set = |k: &str| matches!(l.get(k), Some(Value::Bool(true)));
     let mut lim = Limits {
@@ -76,10 +100,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Re
     } else {
         Some(act_cond::cond(c)?)
     };
-    lim.cond = match (cond, most) {
-        (Some(_), Some(_)) => return Err(refuse()),
-        (c, m) => c.or(m),
-    };
+    lim.cond = one_cond(cond, most, theirs)?;
     if any_player && lim.cond.as_ref().is_some_and(act_cond::activators_own) {
         return Err(refuse());
     }
@@ -199,6 +220,19 @@ fn any_player(l: &Value) -> Result<bool, Refusal> {
         Some(n) if kind(n) == Some("All") && null(n.get("args")) => Ok(true),
         _ => Err(refuse()),
     }
+}
+
+/// Whether the one modifier is "only your opponents may activate this ability" (CR 602.2,
+/// 102.3). Any other who is left to [`reduce`], which refuses it.
+fn opponents_only(mods: &Value) -> bool {
+    let Some([m]) = mods.arr() else {
+        return false;
+    };
+    let who = field(args(m), "OnlyBy");
+    kind(m) == Some("ActivationRule")
+        && kind(who) == Some("OpponentsOf")
+        && kind(args(who)) == Some("AbilityController")
+        && null(args(who).get("args"))
 }
 
 /// Whether `limits.once` is set: "activate only once" (CR 602.5b), the

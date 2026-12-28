@@ -1,23 +1,25 @@
 //! `gx-compile::layout::statetrig`: a state trigger (`TriggerEvent::State`;
 //! CR 603.8).
 //!
-//! The row is `On::State`, which hears no event: `gx-core::trigger::check_state`
-//! tests the row's condition whenever state-based actions are checked, and
-//! pends the ability once; the ability does not pend again until it has left
-//! the stack (CR 603.8). The condition is [`cond::SOURCE`] with the filter
-//! the event names: the source, counting counters (`Filter::Counters`).
+//! The row is `On::State`, which hears no event: `gx-core::trigger::check_state` tests the row's
+//! condition after each batch of events and pends the ability once; it does not pend again until it
+//! has left the stack (CR 603.8).
 //!
-//! A `StateCount` event (CR 603.8: a count of permanents, "when you control no
-//! Islands") makes the row the very `cond::COUNT` an intervening "if" over that
-//! count makes ([`routine::trigger_cond_on`]; "no other" is the `Source`
-//! exclusion it re-attaches); `gx-core::trigger::program::state_holds` tests it
-//! with the one evaluator intervening "if"s use.
+//! | State | Row |
+//! |---|---|
+//! | counters on the source | [`cond::SOURCE`] with that filter |
+//! | a count of objects against a number, with no "if" beside it | [`cond::COUNT`], the row an intervening "if" over that count makes ([`routine::trigger_cond_on`]) |
+//! | any other | [`cond::TESTED`]: the ops the routine holds for the state and then for the ability's own intervening "if" ([`body`]) |
 //!
-//! Refused by name: any other filter (`engine:state trigger filter`), and an
-//! intervening "if" or a turn limit beside it (the row has one condition); for
-//! a count: an opponents' set unless the test is "more than none"
-//! (`engine:state trigger opponent count`, the count sums all opponents, CR
-//! 109.5) and a chosen colour (`engine:state trigger chosen colour`).
+//! As the ability resolves only its "if" is asked again, never its state (CR 603.4, 603.8): the
+//! routine jumps over the state's ops (`routine::flow::cmps::on_event`).
+//!
+//! Refused by name: any other filter over the source (`engine:state trigger filter`), a turn limit
+//! (`engine:state trigger with a limit`), an op the row cannot run ([`super::tested`]), and for a count
+//! an opponents' set unless the test is "more than none" (`engine:state trigger opponent count`:
+//! the count sums all opponents, CR 109.5).
+
+use std::borrow::Cow;
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect};
@@ -29,8 +31,7 @@ use gx_prog::spell::{Cond, On, cond};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine;
 
-/// Whether `f` names the opponents' permanents or a chosen colour: the first
-/// sums all opponents, the second reads a choice the row cannot see.
+/// Whether `pick` holds of `f` or a part of it.
 fn reads(f: &Filter, pick: fn(&Filter) -> bool) -> bool {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| reads(x, pick)),
@@ -62,9 +63,6 @@ fn count(set: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond, Refusal> 
         filter: f, players, ..
     } = set
     {
-        if reads(f, |x| matches!(x, Filter::ChosenColour)) {
-            return Err("engine:state trigger chosen colour".into());
-        }
         // One opponent having that many is not all opponents having it
         // together; the two agree only for "more than 0" (CR 109.5).
         let some = matches!((op, n), (Cmp::Gt, 0) | (Cmp::Ge, 1));
@@ -106,46 +104,62 @@ fn count(set: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond, Refusal> 
     routine::trigger_cond_on(&body, On::State, st)
 }
 
-/// The counters filter of the state `f` (the event's filter with the source's
-/// own identity peeled off), or `None` for any other shape.
-fn counters(f: &Filter) -> Option<&Filter> {
-    match f {
-        Filter::AllOf(v) => match v.as_slice() {
-            [
-                c @ Filter::Counters { .. },
-                Filter::SameObject(ObjRef::Source),
-            ] => Some(c),
-            _ => None,
-        },
+/// The row kind that asks the state `k`, or `None` when the routine's ops do.
+fn plain(k: &C, st: &Subtypes) -> Result<Option<Cond>, Refusal> {
+    Ok(match k {
+        C::Is(ObjRef::Source, f @ Filter::Counters { .. }) => Some(Cond {
+            kind: cond::SOURCE,
+            filter: filter::compile_with(f, Site::Other, st, filter::fills::STATE)?,
+            ..Cond::default()
+        }),
+        C::Is(ObjRef::Source, _) => return Err("engine:state trigger filter".into()),
+        // CR 607.2d: what the source chose is read by the ops.
+        C::Compare(Value::Count(set), ..) if chosen(set) => None,
+        C::Compare(Value::Count(set), op, Value::Fixed(n)) => Some(count(set, *op, *n, st)?),
         _ => None,
-    }
+    })
 }
 
-/// The row's condition: for a `State` event the source's counters test (`got`,
-/// from the earlier steps, must be empty), else `got` unchanged.
-pub(super) fn cond(
-    ev: &TriggerEvent,
-    got: (Cond, u8),
+/// Whether the objects counted are told by a colour the source chose.
+fn chosen(set: &ObjSet) -> bool {
+    matches!(set, ObjSet::Zone { filter, .. } if reads(filter, |x| matches!(x, Filter::ChosenColour)))
+}
+
+/// Whether the ability has an intervening "if" of its own.
+fn has_if(b: &Body) -> bool {
+    matches!(b.effects.first(), Some(Effect::Intervening(_)))
+}
+
+/// The body the routine of a trigger on `ev` is compiled from: a state no row kind asks alone stands
+/// before the ability's own "if". A turn limit or a batch refuses: the row has neither.
+pub(super) fn body<'a>(
+    (ev, limited): (&TriggerEvent, bool),
+    b: &'a Body,
     st: &Subtypes,
-) -> Result<(Cond, u8), Refusal> {
-    if !matches!(ev, TriggerEvent::State(_) | TriggerEvent::StateCount(..)) {
-        return Ok(got);
-    }
-    if got.0.kind != cond::NONE || got.1 != 0 {
-        return Err("engine:state trigger with a condition".into());
-    }
-    let f = match ev {
-        TriggerEvent::StateCount(set, op, n) => return Ok((count(set, *op, *n, st)?, 0)),
-        TriggerEvent::State(f) => f,
-        _ => return Ok(got),
+) -> Result<Cow<'a, Body>, Refusal> {
+    let TriggerEvent::State(k) = ev else {
+        return Ok(Cow::Borrowed(b));
     };
-    let c = counters(f).ok_or_else(|| Refusal::from("engine:state trigger filter"))?;
-    Ok((
-        Cond {
-            kind: cond::SOURCE,
-            filter: filter::compile_with(c, Site::Other, st, filter::fills::STATE)?,
-            ..Cond::default()
-        },
-        0,
-    ))
+    if limited {
+        return Err("engine:state trigger with a limit".into());
+    }
+    if plain(k, st)?.is_some() && !has_if(b) {
+        return Ok(Cow::Borrowed(b));
+    }
+    let mut b = b.clone();
+    b.effects
+        .insert(0, Effect::Intervening(C::OnEvent(k.clone())));
+    Ok(Cow::Owned(b))
+}
+
+/// The row's condition for the state `k`, whose routine `c` is that of [`body`].
+pub(super) fn row(k: &C, c: &routine::Compiled, st: &Subtypes) -> Result<Cond, Refusal> {
+    if c.asks.is_some() {
+        return super::tested::row(
+            (On::State, &TriggerEvent::State(Box::new(k.clone()))),
+            c,
+            "engine:state trigger".into(),
+        );
+    }
+    plain(k, st)?.ok_or_else(|| "engine:state trigger".into())
 }

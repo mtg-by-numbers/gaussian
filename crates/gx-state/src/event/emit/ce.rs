@@ -95,6 +95,16 @@ pub mod dur {
     /// For as long as the card in exile whose ObjRef is `until` stays there, on the one object in
     /// `scope` (CR 702.99c): "encoded". It ends with either object, whoever controls the other.
     pub const WHILE_IN_EXILE: u8 = 12;
+    /// Until the end of the record's controller's next turn (CR 611.2a, 514.2): `until` is the number of
+    /// the turn it was made in, which is never that turn. It ends in the cleanup step; when that
+    /// player has left the game, as the turn would have begun (CR 800.4m).
+    pub const END_OF_YOUR_NEXT_TURN: u8 = 13;
+
+    /// Whether the turn of seat `active` is the "your next turn" of `seat` (CR 611.2a), for what was made
+    /// in this same turn (`made_now`) or an earlier one. An extra turn is one (CR 500.7).
+    pub const fn is_your_next_turn(seat: u8, active: u8, made_now: bool) -> bool {
+        seat == active && !made_now
+    }
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain
@@ -104,7 +114,12 @@ pub mod dur {
     pub const fn is_clock(kind: u8) -> bool {
         matches!(
             kind,
-            END_OF_TURN | UNTIL_STEP | UNTIL_YOUR_NEXT_TURN | END_OF_COMBAT | NEXT_TURN_OF
+            END_OF_TURN
+                | UNTIL_STEP
+                | UNTIL_YOUR_NEXT_TURN
+                | END_OF_COMBAT
+                | NEXT_TURN_OF
+                | END_OF_YOUR_NEXT_TURN
         )
     }
 }

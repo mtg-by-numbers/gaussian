@@ -32,7 +32,8 @@ pub mod prop {
     /// or a non-attacker (CR 120.3, 506.3, 508.1b, 608.2b).
     pub const ATTACKED: u8 = 14;
     /// 1 if the seat the operand names holds the monarch designation, else 0
-    /// (CR 726.2, 726.3): no monarch at all reads 0 for every seat.
+    /// (CR 726.2, 726.3): no monarch at all reads 0 for every seat. The high
+    /// byte of `GET` names another designation by its id (CR 727.2).
     pub const MONARCH: u8 = 15;
     /// 1 if the seat the operand names declared an attacker this turn, else
     /// 0 (CR 508.1, 508.4: "if you attacked this turn"; a creature put onto
@@ -156,6 +157,9 @@ pub mod prop {
     /// such as the spell or ability a permanent became the target of: a reference that may be gone
     /// (CR 400.7); the operand is not read ([`crate::spell::names_other`]).
     pub const EVENT_OTHER: u8 = 54;
+    /// The operand's Ring-bearer (CR 701.54a, 701.54e): the operand is a seat, the value the object
+    /// on the battlefield under its control that has the designation; none when there is none.
+    pub const RING_BEARER: u8 = 55;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
@@ -249,6 +253,10 @@ pub mod values {
     pub const COLOUR_PAIRS: u8 = 9;
     /// The kinds of counters on them (CR 122.1).
     pub const COUNTER_KINDS: u8 = 10;
+    /// The planeswalker types (CR 205.3j).
+    pub const PLANESWALKER_TYPES: u8 = 11;
+    /// The names of their unlocked doors (CR 709.5, 709.5j).
+    pub const DOOR_NAMES: u8 = 12;
     /// Set beside a code: the routine's own source is left out ("other").
     pub const OTHER: u8 = 0x80;
     /// Set beside a code: the members of a set register are counted, not the objects a filter
@@ -283,7 +291,7 @@ pub mod values {
             false => None,
         };
         let most = if set.is_some() { REGISTERS } else { 1 };
-        if prop > COUNTER_KINDS || reg >= most {
+        if prop > DOOR_NAMES || reg >= most {
             return None;
         }
         Some(Asked {

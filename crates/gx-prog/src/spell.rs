@@ -551,6 +551,8 @@ pub enum On {
     Proliferates,
     /// A player completes a dungeon (CR 309.7): the `Designate` that counts it. Appended.
     CompletesDungeon,
+    /// A player shuffles their library (CR 701.24a): the `Shuffle` of it, whatever is in it. Appended.
+    Shuffles,
 }
 
 /// Sorts of activated abilities (`Program::ability_sort`), 0 for one no trigger names, and the word of
@@ -690,6 +692,8 @@ pub struct CountRead {
     pub to: u16,
     /// The register they leave it in.
     pub reg: u8,
+    /// Whether the word takes no fewer: a triggered ability with too few to choose is removed (CR 603.3d).
+    pub exact: bool,
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks

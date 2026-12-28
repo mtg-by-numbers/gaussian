@@ -54,8 +54,10 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         let outer = core::mem::replace(&mut t.this_way, new);
         let own = Performed::of_mode(&mode, &t.performed);
         let amounts = core::mem::replace(&mut t.performed, own);
+        let objects = t.own_objects();
         let done = super::created::mode_lines(effects, c, t);
         (t.this_way, t.performed) = (outer, amounts);
+        t.made_objects(objects);
         done?;
         t.release(mark, c);
         let next = t.pc();

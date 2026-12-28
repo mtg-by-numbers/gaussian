@@ -60,6 +60,8 @@ group! {
     SaddledAtAnyTime,
     /// A creature's crewing bonus counts to saddle (wrong, CR 702.171a).
     CrewBonusSaddles,
+    /// Any cost that taps a total power is crew's (wrong, CR 702.122a, 702.122b).
+    PowerTapIsCrew,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -184,6 +186,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.171a"],
         &["a-real-crewing-bonus-does-not-count-to-saddle"],
     ),
+    (
+        M::PowerTapIsCrew,
+        &["702.122b"],
+        &["a-real-cost-of-total-power-that-is-not-crew-takes-no-crewing-bonus"],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -214,6 +221,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MountStaysUnsaddled, "gx-compile::routine::keyword_act"),
     (M::SaddledAtAnyTime, "gx-front::lower::ability::tapcost"),
     (M::CrewBonusSaddles, "gx-compile::layout::parts::legs"),
+    (M::PowerTapIsCrew, "gx-compile::layout::parts::legs"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
@@ -247,5 +255,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::MountStaysUnsaddled => Some("saddle-undesignated"),
         M::SaddledAtAnyTime => Some("saddle-any-time"),
         M::CrewBonusSaddles => Some("saddle-takes-crew-bonus"),
+        M::PowerTapIsCrew => Some("power-tap-is-crew"),
     }
 }

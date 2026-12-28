@@ -75,6 +75,7 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         cond::RENOWNED => renowned_row(g, source, c),
         cond::DURING_COMBAT => super::during_combat(g),
         cond::STEP => super::step_row(g, c, ctl),
+        cond::FIRST_TURNS => super::first_turns(g, c, ctl),
         cond::PARTY_SIZE => super::own_total(g, v, prog, c, ctl),
         cond::DISTINCT_COLOURS => distinct::holds(g, v, prog, c, &cx),
         cond::ACTIVE => {
@@ -93,7 +94,7 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         | cond::HIGHEST_OF
         | cond::OPP_COUNT
         | cond::DEFENDER_MOST_LIFE
-        | cond::DEFENDER_COUNT => compare::holds(g, v, prog, c, &cx, ctl),
+        | cond::DEFENDER_COUNT => compare::holds(g, v, prog, c, &cx, (ctl, None)),
         // A kind of `cond::OUTSIDE_TRIGGER` without an arm would read as "the
         // condition is not met".
         _ => {

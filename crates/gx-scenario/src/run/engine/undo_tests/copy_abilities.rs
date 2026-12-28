@@ -75,3 +75,17 @@ fn copies_of_spells_with_exceptions_are_undone_saved_and_loaded() {
     );
     each_action_undone_and_forked("707/a-real-copied-creature-spell-is-a-spirit-with-another-size");
 }
+
+/// The question which card in a graveyard it copies, its own counters beside the copied ones, and a second
+/// question after the first (CR 614.12a, 614.12, 707.5).
+#[test]
+fn entries_as_a_copy_that_add_something_are_undone_saved_and_loaded() {
+    for name in [
+        "707/a-real-creature-with-exceptions-copies-a-card-in-a-graveyard",
+        "614/a-real-copier-with-x-has-x-counters-beside-those-of-the-copied-card",
+        "614/a-real-copy-of-a-creature-you-control-has-a-shield-counter",
+        "707/a-real-copier-that-copies-a-copier-has-only-the-counters-of-the-last-text",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

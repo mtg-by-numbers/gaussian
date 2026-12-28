@@ -25,6 +25,7 @@ priority p1
 p1 play @land
 [expect]
 decision p1 choose
+not-offered choose @shore
 [actions]
 # 0 is the other effect.
 p1 choose 0
@@ -32,7 +33,7 @@ p1 choose 0
 decision p1 choose
 not-known @shore p2
 [actions]
-p1 choose 1
+p1 choose done
 [expect]
 zone @land battlefield
 tapped @land

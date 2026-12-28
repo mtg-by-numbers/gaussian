@@ -5,7 +5,7 @@
 //! returns the object for the caller's follow-up (`moved`). Cost: one slot
 //! read and one event.
 
-use gx_prog::op::{Instr, Opcode, SHOWN_MOVE};
+use gx_prog::op::{Arg, Instr, Opcode, SHOWN_MOVE};
 use gx_state::event::emit::seen;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
@@ -154,6 +154,14 @@ impl Exec<'_> {
             // CR 401.7: `k` cards above it, or the bottom of a shorter library.
             k if k > position::FROM_TOP && zop as u8 == zone_code::LIBRARY => {
                 Pos::FromTop(u16::from(k & !position::FROM_TOP))
+            }
+            // CR 401.7, 608.2h: the same, with a number that was counted before.
+            k if k & !position::REGISTER == position::BENEATH
+                && zop as u8 == zone_code::LIBRARY =>
+            {
+                let r = Arg::Reg(k & position::REGISTER);
+                let above = self.val(routine, r, pc, op)?.unwrap_or(0);
+                Pos::FromTop(above.min(0xFFFE) as u16)
             }
             _ => return Err(bad),
         };

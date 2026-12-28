@@ -246,6 +246,7 @@ pub mod edge {
                 | PLUS_ONE_PUT
                 | SCRIED
                 | SURVEILLED
+                | CYCLED
         )
     }
 
@@ -297,6 +298,8 @@ pub mod edge {
     pub const SCRIED: u8 = 16;
     /// A player surveilled (CR 701.25d); the filter is any.
     pub const SURVEILLED: u8 = 17;
+    /// A card cycled (CR 702.29c), counted as [`DISCARDED`] is, which it is too.
+    pub const CYCLED: u8 = 19;
     /// The flag of the edge of an object that moved between two zones ([`moved`]).
     pub const MOVED: u8 = 0x40;
     /// The zone codes of [`moved`], `gx_state::zone::ZoneKind`'s numbers.

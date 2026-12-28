@@ -11,7 +11,7 @@
 use super::{args, kind};
 use crate::json::Value;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{Designation, Filter, KeywordFamily, Zone};
+use gx_ir::filter::{Designation, Filter, KeywordFamily, Prop, Zone};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The filter an `ObjectFilter::State` atom `v` lowers to, or `None` for any
@@ -35,6 +35,9 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Goaded") => Some(Filter::Goaded),
         Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
         Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),
+        // CR 208.4b.
+        Some("PowerAboveBase") => Some(Filter::BaseSize(Prop::Power, Cmp::Gt, None)),
+        Some("PowerDiffersFromBase") => Some(Filter::BaseSize(Prop::Power, Cmp::Ne, None)),
         Some("HasX") => Some(Filter::HasFamily(KeywordFamily::HasX)),
         // CR 113.1a: any text at all is an ability, one a basic land type gives too.
         Some("NoAbilities") => Some(Filter::Not(Box::new(Filter::HasFamily(

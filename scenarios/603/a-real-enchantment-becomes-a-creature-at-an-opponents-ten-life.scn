@@ -1,0 +1,65 @@
+# An enchantment becomes a 3/2 creature, if it is an enchantment, when it sees an opponent at 10 or
+# less life, its controller being at 5. It triggers once: a creature that is no longer an enchantment
+# does not hear the state again.
+scenario a-real-enchantment-becomes-a-creature-at-an-opponents-ten-life
+cites 603.8
+source cr-rule 603.8
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "ops bring about the state the trigger waits for: when it triggers is the fact, and what brings the state about is not asked"
+def "Sleeping Seal" oracle e9e5e17a-95fc-41b7-af4f-aec4802960a0
+
+[setup]
+life p1 5
+life p3 11
+card p1 battlefield "Sleeping Seal" as @s1
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+has-type @s1 enchantment
+not-type @s1 creature
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op LOSE_LIFE p3 1
+p1 pass
+
+[expect]
+events TriggerPend 1
+not-type @s1 creature
+
+[actions]
+p2 op GAIN_LIFE p4 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 op LOSE_LIFE p3 1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @s1 creature
+not-type @s1 enchantment
+stats @s1 3 2
+events TriggerPend 1
+
+[actions]
+p1 op LOSE_LIFE p3 1
+
+[expect]
+has-type @s1 creature
+events TriggerPend 1

@@ -70,6 +70,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
         | Filter::DealtDamageToPlayer { .. } => return Err(HISTORY_IN_STATIC.into()),
+        Filter::Crewed(..) | Filter::CrewedBy(..) => return Err(atom("crewed or saddled")),
         // CR 122.6: the program scope reads the turn's mark (`program_scope`).
         Filter::CountersPut { .. } => return Err(atom("counters put")),
         // CR 702.95b: the program scope reads the pair (`program_scope`).
@@ -97,7 +98,9 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::ArrivedThisTurn(_) => return Err(atom("turn history")),
         // CR 701.37b: a designation is tested by the program scope (`program_scope`).
         Filter::Designated(_) => return Err(atom("designation")),
-        Filter::PowerVsToughness(_) => return Err(atom("compare")),
+        Filter::PowerVsToughness(_) | Filter::BaseSize(..) => {
+            return Err(atom("compare"));
+        }
         // CR 301.5, 303.4: permanents attached to an object are tested by the
         // program scope (`program_scope`).
         Filter::AttachedTo(_) | Filter::AttachedToMatching(_) => return Err(atom("attached to")),

@@ -1,0 +1,46 @@
+# The creature has as many +1/+1 counters as artifacts were shown from the hand for it. Its player shows
+# two (CR 614.12a, 701.20a).
+scenario a-real-creature-enters-with-a-counter-for-each-of-two-cards-shown
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Shown Machine" oracle 76bdc626-f51b-420a-ac5c-5ab33772fabe
+def "Rock" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Wing" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Shown Machine" as @v
+card p1 hand "Rock" as @a
+card p1 hand "Wing" as @b
+card p1 hand "Rock" as @c
+card p1 hand "Bear" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @v battlefield
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @d
+not-offered choose @v
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose done
+
+[expect]
+decision p1 priority main1
+counter @v +1/+1 2
+stats @v 4 4
+known @a p2
+not-known @c p2

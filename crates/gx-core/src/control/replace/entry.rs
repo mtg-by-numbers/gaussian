@@ -128,8 +128,7 @@ fn first_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// as the rows of the batch do (CR 101.4; `replace::apnap`), so every mark of a player before `early` is
 /// asked before theirs. Among the marks of one player the early ones come first.
 pub(super) fn turn_first(any: Option<u8>, early: Option<u8>) -> bool {
-    // Engine point (CR 101.4, wrong): the early choices of all players come first.
-    any != early && !gx_state::mutant::on("early-choice-out-of-turn")
+    any != early && !turns::out_of_turn()
 }
 
 /// The seat that chooses for staged mark `row` of `f`: the entering
@@ -269,10 +268,10 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if link == crate::chosen::TRIBUTE_LINK {
         return tribute::run(cx, f, (row, seat));
     }
-    if let Some(s) = seat.filter(|_| link == crate::chosen::ENTER_PRICE_LINK)
-        && !price::payable(cx, f, row, s)
+    if link == crate::chosen::ENTER_PRICE_LINK
+        && let Some(flow) = price::run(cx, f, (row, seat))?
     {
-        return price::settle(cx, f, row, (s, false)).map(|()| Flow::Continue);
+        return Ok(flow);
     }
     if seat.is_some() && bars_counter(cx, f, (row, link))? {
         return uncounted(cx, f, (row, link)).map(|()| Flow::Continue);
@@ -500,26 +499,9 @@ fn entry_drop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     row: usize,
 ) -> Result<Flow, StepError> {
-    // A reveal land's mark stands with the `Reveal` row after it: no choice
-    // made, neither is kept (CR 701.20a).
-    let o = Off::at(G::SLOTS);
-    let reveal = crate::act::entering::chosen::link_of(&frame_row(cx, f, &o, row))
-        == Some(crate::chosen::REVEAL_LINK);
-    entry_drop_n(cx, f, row, if reveal { 2 } else { 1 })
-}
-
-/// [`entry_drop`] of `n` rows from `row` on.
-#[cold]
-#[inline(never)]
-fn entry_drop_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    row: usize,
-    n: usize,
-) -> Result<Flow, StepError> {
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
-    let out = entry_drop_with(cx, f, row, n, &mut rows);
+    let out = entry_drop_with(cx, f, row, &mut rows);
     cx.env.derive.work.put_repl(rows.into_buf());
     out.map(|()| Flow::Continue)
 }
@@ -528,14 +510,11 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     row: usize,
-    n: usize,
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
     let (batch, cursor) = load(cx, f, rows)?;
     let k = rows.n;
-    for _ in 0..n {
-        rows.remove(row);
-    }
+    rows.remove(row);
     let cursor = turns::moved(f.pc, cursor, (row, k), rows);
     put_back(cx, f, rows, (batch, cursor), false)
 }
@@ -606,44 +585,12 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = Off::at(G::SLOTS);
     let at = packed::spot(cx.g, f, &o, row)? + 8;
     if link == crate::act::entering::aura::HOST_TAG {
-        // CR 303.4f: the answer is a target operand; the row names the player,
-        // or the permanent live.
-        let value = match crate::legal::operand::target(u32::from(value)) {
-            Ref::Seat(s) => {
-                let host = gx_state::event::emit::player_host(s).to_u32();
-                return cx.set(at, 4, u64::from(host));
-            }
-            Ref::Object(slot) => slot,
-        };
-        let r = cx.g.regions();
-        let inc = r.slots.get(usize::from(value)).map(|s| s.incarnation);
-        let Some(incarnation) = inc else {
-            entry_drop(cx, f, row)?;
-            return Ok(());
-        };
-        let host = gx_state::store::ObjRef {
-            slot: value,
-            incarnation,
-        };
-        return cx.set(at, 4, u64::from(host.to_u32()));
-    }
-    if link == crate::chosen::REVEAL_LINK {
-        // CR 701.20a, 118.12: a revealed card stays staged; declining enters
-        // the land tapped and shows nothing. The mark is not kept either way.
-        if value == crate::chosen::REVEAL_DECLINE
-            && !gx_state::mutant::on("reveal-decline-untapped")
-        {
-            tap_move(cx, f, row)?;
-            entry_drop_n(cx, f, row, 2)?;
-        } else {
-            entry_drop_n(cx, f, row, 1)?;
-        }
-        return Ok(());
+        return answer_host(cx, f, (row, at), value);
     }
     if link == crate::chosen::ENTER_PRICE_LINK {
         let seat = mark_seat(cx, f, row).ok_or(StepError::BadFrame(f.at))?;
         let pays = value != crate::chosen::ENTER_PRICE_DECLINE;
-        return price::settle(cx, f, row, (seat, pays));
+        return price::settle(cx, f, row, (seat, pays.then_some(&[])));
     }
     if link == crate::chosen::COUNTER_CHOICE_LINK {
         return counters::settle(cx, f, row, value);
@@ -670,6 +617,31 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     };
     cx.set(at, 4, u64::from(link) | u64::from(n) << 16)?;
     raise_lore(cx, f, row, n)
+}
+
+/// Settles the host mark at `row` of `f`, its operand at `at`, by target operand `value`: the row names the
+/// player, or the permanent live (CR 303.4f).
+fn answer_host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, at): (usize, usize),
+    value: u16,
+) -> Result<(), StepError> {
+    let slot = match crate::legal::operand::target(u32::from(value)) {
+        Ref::Seat(s) => {
+            let host = gx_state::event::emit::player_host(s).to_u32();
+            return cx.set(at, 4, u64::from(host));
+        }
+        Ref::Object(slot) => slot,
+    };
+    let r = cx.g.regions();
+    let inc = r.slots.get(usize::from(slot)).map(|s| s.incarnation);
+    let Some(incarnation) = inc else {
+        entry_drop(cx, f, row)?;
+        return Ok(());
+    };
+    let host = gx_state::store::ObjRef { slot, incarnation };
+    cx.set(at, 4, u64::from(host.to_u32()))
 }
 
 /// Answers the pending "enters under" mark `row` of `f` for a chooser who left the game, or who has no
@@ -819,36 +791,6 @@ fn kept_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     out
-}
-
-/// Sets the move that makes the object staged mark `row` of `f` names to enter
-/// tapped (CR 614.1d, 614.12): its `TAPPED` face bit, or the `CREATE_TAPPED`
-/// flag of a created token or copy.
-fn tap_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    row: usize,
-) -> Result<(), StepError> {
-    use gx_state::event::emit::enter_face;
-    let o = Off::at(G::SLOTS);
-    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
-    let Some(i) = (0..row).rev().find(|&i| {
-        let m = frame_row(cx, f, &o, i);
-        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
-            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
-    }) else {
-        return Ok(());
-    };
-    let mv = frame_row(cx, f, &o, i);
-    let base = packed::spot(cx.g, f, &o, i)?;
-    if mv.cause == gx_state::zone::Cause::Create as u8 {
-        let b = mv
-            .with_flags(mv.flags() | enter_face::CREATE_TAPPED)
-            .to_bytes();
-        let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
-        return cx.set(base + 12, 4, u64::from(word));
-    }
-    cx.set(base + 8, 4, u64::from(mv.b | enter_face::TAPPED))
 }
 
 /// Sets the +1/+1 `AddCounters` row after mark `row` of `f` (the amount-1 row

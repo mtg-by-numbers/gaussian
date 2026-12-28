@@ -257,6 +257,8 @@ fn samples() -> Vec<Filter> {
         F::WasDealtDamageBy(o),
         F::ConvokedSource,
         F::DealtDamageTo(o),
+        F::Crewed(gx_ir::cost::PowerTap::Crew, o),
+        F::CrewedBy(gx_ir::cost::PowerTap::Saddle, o),
         F::BlockingObject(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
         F::AttachedToMatching(Box::new(F::Type(CardType::Creature))),
@@ -280,6 +282,7 @@ fn samples() -> Vec<Filter> {
         F::Goaded,
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
+        F::BaseSize(Prop::Power, Cmp::Eq, Some(2)),
         F::HasAttached(Box::new(F::Subtype("Aura".into()))),
         F::NthCast(Box::new(F::Any), 1),
         F::Warped,
@@ -346,11 +349,14 @@ fn listed(f: &Filter) {
         | F::Goaded
         | F::Designated(_)
         | F::PowerVsToughness(_)
+        | F::BaseSize(..)
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
         | F::BlockingObject(_)
         | F::WasDealtDamageBy(_)
         | F::DealtDamageTo(_)
+        | F::Crewed(..)
+        | F::CrewedBy(..)
         | F::ConvokedSource
         | F::HasAttached(_)
         | F::DealtDamageToPlayer { .. }

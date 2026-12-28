@@ -1,0 +1,54 @@
+# The aura takes all abilities from the creature it is on while that creature is red. It is on a white one, which
+# gives flanking to others with flanking. So the attacker has it twice, and its blocker gets -1/-1 two times
+# (CR 702.25b, 611.3a).
+scenario a-real-giver-of-flanking-that-is-not-red-keeps-giving-it-under-an-aura-that-strips-red-creatures
+cites 702.25b 611.3a
+source cr-rule 702.25b
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Flanking Giver" oracle 7083dedd-b246-4fe0-b1ca-00c490ed9c6b
+def "Red Bane Aura" oracle 3de32046-454b-40be-b522-a3d1d5302b10
+def "Lancer" oracle 0bf619f9-4b19-404c-995f-f23a4b859dd4
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Flanking Giver" as @m
+card p2 battlefield "Red Bane Aura" attached @m
+card p1 battlefield "Lancer" as @x
+card p2 battlefield "Plain Giant" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @g @x
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @g 1 1

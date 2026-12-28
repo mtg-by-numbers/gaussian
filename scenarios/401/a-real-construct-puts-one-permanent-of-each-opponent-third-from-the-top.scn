@@ -1,0 +1,42 @@
+# One target for each opponent, or none: each goes third from the top of its own owner's library, all at once
+# (CR 401.7, 601.2c).
+scenario a-real-construct-puts-one-permanent-of-each-opponent-third-from-the-top
+cites 401.7
+source cr-rule 401.7
+seats 4
+format commander
+tag library zone oracle multiplayer
+def "Sorter" oracle f3838ff1-5403-4f3f-8531-36029c13fcfc
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Golem" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Filler Card" as @c
+card p3 library "Filler Card" as @d
+card p3 library "Filler Card" as @e
+card p3 library "Filler Card" as @f
+card p2 battlefield "Bear" as @t
+card p3 battlefield "Golem" as @u
+card p4 battlefield "Bear" as @v
+card p1 hand "Sorter" as @s
+card p1 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @s battlefield
+p1 choose target @t
+p1 choose target @u
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+library p2 @a @b @t @c
+library p3 @d @e @u @f
+zone @v battlefield

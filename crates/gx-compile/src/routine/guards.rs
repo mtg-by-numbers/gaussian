@@ -118,6 +118,15 @@ pub(crate) fn source_of(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
     }
 }
 
+/// The register with the controller's Ring-bearer as the instruction runs, dead when there is none
+/// (CR 701.54e, 608.2h).
+pub(crate) fn ring_bearer(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.controller, #{}", prop::RING_BEARER));
+    Ok(format!("r{r}"))
+}
+
 pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => Ok("ctx.self".into()),
@@ -157,6 +166,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::Returned(k) => t.returned_operand(k),
         ObjRef::Picked(k) => t.picked_operand(k),
         ObjRef::Bound(k) => t.bound_object(k),
+        ObjRef::RingBearer => ring_bearer(t),
         ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             host_of(o, t).unwrap_or_else(|| Err("compile:host".into()))
         }
@@ -250,6 +260,7 @@ pub(crate) fn emit_skips(
             ObjRef::EventDestination
             | ObjRef::GrantingObject
             | ObjRef::SourceOf(_)
+            | ObjRef::RingBearer
             | ObjRef::EventOther => resolve_obj(ex, t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
             ObjRef::Manifested(k) => t.made_operand(k)?,

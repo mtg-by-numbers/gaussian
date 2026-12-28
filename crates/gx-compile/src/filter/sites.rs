@@ -153,6 +153,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::WAS_DEALT_DAMAGE_BY_SOURCE
             | atom::DEALT_DAMAGE_TO_EVENT_OBJECT
             | atom::DEALT_DAMAGE_TO_PLAYER => "damage by the source",
+            atom::CREWED => "what crewed a permanent",
             atom::COUNTERS_PUT => "counters put this turn",
             atom::PAIRED => "paired creatures",
             atom::EVENT_OBJECT => "the event's object",
@@ -183,6 +184,7 @@ pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
         (atom::WAS_DEALT_DAMAGE_BY_SOURCE, "damage history"),
         (atom::DEALT_DAMAGE_TO_EVENT_OBJECT, "damage history"),
         (atom::DEALT_DAMAGE_TO_PLAYER, "damage history"),
+        (atom::CREWED, "crewed or saddled"),
         (atom::CONVOKED_SOURCE, "convoked"),
     ]
     .into_iter()
@@ -344,7 +346,9 @@ pub const SITES: &[Row] = &[
         name: "trigger condition",
         site: Site::Other,
         fills: fills::COND,
-        facts: &[Defender, Defending, Chosen, Operands, Counters, Mark],
+        facts: &[
+            Printed, Defender, Defending, Chosen, Operands, Counters, Mark,
+        ],
     },
     // The same count for a permanent that enters (`act::entering`).
     Row {

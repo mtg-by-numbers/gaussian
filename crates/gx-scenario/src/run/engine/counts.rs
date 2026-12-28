@@ -20,6 +20,8 @@ const RING: usize = 4096;
 /// A ring row's marker: a move into a graveyard by an effect or a mill, the
 /// object's slot in the low bits.
 const MOVE_GRAVE: u16 = 0x2000;
+/// Slot tag in `rows` for any other `ZoneMove` row (CR 101.4, 400.6).
+const MOVE_OTHER: u16 = 0x4000;
 
 /// Library rows [`Counts`] keeps; later ones are not counted.
 const LIB_ROWS: usize = 8192;
@@ -380,6 +382,20 @@ impl Counts {
         self.resolutions
     }
 
+    /// The batch id of the most recent `ZoneMove` row for `slot` still in the ring.
+    pub fn last_move_batch(&self, slot: u16) -> Option<u16> {
+        let start = self.tail.saturating_sub(RING as u64);
+        (start..self.tail)
+            .rev()
+            .filter_map(|t| self.at(t).and_then(|i| self.rows.get(i)))
+            .find(|r| {
+                r.0 == EventKind::ZoneMove as u8
+                    && (r.1 == Cause::Discard as u8 || r.3 & (MOVE_GRAVE | MOVE_OTHER) != 0)
+                    && r.3 & !(MOVE_GRAVE | MOVE_OTHER) == slot
+            })
+            .map(|r| r.2)
+    }
+
     /// `(batch, slot)` of every kept `Cause::Discard` zone move at or after `since`.
     pub fn discarded_since(&self, since: u64) -> Vec<(u16, u16)> {
         let start = since.max(self.tail.saturating_sub(RING as u64));
@@ -393,6 +409,25 @@ impl Counts {
             }
         }
         out
+    }
+
+    /// Whether the card in `slot` left a library after the last row of the discard `batch`, of those at or after
+    /// `since`, and the library rows show no other move of it since. What the rows no longer hold is a no.
+    pub fn came_after_discard(&self, since: u64, batch: u16, slot: u16) -> bool {
+        let start = since.max(self.tail.saturating_sub(RING as u64));
+        let last = (start..self.tail).rev().find(|&t| {
+            (self.at(t).and_then(|i| self.rows.get(i))).is_some_and(|r| {
+                (r.0, r.1, r.2) == (EventKind::ZoneMove as u8, Cause::Discard as u8, batch)
+            })
+        });
+        let Some(last) = last.filter(|_| self.lib_rows.len() < LIB_ROWS) else {
+            return false;
+        };
+        let card = |r: &&LibRow| {
+            r.at > last && r.slot == slot && matches!(r.what, LibWhat::Put | LibWhat::Gone)
+        };
+        let mut moves = self.lib_rows.iter().filter(card);
+        moves.next().is_some_and(|r| r.what == LibWhat::Gone) && moves.next().is_none()
     }
 
     /// The coins `seat` flipped at or after `since` that the ring still holds
@@ -465,7 +500,12 @@ impl FullLog for Counts {
             } else if k == EventKind::ZoneMove as u8 && ev.cause == Cause::Discard as u8 {
                 slot = ObjRef::from_u32(ev.a).slot;
             } else if k == EventKind::ZoneMove as u8 {
-                slot = self.graveyard_marker(ev);
+                let m = self.graveyard_marker(ev);
+                slot = if m != 0 {
+                    m
+                } else {
+                    MOVE_OTHER | ObjRef::from_u32(ev.a).slot
+                };
             }
         }
         if let Some(l) = self.last.get_mut(usize::from(k)) {

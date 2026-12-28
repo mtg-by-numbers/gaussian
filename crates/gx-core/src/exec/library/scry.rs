@@ -40,7 +40,7 @@
 //! decisions, none when `n` is 0.
 
 use core::ops::Range;
-use gx_prog::op::{Instr, Opcode};
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::library_order::order_head;
 use gx_state::event::emit::set_tail;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -159,6 +159,10 @@ impl Exec<'_> {
         };
         let count = super::super::amount(count); // CR 107.1b: a negative count is 0
         let count = looked(count, surveil);
+        // CR 608.2c: a surveil that looks at nothing keeps nothing on top.
+        if surveil && self.aux == 0 {
+            self.kept(c, 0);
+        }
         // Engine point (CR 701.22a): it says it looked at the number named, not at the cards there were.
         let seen = |n: u8| match gx_state::mutant::on("scry-amount-is-the-number-named") {
             true => count.min(0xff) as u8,
@@ -182,8 +186,21 @@ impl Exec<'_> {
         }
         // Done: a later `SCRY` in the routine starts afresh.
         self.aux = 0;
+        if surveil {
+            // Engine point (CR 701.25a, wrong): the cards put into the graveyard are counted.
+            let gone = gx_state::mutant::on("surveil-kept-counts-the-gone");
+            self.kept(c, if gone { st.n - st.keep } else { st.keep });
+        }
         self.finish(g, (seat, st), surveil, (&stands, &list), pc)?;
         self.looked(seat, surveil, seen(st.n), pc)
+    }
+
+    /// Writes how many cards a surveil kept on top into the register its operand `to` names, if any
+    /// (CR 701.25a).
+    fn kept(&mut self, to: Arg, n: u8) {
+        if let Arg::Imm(r) = to {
+            self.set(Arg::Reg(r as u8), n.into());
+        }
     }
 
     /// The first run: `seat` looks at the top `count` cards and is asked which of them go; `none` is how

@@ -1,0 +1,57 @@
+# CR 510.2, 608.2c: a real creature (Oracle id a08393b5) of power 3 deals combat damage to a player. Its controller mills
+# three cards and puts one of the two land cards among them onto the battlefield tapped.
+scenario a-real-creature-mills-as-many-as-it-dealt-and-keeps-the-lands
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat mill trigger oracle multiplayer
+def "Stand-in Great Frog" oracle a08393b5-603b-41c4-aa03-2ae9c74884a7
+def "Stand-in Town" oracle d04e0975-f401-41b8-a9db-9bcf9cbbce66
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Great Frog" as @frog
+card p1 library "Stand-in Town" as @l1
+card p1 library "Stand-in Bear" as @c
+card p1 library "Stand-in Town" as @l2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @frog p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @l1
+p1 choose done
+
+[expect]
+zone @l1 battlefield
+tapped @l1
+zone @l2 graveyard
+zone @c graveyard

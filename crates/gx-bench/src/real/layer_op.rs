@@ -34,6 +34,7 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0),
         COp::RemoveTypes(m) => (layer::L4, Op::RemoveTypes, u64::from(m), 0, 0),
         COp::RemoveSubtypes(a) => (layer::L4, Op::RemoveSubtypes, a, 0, 0),
+        COp::SetName(id) => (layer::L3, Op::SetName, u64::from(id), 0, 0),
         COp::Switch => (layer::L7D, Op::Switch, 0, 0, 0),
         COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0),
         COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0),

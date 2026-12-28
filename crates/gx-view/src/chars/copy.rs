@@ -99,6 +99,33 @@ pub fn same_faces_token(patches: &[Patch], slot: &Slot) -> bool {
     slot.status & status::TOKEN != 0 && marked_same_faces(patches, copy_val::patch(slot.base))
 }
 
+/// Whether the object in `slot` is double-faced itself, whatever it copies (CR 707.8a): its card is, or
+/// it is a token made with two faces. What more than one card represents is not (CR 701.27h).
+pub fn two_faced(prog: &dyn Program, patches: &[Patch], slot: &Slot) -> bool {
+    same_faces_token(patches, slot)
+        || (slot.pile == 0
+            && layout::double_faced(prog.layout(slot.card))
+            && !single_faced_token(patches, slot))
+}
+
+/// [`copied`] of an object under a copy effect that has one face.
+pub const COPIED_ONE_FACE: u8 = 1;
+/// [`copied`] of a double-faced object under a copy effect. Once it is gone, nothing but its
+/// last known information says so (CR 608.2h, 707.8a).
+pub const COPIED_TWO_FACES: u8 = 2;
+
+/// How many faces the object of `e` has itself while a copy effect applies to it: [`COPIED_ONE_FACE`],
+/// [`COPIED_TWO_FACES`], or 0 when none does. The nibble that holds it is named `n_sub` in the layout.
+/// This and [`set_copied`] are the only places that touch it.
+pub fn copied(e: &ChEntry) -> u8 {
+    e.n_sub()
+}
+
+/// Writes what [`copied`] reads.
+fn set_copied(e: &mut ChEntry, faces: u8) {
+    e.set_n_sub(faces);
+}
+
 /// Whether the permanent in `slot` currently has its back face up (CR 701.27h, 707.8a):
 /// `status::TRANSFORMED` for a [`same_faces_token`], else [`is_transformed`] off its card and face.
 #[inline]
@@ -293,6 +320,22 @@ pub(crate) fn defines(prog: &dyn Program, patches: &[Patch], v: u32) -> u8 {
     bits
 }
 
+/// What copy value `v` says past a card's face: the subtype that its face-down profile lists, kept in the cells
+/// of entry `x` as a changed one is (CR 708.2, 305.6), then the exceptions of its patch (CR 707.9).
+#[cold]
+pub(super) fn shown(prog: &dyn Program, patches: &[Patch], v: u32, f: &mut Face, x: &mut ChEntry) {
+    if copy_val::face(v) & copy_val::PROFILE != 0 {
+        let listed = super::subtype::face_down(prog, copy_val::face(v));
+        if listed[0] != 0 {
+            x.subtypes = listed;
+            x.flags |= super::ch_flag::SUBTYPES;
+        }
+    }
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, patches, v, f, Some(x));
+    }
+}
+
 /// Applies the copy-exception patch chain of `v` root-to-leaf onto `f` (and
 /// `x`'s subtypes when given; CR 707.9b).
 #[cold]
@@ -314,8 +357,10 @@ pub(super) fn apply_patch_face(
         .get(usize::from(copy_val::patch(v)).wrapping_sub(1))
         .is_some_and(|p| p.refs > 1);
     let fi = copy_val::face(v);
-    let mut cur = if x.is_none() || fi & copy_val::PROFILE != 0 {
+    let mut cur = if x.is_none() {
         [0; OBJECT_SUBTYPE_CELLS]
+    } else if fi & copy_val::PROFILE != 0 {
+        super::subtype::face_down(prog, fi)
     } else {
         object_subtypes(prog.subtypes(copy_val::card(v), fi))
     };
@@ -753,6 +798,16 @@ pub(super) fn apply(
     let mut v = copy_val::from_regs(regs);
     if let Some(si) = si {
         v = door_face(prog, facts, si, v);
+        if let Some(slot) = facts.slots.get(si) {
+            set_copied(
+                x,
+                if two_faced(prog, facts.patches, slot) {
+                    COPIED_TWO_FACES
+                } else {
+                    COPIED_ONE_FACE
+                },
+            );
+        }
     }
     let mut s = sig_of(x);
     // CR 110.5b, 710.2: which half of a flip card it shows is its own status.
@@ -771,8 +826,8 @@ pub(super) fn apply(
     let mut f = face_of(prog, v);
     x.subtypes = [0; OBJECT_SUBTYPE_CELLS];
     x.flags &= !super::ch_flag::SUBTYPES;
-    if copy_val::patch(v) != 0 {
-        apply_patch_face(prog, facts.patches, v, &mut f, Some(x));
+    if copy_val::more_than_a_face(v) {
+        shown(prog, facts.patches, v, &mut f, x);
     }
     set_field(&mut s, sig::TYPES, 16, f.types as u64);
     set_field(&mut s, sig::SUPER, 8, f.supertypes as u64);

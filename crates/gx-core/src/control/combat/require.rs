@@ -238,28 +238,65 @@ pub fn is_ring_bearer_obj<G: gx_state::event::EmitStore + ?Sized>(
     })
 }
 
-/// Whether the source is the Ring-bearer: a live battlefield permanent with
-/// the designation (CR 701.54e).
+/// The Ring-bearer of `seat` (CR 701.54e): the object with the designation that is on the
+/// battlefield, phased in and under that player's control; `None` when there is none.
+pub(crate) fn ring_bearer_of<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::derive::Program,
+    seat: u32,
+) -> Option<u32> {
+    let r = g.regions();
+    let bf = gx_state::zone::battlefield(r.n);
+    let theirs = |obj: u32| {
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))
+            .and_then(|si| {
+                let s = r.slots.get(usize::from(si))?;
+                (s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
+                    .then(|| chars::get(v, usize::from(si)))
+                    .flatten()
+            })
+            .is_some_and(|e| u32::from(e.controller()) == seat)
+    };
+    // Engine point (CR 701.54e): wrong, no creature is found to be that player's Ring-bearer.
+    if gx_state::mutant::on("ring-bearer-of-nobody") {
+        return None;
+    }
+    let live = |k: usize| (r.ce_free.get(k / 32)).is_none_or(|w| w & (1 << (k % 32)) == 0);
+    (r.ce.iter().enumerate())
+        .filter(|&(k, rec)| live(k) && u32::from(rec.controller()) == seat)
+        .filter(|(_, rec)| (prog.part(rec.routine, rec.part)).is_some_and(|p| is_ring_bearer(&p)))
+        .map(|(_, rec)| rec.scope)
+        .find(|&obj| theirs(obj))
+}
+
+/// Whether the source is its controller's Ring-bearer (CR 701.54e), or, if `another`, some other
+/// creature is: asked as the Ring has tempted that player, it is the one they chose (CR 701.54a). A
+/// player who controls no creature chose nobody, and an earlier bearer of theirs is no creature.
 pub(crate) fn ring_bearer_cond<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn gx_view::derive::Program,
-    source: u32,
-    ctl: u8,
+    (source, ctl): (u32, u8),
+    another: bool,
 ) -> bool {
-    let r = g.regions();
-    let bf = gx_state::zone::battlefield(r.n);
-    let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
-        .and_then(|si| {
-            let s = r.slots.get(usize::from(si))?;
-            (s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
-                .then(|| chars::get(v, usize::from(si)))
-                .flatten()
-        })
-        .is_some_and(|e| e.controller() == ctl);
     // Engine point (CR 701.54e): wrong, the condition holds of any creature.
     gx_state::mutant::on("ring-bearer-cond-ignored")
-        || (ok && is_ring_bearer_obj(g, prog, source, Some(ctl)))
+        || ring_bearer_of(g, v, prog, ctl.into())
+            .is_some_and(|b| (b == source) != another && (!another || is_creature(g, v, b)))
+}
+
+/// Whether the live object `obj` is a creature now (CR 302.1).
+fn is_creature<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    obj: u32,
+) -> bool {
+    // Engine point (CR 701.54a): wrong, a bearer that is no creature counts as chosen.
+    gx_state::mutant::on("ring-chosen-any-bearer")
+        || gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(obj))
+            .and_then(|si| chars::get(v, usize::from(si)))
+            .is_some_and(|e| chars::types(&e) & gx_view::sba_cand::ty::CREATURE != 0)
 }
 
 /// Whether creature `u` attacks each combat if able (CR 508.1d).

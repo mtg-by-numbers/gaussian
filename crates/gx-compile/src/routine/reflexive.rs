@@ -727,6 +727,10 @@ pub(super) fn step(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 601.2d, 608.2f: the shares of a divided word are one event.
+    if let Some(done) = super::divided::step(list, i, c, t) {
+        return done;
+    }
     // CR 611.2e: compiled with the put before it.
     if super::entering::follows(list, i) {
         return Ok(());

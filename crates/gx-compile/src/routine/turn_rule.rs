@@ -8,6 +8,7 @@
 //! | `TurnRuleUntilYourNextTurn(Rule::Hexproof)` | `GRANT_RULE #(HEXPROOF \| UNTIL_NEXT_TURN), #0` | 611.2a, 500.1 |
 //! | `TurnRule(Rule::FlashSpells(f))` | `GRANT_RULE #FLASH_FOR, #n` | 601.3e |
 //! | `TurnRule(Rule::CastFromGraveyard(f))` | `GRANT_RULE #CAST_FROM_GRAVE, #n` | 601.3 |
+//! | `TurnRule(Rule::SpellsCantBeCountered(f, next))` | `GRANT_RULE #operand(CANT_BE_COUNTERED or NEXT_UNCOUNTERABLE), #mask` | 101.2, 611.2a |
 //! | `GameRule(Rule::NoMaxHandSize)` | `GRANT_RULE #(HAND_SIZE \| FOR_GAME), #0` | 402.2 |
 //!
 //! The one instruction records the rule for the ability's controller until the
@@ -22,9 +23,9 @@
 
 use super::Text;
 use crate::filter::{Refusal, type_bit};
-use gx_ir::filter::Filter;
+use gx_ir::filter::{CardType, Filter};
 use gx_ir::rule::Rule;
-use gx_prog::player_rule::{FOR_GAME, UNTIL_NEXT_TURN, kind};
+use gx_prog::player_rule::{FOR_GAME, UNTIL_NEXT_TURN, kind, operand, spells as mask};
 
 /// Compiles the rule `r` into `t`: for the turn, or (`until`) until its
 /// controller's next turn begins (CR 611.2a, 500.1).
@@ -90,7 +91,38 @@ pub(super) fn line(r: &Rule, until: bool, t: &mut Text<'_>) -> Result<(), Refusa
                 .push(format!("GRANT_RULE #{}, #{n}", kind::CAST_FROM_GRAVE));
             Ok(())
         }
+        Rule::SpellsCantBeCountered(f, next) => shield_line(f, *next, t),
         _ => Err("engine:turn rule".to_owned()),
+    }
+}
+
+/// CR 101.2, 611.2a: the spells covered can't be countered; the number is the mask of them.
+fn shield_line(f: &Filter, next: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let n = spells(f).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
+    let code = operand(if next {
+        kind::NEXT_UNCOUNTERABLE
+    } else {
+        kind::CANT_BE_COUNTERED
+    });
+    let line = format!("GRANT_RULE #{code}, #{n}");
+    // One resolution owns one row of a kind and number.
+    if t.lines.contains(&line) {
+        return Err("engine:turn rule given twice".to_owned());
+    }
+    t.lines.push(line);
+    Ok(())
+}
+
+/// The mask of the spells `f` passes (`gx_prog::player_rule::spells`): every spell, or some of the
+/// card types creature, instant and sorcery.
+fn spells(f: &Filter) -> Option<u16> {
+    match f {
+        Filter::Any => Some(mask::ANY),
+        Filter::Type(CardType::Creature) => Some(mask::CREATURE),
+        Filter::Type(CardType::Instant) => Some(mask::INSTANT),
+        Filter::Type(CardType::Sorcery) => Some(mask::SORCERY),
+        Filter::AnyOf(all) => all.iter().try_fold(0, |n, f| Some(n | spells(f)?)),
+        _ => None,
     }
 }
 

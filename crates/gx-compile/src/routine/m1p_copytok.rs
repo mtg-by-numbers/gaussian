@@ -75,6 +75,9 @@ pub(crate) fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyEx
             b => out.add_keywords |= b,
         }
     }
+    if e.if_creature {
+        out.flags |= copy::flag::IF_CREATURE;
+    }
     if e.add_subtypes.len() > out.add_subtypes.len() {
         return Err("engine:copy exception subtypes".into());
     }
@@ -169,7 +172,8 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
     } else {
         copied_operand(k.of, t)?
     };
-    make(k, &of, c, t)
+    // CR 608.2d, 609.3: no copy where nothing could be picked.
+    crate::routine::if_there(&of, t, |t| make(k, &of, c, t))
 }
 
 /// The copies of the object `of` names.

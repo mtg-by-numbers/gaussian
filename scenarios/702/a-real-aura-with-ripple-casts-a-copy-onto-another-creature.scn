@@ -1,0 +1,56 @@
+# Four seats. A real Aura (04647861-0023-432b-9b24-77264f11e470) with ripple 4 gives the enchanted creature +2/+2. The copy that
+# its ripple casts free targets a creature of its own (CR 702.60a, 303.4a).
+scenario a-real-aura-with-ripple-casts-a-copy-onto-another-creature
+cites 702.60a
+source cr-rule 702.60a
+seats 4
+format commander
+tag keyword trigger cast attach oracle multiplayer
+def "Card U" oracle 04647861-0023-432b-9b24-77264f11e470
+def "Card L" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card X" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Card U" as @a
+card p1 battlefield "Card X" as @m
+card p1 battlefield "Card X" as @n
+mana p1 {2}{G}
+card p1 library "Card U" as @c
+card p1 library "Card L" as @l
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @c
+p1 choose @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @n 4 3
+stats @m 2 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @m 4 3

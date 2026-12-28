@@ -1,0 +1,36 @@
+# CR 614.1d: on p2's first turn it is not p1's first, second or third turn, so a real land (Oracle id d04e0975) that p1 puts
+# onto the battlefield then (Oracle id 34bcc217) enters tapped.
+scenario a-real-land-put-out-on-another-players-turn-enters-tapped
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag land turn oracle multiplayer
+def "Stand-in Town" oracle d04e0975-f401-41b8-a9db-9bcf9cbbce66
+def "Stand-in Land Drop" oracle 34bcc217-dd91-45a0-90d7-a94d02f1f317
+
+[setup]
+card p1 hand "Stand-in Town" as @a
+card p1 hand "Stand-in Land Drop" as @put
+mana p1 {G}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @put
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+zone @a battlefield
+tapped @a

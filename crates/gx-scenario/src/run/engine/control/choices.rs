@@ -585,7 +585,7 @@ impl<G: Layout> Game<G> {
             })
             .collect();
         if need_done {
-            out.push(Answer::done());
+            out.push(Answer::done_of_list());
         } else if sequential {
             // `word-list` leaves the next word of the same ability to the next
             // answer; the others leave the rest of its words unchosen.

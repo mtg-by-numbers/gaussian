@@ -73,16 +73,16 @@ impl Replaces {
                 .collect::<Result<_, _>>()?;
             any |= !v.is_empty();
             by_card.push(v);
-            let one = made(&r.created, &r.created_bodies, &mut bodies)?;
+            let one = made(&r.created, (i, &r.created_bodies), &mut bodies)?;
             routines |= !one.is_empty();
             created.push(one);
             ability_created.push(created_list(
                 (r.abilities.iter()).map(|a| (&a.created[..], &a.created_bodies[..])),
-                (&mut routines, &mut bodies),
+                (i, &mut routines, &mut bodies),
             )?);
             trigger_created.push(created_list(
                 (r.triggers.iter()).map(|t| (&t.created[..], &t.created_bodies[..])),
-                (&mut routines, &mut bodies),
+                (i, &mut routines, &mut bodies),
             )?);
         }
         Ok(Self {
@@ -197,25 +197,28 @@ pub fn cond(rows: &[Row], card: u16, k: u16) -> Option<(&gx_prog::spell::Cond, u
 /// vector when no row on the face creates one.
 fn created_list<'a>(
     items: impl ExactSizeIterator<Item = (&'a [c::ReplDef], &'a [Body])> + Clone,
-    (routines, all): (&mut bool, &mut Vec<Body>),
+    (card, routines, all): (usize, &mut bool, &mut Vec<Body>),
 ) -> Result<Vec<Vec<ReplDef>>, String> {
     if !items.clone().any(|(x, _)| !x.is_empty()) {
         return Ok(Vec::new());
     }
     items
         .map(|(x, own)| {
-            let defs = made(x, own, all)?;
+            let defs = made(x, (card, own), all)?;
             *routines |= !defs.is_empty();
             Ok(defs)
         })
         .collect()
 }
 
-/// The definitions `of` a routine as the engine's, `own` the body rows they name.
-fn made(of: &[c::ReplDef], own: &[Body], all: &mut Vec<Body>) -> Result<Vec<ReplDef>, String> {
+/// The definitions `of` a routine as the engine's, `own` the body rows they name and the place of their card.
+fn made(
+    of: &[c::ReplDef],
+    own: (usize, &[Body]),
+    all: &mut Vec<Body>,
+) -> Result<Vec<ReplDef>, String> {
     of.iter()
-        // No card of its own: a routine's replacement runs none in place of a draw.
-        .map(|d| numbered(def(d)?, (usize::from(u16::MAX), own), &[], all))
+        .map(|d| numbered(def(d)?, own, &[], all))
         .collect()
 }
 

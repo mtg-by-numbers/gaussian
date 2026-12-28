@@ -8,8 +8,8 @@
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(Constant n)] }` | `TapUntapped { count, set }` |
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(AnnouncedX)] }` | `TapX { set }` (the X no mana symbol shows, CR 107.3a, 601.2b) |
 //! | `ChangeTapState { tapped: true, selections: [`One(AttachedTo(Source))`, choose: null] }` | `TapHost` ("tap enchanted creature", CR 701.26a) |
-//! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set, saddle: false }` |
-//! | `Mechanic { mechanic: Saddle, amount: N }` ([`saddle`]) | an activated ability at sorcery speed: `TapPower { power: N, set: other creatures you control, saddle: true }`, then `BecomeSaddled` |
+//! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set, of: Neither }`, or `Crew` in a crew ability ([`crewed`]) |
+//! | `Mechanic { mechanic: Saddle, amount: N }` ([`saddle`]) | an activated ability at sorcery speed: `TapPower { power: N, set: other creatures you control, of: Saddle }`, then `BecomeSaddled` |
 //!
 //! The `Not Tapped` atom goes: the leg taps untapped permanents only
 //! (CR 602.2b, 702.122a). The set must be a battlefield zone set the
@@ -28,7 +28,7 @@ use super::super::filter::set;
 use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits};
-use gx_ir::cost::{Cost, CostPart};
+use gx_ir::cost::{Cost, CostPart, PowerTap};
 use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
@@ -171,15 +171,21 @@ fn tap(a: &Value) -> Result<CostPart, Refusal> {
     })
 }
 
-/// A crew ability's resolution ends with its Vehicle becoming crewed (CR 702.122e), which
-/// a "whenever this Vehicle becomes crewed" trigger hears; any other ability is unchanged.
+/// A crew ability's cost is told as crew's (CR 702.122b), and its resolution ends with its Vehicle
+/// becoming crewed (CR 702.122e), which a "whenever this Vehicle becomes crewed" trigger hears;
+/// any other ability is unchanged.
 pub(super) fn crewed(a: Ability, crew: bool) -> Ability {
     match a {
         Ability::Activated {
-            cost,
+            mut cost,
             limits,
             mut body,
         } if crew => {
+            for part in &mut cost.parts {
+                if let CostPart::TapPower { of, .. } = part {
+                    *of = PowerTap::Crew;
+                }
+            }
             body.effects
                 .push(Effect::KeywordAct(Box::new(KeywordAct::BecomeCrewed)));
             Ability::Activated { cost, limits, body }
@@ -219,7 +225,7 @@ fn power(a: &Value) -> Result<CostPart, Refusal> {
     Ok(CostPart::TapPower {
         power,
         set: tap_set(field(sel, "objects"), false)?,
-        saddle: false,
+        of: PowerTap::Neither,
     })
 }
 
@@ -243,7 +249,7 @@ pub(in crate::lower) fn saddle(x: &Value) -> Option<Ability> {
                     players: None,
                     filter: creatures,
                 },
-                saddle: true,
+                of: PowerTap::Saddle,
             }],
         },
         limits: Limits {

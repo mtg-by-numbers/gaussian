@@ -294,7 +294,12 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
         );
         let b = bound.int().ok_or_else(|| shape("exists player binding"))?;
         if you(players) {
-            return super::super::flow::condition(&unbound(cond, b));
+            let mine = unbound(cond, b);
+            let since = crate::fields::mark();
+            let r = super::super::flow::condition(&mine);
+            // The bound player read as the controller: what the copy's reader read is read.
+            crate::fields::read_rewritten(since, cond, &mine);
+            return r;
         }
         // CR 603.4, 601.2i: some player cast two or more spells in the turn before.
         let before = || {
@@ -318,6 +323,147 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
             Ok,
         )
     })
+}
+
+/// "That player has more than each other player" (CR 102.1, 603.4): the number `left` of a player is
+/// `Greater` than the greatest of the same number among the others. The controller has a form of
+/// their own (`Expr::AmongPlayers`); `None` for it and for any other comparison.
+pub(in crate::lower) fn leads(left: &Value, test: &Value) -> Option<Result<Cond, Refusal>> {
+    let t = args(test);
+    if let Some(r) = none_level(left, t) {
+        return Some(r);
+    }
+    let most = field(t, "value");
+    let others = field(args(most), "players");
+    let who = (kind(most) == Some("AmongPlayers") && kind(others) == Some("OthersThan"))
+        .then(|| args(others))
+        .filter(|p| kind(p) != Some("AbilityController"))?;
+    Some(leads_of(left, t, (args(most), who)))
+}
+
+/// [`leads`] as a count of players: no other player has as much as that player.
+fn none_level(left: &Value, t: &Value) -> Option<Result<Cond, Refusal>> {
+    let zero = field(t, "value");
+    if kind(left) != Some("CountPlayers")
+        || field(t, "comparison").str() != Some("Equal")
+        || kind(zero) != Some("Constant")
+        || args(zero).int() != Some(0)
+        || kind(args(left)) != Some("Intersection")
+    {
+        return None;
+    }
+    let [others, level] = args(args(left)).arr()? else {
+        return None;
+    };
+    let who = args(others);
+    if kind(others) != Some("OthersThan")
+        || kind(who) == Some("AbilityController")
+        || kind(level) != Some("Matching")
+    {
+        return None;
+    }
+    let (binding, cond) = (
+        field(args(level), "binding"),
+        field(args(level), "condition"),
+    );
+    let since = crate::fields::mark();
+    let asked = renamed(cond, who, &you_node());
+    let by = match measure_by(binding, &asked, Cmp::Ge) {
+        Ok(m) => m,
+        Err(e) => return Some(Err(e)),
+    };
+    crate::fields::read_rewritten(since, cond, &asked);
+    Some(super::super::filter::player_ref(who).map(|p| Cond::Leads(p, by)))
+}
+
+/// The controller, as the release writes them.
+fn you_node() -> Value {
+    Value::Obj(vec![(
+        "kind".to_owned(),
+        Value::Str("AbilityController".to_owned()),
+    )])
+}
+
+fn leads_of(left: &Value, t: &Value, (most, who): (&Value, &Value)) -> Result<Cond, Refusal> {
+    let refused = || shape("more than each other player");
+    if comparison(field(t, "comparison"))? != Cmp::Gt
+        || field(most, "aggregation").str() != Some("Maximum")
+    {
+        return Err(refused());
+    }
+    let since = crate::fields::mark();
+    let mine = renamed(left, who, &you_node());
+    if mine == *left {
+        return Err(refused());
+    }
+    let by = measure_of(number(&mine)?)?;
+    crate::fields::read_rewritten(since, left, &mine);
+    // Both sides are one number, each read for its own player.
+    if !same_measure(&by, &measure_named(field(most, "number"))?) {
+        return Err(refused());
+    }
+    Ok(Cond::Leads(super::super::filter::player_ref(who)?, by))
+}
+
+/// Whether two measures count the same objects, whatever order their filters are written in. What is
+/// on the battlefield is a permanent whether or not the text says so (CR 110.1).
+fn same_measure(a: &Measure, b: &Measure) -> bool {
+    fn parts(f: &Filter, out: &mut Vec<Filter>) {
+        match f {
+            Filter::AllOf(fs) => fs.iter().for_each(|f| parts(f, out)),
+            f => out.push(f.clone()),
+        }
+    }
+    let of = |f: &Filter| {
+        let mut v = Vec::new();
+        parts(f, &mut v);
+        if v.contains(&Filter::Zone(Zone::Battlefield)) {
+            v.retain(|f| *f != Filter::Permanent);
+        }
+        v.sort();
+        v.dedup();
+        v
+    };
+    match (a, b) {
+        (Measure::Count(f), Measure::Count(g)) => of(f) == of(g),
+        _ => a == b,
+    }
+}
+
+/// `v` with `new` in place of each `old` (a copy of the text, for a form that is read another way).
+pub(in crate::lower) fn renamed(v: &Value, old: &Value, new: &Value) -> Value {
+    match v {
+        _ if v == old => new.clone(),
+        Value::Arr(a) => Value::Arr(a.iter().map(|x| renamed(x, old, new)).collect()),
+        Value::Obj(m) => {
+            let of = m.iter().map(|(k, x)| (k.clone(), renamed(x, old, new)));
+            Value::Obj(of.collect())
+        }
+        x => x.clone(),
+    }
+}
+
+/// The measure the release calls `of`: a player's life, their cards in hand or what they control.
+pub(in crate::lower) fn measure_named(of: &Value) -> Result<Measure, Refusal> {
+    let node = |x: Value| ("kind".to_owned(), x);
+    let yours = Value::Obj(vec![
+        node(Value::Str("PlayerNumber".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                ("number".into(), of.clone()),
+                ("player".into(), you_node()),
+            ]),
+        ),
+    ]);
+    let since = crate::fields::mark();
+    let m = measure_of(number(&yours)?)?;
+    crate::fields::read_rewritten(
+        since,
+        of,
+        args(&yours).get("number").unwrap_or(&Value::Null),
+    );
+    Ok(m)
 }
 
 /// The number and the test of the comparison `c` (`Compare` by a `Compare`), `None` for any other

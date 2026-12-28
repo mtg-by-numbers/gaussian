@@ -15,7 +15,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
 use gx_view::ce::part::Program;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{put_counters as arg, routine};
 
 /// Whether `ev` puts one or more counters of the kind entry `e` names on a
@@ -51,7 +51,7 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
 /// is there already.
 #[cold]
 #[inline(never)]
-pub(super) fn entering_ok<G: EmitStore + ?Sized>(
+pub(super) fn entering_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,

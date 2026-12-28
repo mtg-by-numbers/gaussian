@@ -113,6 +113,9 @@ pub enum CdaChange {
     RemoveSubtypes(Vec<String>),
     /// Layer 7d: power and toughness are switched (CR 613.4d).
     SwitchPt,
+    /// Its name becomes this one, the name of a card or not, in place of every name it had (CR 612.8,
+    /// 613.1c).
+    SetName(String),
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.

@@ -22,13 +22,36 @@ group! {
     /// The effect ends as the next turn of any seat begins, not its
     /// controller's (wrong, CR 500.1).
     UntilNextTurnEndsAnyTurn,
+    /// "Until the end of your next turn" takes the turn it was made in for that one (wrong, CR 611.2a).
+    NextTurnEndIsThisTurns,
+    /// It ends as that turn begins (wrong, CR 514.2).
+    NextTurnEndIsItsBeginning,
+    /// It goes on for good once its player has left the game (wrong, CR 800.4m).
+    NextTurnEndOutlastsALeaver,
+    /// The turn its player leaves in does not end it, one more has to come (wrong, CR 800.4j, 800.4m).
+    NextTurnEndNeedsItsPlayer,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::UntilNextTurnEndsAtCleanup,
-    "until-next-turn-ends-at-cleanup",
-)];
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::UntilNextTurnEndsAtCleanup,
+        "until-next-turn-ends-at-cleanup",
+    ),
+    (M::NextTurnEndIsThisTurns, "next-turn-end-is-this-turns"),
+    (
+        M::NextTurnEndIsItsBeginning,
+        "next-turn-end-is-its-beginning",
+    ),
+    (
+        M::NextTurnEndOutlastsALeaver,
+        "next-turn-end-outlasts-a-leaver",
+    ),
+    (
+        M::NextTurnEndNeedsItsPlayer,
+        "next-turn-end-needs-its-player",
+    ),
+];
 
 /// Only the `after` hook of the second variant reads the log.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
@@ -83,10 +106,41 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["500.1"],
         &["a-real-until-your-next-turn-shrink-holds-through-three-turns"],
     ),
+    (
+        M::NextTurnEndIsThisTurns,
+        &["611.2a"],
+        &[
+            "a-real-theft-until-the-end-of-your-next-turn-lasts-through-that-turn",
+            "a-real-roll-of-twenty-takes-a-creature-until-the-end-of-your-next-turn",
+            "a-real-order-to-attack-a-player-lasts-until-the-end-of-your-next-turn",
+        ],
+    ),
+    (
+        M::NextTurnEndIsItsBeginning,
+        &["611.2a"],
+        &[
+            "a-real-theft-until-the-end-of-your-next-turn-lasts-through-that-turn",
+            "a-real-theft-until-the-end-of-your-next-turn-ends-with-an-extra-turn",
+        ],
+    ),
+    (
+        M::NextTurnEndOutlastsALeaver,
+        &["800.4m"],
+        &["a-real-order-until-the-end-of-a-leavers-next-turn-ends-as-that-turn-would-have-begun"],
+    ),
+    (
+        M::NextTurnEndNeedsItsPlayer,
+        &["800.4j"],
+        &["a-real-order-until-the-end-of-your-next-turn-ends-with-the-turn-its-player-left-in"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::UntilNextTurnEndsAtCleanup, "gx-view::ce::durations"),
     (M::UntilNextTurnEndsAnyTurn, "gx-view::ce::durations"),
+    (M::NextTurnEndIsThisTurns, "gx-view::ce::durations"),
+    (M::NextTurnEndIsItsBeginning, "gx-view::ce::durations"),
+    (M::NextTurnEndOutlastsALeaver, "gx-view::ce::durations"),
+    (M::NextTurnEndNeedsItsPlayer, "gx-view::ce::durations"),
 ];

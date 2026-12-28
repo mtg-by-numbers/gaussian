@@ -5,7 +5,7 @@
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | `ChooseObjects { player, objects, count, constraints: AtRandom, CanMoveTo or none }`, result `r` | `Effect::Pick`, one pick list or random draws; the picks are kept as the set `KEPT + r` | 608.2c, 608.2d |
-//! | the same with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
+//! | the same, or one step of a selection, with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
 //! | the constraint `DifferentProperty`, `DifferentNames` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
 //! | `ForEachPlayer` of every player or opponent around one `ChooseObjects`, read after it | the one `Pick`, `each` the loop: all the picks are one set | 101.4, 608.2d |
 //! | `Zone { filter: InSet(Selected(r) or Unselected(r)) and more }`, of the zone offered | the members of that set that pass the rest | 608.2c |
@@ -753,8 +753,18 @@ fn steps_from(
     let Some((step, later)) = steps.split_first() else {
         return instructions_at(rest, base);
     };
+    let mut kinds = None;
     let rule = match field(step, "constraints").arr().unwrap_or(&[]) {
         [] => None,
+        [c] if c.get("OneForEach").is_some() => {
+            kinds = field(c, "OneForEach").arr();
+            // "Choose a creature card with mana value 1, then do the same for 2 and 3": one that is
+            // there has to be chosen (CR 608.2d), where the data says up to three.
+            if kinds.is_some_and(|k| k.iter().any(by_number)) {
+                return Err(shape("pick for each number"));
+            }
+            None
+        }
         [c] => Some(together(c)?),
         [c, ..] => return Err(constraint(c)),
     };
@@ -778,10 +788,14 @@ fn steps_from(
         shown: None,
         each: None,
     };
-    if later.is_empty() {
-        return picked(by, (field(step, "count"), at_random, rule), (reads, Vec::new()), rest, base);
+    if !later.is_empty() {
+        return Err(shape("pick in several steps"));
     }
-    Err(shape("pick in several steps"))
+    if let Some(kinds) = kinds {
+        let sets = of_each(step, kinds).filter(|_| !at_random).ok_or_else(|| shape("pick for each"))?;
+        return picked(by, (&one_or_none(), false, None), (reads, sets), rest, base);
+    }
+    picked(by, (field(step, "count"), at_random, rule), (reads, Vec::new()), rest, base)
 }
 
 /// The pick and the instructions of `rest`, each read of it marked. `sets`: what each pick kept as
@@ -890,6 +904,12 @@ fn narrowed(s: ObjSet, f: impl FnOnce(Filter) -> Option<Filter>) -> Option<ObjSe
         ObjSet::Zone { zone, players, filter } => ObjSet::Zone { zone, players, filter: f(filter)? },
         _ => return None,
     })
+}
+
+/// Whether the test `v` compares a number of the object.
+fn by_number(v: &Value) -> bool {
+    kind(v) == Some("Property")
+        || kind(v) == Some("AllOf") && args(v).arr().is_some_and(|l| l.iter().any(by_number))
 }
 
 /// Whether the set `v` tests a card name.

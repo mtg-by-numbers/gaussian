@@ -21,6 +21,8 @@ pub struct Entries {
     any_sizes: bool,
     grants: Vec<Vec<Grant>>,
     any_grants: bool,
+    turned: Vec<Entry>,
+    any_turned: bool,
 }
 
 /// Whether some entry of the table lists sizes to choose from (CR 208.2b).
@@ -36,7 +38,11 @@ impl Entries {
         let any_sizes = lists_sizes(&by_card);
         let grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();
         let any_grants = grants.iter().any(|g| !g.is_empty());
+        let turned: Vec<Entry> = rows.iter().map(|r| r.enter.turned()).collect();
+        let any_turned = turned.iter().any(Entry::any);
         Self {
+            turned,
+            any_turned,
             by_card,
             any,
             any_sizes,
@@ -60,6 +66,20 @@ impl Entries {
         usize::from(card)
             .checked_sub(1)
             .and_then(|k| self.by_card.get(k))
+            .copied()
+            .unwrap_or(Entry::NONE)
+    }
+
+    /// Whether some card says what happens as it is turned face up (`Program::has_turn_entries`).
+    pub fn any_turned(&self) -> bool {
+        self.any_turned
+    }
+
+    /// What happens as card id `card` is turned face up (`Program::turn_entry`; CR 708.11).
+    pub fn turned_of_card(&self, card: u16) -> Entry {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.turned.get(k))
             .copied()
             .unwrap_or(Entry::NONE)
     }
@@ -117,6 +137,8 @@ mod tests {
             any_sizes: false,
             grants: vec![Vec::new(); 2],
             any_grants: false,
+            turned: vec![Entry::NONE; 2],
+            any_turned: false,
         };
         for card in 0..=4 {
             assert_eq!(

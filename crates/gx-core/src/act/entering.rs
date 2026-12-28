@@ -555,15 +555,40 @@ pub(super) fn counted_amount<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let (kind, times) = counted::parts(c.cmp);
+    if let Some(n) = spell_fact::read(g, c, si, ev) {
+        return Ok(n.saturating_mul(counted_times(c)));
+    }
+    let controller = own::counted_ctl(g, si, ev);
+    counted_over(g, d, pcx, c, (controller, None))
+}
+
+/// The number each of what the count `c` finds is times (CR 122.6).
+fn counted_times(c: &Cond) -> u16 {
     // Engine point: wrong, "two counters for each" puts one.
     let once = gx_state::mutant::on("enter-counted-times-dropped");
-    let times = if once { 1 } else { u16::from(times) };
-    if let Some(n) = spell_fact::read(g, c, si, ev) {
-        return Ok(n.saturating_mul(times));
+    if once {
+        1
+    } else {
+        u16::from(counted::parts(c.cmp).1)
     }
+}
+
+/// [`counted_amount`] over the objects themselves for the player `controller`, without the object in slot `but`:
+/// a permanent that is turned face up is on the battlefield as it counts the others (CR 708.11).
+fn counted_over<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    c: &Cond,
+    (controller, but): (u8, Option<usize>),
+) -> Result<u16, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let (kind, times) = (counted::parts(c.cmp).0, counted_times(c));
+    // Engine point (CR 708.11; wrong): it counts itself.
+    let but = but.filter(|_| !gx_state::mutant::on("turned-up-counts-itself"));
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let controller = own::counted_ctl(g, si, ev);
     let cx = FilterCx {
         controller,
         ..FilterCx::EMPTY
@@ -584,6 +609,7 @@ where
     }
     crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |i, e| {
         n = match kind {
+            _ if but == Some(i) => n,
             counted::MAX_POWER if !gx_state::mutant::on("enter-counted-max-is-count") => {
                 n.max(chars::power(&v, i).unwrap_or(0).into())
             }

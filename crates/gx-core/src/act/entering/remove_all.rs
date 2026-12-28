@@ -24,7 +24,7 @@ use crate::replace::ReplError;
 use super::exceptions::Exceptions;
 
 mod project_own;
-use project_own::flush_own;
+use project_own::{due, flush_own};
 
 /// Prospective battlefield characteristics of an entering permanent, face down
 /// included (CR 614.12, 708.2a).
@@ -43,6 +43,8 @@ struct Prospective {
     obj: u32,
     card: u16,
     face: u8,
+    /// Its copiable values, exceptions included (`copy_val`).
+    copy: u32,
 }
 
 /// Source details resolved for one live `ce` entry (static or `CeRecord`).
@@ -288,6 +290,7 @@ fn prospective<G: EmitStore + ?Sized>(
         obj,
         card: info.card,
         face: info.face,
+        copy: v,
     })
 }
 
@@ -357,7 +360,7 @@ fn part_filter_ok<B: ?Sized>(
 
 /// Resolves a static `CeEntry`'s source when it is live, functions in its zone
 /// (battlefield permanent or command-zone emblem, CR 114.4, 604.5), is phased
-/// in and face up, is not slot `si`, meets any walk-time condition, and (in
+/// in and face up, is not slot `si`, and (in
 /// Layer 6) still has its abilities; returns `(src_slot, controller)`.
 fn active_source<'a, B: ?Sized>(
     prog: &dyn Program,
@@ -385,13 +388,7 @@ fn active_source<'a, B: ?Sized>(
     if e.layer >= layer::L6 && src_ch.flags & ch_flag::LOST_ALL != 0 {
         return None;
     }
-    let you = src_ch.controller();
-    let held = r.seats.get(usize::from(you)).map_or(0, |s| s.designations);
-    let face = (copy_val::card(src_ch.copy), copy_val::face(src_ch.copy));
-    if ce::designation_gate(prog, e, face, held) == Some(false) {
-        return None;
-    }
-    Some((src_slot, you))
+    Some((src_slot, src_ch.controller()))
 }
 
 /// Resolves liveness, source slot, controller, and record registers for a
@@ -774,9 +771,35 @@ fn carried<B: ?Sized>(
         .is_some_and(|src| apply_part(prog, ent, &part, (src.you, left), src.regs))
 }
 
+/// Whether `part` reaches only its source or what that is attached to.
+fn of_one(part: &Part) -> bool {
+    part.filter.self_only || part.filter.attached || part.cda
+}
+
+/// Whether `e` reaches objects it names, or applies before layer 2: what enters is in no scope of it.
+fn named(e: &CeEntry) -> bool {
+    e.layer < layer::L2 || e.scope != ce_scope::NONE || e.flags & ce::flag::LOCKED != 0
+}
+
+/// Whether the condition of `e` holds, if it is a static of a permanent already there and not of the
+/// one that enters as slot `si`: one whose condition fails makes no effect (CR 611.3a, 614.12).
+fn works<G: Source + ?Sized>(
+    g: &G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &CeEntry,
+    si: usize,
+) -> bool {
+    e.record != ce::NO_RECORD
+        || usize::from(e.src as u16) == si
+        || chars::entered::exists(&g.facts(), prog, ch, e)
+        // Engine point (CR 614.12, wrong): such a static is read without its condition.
+        || gx_state::mutant::on("entering-meets-a-static-without-its-condition")
+}
+
 /// [`project`] over a view already pulled. `staged` is the batch, whose effects on the entering
 /// permanent count ([`super::changed`]).
-pub(super) fn project_in<G: EmitStore + ?Sized>(
+pub(super) fn project_in<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -785,7 +808,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
 ) -> Option<(Projected, bool)> {
     let si = target.0;
     let mut ent = prospective(g, prog, target, ev)?;
-    let r = g.regions();
+    let mut r = g.regions();
     let left = r
         .header
         .seat_fields
@@ -793,6 +816,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         .copied()
         .unwrap_or(0);
     let added = super::changed::span(staged, ev);
+    let batch = (added, staged);
     let pfs = prog.has_part_filters();
     let mut multi = MultiTrack::EMPTY;
     let mut own_upto = 0u8;
@@ -804,38 +828,45 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         if e.layer > layer::L6 {
             break;
         }
-        if e.layer.saturating_sub(1) > own_upto {
+        let below = e.layer.saturating_sub(1);
+        if due(added.is_empty(), own_upto, below) {
             flush_own(
+                g,
                 prog,
-                (&r, ch, si),
+                (ch, si),
                 &mut ent,
-                left,
-                (added, staged),
-                &mut own_upto,
-                e.layer - 1,
+                batch,
+                (left, &mut own_upto, below),
             );
+            r = g.regions();
         }
-        if e.layer < layer::L2 || e.scope != ce_scope::NONE || e.flags & ce::flag::LOCKED != 0 {
+        if named(&e) {
             lost |= e.scope == ev.a && carried(prog, &r, ch, (si, ev, left), &mut ent, &e);
             continue;
         }
         let Some(part) = ce::part_of(prog, e.routine, e.part) else {
             continue;
         };
-        if part.filter.self_only || part.filter.attached || part.cda {
+        if of_one(&part) {
             continue;
+        }
+        if e.reserve != 0 {
+            let exists = works(g, prog, ch, &e, si);
+            r = g.regions();
+            if !exists {
+                continue;
+            }
         }
         let args = (si, &mut ent, &mut multi);
         lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
     }
     flush_own(
+        g,
         prog,
-        (&r, ch, si),
+        (ch, si),
         &mut ent,
-        left,
-        (added, staged),
-        &mut own_upto,
-        layer::L5,
+        batch,
+        (left, &mut own_upto, layer::L5),
     );
     if !added.is_empty() {
         for p in super::changed::parts_in(prog, added) {

@@ -47,7 +47,7 @@ const KEPT: &[(&str, &str)] = &[
     ("has_delayed_source", "as `has_source_pick` (CR 603.7d)"),
     ("rare_scan", "reads RealBook's own methods once, when `RealBook::of` makes the word that `rare` answers"),
     ("tally_reads", "derived from `tally_clamp`, which RealBook overrides from its rows"),
-    ("face_down", "the plain, cloak and disguise profiles are fixed by the rules (CR 708.2, 701.58a, 702.168b); the default builds exactly those, and the stand-in differs only for a wrong engine"),
+    ("face_down", "the plain, cloak and disguise profiles, and those that an effect lists by size and type, are fixed by the rules (CR 708.2, 701.58a, 702.168b); the default builds exactly those, and the stand-in differs only for a wrong engine"),
     ("printed_loyalty", "derived from `entry`, which RealBook overrides; `a_real_book_prints_the_loyalty_the_card_enters_with` shows the value"),
     ("printed_defense", "derived from `entry`, which RealBook overrides, as `printed_loyalty` is"),
     ("entry_counter_seat", "the controller the object enters under is the rule (CR 122.6a); only a wrong engine of the scenario runner answers the owner"),
@@ -60,8 +60,6 @@ const KEPT: &[(&str, &str)] = &[
     ("has_prepare", "the engine does not ask; a prepared card says so in its `entry` row: `a_real_card_that_enters_prepared_says_so_in_its_entry`"),
     ("enters_prepared", "as `has_prepare`"),
     ("trigger_cant_be_countered", "no real card has a triggered ability that says it can't be countered yet (the front lowers no such text from the release), so false is the answer for every real trigger until one compiles (CR 603.1a)"),
-    ("has_turn_entries", "no real card with an \"as this transforms\" ability compiles yet (all 4 have other front gaps), so false is right until PR 3 wires RealBook (CR 701.27i)"),
-    ("turn_entry", "as `has_turn_entries` (CR 701.27i)"),
     ("has_start_engines", "defaults to `has_static_conds`, which RealBook overrides; a follow-up owner-ok PR wires a dedicated `Statics` flag (CR 702.179a)"),
     ("has_yard_grants", "defaults to `has_repl_defs`, which RealBook overrides; a follow-up owner-ok PR wires a dedicated `Replaces` flag (CR 702.52a)"),
 ];

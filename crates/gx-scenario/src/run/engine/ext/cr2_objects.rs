@@ -22,21 +22,30 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("graveyard-order", [Arg::Seat(s), rest @ ..]) => {
             let want: Vec<Option<usize>> = rest
                 .iter()
-                .map(|a| if let Arg::Handle(h) = a { g.follow(h) } else { None })
+                .map(|a| {
+                    if let Arg::Handle(h) = a {
+                        g.follow(h)
+                    } else {
+                        None
+                    }
+                })
                 .collect();
             let r = g.g.regions();
             let seg = zone::segment(r.order, r.zones, r.index, zone::graveyard(usize::from(s.0)));
-            let got: Vec<usize> = seg.iter().take(want.len()).map(|&x| usize::from(x)).collect();
+            let got: Vec<usize> = seg
+                .iter()
+                .take(want.len())
+                .map(|&x| usize::from(x))
+                .collect();
             let ok = got.len() == want.len() && got.iter().zip(&want).all(|(a, b)| Some(*a) == *b);
             verdict(ok, format!("graveyard slots {got:?}"))
         }
         ("lands-played", [Arg::Seat(s), Arg::Int(n)]) => {
-            let got = g
-                .g
-                .regions()
-                .seats
-                .get(usize::from(s.0))
-                .map_or(0, |x| i64::from(x.lands_played));
+            let got =
+                g.g.regions()
+                    .seats
+                    .get(usize::from(s.0))
+                    .map_or(0, |x| i64::from(x.lands_played));
             verdict(got == *n, format!("lands played {got}"))
         }
         ("now-tapped" | "now-untapped", [Arg::Handle(h)]) => {
@@ -62,12 +71,34 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         }
         ("stack-source", [Arg::Int(n), Arg::Handle(h)]) => g.stack_source(*n as usize, h),
         ("stack", [Arg::Int(want)]) => g.stack_count(*want),
+        ("same-move-batch", rest) if !rest.is_empty() => same_move_batch(g, rest),
         ("now-counter", [Arg::Handle(h), Arg::Word(k), Arg::Int(n)]) => {
             let (k, n) = (k.clone(), u32::try_from(*n).unwrap_or(u32::MAX));
             g.now(h, |g, t| g.observe(&Expect::Counter(t, k, n)))
         }
         _ => Observed::Unknown,
     }
+}
+
+fn same_move_batch<G: Layout>(g: &mut Game<G>, rest: &[Arg]) -> Observed {
+    let mut got = Vec::with_capacity(rest.len());
+    for a in rest {
+        let Arg::Handle(h) = a else {
+            return Observed::Unknown;
+        };
+        let Some(si) = g.follow(h) else {
+            return Observed::Differs(format!("@{h} is in no zone"));
+        };
+        let Some(batch) = g.log.last_move_batch(si as u16) else {
+            return Observed::Differs(format!("@{h} has no zone move"));
+        };
+        got.push((h.as_str(), batch));
+    }
+    let first = got[0].1;
+    verdict(
+        got.iter().all(|&(_, b)| b == first),
+        format!("move batches {got:?}"),
+    )
 }
 
 fn verdict(ok: bool, got: String) -> Observed {
@@ -159,7 +190,10 @@ impl<G: Layout> Game<G> {
             let s = self.g.regions().slots[si];
             listed = (0..self.seats).any(|p| s.zone == zone::hand(usize::from(p)));
         }
-        let up = [land::action::TURN_FACE_UP, land::action::TURN_FACE_UP_BY_MANA];
+        let up = [
+            land::action::TURN_FACE_UP,
+            land::action::TURN_FACE_UP_BY_MANA,
+        ];
         if up.contains(&u32::from(face)) && self.turn_up_blocked() {
             listed = false;
         }
@@ -176,7 +210,11 @@ impl<G: Layout> Game<G> {
 
     /// Runs `f` with a temporary handle bound to the object the card of
     /// `h` is now, wherever it went (CR 400.7: `follow` finds the card).
-    pub(in crate::run::engine) fn now(&mut self, h: &str, f: impl FnOnce(&mut Self, String) -> Observed) -> Observed {
+    pub(in crate::run::engine) fn now(
+        &mut self,
+        h: &str,
+        f: impl FnOnce(&mut Self, String) -> Observed,
+    ) -> Observed {
         let (Some(b), Some(si)) = (self.bound(h), self.follow(h)) else {
             return Observed::Differs("the card is in no zone".into());
         };
@@ -185,7 +223,8 @@ impl<G: Layout> Game<G> {
             incarnation: self.g.regions().slots[si].incarnation,
         };
         let tmp = format!("now#{h}");
-        self.handles.insert(tmp.clone(), Bound { obj, card: b.card });
+        self.handles
+            .insert(tmp.clone(), Bound { obj, card: b.card });
         let r = f(self, tmp.clone());
         self.handles.remove(&tmp);
         r
@@ -193,7 +232,10 @@ impl<G: Layout> Game<G> {
 }
 
 /// `objects`'s setup word `f`, applied to the game.
-pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
+pub(in crate::run::engine) fn setup<G: Layout>(
+    _g: &mut Game<G>,
+    f: &ExtFact,
+) -> Result<(), Refusal> {
     Err(refused(format!("no objects setup word {:?} yet", f.word)))
 }
 

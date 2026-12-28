@@ -44,6 +44,11 @@ group! {
     LeaverWithPriorityHasPassed,
     /// The passes made before a triggered ability went on the stack count for it (wrong, CR 117.4).
     PassesOutlastANewTrigger,
+    /// A payment that a player makes in a resolution keeps everybody else in the game until it is made
+    /// (wrong, CR 104.3a: they leave at once).
+    PaymentHoldsABystander,
+    /// A permanent picked for a payment that left with its owner still pays (wrong, CR 118.3, 800.4a).
+    DepartedPickStillPays,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -61,6 +66,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DepartedTargetTakesTheCastBack, "departed-target-takes-the-cast-back"),
     (M::LeaverWithPriorityHasPassed, "leaver-with-priority-has-passed"),
     (M::PassesOutlastANewTrigger, "passes-outlast-a-new-trigger"),
+    (M::PaymentHoldsABystander, "payment-holds-a-bystander"),
+    (M::DepartedPickStillPays, "departed-pick-still-pays"),
 ];
 
 /// No point is rule-wide: it is claim-scoped to its scenario.
@@ -167,6 +174,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "what-triggers-on-a-card-back-from-an-exile-as-a-player-concedes-is-passed-on-by-all",
         ],
     ),
+    (
+        M::PaymentHoldsABystander,
+        &["104.3a"],
+        &[
+            "who-concedes-while-another-player-pays-in-a-resolution-leaves-at-once",
+            "who-conceded-while-another-player-paid-stays-gone-when-it-is-taken-back",
+        ],
+    ),
+    (
+        M::DepartedPickStillPays,
+        &["118.3"],
+        &[
+            "a-payment-that-can-no-longer-be-made-when-a-picked-permanent-leaves-with-its-owner-is-not-made",
+            "a-payment-is-not-made-when-a-departure-leaves-too-few-permanents-to-pay-it",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -184,4 +207,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedTargetTakesTheCastBack, "gx-core::control::leave::withdraw"),
     (M::LeaverWithPriorityHasPassed, "gx-core::control::priority"),
     (M::PassesOutlastANewTrigger, "gx-core::control::priority"),
+    (M::PaymentHoldsABystander, "gx-core::control::leave::withdraw"),
+    (M::DepartedPickStillPays, "gx-core::control::activate"),
 ];

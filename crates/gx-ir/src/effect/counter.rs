@@ -111,6 +111,20 @@ pub struct PickedCounter {
     pub act: CounterAct,
 }
 
+/// Counters of which the controller picks how many, for each object and each kind there, as the spell or ability
+/// resolves (CR 122.1, 107.1, 608.2d).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PickedCounters {
+    /// The objects they are on.
+    pub from: crate::filter::ObjSet,
+    /// Where they are moved (CR 122.5); `None` removes them.
+    pub to: Option<crate::filter::ObjSet>,
+    /// The one kind meant, or `None` for any kinds.
+    pub kind: Option<Counter>,
+    /// "Up to" how many in all, or `None` for any number.
+    pub most: Option<crate::value::Value>,
+}
+
 /// What counters are on (CR 122.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CounterHolder {

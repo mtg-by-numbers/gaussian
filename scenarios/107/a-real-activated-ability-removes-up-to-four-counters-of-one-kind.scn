@@ -1,0 +1,47 @@
+# Oracle id 33510024-b1ff-428a-8ccd-2ca2a332d53c: up to four of five charge counters; the counters of another kind are not asked about
+# (CR 122.1).
+scenario a-real-activated-ability-removes-up-to-four-counters-of-one-kind
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle 33510024-b1ff-428a-8ccd-2ca2a332d53c
+def "Card R" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p2 battlefield "Card R" as @x counter charge 5 counter age 2
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d ability 1 target @x
+
+[expect]
+zone @d graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 4
+
+[expect]
+counter @x charge 1
+counter @x age 2
+stack 0

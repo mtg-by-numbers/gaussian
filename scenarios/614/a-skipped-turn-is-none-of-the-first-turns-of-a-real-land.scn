@@ -1,0 +1,57 @@
+# CR 614.10, 614.12: p1 skips the turn after the first (Oracle id 4bdffa67), so p1's third turn comes in the fourth round. A
+# real land (Oracle id d04e0975) enters untapped in it, and tapped in the next.
+scenario a-skipped-turn-is-none-of-the-first-turns-of-a-real-land
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag land turn skip oracle multiplayer
+def "Stand-in Town" oracle d04e0975-f401-41b8-a9db-9bcf9cbbce66
+def "Stand-in Vault" oracle 4bdffa67-e6b3-4588-b76e-c11db6f043ca
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Town" as @a
+card p1 hand "Stand-in Town" as @b
+card p1 battlefield "Stand-in Vault" as @vault
+card p1 battlefield "Stand-in Island" as @i1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 main1
+p1 activate @i1
+p1 activate @vault ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 play @a
+
+[expect]
+untapped @a
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 play @b
+
+[expect]
+tapped @b

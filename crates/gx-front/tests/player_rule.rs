@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::Ability;
 use gx_front::ir::change::Change;
 use gx_front::ir::filter::{CardType, Filter as IrFilter, PlayerRef, PlayerSet};
-use gx_front::ir::rule::Rule;
+use gx_front::ir::rule::{Activated, Rule};
 use gx_front::ir::statics::Scope;
 use gx_front::json::{Value, parse};
 use gx_front::lower::{player_rule};
@@ -188,6 +188,26 @@ fn a_ban_on_land_plays_is_of_any_land_from_anywhere() {
     };
     assert_eq!(changes(&ban("null")), vec![seat_rule(Rule::CantPlayLands)]);
     assert_eq!(refused(&ban(r#"["Graveyard"]"#)), "shape:land ban");
+}
+
+/// CR 602.5, 605.1a, 606.1: a ban on activating is of all but mana abilities, of loyalty abilities or
+/// of cycling; one that stops mana abilities too, or asks for `{T}` in the cost, refuses.
+#[test]
+fn a_ban_on_activating_never_stops_mana_abilities() {
+    let ban = |which: &str| {
+        let c = format!(r#"{{"Prohibit":{{"Activate":{which}}}}}"#);
+        statics(YOU, &[&player_rule_change(&c)])
+    };
+    let any = |of| vec![seat_rule(Rule::CantActivateSome(of, IrFilter::Any))];
+    assert_eq!(changes(&ban(r#"{"Not":"Mana"}"#)), any(Activated::NotMana));
+    assert_eq!(changes(&ban(r#"{"Is":"Loyalty"}"#)), any(Activated::Loyalty));
+    assert_eq!(changes(&ban(r#""Cycling""#)), any(Activated::Cycling));
+    let lands = r#"{"Of":{"kind":"CardType","args":"Land"}}"#;
+    let of = changes(&ban(&format!(r#"{{"All":[{lands},{{"Not":"Mana"}}]}}"#)));
+    let lands_only = Rule::CantActivateSome(Activated::NotMana, IrFilter::Type(CardType::Land));
+    assert_eq!(of, vec![seat_rule(lands_only)]);
+    assert_eq!(refused(&ban(lands)), "shape:activation ban of mana abilities");
+    assert_eq!(refused(&ban(r#"{"Not":{"Is":"Loyalty"}}"#)), "shape:activation ban");
 }
 
 /// A land-play count that is not a positive constant is no rule.

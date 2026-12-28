@@ -302,7 +302,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         | ActCond::TurnHistory { .. }
         | ActCond::Watched { .. }
         | ActCond::MaxSpeed
-        | ActCond::CitysBlessing) => act_mode::leg(c),
+        | ActCond::CitysBlessing
+        | ActCond::ByAnOpponent) => act_mode::leg(c),
         // CR 602.5b: names or colours, both zones, "fewer than", a life
         // total, two conditions; anything else refuses by name.
         c => act_mode::more(c, st),

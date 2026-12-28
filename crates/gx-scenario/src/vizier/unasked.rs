@@ -133,7 +133,12 @@ impl Driver<'_> {
         let grew = walker(&o)
             && battlefield(read).filter(mine).filter(walker).count() == 1
             && loyalty(o) > before.unwrap_or(0);
+        let made =
+            |o: &&ObjectRead| !(o.handles.iter()).any(|h| self.auto_choice.loyalty.contains_key(h));
         let host = before.is_none() && self.eng.has_attached(o.slot);
+        if host && battlefield(read).filter(mine).filter(made).count() != 1 {
+            return false;
+        }
         let taken = &mut self.auto_choice.consumed_slots;
         if !(grew || host) || taken.contains(&o.slot) {
             return false;
@@ -142,40 +147,36 @@ impl Driver<'_> {
         true
     }
 
-    /// The land `by` played last and the subtypes of the cards it may be shown,
-    /// when it is one that enters tapped unless a card is revealed (CR 614.12).
-    fn reveal_land(&mut self, by: usize) -> Option<(String, Vec<String>)> {
+    /// The permanent `by` played or cast last and the subtypes of the cards it may be shown,
+    /// when it is one that a card may be revealed for as it enters (CR 614.12).
+    fn shown_as_it_enters(&mut self, by: usize) -> Option<Vec<String>> {
         let before = self.case.actions[..self.at]
             .iter()
-            .rfind(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
-        let Some(Act::Play { by: p, card, .. }) = before else {
+            .rfind(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }));
+        let Some(Act::Play { by: p, card, .. } | Act::Cast { by: p, card, .. }) = before else {
             return None;
         };
         let handle = self.handles.get(card)?.clone();
         let shown = self.eng.shown_to_enter(&handle);
-        (*p == by && !shown.is_empty()).then_some((handle, shown))
+        (*p == by && !shown.is_empty()).then_some(shown)
     }
 
-    /// Whether answer 1, "none", to the "you may reveal a card" of a land just
-    /// played is what happened: the hand holds no card it may be shown, so the
-    /// engine asks nothing, and the land came in tapped (CR 614.12).
+    /// Whether answer 1, "none", to the "you may reveal a card" of a permanent just played or
+    /// cast is what happened: the hand holds no card it may be shown, so the engine asks
+    /// nothing (CR 614.12). Another choice that entry asks may be open already; the case then
+    /// answers it next.
     pub(super) fn showed_no_card(&mut self, by: usize, n: i64) -> Result<bool, Refusal> {
-        if n != 1 || !self.at_priority()? {
+        if n != 1 || !(self.at_priority()? || self.next_chooses(by)) {
             return Ok(false);
         }
-        let Some((land, shown)) = self.reveal_land(by) else {
+        let Some(shown) = self.shown_as_it_enters(by) else {
             return Ok(false);
         };
         let read = self.read()?;
-        let none_to_show = (read.zones.iter())
+        Ok((read.zones.iter())
             .filter(|z| z.0 == Zone::Hand && z.1.map(usize::from) == Some(by))
             .flat_map(|z| &z.2)
-            .all(|o| !o.all_creature_types && !o.subtypes.iter().any(|s| shown.contains(s)));
-        let tapped = (read.zones.iter())
-            .filter(|z| z.0 == Zone::Battlefield)
-            .flat_map(|z| &z.2)
-            .any(|o| o.handles.contains(&land) && o.tapped());
-        Ok(none_to_show && tapped)
+            .all(|o| !o.all_creature_types && !o.subtypes.iter().any(|s| shown.contains(s))))
     }
 }
 

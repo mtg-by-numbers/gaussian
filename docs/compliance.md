@@ -314,8 +314,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   previously `hold`-pinned stack items, answering a pausing choice resumes settling only when the
   next action cannot be made at the present decision, and a forced singleton self-cost on an
   activation (such as cycling's discard of itself) is answered automatically; a forced discard
-  takes its `choose` actions one card at a time when together they name the cards discarded, and
-  the order a put-back of named cards leaves open is answered, first option, before the next action
+  that left none of the cards then in hand takes its `choose` actions one card at a time when
+  together they name the cards discarded, and the order a put-back of named cards leaves open is answered, first option, before the next action
   that is not a `choose`; `cast $card as $spell`
   binds `$spell` as a secondary alias for the cast card without replacing its canonical alias, and
   `activate ... creating $alias` binds `$alias` to the stacked activation with `hold` or to the
@@ -346,17 +346,31 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   case whose result hangs on it is `rng:sha256-case-id`;
 - `false` where nothing is asked declines a "you may" there was nothing to take for, once for each spell or
   ability that resolved since the last action that is no answer; `true` there is illegal (CR 608.2d);
-- the token something was attached to as it was created, and the one planeswalker token that got loyalty,
-  may be named where nothing is asked, once for each (CR 701.3a, 608.2d);
-- "you may reveal a card" as a land enters: 1 shows none and 2 shows the card; with no card to show nothing
-  is asked, and 1 is then right if the hand holds no such card and the land entered tapped (CR 614.12);
+- an object may be named where nothing is asked only when it was the one thing to choose, the record of the
+  game names that very object, and it is named once; what follows is still compared to the end. So for the
+  targets of a copy, when the engine's own list holds for each only the target the copy has (CR 707.10c); the
+  one Army that got counters, and the creature that got them from bolster, when no other of its player's has as
+  little toughness as it had (CR 701.47a, 701.39a); the last card of the library, just manifested (CR 701.40a);
+  the one token created with something attached to it, and the one planeswalker token that got loyalty
+  (CR 701.3a, 608.2d); the partner of a meld just made (CR 701.42a). Any other object named there is illegal;
+- "you may reveal a card" as a permanent enters: 1 shows none and 2 or more shows a card, numbered from 2; with
+  no card to show nothing is asked, and 1 is then right if the hand holds no such card (CR 614.12);
 - a mandatory pick with one candidate, and the one candidate after a `true` of the same player, is
   taken; the card the case then names must be it (CR 608.2d, 701.39a); one card left to order must be the
   card named (CR 401.4);
 - naming the new target of a spell is the yes to changing it (CR 115.7), and naming a card that only a
   later way of paying takes is no to the ways before it; a number at such a payment is the way, and
-  `false` is no to every way (CR 118.12a); payment lines at "any number of times" give the amount they pay
+  `false` is no to every way (CR 118.12a). The number after the last way is no to all of them, and a higher one is
+  refused. The suite counts the ways to forage with the Food first, the engine asks for the three cards first
+  (CR 701.61a); payment lines at "any number of times" give the amount they pay
   exactly (CR 107.3, 118.12);
+- an answer goes to the question it is about. A player with no more permanents than have to be chosen, of whom
+  the case says nothing before another player's answer, takes them all (CR 101.3, 101.4). An optional cost that
+  the engine asks the caster before an opponent chooses the target (kicker, buyback) is the caster's `true` or
+  `false` after that choice, and no without one (CR 601.2b, 702.27a). `[]` for a target word that the engine
+  passed over, since nothing could be its target, leaves the open word to the next answer when that names what
+  the word offers (CR 601.2c, 603.3d). Where one instruction asks kind by kind, one card alone is the
+  answer to the kind asked now, `false` declines them all, and the next player's kinds are not touched (CR 608.2d);
 - "a Forest card and a Plains card" takes one list for each description (CR 701.23a); a mode is named as
   often as it is chosen (CR 700.2d); a replacement is numbered in the engine's order (CR 616.1), what to
   enter as a copy of from 1, and `[]` is no copy (CR 707.9);
@@ -378,8 +392,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source: the creatures of the blocks just declared as they were declared, then the
   cards of `state` by alias, those that have changed zones since after the others (CR 400.7), and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
 - the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they
-  separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
-  the meld already made is accepted;
+  separate, the other card taking the next `$materialized_component_N` (CR 713.8);
 - a list that puts cards on the top or the bottom of a library is one order and one identity epoch
   however many decisions the engine asks, and may name every card on offer (CR 401.4); single answers name
   the cards from the outer end inwards, the one left over innermost, and so does a list, but for cards from
@@ -398,6 +411,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   ability there when a cast or an activation aims at it (CR 113.3b) and as an answer the "yes" to its
   "you may" (CR 608.2d), `$created_emblem_N` the N-th emblem (CR 114.1), and the name of a token that is
   gone passes to the next token;
+- a list that orders the copies of a spell may name the target of each (CR 707.10d);
+- the back face of a card with disturb is cast from the graveyard only (CR 702.146a);
 - an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
   (CR 601.2h, 712.8);
 - an attack that first reaches a payment asked of the attacking player stops there when the case pays or

@@ -3,7 +3,8 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `ForEach { binding, seats, body }` | `FOR_EACH_SEAT s, #all or #opponents, #end`, the body, `NEXT` | 608.2c, 101.4 |
-//! | the same, body creates or moves objects | `BATCH_OPEN`, `FOR_EACH_SEAT ...`, the body, `NEXT`, `BATCH_CLOSE` | 101.4 |
+//! | the same, body creates or moves objects, or is damage alone | `BATCH_OPEN`, `FOR_EACH_SEAT ...`, the body, `NEXT`, `BATCH_CLOSE` | 101.4 |
+//! | the same, body makes a token and puts counters on it | `COLLECT_NEXT s0`, the batch of all tokens, then one batch of `ADD_COUNTERS` over `s0`, each number read for the token's controller | 101.4, 608.2f |
 //! | the body is one `ChooseCards` of the bound seat's own hand or graveyard, moved to a hand, graveyard, exile or (one card) library ([`chosen`]) | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; then one `MOVE_SET sP` | 101.4, 608.2d |
 //! | the body is one `DrawUpTo` of the bound seat ([`draws`]) | `FOR_EACH_SEAT`, the seat's `CHOOSE_VALUE`, `NEXT`; then `FOR_EACH_SEAT`, the seat's `DRAW`, `NEXT` | 101.4, 608.2e, 121.2c |
 //! | the body's moved cards are read later, or it is a discard the looped player chooses under a condition ([`gather`]) | the choices in one loop, then one move of every seat's cards | 101.4, 608.2c |
@@ -70,7 +71,11 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // loop exits; any live binding or payment survives via `release`.
     let mark = t.next;
     let collects_created = (0..x.body.len()).any(|i| super::created::collects(&x.body, i));
-    let batch = !t.batched && !collects_created && x.body.iter().any(makes_or_moves);
+    // Wrong compile (scenario mutant, CR 101.4): each player's act is an event of its own.
+    let batch = !t.batched
+        && !collects_created
+        && (x.body.iter().any(makes_or_moves) || only_damage(&x.body))
+        && !crate::toggle::on("each-player-acts-in-turn");
     if batch {
         t.lines.push("BATCH_OPEN".into());
         t.after_batch.clear();
@@ -164,7 +169,98 @@ fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refus
         || attacking::line(x, c, t)?
         || chosen::line(x, c, t)?
         || draws::line(x, c, t)?
+        || made_with_counters(x, c, t)?
         || super::mill_this_way::each_own(x, visited(x)?, c, t)?)
+}
+
+/// "Each player creates a token and puts counters on it": every player's tokens are one event,
+/// then every player's counters are one, each number read for the token's own player (CR 101.4,
+/// 608.2e). `Ok(false)` for any other loop.
+fn made_with_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
+    let [
+        make @ Effect::CreateTokens(_),
+        Effect::AddCounters {
+            on: ObjSet::Created(_),
+            counter,
+            count,
+        },
+    ] = &x.body[..]
+    else {
+        return Ok(false);
+    };
+    if t.batched || crate::toggle::on("each-player-acts-in-turn") {
+        return Ok(false);
+    }
+    let kind = super::counter::of(*counter)?;
+    t.lines.push("COLLECT_NEXT s0".into());
+    let makes = ForEach {
+        body: vec![make.clone()],
+        ..x.clone()
+    };
+    line(&makes, c, t)?;
+    super::created::ready(t)?;
+    let mark = t.next;
+    let (o, s) = (t.reg()?, t.reg()?);
+    t.lines.push("BATCH_OPEN".into());
+    let head = open(t);
+    t.lines
+        .push(format!("GET r{s}, r{o}, #{}", prop::CONTROLLER));
+    t.bound.push((x.binding, s));
+    let own = bind(
+        &Effect::AddCounters {
+            on: ObjSet::Created(0),
+            counter: *counter,
+            count: count.clone(),
+        },
+        x.binding,
+        s,
+    );
+    let n = match &own {
+        Effect::AddCounters { count, .. } => super::amount(count, c, t),
+        _ => Err("compile:counters of a made token".into()),
+    };
+    t.bound.pop();
+    t.lines.push(format!("ADD_COUNTERS r{o}, #{kind}, {}", n?));
+    close(head, |e| format!("FOR_EACH_IN r{o}, s0, #{e}"), t);
+    t.lines.push("BATCH_CLOSE".into());
+    t.release(mark, c);
+    Ok(true)
+}
+
+/// "It deals damage to each player equal to the number of lands they control": one event for all
+/// of them, each amount read for its own player (CR 101.4, 120.3).
+fn only_damage(body: &[Effect]) -> bool {
+    matches!(body, [Effect::Damage { .. } | Effect::DamageFrom { .. }])
+}
+
+/// Refuses a routine in which players who act at the same time, with nothing to choose, make
+/// their tokens, put their counters or are dealt damage in an event each (CR 101.4, 608.2f).
+pub(super) fn check(lines: &[String]) -> Result<(), Refusal> {
+    // The scoped wrong compiles write the loops this refuses.
+    let wrong = ["each-player-acts-in-turn", "each-opponent-token-in-turn"];
+    if wrong.into_iter().any(crate::toggle::on) {
+        return Ok(());
+    }
+    for (h, l) in lines.iter().enumerate() {
+        if !l.starts_with("FOR_EACH_SEAT ") {
+            continue;
+        }
+        let next = format!("NEXT #{h}");
+        let of = lines[h..].iter().take_while(|l| **l != next);
+        let body: Vec<&str> = of
+            .map(|l| l.split(' ').next().unwrap_or_default())
+            .collect();
+        let asks = |op: &&str| op.starts_with("CHOOSE") || op.starts_with("PAY");
+        let acts = |op: &&str| {
+            op.starts_with("CREATE_TOKEN") || ["ADD_COUNTERS", "DEAL_DAMAGE"].contains(op)
+        };
+        let open = lines[..h].iter().rfind(|l| l.starts_with("BATCH_"));
+        if open.is_none_or(|l| l != "BATCH_OPEN") && body.iter().any(acts) && !body.iter().any(asks)
+        {
+            return Err("compile:each player's act in an event of its own".into());
+        }
+    }
+    Ok(())
 }
 
 /// The first `keep` instructions of the loop's body, for the player in register `s`.
@@ -182,11 +278,11 @@ fn turn(
             t.lines.push("COLLECT_NEXT s0".into());
         }
         let step = bind(&x.body[i], x.binding, s);
-        let open = (measured == Some(i)).then(|| super::arith::performed_open(&step, t));
+        let open = (measured == Some(i)).then(|| super::arith::performed_open(&step, c, t));
         let open = open.transpose()?;
         effect(&step, c, t)?;
         if let Some(regs) = open {
-            super::arith::performed_after(&step, t.this_way.at, regs, t)?;
+            super::arith::performed_after(&step, t.this_way.at, regs, c, t)?;
         }
         t.release(body_mark, c);
         Ok(())
@@ -341,8 +437,22 @@ fn makes_or_moves(e: &Effect) -> bool {
     // "Each player who did creates a token", or is dealt damage: all of them at once.
     if let Some(then) = kept::acts(e) {
         return then.iter().any(|e| {
-            makes_or_moves(e) || matches!(e, Effect::Damage { .. } | Effect::DamageFrom { .. })
+            makes_or_moves(e)
+                || matches!(
+                    e,
+                    Effect::Damage { .. }
+                        | Effect::DamageFrom { .. }
+                        | Effect::CreateTokenCopies(_)
+                )
         });
+    }
+    // "Each opponent attacking that player does the same": a test, then nothing but tokens made.
+    if let Effect::If {
+        then, otherwise, ..
+    } = e
+    {
+        let makes = |e: &Effect| matches!(e, Effect::CreateTokens(_));
+        return !then.is_empty() && then.iter().chain(otherwise).all(makes);
     }
     if let Effect::TokensEnter(x) = e {
         return matches!(x.state, EnterState::AttachedTo(_));
@@ -453,6 +563,10 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
             let (a, b) = two(a, b);
             Expr::Min(a, b)
         }
+        Expr::Pow(a, b) => {
+            let (a, b) = two(a, b);
+            Expr::Pow(a, b)
+        }
         Expr::Div(a, b, m) => {
             let (a, b) = two(a, b);
             Expr::Div(a, b, *m)
@@ -484,9 +598,8 @@ pub(super) fn cond(c: &Cond, k: u8, r: u8) -> Cond {
         Cond::Any(v) => Cond::Any(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::FlipWonBy(p) => Cond::FlipWonBy(player(p, k, r)),
         Cond::Kept(p) => Cond::Kept(player(p, k, r)),
-        Cond::Monarch(p) => Cond::Monarch(player(p, k, r)),
-        Cond::CitysBlessing(p) => Cond::CitysBlessing(player(p, k, r)),
-        Cond::EnduringStory(p) => Cond::EnduringStory(player(p, k, r)),
+        Cond::Leads(p, m) => Cond::Leads(player(p, k, r), m.clone()),
+        Cond::Holds(d, p) => Cond::Holds(*d, player(p, k, r)),
         Cond::MaxSpeed(p) => Cond::MaxSpeed(player(p, k, r)),
         Cond::ActivePlayerIs(p) => Cond::ActivePlayerIs(player(p, k, r)),
         other => other.clone(),
@@ -904,6 +1017,58 @@ pub(super) fn among(
         _ => return Err("engine:number among these players".into()),
     };
     fold(greatest, m, (who, code), c, t)
+}
+
+/// The register that is 1 when player `p` has more of `m` than each other player still in the game,
+/// else 0 (CR 102.1, 603.4, 608.2h, 800.4a): a tie is nobody's.
+pub(super) fn leads(
+    p: &PlayerRef,
+    m: &Measure,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let who = super::player(p, t)?;
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (mine, s, v) = (t.reg()?, t.reg()?, t.reg()?);
+    let count = match m {
+        Measure::Life => None,
+        Measure::Count(f) => Some((measured(f, c, t)?, t.reg()?, t.reg()?)),
+    };
+    let read = |seat: u8, into: u8, t: &mut Text<'_>| match &count {
+        None => t
+            .lines
+            .push(format!("GET r{into}, r{seat}, #{}", prop::LIFE)),
+        Some(((theirs, by), o, k)) => count_of(seat, (theirs, *by), (into, *o, *k), t),
+    };
+    // The count's own register is free once the count is in `v`.
+    let same = match &count {
+        Some((_, _, k)) => *k,
+        None => t.reg()?,
+    };
+    t.lines.push(format!("LOAD r{s}, {who}"));
+    read(s, mine, t);
+    t.lines.push(format!("LOAD r{acc}, #1"));
+    let head = open(t);
+    read(s, v, t);
+    // Scoped wrong compile (CR 603.4): a player who has as many as the leader is no obstacle.
+    let less = if crate::toggle::on("leads-with-a-tie") {
+        "LE"
+    } else {
+        "LT"
+    };
+    t.lines.push(format!("{less} r{v}, r{v}, r{mine}"));
+    // The player is not set against themselves.
+    t.lines.push(format!("EQ r{same}, r{s}, {who}"));
+    t.lines.push(format!("MAX r{v}, r{v}, r{same}"));
+    t.lines.push(format!("MIN r{acc}, r{acc}, r{v}"));
+    close(
+        head,
+        |e| format!("FOR_EACH_SEAT r{s}, #{}, #{e}", seats::ALL),
+        t,
+    );
+    t.release(mark, c);
+    Ok(format!("r{acc}"))
 }
 
 /// The least life total among the controller's opponents, for "more than": with no opponent left

@@ -1,0 +1,30 @@
+# It copies a land, so as it enters it is no creature: it gets neither the counters nor changeling (CR 614.12, 707.9f).
+scenario a-real-copy-of-a-land-has-no-counters-for-a-creature
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry counters oracle multiplayer
+def "Moritz" oracle 78699161-fc14-4a44-8a15-0f7c08be0343
+def "Life Land" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+
+[setup]
+card p1 battlefield "Life Land" as @l
+card p1 hand "Moritz" as @e
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @e battlefield
+p1 choose @l
+p1 choose 0
+
+[expect]
+zone @e battlefield
+counter @e +1/+1 0
+not-keyword @e changeling
+decision p1 priority main1

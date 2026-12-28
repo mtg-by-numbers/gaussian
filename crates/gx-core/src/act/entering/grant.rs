@@ -330,7 +330,7 @@ fn printed_info<G: EmitStore + ?Sized>(
 }
 
 /// What `ev` puts onto the battlefield as it would exist there (CR 614.12, 701.7b).
-pub(crate) fn entering_read<G: EmitStore + ?Sized>(
+pub(crate) fn entering_read<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -355,7 +355,7 @@ pub(crate) fn entering_read<G: EmitStore + ?Sized>(
 
 /// The card and face whose printed abilities the object `ev` puts onto the battlefield has there
 /// (CR 614.12): none face down (CR 708.2a) or when an effect takes them all (CR 613.1f).
-pub(crate) fn own_face<G: EmitStore + ?Sized>(
+pub(crate) fn own_face<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,

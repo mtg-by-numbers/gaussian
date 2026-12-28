@@ -111,7 +111,7 @@ pub(super) fn flanking<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let r = g.regions();
+    let facts = g.facts();
     let v = d.view();
     let Some(e) = chars::get(&v, slot) else {
         return 0;
@@ -119,16 +119,7 @@ where
     if !chars::has(&e, kw::FLANKING) {
         return 0;
     }
-    let rd = WardRead {
-        slots: r.slots,
-        spill: r.counter_spill,
-        choices: crate::chosen::choices(&r),
-        ce_recs: r.ce,
-        locked: r.locked,
-        v: &v,
-        prog,
-        seats: r.seats,
-    };
+    let rd = WardRead::new(facts, &v, prog);
     // CR 702.25b: a mutant counts one instance, as a single signature bit would.
     if gx_state::mutant::on("flanking-one-instance") {
         return 1;

@@ -163,6 +163,7 @@ apnap(start, left, N) -> u8 iterator:
 
 ```text
 leave(mask):
+  if another seat pays in a resolution: leave beside it  # #7892, no mark but that one is open
   if another seat's cast, activation or combat payment is open:  # #433
       return false                               # nothing written; asked again once it closed
   if a leaver's own is open: rollback to its mark   # 601.2, 602.2
@@ -258,7 +259,20 @@ that mark ([03](03-events-journal.md) "Keep records"), so a cast taken back
 later brings the departure back with it and `rollback::to_mark` owes its rest again; a caller's
 undo mark above rolls it back exactly. A spell or an ability's source the
 leaver owns leaves with them, so there the cast goes back as before, and so
-it does when the undo log has no room for the departure. The server's session holds such a
+it does when the undo log has no room for the departure.
+
+A payment that another player makes in a resolution holds nobody (CR 104.3a, 118.12, #7892): it is not a cast or an
+activation, and what follows in the resolution must find the leaver gone. The departure is written inside the
+payment's mark (`leave::during_payment`), the payer is asked again where they were, and a payment taken back brings
+the departure back as above. Only the payer's own departure takes the payment back. It waits as before while a mana
+ability with a mark of its own is open inside the payment, and when the undo log has no room for it.
+What the leaver takes along is off the payer's open pick list (`activate::costs::several::departed`; CR 118.3): a
+pick moves nothing before the last one, so a pick made of something else stands. When a picked object left, the picks
+of that part start over, and when too few are left, or a list by total power was open, the cost stage asks for the
+part from the start or finds that it can't be paid, and then the payment is not made.
+Limit: a payer who chose one of two ways to pay is not offered the other when the chosen one has become impossible.
+
+The server's session holds a waiting
 concession (accepted, nothing written or recorded, the seat still seated)
 and applies it after the first settled answer at which no other seat's
 mark is open, each pending seat in seat order; the recorded leave names

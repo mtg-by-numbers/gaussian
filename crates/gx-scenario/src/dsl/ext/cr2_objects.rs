@@ -56,6 +56,14 @@ fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Handle(c.handle()?)])
 }
 
+fn handles(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let mut out = vec![Arg::Handle(c.handle()?)];
+    while !c.done() {
+        out.push(Arg::Handle(c.handle()?));
+    }
+    Ok(out)
+}
+
 fn seat_handles(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     let mut out = vec![Arg::Seat(c.seat()?)];
     while !c.done() {
@@ -134,6 +142,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "stack",
         parse: count,
         help: "stack N: total objects on the stack across all seats (CR 405.1)",
+    },
+    ExtWord {
+        name: "same-move-batch",
+        parse: handles,
+        help: "same-move-batch @a @b...: the most recent zone move of each handle shares one event batch (CR 101.4, 400.6)",
     },
     ExtWord {
         name: "now-counter",

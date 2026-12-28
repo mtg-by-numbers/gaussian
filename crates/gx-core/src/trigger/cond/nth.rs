@@ -21,6 +21,17 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
+/// Whether tally `id` is read of the row's controller, and not of the player of event `ev`.
+fn of_controller(prog: &dyn Program, id: u16, ev: Option<&Event>) -> bool {
+    id == tally::LIFE_GAINED
+        || tally::counts_batches(prog.history_watches(), id)
+        // CR 603.2: the cards the controller cycles; the card discarded names no player.
+        || ev.is_some_and(|e| {
+            e.cause == Cause::Discard as u8 && e.event_kind() == Some(K::ZoneMove)
+        })
+        || gx_state::mutant::on("nth-draw-reads-controller")
+}
+
 /// Whether the this-turn tally of `c`'s kind equals its value (for spells cast, compares with it as
 /// `c.cmp` says: "other than your first" is 2 or more; CR 603.2): a
 /// draw is one card (121.2), a cast one spell (601.2i), and life gained or
@@ -63,10 +74,7 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
     {
         id = usize::from(tally::CASTS);
     }
-    let seat = if id as u16 == tally::LIFE_GAINED
-        || tally::counts_batches(prog.history_watches(), id as u16)
-        || gx_state::mutant::on("nth-draw-reads-controller")
-    {
+    let seat = if of_controller(prog, id as u16, ev) {
         ctl
     } else {
         let Some(s) = event_seat(g, v, ev) else {

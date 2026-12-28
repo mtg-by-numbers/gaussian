@@ -220,8 +220,8 @@ pub(super) fn add_counters(
 }
 
 /// Move counters of kind `k` from `from` onto `to` (CR 122.5): `count` `None`
-/// moves every counter of that kind (`cap = 0`); `Some(Fixed(n))` with `n` in
-/// `1..=255` moves up to `n` counters (`cap = n` in operand `c`'s high byte).
+/// moves every counter of that kind (`cap = 0`); `Some(Fixed(n))` with `n` below
+/// `COUNT_IN` moves up to `n` counters (`cap = n` in operand `c`'s high byte), any other number as many as its register holds.
 /// An `EventSubject` endpoint loops over the trigger's event group (CR 603.2).
 pub(super) fn move_counters(
     from: gx_ir::filter::ObjRef,
@@ -241,8 +241,14 @@ pub(super) fn move_counters(
     let cap: u16 = match count {
         None => 0,
         Some(Value::Fixed(n)) if *n <= 0 => return Ok(()),
-        Some(Value::Fixed(n)) if *n <= 255 => *n as u16,
-        Some(_) => return Err("engine:move counters count".into()),
+        Some(Value::Fixed(n)) if *n < i32::from(gx_prog::op::COUNT_IN) => *n as u16,
+        Some(Value::Fixed(_)) => return Err("engine:move counters count".into()),
+        // CR 122.5: as many as the number worked out, which a register holds.
+        Some(n) => {
+            let (n, r) = (super::amount(n, c, t)?, t.reg()?);
+            t.lines.push(format!("LOAD r{r}, {n}"));
+            gx_prog::op::COUNT_IN + u16::from(r)
+        }
     };
     let word = (cap << 8) | u16::from(id);
     if from != ObjRef::EventSubject && to != ObjRef::EventSubject {

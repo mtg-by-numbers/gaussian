@@ -124,7 +124,7 @@ pub struct TargetCount {
     pub start: u8,
     /// The places it spreads over.
     pub places: u8,
-    /// "X target ...": fewer than X may not be chosen.
+    /// "X target ...": fewer than X may not be chosen, nor fewer than the number `Body::read` has.
     pub min_x: bool,
     /// More than X may not be chosen.
     pub max_x: bool,

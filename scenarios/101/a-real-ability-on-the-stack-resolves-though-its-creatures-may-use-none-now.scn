@@ -1,0 +1,44 @@
+# p1 activates a creature's ability; in response the permanent that bans such abilities (Oracle id
+# 10403a8c) comes to the battlefield. The ability is activated already and resolves (CR 113.7a); a
+# second creature can't use its own.
+scenario a-real-ability-on-the-stack-resolves-though-its-creatures-may-use-none-now
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate prohibition oracle multiplayer
+def "Stand-in Orb" oracle 10403a8c-2534-421e-8809-5fc019623452
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Stand-in Pinger" as @one
+card p1 battlefield "Stand-in Pinger" as @two
+card p2 hand "Stand-in Orb" as @orb
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one target p2
+
+[expect]
+stack 1
+offered activate @two 0
+
+[actions]
+p1 op MOVE @orb battlefield
+
+[expect]
+not-offered activate @two 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39

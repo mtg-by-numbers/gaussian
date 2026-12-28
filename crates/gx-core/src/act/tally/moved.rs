@@ -70,9 +70,12 @@ where
         _ => None,
     };
     let [exact, into] = between(g, si, (from, to), leaves);
-    // CR 603.6c: a sacrificed permanent left the battlefield as well.
+    let cycled = ev.flags() & gx_state::event::emit::CYCLED != 0
+        && matches!(by_cause, Some(edge::DISCARDED));
+    // CR 603.6c, 702.29a: a sacrificed permanent left the battlefield as well, and a cycled card was discarded.
     let crossed = [
         by_cause,
+        cycled.then_some(edge::CYCLED),
         leaves.then_some(edge::LEFT_BATTLEFIELD),
         exact,
         into,
@@ -99,6 +102,7 @@ where
         let by = if gx_state::mutant::on("move-watch-counts-for-the-active-player") {
             active
         } else if what == edge::DISCARDED
+            || what == edge::CYCLED
             || what & edge::MOVED != 0 && !gx_state::mutant::on("moved-watch-reads-controller")
             || what == edge::SACRIFICED && gx_state::mutant::on("sacrifice-watch-reads-owner")
         {

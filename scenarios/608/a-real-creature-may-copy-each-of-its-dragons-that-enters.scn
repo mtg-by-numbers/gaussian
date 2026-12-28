@@ -1,0 +1,65 @@
+# Four seats. A real legendary creature (Oracle id bbcae463-ba05-4cfe-9c25-13f2e64698c7) may
+# become a copy, until end of turn, of a creature of the named type that its controller has enter
+# (CR 608.2h); another creature is not heard, nor is an opponent's.
+scenario a-real-creature-may-copy-each-of-its-dragons-that-enters
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sky Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+def "Card Flame" oracle bbcae463-ba05-4cfe-9c25-13f2e64698c7
+
+[setup]
+card p1 battlefield "Card Flame" as @x
+card p1 hand "Sky Drake" as @d
+card p2 hand "Sky Drake" as @e
+card p1 hand "Moss Bear" as @a
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op MOVE @e battlefield
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op MOVE @d battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+power @x 4
+toughness @x 4
+has-keyword @x flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @x 2
+toughness @x 4

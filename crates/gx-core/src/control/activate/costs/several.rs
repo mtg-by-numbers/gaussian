@@ -27,7 +27,7 @@ use super::super::super::combat::{SlotSet, members};
 use super::super::super::step::Proposed;
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{frame_ability, xcost};
-use super::{PART, Who, chosen_leg, dropped_pays, event, evidence, fit_set, kw, power_x};
+use super::{PART, Who, chosen_leg, dropped_pays, event, evidence, fit_set, kw, power_x, who};
 
 /// Whether leg `l` moves two objects or more, each of the player's choice.
 pub(in crate::control) fn takes_several(l: &Leg) -> bool {
@@ -100,6 +100,55 @@ pub(in crate::control) fn deliver<
     let ab = frame_ability(cx, f).ok_or(StepError::BadFrame(f.at))?;
     let set = list::picked(cx, usize::from(picks.at));
     xcost::at_costs(cx, f, &ab, move |cx, ab| pay(cx, f, ab, &set))
+}
+
+/// After a player left in the middle of a payment (CR 104.3a, 800.4a): what the open pick list on top
+/// holds that can no longer be given is off it. When such an object was picked, or too few are left,
+/// the list closes, and the cost stage asks for this part from the start or finds that it can't be
+/// paid. Picks move nothing, so none has to be taken back.
+#[cold]
+pub(in crate::control) fn departed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let Some(top) = cx.top() else {
+        return Ok(());
+    };
+    // Engine point (CR 118.3): wrong, what left with its player still pays.
+    let Some(f) =
+        list::activation(cx, top).filter(|_| !gx_state::mutant::on("departed-pick-still-pays"))
+    else {
+        return Ok(());
+    };
+    let ab = frame_ability(cx, f).ok_or(StepError::BadFrame(f.at))?;
+    let at = usize::from(top.at);
+    cx.pull(ViewId::Chars)?;
+    let stays = xcost::at_costs(cx, f, &ab, |cx, ab| -> Result<bool, StepError> {
+        let (l, _) = chosen_leg(cx, f, ab).ok_or(StepError::BadFrame(f.at))?;
+        // A list by total power counts what each creature had when it was picked.
+        if spell_legs::taps_power(l.kind) {
+            return Ok(false);
+        }
+        let w = who(cx, f, ab);
+        let (fits, mut gone) = (fit_set(cx, &l, w), list::marked(cx, at));
+        gone.iter_mut().zip(fits).for_each(|(g, f)| *g &= !f);
+        let picked = list::picked(cx, at);
+        if gone.iter().zip(picked).any(|(g, p)| g & p != 0) {
+            return Ok(false);
+        }
+        list::without(cx, at, &gone)
+    })?;
+    if stays {
+        return Ok(());
+    }
+    cx.pop()?;
+    let part = usize::from(f.at) + PART;
+    let leg = cx.read(part, 1) & 15;
+    cx.set(part, 1, leg)
 }
 
 /// [`deliver`] with the ability as its cost stage reads it.

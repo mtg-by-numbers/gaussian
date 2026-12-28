@@ -5,7 +5,8 @@
 //!
 //! A trigger's run word is an "any number of target" word, or an "up to N target" word
 //! whose N is read from the game (`Program::trigger_count`): both are open, so each pick
-//! lists `DONE`, which ends the word (CR 601.2c). The run is sized before its first pick
+//! lists `DONE`, which ends the word (CR 601.2c). A word of exactly N targets, N read, lists no
+//! `DONE`, and with fewer to choose the ability is removed (`cast::run::short`). The run is sized before its first pick
 //! is written (`cast::run::of_ability`): its candidates, at most the read N, at most 32, and
 //! it grows past that when it is full (`cast::run::grows`). The word's own place is never
 //! decided: the `TriggerOrder` frame's pc steps past it, then holds `targets::BASE` plus
@@ -84,6 +85,16 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if i < r.start {
         return Ok(None);
     }
+    // CR 603.3d, 601.2c: a word of exactly so many targets needs them all.
+    if !r.open && i <= r.total {
+        let (o, by, t) = top;
+        let spec = *t.effect.targets.get(r.place).ok_or(StepError::OutOfRange)?;
+        if run::short(cx, (o, &r, i), (&spec, by))?
+            && !gx_state::mutant::on("trigger-exact-number-short")
+        {
+            return super::targets::removed(cx, f, o).map(Some);
+        }
+    }
     if i >= r.total {
         // CR 601.2c, 603.3d: an open run full with a candidate left grows and asks on.
         let (o, by, t) = top;
@@ -92,7 +103,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
         return done(cx).map(Some);
     }
-    // CR 601.2c, 603.3d: an open word always has `DONE`, so the pick is asked.
+    // CR 601.2c, 603.3d: an open word always has `DONE`, another a target left, so the pick is asked.
     Ok(Some(Stage::Ask(top.1.0)))
 }
 

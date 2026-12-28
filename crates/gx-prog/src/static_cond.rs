@@ -242,12 +242,17 @@ pub struct Gate {
     /// Whether attack-cost affordability treats the condition as read anew
     /// (differs from `wake != 0` on `DURING_YOUR_TURN` and `START_YOUR_ENGINES`).
     pub tap_dynamic: bool,
+    /// Whether the condition can be asked of a permanent as it enters, "as it would exist on the
+    /// battlefield" (CR 614.12; `gx-view` `chars::entered`). A static that decides what enters is
+    /// compiled with no other.
+    pub enters: bool,
 }
 
 const ARG: u8 = 1;
 const NEG: u8 = 2;
 const DYN: u8 = 4;
-const WALK: u8 = ARG | NEG | DYN;
+const ENT: u8 = 8;
+const WALK: u8 = ARG | NEG | DYN | ENT;
 
 const fn row(zones: u8, wake: u16, when: When, tap: Tap, flags: u8) -> Gate {
     Gate {
@@ -258,6 +263,7 @@ const fn row(zones: u8, wake: u16, when: When, tap: Tap, flags: u8) -> Gate {
         negatable: flags & NEG != 0,
         tap,
         tap_dynamic: flags & DYN != 0,
+        enters: flags & ENT != 0,
     }
 }
 
@@ -270,29 +276,30 @@ pub const fn gate(code: u8) -> Gate {
     use wake as w;
     use zone_bit as z;
     match code {
-        NONE | MONARCH => row(z::ALL, 0, Build, None, 0),
+        NONE => row(z::ALL, 0, Build, None, ENT),
+        MONARCH => row(z::ALL, 0, Build, None, 0),
         TEN_PERMANENTS => row(z::ALL, 0, Elsewhere, None, 0),
-        CITYS_BLESSING => row(z::ALL, 0, Walk, None, ARG | NEG),
+        CITYS_BLESSING => row(z::ALL, 0, Walk, None, ARG | NEG | ENT),
         SOURCE_UNTAPPED => row(0, w::SOURCE_UNTAPPED, Build, Own, DYN),
         CONTROLS_AT_LEAST => row(0, w::CONTROLS_AT_LEAST, Walk, Passing, WALK),
-        CONTROLS_COMMANDER => row(0, w::CONTROLS_COMMANDER, Walk, None, DYN),
+        CONTROLS_COMMANDER => row(0, w::CONTROLS_COMMANDER, Walk, None, DYN | ENT),
         LIFE_AT_LEAST | HAS_DESIGNATION => row(0, w::SEAT_LIFE, Walk, None, WALK),
         UNLESS_OTHER_POWER => row(z::ALL, 0, Elsewhere, None, 0),
         LIFE_OVER_START => row(0, w::SEAT_LIFE, Walk, None, WALK),
         SOURCE_ATTACKING => row(0, w::SOURCE_ATTACKING, Build, None, DYN),
-        DURING_YOUR_TURN => row(0, w::DURING_YOUR_TURN, Walk, None, ARG | NEG),
+        DURING_YOUR_TURN => row(0, w::DURING_YOUR_TURN, Walk, None, ARG | NEG | ENT),
         HOST_CONTROLLER_MONARCH | HOST_CONTROLLER_NOT_MONARCH => {
             row(0, w::HOST_MONARCH, Walk, None, DYN)
         }
         YARD_AT_LEAST | YARD_TYPES_AT_LEAST | YARD_SUBTYPE_AT_LEAST => {
             row(z::GRAVEYARD, w::YARD_AT_LEAST, Walk, None, WALK)
         }
-        LINKED_CREATURE_CARD => row(0, w::LINKED_CREATURE_CARD, Walk, None, ARG | DYN),
+        LINKED_CREATURE_CARD => row(0, w::LINKED_CREATURE_CARD, Walk, None, ARG | DYN | ENT),
         TURN_HISTORY => row(z::ALL & !z::STACK, w::TURN_HISTORY, Walk, None, WALK),
         HOST_MATCHES => row(0, w::HOST_CHARS, Walk, Passing, ARG | DYN),
-        MAX_SPEED => row(0, w::SEAT_LIFE, Walk, None, DYN),
+        MAX_SPEED => row(0, w::SEAT_LIFE, Walk, None, DYN | ENT),
         START_YOUR_ENGINES => row(z::ALL, 0, Elsewhere, None, DYN),
-        OPPONENT_SEAT_COUNTERS => row(0, w::OPPONENT_SEAT_COUNTERS, Walk, None, ARG | DYN),
+        OPPONENT_SEAT_COUNTERS => row(0, w::OPPONENT_SEAT_COUNTERS, Walk, None, ARG | DYN | ENT),
         SOURCE_MATCHES => row(0, w::SOURCE_STATE, Walk, OwnFilter, WALK),
         HAND_AT_LEAST => row(z::HAND, w::YARD_AT_LEAST, Walk, None, WALK),
         DEVOTION_AT_LEAST => row(0, w::CONTROLS_AT_LEAST, Walk, None, WALK),

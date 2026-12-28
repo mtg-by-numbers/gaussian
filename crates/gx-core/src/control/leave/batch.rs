@@ -291,10 +291,12 @@ fn land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     rest(cx)?;
-    // In the middle of a cast nothing else does this before the next question.
-    let casting =
-        |t: super::super::FrameRef| matches!(t.kind, FrameKind::Cast | FrameKind::Activate);
-    if !owed(cx) && cx.top().is_some_and(casting) {
+    // In the middle of a cast or a payment nothing else does this before the next question.
+    let casting = cx.top().is_some_and(|t| {
+        matches!(t.kind, FrameKind::Cast | FrameKind::Activate)
+            || super::super::choose::several::activation(cx, t).is_some()
+    });
+    if casting && !owed(cx) {
         super::give_back(cx)?;
     }
     Ok(true)

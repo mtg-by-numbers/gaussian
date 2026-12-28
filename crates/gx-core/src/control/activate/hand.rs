@@ -59,7 +59,7 @@ const REINFORCE: u8 = 1 << 6;
 
 /// `Ability.zone` bit for cycling (`gx_compile::cycling::CYCLING`): the
 /// discard the ability's cost pays is a cycling (CR 702.29c).
-pub(super) const CYCLING: u8 = 1 << 7;
+pub(in crate::control) const CYCLING: u8 = 1 << 7;
 
 /// `Ability.zone` of an ability its owner's graveyard works
 /// (`gx_compile::cycling::GRAVEYARD`, CR 702.84a).

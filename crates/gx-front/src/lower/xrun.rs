@@ -18,7 +18,7 @@
 //! these whose moved cards a later instruction names (`Effect::Kept`; #4344, `on_word`). Beside them
 //! a body may hold any effect that names neither the word nor its place: a draw, a life change
 //! (of a player another place names too), tokens, a scry, a delayed trigger, or a count of the
-//! cards the word's act moved (`beside`).
+//! cards the word's act moved (`beside`). Counters on those of a tapped word that a filter takes are one loop over the word (`of_tapped`).
 //!
 //! The same lowering takes a spell's lone "up to X target" or "any number of target"
 //! object word (#4344), and an activated or a triggered ability's too (a trigger's picks:
@@ -30,6 +30,7 @@
 //! | "up to X target" | no | yes | 0 to X, `DONE` ends them (601.2c) |
 //! | "any number of target" | no | no | 0 or more, `DONE` ends them (115.1d, 601.2c) |
 //! | "up to N target", N read from the game ([`read`]) | no | no | 0 to N, `DONE` ends them (601.2c, 603.3d) |
+//! | "N target" of a triggered ability, N read | yes | no | exactly N, or the ability is removed (603.3d) |
 //!
 //! A word whose number is read from the game (`lanes::m1_t4_read`) keeps that number as
 //! the body's `read`, over the one place: the engine reads it once, as the spell is cast or
@@ -81,6 +82,129 @@ pub(in crate::lower) fn rewrite(v: &mut Value, p: i64) {
         Value::Arr(a) => a.iter_mut().for_each(|x| rewrite(x, p)),
         Value::Obj(o) => o.iter_mut().for_each(|(_, x)| rewrite(x, p)),
         _ => {}
+    }
+}
+
+/// "Put a stun counter on each of those creatures you don't control" after "tap X target creatures" in
+/// the instructions of ability arguments `x`: the counters on what a zone's filter takes of the group the
+/// tapping of the word (slot `p`) names, as one loop over the word that tests each pick (CR 608.2c, 608.2f).
+/// The place of each instruction it rewrote goes to `rewrote`, for [`credit_tapped`].
+fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Vec<usize>) -> Option<()> {
+    let Value::Arr(list) = field_mut(field_mut(x, "body")?, "instructions")? else {
+        return None;
+    };
+    let named = |v: &Value, k: &str, n: &Value| {
+        v.get("kind").and_then(Value::str) == Some(k) && v.get("args") == Some(n)
+    };
+    let word = Value::Int(p);
+    let op = |i: &Value, k: &str| {
+        let op = i.get("args")?.get("operation")?;
+        (op.get("kind")?.str() == Some(k)).then(|| op.get("args").cloned())?
+    };
+    let taps = |i: &Value| {
+        let all = named(op(i, "SetTapped")?.get("objects")?, "Targets", &word);
+        i.get("args")?.get("result").filter(|_| all).cloned()
+    };
+    let (at, group) = list
+        .iter()
+        .enumerate()
+        .find_map(|(k, i)| Some((k, taps(i)?)))?;
+    let those = |f: &Value| {
+        let of = f
+            .get("args")
+            .filter(|_| f.get("kind").and_then(Value::str) == Some("InSet"));
+        of.is_some_and(|of| named(of, "Recorded", &group))
+    };
+    for (k, i) in list.iter_mut().enumerate().skip(at + 1) {
+        let Some(mut put) = op(i, "PutCounters") else {
+            continue;
+        };
+        let Value::Arr(places) = field_mut(&mut put, "placements")? else {
+            return None;
+        };
+        let [one] = places.as_mut_slice() else {
+            continue;
+        };
+        let to = field_mut(field_mut(one, "recipients")?, "args")?;
+        let mut all = to.get("args").and_then(|z| z.get("filter")).cloned();
+        let Some(Value::Arr(tests)) = all.as_mut().and_then(|f| field_mut(f, "args")) else {
+            continue;
+        };
+        let n = tests.len();
+        tests.retain(|f| !those(f));
+        if tests.len() + 1 != n {
+            continue;
+        }
+        let each = node("Bound", Value::Int(0));
+        *to = node("One", each.clone());
+        let object = |xs: Vec<(&str, Value)>| {
+            Value::Obj(xs.into_iter().map(|(k, v)| (k.into(), v)).collect())
+        };
+        let steps = |xs: Vec<Value>| object(vec![("instructions", Value::Arr(xs))]);
+        let mut act = i.clone();
+        *field_mut(
+            field_mut(field_mut(&mut act, "args")?, "operation")?,
+            "args",
+        )? = put;
+        // Wrong lowering (CR 608.2c): each of those tapped, whatever else the text asks of it.
+        let filter = if crate::toggle::on("each-tapped-of-any-kind") {
+            object(vec![("kind", Value::Str("Any".into()))])
+        } else {
+            all?
+        };
+        let test = object(vec![("object", each), ("filter", filter)]);
+        let branch = object(vec![
+            ("condition", node("ObjectMatches", test)),
+            ("then", steps(vec![act])),
+            ("otherwise", steps(Vec::new())),
+        ]);
+        *i = node(
+            "ForEachObject",
+            object(vec![
+                ("binding", Value::Int(0)),
+                ("objects", node("Targets", word.clone())),
+                ("body", steps(vec![node("If", branch)])),
+            ]),
+        );
+        rewrote.push(k);
+    }
+    Some(())
+}
+
+/// The member of `v` at `path` ("0" is the first item of a list), which credits no read (`crate::fields`).
+fn member<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    path.iter().try_fold(v, |v, k| match v {
+        Value::Obj(m) => m.iter().find(|(n, _)| n == k).map(|(_, v)| v),
+        Value::Arr(xs) => xs.get(k.parse::<usize>().ok()?),
+        _ => None,
+    })
+}
+
+/// Credits what the lowering since `since` read of the counters [`of_tapped`] put inside a loop, at the
+/// instructions `rewrote` of `out`, to the same instructions of `a` (#3536). Call it once `out` has lowered.
+fn credit_tapped(since: crate::fields::Mark, a: &Value, out: &Value, rewrote: &[usize]) {
+    fn step<'a>(mut v: &'a Value, k: usize, then: &[&str]) -> Option<&'a Value> {
+        while member(v, &["kind"]).and_then(Value::str) == Some("WithPresentation") {
+            v = member(v, &["args", "ability"])?;
+        }
+        let i = member(v, &["args", "body", "instructions", &k.to_string()])?;
+        member(i, then)
+    }
+    const ACT: [&str; 9] = [
+        "args",
+        "body",
+        "instructions",
+        "0",
+        "args",
+        "then",
+        "instructions",
+        "0",
+        "args",
+    ];
+    for &k in rewrote {
+        if let (Some(o), Some(c)) = (step(a, k, &ACT[8..]), step(out, k, &ACT)) {
+            crate::fields::read_rewritten(since, o, c);
+        }
     }
 }
 
@@ -294,6 +418,8 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     }
     let mut spec = t.clone();
     *field_mut(&mut spec, "count")? = Value::Null;
+    let mut rewrote = Vec::new();
+    of_tapped(args, p, &mut rewrote);
     let Value::Obj(fields) = args else {
         return None;
     };
@@ -333,6 +459,7 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     // #3536: the rewritten copy lowered in `a`'s place, so the members the rewrite
     // changed (the word's count, each reference to it in the body) were read.
     crate::fields::read_rewritten(since, a, &out);
+    credit_tapped(since, a, &out, &rewrote);
     Some(lowered)
 }
 
@@ -365,12 +492,14 @@ pub(in crate::lower) fn one(t: &Value, i: usize) -> bool {
         && plain(t, &["chooser", "constraints", "distribute"])
 }
 
-/// The count flags of `t`, the spec at slot `p`, when it is an "up to N target" object word
-/// whose N is read from the game (`lanes::m1_t4_read` checked N): no X bounds it either way.
+/// The count flags of `t`, the spec at slot `p`, when it is an "up to N target" or "N target" object word
+/// whose N is read from the game (`lanes::m1_t4_read` checked N): no X bounds it either way, and
+/// the first flag says that it takes no fewer than N.
 fn read_word(t: &Value, p: i64) -> Option<(bool, bool)> {
-    (t.get("count")?.get("UpTo").is_some()
+    let exact = t.get("count")?.get("Exactly").is_some();
+    ((exact || t.get("count")?.get("UpTo").is_some())
         && t.get("kind").and_then(|k| k.get("Object")).is_some()
         && t.get("slot").and_then(Value::int) == Some(p)
         && plain(t, &["chooser", "constraints", "distribute"]))
-    .then_some((false, false))
+    .then_some((exact, false))
 }

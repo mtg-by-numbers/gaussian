@@ -11,7 +11,7 @@
 use crate::arith::History;
 use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
-use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
+use crate::filter::{Filter, PlayerSet, Zone};
 use crate::keyword::Keyword;
 pub use crate::shield::{CounterRider, DamageClass, DamageThen, FromThen, RedirectTo};
 use crate::value::Cmp;
@@ -267,6 +267,9 @@ pub enum ActCond {
     // fam-conditions (D-LABEL append)
     /// Only if the activator has the city's blessing (CR 702.131c, 602.5b).
     CitysBlessing,
+    /// Only for a player who does not control the source: "only your opponents may activate this
+    /// ability" (CR 602.2, 102.3), with [`Limits::any_player`].
+    ByAnOpponent,
 }
 
 /// Timing limits of an activated ability (CR 602.5).

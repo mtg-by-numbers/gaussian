@@ -128,7 +128,7 @@ pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
 
 /// Binding id reserved for synthetic `ForEachPlayer` loops around multi-player
 /// `CreateTokens` operations so it never shadows parser-emitted bindings (0..).
-const SYNTHETIC_BINDING: u8 = u8::MAX;
+pub(super) const SYNTHETIC_BINDING: u8 = u8::MAX;
 
 /// The arguments of one `CreateTokens` operation as one or more effects:
 /// multiple recipes emit sequential `CreateTokens` effects (CR 111.1, 701.7a),
@@ -441,22 +441,24 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::keyword_act::player_action(a, act) {
         return r;
     }
-    // CR 701.34a: "the player proliferates". `times` is null (1) or a constant
-    // 0..=MAX_PROLIFERATE_TIMES unrolled into sequential proliferate actions;
-    // any other count or actor refuses by its shape.
+    // CR 701.34a: "the player proliferates". `times` is null (1), a constant
+    // 0..=MAX_PROLIFERATE_TIMES unrolled into sequential proliferate actions, or a
+    // number read once before the first of them; any other actor refuses by its shape.
     if let Some(p) = act.get("Proliferate") {
-        let n = match p.get("times") {
-            None | Some(Value::Null) => 1,
-            Some(t) if kind(t) == Some("Constant") => match args(t).int() {
-                Some(n) if (0..=i64::from(MAX_PROLIFERATE_TIMES)).contains(&n) => n as usize,
-                _ => return Err(super::shape("proliferate times")),
+        let once = match player_set(field(a, "actor"))? {
+            PlayerSet::One(p) => Effect::Proliferate(p),
+            _ => return Err(super::shape("proliferate actor")),
+        };
+        return Ok(match p.get("times") {
+            None | Some(Value::Null) => vec![once],
+            Some(t) => match number(t)? {
+                Num::Fixed(n) if (0..=MAX_PROLIFERATE_TIMES).contains(&n) => {
+                    vec![once; n as usize]
+                }
+                Num::Fixed(_) => return Err(super::shape("proliferate times")),
+                n => vec![Effect::Repeat(n, vec![once])],
             },
-            Some(_) => return Err(super::shape("proliferate times")),
-        };
-        return match player_set(field(a, "actor"))? {
-            PlayerSet::One(p) => Ok(vec![Effect::Proliferate(p); n]),
-            _ => Err(super::shape("proliferate actor")),
-        };
+        });
     }
     if let Some(r) = super::keyword_act::each::lower(a) {
         return r;

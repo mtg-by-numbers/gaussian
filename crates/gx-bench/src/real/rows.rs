@@ -103,6 +103,10 @@ pub(crate) struct Rare {
     pub(crate) counters_put: bool,
     /// `Program::reads_fought`: some row asks what its source fights (CR 509.1g, 608.2h).
     pub(crate) fought: bool,
+    /// `Program::reads_crewed`: some row asks what crewed or saddled it (CR 702.122c, 702.171c).
+    pub(crate) crewed: bool,
+    /// `Program::reads_base_size`: some filter asks for a base size (CR 208.4b).
+    pub base_size: bool,
     /// `Program::reads_was_cast`: some row asks whether an object was cast (CR 601.2a).
     pub(crate) was_cast: bool,
     /// `Program::shares_target_types`: two targets of some row must share a creature type (CR 608.2h).
@@ -140,6 +144,8 @@ impl Rare {
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
             counters_put: rows.iter().any(Row::reads_counters_put),
             fought: rows.iter().any(Row::reads_fought),
+            crewed: rows.iter().any(Row::reads_crewed),
+            base_size: rows.iter().any(Row::reads_base_size),
             was_cast: rows.iter().any(Row::reads_was_cast),
             target_types: rows.iter().any(Row::shares_target_types),
             pairs: rows.iter().any(Row::reads_pairs),
@@ -197,6 +203,12 @@ macro_rules! rare_methods {
         }
         fn reads_fought(&$s) -> bool {
             $s.rare.fought
+        }
+        fn reads_crewed(&$s) -> bool {
+            $s.rare.crewed
+        }
+        fn reads_base_size(&$s) -> bool {
+            $s.rare.base_size
         }
         fn reads_was_cast(&$s) -> bool {
             $s.rare.was_cast

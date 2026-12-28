@@ -285,7 +285,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 cx.set_pc(f.at, pc::WEAR_ENDS)?;
             }
         }
-        pc::WEAR_ENDS => ends::rest(cx, f.at, pc::WEAR_ENDS, pc::CHECK, Point::Cleanup)?,
+        pc::WEAR_ENDS => {
+            let at = ends::cleanup(cx.g);
+            ends::rest(cx, f.at, pc::WEAR_ENDS, pc::CHECK, at)?;
+        }
         pc::COMBAT_ENDS => ends::rest(cx, f.at, pc::COMBAT_ENDS, pc::END, Point::EndOfCombat)?,
         pc::CHECK => cleanup_check(cx, f)?,
         pc::PRIORITY => {

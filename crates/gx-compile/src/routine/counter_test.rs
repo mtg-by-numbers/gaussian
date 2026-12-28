@@ -28,6 +28,19 @@ const WORN_GONE: &str = "engine:attachment state of a gone object";
 /// The refusal of a test of a kind of ability of an object that may have left (CR 608.2h).
 const KIND_GONE: &str = "engine:kind of ability of a gone object";
 
+/// The refusal of a test of the base size of an object that may have left (CR 608.2h).
+const BASE_GONE: &str = "engine:base size of a gone object";
+
+/// Whether `f` asks for a base power or toughness (CR 208.4b).
+fn base_in_filter(f: &Filter) -> bool {
+    match f {
+        Filter::BaseSize(..) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(base_in_filter),
+        Filter::Not(x) => base_in_filter(x),
+        _ => false,
+    }
+}
+
 /// Whether `f` names a count of counters anywhere in it.
 pub(crate) fn in_filter(f: &Filter) -> bool {
     match f {
@@ -66,6 +79,9 @@ pub(super) fn of_member(f: &Filter) -> Result<(), Refusal> {
     if kind_in_filter(f) {
         return Err(KIND_GONE.into());
     }
+    if base_in_filter(f) {
+        return Err(BASE_GONE.into());
+    }
     Ok(())
 }
 
@@ -91,6 +107,8 @@ pub(super) fn guard(
         WORN_GONE
     } else if kind_in_filter(f) {
         KIND_GONE
+    } else if base_in_filter(f) {
+        BASE_GONE
     } else {
         return Ok(());
     };

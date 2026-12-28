@@ -15,7 +15,7 @@ use super::{Collect, Dealt, Dv, N, Session, St, State};
 
 /// What an answer restores on refusal.
 pub(super) struct Snap {
-    g: Box<St>,
+    pub(super) g: Box<St>,
     d: Box<Dv>,
     answers: usize,
     leaves: usize,

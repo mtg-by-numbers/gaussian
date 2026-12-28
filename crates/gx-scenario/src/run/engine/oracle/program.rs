@@ -97,6 +97,12 @@ impl OracleBook {
             t.on = match t.on {
                 gx_prog::spell::On::Untapped => gx_prog::spell::On::Tapped,
                 gx_prog::spell::On::BecomesTarget => gx_prog::spell::On::Attacks,
+                // A shuffle and a countered spell are read as each other, as a gain of life and a
+                // cycled card are.
+                gx_prog::spell::On::Shuffles => gx_prog::spell::On::Countered,
+                gx_prog::spell::On::Countered => gx_prog::spell::On::Shuffles,
+                gx_prog::spell::On::GainLife => gx_prog::spell::On::Discard,
+                gx_prog::spell::On::Discard => gx_prog::spell::On::GainLife,
                 on => on,
             };
         }
@@ -470,6 +476,8 @@ impl Program for OracleBook {
         fn reads_arrivals(&self) -> bool;
         fn reads_counters_put(&self) -> bool;
         fn reads_fought(&self) -> bool;
+        fn reads_crewed(&self) -> bool;
+        fn reads_base_size(&self) -> bool;
         fn reads_was_cast(&self) -> bool;
         fn shares_target_types(&self) -> bool;
         fn reads_pairs(&self) -> bool;
@@ -480,6 +488,7 @@ impl Program for OracleBook {
         fn basic_land_subtypes(&self) -> [u16; 5];
         fn siege_subtype(&self) -> u16;
         fn role_subtype(&self) -> u16;
+        fn face_down_subtype(&self, profile: u8) -> u16;
         fn attachment_subtypes(&self) -> [u16; 2];
         fn has_entries(&self) -> bool;
         fn has_turn_entries(&self) -> bool;

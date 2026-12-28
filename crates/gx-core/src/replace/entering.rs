@@ -8,14 +8,14 @@ use gx_state::event::{EmitStore, Event};
 use super::{Rows, controller_of, filter, slot_of};
 use gx_state::event::EventKind as K;
 use gx_view::ce::part::Program;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{class, put_counters, routine};
 
 /// Whether row `at` of `rows`, `ev`, can be emitted: what it names is there ([`attach_holds`]), and
 /// it puts no counters on a permanent that can't have them ([`own_ban`]).
 #[cold]
 #[inline(never)]
-pub(super) fn holds<G: EmitStore + ?Sized>(
+pub(super) fn holds<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     (prog, ch): (&dyn Program, &View<'_>),
     rows: &Rows<'_>,
@@ -28,7 +28,7 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
 /// Whether `ev` puts counters on the permanent that a move of `staged` makes, and a static ability of
 /// that permanent itself says it can't have them put on it: it enters without them (CR 614.17d, 122.6).
 /// Once it is on the battlefield its row of the index says so.
-fn own_ban<G: EmitStore + ?Sized>(
+fn own_ban<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     (prog, ch): (&dyn Program, &View<'_>),
     rows: &Rows<'_>,

@@ -10,8 +10,8 @@ use super::{ce_scope, dur};
 /// A point in the turn where durations end (CR 611.2b, 514.2).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Point {
-    /// The cleanup step: "until end of turn" ends (514.2).
-    Cleanup,
+    /// The cleanup step of the turn with this number: "until end of turn" ends (514.2).
+    Cleanup(u32),
     /// Step `code` begins: "until <step>" with that code ends.
     StepBegins(u32),
     /// Seat `seat`'s turn begins: "until your next turn" of that seat ends.
@@ -60,17 +60,17 @@ fn ends_at(
         })
     };
     match (rec.dur_kind, at) {
-        (dur::END_OF_TURN, Point::Cleanup) | (dur::END_OF_COMBAT, Point::EndOfCombat) => true,
-        (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code,
+        (dur::END_OF_TURN, Point::Cleanup(_)) | (dur::END_OF_COMBAT, Point::EndOfCombat) => true,
+        (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code && !never_ends(),
         // Engine points (`gx_scenario` wrong engines; constant false in a release build).
-        (dur::UNTIL_YOUR_NEXT_TURN, Point::Cleanup)
+        (dur::UNTIL_YOUR_NEXT_TURN, Point::Cleanup(_))
             if gx_state::mutant::on("until-next-turn-ends-at-cleanup") =>
         {
             true
         }
         // Engine point (CR 611.2a): an effect with no stated duration ends at
         // cleanup.
-        (dur::INDEFINITE, Point::Cleanup)
+        (dur::INDEFINITE, Point::Cleanup(_))
             if gx_state::mutant::on("indefinite-effect-ends-at-cleanup") =>
         {
             true
@@ -80,6 +80,7 @@ fn ends_at(
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => {
             rec.controller() == s && !gx_state::mutant::on("next-turn-effect-never-ends")
         }
+        (dur::END_OF_YOUR_NEXT_TURN, _) => next_turn_ends(f, rec, at),
         (dur::WHILE_PHASED_IN, _) => seen(rec.until).is_none(),
         // CR 702.99c, 400.7: the card left exile, or the object it is encoded on is gone.
         (dur::WHILE_IN_EXILE, _) => {
@@ -124,6 +125,46 @@ fn ends_at(
             rec.scope != ce_scope::NONE
                 && ce_scope::set(rec.scope).is_none()
                 && f.resolve(rec.scope).is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Engine point (CR 611.2a): wrong, an effect goes on for good. Constant false in a release build.
+#[must_use]
+pub fn never_ends() -> bool {
+    gx_state::mutant::on("until-cast-never-ends")
+}
+
+/// Whether [`dur::END_OF_YOUR_NEXT_TURN`] of `rec` ends at `at`: in the cleanup of that turn (CR 514.2,
+/// 611.2a), or as it would have begun for a player who left (CR 800.4m).
+fn next_turn_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
+    // Engine point: wrong, it goes on for good.
+    if never_ends() {
+        return false;
+    }
+    match at {
+        // CR 800.4j: the turn a player leaves in goes on, so it ends that player's effect too. Engine point:
+        // wrong, that effect waits for one more turn of theirs.
+        Point::Cleanup(_)
+            if f.left >> (rec.controller() & 7) & 1 != 0
+                && gx_state::mutant::on("next-turn-end-needs-its-player") =>
+        {
+            false
+        }
+        // Engine point: wrong, the turn it was made in counts.
+        Point::Cleanup(turn) => {
+            let now = rec.until == turn && !gx_state::mutant::on("next-turn-end-is-this-turns");
+            dur::is_your_next_turn(rec.controller(), f.active, now)
+        }
+        // Engine points: wrong, the turn never would have begun, or a turn that is taken ends it
+        // as it begins.
+        Point::TurnBegins(s) if rec.controller() == s => {
+            if f.left >> (s & 7) & 1 != 0 {
+                !gx_state::mutant::on("next-turn-end-outlasts-a-leaver")
+            } else {
+                gx_state::mutant::on("next-turn-end-is-its-beginning")
+            }
         }
         _ => false,
     }
@@ -216,6 +257,16 @@ pub fn watch<G: Source + ?Sized>(
         w.total += 1;
     }
     w
+}
+
+/// The records that last until step `code`, which begins now (CR 500.4), in record order.
+pub fn until_step<G: Source + ?Sized>(g: &G, code: u32) -> impl Iterator<Item = u16> + '_ {
+    let f = g.facts();
+    used(f.ce, f.ce_free)
+        .filter(move |(_, rec)| {
+            rec.dur_kind == dur::UNTIL_STEP && rec.until == code && !never_ends()
+        })
+        .map(|(k, _)| k as u16)
 }
 
 #[cfg(test)]

@@ -31,6 +31,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod edits;
+pub(super) use edits::adds_for_becomes;
 
 use super::filter::{card_type, colour, number, subtype};
 use super::{Refusal, args, kind, shape, statics};

@@ -17,6 +17,7 @@ use crate::toggle;
 use gx_ir::ability::{Ability, DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::rule::Rule;
 
 /// Whether `f` is the zoneless "you cast it" (`Cast { by: you, from: null }`).
 fn is_cast_by_you(f: &Value) -> bool {
@@ -130,8 +131,9 @@ pub fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
     let [c] = a.get("changes")?.arr()? else {
         return None;
     };
-    let body = keyword_body(c)?;
     let n = a.get("subject")?.get("Next")?;
+    let shield = kind(c) == Some("CantBeCountered") && null(c.get("args"));
+    let body = if shield { None } else { Some(keyword_body(c)?) };
     // CR 702.85a: the ability is the caster's, and a delayed trigger is its maker's (CR 603.7d).
     if n.get("player").and_then(kind) != Some("AbilityController")
         || !matches!(n.get("this_turn"), Some(Value::Bool(true)))
@@ -141,6 +143,10 @@ pub fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
     }
     Some(
         filter(n.get("spells").unwrap_or(&Value::Null)).map(|spells| {
+            // CR 101.2, 601.2i: no ability of the spell's, but a rule the cast uses up.
+            let Some(body) = body else {
+                return Effect::TurnRule(Rule::SpellsCantBeCountered(spells, true));
+            };
             Effect::DelayedTrigger(Box::new(DelayedTrigger {
                 event: TriggerEvent::Cast {
                     players: PlayerSet::One(PlayerRef::You),

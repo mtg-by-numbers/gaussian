@@ -1,9 +1,9 @@
-//! Cascade given to the spells a player casts (CR 702.85a, 702.85c, 603.2): a
+//! Cascade or ripple given to the spells a player casts (CR 702.85a, 702.85c, 702.60a, 603.2): a
 //! static whose one change is `PlayerRule::SpellsHaveAbilities` of a list of
-//! cascade terms, for the permanent's controller, lowers to one triggered
+//! cascade or ripple terms, for the permanent's controller, lowers to one triggered
 //! ability per term: when you cast a spell that passes the filter (from the
 //! named zone, tested as it is cast), the cascade body of
-//! [`super::cascade::body`] with the event's spell in place of the source. Two
+//! [`super::cascade::body`] (or [`super::cascade::ripple_body`]) with the event's spell in place of the source. Two
 //! terms are two abilities, each with its own cards (CR 702.85c). Any other
 //! ability given to spells, a count of casts each turn, or another shape
 //! returns `None` and keeps today's refusal.
@@ -17,11 +17,11 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, kind, null, shape};
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 
-/// The abilities a printed static giving cascade to spells lowers to, or
+/// The abilities a printed static giving cascade or ripple to spells lowers to, or
 /// `None` when `a` is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let mut a = a;
@@ -48,27 +48,32 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     }
     let list = rule.get("abilities")?;
     let terms = args(list).arr().filter(|_| kind(list) == Some("List"))?;
-    let cascade_term = |t: &Value| {
-        let t = args(t);
-        kind(t).is_none()
-            && t.get("family").and_then(Value::str) == Some("SpellEffect")
-            && t.get("form").and_then(Value::str) == Some("Cascade")
-            && t.get("operands")
-                .and_then(Value::arr)
-                .is_some_and(<[Value]>::is_empty)
-    };
-    if terms.is_empty()
-        || !terms
-            .iter()
-            .all(|t| kind(t) == Some("Term") && cascade_term(t))
+    let bodies: Option<Vec<Body>> = terms.iter().map(given).collect();
+    Some(lower(rule, bodies.filter(|b| !b.is_empty())?))
+}
+
+/// The body of a cascade term, or of a ripple term with a fixed number (CR 702.85a, 702.60a).
+fn given(t: &Value) -> Option<Body> {
+    let of = ObjRef::EventSubject;
+    let x = args(t);
+    if kind(t) != Some("Term")
+        || kind(x).is_some()
+        || x.get("family").and_then(Value::str) != Some("SpellEffect")
     {
         return None;
     }
-    Some(lower(rule, terms.len()))
+    match (x.get("form")?.str()?, x.get("operands")?.arr()?) {
+        ("Cascade", []) => Some(cascade::body(of)),
+        ("Ripple", [n]) if kind(n) == Some("Number") && kind(args(n)) == Some("Constant") => {
+            let n = i32::try_from(args(args(n)).int()?).ok()?;
+            Some(cascade::ripple_body(n, of))
+        }
+        _ => None,
+    }
 }
 
-/// One cascade trigger per instance of the given ability.
-fn lower(rule: &Value, n: usize) -> Result<Vec<Ability>, Refusal> {
+/// One cast trigger per instance of the given abilities.
+fn lower(rule: &Value, mut bodies: Vec<Body>) -> Result<Vec<Ability>, Refusal> {
     let from = match rule.get("from") {
         None | Some(Value::Null) => None,
         Some(z) => match z.str() {
@@ -79,22 +84,25 @@ fn lower(rule: &Value, n: usize) -> Result<Vec<Ability>, Refusal> {
         },
     };
     let spells = crate::lower::filter::filter(rule.get("spells").unwrap_or(&Value::Null))?;
-    let of = ObjRef::EventSubject;
-    let n = if toggle::on("cascade-given-once") {
-        1
+    if toggle::on("cascade-given-once") {
+        bodies.truncate(1);
+    }
+    // Wrong lowering (scenario mutant): every player's casts.
+    let caster = if toggle::on("cast-grant-any-caster") {
+        PlayerSet::All
     } else {
-        n
+        PlayerSet::One(PlayerRef::You)
     };
-    Ok((0..n)
-        .map(|_| {
-            let mut body = cascade::body(of);
+    Ok(bodies
+        .into_iter()
+        .map(|mut body| {
             if let Some(z) = from {
                 let at = Effect::Intervening(Cond::OnEvent(Box::new(Cond::SpellCastFrom(z))));
                 body.effects.insert(0, at);
             }
             Ability::Triggered {
                 event: TriggerEvent::CastGiven {
-                    players: PlayerSet::One(PlayerRef::You),
+                    players: caster,
                     spells: spells.clone(),
                 },
                 body,

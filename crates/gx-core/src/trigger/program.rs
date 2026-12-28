@@ -240,17 +240,19 @@ fn not_first_blocker<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u
 }
 
 /// Whether the `ZoneMove` at `at` counters a spell (CR 701.6a): cause
-/// `Counter`, and its subject was a spell on the stack before the batch, not
-/// a copy (CR 707.10: a copy is never cast). A countered ability is a
+/// `Counter`, and its subject was a spell on the stack before the batch, and no copy for a row of
+/// what a player `cast` (CR 707.10: a copy is never cast). A countered ability is a
 /// `PopStack`, never a `ZoneMove`, so it triggers nothing.
-fn countered<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
+fn countered<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>, cast: bool) -> bool {
     let n = g.regions().n;
     at.ev.event_kind() == Some(K::ZoneMove)
         && at.ev.cause == Cause::Counter as u8
         && slot_of(g, at.subject)
             .and_then(|si| g.regions().slots.get(si))
             .is_some_and(|s| {
-                s.zone == zone::stack(n) && s.stack_source == 0 && s.status & status::COPY == 0
+                s.zone == zone::stack(n)
+                    && s.stack_source == 0
+                    && !(cast && s.status & status::COPY != 0)
             })
 }
 
@@ -316,7 +318,7 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // CR 603.10e, 701.6a: a spell cast by a player is countered, whatever zone
     // the counter sends it to.
     match t.on {
-        gx_prog::spell::On::Countered => countered(g, at),
+        gx_prog::spell::On::Countered => countered(g, at, t.seat != seat::ANY),
         // CR 701.21a: only a move whose cause is a sacrifice; a destroy or an
         // exile off the battlefield is none.
         gx_prog::spell::On::Sacrifice => {
@@ -598,7 +600,7 @@ fn row_condition_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 603.4, 603.7c: what the record itself holds.
         cond::HOLDS => super::held::still(g, e),
         cond::TESTED => {
-            let ev = (at.ev, super::attack::named_player(t, at.ev));
+            let ev = (Some(at.ev), super::attack::named_player(t, at.ev));
             super::cond::tested::holds((g, d, prog), &t.effect, x, (ctl, e.source), ev)
         }
         _ => super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later()))),
@@ -645,6 +647,11 @@ fn counters_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         On::GetsEnergy => energy::gets(g, t.seat, at.ev, ctl),
         _ => false,
     }
+}
+
+/// Whether `at` is a shuffle of a player that the row's `seat` names (CR 701.24a).
+fn shuffled(seat: u8, at: &Seen<'_>, ctl: u8) -> bool {
+    crate::act::shuffle::is_one(at.earlier(), at.ev) && seat_ok(seat, at.ev.seat(), ctl)
 }
 
 /// The event and subject tests of row `t` (everything before its
@@ -704,6 +711,8 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::Designate) if t.on == On::CompletesDungeon => {
             return keyword::dungeon_done(ev) && seat_ok(t.seat, ev.seat(), ctl);
         }
+        // CR 701.24a, 701.24e: the player whose library is shuffled, once for each time it is.
+        Some(K::Shuffle) => return shuffled(t.seat, at, ctl),
         Some(K::Designate) if !keyword::monstrous_ok(t.on, ev) => return false,
         // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
         // fall through to the object path (subject, `this` relation, filter).
@@ -974,7 +983,14 @@ pub(super) fn state_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return condition_holds(g, d, e.condition, ctl);
     }
     let c = prog.trigger_cond(e.ability);
-    c.kind != cond::NONE && super::cond::holds(g, d, prog, &c, ctl, e.source, None)
+    match c.kind {
+        cond::NONE => false,
+        // CR 603.8, 603.4: the ops the routine holds for its state, then those of its "if".
+        cond::TESTED => prog.trigger_by_routine(e.ability).is_some_and(|t| {
+            super::cond::tested::holds((g, d, prog), &t.effect, &c, (ctl, e.source), (None, None))
+        }),
+        _ => super::cond::holds(g, d, prog, &c, ctl, e.source, None),
+    }
 }
 
 /// Whether the wrong hold test of `StateRepends` is on (its one site).

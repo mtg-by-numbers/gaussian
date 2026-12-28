@@ -96,3 +96,42 @@ fn a_zone_the_event_did_not_move_to_is_asked_or_refused() {
         why
     );
 }
+
+/// CR 701.21a, 400.7e: a sacrifice moves the permanent to its owner's graveyard, so the card it
+/// became there is named as after any other move; the source's own sacrifice names the source's.
+#[test]
+fn the_card_a_sacrificed_permanent_became_lowers_as_after_its_move() {
+    let sacrificed = |who: &str| {
+        format!(
+            r#"{{"Player":{{"event":"Sacrifices","objects":{who},
+            "players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}}"#
+        )
+    };
+    let other = r#"{"kind":"Not","args":{"kind":"Token"}}"#;
+    for (who, want) in [(other, "One(EventDestination)"), (SELF, "One(SourceBecame)")] {
+        let e = effect(lower(&sacrificed(who), "Graveyard"));
+        assert!(moved(&e).contains(want), "{who}: {e:?}");
+    }
+    // Of another zone it is asked whether the card is there, as after any other move.
+    let asked = moved(&effect(lower(&sacrificed(other), "Exile")));
+    assert!(asked.contains("Is(EventDestination, Zone(Exile))"), "{asked}");
+}
+
+/// CR 603.6c, 603.10: "a copy of that card", in a trigger of a move to a graveyard from anywhere,
+/// is of the card as it is there; the trigger does not look back.
+#[test]
+fn a_copy_of_the_card_put_into_a_graveyard_is_of_the_event_subject() {
+    let trigger = format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+        "announcement":{{"modes":null,"targets":[]}},"event":{},"body":{{"instructions":[
+        {{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"CreateContinuousEffect","args":{{
+          "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
+          "changes":[{{"kind":"CopyOf","args":{{"exceptions":[],"object":{{"kind":"Query","args":{{"index":0,
+            "objects":{{"kind":"InZone","args":{{"zone":"Graveyard",
+              "objects":{{"kind":"One","args":{{"kind":"EventDestination"}}}}}}}}}}}}}}}}],
+          "duration":"Indefinite","evaluation":"Snapshot","source":{{"kind":"Source"}}}}}}}}}}]}}}}}}"#,
+        event(r#"{"kind":"Not","args":{"kind":"Token"}}"#, "null", "Graveyard")
+    );
+    let e = effect(ability::ability(&json(&trigger)));
+    assert!(moved(&e).contains("CopyOf(EventSubject"), "{e:?}");
+}

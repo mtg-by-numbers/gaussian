@@ -28,9 +28,8 @@ pub(super) fn row(
     // that of "a creature attacks", is not read here.
     let player =
         matches!(on, On::Step(_) | On::Draw | On::GainLife | On::LoseLife) || ev.names_attacked();
-    // CR 603.10a: a trigger that looks back is matched before its event is written, and a
-    // state trigger has no event.
-    if on.looks_back() || on == On::State {
+    // CR 603.10a: a trigger that looks back is matched before its event is written.
+    if on.looks_back() {
         return Err(why);
     }
     let ops = c
@@ -88,7 +87,8 @@ fn known(player: bool, i: &Instr, written: &mut u16, c: &Compiled) -> Result<(),
     if !player && read.contains(&Arg::Ctx(Ctx::EventA)) {
         return Err("engine:intervening if of that player".into());
     }
-    if let (Opcode::Count | Opcode::ForEachObj, [_, Arg::Imm(k), _]) = (i.op, i.args) {
+    if let (Opcode::Count | Opcode::ForEachObj | Opcode::Test, [_, Arg::Imm(k), _]) = (i.op, i.args)
+    {
         filter(k, c)?;
     }
     if let (true, Arg::Reg(r)) = (writes, dst) {

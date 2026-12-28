@@ -1,0 +1,46 @@
+# Oracle id 3a024389-91a1-460c-b4e8-3f212d2b8400: one of the two targets is gone as the ability resolves. The other is tapped and gets its
+# counter (CR 603.3d, 608.2c).
+scenario a-real-ability-with-two-targets-acts-on-the-one-that-is-left
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle trigger target counter keyword multiplayer
+def "Card A" oracle 3a024389-91a1-460c-b4e8-3f212d2b8400
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 hand "Card A" as @d
+card p1 battlefield "Card O" as @own
+card p2 battlefield "Card O" as @a
+card p3 battlefield "Card O" as @b
+card p4 battlefield "Card O" as @c
+mana p1 {U}{U}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 pass
+p2 op DESTROY @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+tapped @b
+counter @b stun 1
+untapped @c
+untapped @own

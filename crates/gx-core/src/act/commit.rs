@@ -6,7 +6,9 @@
 //! (phases 2 and 4), [10-combat.md](../../../../docs/hld/10-combat.md)
 //! ("Combat check"). Split out of `act.rs` (#2739); a pure move.
 
-use gx_state::event::{EmitError, EmitStore, Event, commit_guard, guard, next_batch, undo_guard};
+use gx_state::event::{
+    EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, next_batch, undo_guard,
+};
 use gx_state::journal::{FullLog, Journal};
 use gx_view::derive::{Buffer, PullCx, Source};
 
@@ -70,11 +72,12 @@ where
     O: observe::Observe + ?Sized,
 {
     let rare = pcx.prog.rare();
-    if rare & gx_prog::rare::MIRACLE != 0 && miracle::draws(rows) {
+    let asks = rare & gx_prog::rare::MIRACLE != 0 && miracle::draws(rows);
+    if asks || step_begun(g, rows).is_some() {
         let mut held = crate::replace::take_rows(&mut pcx.work)?;
         let staged = rows.iter().try_for_each(|&ev| held.push(ev));
         let out = match staged {
-            Ok(()) => commit_asking::<J, L, G, O>(g, d, log, pcx, &mut held, batch, (run, rare)),
+            Ok(()) => commit_held::<J, L, G, O>(g, d, log, pcx, &mut held, batch, run),
             Err(e) => Err(e.into()),
         };
         pcx.work.put_repl(held.into_buf());
@@ -98,12 +101,44 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
+    if let Some(code) = step_begun(g, rows.rows()) {
+        end_until(g, rows, code)?;
+    }
     let rare = pcx.prog.rare();
     if rare & gx_prog::rare::MIRACLE != 0 && miracle::draws(rows.rows()) {
         return commit_asking::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, rare));
     }
     commit_now::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, (run, rare))?;
     Ok(None)
+}
+
+/// The code of the step the batch `rows` begins, while some effect that ends at a named point is live.
+#[inline]
+fn step_begun<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> Option<u32> {
+    let ev = rows.first().filter(|ev| ev.kind == K::StepBegin as u8)?;
+    (g.regions().header.ce_clock != 0).then(|| ev.c())
+}
+
+/// The effects that last until step `code` end in the batch that begins it, so an ability "at the
+/// beginning of" that step which one of them gave does not trigger, and one it took away does (CR 500.4,
+/// 500.6). Phase 1 is done, so a step that is skipped ends none (614.10a). Those past the batch's room end
+/// right after it (`control::step`).
+#[cold]
+#[inline(never)]
+fn end_until<G: EmitStore + Source>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    code: u32,
+) -> Result<(), ActError> {
+    // Engine point: wrong, the step's triggers are matched first.
+    if gx_state::mutant::on("until-step-ends-after-its-triggers") {
+        return Ok(());
+    }
+    let room = rows.ev.len().min(rows.applied.len()).saturating_sub(rows.n);
+    for k in gx_view::ce::until_step(&*g, code).take(room) {
+        rows.push(Event::new(K::CeEnd, 0).with_c(u32::from(k)))?;
+    }
+    Ok(())
 }
 
 /// [`commit`] of draws while some card has miracle: the batch, then the question a card it drew asks.

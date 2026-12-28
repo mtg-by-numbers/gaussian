@@ -327,6 +327,11 @@ pub enum Expr {
     /// "The chosen number": of the resolving ability, or the one its source chose as it entered
     /// (`crate::enter::Choose::Number`; CR 607.2d, 608.2d).
     ChosenNumber,
+    // numbers, appended (D-LABEL append)
+    /// The first number to the power of the second (CR 107.1), 1 for a power of 0.
+    Pow(Value, Value),
+    /// The players who have lost the game (CR 104.3, 800.4a), by conceding too.
+    PlayersLost,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
@@ -393,6 +398,9 @@ pub enum WatchEdge {
         /// The zone it was put into.
         to: Zone,
     },
+    /// A card a player cycled (CR 702.29a, 702.29c), typecycling included (CR 702.29f), as it was in their
+    /// hand.
+    Cycled,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.
@@ -423,4 +431,8 @@ pub enum DistinctProp {
     ColourPairs,
     /// The kinds of counters on the objects (CR 122.1).
     CounterKinds,
+    /// The planeswalker types among the objects (CR 205.3j), each one an object has.
+    PlaneswalkerTypes,
+    /// The names of the unlocked doors of the objects (CR 709.5, 709.5j).
+    DoorNames,
 }

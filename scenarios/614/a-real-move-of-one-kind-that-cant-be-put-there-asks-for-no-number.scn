@@ -1,0 +1,39 @@
+# Oracle id 8e1eff5a-77e8-4ea2-96b8-547504f83b45: +1/+1 counters can't be put on the target, so none can move and no number is asked for
+# (CR 122.5, 614.17c).
+scenario a-real-move-of-one-kind-that-cant-be-put-there-asks-for-no-number
+cites 614.17c
+source cr-rule 614.17c
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle 8e1eff5a-77e8-4ea2-96b8-547504f83b45
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card C" oracle b4cd7e4e-4b63-41a1-bfad-2840a96f84bb
+
+[setup]
+card p1 battlefield "Card A" as @d counter +1/+1 3
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card O" as @y
+card p2 battlefield "Card O" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @d +1/+1 3
+counter @x +1/+1 0
+stack 0

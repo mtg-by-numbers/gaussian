@@ -1,0 +1,45 @@
+# Creatures p1 controls deal combat damage equal to their toughness. As this one attacks, its
+# controller having the initiative, the toughness of each creature p1 controls is doubled, that of
+# p1's other creature too and of no other player's.
+scenario a-real-attacker-doubles-toughness-with-the-initiative
+cites 727.1
+source cr-rule 727.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Calm Monk" oracle 3848ad74-8ee7-4546-9394-30db88e1d1e6
+def "Grey Ox" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+monarch p3
+card p1 battlefield "Calm Monk" as @m
+card p1 battlefield "Grey Ox" as @o
+card p2 battlefield "Grey Ox" as @t
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 op DESIGNATE p1 initiative 1
+p1 pass-to p1 empty
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p3
+p1 attack done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass-to p1 empty
+
+[expect]
+stats @o 1 6
+stats @t 1 3

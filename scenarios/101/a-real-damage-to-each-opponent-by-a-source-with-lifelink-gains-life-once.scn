@@ -1,0 +1,64 @@
+# A creature with lifelink deals damage to each opponent equal to the number of cards in their
+# hand. It is one event, so its controller gains the sum once (CR 101.4, 120.3f), and an ability
+# that hears life gained puts one counter, not two.
+# At the end the active player plays a land, as only they can.
+scenario a-real-damage-to-each-opponent-by-a-source-with-lifelink-gains-life-once
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Drake" oracle 7a770865-9383-45aa-883f-21ee649d1ea3
+def "Stand-in Link Relic" oracle 53987a39-c18c-4c13-b1ea-fd1b2a369f9e
+def "Stand-in Hearer" oracle 01e742ed-660c-43c6-b393-e589a54cbe1b
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Forest" as @l
+card p1 battlefield "Stand-in Drake" as @d
+card p1 battlefield "Stand-in Hearer" as @z
+card p1 battlefield "Stand-in Link Relic" as @a
+card p2 hand "Filler Card" as @h1
+card p2 hand "Filler Card" as @h2
+card p3 hand "Filler Card" as @h3
+mana p1 {R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+life p2 38
+life p3 39
+life p4 40
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @z +1/+1 1
+
+[actions]
+p1 play @l
+
+[expect]
+zone @l battlefield

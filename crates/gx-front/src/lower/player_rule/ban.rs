@@ -7,11 +7,12 @@
 
 use super::subject;
 use crate::json::Value;
-use crate::lower::{args, filter, kind};
+use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::ability::Repl;
 use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{CardType, Filter, KeywordFamily, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::rule::Activated;
 use gx_ir::value::{Cmp, Value as IrVal};
 
 fn tagged<'a>(v: &'a Value, n: usize, k: &str) -> Option<&'a Value> {
@@ -38,7 +39,20 @@ fn plain(f: &Filter) -> bool {
         Filter::Not(x) => plain(x),
         Filter::Type(_) | Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => true,
         Filter::Compare(Prop::ManaValue, _, v) => matches!(v, IrVal::Fixed(_)),
+        // CR 607.2, 201.2, 105.1: what the permanent's controller chose for it as it entered.
+        Filter::ChosenName | Filter::ChosenColour => true,
+        // CR 107.3: the spell has {X} in its mana cost.
+        Filter::HasFamily(k) => *k == KeywordFamily::HasX,
         _ => false,
+    }
+}
+
+/// Whether `f` reads what was chosen for the permanent with the ban.
+fn reads_choice(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().any(reads_choice),
+        Filter::Not(x) => reads_choice(x),
+        _ => matches!(f, Filter::ChosenName | Filter::ChosenColour),
     }
 }
 
@@ -195,7 +209,8 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
 pub(super) fn change(who: PlayerSet, c: &Value) -> Option<Repl> {
     single_rule(who, c, true)
         .or_else(|| single_rule(who, c, false))
-        .filter(|r| matches!(r, Repl::CantCast { .. }))
+        // CR 607.2: a choice belongs to a permanent, and an effect has none that keeps it.
+        .filter(|r| matches!(r, Repl::CantCast { spells, .. } if !reads_choice(spells)))
 }
 
 /// The ban `a` is, alone or under a condition on the turn.
@@ -221,4 +236,33 @@ pub(super) fn form(a: &Value) -> Option<Repl> {
         return static_ban(inner, true).map(|r| when(ir, r));
     }
     static_ban(a, false)
+}
+
+/// The abilities a `Prohibit` of `Activate` is about (CR 602.5) and what their sources are: "unless
+/// they're mana abilities" or "loyalty abilities", said of the sources one `Of` names, or cycling. A ban that would
+/// stop mana abilities too refuses: no payment asks it.
+pub(in crate::lower) fn activated(v: &Value) -> Result<(Activated, Filter), Refusal> {
+    if v.str() == Some("Cycling") {
+        return Ok((Activated::Cycling, Filter::Any));
+    }
+    let one = [v.clone()];
+    let terms = match only(v) {
+        Some(("All", all)) => all.arr().unwrap_or_default(),
+        _ => &one,
+    };
+    let (mut which, mut of) = (None, None);
+    for t in terms {
+        match only(t) {
+            Some(("Not", x)) if x.str() == Some("Mana") && which.is_none() => {
+                which = Some(Activated::NotMana);
+            }
+            Some(("Is", x)) if x.str() == Some("Loyalty") && which.is_none() => {
+                which = Some(Activated::Loyalty);
+            }
+            Some(("Of", f)) if of.is_none() => of = Some(filter::filter(f)?),
+            _ => return Err(shape("activation ban")),
+        }
+    }
+    let which = which.ok_or_else(|| shape("activation ban of mana abilities"))?;
+    Ok((which, of.unwrap_or(Filter::Any)))
 }

@@ -1,0 +1,25 @@
+# Oracle id f4ae18b5-2cf1-4720-8237-40a0c7b040ae: its controller is not offered the ability.
+scenario a-real-the-aura-controller-may-not-pay-its-own-ransom
+cites 102.3
+source cr-rule 102.3
+seats 2
+format duel
+tag activate oracle
+def "Card R" oracle f4ae18b5-2cf1-4720-8237-40a0c7b040ae
+def "Card B" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card P" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card B" as @bear
+card p2 battlefield "Card R" attached @bear as @r
+card p2 hand "Card P" as @s1
+card p2 hand "Card P" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+not-offered activate @r 0
+

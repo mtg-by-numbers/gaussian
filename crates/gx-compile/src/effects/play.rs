@@ -291,7 +291,10 @@ pub(crate) fn cast_among(
     };
     let asked = asked_of(x, f);
     let (kind, cap) = face_operands(&asked, c, t)?;
-    let (count, times) = if any {
+    // Scoped wrong compile (CR 702.60a): at most one of the cards is cast.
+    let (count, times) = if any && crate::toggle::on("ripple-casts-one") {
+        (CAST_ONE, 1)
+    } else if any {
         (CAST_ANY, 1)
     } else {
         (CAST_ONE, x.count)

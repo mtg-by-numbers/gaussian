@@ -26,6 +26,7 @@
 
 use gx_prog::side::{Permit, price, until};
 use gx_prog::spell::cond;
+use gx_state::event::emit::dur;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -110,7 +111,9 @@ pub(super) fn turned(
     if for_good() {
         return Turned::Stays;
     }
-    let (last, own) = (rec.value & LAST != 0, seat == active);
+    // The row is older than the turn that begins.
+    let own = dur::is_your_next_turn(seat, active, false);
+    let last = rec.value & LAST != 0;
     match p.until {
         // The wrong engine (`held-permit-ends-with-turn`) ends it with the turn.
         until::WHILE_THERE if gx_state::mutant::on("held-permit-ends-with-turn") => Turned::Ends,

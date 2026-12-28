@@ -30,7 +30,7 @@ fn a_step_end_with_no_controlled_record_reads_no_chars() {
     assert!(!w.chars_fresh(), "the step end did not pull chars");
     assert!(!w.end(Point::Check));
     assert!(!w.chars_fresh(), "nor did the check");
-    assert!(!w.end(Point::Cleanup));
+    assert!(!w.end(Point::Cleanup(1)));
     assert!(!w.live(0), "the cleanup ends it (514.2)");
 }
 

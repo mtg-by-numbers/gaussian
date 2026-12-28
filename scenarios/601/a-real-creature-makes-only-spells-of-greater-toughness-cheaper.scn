@@ -1,0 +1,34 @@
+# CR 601.2f: a creature spell with more toughness than power costs {1} less (Oracle id dd35a377). With four mana the 3/9
+# for {4}{U} is castable and the 7/6 for {7}{G} is not even with seven. p2 pays the full cost.
+scenario a-real-creature-makes-only-spells-of-greater-toughness-cheaper
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Stand-in Treefolk" oracle dd35a377-0865-4b25-bd0f-aaead29a9f0e
+def "Stand-in Long Frog" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Treefolk" as @dor
+card p1 hand "Stand-in Long Frog" as @frog
+card p1 hand "Stand-in Wurm" as @wurm
+mana p1 {3}{U}{G}{2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable @frog
+not-castable @wurm
+
+[actions]
+p1 cast @frog
+
+[expect]
+pool p1 3
+zone @frog stack

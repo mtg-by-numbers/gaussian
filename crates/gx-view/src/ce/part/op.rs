@@ -106,6 +106,8 @@ pub enum Op {
     /// the link of [`set_link`](gx_prog::count::set_link). The walk records each ability as a
     /// [`Op::GrantActivated`] part does.
     GrantActivatedOf,
+    /// Layer 3: the name becomes the one with the id `arg`, in place of every name (CR 612.8, 613.1c).
+    SetName,
 }
 
 pub use gx_prog::count::{

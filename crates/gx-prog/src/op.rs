@@ -22,8 +22,8 @@ pub use code::{
     COUNT, DEFERRED, FREE, Mode, OpGroup, OpInfo, Opcode, ROWS, Slot, TABLE, is_deferred,
 };
 pub use enc::{
-    Arg, CTX_SLOTS, Ctx, DecodeError, EncodeError, FOLLOW_SUBJECT, Instr, REGS, key_operand,
-    next_attack, zone_operand,
+    Arg, CTX_SLOTS, Ctx, DecodeError, EncodeError, FOLLOW_SOURCE_EXILE, FOLLOW_SOURCE_GRAVE,
+    FOLLOW_SUBJECT, Instr, REGS, key_operand, next_attack, zone_operand,
 };
 pub use text::{AsmError, AsmErrorKind, DisError, assemble, disassemble, parse_line};
 
@@ -70,15 +70,19 @@ pub const CHOICE_TYPE_EXCEPT: u16 = 2;
 /// The choice-slot immediate of `CHOOSE_VALUE` for one number from a lowest to a highest (CR 107.1,
 /// 608.2d): the destination register holds [`number_range`], and the answer is the number itself.
 pub const CHOICE_NUMBER: u16 = 3;
-/// The largest number a [`CHOICE_NUMBER`] choice offers, and the largest that can be its lowest: the
-/// question keeps what it leaves out as a mask.
+/// The largest number a question offers, of units to pay (`gx-core` `exec::pay`) or of a [`CHOICE_NUMBER`] choice:
+/// the question counts its options, one more, in a byte. A player who could name more is offered no more.
+pub const ANY_MOST: u8 = 250;
+/// The largest number a [`CHOICE_NUMBER`] choice with a printed lowest above 0 offers, and the largest that can be
+/// its lowest: the question keeps what it leaves out as a mask. From 0 it offers up to [`ANY_MOST`].
 pub const NUMBER_MOST: u8 = 31;
 /// See [`NUMBER_MOST`].
 pub const NUMBER_LOWEST: u8 = 8;
 
 /// The word a [`CHOICE_NUMBER`] choice from `lo` to `hi` reads; `None` for a range it can't pose.
 pub const fn number_range(lo: u8, hi: u8) -> Option<u16> {
-    if lo < hi && lo <= NUMBER_LOWEST && hi <= NUMBER_MOST {
+    let most = if lo == 0 { ANY_MOST } else { NUMBER_MOST };
+    if lo < hi && lo <= NUMBER_LOWEST && hi <= most {
         Some(u16::from_le_bytes([lo, hi]))
     } else {
         None
@@ -88,7 +92,14 @@ pub const fn number_range(lo: u8, hi: u8) -> Option<u16> {
 /// counters on the object or player in register `r` (CR 122.1, 608.2d): the answer is the
 /// counter id. One kind is taken without a question and none leaves 0.
 pub const CHOICE_COUNTER: u16 = 0x10;
-/// The counter operands `COUNTER_IN + r` of `ADD_COUNTERS`, `REMOVE_COUNTERS` and
+/// The choice-slot immediates `CHOICE_NEXT_COUNTER + r` of `CHOOSE_VALUE` ask nothing: the destination, a counter
+/// id or 0, becomes the next higher id of a kind that is on the object or player in register `r`, 0 past the
+/// last (CR 122.1). A choice of how many of each kind goes over them so.
+pub const CHOICE_NEXT_COUNTER: u16 = 0x20;
+/// The high byte `COUNT_IN + r` of a `MOVE_COUNTERS` word: as many counters as register `r` holds move, none for
+/// 0 (CR 122.5).
+pub const COUNT_IN: u16 = 0xF0;
+/// The counter operands `COUNTER_IN + r` of `ADD_COUNTERS`, `REMOVE_COUNTERS`, `COUNT_COUNTERS` and
 /// `MOVE_COUNTERS` (there the low byte): the kind is the one register `r` holds, and with none
 /// there nothing happens. Past every counter id and below the filters' "any kind".
 pub const COUNTER_IN: u16 = 0xF0;
@@ -98,7 +109,9 @@ pub const CHOICE_NAME: u16 = 0x80;
 // Each block of choice-slot immediates ends before the next begins.
 const _: () = assert!(
     CHOICE_NUMBER < CHOICE_COUNTER
-        && CHOICE_COUNTER + enc::REGS <= CHOICE_NAME
+        && CHOICE_COUNTER + enc::REGS <= CHOICE_NEXT_COUNTER
+        && CHOICE_NEXT_COUNTER + enc::REGS <= CHOICE_NAME
+        && COUNT_IN + enc::REGS <= 0x100
         && CHOICE_NAME + crate::chosen::NAME_RULES.len() as u16 <= OPTION_BASE
         && COUNTER_IN + enc::REGS <= filter_any()
 );

@@ -28,8 +28,8 @@ use gx_state::zone;
 
 use crate::chosen::{
     AMPLIFY_LINK, CHOSEN_TYPE_LINK, COUNTER_CHOICE_LINK, DEVOUR_LINK, ENTER_PRICE_LINK,
-    ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK,
-    TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
+    ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK, MARK_PENDING, RIOT_LINK, TRIBUTE_ASKING,
+    TRIBUTE_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in the order they are
@@ -61,7 +61,6 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
         link,
         super::chapter::READ_AHEAD_LINK
             | RIOT_LINK
-            | REVEAL_LINK
             | ENTER_PRICE_LINK
             | UNLEASH_LINK
             | DEVOUR_LINK
@@ -74,11 +73,6 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | crate::marks::link::ENTERED_KEYWORD
     ) || table::of_link(link).is_some())
     .then_some(link)
-}
-
-/// Whether `ev` is the open question of a land for a card to reveal (CR 614.1c, 701.20a).
-pub(crate) fn asks_reveal(ev: &Event) -> bool {
-    link_of(ev) == Some(REVEAL_LINK)
 }
 
 /// Whether `ev` is a mark row still waiting for its controller's answer, or

@@ -3,7 +3,9 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md)
 //! and [03-events-journal.md](../../../docs/hld/03-events-journal.md) (D4).
 
-use gx_prog::op::{Arg, FOLLOW_SUBJECT, Instr, Opcode};
+use gx_prog::op::{
+    Arg, Ctx, FOLLOW_SOURCE_EXILE, FOLLOW_SOURCE_GRAVE, FOLLOW_SUBJECT, Instr, Opcode,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -23,28 +25,69 @@ const UNMADE_SHIFT: u32 = 16;
 const UNMADE_MASK: u32 = UNMADE_TAG | (0xFF << UNMADE_SHIFT);
 
 impl Exec<'_> {
-    /// `FOLLOW dst, FOLLOW_SUBJECT` (CR 400.7, 400.7e): the object the resolving
-    /// trigger's event subject became while that exact object is in its public
-    /// zone, else a dead register. No other operand names a subject.
+    /// `FOLLOW dst, subject, other` (CR 400.7, 400.7e, 713.8c): the object the
+    /// resolving trigger's event subject (`FOLLOW_SUBJECT`) or ability source
+    /// (`FOLLOW_SOURCE_GRAVE`, `FOLLOW_SOURCE_EXILE`) became while that exact
+    /// object is in its public zone, else a dead register. The third operand is
+    /// about a melded permanent that left as two cards: a register takes the
+    /// second card (`r0` asks for nothing), and an immediate pc is where the
+    /// routine goes on when both cards are still there. When the first card has
+    /// moved on, the second card takes its place in `dst`.
     pub(super) fn follow_step<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         ins: &Instr,
         pc: u16,
     ) -> Result<(), ExecError> {
-        let [dst, subject, _] = ins.args;
-        if subject != FOLLOW_SUBJECT {
-            return Err(ExecError::Operand { pc, op: ins.op });
-        }
-        match crate::act::lki::event_subject_became(g) {
-            0 => {
-                if let Arg::Reg(r) = dst {
-                    self.regs.dead |= 1 << r;
-                }
+        let [dst, subject, other] = ins.args;
+        let need_other = other != Arg::Reg(0);
+        let prog = self.work.derive.prog;
+        let (first, second) = match subject {
+            FOLLOW_SUBJECT => crate::act::lki::event_subject_became_pair(g, prog, need_other),
+            FOLLOW_SOURCE_GRAVE => crate::act::lki::source_became_in(
+                g,
+                prog,
+                self.ctx_of(Ctx::Source),
+                zone::ZoneKind::Graveyard,
+                need_other,
+            ),
+            FOLLOW_SOURCE_EXILE => crate::act::lki::source_became_in(
+                g,
+                prog,
+                self.ctx_of(Ctx::Source),
+                zone::ZoneKind::Exile,
+                need_other,
+            ),
+            _ => return Err(ExecError::Operand { pc, op: ins.op }),
+        };
+        if let Arg::Imm(both) = other {
+            if first != 0 && second != 0 {
+                self.pc = both;
+                return Ok(());
             }
-            o => self.set(dst, o),
+            let one = if first != 0 { first } else { second };
+            self.set_or_dead(dst, one);
+            return Ok(());
+        }
+        let (one, two) = if first == 0 {
+            (second, 0)
+        } else {
+            (first, second)
+        };
+        self.set_or_dead(dst, one);
+        if need_other {
+            self.set_or_dead(other, two);
         }
         Ok(())
+    }
+
+    /// Writes object `o` to register `dst`, which 0 leaves dead.
+    fn set_or_dead(&mut self, dst: Arg, o: u32) {
+        match (o, dst) {
+            (0, Arg::Reg(r)) => self.regs.dead |= 1 << r,
+            (0, _) => {}
+            (o, dst) => self.set(dst, o),
+        }
     }
 
     pub(super) fn stage(&mut self, ev: Event, pc: u16) -> Result<(), ExecError> {

@@ -11,7 +11,9 @@ use crate::json::Value;
 use gx_ir::ability::{ActCond, Step};
 use gx_ir::arith::{DistinctProp, Expr, History, WatchEdge};
 use gx_ir::casting::{CombatWindow, Period};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{
+    CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
+};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -413,7 +415,9 @@ fn opponent(c: Cond) -> Result<ActCond, Refusal> {
             Cond::OpponentCount(opponent_set(f).ok_or_else(refuse)?, Cmp::Ge, v)
         }
         Cond::MaxSpeed(PlayerRef::You) => return Ok(ActCond::MaxSpeed),
-        Cond::CitysBlessing(PlayerRef::You) => return Ok(ActCond::CitysBlessing),
+        Cond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You) => {
+            return Ok(ActCond::CitysBlessing);
+        }
         _ => return Err(refuse()),
     }))
 }

@@ -1,0 +1,53 @@
+# Four seats. Real creature fbf9f8c5 divides 4 as 2, 1 and 1 among three creatures; the second is
+# destroyed in response. Its share is lost, not given to the others (CR 608.2b), and the two
+# shares left are one event (CR 608.2f): 3 life, gained once.
+scenario a-real-divided-damage-loses-the-share-of-a-target-that-left
+cites 601.2d
+source cr-rule 608.2b
+seats 4
+format commander
+tag trigger target divide lifelink oracle multiplayer
+def "Stand-in Ember" oracle fbf9f8c5-849f-45d5-8129-5fc683c21a04
+def "Stand-in Light" oracle 9ad730b5-8950-4215-9319-387e2970dd22
+def "Stand-in Turtle" oracle 51a886f2-9b0a-4964-9d59-99dc1a68a97c
+
+[setup]
+card p1 hand "Stand-in Ember" as @ember
+card p1 battlefield "Stand-in Light" as @light
+card p2 battlefield "Stand-in Turtle" as @a
+card p3 battlefield "Stand-in Turtle" as @b
+card p4 battlefield "Stand-in Turtle" as @c
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose done
+p1 choose 2
+p1 choose 1
+p1 choose 1
+p1 op ADD_COUNTERS @ember lifelink 1
+p1 op DESTROY @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+damage @a 2
+damage @c 1
+life p1 43
+events TriggerPend 2

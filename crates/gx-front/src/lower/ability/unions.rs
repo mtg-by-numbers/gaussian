@@ -2,9 +2,11 @@
 //! recipients: all arms of one union wrapped in one simultaneous batch
 //! (CR 608.2f), for [`super::effects_of`].
 
+use super::super::filter::player_ref;
 use super::*;
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjSet, PlayerRef};
 use gx_ir::flow::Cond;
+use gx_ir::players::{ForEach, Seats};
 
 /// Wraps two or more arms of a union in one simultaneous batch (CR 608.2f)
 /// using `Effect::If` with an empty `Cond::OnEvent(Cond::All([]))` sentinel
@@ -249,6 +251,59 @@ pub(super) fn tokens_for_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
     }
     Ok(batch(arms))
+}
+
+/// Whether `players` is every player but one who is not the ability's controller (CR 102.3).
+pub(super) fn all_but_one(players: &Value) -> bool {
+    matches!(kind(players), Some("OthersThan" | "OpponentsOf"))
+        && kind(args(players)) != Some("AbilityController")
+}
+
+/// A `CreateTokens` for every player but one ([`all_but_one`]): that one is kept, and each
+/// player who is not kept creates theirs, all at once (CR 101.4, 111.2, 608.2h).
+pub(super) fn tokens_but_for(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    use super::super::tokens::SYNTHETIC_BINDING as EACH;
+    let players = field(a, "players");
+    // The wrong lowering leaves the ability's controller out.
+    let but = match player_ref(args(players))? {
+        _ if crate::toggle::on("tokens-for-all-but-you") => PlayerRef::You,
+        p => p,
+    };
+    let me = PlayerRef::Bound(EACH);
+    let node = |k: &str, args| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let mine = node("One", node("Bound", Value::Int(EACH.into())));
+    let since = crate::fields::mark();
+    let mut one = a.obj().unwrap_or(&[]).to_vec();
+    one.iter_mut()
+        .filter(|(k, _)| k == "players")
+        .for_each(|(_, v)| *v = mine.clone());
+    let one = Value::Obj(one);
+    let made = super::super::tokens::effects(&one)?;
+    if made
+        .iter()
+        .any(|e| matches!(e, Effect::CreateTokensTapped(_)))
+    {
+        return Err("engine:token tapped controller".into());
+    }
+    crate::fields::read_rewritten(since, a, &one);
+    let each = ForEach {
+        binding: EACH,
+        seats: Seats::All,
+        body: vec![Effect::If {
+            cond: Cond::Not(Box::new(Cond::Kept(me))),
+            then: made,
+            otherwise: Vec::new(),
+        }],
+    };
+    Ok(vec![
+        Effect::KeepPlayer(but),
+        Effect::ForEachPlayer(Box::new(each)),
+    ])
 }
 
 /// One counter put on a permanent the ability's controller picks as it

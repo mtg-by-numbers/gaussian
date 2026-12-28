@@ -1,0 +1,33 @@
+# CR 107.1b: the only creature card in the graveyard has a power of -1, so a real creature (Oracle id c54b375d) gets +0/+0.
+# A graveyard without a creature card gives as little.
+scenario a-real-creature-gets-nothing-from-a-power-below-zero
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag static graveyard oracle multiplayer
+def "Stand-in Grub" oracle c54b375d-a456-4886-96f2-8dc7a0024a5b
+def "Stand-in Below Zero" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+
+[setup]
+card p1 battlefield "Stand-in Grub" as @grub
+card p1 graveyard "Stand-in Below Zero" as @neg
+card p2 battlefield "Stand-in Grub" as @other
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+power @grub 0
+toughness @grub 5
+power @other 0
+toughness @other 5
+
+[actions]
+p1 pass
+
+[expect]
+power @grub 0

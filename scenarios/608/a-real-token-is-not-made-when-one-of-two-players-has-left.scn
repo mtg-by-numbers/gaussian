@@ -1,0 +1,45 @@
+# CR 608.2b, 800.4a: p3 has left the game as the spell resolves. No life is exchanged, and the difference cannot be found
+# without p3, so the real sorcery (Oracle id 2eaee808) makes no token: p4 would gain life for a creature that entered.
+scenario a-real-token-is-not-made-when-one-of-two-players-has-left
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag token life exchange target oracle multiplayer
+def "Stand-in Transfusion" oracle 2eaee808-b72a-4950-ab4f-ab8e8d12f838
+def "Stand-in Veil" oracle 489a60f1-83f8-465b-918f-7d63d4f76d14
+def "Stand-in Cleric" oracle 6ca2a89e-7032-4864-b4e9-66f3178f90ab
+
+[setup]
+card p4 battlefield "Stand-in Cleric"
+card p1 hand "Stand-in Transfusion" as @a
+card p3 hand "Stand-in Veil" as @veil
+life p2 10
+life p3 25
+mana p1 {6}{B}{B}{B}
+mana p3 {W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2 target p3
+p1 pass
+p2 pass
+p3 concede
+p4 pass
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+life p2 10
+lost p3
+life p4 40
+count p4 stack 0
+count p1 stack 0
+count p1 battlefield 0

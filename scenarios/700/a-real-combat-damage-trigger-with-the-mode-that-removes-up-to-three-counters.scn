@@ -1,0 +1,74 @@
+# Oracle id 8859a692-d107-4de2-9110-4681fc2761c7: its third mode removes one counter of one kind and two of another, three in all (CR 700.2b,
+# 122.1).
+scenario a-real-combat-damage-trigger-with-the-mode-that-removes-up-to-three-counters
+cites 700.2b 107.1
+source cr-rule 700.2b
+seats 4
+format commander
+tag oracle counter trigger combat target multiplayer
+def "Card A" oracle 8859a692-d107-4de2-9110-4681fc2761c7
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card R" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p2 battlefield "Card R" as @x counter charge 5 counter age 1
+card p1 library "Card O" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+decision p1 choose
+
+[actions]
+p1 choose 2
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+counter @x charge 3
+counter @x age 0
+count p1 hand 0
+stack 0

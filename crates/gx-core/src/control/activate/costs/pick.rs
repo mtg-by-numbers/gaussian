@@ -422,7 +422,7 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Calls `f` with each slot that may pay leg `l` for `seat` in zone-segment
 /// order (no 160-byte [`SlotSet`] build/scan), for callers that count or fill
 /// a set without needing ascending order.
-pub(in super::super) fn each_unordered<
+pub(in crate::control) fn each_unordered<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,

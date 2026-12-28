@@ -3,13 +3,15 @@
 //! each lowers to the face's own entry with its choice ([`Choose::Devour`],
 //! [`Choose::Amplify`], [`Choose::Tribute`]); the engine asks it as it enters,
 //! before the permanent is on the battlefield (CR 614.12a), and the counters
-//! follow from the answer. Devour [quality] (CR 702.82c) and an amount that is
-//! not a positive constant refuse `engine:mechanic <name>`.
+//! follow from the answer. Devour [quality] (CR 702.82c) names what is sacrificed
+//! in place of creatures. An amount that is not a positive constant refuses
+//! `engine:mechanic <name>`.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null};
+use crate::lower::{Refusal, args, filter as of, kind, null};
 use gx_ir::ability::Ability;
 use gx_ir::enter::{Choose, Entry};
+use gx_ir::filter::Filter;
 
 /// The `Ability::Mechanic` names this module lowers.
 pub const MECHANICS: &[&str] = &["Devour", "Amplify", "Tribute"];
@@ -27,24 +29,23 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         .and_then(|v| u8::try_from(v).ok())
         .filter(|&v| v > 0);
     // CR 702.82a: plain devour sacrifices creatures; CR 702.82c: another
-    // quality is a variant this does not lower. Amplify and tribute name no filter.
+    // quality is named. Amplify and tribute name no filter.
     let filter = x.get("filter");
     let creature =
         filter.is_some_and(|f| kind(f) == Some("CardType") && args(f).str() == Some("Creature"));
-    let shaped = null(x.get("cost"))
-        && if name == "Devour" {
-            creature
-        } else {
-            null(filter)
-        };
-    Some(match n.filter(|_| shaped) {
-        Some(n) => Ok(entry(name, n)),
-        None => Err(format!("engine:mechanic {name}")),
+    let shaped = null(x.get("cost")) && (name == "Devour") != null(filter);
+    let Some(n) = n.filter(|_| shaped) else {
+        return Some(Err(format!("engine:mechanic {name}")));
+    };
+    let quality = filter.filter(|f| !null(Some(f)) && !creature);
+    Some(match quality.map(of::filter).transpose() {
+        Ok(devours) => Ok(entry(name, n, devours)),
+        Err(e) => Err(e),
     })
 }
 
-/// The entry with the choice of `name` for `n` counters.
-fn entry(name: &str, n: u8) -> Ability {
+/// The entry with the choice of `name` for `n` counters, and what it devours when that isn't creatures.
+fn entry(name: &str, n: u8, devours: Option<Filter>) -> Ability {
     let choose = match name {
         "Devour" => Choose::Devour(n),
         "Amplify" => Choose::Amplify(n),
@@ -52,6 +53,7 @@ fn entry(name: &str, n: u8) -> Ability {
     };
     Ability::Enter(Box::new(Entry {
         choose: Some(choose),
+        devours,
         ..Entry::default()
     }))
 }

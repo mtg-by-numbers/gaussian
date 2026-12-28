@@ -254,37 +254,6 @@ pub fn seat_has(seats: &[Seat], ctl: u8, id: u16) -> bool {
     seats.get(usize::from(ctl)).is_some_and(has)
 }
 
-/// Whether the condition of static entry `e`, whose source has the abilities of `(card, face)`,
-/// holds for a controller with the seat bits `designations`, for the readers outside the walk;
-/// `None` when it asks no designation (CR 702.131c, 702.195b, 611.3a). `face` is the source's
-/// copy value's face, all these readers have; the walk's `entry_face` needs the whole board.
-pub fn designation_gate(
-    prog: &dyn Program,
-    e: &super::CeEntry,
-    (card, face): (u16, u8),
-    designations: u8,
-) -> Option<bool> {
-    let code = e.reserve as u8;
-    if !matches!(
-        code,
-        static_cond::CITYS_BLESSING | static_cond::HAS_DESIGNATION
-    ) {
-        return None;
-    }
-    let (id, n) = if e.flags & super::flag::GRANTED != 0 {
-        prog.granted_static(e.routine)
-            .map_or((0, 0), |g| g.cond_arg)
-    } else {
-        prog.static_cond_arg(card, face, (e.reserve >> 8) as u8)
-    };
-    let id = if code == static_cond::CITYS_BLESSING {
-        gx_state::event::designation::CITYS_BLESSING.into()
-    } else {
-        id
-    };
-    Some(designated(designations, id) != (n & static_cond::NOT != 0))
-}
-
 #[rustfmt::skip]
 pub(crate) fn entry_arg(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &super::CeEntry) -> (u16, u8) {
     if e.flags & super::flag::GRANTED != 0 {

@@ -1,0 +1,56 @@
+# 50ddd513: p1 has two creature cards in the graveyard, p2 none and p3 one, so p2 is a target and p3 is not,
+# and the creature must be a nonblack one of p2.
+scenario a-real-ability-destroys-a-creature-of-the-opponent-with-two-fewer-creature-cards-in-the-graveyard
+cites 113.3b
+source cr-rule 113.3b
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle 50ddd513-e06e-4728-b6cd-981839d0fba6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 34f34409-326d-4994-a0ea-1a69aa278f03
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p1 graveyard "Card B" as @a
+card p1 graveyard "Card B" as @b
+card p3 graveyard "Card B" as @c
+card p4 graveyard "Card B" as @h
+card p2 graveyard "Card C" as @l
+card p2 battlefield "Card B" as @t
+card p3 battlefield "Card B" as @u
+card p2 battlefield "Card D" as @v
+mana p1 {B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e
+
+[expect]
+not-offered choose p3
+not-offered choose p1
+not-offered choose p4
+
+[actions]
+p1 choose target p2
+
+[expect]
+not-offered choose @u
+not-offered choose @v
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+zone @u battlefield

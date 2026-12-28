@@ -236,3 +236,14 @@ fn other_kinds_are_left_alone_and_codes_differ() {
     assert_ne!(a.code(), b.code());
     assert_ne!(a.code(), c.code());
 }
+
+/// CR 612.8, 205.1a: a name is set by its text, and an empty one refuses.
+#[test]
+fn a_set_name_lowers_and_an_empty_one_refuses() {
+    assert_eq!(
+        lower(&k("SetName", r#""Old Kin""#)),
+        Ok(CdaChange::SetName("Old Kin".to_owned()))
+    );
+    assert!(lower(&k("SetName", r#""""#)).is_err());
+    assert!(lower(&k("SetName", "null")).is_err());
+}

@@ -31,7 +31,7 @@ pub(super) fn counters(e: Entry) -> Result<Entry, Refusal> {
         && e.tapped_if.is_none()
         && e.grants.is_empty()
         && e.choose.is_none()
-        && e.reveal.is_none()
+        && e.price.is_none()
         && e.copy.is_none()
         && e.gives.is_none();
     if !plain || e.counters.is_empty() && e.either.is_none() {

@@ -1,0 +1,58 @@
+# Four seats. A real Room (Oracle id 2af01e09) with both doors unlocked has two names (709.5), and is a creature by a real
+# enchantment (Oracle id 59489b46). The Aura of Oracle id a5f5e71e gives it one name in place of both (612.8): what destroys
+# a second Room of the same card and "all other permanents with the same name" leaves it alone, by either name.
+scenario a-real-set-name-is-the-only-name-of-a-room-with-two-doors-open
+cites 612.8
+source cr-rule 612.8
+seats 4
+format commander
+tag aura static name room layer oracle multiplayer
+def "Quiet Papers" oracle a5f5e71e-83a7-468d-829a-6392b764c76e
+def "Two Doors" oracle 2af01e09-f233-4675-89cd-470816471c62
+def "Wide Dream" oracle 59489b46-9d02-4f3c-bcd0-884e7605e9a5
+def "Same Grave" oracle 95ce305f-34bc-4d6d-b7ba-ffd4b2a25336
+
+[setup]
+card p1 battlefield "Wide Dream" as @dream
+card p1 battlefield "Two Doors" as @r
+card p1 battlefield "Two Doors" as @plain
+card p1 battlefield "Two Doors" as @kin
+card p1 hand "Quiet Papers" as @u
+card p1 hand "Same Grave" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 play @r unlock-left
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @r unlock-right
+p1 play @plain unlock-right
+p1 play @kin unlock-right
+p1 op ADD_MANA p1 73984
+p1 cast @u target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74752
+p1 cast @x target @plain
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plain graveyard
+zone @kin graveyard
+zone @r battlefield
+stats @r 1 1

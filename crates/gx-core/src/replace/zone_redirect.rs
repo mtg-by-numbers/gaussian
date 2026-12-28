@@ -35,14 +35,14 @@ use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::Program;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::routine::SPELL_TO_HAND;
 pub(super) use gx_view::repl_index::routine::{REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED};
 use gx_view::repl_index::{filter, routine};
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.
-pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,

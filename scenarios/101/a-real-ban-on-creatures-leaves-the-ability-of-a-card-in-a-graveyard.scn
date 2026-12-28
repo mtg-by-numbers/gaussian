@@ -1,0 +1,45 @@
+# "Creatures" means permanents (CR 109.2): card A (Oracle id 10403a8c) doesn't stop the ability a
+# creature card has in the graveyard. Card B (Oracle id a188fe7e) speaks of sources with the chosen
+# name, and a card in a graveyard is one: once p1 has named it, its ability can't be activated (CR
+# 602.5).
+scenario a-real-ban-on-creatures-leaves-the-ability-of-a-card-in-a-graveyard
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate prohibition oracle multiplayer
+def "Stand-in Orb" oracle 10403a8c-2534-421e-8809-5fc019623452
+def "Stand-in Needle" oracle a188fe7e-68de-4c7c-806c-bfe8fc7b44bf
+def "Stand-in Warrior" oracle 24ce3dbe-2b61-43a6-ab16-32b37e385127
+
+[setup]
+card p2 battlefield "Stand-in Orb" as @orb
+card p1 hand "Stand-in Needle" as @needle
+card p1 graveyard "Stand-in Warrior" as @dead
+mana p1 {U}{U}{9}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @dead 0
+
+[actions]
+p1 cast @needle
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Stand-in Warrior"
+
+[expect]
+not-offered activate @dead 0
+
+[actions]
+p1 op MOVE @needle graveyard
+
+[expect]
+offered activate @dead 0

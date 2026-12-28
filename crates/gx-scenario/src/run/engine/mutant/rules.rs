@@ -101,6 +101,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlusCountersUnread, "gx-view::derive"),
 ];
 
+/// The `gx_state::mutant::on` name a variant turns on beside what this file does: a set that one
+/// op moves leaves in a batch for each object too (603.10a).
+pub const POINTS: &[(M, &str)] = &[(M::BatchSplit, "batch-split")];
+
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact: other scenarios
 /// citing 603.2 have neither a per-recipient damage trigger to break nor a

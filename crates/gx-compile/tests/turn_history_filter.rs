@@ -192,6 +192,40 @@ fn event_object_pair_filter_compiles_and_evaluates() {
     assert!(none.is_err());
 }
 
+/// CR 702.122c, 702.171c: each side of "crewed or saddled this turn" is one atom, whose value says
+/// which of the two was tapped; it sets the program's bit, and only the event's object needs an event.
+#[test]
+fn a_crewed_pair_compiles_to_one_atom_and_evaluates() {
+    use gx_ir::cost::PowerTap;
+    use gx_ir::filter::ObjRef;
+    use gx_prog::filter::atom::crewed;
+    let st = Subtypes::default();
+    let site = gx_compile::filter::fills::INTERVENING;
+    for (ir, value) in [
+        (Filter::Crewed(PowerTap::Crew, ObjRef::Source), crewed::SOURCE),
+        (Filter::Crewed(PowerTap::Crew, ObjRef::EventSubject), crewed::EVENT_OBJECT),
+        (
+            Filter::Crewed(PowerTap::Saddle, ObjRef::EventSubject),
+            crewed::EVENT_OBJECT | crewed::SADDLED,
+        ),
+        (Filter::CrewedBy(PowerTap::Crew, ObjRef::Source), crewed::BY_SOURCE),
+    ] {
+        let f = gx_compile::filter::compile_with(&ir, Site::Other, &st, site).expect("compiles");
+        assert_eq!((f.atoms[0].kind, f.atoms[0].value), (atom::CREWED, value), "{ir:?}");
+        assert!(f.reads_crewed() && !f.reads_damage_pair());
+        assert_eq!(f.reads_event_object(), crewed::names_event(value), "{ir:?}");
+        let cx = FilterCx::default();
+        assert!(filter::test(&f, &creature(turn_history::CREWED), &cx));
+        assert!(!filter::test(&f, &creature(turn_history::DEALT_TO_EVENT), &cx));
+    }
+    for other in [
+        Filter::CrewedBy(PowerTap::Crew, ObjRef::EventSubject),
+        Filter::Crewed(PowerTap::Neither, ObjRef::Source),
+    ] {
+        assert!(gx_compile::filter::compile_with(&other, Site::Other, &st, site).is_err());
+    }
+}
+
 /// CR 400.7, 404.1, 500.4: "put into a graveyard from <zone> this turn" compiles
 /// to one `ARRIVED_THIS_TURN` atom whose value is the zone's code (any zone: 0),
 /// shares `needs::DEFENDER`, and matches the code in `blocked_by` bits 6-7; a

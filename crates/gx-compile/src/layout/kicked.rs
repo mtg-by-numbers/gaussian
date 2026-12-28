@@ -24,12 +24,11 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::SomePlayer(x) => cond_mentions_kick(&x.cond),
         Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
         // CR 601.2a, 603.2: the zone the event's spell was cast from.
-        Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) => false,
+        Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) | Cond::Caused(..) => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
-        | Cond::Monarch(_)
-        | Cond::CitysBlessing(_)
-        | Cond::EnduringStory(_)
+        | Cond::Leads(..)
+        | Cond::Holds(..)
         | Cond::LibrarySearched
         | Cond::Kept(_)
         | Cond::MaxSpeed(_)
@@ -44,6 +43,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         // Seam M1-combat (M1Z-8), M1P-0b: the turn's step and its active player.
         Cond::DuringStep(_)
         | Cond::DuringCombat
+        | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
         | Cond::OpponentHistory(..)

@@ -28,7 +28,8 @@
 //!   tapped"); bit 3 or 4: it enters with one +1/+1 or -1/-1 counter (CR
 //!   122.6: an `AddCounters` row naming the object the move makes, staged
 //!   after the move in its batch); bit 5: under its owner's control, whatever
-//!   `seat` says (CR 110.2a). It goes through `act` like every move, so the entering
+//!   `seat` says (CR 110.2a); bit 7: face down, with the profile of bits 8 to 11 (CR 708.2, 708.3: a
+//!   `TurnFaceDown` row in the move's batch). It goes through `act` like every move, so the entering
 //!   object's own entry and any replacement see it. A card enters under its
 //!   owner's control: a `seat` that is not the owner is not built
 //!   (`Unsupported`; the lowering never emits one). A dead or stale object,
@@ -40,7 +41,7 @@
 
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::enter_face;
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -115,6 +116,10 @@ pub mod put_flag {
     pub const OWNER: u16 = 32;
     /// It enters flipped (CR 110.5b, 710.2).
     pub const FLIPPED: u16 = 64;
+    /// It enters face down (CR 708.3) with the profile in the bits [`PROFILE`].
+    pub const FACE_DOWN: u16 = 1 << 7;
+    /// The profile of a [`FACE_DOWN`] put (`gx_view::ce::part::face_down`), from bit 8.
+    pub const PROFILE: u16 = 0xF << 8;
 }
 
 /// Every `PUT_ONTO_BATTLEFIELD` flag bit.
@@ -124,7 +129,28 @@ const KNOWN_FLAGS: u16 = put_flag::TAPPED
     | put_flag::PLUS_ONE
     | put_flag::MINUS_ONE
     | put_flag::OWNER
-    | put_flag::FLIPPED;
+    | put_flag::FLIPPED
+    | put_flag::FACE_DOWN
+    | put_flag::PROFILE;
+
+/// The `TurnFaceDown` row of a put with [`put_flag::FACE_DOWN`]: it names the object the move makes and
+/// rides its batch, so the card is face down before anything sees it (CR 708.3).
+fn face_down_row(o: ObjRef, flags: u16) -> Event {
+    let made = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    };
+    // Engine point (CR 708.2): wrong, it is the plain 2/2 whatever the effect lists.
+    let plain = gx_state::mutant::on("face-down-put-is-plain");
+    let profile = if plain {
+        0
+    } else {
+        (flags & put_flag::PROFILE) >> 8
+    };
+    Event::new(EventKind::TurnFaceDown, 0)
+        .with_a(made.to_u32())
+        .with_cause(profile as u8)
+}
 
 /// The `AddCounters` row of the one counter a put object enters with (CR
 /// 122.6, 614.1c): it names the object the move makes (CR 400.7) and follows
@@ -263,6 +289,18 @@ impl Exec<'_> {
         })
     }
 
+    /// The bits of a move whose card `card` enters flipped (CR 110.5b, 710.2): a flip card shows its lower half;
+    /// any other card has the status alone, which what it copies may read.
+    fn flipped(&self, card: u16, flags: u16) -> u32 {
+        // Engine point (CR 710.2): wrong, it enters unflipped.
+        let noop = super::faces::turn::noop(gx_state::event::emit::face_change::FLIP);
+        if flags & put_flag::FLIPPED == 0 || noop {
+            return 0;
+        }
+        let half = self.work.derive.prog.layout(card) == layout::FLIP;
+        enter_face::FLIPPED | u32::from(half)
+    }
+
     /// `PUT_ONTO_BATTLEFIELD`: stages the move and follows register `a` to the
     /// new object (CR 400.7).
     fn put_onto_battlefield<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -359,15 +397,7 @@ impl Exec<'_> {
             }
             face |= enter_face::TRANSFORMED | 1;
         }
-        // CR 110.5b, 710.2: a flip card shows its lower half; any other card has
-        // the status alone, which what it copies may read.
-        // Wrong engine (CR 710.2): it enters unflipped.
-        if flags & put_flag::FLIPPED != 0
-            && !super::faces::turn::noop(gx_state::event::emit::face_change::FLIP)
-        {
-            let half = self.work.derive.prog.layout(sl.card) == layout::FLIP;
-            face |= enter_face::FLIPPED | u32::from(half);
-        }
+        face |= self.flipped(sl.card, flags);
         // CR 303.4h, 303.4i: the host an effect puts it onto the battlefield
         // attached to, if it may be.
         let host = if attached && !departed {
@@ -394,7 +424,11 @@ impl Exec<'_> {
         if let Some(ev) = entering_counter(o, flags, seat) {
             self.stage(ev, pc)?;
         }
-        self.battle_protector(g, sl.card, back, o, seat, pc)?;
+        if flags & put_flag::FACE_DOWN != 0 {
+            self.stage(face_down_row(o, flags), pc)?;
+        } else {
+            self.battle_protector(g, sl.card, back, o, seat, pc)?;
+        }
         if !self.open {
             self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
         }

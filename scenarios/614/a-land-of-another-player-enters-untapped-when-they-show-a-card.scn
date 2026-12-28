@@ -35,7 +35,7 @@ p2 choose @two
 decision p2 choose
 
 [actions]
-p2 choose 0
+p2 choose @kept
 
 [expect]
 decision p1 priority main1

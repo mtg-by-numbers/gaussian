@@ -1,0 +1,35 @@
+# Card A (Oracle id 52232aad) of p2 stops the loyalty abilities of planeswalkers for each player,
+# one that adds mana among them, for that is no mana ability (CR 606.1, 605.1a). A creature's
+# ability is free. Card A leaves and p1 may use the planeswalker.
+scenario a-real-ban-on-loyalty-abilities-leaves-every-other-ability
+cites 606.1 101.2
+source cr-rule 606.1
+seats 4
+format commander
+tag activate prohibition oracle multiplayer
+engine-only "what the players are offered is the fact: the op only takes the permanent with the ban away"
+def "Stand-in Tower" oracle 52232aad-e4ca-4551-8c8d-c69a3b6b49c7
+def "Stand-in Walker" oracle 1d37b453-f10c-42f2-8390-626a8a8eb27c
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p2 battlefield "Stand-in Tower" as @tower
+card p1 battlefield "Stand-in Walker" as @walk counter loyalty 3
+card p1 battlefield "Stand-in Pinger" as @ping
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @walk 0
+not-offered activate @walk 1
+offered activate @ping 0
+
+[actions]
+p1 op MOVE @tower graveyard
+
+[expect]
+offered activate @walk 0

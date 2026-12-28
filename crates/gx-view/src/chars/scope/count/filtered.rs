@@ -7,6 +7,7 @@
 use super::extra::Extra;
 use super::has_subtype;
 use crate::ce::part::{COUNT_HAND_ALL, COUNT_HAND_HOST};
+use crate::chars::scope::board::Board;
 use crate::chars::{ChEntry, Walk, field, sig, sig_of};
 use crate::derive;
 use gx_prog::count::{COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_FACE_DOWN, COUNT_SUBTYPES_SUM};

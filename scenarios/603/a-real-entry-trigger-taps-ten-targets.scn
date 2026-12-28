@@ -1,0 +1,81 @@
+# Oracle id 3a024389-91a1-460c-b4e8-3f212d2b8400: X = 10 of eleven creatures (CR 601.2c, 603.3d).
+scenario a-real-entry-trigger-taps-ten-targets
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle trigger target counter keyword multiplayer
+def "Card A" oracle 3a024389-91a1-460c-b4e8-3f212d2b8400
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 hand "Card A" as @d
+card p2 battlefield "Card O" as @t0
+card p3 battlefield "Card O" as @t1
+card p4 battlefield "Card O" as @t2
+card p2 battlefield "Card O" as @t3
+card p3 battlefield "Card O" as @t4
+card p4 battlefield "Card O" as @t5
+card p2 battlefield "Card O" as @t6
+card p3 battlefield "Card O" as @t7
+card p4 battlefield "Card O" as @t8
+card p2 battlefield "Card O" as @t9
+card p3 battlefield "Card O" as @t10
+mana p1 {U}{U}{10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d x 10
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @t0
+p1 choose target @t1
+p1 choose target @t2
+p1 choose target @t3
+p1 choose target @t4
+p1 choose target @t5
+p1 choose target @t6
+p1 choose target @t7
+p1 choose target @t8
+p1 choose target @t9
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @t0
+counter @t0 stun 1
+tapped @t1
+counter @t1 stun 1
+tapped @t2
+counter @t2 stun 1
+tapped @t3
+counter @t3 stun 1
+tapped @t4
+counter @t4 stun 1
+tapped @t5
+counter @t5 stun 1
+tapped @t6
+counter @t6 stun 1
+tapped @t7
+counter @t7 stun 1
+tapped @t8
+counter @t8 stun 1
+tapped @t9
+counter @t9 stun 1
+untapped @t10
+counter @t10 stun 0
+stack 0

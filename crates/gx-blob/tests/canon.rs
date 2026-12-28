@@ -229,6 +229,36 @@ macro_rules! suite {
                 assert!(run(FIRST) == run(FIRST + 1), "which twin wears it is noise");
             }
 
+            /// Two creatures alike but for the turn their "until the end of your next turn" was made in
+            /// (CR 611.2a) are not alike: one ends a turn cycle before the other. Nor are two whose effects
+            /// last until different steps.
+            #[test]
+            fn the_turn_an_effect_was_made_in_separates_identical_creatures() {
+                let run = |kind: u8, turns: [u32; 2]| {
+                    let (mut g, mut d) = base();
+                    for (k, until) in turns.into_iter().enumerate() {
+                        let s = FIRST + k as u32;
+                        create(&mut g, &mut d, s, BF, 7, 1);
+                        g.slots[s as usize].timestamp = 50;
+                        let mut r = gx_state::store::d06_layers::CeRecord::ZERO;
+                        (r.src, r.scope, r.until) = (obj(&g, s), obj(&g, s), until);
+                        (r.ts, r.routine, r.layer) = (60, 3, 6);
+                        r.dur_kind = kind;
+                        g.ce[k] = r;
+                        g.ce_free[0] &= !(1 << k);
+                    }
+                    let mut w = Box::new(Work::ZERO);
+                    let mut out = Box::new(St::EMPTY);
+                    canon(&g, &mut w, &mut out).unwrap();
+                    w.key(FIRST as usize) != w.key(FIRST as usize + 1)
+                };
+                use gx_state::event::emit::dur;
+                for kind in [dur::END_OF_YOUR_NEXT_TURN, dur::UNTIL_STEP] {
+                    assert!(run(kind, [5, 9]) && run(kind, [9, 5]), "{kind}: the number tells them apart");
+                    assert!(!run(kind, [5, 5]), "{kind}: and nothing else does");
+                }
+            }
+
             /// A random event of a folded kind (as tests/codec.rs).
             fn random_event(g: &St, p: &mut Pick) -> Event {
                 let live = p.below(10 * N as u64 + 8) as u16;

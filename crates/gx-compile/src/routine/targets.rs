@@ -16,6 +16,7 @@ use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
+use gx_ir::filter::Filter::{Crewed, CrewedBy, SharesWith};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
@@ -396,6 +397,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
         ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost | ObjRef::GrantingObject => {}
+        ObjRef::RingBearer => {}
         // CR 608.2c: the register of the loop around the read.
         ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
@@ -585,8 +587,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
-        | Filter::SharesNameWith(o)
-        | Filter::SharesWith(_, o) => obj_ref(*o, seen),
+        | Filter::SharesNameWith(o) => obj_ref(*o, seen),
+        Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) => obj_ref(*o, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
@@ -632,6 +634,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Goaded
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
+        | Filter::BaseSize(..)
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
@@ -654,8 +657,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
 
 /// The targets a quality of a player reads: those of the filter it counts by.
 fn quality(q: &gx_ir::players::Quality, seen: &mut Seen) {
-    if let gx_ir::players::Quality::Than(gx_ir::flow::Measure::Count(f), ..) = q {
-        filter(f, seen);
+    if let gx_ir::players::Quality::Than(x) = q {
+        measure(&x.by, seen);
     }
 }
 
@@ -664,6 +667,13 @@ fn value(v: &Value, seen: &mut Seen) {
         parts(v, seen);
     } else if !seen.taken.contains(v) {
         seen.taken.push(v.clone());
+    }
+}
+
+/// Adds `x` to `list` once.
+fn keep<T: PartialEq>(list: &mut Vec<T>, x: T) {
+    if !list.contains(&x) {
+        list.push(x);
     }
 }
 
@@ -691,14 +701,13 @@ fn parts(v: &Value, seen: &mut Seen) {
             | Expr::Sub(a, b)
             | Expr::Div(a, b, _)
             | Expr::Max(a, b)
-            | Expr::Min(a, b) => {
+            | Expr::Min(a, b)
+            | Expr::Pow(a, b) => {
                 value(a, seen);
                 value(b, seen);
             }
             Expr::Sum(p, ObjSet::Moved(super::reflexive::CARRIED)) => {
-                if !seen.carries.contains(p) {
-                    seen.carries.push(*p);
-                }
+                keep(&mut seen.carries, *p);
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
             Expr::Least(_, s)
@@ -711,6 +720,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::CastSpellX | Expr::SubjectCountersLki(_) => seen.outer = true, // CR 603.12
             Expr::EventAmount => seen.event_amount = true,
             Expr::IdentityColours(_)
+            | Expr::PlayersLost
             | Expr::RollDie(_)
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
@@ -726,9 +736,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::Excess(i, of) => {
-                if !seen.excess.contains(&(*i, *of)) {
-                    seen.excess.push((*i, *of));
-                }
+                keep(&mut seen.excess, (*i, *of));
             }
             Expr::StartingLife(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
@@ -740,9 +748,7 @@ fn parts(v: &Value, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o {
                     note_info(i, seen);
-                    if !seen.counted.contains(&(*k, i)) {
-                        seen.counted.push((*k, i));
-                    }
+                    keep(&mut seen.counted, (*k, i));
                 }
             }
             Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => {
@@ -818,14 +824,15 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::GiftPromised
         | Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_) => {}
+        Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
+        Cond::Leads(p, m) => {
+            player_ref(*p, seen);
+            measure(m, seen);
+        }
         Cond::SomePlayer(x) => cond(&x.cond, seen),
-        Cond::Monarch(p)
-        | Cond::CitysBlessing(p)
-        | Cond::EnduringStory(p)
-        | Cond::MaxSpeed(p)
-        | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
+        Cond::Holds(_, p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
@@ -835,7 +842,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
-        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) => {}
+        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) | Cond::FirstTurns(_) => {}
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
@@ -1110,14 +1117,18 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
 
 /// Refuses a target "controlled by target `i`'s controller" (CR 608.2b, 608.2h): the last-known
 /// information of a target that left before the resolution is not kept, so the later target
-/// would be called illegal with it. When every instruction is damage dealt by target `i`,
-/// nothing happens either way. Two cards in graveyards are safe: a card there has no controller,
+/// would be called illegal with it. When every instruction is damage dealt by target `i`, or moves
+/// counters from it (CR 122.5), nothing happens either way. Two cards in graveyards are safe: a card there has no controller,
 /// its owner stands for one (CR 108.4a), and the engine reads the owner of a card that left. So
 /// is a target "not controlled by" that player: a target that left has no controller in common
 /// with it.
 pub(super) fn refuse_lost_controller(b: &Body) -> Result<(), super::Refusal> {
     let by = |i: u8| {
-        let from = |e: &Effect| matches!(e, Effect::DamageFrom { source: ObjRef::Target(s), .. } if *s == i);
+        let from = |e: &Effect| match e {
+            Effect::DamageFrom { source, .. } => *source == ObjRef::Target(i),
+            Effect::PickedCounters(x) => x.to.is_some() && x.from == ObjSet::One(ObjRef::Target(i)),
+            _ => false,
+        };
         b.effects.iter().all(from)
     };
     let buried = |t: &Target| {

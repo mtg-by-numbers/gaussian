@@ -140,7 +140,7 @@ fn wrap(lines: &[String], body: &[Op], tail: &[&str]) -> Result<Vec<Op>, String>
         let mut i = Instr::decode(*op).map_err(|e| format!("flow: {e:?}"))?;
         let slots = i.op.info().slots;
         for (a, s) in i.args.iter_mut().zip(slots) {
-            if let (Arg::Imm(v), Slot::Pc) = (*a, s) {
+            if let (Arg::Imm(v), Slot::Pc | Slot::Other) = (*a, s) {
                 *a = Arg::Imm(v + by);
             }
         }

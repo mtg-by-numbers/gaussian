@@ -1,0 +1,87 @@
+# A creature's entry trigger puts one permanent of each of four opponents third from the top of its owner's library. p2 owns
+# two of them and p3 the other two. All four leave at one time (CR 603.10a): the watcher among them sees the other three
+# leave, and p1's watcher sees all four. Then each owner in turn order arranges their own two cards (CR 101.4, 401.4),
+# which nobody else sees; p3 is asked with the same permanents gone as p2. The seven triggers wait together afterwards.
+scenario permanents-of-two-owners-put-third-from-the-top-leave-at-once-before-either-owner-arranges-them
+cites 603.10a 401.4 101.4
+source cr-rule 603.10a
+seats 5
+format commander
+tag trigger choose library oracle target multiplayer
+def "Deep Construct" oracle f3838ff1-5403-4f3f-8531-36029c13fcfc
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tallier" oracle b7ee76bf-d15a-489e-8f05-414788f8f649
+
+[setup]
+card p1 hand "Deep Construct" as @k
+card p1 battlefield "Tallier" as @w
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Tallier" as @b controller p3
+card p3 battlefield "Bear" as @c controller p4
+card p3 battlefield "Bear" as @d controller p5
+card p2 library "Filler Card" as @l1
+card p2 library "Filler Card" as @l2
+card p3 library "Filler Card" as @m1
+card p3 library "Filler Card" as @m2
+card p1 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p5 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @k battlefield
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p5 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+not-offered choose @c
+zone @a library
+zone @b library
+zone @c library
+zone @d library
+
+[actions]
+p2 choose @b
+
+[expect]
+decision p3 choose
+offered choose @c
+offered choose @d
+not-offered choose @a
+library p2 @l1 @l2 @a @b
+zone @c library
+zone @d library
+
+[actions]
+p3 choose @c
+
+[expect]
+library p3 @m1 @m2 @d @c
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 2
+p1 order 3
+
+[expect]
+decision p3 trigger-order
+
+[actions]
+p3 order 1
+p3 order 4
+
+[expect]
+count p1 stack 4
+count p3 stack 3

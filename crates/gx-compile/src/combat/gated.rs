@@ -25,7 +25,9 @@ use crate::layout::Row;
 use crate::rule::Kind;
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{
+    Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
+};
 use gx_ir::flow::Cond as IrCond;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -152,7 +154,7 @@ fn state(c: &StaticCond) -> Option<IrCond> {
             };
             least(yours, *n)
         }
-        StaticCond::YouAreMonarch => IrCond::Monarch(PlayerRef::You),
+        StaticCond::YouAreMonarch => IrCond::Holds(SeatDesignation::Monarch, PlayerRef::You),
         StaticCond::TurnHistory(h, n) => {
             let yours = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), *h);
             let yours = Value::Expr(Box::new(yours));

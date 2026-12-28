@@ -1,0 +1,46 @@
+# A creature gets +2/+0 as long as its controller controls a commander that is a creature or
+# planeswalker. p2's commander and p1's in the command zone do not count; p1's comes to the
+# battlefield and leaves again.
+scenario a-real-attacker-is-larger-beside-a-commander-that-is-a-creature
+cites 903.3d 611.3a
+source cr-rule 903.3d
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the sizes are read from the state alone: the ops only change which commander is a creature"
+def "Quiet Blade" oracle f0f79389-95f1-4110-9d3d-91779bc71604
+def "Old Queen" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Old King" oracle 55dfe722-7487-4d25-b90c-e6ad2c82a671
+
+[setup]
+commander p1 "Old Queen" as @q
+commander p2 "Old King" battlefield as @k
+card p1 battlefield "Quiet Blade" as @b
+card p1 battlefield "Old King"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+power @b 0
+
+[actions]
+p1 op MOVE @q battlefield
+
+[expect]
+power @b 2
+
+[actions]
+p1 op PHASE_OUT @q
+
+[expect]
+power @b 0
+
+[actions]
+p1 op PHASE_IN @q
+
+[expect]
+power @b 2

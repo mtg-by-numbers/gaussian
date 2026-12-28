@@ -1,0 +1,30 @@
+# A permanent makes the large artifacts of its controller creatures during that player's turn. On that turn the
+# artifact enters as a creature, so it enters tapped (CR 614.12, 611.3a).
+scenario a-real-artifact-enters-tapped-under-the-permanent-that-makes-it-a-creature-on-its-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Entry Watcher" oracle 13be47e4-9da2-4f9e-baf0-db96f7777ccb
+def "Turn Bard" oracle fb773114-6161-46a3-ab30-1853958fbcb0
+def "Large Artifact" oracle 32263baa-d3f0-463f-92b3-4e9938476add
+
+[setup]
+card p2 battlefield "Entry Watcher" as @w
+card p1 battlefield "Turn Bard" as @m
+card p1 hand "Large Artifact" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+
+[expect]
+tapped @x
+has-type @x creature

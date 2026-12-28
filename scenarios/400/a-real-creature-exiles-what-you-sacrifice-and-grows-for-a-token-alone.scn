@@ -1,0 +1,70 @@
+# Four seats. A real creature (Oracle id 175db9f1-0188-4640-9b54-6b461c5440aa) exiles each other
+# creature its controller sacrifices (CR 400.7e). For a token it gets a counter, as the creature
+# was one as it last existed. As it leaves, the cards exiled with it come back under its
+# controller's control.
+scenario a-real-creature-exiles-what-you-sacrifice-and-grows-for-a-token-alone
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag multiplayer oracle trigger
+engine-only "the sacrifices are ops: what the card under test makes of each is the fact, and a sacrifice for a cost adds nothing"
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Old Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card Rogue" oracle 175db9f1-0188-4640-9b54-6b461c5440aa
+
+[setup]
+card p1 battlefield "Card Rogue" as @x
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Hill Brute" as @b
+card p1 battlefield "Old Wurm" as @t token
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SACRIFICE @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+counter @x +1/+1 0
+
+[actions]
+p1 op SACRIFICE @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+counter @x +1/+1 0
+
+[actions]
+p1 op SACRIFICE @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x +1/+1 1
+
+[actions]
+p1 op DESTROY @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b battlefield

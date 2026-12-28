@@ -593,6 +593,45 @@ pub(crate) fn guards_target<G: EmitStore + ?Sized>(
     )
 }
 
+/// Whether a [`player_rule::kind::CANT_ACTIVATE`] rule keeps `seat` from activating `ab`, no mana ability,
+/// of the object in slot `si`, a card in a hand or a graveyard too (CR 101.2, 602.5). The caller has
+/// pulled `chars` and asked [`may_ban`].
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    (seat, si): (u8, usize),
+    ab: &gx_prog::spell::Ability<'_>,
+) -> bool {
+    use player_rule::{kind, unusable};
+    // No card says so itself, and no object is given a rule now: nothing for the walk to find.
+    if prog.rare() & gx_prog::rare::PRINTED_BAN == 0 && !given(prog, v) {
+        return false;
+    }
+    names_walk(prog, g, v, kind::CANT_ACTIVATE, si, |r, _, cx| {
+        // Engine point (CR 602.5): wrong, a ban finds no ability.
+        r.binds(cx.controller == seat)
+            && !gx_state::mutant::on("activation-ban-unread")
+            && match unusable::which(r.n) {
+                unusable::NOT_MANA => !ab.mana,
+                unusable::LOYALTY => {
+                    (ab.costs.iter()).any(|l| l.part().does == gx_prog::part::Does::Loyalty)
+                }
+                unusable::CYCLING => ab.zone & super::activate::hand::CYCLING != 0,
+                _ => false,
+            }
+    })
+}
+
+/// Whether a program can have a rule that says something can't be done
+/// ([`gx_prog::player_rule::bans`]): one flag test.
+#[inline]
+pub(in crate::control) fn may_ban(prog: &dyn Program) -> bool {
+    prog.rare() & gx_prog::rare::CAST_BAN != 0
+}
+
 /// Whether some rule of `kind` whose filter passes the object in slot `si` also passes `also`, which is
 /// given the rule, the card and face it is on and how its source reads a filter.
 #[cold]
@@ -634,12 +673,17 @@ fn names_walk<G: EmitStore + ?Sized>(
                 slot: src,
                 incarnation: slots.get(usize::from(src)).map_or(0, |s| s.incarnation),
             };
-            let cx = gx_prog::filter::FilterCx {
+            let mut cx = gx_prog::filter::FilterCx {
                 controller: you,
                 source: source.to_u32(),
                 attached: crate::trigger::attached_of_slot(slots, usize::from(src)),
                 ..Default::default()
             };
+            // CR 607.2d: what was chosen for the permanent with the rule.
+            if r.filter.reads_chosen() && !gx_state::mutant::on("object-rule-reads-no-choice") {
+                let from = crate::chosen::choices_ref(&g.regions_ref());
+                crate::chosen::set_cx(&mut cx, crate::chosen::marks_of(&from, source.to_u32()));
+            }
             let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
             hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
         }

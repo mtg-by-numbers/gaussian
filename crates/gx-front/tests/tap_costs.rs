@@ -16,7 +16,7 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
-use gx_ir::cost::{Cost, CostPart};
+use gx_ir::cost::{Cost, CostPart, PowerTap};
 use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 
@@ -191,7 +191,7 @@ fn crew_is_a_power_tap_cost() {
             Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
             Filter::Not(Box::new(Filter::Tapped)),
         ])),
-        saddle: false,
+        of: PowerTap::Crew,
     };
     assert_eq!(parts, vec![want]);
 }
@@ -216,7 +216,7 @@ fn saddle_is_a_power_tap_cost_at_sorcery_speed() {
         Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
     ]);
     let set = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: others };
-    assert_eq!(cost.parts, vec![CostPart::TapPower { power: 3, set, saddle: true }]);
+    assert_eq!(cost.parts, vec![CostPart::TapPower { power: 3, set, of: PowerTap::Saddle }]);
     assert!(limits.sorcery);
     let became = KeywordAct::BecomeSaddled(ObjSet::One(ObjRef::Source));
     assert_eq!(body.effects, vec![Effect::KeywordAct(Box::new(became))]);

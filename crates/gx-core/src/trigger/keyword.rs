@@ -30,7 +30,7 @@ use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer, static_cond};
+use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer};
 use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, ViewId};
@@ -344,6 +344,8 @@ pub(super) fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16
 /// Borrowed store and derived views for the keyword-instance reader
 /// ([`instances`]), which replays a layer-6 entry against one object.
 pub(crate) struct WardRead<'a> {
+    /// The store's regions, whole: a static's condition may read any of them (CR 611.3a).
+    pub(crate) facts: gx_view::derive::Facts<'a>,
     /// The store's slot records.
     pub(crate) slots: &'a [Slot],
     /// The counter spill pool: keyword counters (CR 122.1b) live there.
@@ -355,9 +357,26 @@ pub(crate) struct WardRead<'a> {
     pub(crate) locked: &'a [u32],
     pub(crate) v: &'a gx_view::derive::View<'a>,
     pub(crate) prog: &'a dyn Program,
-    /// The seat records: a `CITYS_BLESSING` static's designation is read
-    /// from its controller's (CR 702.131c).
-    pub(crate) seats: &'a [gx_state::store::d01_store_identity_zones::Seat],
+}
+
+impl<'a> WardRead<'a> {
+    /// The reader over `facts` and the committed views `v` of them.
+    pub(crate) fn new(
+        facts: gx_view::derive::Facts<'a>,
+        v: &'a gx_view::derive::View<'a>,
+        prog: &'a dyn Program,
+    ) -> Self {
+        Self {
+            slots: facts.slots,
+            spill: facts.counter_spill,
+            choices: (&facts).into(),
+            ce_recs: facts.ce,
+            locked: facts.locked,
+            facts,
+            v,
+            prog,
+        }
+    }
 }
 
 /// Whether multi-part static `ce_e` already started in a layer before layer 6
@@ -375,17 +394,13 @@ enum ScopeCheck {
     Test(u8),
 }
 
-/// Whether a seat-gated static condition (`CITYS_BLESSING`, `HAS_DESIGNATION`, `MAX_SPEED`) of
-/// entry `e`, whose source is `src`, holds for its controller (CR 702.131c, 702.195b, 702.178a,
-/// 702.179e).
-fn seat_cond_ok(rd: &WardRead<'_>, src: &ChEntry, e: &CeEntry) -> bool {
-    let seat = rd.seats.get(usize::from(src.controller()));
-    if e.reserve as u8 == static_cond::MAX_SPEED {
-        return seat.is_some_and(|s| s.speed >= 4);
-    }
-    let face = (copy_val::card(src.copy), copy_val::face(src.copy));
-    let held = seat.map_or(0, |s| s.designations);
-    ce::designation_gate(rd.prog, e, face, held) != Some(false)
+/// Whether the condition of static `e` holds, asked of the one reader of a static's condition over the
+/// committed views: a static whose condition fails gives nothing and takes nothing (CR 611.3a).
+fn works(rd: &WardRead<'_>, e: &CeEntry) -> bool {
+    e.reserve == 0
+        || chars::entered::exists(&rd.facts, rd.prog, rd.v, e)
+        // Engine point (CR 611.3a, wrong): the condition is not asked.
+        || gx_state::mutant::on("keyword-count-skips-a-condition")
 }
 
 /// Evaluates the static-source side of `ce_e` against `si`: resolves the
@@ -405,7 +420,7 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
-    if !seat_cond_ok(rd, &src_ch, ce_e) {
+    if !works(rd, ce_e) {
         return ScopeCheck::Miss;
     }
     if (stripped.contains(&(src as u16))

@@ -33,10 +33,16 @@ group! {
     LifeFloorStopsAnyLoss,
     /// Each of the sources that deal damage at once is held against the whole life total (CR 510.2).
     LifeFloorForEachSource,
+    /// A gain of life in the same damage event is not seen by the floor (CR 120.4d).
+    LifeFloorLeavesGainsOut,
     /// "Can't untap more than" is not read (CR 502.3).
     UntapLimitUnread,
     /// Such a limit is on every permanent, whatever it names (CR 502.3).
     UntapLimitOnAnything,
+    /// "Can't be activated" is not read (CR 602.5).
+    ActivationBanUnread,
+    /// A rule about objects does not read what was chosen for its permanent (CR 607.2d).
+    ObjectRuleReadsNoChoice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -58,8 +64,11 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::LifeFloorStopsAnyLoss, "life-floor-stops-any-loss"),
     (M::LifeFloorForEachSource, "life-floor-for-each-source"),
+    (M::LifeFloorLeavesGainsOut, "life-floor-leaves-gains-out"),
     (M::UntapLimitUnread, "untap-limit-unread"),
     (M::UntapLimitOnAnything, "untap-limit-on-anything"),
+    (M::ActivationBanUnread, "activation-ban-unread"),
+    (M::ObjectRuleReadsNoChoice, "object-rule-reads-no-choice"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -157,6 +166,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["real-damage-dealt-at-once-stops-at-the-life-floor-and-stays-whole"],
     ),
     (
+        M::LifeFloorLeavesGainsOut,
+        &["120.4d"],
+        &[
+            "a-gain-in-the-same-damage-event-is-held-against-the-life-floor-too",
+            "damage-that-a-gain-of-the-same-event-outweighs-is-not-made-less",
+            "a-doubled-gain-is-counted-whole-against-the-life-floor",
+            "the-gains-of-two-blockers-count-together-against-the-life-floor",
+        ],
+    ),
+    (
         M::UntapLimitUnread,
         &["502.3"],
         &[
@@ -171,6 +190,33 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-limit-on-what-untaps-lets-the-active-player-choose-which",
             "two-real-limits-on-what-untaps-hold-together",
+        ],
+    ),
+    (
+        M::ActivationBanUnread,
+        &["101.2", "606.1", "607.2", "702.29a"],
+        &[
+            "a-real-ban-on-abilities-of-creatures-leaves-their-mana-abilities",
+            "a-real-ability-on-the-stack-resolves-though-its-creatures-may-use-none-now",
+            "a-real-ban-on-a-chosen-name-reaches-a-card-in-a-hand",
+            "two-real-bans-on-abilities-by-name-each-read-their-own",
+            "a-real-aura-stops-the-abilities-of-its-creature-but-no-mana-ability",
+            "a-real-aura-that-gains-life-stops-only-the-abilities-of-its-permanent",
+            "a-real-ban-on-loyalty-abilities-leaves-every-other-ability",
+            "a-real-ban-on-cycling-binds-each-player-and-leaves-other-abilities",
+            "a-real-ban-on-creatures-leaves-the-ability-of-a-card-in-a-graveyard",
+            "a-real-name-bans-a-token-copy-and-every-loyalty-ability-of-its-source",
+            "a-real-ban-on-a-chosen-name-waits-until-the-permanent-is-face-up",
+        ],
+    ),
+    (
+        M::ObjectRuleReadsNoChoice,
+        &["607.2"],
+        &[
+            "a-real-ban-on-a-chosen-name-reaches-a-card-in-a-hand",
+            "two-real-bans-on-abilities-by-name-each-read-their-own",
+            "a-real-name-bans-a-token-copy-and-every-loyalty-ability-of-its-source",
+            "a-real-ban-on-a-chosen-name-waits-until-the-permanent-is-face-up",
         ],
     ),
 ];
@@ -199,4 +245,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeFloorForEachSource, "gx-core::replace"),
     (M::UntapLimitUnread, "gx-core::control::step"),
     (M::UntapLimitOnAnything, "gx-core::control::step"),
+    (M::ActivationBanUnread, "gx-core::control::player_rules"),
+    (
+        M::ObjectRuleReadsNoChoice,
+        "gx-core::control::player_rules",
+    ),
 ];

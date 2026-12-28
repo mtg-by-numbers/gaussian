@@ -1,0 +1,26 @@
+# At the beginning of p1's end step a real creature gets a +1/+1 counter if p1 has the initiative. p2
+# has it, and nothing triggers.
+scenario a-real-end-step-counter-needs-the-initiative
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Guard" oracle 2d8ebb48-5f37-4b7e-b8ec-3296d9a039c7
+
+[setup]
+designate p2 initiative
+card p1 battlefield "Stand-in Guard" as @g
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 0
+counter @g +1/+1 0

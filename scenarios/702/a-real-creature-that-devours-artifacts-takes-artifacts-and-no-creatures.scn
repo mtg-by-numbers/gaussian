@@ -1,0 +1,52 @@
+# Four seats. A real creature (27831489-b444-4b7b-91db-feb54281bca9) devours artifacts for one counter each: its
+# controller may sacrifice their artifacts as it enters, and neither their creature nor an opponent's artifact is
+# offered (CR 702.82c).
+scenario a-real-creature-that-devours-artifacts-takes-artifacts-and-no-creatures
+cites 702.82c
+source cr-rule 702.82c
+seats 4
+format commander
+tag entry choose counters oracle multiplayer
+def "Card W" oracle 27831489-b444-4b7b-91db-feb54281bca9
+def "Card O" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Card U" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card W" as @w
+card p1 battlefield "Card O" as @a
+card p1 battlefield "Card O" as @b
+card p1 battlefield "Card U" as @c
+card p2 battlefield "Card O" as @d
+mana p1 {3}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @c
+not-offered choose @d
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c battlefield
+counter @w +1/+1 2
+stats @w 4 4
+has-keyword @w vigilance

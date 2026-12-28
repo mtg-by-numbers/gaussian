@@ -372,7 +372,11 @@ fn line_attached(
         }
     };
     let alone = t.batched;
-    let host_op = if host == ObjRef::EventSubject {
+    let returned_set = match host {
+        ObjRef::Returned(idx) => t.returned_set(idx),
+        _ => None,
+    };
+    let host_op = if host == ObjRef::EventSubject || returned_set.is_some() {
         None
     } else {
         Some(super::resolve_obj(host, t)?)
@@ -388,6 +392,18 @@ fn line_attached(
             super::if_there(&op, t, emit)?;
         } else {
             emit(t)?;
+        }
+    } else if let Some(s) = returned_set {
+        // CR 713.8c (ruling 2023-09-01): create one token attached to each legal returning host.
+        let member = t.reg()?;
+        let head = t.pc();
+        t.lines.push(String::new());
+        let op = format!("r{member}");
+        emit_attached((d, j), (&who, &op), (fixed, from.as_deref()), t)?;
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(head) {
+            *l = format!("FOR_EACH_IN r{member}, s{s}, #{end}");
         }
     } else {
         let (group, member) = (super::event_group_filter_ref(c), t.reg()?);

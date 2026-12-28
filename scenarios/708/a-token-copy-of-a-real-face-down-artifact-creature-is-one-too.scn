@@ -1,0 +1,47 @@
+# What the effect listed is what a copy copies: a 2/2 artifact creature of the same type (CR 707.2, 708.2).
+scenario a-token-copy-of-a-real-face-down-artifact-creature-is-one-too
+cites 708.3
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+def "Lord" oracle 06c25d71-f3f4-4089-b9bc-de96fbad73a5
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Echo" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p2 library "Bear" as @a
+card p1 hand "Lord" as @s
+card p1 hand "Echo" as @echo
+mana p1 {1}{U}{U}{B}{3}{U}{U}{U}
+await-copy @tok @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @s
+p1 cast @echo target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @a 2 2
+stats @tok 2 2
+has-type @tok artifact
+subtype @tok Cyberman
+face-up @tok

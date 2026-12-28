@@ -1,0 +1,48 @@
+# What an effect lists for the cards it puts face down is what they are: 2/2 artifact creatures of one type under its
+# controller, which the lord's own bonus for artifact creatures counts (CR 708.2, 708.3). A land card stays milled.
+scenario a-real-lord-puts-the-creature-cards-it-milled-face-down-as-artifact-creatures
+cites 708.3
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+def "Lord" oracle 06c25d71-f3f4-4089-b9bc-de96fbad73a5
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 library "Bear" as @a
+card p2 library "Wood" as @b
+card p3 library "Bear" as @c
+card p1 hand "Lord" as @s
+mana p1 {2}{U}{U}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+face-down @a
+controller @a p1
+stats @a 3 3
+has-type @a artifact
+has-type @a creature
+subtype @a Cyberman
+not-subtype @a Bear
+zone @b graveyard
+face-down @c
+stats @c 3 3

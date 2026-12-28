@@ -1,0 +1,60 @@
+# Four seats. A real artifact (Oracle id 4443345d-a292-4394-97dd-0e6f4d9aedf7) exiles another
+# nontoken creature its controller sacrificed, the card it became in the graveyard (CR 400.7e),
+# but not one that an opponent sacrificed. Its last ability returns the card exiled with it to its
+# owner's hand.
+scenario a-real-artifact-exiles-what-its-controller-sacrifices-and-gives-it-back
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Furnace" oracle 4443345d-a292-4394-97dd-0e6f4d9aedf7
+
+[setup]
+card p1 battlefield "Card Furnace" as @x
+card p1 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+mana p1 {3}
+tape die 10 3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SACRIFICE @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+
+[actions]
+p2 op SACRIFICE @b
+
+[expect]
+zone @b graveyard
+count p1 stack 0
+
+[actions]
+p1 activate @x ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+not-offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+zone @x graveyard

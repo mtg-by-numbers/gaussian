@@ -8,6 +8,7 @@
 //! | `ChooseObjects`, `CreateContinuousEffect` or `Move` with one `OneOf(All or OpponentsOf(p))` ("an opponent chooses", "an opponent gains control") | the same choice by the controller, then the instruction with that player |
 //! | the same with `OneOf(One(p))` | the instruction with `p` |
 //! | `GiveControl { players: OpponentsOf(p) or All, objects: One(the source or a target) }` | the same choice, then [`Effect::GainControlThen`] to that player; `players: One(p)` is no choice (CR 613.1b, 611.2a) |
+//! | `SetController(Extreme { highest, players: All })` (control goes to the player ahead of all the others) | a loop over the players in which the one with more than each other ([`Cond::Leads`]) gains it (CR 102.1, 608.2h) |
 //!
 //! `Chosen` outside those instructions (a static, another ability, an
 //! instruction before the choice) is the player a permanent chose as it entered
@@ -21,6 +22,8 @@ use crate::lower::filter::{obj_ref, player_ref, player_set};
 use crate::lower::{Refusal, args, kind, shape, statics::is_inert};
 use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::players::{ForEach, Seats};
 
 /// The first binding number of a chosen player: past every loop's.
 const FIRST: usize = 128;
@@ -117,12 +120,29 @@ fn keeps_one(v: &Value) -> bool {
 }
 
 /// Refuses a face of abilities `abs` that names the player it keeps and chooses none as it enters
-/// (CR 607.2d): nobody would ever be that player.
+/// (CR 607.2d): nobody would ever be that player. So does one whose static reads the value a triggered
+/// ability chose.
 pub(crate) fn check_face(abs: &[Value]) -> Result<(), Refusal> {
     if abs.iter().any(names_kept) && !abs.iter().any(keeps_one) {
         return Err("shape:chosen player kept".into());
     }
+    // CR 607.2d: what a triggered ability chose stays with that ability; a static reads the permanent's own.
+    let by_trigger = |a: &Value| kind(a) == Some("Triggered") && holds(a, "ChooseValue");
+    let by_entry = |a: &Value| kind(a) == Some("Replacement") && holds(a, "ChooseValue");
+    let read = |a: &Value| kind(a) == Some("Static") && holds(a, "Chosen");
+    if abs.iter().any(by_trigger) && abs.iter().any(read) && !abs.iter().any(by_entry) {
+        return Err("shape:choice of a triggered ability kept".into());
+    }
     Ok(())
+}
+
+/// Whether a node of kind `k` is under `v`, at any depth.
+fn holds(v: &Value, k: &str) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+        Value::Obj(kv) => kind(v) == Some(k) || kv.iter().any(|(_, x)| holds(x, k)),
+        _ => false,
+    }
 }
 
 /// The operations whose acting player [`rest`] lets the controller pick.
@@ -256,3 +276,55 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
     list[0] = look(|| one_as(inst, &by))?;
     Some(go(first, i, Value::Arr(list)))
 }
+
+/// The source or a target goes to the player who is ahead of all the others, for good (CR 613.1b,
+/// 611.2a, 608.2h): each player is asked whether they have more than each other player, and the one
+/// who has gains it. On a tie nobody has the most, and nothing happens: every such text asks first
+/// that there is no tie.
+pub(in crate::lower) fn most_gains(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [ch] = a.get("changes")?.arr()? else {
+        return None;
+    };
+    let to = args(ch);
+    if kind(ch) != Some("SetController") || kind(to) != Some("Extreme") {
+        return None;
+    }
+    let who = super::binding(&Value::Int(i64::from(MOST)));
+    Some(who.and_then(|b| {
+        let x = args(to);
+        crate::lower::statics::check_keys(x, &["highest", "number", "players"])?;
+        if !matches!(x.get("highest"), Some(Value::Bool(true)))
+            || x.get("players").and_then(kind) != Some("All")
+        {
+            return Err(shape("control to the player with the most"));
+        }
+        let by = super::who::measure_named(x.get("number").unwrap_or(&Value::Null))?;
+        let bound = Value::Obj(vec![
+            ("kind".into(), Value::Str("Bound".into())),
+            ("args".into(), Value::Int(i64::from(MOST))),
+        ]);
+        let one = super::who::renamed(a, to, &bound);
+        let since = crate::fields::mark();
+        let gain = crate::lower::effects::chosen_gains(&one)
+            .ok_or_else(|| shape("control to the player with the most"))??;
+        crate::fields::read_rewritten(since, a, &one);
+        // Scoped wrong compile (CR 102.1): each player gains it in turn, so the last one keeps it.
+        let cond = if crate::toggle::on("the-most-gains-is-the-last-player") {
+            Cond::All(Vec::new())
+        } else {
+            Cond::Leads(PlayerRef::Bound(b), by)
+        };
+        Ok(Effect::ForEachPlayer(Box::new(ForEach {
+            binding: b,
+            seats: Seats::All,
+            body: vec![Effect::If {
+                cond,
+                then: vec![gain],
+                otherwise: Vec::new(),
+            }],
+        })))
+    }))
+}
+
+/// The binding of the loop of [`most_gains`]: past every loop's of the release.
+const MOST: u8 = 127;

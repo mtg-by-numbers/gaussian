@@ -86,8 +86,8 @@ fn a_drain_gains_the_difference_of_the_life_totals() {
 }
 
 /// "Each opponent draws a card; you draw a card for each card drawn this way":
-/// the cards every player drew this turn, before and after the draws (CR 121.6: a card that a
-/// replacement put into a hand was not drawn).
+/// the cards each opponent drew this turn, before and after the draws (CR 121.6: a card that a
+/// replacement put into a hand was not drawn; CR 614.6: nor was one that you drew in their place).
 #[test]
 fn a_draw_counts_the_cards_drawn() {
     let draw = Effect::Draw(opponents(), Value::Fixed(1));
@@ -97,13 +97,17 @@ fn a_draw_counts_the_cards_drawn() {
         &got,
         &[
             "LOAD r0, #0",
-            "GET_TALLY r2, ctx.controller, #258",
+            "FOR_EACH_SEAT r1, #1, #5",
+            "GET_TALLY r2, r1, #2",
             "SUB r0, r0, r2",
-            "FOR_EACH_SEAT r3, #1, #6",
+            "NEXT #1",
+            "FOR_EACH_SEAT r3, #1, #8",
             "DRAW r3, #1",
-            "NEXT #3",
-            "GET_TALLY r2, ctx.controller, #258",
+            "NEXT #5",
+            "FOR_EACH_SEAT r1, #1, #12",
+            "GET_TALLY r2, r1, #2",
             "ADD r0, r0, r2",
+            "NEXT #8",
             "MAX r0, r0, #0",
             "DRAW ctx.controller, r0",
         ],
@@ -354,4 +358,20 @@ fn what_was_sacrificed_is_counted_before_it_goes() {
     let load = format!("LOAD {count}, #0");
     assert!(may.contains("JUMP"), "a no skips the count: {may}");
     assert_eq!(first, may.lines().position(|l| l == load), "{may}");
+}
+
+/// The draws of a part of the players that no count reads are refused, not read as everybody's (CR 614.6).
+#[test]
+fn a_draw_of_some_other_players_is_refused() {
+    for who in [
+        PlayerSet::Opponents(PlayerRef::EventSubject),
+        PlayerSet::OpponentsExcept(PlayerRef::EventSubject),
+    ] {
+        let draw = Effect::Draw(who, Value::Fixed(1));
+        let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
+        assert_eq!(
+            compile(vec![draw, gain]).expect_err("refused"),
+            "engine:cards drawn this way by some players"
+        );
+    }
 }

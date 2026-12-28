@@ -3,7 +3,7 @@
 //! about, or a card that was picked already: whatever is asked next must have an answer that the game
 //! takes.
 
-use super::lists::copy;
+use super::places::copy;
 use super::{Counts, Game, Layout, ScenarioTape};
 use gx_core::control::{self as ctl, Ctx, Decision, DecisionKind, Env, Outcome, StepError};
 use gx_state::journal::Full;

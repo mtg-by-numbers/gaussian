@@ -1,0 +1,37 @@
+# p1's commander is an artifact that is no creature, so the creature stays as it is; it does for p1's
+# creature that is no commander too. Then p1 gains control of p2's commander, a creature.
+scenario a-real-attacker-is-no-larger-beside-a-commander-that-is-no-creature
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the sizes are read from the state alone: the ops only change which commander is a creature"
+def "Quiet Blade" oracle f0f79389-95f1-4110-9d3d-91779bc71604
+def "Old Engine" oracle 3c756eda-4fc1-4766-99be-32d8c9f35262
+def "Old King" oracle 55dfe722-7487-4d25-b90c-e6ad2c82a671
+def "Grey Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Old Engine" battlefield as @e
+commander p2 "Old King" battlefield as @k
+card p2 battlefield "Grey Ox" as @x
+card p1 battlefield "Quiet Blade" as @b
+card p1 battlefield "Grey Ox" as @o
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+power @b 0
+
+[actions]
+p1 op EXCHANGE_CONTROL @o @k
+p1 pass
+
+[expect]
+controller @k p1
+power @b 2

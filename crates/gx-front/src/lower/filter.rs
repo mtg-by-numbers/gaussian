@@ -171,6 +171,8 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         }
         // CR 113.10, 201.5a: the object that gives the ability, never the one that has it.
         Some("GrantingObject") => Ok(ObjRef::GrantingObject),
+        // CR 701.54e: "your Ring-bearer"; another player's is no text yet.
+        Some("RingBearer") if kind(args(v)) == Some("AbilityController") => Ok(ObjRef::RingBearer),
         // CR 603.2, 608.2h: the spell or ability that a permanent or a player became the target of,
         // or the ability that was activated.
         Some("EventStackObject") if super::evsubj::in_target_body() => Ok(ObjRef::EventOther),
@@ -523,8 +525,10 @@ fn prop(v: &Value) -> Result<Prop, Refusal> {
 /// A `ColorCount` test as the colour-count atoms the filter has (CR 105.2a,
 /// 105.2b, 105.2c): none is colourless, one is monocoloured (neither
 /// multicoloured nor colourless), two or more is multicoloured, and one or
-/// more is not colourless. Any other count names no atom and refuses.
+/// more is not colourless. Five is every colour (CR 105.1). Any other count
+/// names no atom and refuses, "not all five" among them: it has a clause for each colour.
 fn colour_count(c: Cmp, n: Num) -> Result<Filter, Refusal> {
+    const COLOURS: [Colour; 5] = [Colour::W, Colour::U, Colour::B, Colour::R, Colour::G];
     let is = |want: i32| matches!(n, Num::Fixed(k) if k == want);
     Ok(match c {
         Cmp::Eq if is(0) => Filter::Colourless,
@@ -535,6 +539,9 @@ fn colour_count(c: Cmp, n: Num) -> Result<Filter, Refusal> {
         Cmp::Gt if is(1) => Filter::Multicoloured,
         Cmp::Ge if is(2) => Filter::Multicoloured,
         Cmp::Ge if is(1) => Filter::Not(Box::new(Filter::Colourless)),
+        Cmp::Eq | Cmp::Ge if is(5) => {
+            Filter::AllOf(COLOURS.into_iter().map(Filter::Colour).collect())
+        }
         _ => return Err(shape("color count")),
     })
 }
@@ -561,6 +568,21 @@ fn nothing() -> Filter {
     Filter::Not(Box::new(Filter::Any))
 }
 
+/// "With power greater than its base power" (CR 208.4b): the power of the object asked against that
+/// object's own base power, both as it is or was last (CR 608.2h).
+fn power_vs_base(p: &Value, test: &Value) -> Option<Result<Filter, Refusal>> {
+    let v = test.get("value")?;
+    let a = args(v);
+    let own = kind(v) == Some("ObjectProperty")
+        && a.get("property").and_then(Value::str) == Some("BasePower")
+        && a.get("object").and_then(kind) == Some("Candidate")
+        && a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown");
+    (own && p.str() == Some("Power")).then(|| {
+        let c = comparison(test.get("comparison").unwrap_or(&Value::Null))?;
+        Ok(Filter::BaseSize(Prop::Power, c, None))
+    })
+}
+
 /// The filter of a `Property` test: a characteristic against a number (CR 105.2a: a colour count is
 /// one of the colour atoms, not a number this filter compares).
 fn property(a: &Value) -> Result<Filter, Refusal> {
@@ -584,6 +606,9 @@ fn tested(p: &Value, t: &Value) -> Result<Filter, Refusal> {
         return refuse("NumberTest", t);
     }
     let ta = args(t);
+    if let Some(f) = power_vs_base(p, ta) {
+        return f;
+    }
     let n = number(ta.get("value").unwrap_or(&Value::Null))?;
     // CR 107.1: as odd or as even as that number.
     if ta.get("comparison").and_then(Value::str) == Some("SameParity") {
@@ -595,10 +620,16 @@ fn tested(p: &Value, t: &Value) -> Result<Filter, Refusal> {
         };
     }
     let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
-    if p.str() == Some("ColorCount") {
-        colour_count(c, n)
-    } else {
-        Ok(Filter::Compare(prop(p)?, c, n))
+    // CR 208.4b: a base size is compared with a printed number.
+    let base = |size| match n {
+        Num::Fixed(n) => Ok(Filter::BaseSize(size, c, Some(n))),
+        _ => refuse("Property", p),
+    };
+    match p.str() {
+        Some("ColorCount") => colour_count(c, n),
+        Some("BasePower") => base(Prop::Power),
+        Some("BaseToughness") => base(Prop::Toughness),
+        _ => Ok(Filter::Compare(prop(p)?, c, n)),
     }
 }
 

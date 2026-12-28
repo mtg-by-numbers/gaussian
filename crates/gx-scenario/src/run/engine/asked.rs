@@ -7,23 +7,19 @@
 //! a play that the game lists, every answer from the beginning of the play on is tried, as far as
 //! [`RUNS`] goes.
 
-use super::lists::{copy, empty_memos, list, pending};
-use super::{Counts, Game, Layout, ScenarioTape};
+use super::lists::{empty_memos, list, pending};
+use super::places::{Cx, copy, on_copy};
+use super::{Game, Layout};
 use crate::run::trials::{self, Question};
 use gx_core::control::question::packed::held::{self, End, Script};
 use gx_core::control::question::packed::{self, Of, steps};
-use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, StepError, activate, cast, real,
-};
+use gx_core::control::{Decision, DecisionKind, Env, FrameKind, StepError, activate, cast, real};
 use gx_core::legal::{self, class};
 use gx_core::payment::search::Answer;
-use gx_state::journal::Full;
 use gx_state::mutant::trial;
 
 /// Copies of the game that one question is played on.
 const RUNS: usize = 48;
-
-type Cx<'a, 'e, G> = Ctx<'a, 'e, Full, Counts, G, ScenarioTape>;
 
 /// Asks about what the pending decision has.
 pub(super) fn check<G: Layout>(g: &mut Game<G>) {
@@ -73,15 +69,6 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
         let q = about(g, dec.seat, Of::Window(f), &mut RUNS.clone());
         trials::said(q);
     }
-}
-
-/// Runs `f` on a copy of the game.
-fn on_copy<G: Layout, R>(g: &mut Game<G>, f: impl FnOnce(&mut Cx<'_, '_, G>) -> R) -> R {
-    let (mut s, mut d, mut walk, mut log) = (g.g.clone(), copy(g), G::fresh_walk(), g.log.clone());
-    let mut tape = g.tape.clone();
-    let mut env = Env::new(&mut tape, &g.prog, &mut *walk);
-    let mut cx = Cx::<G>::new(&mut s, &mut d, &mut log, &mut env);
-    f(&mut cx)
 }
 
 /// Asks about the payment `of` as the game stands, and holds the answer against real steps.

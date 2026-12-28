@@ -22,7 +22,8 @@ use core::mem::offset_of;
 
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
-use gx_state::event::Event;
+use gx_state::event::emit::LINK_BY_VALUE;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -35,6 +36,7 @@ use super::super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use super::super::{SLOT_WORDS, frame_ability, stage};
 use super::{PART, Paid, SLOT_BASE, Who, chosen_leg, fit_set, tap, who};
 use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::marks::link::{CREWED, SADDLED, tag};
 
 /// The running total of the pick list at `at`: the `Choose` frame's `filter`
 /// word, which an `OBJECT` frame never reads otherwise.
@@ -220,12 +222,53 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     )
 }
 
+/// The link id that notes who was tapped for a leg of `kind`: crewed (CR 702.122b, 702.122c) or
+/// saddled (CR 702.171c). `None` for the cost of any other ability, and in a program none of whose
+/// filters asks (`gx_prog::rare::CREWED`).
+fn noted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<u16> {
+    if cx.env.derive.prog.rare() & gx_prog::rare::CREWED == 0
+        || gx_state::mutant::on("crewed-never-noted")
+    {
+        return None;
+    }
+    match of(cx, at)?.leg.kind {
+        leg::TAP_POWER => Some(CREWED),
+        spell_legs::TAP_POWER_SADDLE => Some(SADDLED),
+        _ => None,
+    }
+}
+
+/// Notes under `link` ([`noted`]) that `o` was tapped for `of`, the permanent whose ability is
+/// paid for. A pair noted before this turn keeps its one row.
+#[cold]
+#[inline(never)]
+fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    (link, of): (u16, u32),
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let row = Event::new(EventKind::LinkSet, b)
+        .with_a(o.to_u32())
+        .with_b(u32::from(link) | u32::from(tag(of)) << 16)
+        .with_cause(LINK_BY_VALUE);
+    cx.emit_with(&row, &[]).map(|_| ())
+}
+
 /// Delivers the picks: stages each picked creature's tap row, ascending, and
 /// returns how many, for one batch after the frame pops (CR 601.2h; `choose`).
+/// In a program that asks what crewed a permanent each is noted too ([`note`]).
 pub(crate) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> Result<usize, StepError> {
+    let crewed = noted(cx, at).map(|link| {
+        let dest = cx.read(at + offset_of!(FrameChoose, dest), 2) as usize;
+        (link, cx.read(dest + super::OBJ, 4) as u32)
+    });
     let mut n = 0;
     for i in 0..cx.g.regions().slots.len() {
         if !choose::picked_slot(cx.g, at, i) {
@@ -239,6 +282,9 @@ pub(crate) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             incarnation: inc,
         };
         super::super::super::step::stage(cx, n, Event::tap(0, o.to_u32()))?;
+        if let Some(pair) = crewed {
+            note(cx, o, pair)?;
+        }
         n += 1;
     }
     Ok(n)

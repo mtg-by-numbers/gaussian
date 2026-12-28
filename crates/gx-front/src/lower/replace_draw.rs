@@ -67,6 +67,41 @@ pub(super) fn repl(player: &Value, x: &Value) -> Option<Repl> {
     })
 }
 
+/// `r`, read from `x`, as an effect makes it for a draw to come: a token in the draw's place is the text of an
+/// ability too, since the rows of an effect name no token of the card (CR 111.4, 614.11).
+pub(super) fn made(r: Repl, x: &Value) -> Repl {
+    let all = |x: &Value| {
+        x.get("body")?
+            .get("instructions")?
+            .arr()
+            .map(<[Value]>::to_vec)
+    };
+    match r {
+        Repl::DrawInstead {
+            players,
+            later,
+            instead:
+                DrawnInstead::Step(BodyStep {
+                    act: BodyAct::Tokens(_),
+                    ..
+                }),
+            optional: false,
+        } if let Some(text) = all(x)
+            .as_deref()
+            .and_then(cancelled)
+            .and_then(|rest| run(rest, players == PlayerSet::One(PlayerRef::You))) =>
+        {
+            Repl::DrawInstead {
+                players,
+                later,
+                instead: text,
+                optional: false,
+            }
+        }
+        r => r,
+    }
+}
+
 /// What needs no question and no result in place of a draw: no draw, more draws, a loss of life with
 /// them, a win, or one thing done a fixed number of times.
 fn plain(rest: &[Value], yours: bool) -> Option<DrawnInstead> {
@@ -106,7 +141,8 @@ fn plain(rest: &[Value], yours: bool) -> Option<DrawnInstead> {
 /// that player (CR 614.11). `yours`: only your draws are replaced. A text that names this permanent's
 /// controller beside another player's draw is not read.
 fn run(rest: &[Value], yours: bool) -> Option<DrawnInstead> {
-    let steps = Value::Arr(rest.iter().map(drawn_not).collect());
+    let steps: Vec<Value> = rest.iter().map(drawn_not).collect();
+    let steps = Value::Arr(super::pay::moved::must(&steps).unwrap_or(steps));
     let whole = Value::Obj(vec![("instructions".into(), steps)]);
     let text = drawer(&whole, yours)?;
     let since = crate::fields::mark();

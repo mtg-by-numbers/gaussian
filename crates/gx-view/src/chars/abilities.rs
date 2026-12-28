@@ -21,6 +21,7 @@ use gx_prog::filter::atom::printed;
 use gx_prog::filter::{self as pf, Candidate};
 use gx_prog::spell::{Ability, On, Trigger, this};
 use gx_prog::subtype_kinds::ty;
+use gx_state::facts::chars_spill_kind as k;
 
 /// Where the grants of the object stand.
 #[derive(Clone, Copy)]
@@ -45,6 +46,31 @@ pub(super) fn fill(
     if f.reads_abilities_now() {
         c.printed |= now(prog, e, given);
     }
+    if f.reads_base_size() {
+        c.set_base_size(base_size(prog, e, given));
+    }
+}
+
+/// The base power and toughness of the object of `e` (CR 208.4b): what the walk kept after layer
+/// 7b, else what its copied face prints. A static's scope reads it in layer 7c or later, when the
+/// walk has them all (`gx-compile` refuses an earlier one), and an object that is gone has no
+/// record: a filter over one refuses too.
+#[cold]
+#[inline(never)]
+fn base_size(prog: &dyn Program, e: &ChEntry, given: Given<'_>) -> (i16, i16) {
+    let kept = match given {
+        Given::Pool(spill) => granted::base_size(granted::records(spill, e.spill, e.granted)),
+        Given::Walk(table, slot) => granted::base_size(granted::recorded(table, slot)),
+    };
+    // Wrong engines: the size it has now, or the printed one whatever an effect set.
+    if gx_state::mutant::on("base-size-is-the-size-now") {
+        return (e.power, e.toughness);
+    }
+    let kept = kept.filter(|_| !gx_state::mutant::on("base-size-kept-unread"));
+    kept.unwrap_or_else(|| {
+        let face = super::copy::face_of(prog, e.copy);
+        (face.power, face.toughness)
+    })
 }
 
 /// The [`printed::NOW`] bits of the object of `e`.
@@ -70,16 +96,17 @@ fn now(prog: &dyn Program, e: &ChEntry, given: Given<'_>) -> u8 {
     }
     match given {
         Given::Pool(spill) => {
-            if e.granted != 0 {
+            // Without its chain, an object with a record is taken to have an ability.
+            if spill.is_empty() && e.granted != 0 {
                 m |= printed::ANY;
-                for r in granted::routines(spill, e.spill, e.granted) {
-                    m |= of_routine(prog, r);
-                }
+            }
+            for r in granted::records(spill, e.spill, e.granted) {
+                m |= of_record(prog, r);
             }
         }
         Given::Walk(table, slot) => {
             for r in granted::recorded(table, slot) {
-                m |= printed::ANY | r.map_or(0, |r| of_routine(prog, r));
+                m |= of_record(prog, r);
             }
         }
     }
@@ -122,6 +149,15 @@ fn of_face(prog: &dyn Program, (card, face): (u16, u8), lost: u8) -> u8 {
         m |= of_trigger(&t);
     }
     m
+}
+
+/// The bits of one record of the grants: none for a size, which is no ability ([`base_size`]).
+fn of_record(prog: &dyn Program, (kind, word): (u8, u16)) -> u8 {
+    match kind {
+        k::BASE_SIZE => 0,
+        k::GRANTED_TRIGGER => printed::ANY | of_routine(prog, word),
+        _ => printed::ANY,
+    }
 }
 
 /// The bits of the granted ability whose routine is `r`: an activated one, a triggered one, or

@@ -137,6 +137,10 @@ pub const DIFF_NAMES: u16 = 0x8000;
 /// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts colours (CR 105.2),
 /// at least `n & 0xFF`, not powers; colourless adds none.
 pub const DIFF_COLOURS: u16 = 0x4000;
+/// With `leg::YOUR_TURN` and nothing else in `n`: the turn is not read, and the condition holds for every player but the
+/// source's controller (CR 602.2, 102.3).
+pub const NOT_CONTROLLER: u16 = 0x0004;
+
 /// Set in the `n` of a `leg::REQUIRES_CONTROL` permanent count (no mode bit;
 /// `leg::EXACT`'s bit, which only `leg::CARDS_IN` reads): the count must stay
 /// below `n & 0xFF` (CR 602.5b: "only if you control no creatures").
@@ -213,6 +217,9 @@ pub use crate::part::LIFE_VALUE;
 /// while the source is attached to nothing or the host is tapped, phased out
 /// or cannot be tapped (CR 614.17b). `n` unused.
 pub use crate::part::TAP_HOST;
+/// [`TAP_POWER_SADDLE`] for an ability that is neither crew nor saddle (CR 602.2b): its picks crewed
+/// and saddled nothing (CR 702.122b, 702.171c).
+pub use crate::part::TAP_POWER_PLAIN;
 /// [`leg::TAP_POWER`] for saddle (CR 702.171a): any number of untapped creatures
 /// other than the source, total power `n` or more, each pick a `Choose`
 /// decision. Unlike crew's, its picks never take the "crews Vehicles as though
@@ -287,7 +294,8 @@ pub const fn pays_x(k: u8) -> bool {
     k == LIFE_X || k == DISCARD_X || k == EXILE_GY_X || k == SACRIFICE_X
 }
 
-/// Whether `k` is a tap-for-total-power leg, crew's or saddle's (CR 702.122a, 702.171a).
+/// Whether `k` is a tap-for-total-power leg: crew's, saddle's or another ability's (CR 702.122a,
+/// 702.171a).
 pub const fn taps_power(k: u8) -> bool {
-    k == crate::spell::leg::TAP_POWER || k == TAP_POWER_SADDLE
+    k == crate::spell::leg::TAP_POWER || k == TAP_POWER_SADDLE || k == TAP_POWER_PLAIN
 }

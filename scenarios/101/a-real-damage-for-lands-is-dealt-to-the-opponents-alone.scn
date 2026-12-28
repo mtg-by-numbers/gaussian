@@ -1,0 +1,59 @@
+# Each opponent is dealt the number of lands they control, in one event (CR 101.4, 120.3). The
+# caster has a land too and is dealt none, and an opponent with no land is dealt none.
+scenario a-real-damage-for-lands-is-dealt-to-the-opponents-alone
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Red Watcher" oracle 557bd3c9-1c60-480d-9650-30c317506097
+def "Stand-in Field" oracle 0a28dff0-2bd6-4105-b73a-b6c4735833fd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Spell" oracle eced76b8-b29a-4c89-b77a-cbae99f56cb7
+
+[setup]
+card p1 battlefield "Stand-in Red Watcher" as @z
+card p1 hand "Stand-in Forest" as @land
+card p1 battlefield "Stand-in Field" as @eld10
+card p2 battlefield "Stand-in Field" as @eld20
+card p2 battlefield "Stand-in Field" as @eld21
+card p3 battlefield "Stand-in Field" as @eld30
+card p3 battlefield "Stand-in Forest" as @est30
+card p3 battlefield "Stand-in Forest" as @est31
+card p1 hand "Stand-in Spell" as @s
+mana p1 {R}{R}{R}{R}{R}{R}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 38
+life p3 37
+life p4 40
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @z +1/+1 1
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield

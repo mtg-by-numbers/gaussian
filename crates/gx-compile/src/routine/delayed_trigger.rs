@@ -40,7 +40,6 @@ fn supported_event(ev: &TriggerEvent) -> bool {
     match ev {
         TriggerEvent::Batch(inner) => supported_event(inner),
         TriggerEvent::State(_)
-        | TriggerEvent::StateCount(..)
         | TriggerEvent::Chapter(_)
         | TriggerEvent::ClassLevel { .. }
         | TriggerEvent::TappedForMana { .. }
@@ -108,6 +107,44 @@ pub(super) fn held_targets(list: &[Effect]) -> u8 {
     })
 }
 
+/// Fills set register `reg` with `cards`.
+fn hold(reg: u8, cards: &[String], t: &mut Text<'_>) {
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    let add = |card| format!("SET_ADD s{reg}, {card}, #0");
+    t.lines.extend(cards.iter().map(add));
+}
+
+/// Holds `TargetBecame`, `EventDestination`, or `Returned` in a delayed-trigger set register.
+fn hold_followed(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    if t.batched {
+        return Err("engine:held set".into());
+    }
+    if let ObjRef::TargetBecame(i) = o {
+        c.targets = c.targets.max(i + 1);
+        if let Some(set) = t.this_way.became(i) {
+            return Ok(set);
+        }
+    }
+    if let ObjRef::Returned(k) = o
+        && let Some(set) = t.returned_set(k)
+    {
+        return Ok(set);
+    }
+    let reg = super::sacrifice::free_set(t, "delay")?;
+    if let Some(cards) = super::follow::both_cards(&ObjSet::One(o), t)? {
+        hold(reg, &cards, t);
+        return Ok(reg);
+    }
+    let src =
+        if matches!(o, ObjRef::Returned(_)) && crate::toggle::on("held-returned-is-the-source") {
+            "ctx.self".to_owned()
+        } else {
+            super::guards::resolve_obj(o, t)?
+        };
+    hold(reg, &[src], t);
+    Ok(reg)
+}
+
 /// The register of the set a delayed trigger holds (CR 603.7c), if it holds one.
 fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
     if let Some(r) = d.hold.as_ref().and_then(super::results::plain) {
@@ -132,57 +169,27 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
             c.targets = c.targets.max(*i + 1);
             let reg = super::sacrifice::free_set(t, "delay")?;
             let src = t.copy(*i);
-            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
-            t.lines.push(format!("SET_ADD s{reg}, r{src}, #0"));
+            hold(reg, &[format!("r{src}")], t);
             Some(reg)
         }
-        // CR 603.7c, 400.7: the object a move of target `i` made, or the new
-        // object the trigger's event subject became, read as this ability
-        // resolves (not a later object of the same card).
+        // CR 603.7c, 400.7, 713.8c: the object(s) a move made.
         Some(ObjSet::One(
             o @ (ObjRef::TargetBecame(_) | ObjRef::EventDestination | ObjRef::Returned(_)),
-        )) => {
-            if t.batched {
-                return Err("engine:held set".into());
-            }
-            if let ObjRef::TargetBecame(i) = o {
-                c.targets = c.targets.max(*i + 1);
-                // CR 713.8c: both cards of a melded permanent.
-                if let Some(set) = t.this_way.became(*i) {
-                    return Ok(Some(set));
-                }
-            }
-            let reg = super::sacrifice::free_set(t, "delay")?;
-            let src = super::guards::resolve_obj(*o, t)?;
-            // Wrong compile (CR 400.7, 603.7c): the trigger holds the ability's source, not the
-            // object the return made.
-            let src = if matches!(o, ObjRef::Returned(_))
-                && crate::toggle::on("held-returned-is-the-source")
-            {
-                "ctx.self".to_owned()
-            } else {
-                src
-            };
-            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
-            t.lines.push(format!("SET_ADD s{reg}, {src}, #0"));
-            Some(reg)
-        }
-        // CR 400.7, 603.7c: the card the source became, found in the zone it went
-        // to (a loop over that zone, as `routine::follow` reads it), kept as it is now.
+        )) => Some(hold_followed(*o, c, t)?),
+        // CR 400.7, 603.7c, 713.8c: the card(s) the source became, kept as they are now.
         Some(ObjSet::One(ObjRef::SourceBecame)) if !t.batched => {
             let reg = super::sacrifice::free_set(t, "delay")?;
-            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
             // Wrong engine (scenario mutant): the trigger holds no card.
             if crate::toggle::on("held-source-card-empty") {
+                t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
                 return Ok(Some(reg));
             }
-            super::each_obj::each_obj_ops(
-                &ObjSet::One(ObjRef::SourceBecame),
-                (false, false, false),
-                t,
-                c,
-                |r, lines| lines.push(format!("SET_ADD s{reg}, {r}, #0")),
-            )?;
+            if let Some(cards) = super::follow::both_cards(&ObjSet::One(ObjRef::SourceBecame), t)? {
+                hold(reg, &cards, t);
+                return Ok(Some(reg));
+            }
+            let src = super::follow::source_destination(t)?;
+            hold(reg, &[src], t);
             Some(reg)
         }
         // CR 400.7j, 603.7c: what the payment made of the object it moved; an

@@ -39,17 +39,34 @@ pub(in crate::routine) fn line(
             c.targets = c.targets.max(i + 1);
             format!("r{i}")
         }
+        // CR 603.2: the one object the triggering event names.
+        ObjRef::EventSubject => {
+            return super::super::evmember::each(c, t, |c, t, m| {
+                gains(to, (on, m.to_owned()), then, c, t)
+            });
+        }
         _ => return Err("engine:gain control object".into()),
     };
-    if let PlayerRef::Target(i) = to {
-        c.targets = c.targets.max(i + 1);
-    }
+    gains(to, (on, obj), then, c, t)
+}
+
+/// [`line`] of the object in operand `obj`. A `PlayerRef::Target` here may be a loop's own register
+/// (`routine::players::bind`), so it is not counted as a target: `targets::used` has counted those.
+fn gains(
+    to: PlayerRef,
+    (on, obj): (ObjRef, String),
+    then: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let live = Filter::AllOf(vec![
-        Filter::Zone(Zone::Battlefield),
-        Filter::SameObject(on),
-    ]);
-    let live = filter_ref(c, &live, t)?;
+    let there = Filter::Zone(Zone::Battlefield);
+    let member = on == ObjRef::EventSubject;
+    let live = if member {
+        filter_ref(c, &there, t)?
+    } else {
+        filter_ref(c, &Filter::AllOf(vec![there, Filter::SameObject(on)]), t)?
+    };
     let mark = t.next;
     let who = player(&to, t)?;
     let save_r0 = !matches!(to, PlayerRef::Target(0)) && t.next > 0;
@@ -57,7 +74,11 @@ pub(in crate::routine) fn line(
     let save = if save_r0 { Some(t.reg()?) } else { None };
     // CR 608.2b, 608.2c, 400.7: `COUNT` checks live battlefield presence with no LKI fallback.
     let gone_jump = (!crate::toggle::on("pay-by-doing-gain-control-runs-if-gone")).then(|| {
-        t.lines.push(format!("COUNT r{seat}, {live}"));
+        t.lines.push(if member {
+            format!("TEST r{seat}, {live}, {obj}")
+        } else {
+            format!("COUNT r{seat}, {live}")
+        });
         let j = t.pc();
         t.lines.push(String::new());
         j
@@ -88,7 +109,7 @@ pub(in crate::routine) fn line(
     t.lines.push(String::new());
     let apply = t.pc();
     if !crate::toggle::on("pay-by-doing-gain-control-no-control") {
-        let target_0 = on == ObjRef::Target(0);
+        let target_0 = obj == "r0";
         add(t, part, obj, target_0, seat, save);
     }
     t.release(mark, c);

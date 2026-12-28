@@ -7,20 +7,48 @@
 //! | `DuplicateCounters` `One` from an object or player to itself ("choose a counter on it, put another of that kind on it") | `Effect::PickedCounter(Another)` | 122.1, 608.2d |
 //! | the same with `OneOfEachKind` ("for each kind of counter on it, another") | `AddCounters` or `PutPlayerCounters` of `EachKind`, one | 122.1 |
 //!
-//! Refused by name: several counters of kinds yet to be picked ("up to three counters", "any
-//! number of counters": `shape:counter removal kind`), and copies put on another object than the
+//! | `RemoveCounters` `Count(UpTo(n) or AnyNumber)` from one object, or `AmongThem(AnyNumber)` from a set | `Effect::PickedCounters`, of the kind named or of any | 122.1, 107.1 |
+//! | `MoveCounters` of `AnyNumber`, from one object or a set, to one or a set | `Effect::PickedCounters` with `to` | 122.5, 107.1 |
+//!
+//! Refused by name: an exact number above one of kinds yet to be picked (`shape:counter removal kind`), and copies put on another object than the
 //! one they are counted on (`shape:counter copies elsewhere`).
 
 use super::{args, null, set, shape};
 use crate::json::Value;
 use crate::lower::{Refusal, filter, kind};
-use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, PickedCounter};
+use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, PickedCounter, PickedCounters};
 use gx_ir::filter::{ObjSet, PlayerSet};
 use gx_ir::value::Value as Num;
 
 /// The effect of `act` on one counter, of a kind picked among those on `on`.
 pub(super) fn effect(on: CounterHolder, act: CounterAct) -> Effect {
     Effect::PickedCounter(PickedCounter { on, act })
+}
+
+/// "Remove up to three counters from" one object or "any number" of them, of one kind or of any; `None` for a
+/// number the text gives.
+pub(super) fn some_off(
+    on: &ObjSet,
+    amount: &Value,
+    counter: Option<Counter>,
+) -> Option<Result<Effect, Refusal>> {
+    let any = |k| amount.get(k).and_then(Value::str) == Some("AnyNumber");
+    let up_to = amount.get("Count").and_then(|c| c.get("UpTo"));
+    let one = matches!(on, ObjSet::One(_));
+    let most = match up_to {
+        Some(n) if one => match filter::number(n) {
+            Ok(n) => Some(n),
+            Err(r) => return Some(Err(r)),
+        },
+        None if any("Count") && one || any("AmongThem") => None,
+        _ => return None,
+    };
+    Some(Ok(Effect::PickedCounters(Box::new(PickedCounters {
+        from: on.clone(),
+        to: None,
+        kind: counter,
+        most,
+    }))))
 }
 
 /// "Remove a counter from" one object.

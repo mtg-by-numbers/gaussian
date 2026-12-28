@@ -100,9 +100,11 @@ fn decide(what: ObjRef, read: Read, (before, start): (u8, u8)) -> AsOf {
         ObjRef::Target(_) if read == Read::Act => AsOf::Announced,
         ObjRef::Target(i) if read == Read::Controller && bit(start, i) => AsOf::Start,
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) if bit(before, i) => AsOf::Before,
-        ObjRef::Target(_) | ObjRef::Source | ObjRef::AttachedToSource | ObjRef::Bound(_) => {
-            AsOf::Now
-        }
+        ObjRef::Target(_)
+        | ObjRef::Source
+        | ObjRef::AttachedToSource
+        | ObjRef::RingBearer
+        | ObjRef::Bound(_) => AsOf::Now,
         ObjRef::HostOfTarget(_)
         | ObjRef::AttachedToSourceLki
         | ObjRef::HostOfSourceHost

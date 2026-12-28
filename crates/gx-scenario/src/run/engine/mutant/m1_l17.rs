@@ -38,6 +38,9 @@ group! {
     /// "If there is no monarch" and "if an opponent is the monarch" ask the controller alone
     /// (CR 603.4).
     MonarchTriggerCondReadsYou,
+    /// "If you have the initiative" asks who the monarch is, as the event occurs and as the
+    /// ability resolves (CR 727.2).
+    DesignationReadAsMonarch,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -46,7 +49,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MonarchReadAnySeat, "monarch-read-any-seat"),
     (M::MonarchReadTrueWithNone, "monarch-read-true-with-none"),
     (M::MonarchTriggerCondIgnored, "monarch-trigger-cond-ignored"),
-    (M::MonarchTriggerCondReadsYou, "monarch-trigger-cond-reads-you"),
+    (
+        M::MonarchTriggerCondReadsYou,
+        "monarch-trigger-cond-reads-you",
+    ),
+    (M::DesignationReadAsMonarch, "designation-read-as-monarch"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -102,9 +109,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MonarchTriggerCondReadsYou,
         &["603.2b"],
-        &[
-            "a-real-upkeep-asks-whether-an-opponent-is-the-monarch",
-        ],
+        &["a-real-upkeep-asks-whether-an-opponent-is-the-monarch"],
+    ),
+    (
+        M::DesignationReadAsMonarch,
+        &["727.1"],
+        &["a-real-end-step-asks-whether-its-controller-has-the-initiative"],
     ),
 ];
 
@@ -115,6 +125,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MonarchReadTrueWithNone, "gx-core::exec::each"),
     (M::MonarchTriggerCondIgnored, "gx-core::trigger::cond"),
     (M::MonarchTriggerCondReadsYou, "gx-core::trigger::cond"),
+    (M::DesignationReadAsMonarch, "gx-core::trigger::cond"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

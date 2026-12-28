@@ -131,6 +131,10 @@ pub mod chars_spill_kind {
     /// that gave them (CR 113.10, 201.5a): pairs of u16 words in `items`, oldest grant first
     /// (`routine` then that object's slot).
     pub const GRANTED_NAMED_TRIGGER: u8 = 10;
+    /// Not a grant: the object's base power and toughness (CR 208.4b), two words, where they are
+    /// not what its copied face prints. Only for a program with a filter that asks. Kinds 11 and
+    /// 12 belong to [`lki_spill_kind`].
+    pub const BASE_SIZE: u8 = 13;
 }
 
 /// u16 words a staged payload carries a facts word in: the word
@@ -670,6 +674,7 @@ mod tests {
             chars_spill_kind::GRANTED_PROTECTION_CHOSEN,
             chars_spill_kind::GRANTED_ONCE_TRIGGER,
             chars_spill_kind::GRANTED_NAMED_TRIGGER,
+            chars_spill_kind::BASE_SIZE,
         ];
         let lki = [
             lki_spill_kind::FACTS,

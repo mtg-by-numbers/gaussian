@@ -39,12 +39,15 @@ use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::origin_sig::with_origin;
 use super::{begin, costmods, faces, flag, origin, turn_bound};
+use crate::chosen::Marks;
 use crate::control::activate::Afford;
 use crate::control::{Ctx, GameStore, StepError, player_rules};
 use crate::legal::{Sink, arg_of};
 
-/// Most different bans that bind one player at once; copies of one permanent
-/// count once. One more is a counted capacity stall (D6), never a lost rule.
+/// Most different bans that bind one player at once; copies of one permanent count once, but each
+/// choice of a name or a colour counts apart (CR 607.2d). At the ninth the listing offers every cast,
+/// banned ones too, and the next cast stops the game with a counted capacity stall at 601.2e (D6): no
+/// wrong play goes on.
 const MAX_BANS: usize = 8;
 
 /// Most casts the filtered listing holds; a longer list reads the rest one by one.
@@ -64,12 +67,23 @@ pub(in crate::control) struct Asked {
     from: u8,
 }
 
-/// Where one ban is: `Program::player_rules(card, face)[idx]`.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+/// Where one ban is: `Program::player_rules(card, face)[idx]`, and what its permanent's controller
+/// chose for it when the ban asks for that (CR 607.2).
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Row {
     card: u16,
     face: u8,
     idx: u8,
+    chosen: Marks,
+}
+
+impl Row {
+    const NONE: Self = Self {
+        card: 0,
+        face: 0,
+        idx: 0,
+        chosen: Marks::EMPTY,
+    };
 }
 
 /// The listing of a seat's casts as if no ban were there.
@@ -130,14 +144,14 @@ fn push_ban(out: &mut Bans<'_>, need: &mut usize, row: Row) {
 }
 
 /// Calls `each` for every ban on the board that would bind `caster` if its
-/// condition holds: the permanent's slot, its controller, the row and its `n`.
-/// Whether some ban, binding or not, has a condition.
+/// condition holds: the permanent's slot, its controller, the row, its `n` and whether it asks what
+/// was chosen for the permanent. Whether some ban, binding or not, has a condition.
 fn binding<G: GameStore>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn Program,
     caster: u8,
-    mut each: impl FnMut(u16, u8, Row, u8),
+    mut each: impl FnMut(u16, u8, Row, (u8, bool)),
 ) -> bool {
     let mut conditional = false;
     for ctl in 0..g.regions().n as u8 {
@@ -150,7 +164,13 @@ fn binding<G: GameStore>(
                 // Wrong on purpose under a mutant: a ban binds every player.
                 if r.binds(ctl == caster) || gx_state::mutant::on("cast-ban-binds-everyone") {
                     let idx = idx as u8;
-                    each(slot, ctl, Row { card, face, idx }, r.n);
+                    let row = Row {
+                        card,
+                        face,
+                        idx,
+                        ..Row::NONE
+                    };
+                    each(slot, ctl, row, (r.n, r.filter.reads_chosen()));
                 }
             }
         });
@@ -178,6 +198,20 @@ fn row_holds<G: GameStore>(
         })
 }
 
+/// What was chosen for the permanent in `slot` as it entered (CR 607.2, 607.5a).
+fn chosen_for<G: GameStore>(g: &mut G, slot: u16) -> Marks {
+    let r = g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return Marks::EMPTY;
+    };
+    // Engine point (CR 607.2d): wrong, the ban knows nothing of the choice.
+    if gx_state::mutant::on("cast-ban-reads-no-choice") {
+        return Marks::EMPTY;
+    }
+    let obj = u32::from(slot) | u32::from(s.incarnation) << 16;
+    crate::chosen::marks_of(&crate::chosen::choices(&r), obj)
+}
+
 /// [`of`] for a program with such a card.
 #[cold]
 #[inline(never)]
@@ -194,31 +228,35 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut out = Bans {
         prog,
-        rows: [Row::default(); MAX_BANS],
+        rows: [Row::NONE; MAX_BANS],
         n: 0,
     };
     let (mut need, mut step_read, mut seen) = (0, false, 0usize);
-    // The conditions are asked between walks, for the walk holds the store: a
-    // round takes the next few conditional rows, so no board has too many.
+    // The conditions and the choices are asked between walks, for the walk holds the store: a
+    // round takes the next few such rows, so no board has too many.
     loop {
-        let mut cands = [(0, 0, Row::default(), 0); MAX_BANS];
+        let mut cands = [(0, 0, Row::NONE, (0, false)); MAX_BANS];
         let mut met = 0usize;
-        step_read |= binding(cx.g, &v, prog, caster, |slot, ctl, row, n| {
-            if !ban::is_cond(n) {
+        step_read |= binding(cx.g, &v, prog, caster, |slot, ctl, row, (n, choice)| {
+            if !ban::is_cond(n) && !choice {
                 if seen == 0 {
                     push_ban(&mut out, &mut need, row);
                 }
                 return;
             }
             if let Some(at) = met.checked_sub(seen).and_then(|i| cands.get_mut(i)) {
-                *at = (slot, ctl, row, n);
+                *at = (slot, ctl, row, (n, choice));
             }
             met += 1;
         });
-        for &(slot, ctl, row, n) in cands.iter().take(met.saturating_sub(seen)) {
-            if row_holds(cx.g, &v, prog, (slot, ctl, row, n), caster) {
-                push_ban(&mut out, &mut need, row);
+        for &(slot, ctl, mut row, (n, choice)) in cands.iter().take(met.saturating_sub(seen)) {
+            if ban::is_cond(n) && !row_holds(cx.g, &v, prog, (slot, ctl, row, n), caster) {
+                continue;
             }
+            if choice {
+                row.chosen = chosen_for(cx.g, slot);
+            }
+            push_ban(&mut out, &mut need, row);
         }
         seen += MAX_BANS;
         if met <= seen {
@@ -245,11 +283,13 @@ impl<'p> Bans<'p> {
             let list = player_rules::rules_of(self.prog, r.card, r.face);
             list.get(usize::from(r.idx))
         };
-        // A ban's filter reads the spell alone (types, colours, mana value), so
-        // whose permanent it is does not matter to it.
-        let fx = FilterCx::default();
-        let mut on = self.rows.iter().take(self.n).filter_map(rules);
-        on.any(|r| filter::test(&r.filter, c, &fx))
+        // A ban's filter reads the spell (name, types, colours, mana value) and what was chosen for
+        // the permanent, so whose permanent it is does not matter to it.
+        self.rows.iter().take(self.n).any(|row| {
+            let mut fx = FilterCx::default();
+            crate::chosen::set_cx(&mut fx, row.chosen);
+            rules(row).is_some_and(|r| filter::test(&r.filter, c, &fx))
+        })
     }
 
     /// The X of window `w` (64 values) with which the cast `asked` makes a spell no
@@ -302,7 +342,22 @@ fn candidate(prog: &dyn Program, asked: Asked) -> Candidate {
     if face != 0 && prog.layout(card) == layout::TRANSFORMING {
         c.mana_value = prog.face(card, 0).mana_value;
     }
+    c.name = match profile {
+        Some(p) => prog.face_down(p).name,
+        None => prog.face(card, face).name,
+    };
+    c.family = families(prog, at, down);
     c
+}
+
+/// The keyword families of the spell of face `at`, among them {X} in its mana cost; one that is
+/// face down has none (CR 107.3, 708.4).
+fn families(prog: &dyn Program, (card, face): (u16, u8), down: bool) -> u8 {
+    // Engine point (CR 107.3): wrong, no spell has {X} for the ban.
+    if down || gx_state::mutant::on("cast-ban-reads-no-x-symbol") {
+        return 0;
+    }
+    chars::families(prog, card, face)
 }
 
 /// The X of window `w` that the bans leave the spell in `slot` (CR 601.3a):
@@ -561,11 +616,17 @@ pub(super) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(true);
     };
     cx.pull(ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    let family = (cx.g.regions().slots.get(usize::from(o.slot))).map_or(0, |s| {
+        families(prog, (s.card, s.face), s.cast_as == cast_as::FACE_DOWN)
+    });
     let v = cx.d.view();
     Ok(chars::get(&v, usize::from(o.slot)).is_none_or(|e| {
         !bans.cover(&Candidate {
             sig: with_origin(u128::from_le_bytes(e.signature), from, None),
             mana_value: e.mana_value,
+            name: e.name,
+            family,
             ..Candidate::default()
         })
     }))

@@ -30,7 +30,34 @@ pub(super) fn register(imm: u16) -> Option<u8> {
     (r < REGS).then_some(r as u8)
 }
 
+/// The register `r` of a choice immediate `CHOICE_NEXT_COUNTER + r`.
+pub(super) fn next_of(imm: u16) -> Option<u8> {
+    let r = imm.checked_sub(gx_prog::op::CHOICE_NEXT_COUNTER)?;
+    (r < REGS).then_some(r as u8)
+}
+
 impl Exec<'_> {
+    /// Runs `CHOOSE_VALUE dst, #(CHOICE_NEXT_COUNTER + on)`: the kind on `on` with the lowest id above the one in
+    /// `dst`, 0 when there is none (CR 122.1).
+    pub(super) fn next_counter_kind<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        (dst, on): (Arg, Arg),
+        (pc, op): (u16, gx_prog::op::Opcode),
+    ) -> Result<(), ExecError> {
+        let last = self.val(routine, dst, pc, op)?.unwrap_or(0);
+        let mut kinds = [0u8; 256];
+        let n = match self.val(routine, on, pc, op)? {
+            Some(o) => super::super::counters::kinds_of(g, o, &mut kinds),
+            None => 0,
+        };
+        let mut above = kinds.iter().take(n).filter(|&&k| u32::from(k) > last);
+        let next = above.next().copied().unwrap_or(0);
+        self.set(dst, u32::from(next));
+        Ok(())
+    }
+
     /// Runs `CHOOSE_VALUE dst, #(CHOICE_COUNTER + on), seat` (module docs).
     pub(super) fn choose_counter_kind<G: EmitStore + Source>(
         &mut self,

@@ -73,13 +73,15 @@ fn gives(ins: &Instr, held: impl Fn(Arg) -> u8) -> u8 {
 
 /// Whether the `GET` property `p` is an object or a player.
 fn names_someone(p: Arg) -> bool {
+    // CR 701.54e: the Ring-bearer of a player is an object, dead when they have none.
     // CR 607.2d, 800.4a: the player a permanent chose, dead when it chose none.
     let chosen = u16::from(prop::CHOSEN) | u16::from(gx_prog::chosen::kind::PLAYER) << 8;
     p == Arg::Imm(chosen)
         || matches!(p, Arg::Imm(p) if matches!(p as u8,
         prop::CONTROLLER | prop::OWNER | prop::ATTACHED | prop::GIFTED | prop::ATTACKED | prop::DEFENDING
         | prop::PLAYER_OR_CONTROLLER | prop::ENCHANTED_PLAYER | prop::HOST_OWNER | prop::HOST_LKI
-        | prop::GIVEN_BY | prop::SOURCE_OF | prop::EVENT_OTHER))
+        | prop::GIVEN_BY | prop::SOURCE_OF | prop::EVENT_OTHER
+        | prop::RING_BEARER))
 }
 
 /// Whether the `GET` property `p` is one that no player has.
@@ -191,6 +193,11 @@ fn after(i: &Instr, st: State) -> State {
     if let (Slot::Dst, Arg::Reg(r)) = (i.op.info().slots[2], i.args[2]) {
         out.write(r, NUM, 0);
     }
+    if let (Slot::Other, Arg::Reg(r)) = (i.op.info().slots[2], i.args[2])
+        && r != 0
+    {
+        out.write(r, REF, 0);
+    }
     // The register of a token made with a template or a size is in the form word.
     if matches!(i.op, Opcode::CreateTokenCopyExcept | Opcode::CreateTokenSized)
         && let Arg::Imm(form) = i.args[0]
@@ -239,6 +246,12 @@ fn wrong_reads(ops: &[Op], targets: usize) -> Vec<(usize, u8, u8)> {
             Opcode::JumpIfNot => todo.extend([(to(b), st.where_reg(a, true)), (pc + 1, st.where_reg(a, false))]),
             Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::ForEachIn => {
                 todo.extend([(to(c), st), (pc + 1, after(i, st))]);
+            }
+            Opcode::Follow => {
+                if let Arg::Imm(p) = c {
+                    todo.push((usize::from(p), st));
+                }
+                todo.push((pc + 1, after(i, st)));
             }
             _ => todo.push((pc + 1, after(i, st))),
         }

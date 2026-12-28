@@ -48,6 +48,9 @@ pub const TRIGGER: u16 = operand_read::AT_TRIGGER
     | needs::CHOSEN;
 /// A watch of the spells cast (CR 601.2i): the spell's face is read as it becomes cast.
 pub const CAST_WATCH: u16 = family::AT_TRIGGER;
+/// The spells a player can't cast (CR 601.3), asked as each would be on the stack: its face, and what
+/// was chosen for the permanent with the ban (CR 607.2).
+pub const CAST_BAN: u16 = family::AT_TRIGGER | needs::CHOSEN;
 /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
 /// each object's counters are read ("modified", CR 700.9).
 pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
@@ -69,13 +72,15 @@ pub const CHOICE: u16 = needs::CHOSEN;
 /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom
 /// each creature attacks, the source's defending player (CR 506.2), its choice and its own power or
 /// toughness ([`kind::PROP_OF`](gx_prog::filter::operand::kind) only), and
-/// counts each permanent's counters ("a creature with a counter on it", CR 122.1), with what the
-/// link rows say of it ("another unpaired creature", CR 702.95a).
+/// counts each permanent's counters ("a creature with a counter on it", CR 122.1), its base size and
+/// its abilities (CR 208.4b, 113.10), with what the link rows say of it ("another unpaired creature",
+/// CR 702.95a).
 pub const COND: u16 = needs::DEFENDER
     | needs::MARK
     | needs::DEFENDING
     | needs::CHOSEN
     | operand_read::AT_TRIGGER
+    | family::AT_COUNT
     | counters::AT_COUNT;
 /// The count of a condition a permanent enters by (CR 614.12): the same count
 /// (`trigger::cond::tally`), taken before the permanent is there.
@@ -100,6 +105,9 @@ pub const STATE: u16 = counters::AT_STATE | needs::MARK;
 /// A trigger row's intervening condition on its own source (CR 603.4): [`STATE`]
 /// and the player and object the event names (`trigger::cond::holds`).
 pub const INTERVENING: u16 = STATE | needs::EVENT_PLAYER;
+/// The sources whose abilities can't be activated (CR 602.5): [`GUARD`], and what was chosen for the
+/// permanent that says so (CR 607.2).
+pub const UNUSABLE: u16 = GUARD | needs::CHOSEN;
 /// The objects a permanent says can't be the targets of something (CR 115.1, 301.5, 303.4):
 /// `gx_core::control::player_rules` fills what the permanent is attached to.
 pub const GUARD: u16 = needs::ATTACHED;

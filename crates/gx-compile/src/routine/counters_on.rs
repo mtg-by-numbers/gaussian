@@ -24,6 +24,8 @@
 
 use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
 
+#[path = "picked_counters.rs"]
+mod numbers;
 #[path = "picked_counter.rs"]
 mod picked;
 #[path = "counters_whole.rs"]
@@ -46,6 +48,7 @@ pub(super) fn takes(e: &Effect) -> bool {
             | Effect::CountersWhole(..)
             | Effect::SpellEntersWith(..)
             | Effect::PickedCounter(..)
+            | Effect::PickedCounters(..)
             | Effect::PutPlayerCounters { .. }
     )
 }
@@ -83,6 +86,7 @@ pub(super) fn line(
             whole::line(on, *counter, *remove, alone, c, t)
         }
         Effect::PickedCounter(x) => picked::line(x, c, t),
+        Effect::PickedCounters(x) => numbers::line(x, c, t),
         Effect::PutPlayerCounters {
             players,
             counter,

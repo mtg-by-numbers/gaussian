@@ -245,6 +245,10 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         // Pair shapes: a dying creature's damagers, and what the equipped creature damaged.
         ("d16976b8-4eda-4415-bc16-c20d958b6f59", "WasDealtDamageBy(AttachedToSource)"),
         ("e0165326-f1a6-4fc0-94c1-4b33f24d36f5", "DealtDamageTo(EventSubject)"),
+        // Who was tapped to crew or saddle what (CR 702.122c, 702.171c), said from either side.
+        ("2a4b42b3-6a95-41e1-9741-b35723d8da73", "Crewed(Saddle, EventSubject)"),
+        ("aeb9a2e6-ad11-4e2c-81d0-caf279d31ece", "Crewed(Crew, Source)"),
+        ("570cb560-c246-4652-b230-ab34f966c78a", "CrewedBy(Crew, Source)"),
         // Player shape: a target that dealt damage to the controller this turn.
         ("37f5d022-2989-4b44-9bca-dc6b606afe10", "DealtDamageToPlayer"),
     ];
@@ -465,8 +469,8 @@ fn candidate_conditions_refuse_by_form_name() {
     let cases = [
         (pair("BecomesBlockedBy", "ThisTurn"), "block pair this turn"),
         (obj("BecomesBlocked", "ThisTurn"), "block pair this turn"),
-        (pair("Crews", "ThisTurn"), "crewed or saddled"),
-        (pair("Saddles", "ThisTurn"), "crewed or saddled"),
+        (pair("Crews", "ThisGame"), "crewed or saddled"),
+        (pair("Saddles", "ThisCombat"), "crewed or saddled"),
         (obj("Blocks", "ThisCombat"), "attacked or blocked this combat"),
         (dmg("Any", SUBJ, "Occurrences", "ThisTurn"), "damage pair"),
         (dmg("Any", CAND, "Occurrences", "ThisGame"), "damage this game"),

@@ -50,6 +50,14 @@ fn read(v: &Value) -> Option<u64> {
         }
         Expr::Players(PlayerSet::All) => of(amount::PLAYERS),
         Expr::Players(OPPONENTS) => of(amount::PLAYERS).map(|w| w | COUNT_OPPONENTS),
+        Expr::PlayersLost => Some(amount_word(amount::PLAYERS, 1)),
+        // CR 104.3, 107.1a: "+10/+10 for each player who has lost the game".
+        Expr::Mul(Value::Fixed(n), Value::Expr(x)) | Expr::Mul(Value::Expr(x), Value::Fixed(n))
+            if **x == Expr::PlayersLost =>
+        {
+            let n = u8::try_from(*n).ok().filter(|&n| n != 0)?;
+            Some(amount_word(amount::PLAYERS, n))
+        }
         Expr::PlayersWho(who) => yards(who),
         Expr::PartySize(PlayerRef::You) => of(amount::PARTY),
         Expr::Sum(p, s) => cards(s, Some(*p)),

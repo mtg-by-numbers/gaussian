@@ -1,0 +1,54 @@
+# As in who-concedes-while-another-player-pays-in-a-resolution-leaves-at-once, but p4 has more permanents than the
+# engine can take out in the middle of a payment: the payment p1 must make is not taken back for it, and p4 is gone
+# before the next priority (CR 104.3a, 118.12). The engine's limit, not a rule.
+scenario who-concedes-with-too-much-to-leave-while-another-player-pays-leaves-after-it
+cites 104.3a
+source cr-rule 104.3a
+seats 4
+format commander
+tag oracle
+def "Card 8fa7bd8f" oracle 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 battlefield "Card 8fa7bd8f" as @s
+card p4 battlefield "Stand-in Bear" x 450
+card p1 graveyard "Stand-in Bear" as @g0
+card p1 graveyard "Stand-in Bear" as @g1
+card p1 graveyard "Stand-in Bear" as @g2
+card p1 graveyard "Stand-in Bear" as @g3
+turn p4 main2
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p4 concede
+
+[expect]
+decision p1 choose
+count p4 battlefield 450
+
+[actions]
+p1 choose @g0
+p1 choose @g1
+
+[expect]
+zone @g0 exile
+zone @g1 exile
+zone @s battlefield
+stack 0
+lost p4
+count p4 battlefield 0

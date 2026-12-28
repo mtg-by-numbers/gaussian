@@ -33,6 +33,9 @@ pub struct PendingChoice {
     pub exert: Option<usize>,
     /// Whether the decision is a spell's optional splice picks (CR 702.47a).
     pub splice: bool,
+    /// Whether the decision is an optional additional cost of the spell being cast, paid once
+    /// or not (kicker, buyback; CR 601.2b, 702.27a, 702.33a).
+    pub kick: bool,
     /// Whether an untap step's list is of what untaps and not of what stays tapped, as it is
     /// under a limit on untapping (CR 502.3); it says nothing of another step's list.
     pub untaps: bool,
@@ -43,7 +46,8 @@ pub struct PendingChoice {
     /// The code that declines the open replacement, when it is a commander's
     /// move to its owner's hand or library that the owner may decline (CR 903.9b).
     pub decline: Option<u32>,
-    /// What an entry choice of two answers asks (CR 614.1c); `None` for another decision.
+    /// What an entry choice of two answers asks (CR 614.1c), or `Price` for the pick of what is paid
+    /// for one; `None` for another decision.
     pub entry: Option<EntryAsk>,
 }
 
@@ -55,6 +59,9 @@ pub enum EntryAsk {
     Counter,
     /// Pay life or reveal a card, or enter tapped (CR 118.12, 701.20a); `0` does it.
     Price,
+    /// Which of the listed kinds of counter it enters with, or without when it gets all but one
+    /// (CR 614.1c, 614.12a).
+    CounterKind,
     /// One of two printed words (CR 607.2f), or a chapter or another entry answer.
     Other,
 }
@@ -230,7 +237,7 @@ impl CoreEngine {
     }
 
     /// The subtypes of the cards that may be revealed as the card `handle` names
-    /// enters, or it enters tapped (CR 614.12); empty for any other card.
+    /// enters (CR 614.12); empty for any other card.
     pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
         match &mut self.game {
             Some(Either::N2(g)) => g.shown_to_enter(handle),
@@ -247,6 +254,17 @@ impl CoreEngine {
             Some(Either::N4(g)) => g.log.discarded_since(since),
             Some(Either::N8(g)) => g.log.discarded_since(since),
             None => Vec::new(),
+        }
+    }
+
+    /// Whether the card in `slot` came from a library to where it is after the discard `batch` (at or after
+    /// `since`).
+    pub fn came_after_discard(&self, since: u64, batch: u16, slot: u16) -> bool {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.came_after_discard(since, batch, slot),
+            Some(Either::N4(g)) => g.log.came_after_discard(since, batch, slot),
+            Some(Either::N8(g)) => g.log.came_after_discard(since, batch, slot),
+            None => false,
         }
     }
 
@@ -482,6 +500,7 @@ impl<G: Layout> Game<G> {
             && dec.topic == Topic::Announce
             && !matches!(asked, Some(gx_core::control::cast::Asked::Share)))
             || matches!(asked, Some(gx_core::control::cast::Asked::Mode));
+        let kick = matches!(asked, Some(gx_core::control::cast::Asked::Kick(_, false)));
         let required = self
             .pending()?
             .and_then(|d| self.choose_frame_bounds(&d))
@@ -496,6 +515,8 @@ impl<G: Layout> Game<G> {
             self.choose_byte(&dec, false, core::mem::offset_of!(FrameChoose, reg)) == Some(1);
         let entry = if ckind == Some(ckind::WORD) {
             Some(self.entry_asked(&dec)?)
+        } else if ckind == Some(ckind::OBJECT) {
+            Some(self.entry_asked(&dec)?).filter(|e| *e == EntryAsk::Price)
         } else {
             None
         };
@@ -503,6 +524,7 @@ impl<G: Layout> Game<G> {
             decline,
             entry,
             splice,
+            kick,
             untaps,
             names: ckind == Some(gx_core::control::choose::kind::NAME),
             exert,
@@ -535,7 +557,7 @@ impl<G: Layout> Game<G> {
     fn entry_asked(&mut self, dec: &ctl::Decision) -> Result<EntryAsk, Refusal> {
         use super::{Counts, Full, ScenarioTape};
         use gx_core::chosen::{
-            ENTER_PRICE_LINK, REVEAL_LINK, RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK,
+            COUNTER_CHOICE_LINK, ENTER_PRICE_LINK, RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK,
         };
         let link = self.control(|g, d, log, env| {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
@@ -545,7 +567,8 @@ impl<G: Layout> Game<G> {
         })?;
         Ok(match link {
             Some(RIOT_LINK | UNLEASH_LINK | TRIBUTE_LINK) => EntryAsk::Counter,
-            Some(ENTER_PRICE_LINK | REVEAL_LINK) => EntryAsk::Price,
+            Some(ENTER_PRICE_LINK) => EntryAsk::Price,
+            Some(COUNTER_CHOICE_LINK) => EntryAsk::CounterKind,
             _ => EntryAsk::Other,
         })
     }

@@ -3215,7 +3215,8 @@ each pick is `targets::BASE` plus its entry, listed by `run::list` and written b
 `DONE` ends the word; the trigger row names its run (`TriggerRow::run_word`), and `gx-compile` still
 refuses a trigger count that an X bounds. The front lowers a trigger's lone "any number" or read
 word as a spell's (`lower::xrun`), and `gx-bench`'s `real::upto` serves a trigger routine's run word
-(`run_word_of`, `any_run_word`). Engine point `run-read-count-ignored` (`run::read_cap`) lets the
+(`run_word_of`, `any_run_word`). A trigger's word of exactly N targets, N read, is the same run with no `DONE`
+(`CountRead::exact`): with fewer candidates than N the ability is removed (`cast::run::short`, CR 603.3d). Engine point `run-read-count-ignored` (`run::read_cap`) lets the
 picks run past the number read; `trigger-run-held-to-eight` (`trigger::run`) holds a trigger's run
 to the eight places the spread had.
 

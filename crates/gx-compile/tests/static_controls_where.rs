@@ -148,3 +148,33 @@ fn the_gate_filter_picks_the_controller() {
         assert_eq!((r.cond, r.arg), (cond::CONTROLS_AT_LEAST, (0, 1)));
     }
 }
+
+/// CR 614.12: a static of layers 2 to 5 decides what its permanent is as it enters, so its condition
+/// must be one that can be asked then; the same condition beside a later part compiles.
+#[test]
+fn a_type_change_under_a_condition_no_entering_permanent_is_asked_refuses() {
+    let add = || {
+        Change::Cda(Box::new(Cda {
+            change: CdaChange::AddTypes(vec![CardType::Artifact]),
+            cda: false,
+        }))
+    };
+    let compiled = |change, cond| {
+        let s = StaticAbility {
+            scope: Scope::This,
+            changes: vec![change],
+            cond: Some(cond),
+        };
+        row(&s, &Subtypes::default(), &mut Vec::new()).map(|r| r.cond)
+    };
+    for cond in [StaticCond::SourceUntapped, StaticCond::HostControllerIsMonarch] {
+        assert_eq!(
+            compiled(add(), cond.clone()).err().as_deref(),
+            Some("engine:static condition as it enters"),
+            "{cond:?}"
+        );
+        compiled(pump(), cond).expect("no part decides what enters");
+    }
+    let three = StaticCond::ControlsAtLeast(CardType::Artifact, 3);
+    assert_eq!(compiled(add(), three), Ok(cond::CONTROLS_AT_LEAST));
+}

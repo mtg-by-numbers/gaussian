@@ -18,7 +18,7 @@ use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::{Ability, ActCond};
 use gx_ir::arith::Expr;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, PlayerRef, Prop, Zone};
+use gx_ir::filter::{Filter, PlayerRef, Prop, SeatDesignation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -259,7 +259,7 @@ fn the_monarch_test_of_the_controller_lowers() {
     else {
         panic!("not a branch");
     };
-    assert_eq!(cond, Cond::Monarch(PlayerRef::You));
+    assert_eq!(cond, Cond::Holds(SeatDesignation::Monarch, PlayerRef::You));
     assert_eq!((then.len(), otherwise.len()), (1, 1));
 }
 
@@ -271,7 +271,13 @@ fn the_negated_monarch_test_lowers() {
     let Some(Effect::If { cond, .. }) = leading(&card) else {
         panic!("not a branch");
     };
-    assert_eq!(cond, Cond::Not(Box::new(Cond::Monarch(PlayerRef::You))));
+    assert_eq!(
+        cond,
+        Cond::Not(Box::new(Cond::Holds(
+            SeatDesignation::Monarch,
+            PlayerRef::You
+        )))
+    );
 }
 
 /// CR 726.2: the test asks the player it names, here the player of a loop; outside of one the
@@ -286,7 +292,10 @@ fn the_monarch_test_names_the_player_it_asks() {
     let Some(Effect::If { cond, .. }) = leading(&card) else {
         panic!("not a branch");
     };
-    assert_eq!(cond, Cond::Monarch(PlayerRef::Bound(0)));
+    assert_eq!(
+        cond,
+        Cond::Holds(SeatDesignation::Monarch, PlayerRef::Bound(0))
+    );
 }
 
 /// ab41243d: "investigate once for each opponent who has more cards in hand
@@ -311,7 +320,10 @@ fn investigating_once_for_each_lowers_to_a_repeat_of_one_creation() {
         panic!("not one repeat: {:?}", body.effects);
     };
     assert!(matches!(**e, Expr::OpponentsWithMore(_)));
-    assert!(matches!(&once[..], [Effect::CreateTokens(k)] if k.count == Num::Fixed(1)), "{once:?}");
+    assert!(
+        matches!(&once[..], [Effect::CreateTokens(k)] if k.count == Num::Fixed(1)),
+        "{once:?}"
+    );
 }
 
 /// The `Matching` inside `HAND_COUNT`, its comparison `cmp`.

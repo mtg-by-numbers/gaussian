@@ -25,7 +25,7 @@ pub const MADNESS: u32 = 1 << 6;
 pub const SUSPEND: u32 = 1 << 7;
 /// Some card is a Room (CR 709.5): its door triggers and unlock action.
 pub const ROOM: u32 = 1 << 8;
-/// Some permanent says that players can't cast some spells (CR 101.2, 601.3), or
+/// Some permanent says that players can't cast some spells or activate some abilities (CR 101.2, 601.3, 602.5), or
 /// the program has player rules and cannot say which.
 pub const CAST_BAN: u32 = 1 << 9;
 /// Some card has a player choose a source of damage (CR 609.7a).
@@ -36,8 +36,8 @@ pub const SKIP_STEP: u32 = 1 << 11;
 /// Some card has a triggered mana ability (CR 605.1b): one that hears a tap can hear that of a source
 /// that is gone by then.
 pub const MANA_TRIGGER: u32 = 1 << 12;
-/// Some card itself says that players can't cast some spells, or the program cannot say which
-/// do. Without it a [`CAST_BAN`] stands only where an effect gave one (CR 611.2a, 113.10).
+/// Some card itself says that players can't cast some spells or activate some abilities, or the program
+/// cannot say which do. Without it a [`CAST_BAN`] stands only where an effect gave one (CR 611.2a, 113.10).
 pub const PRINTED_BAN: u32 = 1 << 13;
 /// Some card has miracle (CR 702.94): the first card a player draws in a turn can ask.
 pub const MIRACLE: u32 = 1 << 14;
@@ -82,6 +82,12 @@ pub const PLAY_EXILE: u32 = 1 << 23;
 /// 509.1h): what blocked an attacker as it left is kept only then (CR 608.2h).
 pub const FOUGHT: u32 = 1 << 28;
 
+/// Some filter asks what crewed or saddled a permanent this turn (CR 702.122c, 702.171c): the
+/// creatures tapped for such a cost are noted only then.
+pub const CREWED: u32 = 1 << 30;
+/// Some filter asks for an object's base power or toughness (CR 208.4b): the layer walk keeps it only
+/// then, where it is not what the copied face prints.
+pub const BASE_SIZE: u32 = 1 << 29;
 /// Some filter asks whether an object was cast ([`crate::filter::atom::WAS_CAST`]; CR 601.2a), so
 /// the cast of every card spell writes where it was cast from.
 pub const WAS_CAST: u32 = 1 << 25;

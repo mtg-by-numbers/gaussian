@@ -1,0 +1,41 @@
+# CR 608.2c, 608.2h: the power of a real creature (Oracle id 6b2d92f5) is read as its trigger resolves. With 14 counters
+# and +3/+3 in response it is 17: 13 counters come off, not the 16 its power would suggest.
+scenario a-real-creature-that-grows-past-sixteen-in-response-loses-its-counters
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter upkeep life oracle multiplayer
+def "Stand-in Mutant" oracle 6b2d92f5-b0a1-4f30-9140-da490bf01bda
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Mutant" as @lily counter +1/+1 14
+card p2 hand "Stand-in Growth" as @grow
+card p2 battlefield "Stand-in Wood" as @wood
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 activate @wood
+p2 cast @grow target @lily
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @lily +1/+1 1
+power @lily 4
+life p1 53

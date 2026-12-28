@@ -18,9 +18,10 @@ use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::arith::{Expr, History};
 use gx_ir::casting::Pips;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
-use gx_ir::flow::{Cond, DayNight};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation, Zone};
+use gx_ir::flow::{CausedBy, Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
+use std::borrow::Cow;
 use std::cell::RefCell;
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
@@ -146,6 +147,10 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
     super::lanes::copy_spell::optional(&mut steps);
     if let Some(one) = super::picks::up_to(who, &mut steps) {
         return Ok(one);
+    }
+    // CR 107.1, 608.2d: "you may move any number" is one choice, and 0 is the number of who does not.
+    if who.is_none() && matches!(&steps[..], [Effect::PickedCounters(x)] if x.most.is_none()) {
+        return Ok(steps.remove(0));
     }
     if who.is_none()
         && let Some(later) = asked_later(&mut steps)
@@ -301,18 +306,74 @@ pub fn intervening(c: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// A `Filtered` trigger event `ev` (`{"Filtered": {"condition", "event"}}`):
 /// the inner event and the leading effect its condition lowers to (CR
-/// 603.2), or `None` for any other event.
-pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
+/// 603.2), or `None` for any other event. So is an event that a spell or ability causes ([`caused`]).
+pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>> {
+    if let Some(c) = ev.get("Caused") {
+        return Some(caused(c));
+    }
     let f = ev.get("Filtered")?;
     let read = || condition(field(f, "condition"));
     Some(
         super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
             (
-                field(f, "event"),
+                Cow::Borrowed(field(f, "event")),
                 Effect::Intervening(Cond::OnEvent(Box::new(c))),
             )
         }),
     )
+}
+
+/// A `Caused` trigger event's `{"cause", "event"}` (CR 603.2, 608.2): the event, and who controls the spell
+/// or ability that causes it and what that must be. "Causes its controller to shuffle" is the event of any
+/// player with that player as the controller.
+fn caused(c: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
+    let (event, cause) = (field(c, "event"), field(c, "cause"));
+    let parts = match kind(cause) {
+        Some("AllOf") => args(cause).arr().ok_or_else(|| shape("event cause"))?,
+        _ => core::slice::from_ref(cause),
+    };
+    let (mut by, mut is) = (CausedBy::Anyone, Vec::new());
+    for x in parts {
+        match kind(x) {
+            Some("Any") => {}
+            Some("ControlledBy") if by == CausedBy::Anyone => {
+                by = match super::filter::player_set(args(x))? {
+                    PlayerSet::One(PlayerRef::You) => CausedBy::You,
+                    PlayerSet::Opponents(PlayerRef::You) => CausedBy::Opponent,
+                    _ => return Err(shape("event cause controller")),
+                };
+            }
+            _ => is.push(filter(x)?),
+        }
+    }
+    // A mana ability is no object on the stack, so only a spell is described (CR 605.3b).
+    if !is.is_empty() && !is.contains(&Filter::Spell) {
+        return Err(shape("event cause"));
+    }
+    let its = |p: &Value| {
+        kind(p) == Some("One")
+            && kind(args(p)) == Some("ControllerOf")
+            && kind(args(args(p))) == Some("EventStackObject")
+    };
+    let mut event = Cow::Borrowed(event);
+    if let Some(p) = event.get("Player")
+        && its(field(p, "players"))
+    {
+        if by != CausedBy::Anyone {
+            return Err(shape("event cause controller"));
+        }
+        by = CausedBy::EventPlayer;
+        let all = Value::Obj(vec![("kind".into(), Value::Str("All".into()))]);
+        let p = super::anyof::with(p, "players", &all);
+        event = Cow::Owned(Value::Obj(vec![("Player".into(), p)]));
+    }
+    let is = match is.len() {
+        0 => None,
+        1 => is.pop(),
+        _ => Some(Filter::AllOf(is)),
+    };
+    let test = Cond::Caused(by, is.map(Box::new));
+    Ok((event, Effect::Intervening(Cond::OnEvent(Box::new(test)))))
 }
 
 /// A `Cast` or `Not(Cast)` member of a cast trigger's spell filter: its `Cast`
@@ -515,15 +576,15 @@ fn tests_source(c: &Cond) -> bool {
         | Cond::AltCostPaid
         | Cond::SourceCast(_)
         | Cond::SpellCastFrom(_)
-        | Cond::SpellCastFromCaster(_) => false,
+        | Cond::SpellCastFromCaster(_)
+        | Cond::Caused(..) => false,
         // Tested only when the event occurs, while the source exists.
         Cond::OnEvent(_) => false,
         Cond::Paid(_) => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
         Cond::OpponentHasMore(_)
-        | Cond::Monarch(_)
-        | Cond::CitysBlessing(_)
-        | Cond::EnduringStory(_)
+        | Cond::Leads(..)
+        | Cond::Holds(..)
         | Cond::LibrarySearched
         | Cond::Kept(_)
         | Cond::MaxSpeed(_)
@@ -537,6 +598,7 @@ fn tests_source(c: &Cond) -> bool {
         // Seam M1-combat (M1Z-8): the turn's step, not the source.
         Cond::DuringStep(_)
         | Cond::DuringCombat
+        | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
         | Cond::OpponentHistory(..)
@@ -610,12 +672,14 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     };
     // "You control N or more X" (CR 109.5): the count of permanents you
     // control passing the filter, at least `minimum`.
-    if let Some(v) = controls(c) {
-        return controls_cond(&v);
+    let held = super::keyword_act::bearer(c);
+    if let Some(cond) = held.or_else(|| controls(c).map(|v| controls_cond(&v))) {
+        return cond;
     }
     // CR 500.1, 102.1: a part of the turn, and whose.
     let period = super::period::cond(c).map(Ok);
-    if let Some(cond) = period.or_else(|| super::found_read::cond(c)) {
+    let first = || super::casting::when::first_turns(c).map(|n| n.map(Cond::FirstTurns));
+    if let Some(cond) = period.or_else(first).or_else(|| super::found_read::cond(c)) {
         return cond;
     }
     Ok(match kind(c) {
@@ -682,18 +746,19 @@ fn player_state(a: &Value) -> Result<Cond, Refusal> {
         )
     };
     match (p, field(a, "state").str()) {
-        (p, Some("Monarch")) => Ok(Cond::Monarch(p)),
+        (p, Some("Monarch")) => Ok(Cond::Holds(SeatDesignation::Monarch, p)),
+        (p, Some("Initiative")) => Ok(Cond::Holds(SeatDesignation::Initiative, p)),
         (PlayerRef::You, Some("CitysBlessing")) => {
             // CR 702.131c, 702.131d: the designation, not a count of permanents.
             Ok(if toggle::on("blessing-read-as-monarch") {
-                Cond::Monarch(PlayerRef::You)
+                Cond::Holds(SeatDesignation::Monarch, PlayerRef::You)
             } else {
-                Cond::CitysBlessing(PlayerRef::You)
+                Cond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You)
             })
         }
-        (p, Some("CitysBlessing")) => Ok(Cond::CitysBlessing(p)),
+        (p, Some("CitysBlessing")) => Ok(Cond::Holds(SeatDesignation::CitysBlessing, p)),
         // CR 702.195b: the designation, not a count of permanents.
-        (p, Some("EnduringStory")) => Ok(Cond::EnduringStory(p)),
+        (p, Some("EnduringStory")) => Ok(Cond::Holds(SeatDesignation::EnduringStory, p)),
         (p, Some("MaxSpeed")) => Ok(Cond::MaxSpeed(p)),
         (_, Some("CommittedCrime")) => Ok(hist(History::Crimes)),
         (_, Some("Descended")) => Ok(hist(History::Descended)),
@@ -771,6 +836,9 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     let (left, t) = (field(a, "left"), field(a, "test"));
     if kind(t) != Some("Compare") {
         return Err(format!("NumberTest::{}", kind(t).unwrap_or("?")));
+    }
+    if let Some(r) = super::players::who::leads(left, t) {
+        return r;
     }
     if let Some(r) = super::history::cond(left, t)
         .or_else(|| super::lanes::paid_cast::cond(left, t))

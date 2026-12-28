@@ -217,6 +217,15 @@ fn select_token(
     let own: Vec<Ability<'_>> = (0..gx_view::act_sets::MAX_ABILITIES)
         .map_while(|i| prog.ability(card, face, i))
         .collect();
+    let statics = prog.statics(card, face).len();
+    let triggers = (0..u8::MAX)
+        .take_while(|&i| prog.trigger(card, face, i).is_some())
+        .count();
+    let non_act = statics + triggers;
+    if n < non_act {
+        return Printed::Other;
+    }
+    let n = n - non_act;
     let groups = granted_groups(&own);
     if let Some(group) = groups.get(n).cloned() {
         return match pick_in_group(&own, group, chosen, producing) {

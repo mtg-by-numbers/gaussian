@@ -350,4 +350,17 @@ fn a_face_that_names_the_chosen_player_must_choose_one() {
     let kept = Err("shape:chosen player kept".to_string());
     assert_eq!(lower::lower(&face(&[step])).map(|_| ()), kept);
     assert_eq!(lower::lower(&face(&[&enters, step])).map(|_| ()), Ok(()));
+    // What a triggered ability chose stays with it: a static that reads "the chosen name" has none.
+    let choice = |what: &str| format!(
+        r#"{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"ChooseValue","args":{{"choosers":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"kind":"{what}","terms":{{"count":{ONE},"options":[],"except":[],"ordered":false,"random":false,"secret":false,"unchosen":false}}}}}}}}}}]}}"#
+    );
+    let named = format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{},"event":{{"ZoneChange":{{"from":null,"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}},"to":"Battlefield"}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}}}}"#,
+        choice("CreatureType")
+    );
+    let reads = r#"{"kind":"Static","args":{"affected":{"Objects":{"kind":"Zone","args":{"filter":{"kind":"Chosen","args":"CreatureType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}},"changes":[{"kind":"GrantKeyword","args":{"kind":"Trample"}}],"kind":"Ordinary"}}"#;
+    let refused = Err("shape:choice of a triggered ability kept".to_string());
+    assert_eq!(lower::lower(&face(&[&named, reads])).map(|_| ()), refused);
+    assert_eq!(lower::lower(&face(&[&named])).map(|_| ()), Ok(()));
+    assert_eq!(lower::lower(&face(&[reads])).map(|_| ()), Ok(()));
 }

@@ -17,7 +17,7 @@ use super::{Refusal, args, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::arith::{DistinctProp, Expr, History};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -154,8 +154,8 @@ fn state_cond(c: &FlowCond) -> bool {
         ),
         FlowCond::Is(ObjRef::Source | ObjRef::AttachedToSource, _)
         | FlowCond::MaxSpeed(PlayerRef::You)
-        | FlowCond::Monarch(PlayerRef::You)
-        | FlowCond::CitysBlessing(PlayerRef::You)
+        | FlowCond::Holds(SeatDesignation::Monarch, PlayerRef::You)
+        | FlowCond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You)
         | FlowCond::ActivePlayerIs(PlayerRef::You)
         | FlowCond::Renowned => true,
         FlowCond::Not(inner) => state_cond(inner),

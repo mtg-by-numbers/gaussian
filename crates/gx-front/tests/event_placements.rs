@@ -201,6 +201,10 @@ fn the_events_that_name_one_object() {
             players: PlayerSet::All,
             spells: Filter::Any,
         },
+        E::Sacrifices {
+            players: PlayerSet::All,
+            objects: Filter::Any,
+        },
         E::OnceEachTurn(Box::new(E::Attacks(Filter::Any))),
         damage(
             Subject::Source,

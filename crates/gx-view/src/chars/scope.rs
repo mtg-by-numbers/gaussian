@@ -12,15 +12,18 @@
 //! program lookup per entry per walk, then one filter test per slot in R (at
 //! most four clause compares; a subtype atom adds one program lookup).
 
+pub(super) mod board;
 mod compound;
 pub(super) mod count;
+pub mod entered;
 pub(super) mod entries;
 mod filtered;
 mod hand;
 mod host;
 mod locked;
-mod negate;
+pub(super) mod negate;
 
+use self::board::Board;
 use super::dep::trial;
 use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, sig, sig_of};
 use crate::ce::part::{Part, Rel, zone_bit};
@@ -409,36 +412,6 @@ impl Walk<'_, '_> {
         (fl.self_only || p.cda).then_some(src)
     }
 
-    fn controls_commander(&self, ctl: u8) -> bool {
-        let bf = zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::battlefield(self.f.n),
-        );
-        let made = status::PHASED_OUT | status::TOKEN | status::COPY;
-        for &si in bf {
-            let si = usize::from(si);
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            if slot.status & made != 0
-                || slot.owner() != ctl
-                || gx_state::event::emit::commander::index_of(slot.cmdr).is_none()
-                // Engine point `second-commander-ignored` (wrong, CR 702.124e):
-                // only the first designated commander is "your commander".
-                || (gx_state::mutant::on("second-commander-ignored")
-                    && gx_state::event::emit::commander::index_of(slot.cmdr) != Some(0))
-            {
-                continue;
-            }
-            if self.entry(si).is_some_and(|w| w.controller() == ctl) {
-                return true;
-            }
-        }
-        false
-    }
-
     /// Whether `e` exists in this walk (CR 613.6): a record always, a static
     /// once started, a granted static while not dormant and still in the grant
     /// table (CR 113.10b, 113.10c), or a printed static while its source still
@@ -515,162 +488,13 @@ impl Walk<'_, '_> {
         use crate::ce::part::static_cond;
         let ctl = effect_controller(self.f, self.walk, e);
         let code = e.reserve as u8;
-        if code == static_cond::COMPOUND {
-            return self.compound_holds(e, ctl);
-        }
         if let Some(over) = over.filter(|_| code == static_cond::CONTROLS_AT_LEAST) {
             return self
                 .controls_over(e, over, trial::ALL)
                 .is_some_and(|(have, need)| need == 0 || have >= need);
         }
-        let (mut arg, mut filter) = ((0, 0), None);
-        // Two codes keep an argument for the flag of a negation alone (`turned` reads it).
-        let bare = matches!(
-            code,
-            static_cond::DURING_YOUR_TURN | static_cond::CITYS_BLESSING
-        );
-        if !bare && static_cond::gate(code).arg {
-            // A source slot that is gone holds nothing.
-            let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-                return false;
-            };
-            arg = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-            if matches!(
-                code,
-                static_cond::CONTROLS_AT_LEAST
-                    | static_cond::HOST_MATCHES
-                    | static_cond::SOURCE_MATCHES
-            ) {
-                filter = crate::ce::cond::entry_filter(self.f, self.prog, slot, e);
-            }
-        }
-        let ask = compound::Ask {
-            e,
-            code,
-            arg,
-            filter,
-        };
-        self.asked(&ask, ctl)
-    }
-
-    /// Whether condition `q` holds with `ctl` as its "you" (CR 109.5).
-    fn asked(&self, q: &compound::Ask<'_>, ctl: u8) -> bool {
-        use crate::ce::part::static_cond;
-        let (mask, n) = q.arg;
-        match q.code {
-            static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
-            static_cond::HAS_DESIGNATION => crate::ce::seat_designated(self.f, ctl, mask),
-            static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
-            static_cond::CONTROLS_AT_LEAST => {
-                n == 0 || self.count_gate(q.e, mask, ctl, q.filter) >= i32::from(n)
-            }
-            static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
-            static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(q.e) == Some(true),
-            static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(q.e) == Some(false),
-            static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => self.host_matches(q, ctl),
-            // CR 102.1, 500.1: the controller is the active player.
-            static_cond::DURING_YOUR_TURN => ctl == self.f.active,
-            static_cond::LIFE_AT_LEAST => self
-                .f
-                .seats
-                .get(usize::from(ctl))
-                .is_some_and(|s| s.life >= i32::from(n)),
-            c if crate::ce::cond::is_yard(c) => self.yard_holds(q, ctl),
-            static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
-            static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
-            static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
-            static_cond::LINKED_CREATURE_CARD => {
-                crate::ce::linked::entry_holds(self.f, self.prog, q.e.src, n)
-            }
-            // The seat's life total over the one it started at (CR 119.1,
-            // 103.4): `i32`, so a total below the start is negative and
-            // fails every `n` of one or more, never a wrapped positive.
-            static_cond::LIFE_OVER_START => self
-                .f
-                .seats
-                .get(usize::from(ctl))
-                .zip(derive::start_life(self.f.seat_facts, usize::from(ctl)))
-                .is_some_and(|(s, start)| {
-                    if q.arg.0 == static_cond::AT_MOST_HALF {
-                        s.life <= start / 2
-                    } else {
-                        s.life - start >= i32::from(n)
-                    }
-                }),
-            _ => true,
-        }
-    }
-
-    /// Whether tally `id` of `ctl` holds the entry of `src` itself, for a static that asks for
-    /// another's (CR 400.7): the source's `gx_prog::spell::tally::OWN_ENTRY` mark tells.
-    fn own_entry(&self, id: u16, ctl: u8, src: u32) -> bool {
-        use crate::repl_index::unearth::{has_live_links, live_links};
-        use gx_prog::spell::tally::{OWN_ENTRY, own_entry};
-        let (f, watches) = (self.f, self.prog.history_watches());
-        // The value with every flag: whether the watch asks for another at all.
-        own_entry(watches, id, ctl, !7 | u16::from(ctl))
-            && has_live_links(f.links_free, f.links.len())
-            && live_links(f.links_free, f.links.len())
-                .filter_map(|i| f.links.get(i))
-                .any(|r| {
-                    r.link == OWN_ENTRY && r.owner == src && own_entry(watches, id, ctl, r.value)
-                })
-    }
-
-    /// Whether `ctl`'s own this-turn tally `id` (CR 500.4) is at least `n` (CR 611.3a).
-    #[cold]
-    #[inline(never)]
-    fn history_holds(&self, (id, n): (u16, u8), ctl: u8, src: u32) -> bool {
-        gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
-        let tally = |s: usize| {
-            self.f
-                .history
-                .get(s)
-                .and_then(|h| h.get(usize::from(id)))
-                .map_or(0, |&t| i32::from(t))
-        };
-        // Engine point: every seat's tally counts, not only the
-        // controller's own (CR 611.3a, "under your control").
-        let have = if gx_state::mutant::on("static-turn-history-any-seat") {
-            (0..self.f.n_seats).map(tally).sum()
-        } else {
-            tally(usize::from(ctl)) - i32::from(self.own_entry(id, ctl, src))
-        };
-        // Engine point: "two or more" reads as "more than two" (CR 611.3a).
-        if gx_state::mutant::on("static-turn-history-strict") {
-            have > i32::from(n)
-        } else {
-            have >= i32::from(n)
-        }
-    }
-
-    /// Whether some living opponent of `ctl` has at least `n` seat counters of
-    /// kind `id` (CR 122.1f, 611.3a, 102.2, 800.4a).
-    #[cold]
-    #[inline(never)]
-    fn opponent_seat_counters_holds(&self, (id, n): (u16, u8), ctl: u8) -> bool {
-        let need = u16::from(n);
-        let kind = id as u8;
-        (0..self.f.n_seats.min(8)).any(|s| {
-            s != usize::from(ctl)
-                && (self.f.left & (1u8 << s)) == 0
-                && s < self.f.seats.len()
-                && gx_state::event::counter::of_seat(self.f.seats, self.f.seat_facts, s, kind)
-                    >= need
-        })
-    }
-
-    /// Whether the controller of the host of `e`'s source holds the monarch
-    /// designation, with the host's controller as the walk has it (CR 726.2,
-    /// 611.3a, 613.1b): `None` with no host (unattached or gone, CR 400.7) or
-    /// no such seat. A layer-2 control change of the host made earlier in this
-    /// walk counts, whatever the store controller still says.
-    fn host_monarch(&self, e: &CeEntry) -> Option<bool> {
-        let slot = self.f.slots.get(e.src as u16 as usize)?;
-        let host = self.f.resolve(slot.attached)?;
-        let ctl = self.entry(host)?.controller();
-        let bit = 1u8 << gx_state::event::designation::MONARCH;
-        Some(self.f.seats.get(usize::from(ctl))?.designations & bit != 0)
+        // A code no walk decides has no entry here unless it holds (`ce::cond::dynamic_holds`).
+        self.entry_asked(e, ctl).unwrap_or(true)
     }
 
     /// A `CONTROLS_AT_LEAST` entry `e`'s count over the trial copies `over`,

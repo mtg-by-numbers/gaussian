@@ -1,7 +1,7 @@
 //! The emblem lane (`gx_front::lower::lanes::emblem`): an effect that gives its
 //! controller an emblem with one static, triggered or activated ability lowers
 //! to `Effect::CreateEmblem` (CR 114.1, 114.2); two or more abilities lower to
-//! `Effect::CreateEmblemOf`; none, another actor or another kind of ability
+//! `Effect::CreateEmblemOf`, for other players to `Effect::EmblemFor`; none, or another kind of ability
 //! refuse `shape:emblem`. The shapes are those of real
 //! planeswalker ultimates, with invented content.
 
@@ -11,7 +11,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, evsubj};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::Effect;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 
 const TRIGGERED: &str = r#"{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choose":{"AsManyAsCan":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"EventSubject"},"kind":"One"}},"kind":"Sacrifice"},"result":4294967295},"kind":"Effect"}]},"event":{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}"#;
 const STATIC: &str = r#"{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"power":{"args":1,"kind":"Constant"},"toughness":{"args":1,"kind":"Constant"}},"kind":"Pump"}],"kind":"Ordinary"},"kind":"Static"}"#;
@@ -65,12 +65,17 @@ fn two_abilities_are_one_emblem_and_none_refuses() {
 }
 
 #[test]
-fn another_player_as_the_actor_refuses() {
+fn other_players_who_get_the_emblem_are_named() {
     let target = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
-    assert_eq!(
-        ability::effect(&emblem(&[TRIGGERED], target)),
-        Err("shape:emblem".to_owned())
-    );
+    let of = |actor| ability::effect(&emblem(&[TRIGGERED], actor));
+    assert!(matches!(
+        of(target),
+        Ok(Effect::EmblemFor(PlayerSet::One(PlayerRef::Target(0)), v)) if v.len() == 1
+    ));
+    assert!(matches!(
+        of(r#"{"kind":"All"}"#),
+        Ok(Effect::EmblemFor(PlayerSet::All, _))
+    ));
 }
 
 #[test]

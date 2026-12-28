@@ -290,11 +290,15 @@ fn read_after(
         e if whole_hand(e, &bound) => hands(&who, c, t)?,
         // The passes add their cards to one set, which this effect leaves (`results::gather`).
         Effect::Kept(id, _) if usize::from(*id) == t.this_way.at => return Ok(false),
-        Effect::Library(l) if matches!(**l, Library::ExileTop { .. }) => {
-            let id = u8::try_from(t.this_way.at).map_err(|_| OTHER)?;
-            let body = vec![Effect::Kept(id, Box::new(one.clone()))];
-            let x = ForEach { body, ..x.clone() };
-            super::super::results::gather(&x.body, t, |t| super::line(&x, c, t))?;
+        // Handled as one batch across all seats by `mill_this_way::each_own` (CR 101.4).
+        Effect::Library(l)
+            if matches!(
+                **l,
+                Library::ExileTop { player, .. } | Library::ExileTopFaceDown { player, .. }
+                    if player == PlayerRef::Bound(x.binding)
+            ) =>
+        {
+            return Ok(false);
         }
         _ => return Err(OTHER.into()),
     }

@@ -24,6 +24,7 @@
 //! gives a buffer byte-equal to the one at the mark.
 
 use crate::event::Event;
+use crate::store::d01_store_identity_zones::Slot;
 
 mod capacity;
 pub use capacity::Capacity;
@@ -108,6 +109,11 @@ pub trait FullLog {
     }
     /// Append one event row to the ring and fold it into the chain hash.
     fn append(&mut self, ev: &Event);
+    /// The store's `slots` and the mask of the seats that have `left`, as the row just
+    /// appended left them: for a log that tells players what they saw as it happened (17).
+    /// `emit` calls it; the default does nothing and inlines to nothing.
+    #[inline]
+    fn folded(&mut self, _ev: &Event, _slots: &[Slot], _left: u8) {}
     /// The ring tail and chain hash, saved beside an open undo mark (03, `Full` journal mark).
     fn mark(&self) -> FullMark;
     /// Check that a rollback to `mark` can run, changing nothing (rollback

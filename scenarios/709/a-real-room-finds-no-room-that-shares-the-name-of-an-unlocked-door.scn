@@ -1,0 +1,59 @@
+# CR 709.5, 201.2a: p1 searches for a Room without a name in common with a Room p1 controls (Oracle id 927fa223). One Room has
+# one door unlocked, so its other card is not offered. Another has no door unlocked and so no name: its other card is.
+scenario a-real-room-finds-no-room-that-shares-the-name-of-an-unlocked-door
+cites 709.5 201.2a
+source cr-rule 709.5
+seats 4
+format commander
+tag room name search oracle multiplayer
+def "Stand-in Stairs" oracle 927fa223-69a3-4563-80b1-b578f3d031f1
+def "Stand-in Red Room" oracle 4122720b-cad9-4ebb-b458-be71411c21e3
+def "Stand-in Green Room" oracle 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7
+def "Stand-in White Room" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+
+[setup]
+card p1 hand "Stand-in Stairs" as @s
+card p1 hand "Stand-in Red Room" as @a
+card p1 graveyard "Stand-in Green Room" as @g
+card p2 battlefield "Stand-in White Room" as @w
+card p1 library "Stand-in Red Room" as @a2
+card p1 library "Stand-in Green Room" as @g2
+card p1 library "Stand-in Stairs" as @s2
+card p1 library "Stand-in White Room" as @w2
+mana p1 {4}{R}{3}{U}
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @g battlefield
+p1 cast @a face 2 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @w2
+offered choose @g2
+not-offered choose @a2
+not-offered choose @s2
+
+[actions]
+p1 choose @g2
+
+[expect]
+zone @g2 hand

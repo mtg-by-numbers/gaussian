@@ -1,0 +1,44 @@
+# The first mode (Oracle id 77dd6ce0): p1 sacrifices a creature, draws a card, then puts a creature card and a land
+# card from their hand onto the battlefield.
+scenario a-real-sorcery-draws-for-a-sacrifice-and-puts-a-creature-and-a-land
+cites 202.1
+source cr-rule 202.1
+seats 4
+format commander
+tag sorcery modal sacrifice choice oracle multiplayer
+def "Stand-in Decision" oracle 77dd6ce0-91fc-4e71-99ff-47cdf3359067
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mid Beast" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Snow Free Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Decision" as @d
+card p1 battlefield "Small Bear" as @x
+card p1 battlefield "Mid Beast" as @y
+card p1 hand "Small Bear" as @a
+card p1 library "Snow Free Land" as @l
+mana p1 {3}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d mode 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p1 choose 1
+p1 choose @a
+p1 choose @l
+
+[expect]
+zone @x graveyard
+zone @y battlefield
+zone @a battlefield
+zone @l battlefield
+count p1 hand 0

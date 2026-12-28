@@ -1,0 +1,35 @@
+# The result of the roll is the number of cards above the permanent (CR 706.4, 401.7).
+scenario a-real-land-rolls-a-die-for-how-deep-a-permanent-goes
+cites 401.7
+source cr-rule 401.7
+seats 4
+format commander
+tag library zone oracle multiplayer
+def "Bury Land" oracle 199c7604-6b4b-4cec-b6c2-b6b2918b11c8
+def "Golem" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Filler Card" as @c
+card p2 library "Filler Card" as @d
+card p2 battlefield "Golem" as @t
+card p1 battlefield "Bury Land" as @l
+mana p1 {5}
+tape die 10 3
+card p1 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l ability 1 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l exile
+library p2 @a @b @c @t @d

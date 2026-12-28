@@ -131,9 +131,6 @@ pub const PAY_SOME: u16 = 1 << 11;
 const ANY: u8 = 4;
 /// The `max` of the ask's `Choose` for a payment of one or more ([`PAY_SOME`]).
 const SOME: u8 = 5;
-/// The most units an any-amount payment offers (the pick's option count is
-/// one more, kept in a byte).
-const ANY_MOST: u32 = 250;
 /// The `Choose` `min` bit of a scaled payment.
 const SCALED: u8 = 0x80;
 /// The cost-only frame's scale: the cost plan's `x` field, holding [`SCALE_ON`]
@@ -571,7 +568,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let me = activate::cost_only::place(cx, src);
     // Payable amounts only shrink as the count grows: bisect the most.
-    let (mut lo, mut hi) = (0, ANY_MOST);
+    let (mut lo, mut hi) = (0, u32::from(gx_prog::op::ANY_MOST));
     // CR 107.14: an energy unit is paid out of the count held, which the mana
     // bisect below does not see.
     if let Some(m) = activate::cost_only::energy_most(cx, seat, &ab) {

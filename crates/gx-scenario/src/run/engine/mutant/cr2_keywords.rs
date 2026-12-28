@@ -161,7 +161,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashControllerFirst, &["701.30c"]),
     (M::ClashMovesEarly, &["701.30c"]),
     (M::ProliferateOnlyOneKind, &["701.34"]),
-    (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
     (M::SupportSkipsOne, &["701.41", "701.41a"]),
     (M::SupportSkipsOne, &["701.41a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
@@ -171,6 +170,16 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook is on the stand-in's routine; a real card's is compiled.
+    (
+        M::ProliferateUnchosenToo,
+        &["701.34a"],
+        &[
+            "proliferate-adds-one-of-each-kind-to-the-chosen",
+            "proliferate-chooses-any-number-at-once",
+            "proliferate-may-choose-nothing",
+        ],
+    ),
     // The hook is on the stand-in's routine; a real card's is compiled.
     (M::AdaptAlways, &["701.46", "701.46a"], &["adapt-adds-counters-only-with-none"]),
     // The hook is on the stand-in's routine; a real card's is compiled.

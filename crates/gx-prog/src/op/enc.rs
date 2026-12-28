@@ -20,6 +20,14 @@ pub const CTX_SLOTS: u16 = 8;
 /// far below it), and `FOLLOW` refuses any other operand.
 pub const FOLLOW_SUBJECT: Arg = Arg::Imm(0xFFFF);
 
+/// `FOLLOW`'s operand that names what the resolving ability's source became in
+/// a graveyard (CR 400.7, 400.7e, 713.8c).
+pub const FOLLOW_SOURCE_GRAVE: Arg = Arg::Imm(0xFFFE);
+
+/// `FOLLOW`'s operand that names what the resolving ability's source became in
+/// exile (CR 400.7, 400.7e, 713.8c).
+pub const FOLLOW_SOURCE_EXILE: Arg = Arg::Imm(0xFFFD);
+
 /// `ENTER_ATTACKING`'s third operand: the op speaks of what the ops after it put onto the battlefield
 /// (CR 508.4), and its first operand is not read.
 pub mod next_attack {

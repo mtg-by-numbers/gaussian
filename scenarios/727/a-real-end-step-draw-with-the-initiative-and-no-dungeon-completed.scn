@@ -1,0 +1,28 @@
+# At the beginning of their end step a player with the initiative draws a card, and one more if they
+# have completed a dungeon. p1 has completed none.
+scenario a-real-end-step-draw-with-the-initiative-and-no-dungeon-completed
+cites 727.1
+source cr-rule 727.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Night Scout" oracle 280e05c5-7ab4-45bf-aa15-e594cec49ef3
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+card p1 battlefield "Night Scout"
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 op DESIGNATE p1 initiative 1
+p1 pass-to p1 empty
+p1 pass-to p1 end
+p1 pass-to p1 empty
+
+[expect]
+count p1 hand 1

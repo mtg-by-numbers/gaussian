@@ -1,0 +1,68 @@
+# Four seats. A real planeswalker (Oracle id 20dbfc9a) gives a target player an emblem that copies each instant or sorcery
+# spell they cast. The player who got it is its "you" (114.2, 113.8): p2's spell is copied, and the one of p1, whose
+# ability made it, is not.
+scenario a-real-emblem-copies-the-spells-of-the-player-who-got-it
+cites 114.2 113.8
+source cr-rule 114.2
+seats 4
+format commander
+tag planeswalker emblem target copy trigger oracle multiplayer
+def "Twin Walker" oracle 20dbfc9a-172e-4065-bfde-d40de3131787
+def "Stand-in Study" oracle 0101f891-e54c-43e5-86f3-263d95060fcd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Twin Walker" as @w counter loyalty 9
+card p1 battlefield "Moss Bear" as @bear tapped
+card p1 hand "Stand-in Study" as @mine
+card p2 hand "Stand-in Study" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}
+mana p2 {1}{U}
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 activate @w ability 2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @mine target @bear
+
+[expect]
+count p1 stack 1
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @theirs target @bear
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1
+count p2 hand 2

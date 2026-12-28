@@ -167,6 +167,18 @@ fn moved_count(
     super::mill_this_way::count(r.k, f, c, t)
 }
 
+/// How many objects of `s` an instruction before it moved, affected or created (CR 608.2c), when `s` is such a set.
+fn of_this_way(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<String, Refusal>> {
+    if let Some(r) = super::results::any(s) {
+        return Some(moved_count(r, c, t));
+    }
+    match *s {
+        ObjSet::Affected(k) => Some(super::affected::count(k, c, t)),
+        ObjSet::Created(_) => Some(super::created::count(t)),
+        _ => None,
+    }
+}
+
 pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     if let Some(r) = super::look_back::kept(v, t) {
         return Ok(r);
@@ -182,11 +194,8 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
         // CR 603.12: the number `REFLEX` took along.
         Value::Count(_) if super::reflexive::of_the_moved(v) => Ok("ctx.event_n".into()),
         Value::Count(s) => {
-            if let Some(r) = super::results::any(s) {
-                return moved_count(r, c, t);
-            }
-            if let ObjSet::Affected(k) = **s {
-                return super::affected::count(k, c, t);
+            if let Some(n) = of_this_way(s, c, t) {
+                return n;
             }
             // CR 603.7c: a delayed trigger that holds cards counts the ones it still holds, as the
             // group of its own event.
@@ -359,6 +368,7 @@ fn count_prefix(
         from,
         to,
         reg: k,
+        exact: b.counts.iter().any(|c| c.start == r.start && c.min_x),
     });
     t.next = base;
     Ok(())

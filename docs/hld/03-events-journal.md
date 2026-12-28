@@ -898,7 +898,9 @@ the row in the same batch (it is no row of the batch's replacement staging: noth
 recipient adds a bit. Id `0x7E96` on an object holds who put counters on it this turn, those it entered with included (CR 122.6, 122.6a):
 bits 0 to 7 the seats that put any, bits 8 to 15 those that put a +1/+1 counter. `act::counters_put` writes it in the
 batch of the `AddCounters` row, and only for a program that asks (`rare` bit 17); the filter atom `COUNTERS_PUT` reads
-it. An object that leaves and comes back is a new object without the mark (CR 400.7). A once-each-turn key sets bit 15 on the routine id and stores the turn number; the sweep frees a key whose turn is not
+it. Id `0x7E98` on a permanent that was tapped to crew another holds the tag of that one, `0x7E99` the same for saddle,
+one row for each pair (CR 702.122c, 702.171c), written as the cost is paid and only for a program that asks (`rare` bit 30); the
+filter atom `CREWED` reads it. An object that leaves and comes back is a new object without either mark (CR 400.7). A once-each-turn key sets bit 15 on the routine id and stores the turn number; the sweep frees a key whose turn is not
 the current one. When the pool is empty the sweep tests one bitmap word and emits nothing, so a quiet game pays nothing.
 The cost of the links choice is a linear scan of used rows on read, which is why a hot read belongs in a counter or the facts word.
 

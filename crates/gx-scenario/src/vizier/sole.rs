@@ -75,6 +75,11 @@ impl Driver<'_> {
         {
             return Ok(Some(Arg::Int(i64::from(code))));
         }
+        if let Some((seat, _)) = self.read()?.decision
+            && let Some(answer) = self.unanswered_by(usize::from(seat), a, p)
+        {
+            return Ok(Some(answer));
+        }
         if let Some(one) = self.sole_pick(a, p)? {
             return Ok(Some(one));
         }

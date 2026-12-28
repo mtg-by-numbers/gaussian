@@ -285,6 +285,33 @@ fn a_target_ban_keeps_what_it_guards_apart_from_what_it_bars() {
     assert!(of(IrScope::This, vec![ban(not)], None).is_err());
 }
 
+/// CR 602.5: "its activated abilities can't be activated" names its objects in the rule's filter, for
+/// every player; one said of a player binds that player, and none has a condition.
+#[test]
+fn an_activation_ban_names_its_sources_in_its_filter() {
+    use gx_front::ir::filter::Filter;
+    use gx_front::ir::rule::Activated;
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::unusable;
+    let of = |scope: IrScope, which: Activated, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let rule = Rule::CantActivateSome(which, Filter::Any);
+        let changes = vec![Change::Rule(Box::new(rule))];
+        let s = StaticAbility { scope, changes, cond };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let row = of(IrScope::This, Activated::NotMana, None).expect("compiles");
+    let r = row.player_rules[0];
+    assert_eq!((r.what(), unusable::which(r.n)), (kind::CANT_ACTIVATE, unusable::NOT_MANA));
+    assert!(r.binds(false) && !r.is_wide());
+    let you = IrScope::Players(PlayerSet::One(PlayerRef::You));
+    let row = of(you, Activated::Loyalty, None).expect("compiles");
+    let r = row.player_rules[0];
+    assert_eq!((r.kind, unusable::which(r.n)), (kind::CANT_ACTIVATE, unusable::LOYALTY));
+    let when = Some(StaticCond::SourceAttackingAlone);
+    assert!(of(IrScope::This, Activated::NotMana, when).is_err());
+}
+
 /// CR 702.11c: the seat's hexproof is one rule, with no filter.
 #[test]
 fn player_hexproof_compiles_to_one_rule() {

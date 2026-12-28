@@ -204,6 +204,7 @@ fn pick(
     t.lines.push(format!("CHOOSE_VALUE r{d}, #{imm}, {seat}"));
     let (saved_look, saved_found) = (t.look_used, t.found_live);
     let (mut any_look, mut any_found) = (false, false);
+    let bound = t.bound_values.len();
     let mut ends = Vec::new();
     let mut paid: Vec<Vec<u8>> = Vec::new();
     for (i, list) in lists.iter().enumerate() {
@@ -221,6 +222,8 @@ fn pick(
         paid.push(super::pay::results_since(t, before));
         any_look |= t.look_used;
         any_found |= t.found_live;
+        // The found card of one list is read by no step after the choice: another list may have run.
+        t.bound_values.truncate(bound);
         t.release(mark, c);
         if let Some(at) = skip {
             ends.push(hole(t));

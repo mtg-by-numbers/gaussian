@@ -142,10 +142,16 @@ pub(super) fn order(
     w: &mut Walk<'_, '_>,
     l: u8,
     ents: &[u8],
-    (from, n_entries): (usize, usize),
+    (mut from, n_entries): (usize, usize),
     kw_from: &mut u64,
     mem: &mut [u32],
 ) -> Result<usize, DeriveError> {
+    // CR 613.1c: a name is set before layer 4, whose order is worked out next, whatever is newer.
+    while from < n_entries && ce::layer_at(ents, from) == layer::L3 {
+        let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * from..).unwrap_or(&[]));
+        w.apply_entry(&e, mem)?;
+        from += 1;
+    }
     let mut to = from;
     while to < n_entries && ce::layer_at(ents, to) <= l {
         to += 1;

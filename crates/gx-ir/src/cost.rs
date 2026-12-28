@@ -138,6 +138,18 @@ impl ManaCost {
     }
 }
 
+/// Whose cost a [`CostPart::TapPower`] is: who "crews" and who "saddles" a permanent is told by it
+/// (CR 702.122b, 702.171c), and a bonus to crewing Vehicles counts to crew's alone (CR 702.122a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PowerTap {
+    /// Crew's (CR 702.122a).
+    Crew,
+    /// Saddle's (CR 702.171a).
+    Saddle,
+    /// An ability's that is neither.
+    Neither,
+}
+
 /// One part of a cost (CR 118, 602.1a).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CostPart {
@@ -189,8 +201,8 @@ pub enum CostPart {
         power: u8,
         /// The objects chosen from.
         set: ObjSet,
-        /// Whether it is saddle's cost: a bonus to crewing Vehicles does not count to it.
-        saddle: bool,
+        /// Which keyword's cost it is.
+        of: PowerTap,
     },
     // M1T-2 (re-land of #1647)
     /// Not paid: the mana part of this ability's cost is reduced by `per`
@@ -352,6 +364,14 @@ pub enum CostPart {
         mana: ManaCost,
         /// What each `{X}` is; below 0 is 0 (CR 107.1b).
         x: Value,
+    },
+    /// Reveal cards of the payer's hand (CR 701.20a), so many of them or, without a number, any number. A
+    /// price as a permanent enters ([`crate::enter::Price`]) is the only cost it stands in.
+    RevealCards {
+        /// How many; `None` for any number.
+        count: Option<u8>,
+        /// What each card must be.
+        filter: Filter,
     },
 }
 

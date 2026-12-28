@@ -97,7 +97,14 @@ pub(super) fn line(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> R
 /// everything else is looked at by a row that keeps no one, so that no departure ends it.
 pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mut rows = Vec::new();
-    crate::replace::row(&x.repl, &mut rows, &mut c.made_filters(t.st))?;
+    let mut pf = c.made_filters(t.st);
+    // CR 614.11: the ability's effect table names the routine; `layout::granted` puts its number in the row.
+    if crate::replace::drawn::run(&x.repl).is_some() {
+        let part = crate::effects::next_part(t)? / crate::effects::SLOT;
+        pf.run = Some(u8::try_from(part).map_err(|_| "engine:effect count")?);
+        t.copies_given += 1;
+    }
+    crate::replace::row(&x.repl, &mut rows, &mut pf)?;
     let mut form = ends(&x.until)?;
     if x.once {
         form |= SHIELD_BODY_ONCE;

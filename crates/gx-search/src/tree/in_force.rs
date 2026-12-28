@@ -62,6 +62,7 @@ fn sets_state(p: &Part) -> bool {
             | Op::SetPt
             | Op::SetPower
             | Op::SetToughness
+            | Op::SetName
     ) && !p.cda
         && !p.from_regs
 }

@@ -56,11 +56,6 @@ pub use crate::marks::link::MADE_UNLINKED;
 /// engine mark registry.
 pub use crate::marks::link::RIOT as RIOT_LINK;
 
-/// `LinkSet` link id on a reveal land holding the index its controller chose
-/// (0 reveal a card, 1 enter tapped; CR 701.20a, 118.12), from the engine mark
-/// registry.
-pub use crate::marks::link::REVEAL as REVEAL_LINK;
-
 /// `LinkSet` link id of a staged optional life payment, or else tapped, (CR 614.1c,
 /// 119.4), its row operand the life; from the engine mark registry.
 pub use crate::marks::link::ENTER_PRICE as ENTER_PRICE_LINK;
@@ -83,9 +78,6 @@ pub const ENTER_PRICE_DECLINE: u16 = 1;
 pub use crate::marks::link::ENTERS_UNDER as ENTERS_UNDER_LINK;
 /// `LinkSet` link id of a staged "may enter as a copy" choice (CR 614.1c, 707.2), from the registry.
 pub use crate::marks::link::ENTRY_COPY as ENTRY_COPY_LINK;
-
-/// The reveal-land answer that declines the reveal: it enters tapped.
-pub const REVEAL_DECLINE: u16 = 1;
 
 /// `LinkSet` link id on an entering permanent with unleash holding the index
 /// its controller chose (0 the +1/+1 counter, 1 none; CR 702.98a), from the
@@ -301,6 +293,18 @@ pub fn marks<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Marks {
 
 /// The slices of `r` a choice is read from.
 pub fn choices<'a, B: ?Sized>(r: &'a Regions<'_, B>) -> Choices<'a> {
+    Choices {
+        links: r.links,
+        links_free: r.links_free,
+        ce: r.ce,
+        ce_free: r.ce_free,
+        locked: r.locked,
+        slots: r.slots,
+    }
+}
+
+/// [`choices`] for a caller that holds the store only to read it.
+pub fn choices_ref<'a>(r: &gx_state::event::RegionsRef<'a>) -> Choices<'a> {
     Choices {
         links: r.links,
         links_free: r.links_free,
@@ -556,7 +560,6 @@ pub(crate) fn protector_cx<G: EmitStore + ?Sized>(
 pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
     gx_prog::chosen::of_link(rec.link).is_some()
         || rec.link == RIOT_LINK
-        || rec.link == REVEAL_LINK
         || rec.link == UNLEASH_LINK
         || rec.link == DEVOUR_LINK
         || rec.link == AMPLIFY_LINK

@@ -7,7 +7,8 @@ pub const L1A: u8 = 1;
 pub const L1B: u8 = 2;
 /// 2: control (CR 613.1b).
 pub const L2: u8 = 3;
-/// 3: text (CR 613.1c). Not built.
+/// 3: text (CR 613.1c): the names an effect sets alone (612.8). Its entries sort before layer 4's and
+/// ride that layer's sweep, so the walk has no pass for them.
 pub const L3: u8 = 4;
 /// 4: types (CR 613.1d).
 pub const L4: u8 = 5;
@@ -31,10 +32,13 @@ pub const PLAYER: u8 = 12;
 pub const RULES: u8 = 13;
 /// Every layer the walk runs, in order.
 pub const WALK: [u8; 8] = [L2, L4, L5, L6, L7A, L7B, L7C, L7D];
-/// Whether the walk applies parts of this layer (1b and 3 are not
-/// built as entries: 1b is the store's face-down profile, 11).
+/// Whether the walk applies parts of this layer (1b is not
+/// built as entries: it is the store's face-down profile, 11).
 /// 1a runs before [`WALK`], over the leading entries only (they sort
 /// first), so a game with no copy effect pays one entry read.
 pub const fn built(l: u8) -> bool {
-    matches!(l, L1A | L2 | L4 | L5 | L6 | L7A | L7B | L7C | L7D | RULES)
+    matches!(
+        l,
+        L1A | L2 | L3 | L4 | L5 | L6 | L7A | L7B | L7C | L7D | RULES
+    )
 }

@@ -42,12 +42,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BeholdHandUnread,
         &["701.4a"],
-        &["a-real-behold-takes-a-permanent-or-a-card-in-hand"],
+        &[
+            "a-real-behold-takes-a-permanent-or-a-card-in-hand",
+            "a-real-land-that-asks-to-behold-takes-a-permanent-or-a-card-in-hand",
+        ],
     ),
     (
         M::CastBeholdNoHand,
         &["701.4a"],
-        &["a-real-behold-pays-a-spells-additional-cost"],
+        &[
+            "a-real-behold-pays-a-spells-additional-cost",
+            "a-real-counterspell-beholds-a-planeswalker-card-in-hand",
+        ],
     ),
     (
         M::BeholdCountsItself,

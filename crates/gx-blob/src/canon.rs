@@ -450,11 +450,15 @@ fn held_marks(p: &Parts<'_>, w: &mut W<'_>, (r, d): (&Lki, u64)) {
 }
 
 /// A `ce` record with what names objects or time zeroed: its `until` stays
-/// when it is a counter id (`dur::WHILE_COUNTER`), which names no object, and
+/// when it is a counter id (`dur::WHILE_COUNTER`), a turn's number
+/// (`dur::END_OF_YOUR_NEXT_TURN`) or a step's code (`dur::UNTIL_STEP`), which name no object, and
 /// a live rules record zeroes its excluded `ObjRef` in `regs[0..2]` while
 /// keeping any target seat in `regs[2]`.
 fn blank_ce(x: &mut CeRecord) {
-    let until = if x.dur_kind == dur::WHILE_COUNTER {
+    let until = if matches!(
+        x.dur_kind,
+        dur::WHILE_COUNTER | dur::END_OF_YOUR_NEXT_TURN | dur::UNTIL_STEP
+    ) {
         x.until
     } else {
         0

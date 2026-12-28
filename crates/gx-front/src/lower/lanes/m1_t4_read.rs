@@ -132,9 +132,25 @@ pub(in crate::lower) fn in_event<T>(a: &Value, f: impl FnOnce() -> T) -> T {
     }
 }
 
+/// The count expr of the lone target spec of the triggered ability `a` when it is exactly a number read
+/// from the game (CR 603.3d, 601.2c). It is lowered as a run word alone, which needs that many targets.
+fn exact(a: &Value) -> Option<Value> {
+    let mut x = a.clone();
+    let x = inner(&mut x)?;
+    let [t] = raw(raw(raw(x, "args")?, "announcement")?, "targets")?.arr()? else {
+        return None;
+    };
+    let c = raw(raw(t, "count")?, "Exactly")?;
+    (raw(x, "kind")?.str()? == "Triggered" && raw(c, "kind")?.str()? != "Constant").then(|| c.clone())
+}
+
 fn ability(a: &Value) -> Answer<Ability> {
     if let Some(n) = big_word_cap(a) {
         return crate::lower::xrun::read(a, gx_ir::value::Value::Fixed(n)).map(Ok);
+    }
+    if let Some(n) = exact(a) {
+        let n = in_event(a, || crate::lower::filter::number(&n)).ok()?;
+        return crate::lower::xrun::read(a, n).map(Ok);
     }
     let (spread, start, places, max) = word(a)?;
     let max = match in_event(a, || crate::lower::filter::number(&max)) {

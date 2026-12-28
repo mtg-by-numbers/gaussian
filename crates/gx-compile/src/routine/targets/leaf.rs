@@ -72,7 +72,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                     cost(x, seen);
                 }
             }
-            CostPart::Behold(f) => filter(f, seen),
+            CostPart::Behold(f) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
         }
     }
 }

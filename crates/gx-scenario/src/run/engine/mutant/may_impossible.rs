@@ -48,7 +48,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BarredTurnUpOffered,
         &["116.2b"],
-        &["a-real-aura-keeps-a-face-down-creature-face-down-until-it-leaves"],
+        &["a-real-aura-keeps-a-manifested-creature-card-from-being-turned-up-for-its-mana-cost"],
     ),
 ];
 

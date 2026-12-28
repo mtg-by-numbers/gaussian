@@ -40,6 +40,7 @@ pub(super) fn late(op: Op) -> bool {
     !matches!(
         op,
         Op::Control
+            | Op::SetName(_)
             | Op::AddTypes(_)
             | Op::SetTypes(_)
             | Op::RemoveTypes(_)
@@ -117,10 +118,24 @@ fn history_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     }
 }
 
-/// Whether a gate may read the counters its filter asks for: those of what it counts, never an
-/// attachment too, which does not make the walk count again as it moves.
-fn counts_counters(pf: &gx_prog::filter::Filter, counted: bool) -> bool {
-    counted && !pf.reads_worn() && !pf.reads_host()
+/// What the filter of a count may read of the permanents it counts, beside their zone and
+/// characteristics, and of its context. The walk counts again when a status moves while such a gate
+/// is live (`gx-view` `ce::head::special::STATUS_SCOPE`; CR 110.5), when a counter comes or goes (CR
+/// 122.1, `chars::seed::COUNT_READS`) and when any permanent is attached or comes off (CR 700.9): the
+/// gate's source is in every walk, and it reads the attachments as they are. The commander mark
+/// never moves (CR 903.3).
+fn counted_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
+    let worn = if pf.reads_worn() {
+        f::ATTACH | f::CONTROLLER
+    } else {
+        0
+    };
+    let mark = if pf.reads_commander() {
+        f::DESIGNATION
+    } else {
+        0
+    };
+    f::TAPPED | f::COUNTERS | worn | mark
 }
 
 /// The compiled gate filter of a `ControlsWhere` static (`what` is
@@ -148,20 +163,12 @@ pub(super) fn filter(
     };
     no_common_colour(filter, what)?;
     let counted = what == "controls where";
-    // A count reads the tapped status of the permanents it counts (CR 110.5):
-    // `chars` walks again when a status moves while such a gate is live
-    // (`gx-view` `ce::head::special::STATUS_SCOPE`), and when a counter comes or goes
-    // (CR 122.1, `chars::seed::COUNT_READS`).
-    let (fills, moves) = if counted {
-        (crate::filter::fills::GATE, f::TAPPED | f::COUNTERS)
-    } else {
-        (0, 0)
-    };
+    let fills = crate::filter::fills::GATE * u16::from(counted);
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
-    let host_history = if what == "host matches" {
-        history_reads(&pf)
-    } else {
-        0
+    let moves = match what {
+        "controls where" => counted_reads(&pf),
+        "host matches" => history_reads(&pf),
+        _ => 0,
     };
     // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
     let pt = if counted && parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
@@ -170,20 +177,16 @@ pub(super) fn filter(
         0
     };
     let reads_ok = pf.chars_reads & !(CHARS | pt) == 0
-        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history | moves) == 0
-        && !(what == "controls where" && pf.reads_turn_history())
+        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | moves) == 0
+        && !(counted && pf.reads_turn_history())
         && !pf.reads_combat_defender()
         && !pf.reads_defending()
-        && pf.ctx_reads & !(f::ZONE | f::CONTROLLER) == 0
+        && pf.ctx_reads & !(f::ZONE | f::CONTROLLER | moves & f::ATTACH) == 0
         && !pf.reads_mark()
         && !pf.reads_chosen()
-        && !(pf.reads_counters() && !counts_counters(&pf, counted));
+        && !(pf.reads_counters() && (!counted || pf.reads_host()));
     if !reads_ok {
-        let kind = if what == "controls where" {
-            ""
-        } else {
-            read_kind(&pf)
-        };
+        let kind = if counted { "" } else { read_kind(&pf) };
         return Err(format!("engine:static {what} reads{kind}"));
     }
     Ok(pf)

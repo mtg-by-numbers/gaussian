@@ -75,6 +75,9 @@ fn code(d: Duration) -> u16 {
         Duration::UntilSourceCast => 11,
         // `ce::dur::WHILE_IN_EXILE` (CR 702.99c).
         Duration::WhileSourceInExile => 12,
+        Duration::EndOfYourNextTurn => 13,
+        // `ce::dur::UNTIL_STEP` (CR 611.2a), the end step's code 10 above it.
+        Duration::UntilNextEndStep => 2 | 10 << 8,
     }
 }
 
@@ -89,6 +92,7 @@ fn every_duration_compiles_to_its_own_code() {
         Duration::WhileSourceTapped,
         Duration::WhileAffectedHasCounter(gx_ir::effect::Counter::Page),
         Duration::WhileSourcePhasedIn,
+        Duration::UntilNextEndStep,
     ];
     let mut seen = Vec::new();
     for d in all {

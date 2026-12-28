@@ -122,23 +122,29 @@ impl Exec<'_> {
 
 impl Exec<'_> {
     /// Runs `CHOOSE_VALUE dst, #CHOICE_NUMBER, seat`: the numbered options from the lowest number to
-    /// the highest that `dst` holds, those below the lowest left out (CR 107.1, 608.2d).
+    /// the highest that `dst` holds, those below the lowest left out (CR 107.1, 608.2d). A number of counters
+    /// to move is 0 unasked where none can move (CR 122.5).
     pub(super) fn choose_number_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let op = ins.op;
         let [a, _, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
-        let word = self.val(routine, a, pc, op)?;
-        let (Arg::Reg(reg), Some(Ok(word))) = (a, word.map(u16::try_from)) else {
+        // A number worked out from an object that is gone is none.
+        let word = self.val(routine, a, pc, op)?.unwrap_or(0);
+        let (Arg::Reg(reg), Ok(word)) = (a, u16::try_from(word)) else {
             return Err(bad);
         };
         let [lo, hi] = word.to_le_bytes();
-        if gx_prog::op::number_range(lo, hi).is_none() {
+        if word != 0 && gx_prog::op::number_range(lo, hi).is_none() {
             return Err(bad);
         }
         // A suspension inside an open batch would split it (D4).
@@ -146,6 +152,9 @@ impl Exec<'_> {
             return Err(ExecError::BatchNested(pc));
         }
         self.set(a, 0);
+        if word == 0 || !self.moves_the_number(g, d, routine, (pc.wrapping_add(1), reg)) {
+            return Ok(());
+        }
         let Some(s) = self.val(routine, c, pc, op)? else {
             return Ok(());
         };

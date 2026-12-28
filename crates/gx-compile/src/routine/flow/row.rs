@@ -9,9 +9,9 @@ use crate::routine::Text;
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
-use gx_ir::flow::Cond as C;
+use gx_ir::flow::{CausedBy, Cond as C};
 use gx_ir::value::{Cmp, Value};
-use gx_prog::spell::{Cond, On, cond};
+use gx_prog::spell::{Cond, On, cond, seat};
 
 pub(in crate::routine) mod alt;
 pub(in crate::routine) mod cast;
@@ -186,7 +186,9 @@ fn distinct_kind(p: DistinctProp) -> Option<u8> {
         DistinctProp::BasicLandTypes
         | DistinctProp::CreatureTypes
         | DistinctProp::ColourPairs
-        | DistinctProp::CounterKinds => {
+        | DistinctProp::CounterKinds
+        | DistinctProp::PlaneswalkerTypes
+        | DistinctProp::DoorNames => {
             return None;
         }
     })
@@ -419,6 +421,39 @@ fn source_in_its_zones(k: &C) -> bool {
         ),
         _ => false,
     }
+}
+
+/// The row of an event that a spell or ability causes (CR 603.2, 608.2), one that `f` describes, tested as it
+/// occurs and not again: the cause is no longer what resolves by then.
+pub(super) fn caused(
+    by: CausedBy,
+    f: Option<&Filter>,
+    on: Option<On>,
+    st: &Subtypes,
+) -> Result<Cond, Refusal> {
+    // CR 603.2: "its controller" is the player the event names, when it names one.
+    if by == CausedBy::EventPlayer && on != Some(On::Shuffles) {
+        return Err("engine:its controller of an event of no player".into());
+    }
+    let mut value = match by {
+        CausedBy::Anyone => i16::from(seat::ANY),
+        CausedBy::You => i16::from(seat::YOU),
+        CausedBy::Opponent => i16::from(seat::OPPONENT),
+        CausedBy::EventPlayer => cond::CAUSED_BY,
+    };
+    // Test-only wrong compile: whatever the cause is.
+    let f = f.filter(|_| !crate::toggle::on("caused-by-any-spell"));
+    if f.is_some() {
+        value |= cond::CAUSED_IS;
+    }
+    Ok(Cond {
+        kind: cond::CAUSED,
+        filter: f.map_or(Ok(gx_prog::filter::Filter::ANY), |f| {
+            filter::compile(f, Site::Other, st)
+        })?,
+        value,
+        ..Cond::NONE
+    })
 }
 
 /// The two members of the compound intervening "if" of body `b` (CR 603.4)

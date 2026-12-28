@@ -156,6 +156,8 @@ where
 {
     let mut settled = rows.entered;
     let mut entries = Late::new();
+    // Whether the batch may hold damage: the pass meets its row, or did before a question.
+    let mut hurt = cursor != 0 || floor::any_loss();
     while cursor < rows.n && rows.result & result::OWN_DEFERRED == 0 {
         // The pull refreshes `chars` first; both are then read shared.
         repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
@@ -165,7 +167,10 @@ where
         match phase1_pass::<STOPS, G>(g, pcx, ic, rows, from, (settled, stop))? {
             Pass::Done => break,
             Pass::Choose(choose) => return Ok(choose),
-            Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
+            Pass::Damage(at) => {
+                hurt = true;
+                cursor = advance(g, d, pcx, rows, at)?;
+            }
             Pass::Creation(at, answer) => {
                 if answer.is_none() && apnap::waits_for_earlier(g, rows, at) {
                     return Ok(Stop::ask(at));
@@ -188,6 +193,10 @@ where
         if let Some(c) = phase1_own((g, d, pcx), rows, from, (settled, entries, stop))? {
             return Ok(c);
         }
+        hurt = true;
+    }
+    if hurt {
+        floor::settle(g, d, pcx, rows)?;
     }
     if rows.result & result::HAS_PATCH != 0 {
         prune_orphan_patches(rows);
@@ -238,7 +247,7 @@ fn phase1_pass<const STOPS: bool, G: EmitStore + Source + ?Sized>(
         }
         let cand = alike::still(&idx, &ev, cand);
         if repl_index::is_empty(&cand) {
-            if ev.kind == K::DamageDealt as u8 || floor::may_hold(g, pcx.prog, &ev) {
+            if ev.kind == K::DamageDealt as u8 {
                 return Ok(Pass::Damage(cursor));
             }
             cursor = advance_plain(g, (pcx.prog, &ch), rows, cursor, &ev);

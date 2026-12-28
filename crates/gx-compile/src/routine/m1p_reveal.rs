@@ -183,7 +183,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
 
 /// Writes whether the card in register `o` ends the loop into `yes`: it passes the filter, or the
 /// running total of mana values has reached the number (CR 202.3).
-fn stops(
+pub(in crate::routine) fn stops(
     f: Option<&str>,
     sum: Option<(u8, u16)>,
     (yes, o): (u8, u8),

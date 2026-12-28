@@ -1,0 +1,44 @@
+# Any number of cards of the hand, whatever they are, enter face down as 5/5 artifact creatures (CR 708.2, 708.3).
+scenario a-real-planeswalker-puts-chosen-cards-from-the-hand-face-down-as-five-fives
+cites 708.3
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+def "Walker" oracle e5a95145-dc29-4bfc-bb14-b7a269268366
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Walker" as @w counter loyalty 7
+card p1 hand "Bear" as @a
+card p1 hand "Wood" as @b
+card p1 hand "Bear" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+p1 choose done
+
+[expect]
+face-down @a
+face-down @b
+stats @a 5 5
+stats @b 5 5
+has-type @b artifact
+has-type @b creature
+not-type @b land
+not-subtype @b Cyberman
+zone @c hand
+hidden-from @b p2

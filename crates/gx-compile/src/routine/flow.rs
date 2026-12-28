@@ -42,7 +42,7 @@ use super::{Compiled, Text, amount, filter_ref, resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Effect, TargetKind};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, SeatDesignation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
@@ -270,7 +270,7 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
     } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
         union_draw_or_mill(is_draw, &arms, c, t)?;
     } else {
-        super::seats::check_union(then, t.targets)?;
+        super::seats::check_union(then, t)?;
         // CR 121.2: draws and mills are not grouped into one simultaneous batch.
         let wrap = !then
             .iter()
@@ -718,7 +718,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         }
         C::Is(o, f) => is_cond(*o, f, c, t)?,
         C::Not(x) => match &**x {
-            C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) => {
+            C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) && !asks_bearer(*o, f) => {
                 test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?
             }
             _ => {
@@ -759,11 +759,10 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::GiftPromised => self_flag(prop::GIFT_PROMISED, t)?,
         // CR 603.4: the controller against the other seats.
         C::OpponentHasMore(m) => super::players::opponent_more(m, false, false, c, t)?,
+        C::Leads(p, m) => super::players::leads(p, m, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
-        C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
-        C::CitysBlessing(p) => seat_prop(p, prop::CITYS_BLESSING, t)?,
-        C::EnduringStory(p) => seat_prop(p, prop::ENDURING_STORY, t)?,
+        C::Holds(d, p) => seat_prop(p, designation(*d), t)?,
         // CR 701.24a, 608.2c: whether the search before searched the library.
         C::LibrarySearched => super::library::library_searched(t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
@@ -781,7 +780,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(st) => cmps::step_now(*st, t)?,
-        C::DuringCombat => cmps::not_built()?,
+        C::DuringCombat | C::FirstTurns(_) => cmps::not_built()?,
         C::During(p, whose) => cmps::period_now(*p, *whose, t)?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
@@ -795,7 +794,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::OpponentCount(f, op, n) => super::players::opponent_count(f, *op, n, c, t)?,
         C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
         // CR 603.2: a condition of the event, the row's alone.
-        C::SpellCastFrom(_) | C::SpellCastFromCaster(_) | C::DefenderCount(..) => {
+        C::SpellCastFrom(_) | C::SpellCastFromCaster(_) | C::DefenderCount(..) | C::Caused(..) => {
             return cmps::not_built();
         }
     })
@@ -809,8 +808,22 @@ fn self_flag(code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{d}"))
 }
 
+/// The `GET` code that asks a seat for designation `d` (CR 726.2, 727.2): the property of the monarch
+/// reads any designation, its id in the high byte.
+fn designation(d: SeatDesignation) -> u16 {
+    u16::from(match d {
+        SeatDesignation::Monarch => prop::MONARCH,
+        SeatDesignation::Initiative => {
+            return u16::from(prop::MONARCH) | (d as u16) << 8;
+        }
+        SeatDesignation::CitysBlessing => prop::CITYS_BLESSING,
+        SeatDesignation::EnduringStory => prop::ENDURING_STORY,
+    })
+}
+
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).
-fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn seat_prop(p: &PlayerRef, code: impl Into<u16>, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let code = code.into();
     let seat = super::player(p, t)?;
     let d = t.reg()?;
     t.lines.push(format!("GET r{d}, {seat}, #{code}"));
@@ -831,6 +844,9 @@ fn asks_where(f: &Filter) -> bool {
 fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     if matches!(o, ObjRef::Paid(_)) && !t.paid_cond.is_empty() {
         return paid_test(f, c, t);
+    }
+    if let Some(r) = bearer_test(o, f, t)? {
+        return Ok(r);
     }
     if let Some(r) = super::counters_on::answered(o, f, c, t)? {
         return Ok(r);
@@ -864,6 +880,35 @@ pub(super) fn only_live(d: u8, o: &str, t: &mut Text<'_>) -> Result<(), Refusal>
     t.lines.push(format!("JUMP_IF r{live}, #{}", t.pc() + 2));
     t.lines.push(format!("LOAD r{d}, #0"));
     Ok(())
+}
+
+/// Whether the test asks if the source is its controller's Ring-bearer, or if there is one at all
+/// (CR 701.54e).
+fn asks_bearer(o: ObjRef, f: &Filter) -> bool {
+    match o {
+        ObjRef::RingBearer => *f == Filter::Any,
+        ObjRef::Source => *f == Filter::SameObject(ObjRef::RingBearer),
+        _ => false,
+    }
+}
+
+/// The register that is 1 when the test of [`asks_bearer`] holds, else 0; `None` for any other test.
+/// No Ring-bearer leaves the register of the comparison dead, the jump is not taken and the answer is no.
+fn bearer_test(o: ObjRef, f: &Filter, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    if !asks_bearer(o, f) {
+        return Ok(None);
+    }
+    let bearer = super::guards::ring_bearer(t)?;
+    let (d, same) = (t.reg()?, t.reg()?);
+    let with = match o {
+        ObjRef::RingBearer => bearer.as_str(),
+        _ => "ctx.self",
+    };
+    t.lines.push(format!("LOAD r{d}, #1"));
+    t.lines.push(format!("EQ r{same}, {bearer}, {with}"));
+    t.lines.push(format!("JUMP_IF r{same}, #{}", t.pc() + 2));
+    t.lines.push(format!("LOAD r{d}, #0"));
+    Ok(Some(format!("r{d}")))
 }
 
 /// The filter `f` when it asks if the target `o`, a spell on the stack, was kicked (CR 702.33d).

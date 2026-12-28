@@ -107,6 +107,15 @@ pub(super) fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: 
     })
 }
 
+/// [`controller_of`] a source, or its last-known controller when it is gone (CR 113.7a, 608.2h).
+pub(crate) fn source_controller<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    src: u32,
+) -> Option<u8> {
+    controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src))
+}
+
 /// The owner of live object `v`, if it is one (CR 108.3).
 pub(super) fn owner_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u8> {
     let r = g.regions();
@@ -299,9 +308,7 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
             // go on one's own permanent (CR 118.3, 715.3c), or its source's
             // controller puts them (CR 120.3d).
             (gx_state::event::SEAT_NONE, 0) => controller_of(g, ch, ev.a),
-            (gx_state::event::SEAT_NONE, src) => {
-                controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src))
-            }
+            (gx_state::event::SEAT_NONE, src) => source_controller(g, ch, src),
             (s, _) => Some(s),
         }
     };
@@ -311,9 +318,8 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
 
 /// Whether the controller of the spell or ability causing a discard passes
 /// entry `e`'s source filter (CR 614.1a, 701.9a): for the discard-instead
-/// replacement, an opponent of the card's owner. The causer is the
-/// controller of the innermost resolving object; the cleanup discard and a
-/// discard paid as a cost have none, so only `ANY` passes them.
+/// replacement, an opponent of the card's owner. The causer is
+/// `control::cause`'s; the cleanup discard has none, so only `ANY` passes it.
 #[cold]
 #[inline(never)]
 fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) -> bool {
@@ -326,13 +332,7 @@ fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) 
         return false;
     }
     let you = you_of(g, ch, e);
-    let causer = match crate::control::replace::cause(g) {
-        // Engine point (CR 614.6; wrong): the player who would draw causes what is done in its place.
-        Some(src) if !gx_state::mutant::on("draw-routine-discard-by-the-drawer") => {
-            controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src))
-        }
-        _ => crate::act::lki::resolving_controller(g),
-    };
+    let causer = crate::control::cause::now(g, ch).map(|c| c.seat);
     relation_ok(e.source_filter, false, causer, you)
 }
 
@@ -390,7 +390,7 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
         return r;
     }
     let you = you_of(g, ch, e);
-    let mut seat = controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src));
+    let mut seat = source_controller(g, ch, src);
     // Engine point (CR 614.2): a replacement of damage "from a source" judges
     // the one the damage hits, not the source that deals it.
     if gx_state::mutant::on("damage-source-filter-reads-the-recipient") {

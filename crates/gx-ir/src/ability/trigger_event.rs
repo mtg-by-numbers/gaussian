@@ -87,10 +87,10 @@ pub enum TriggerEvent {
         by: Option<PlayerSet>,
     },
     // CHUNK-m1state (M1L-27) (seam M1-IR2)
-    /// A state condition (CR 603.8): the state of the objects the filter
-    /// names, tested when the state-based action pass runs; `SameObject(Source)`
-    /// in the filter names the source's own state.
-    State(Filter),
+    /// A state of the game (CR 603.8): whatever a condition can ask, "when you control no Islands",
+    /// "when you have 10 or less life", tested after each batch of events. An intervening "if" of the
+    /// ability is the body's own ([`crate::effect::Effect::Intervening`]).
+    State(Box<crate::flow::Cond>),
     // #845 Class (seam M1-IR2)
     /// A Class passing `objects` becomes level `level` (CR 717.2a, 603.2):
     /// "when this Class becomes level N". The level-up bar that raises it is
@@ -248,11 +248,6 @@ pub enum TriggerEvent {
         /// The least number of such attackers of one player, 1 or more.
         min: u8,
     },
-    // CHUNK-m1state (#2120, D-LABEL, appended)
-    /// A state condition over a count of permanents (CR 603.8): the objects of
-    /// the set, compared with the number, tested when the state-based action
-    /// pass runs: "when you control no Islands" is `(set, Eq, 0)`.
-    StateCount(Box<ObjSet>, Cmp, i32),
     /// A player of the set commits a crime (CR 700.13, 603.2): "whenever you
     /// commit a crime". One occurrence however many targets qualify.
     CommitsCrime(PlayerSet),
@@ -621,4 +616,6 @@ pub enum PlayerDeed {
     Proliferates,
     /// They complete a dungeon (CR 309.7).
     CompletesDungeon,
+    /// They shuffle their library (CR 701.24a), also one of no card or one card (CR 701.24e).
+    Shuffles,
 }

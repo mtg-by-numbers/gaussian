@@ -447,6 +447,7 @@ impl Exec<'_> {
             Opcode::ForEachObj | Opcode::Count | Opcode::Get => {
                 self.each_step(g, d, routine, ins, pc).ok()?
             }
+            Opcode::Follow => self.follow_step(g, ins, pc).ok()?,
             Opcode::Next => {
                 let (head, at) = Self::each_head(routine, ins)?;
                 self.next_each(g, d, routine, &head, at, pc).ok()?
@@ -481,6 +482,7 @@ fn only_reads(op: Opcode) -> bool {
             | Opcode::CountCounters
             | Opcode::GetTally
             | Opcode::ForEachObj
+            | Opcode::Follow
             | Opcode::Count
             | Opcode::Get
             | Opcode::Next

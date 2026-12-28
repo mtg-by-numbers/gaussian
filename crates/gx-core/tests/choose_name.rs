@@ -588,7 +588,7 @@ fn proxy_names(w: &mut World<NoLog>, pick: Decision) -> Decision {
 #[test]
 fn a_number_choice_offers_the_numbers_of_its_range() {
     use gx_prog::op::{CHOICE_NUMBER, number_range};
-    for (lo, hi) in [(0u8, 13u8), (1, 10), (8, 31)] {
+    for (lo, hi) in [(0u8, 13u8), (1, 10), (8, 31), (0, 32), (0, 250)] {
         for n in [lo, lo + 1, hi] {
             let range = number_range(lo, hi).expect("a range");
             let text = format!(
@@ -604,7 +604,7 @@ fn a_number_choice_offers_the_numbers_of_its_range() {
             assert_eq!(w.resolve_reg(0), u32::from(n), "{lo} to {hi}");
         }
     }
-    for (lo, hi) in [(3, 3), (4, 2), (0, 32), (9, 12)] {
+    for (lo, hi) in [(3, 3), (4, 2), (0, 251), (1, 32), (9, 12)] {
         assert_eq!(number_range(lo, hi), None);
     }
 }

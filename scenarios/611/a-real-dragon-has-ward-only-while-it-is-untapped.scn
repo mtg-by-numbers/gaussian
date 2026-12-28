@@ -1,0 +1,43 @@
+# Two players have the creature that has ward {4} while it is untapped, and one of the two is tapped. A spell aimed
+# at the tapped one resolves, and one aimed at the other is countered unless its caster pays (CR 611.3a, 702.21a).
+scenario a-real-dragon-has-ward-only-while-it-is-untapped
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword ward static oracle multiplayer
+def "Untapped Dragon" oracle d5efba91-8400-41a3-91c6-cb5e81f07976
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Untapped Dragon" as @yes
+card p3 battlefield "Untapped Dragon" as @no tapped
+card p2 hand "Swell" as @s
+card p2 hand "Swell" as @t
+mana p2 {G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @no
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @t target @yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-keyword @no ward
+has-keyword @yes ward
+stats @no 8 8
+stats @yes 5 5
+count p2 stack 0
+zone @t graveyard

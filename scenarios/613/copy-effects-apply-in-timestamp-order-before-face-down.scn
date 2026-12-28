@@ -10,9 +10,9 @@ seats 2
 format duel
 tag layer copy
 def "Marsh Vole" creature 2/2 colour R
-def "Stand-in Hydra" creature 4/4 colour G subtype Hydra keywords flying
+def "Stand-in Hydra" creature 4/4 colour G subtype Hydra keywords flying cost {4} morph {0}
 def "Stand-in Drake" creature 3/3 colour U subtype Drake keywords flying
-def "Hidden Colossus" creature cost {0} 5/6
+def "Hidden Colossus" creature cost {0} 5/6 morph {0}
 def "Mirror Rite" instant cost {0} target creature target creature copy-of 1 eot
 
 [setup]

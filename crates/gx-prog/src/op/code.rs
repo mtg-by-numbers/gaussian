@@ -81,11 +81,14 @@ pub enum Slot {
     Key,
     /// A set register index, 0 to 5, written `s0` to `s5` (02 "Set registers").
     Set,
+    /// `FOLLOW`'s other card: a `Dst` register for it, `r0` when nobody asks for it, or the `Pc` to
+    /// go on at when there is one.
+    Other,
 }
 
 impl Slot {
     /// Every slot, in declaration order.
-    pub const ALL: [Slot; 22] = [
+    pub const ALL: [Slot; 23] = [
         Slot::None,
         Slot::Dst,
         Slot::Val,
@@ -108,6 +111,7 @@ impl Slot {
         Slot::IndexOr,
         Slot::Key,
         Slot::Set,
+        Slot::Other,
     ];
 
     /// The slot's name in the catalogue (`-` for an unused operand).
@@ -135,6 +139,7 @@ impl Slot {
             Slot::IndexOr => "index?",
             Slot::Key => "key",
             Slot::Set => "set",
+            Slot::Other => "other",
         }
     }
 
@@ -148,6 +153,7 @@ impl Slot {
         match self {
             Slot::None => false,
             Slot::Dst => matches!(mode, Mode::Reg),
+            Slot::Other => matches!(mode, Mode::Reg | Mode::Imm),
             Slot::Val => true,
             Slot::Obj => matches!(mode, Mode::Reg | Mode::Ctx),
             _ => matches!(mode, Mode::Imm),
@@ -395,7 +401,7 @@ ops! {
     TargetCount = 0x29 "TARGET_COUNT" Query [Dst Obj None] reads [STACK] chars [] emits [];
     TargetsAny = 0x2A "TARGETS_ANY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
     TargetsOnly = 0x2B "TARGETS_ONLY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
-    Follow = 0x2C "FOLLOW" Query [Dst Val None] reads [LKI ZONE] chars [] emits [];
+    Follow = 0x2C "FOLLOW" Query [Dst Val Other] reads [LKI ZONE LINK] chars [] emits [];
     GetTally = 0x2D "GET_TALLY" Query [Dst Obj Index]
         reads [TALLY LIFE_TALLY DRAW_TALLY CAST_TALLY] chars [] emits [];
     CountSet = 0x2E "COUNT_SET" Query [Dst Set Filter] reads [ZONE] chars [] emits [];
@@ -434,7 +440,8 @@ ops! {
     Search = 0x4A "SEARCH" Zone [Dst Filter Obj] reads [ZONE ORDER KNOWN] chars [] emits [LookAt ChoiceMade];
     Scry = 0x4B "SCRY" Zone [Obj Val Obj] reads [ZONE ORDER KNOWN] chars []
         emits [LookAt ChoiceMade LibraryOrder Conceal];
-    Surveil = 0x4C "SURVEIL" Zone [Obj Val None] reads [ZONE ORDER KNOWN] chars []
+    // CR 701.25a: `c` is the register that takes how many of the cards stayed on top.
+    Surveil = 0x4C "SURVEIL" Zone [Obj Val IndexOr] reads [ZONE ORDER KNOWN] chars []
         emits [LookAt ChoiceMade ZoneMove LibraryOrder Conceal];
     Reveal = 0x4D "REVEAL" Zone [Obj Val None] reads [KNOWN] chars [] emits [Reveal];
     LookAt = 0x4E "LOOK_AT" Zone [Obj Obj None] reads [KNOWN] chars [] emits [LookAt];

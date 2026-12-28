@@ -1,0 +1,67 @@
+# Four seats. A real creature (0b98ae2a-56ac-485d-b064-a06e1e8d4055) with ripple 4 is given ripple 4 by a real artifact
+# (b2bd40a1-1857-4f4c-aed6-d4e224ac0ef7): each instance triggers by itself (CR 702.60b). The first declines, the second finds
+# the copy.
+scenario a-real-ripple-given-to-a-creature-that-has-it-triggers-twice
+cites 702.60b
+source cr-rule 702.60b
+seats 4
+format commander
+tag keyword trigger cast static oracle multiplayer
+def "Card H" oracle b2bd40a1-1857-4f4c-aed6-d4e224ac0ef7
+def "Card S" oracle 0b98ae2a-56ac-485d-b064-a06e1e8d4055
+def "Card L" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card X" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Card H" as @h
+card p1 hand "Card S" as @a
+mana p1 {2}{W}
+card p1 library "Card S" as @c1
+card p1 library "Card L" as @l
+card p1 library "Card S" as @c2
+card p1 library "Card X" as @x
+card p1 library "Card S" as @deep
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+count p1 stack 2
+events Reveal 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @c1
+p1 choose @c2
+p1 choose @l
+
+[expect]
+library p1 @deep @l @x
+zone @c1 stack
+zone @c2 stack
+decision p1 trigger-order

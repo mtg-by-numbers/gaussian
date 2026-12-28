@@ -59,9 +59,11 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::UntapEachOtherStep
         | Rule::MayStayTapped
         | Rule::CantBeCountered
+        | Rule::SpellsCantBeCountered(..)
         | Rule::NoLegendRule
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
+        | Rule::CantActivateSome(..)
         | Rule::DamageFloor(_)
         | Rule::UntapLimit(..)
         | Rule::HandSizeBy(_) => Kind::Seat,

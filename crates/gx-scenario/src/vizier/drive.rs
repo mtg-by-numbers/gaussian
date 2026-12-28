@@ -374,7 +374,7 @@ impl Driver<'_> {
             Act::Keep(p) => self.apply(*p, Verb::Keep, Vec::new()),
             Act::Mulligan(p) => self.apply(*p, Verb::Mulligan, Vec::new()),
             Act::Play { by, card, back } => self.play_land(*by, card, *back),
-            _ if self.said_before_splice(at, a) => Ok(()),
+            _ if self.said_before_splice(at, a) || self.said.contains(&at) => Ok(()),
             // The one card that could meld was taken with no question asked.
             Act::Choose { value, .. } if self.melded_already(value)? => Ok(()),
             Act::Choose { by, value } => self.library_choose(*by, value),
@@ -726,7 +726,9 @@ impl Driver<'_> {
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
                     if self.pass_started_resolution((stack, passes))? {
                         resolved = true;
-                        if self.forced_discard_choose_follows(at, before, log_before)? {
+                        if self.forced_discard_choose_follows(at, before, log_before)?
+                            || self.copy_named_next(at)?
+                        {
                             self.resume_to = Some(before);
                             return Ok(());
                         }

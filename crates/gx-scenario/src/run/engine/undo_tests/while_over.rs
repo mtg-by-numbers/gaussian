@@ -13,6 +13,9 @@ fn a_duration_that_is_over_is_undone_saved_and_loaded() {
         "611/a-real-untap-ban-begins-when-its-own-ability-taps-the-source-that-was-untapped",
         "611/a-real-untap-ban-never-begins-when-something-else-tapped-the-source-again",
         "707/a-real-copy-of-an-ability-whose-duration-is-over-has-a-duration-of-its-own",
+        "611/a-real-copy-effect-until-the-next-end-step-ends-as-any-players-end-step-begins",
+        "611/a-real-copied-end-step-trigger-does-not-trigger-as-the-copy-effect-ends",
+        "611/a-real-copy-effect-made-in-an-end-step-lasts-until-the-next-one",
     ] {
         each_action_undone_and_forked(name);
     }

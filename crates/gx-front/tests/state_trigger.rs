@@ -7,7 +7,8 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::trigger_event;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef};
+use gx_ir::flow::Cond;
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -24,20 +25,24 @@ const PAGES: &str = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"
 /// CR 603.8, 122.1: four or more page counters on the source.
 #[test]
 fn the_sources_counters_lower_to_a_state_event() {
-    let TriggerEvent::State(Filter::AllOf(v)) = trigger_event(&state(PAGES)).expect("lowers")
-    else {
+    let TriggerEvent::State(k) = trigger_event(&state(PAGES)).expect("lowers") else {
         panic!("not a state event");
     };
-    assert!(matches!(v[0], Filter::Counters { .. }));
-    assert_eq!(v[1], Filter::SameObject(ObjRef::Source));
+    assert!(matches!(
+        *k,
+        Cond::Is(ObjRef::Source, Filter::Counters { .. })
+    ));
 }
 
-/// Another state condition refuses by its kind, never as this one.
+/// Any condition is a state (CR 603.8), read as every other one is: here a part of the turn.
 #[test]
-fn another_condition_refuses_by_name() {
-    let c = r#"{"kind":"PlayerIsActive","args":{}}"#;
+fn a_state_is_any_condition_and_an_unknown_one_refuses_by_its_name() {
+    let c = r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#;
     assert_eq!(
-        trigger_event(&state(c)).err().as_deref(),
-        Some("shape:state trigger PlayerIsActive")
+        trigger_event(&state(c)),
+        Ok(TriggerEvent::State(Box::new(Cond::ActivePlayerIs(
+            PlayerRef::You
+        ))))
     );
+    assert!(trigger_event(&state(r#"{"kind":"Nothing","args":{}}"#)).is_err());
 }

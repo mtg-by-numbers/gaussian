@@ -160,6 +160,30 @@ fn granted_abilities_and_continuous_effects() {
     }
 }
 
+/// CR 611.2a: of an effect "until the end of your next turn" a seat sees whether it was made this turn, so
+/// that this turn does not end it, and never the number of a turn.
+#[test]
+fn an_effect_until_the_end_of_your_next_turn_shows_whether_it_was_made_this_turn() {
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    w.em(Event::new(K::TurnBegin, 1).with_seat(0), &[]);
+    let now = w.0.turn_plan.turn_no;
+    assert!(now > 0);
+    for until in [now, now - 1] {
+        let mut r = World::rec(o, o, 105, layer::L6, 0, dur::END_OF_YOUR_NEXT_TURN);
+        r.until = until;
+        w.ce(r, &[]);
+    }
+    w.pull();
+    for seat in 0..2 {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
+        let row = |n| (dur::END_OF_YOUR_NEXT_TURN, n, Named::None);
+        assert_eq!(seen, [row(1), row(0)]);
+    }
+}
+
 #[test]
 fn links_marks_extra_faces_and_zero_alloc() {
     let mut w = World::new();

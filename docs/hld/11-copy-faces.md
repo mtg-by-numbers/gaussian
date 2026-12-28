@@ -238,7 +238,9 @@ event emits nothing.
   `face` physical; D20 decides. `Shuffle` still permutes it, always 0 there.
 - **Face-down is the `FACE_DOWN` status bit**; `down` names the profile and
   0 is the plain 2/2 of 708.2a (`Program::face_down`, default the plain
-  profile). Sublayer 1b is applied while layer 0 is read (one bit test on
+  profile); the others are what an effect lists (708.2): a card type, a size, and a
+  subtype (`Program::face_down_subtype`), which goes into the object's own subtype
+  cells, so that a face-down Forest has its mana ability (305.6). Sublayer 1b is applied while layer 0 is read (one bit test on
   the status word already loaded), and a 1a copy entry leaves a face-down
   member's characteristics alone (708.10), so 1b still ends up last. A
   face-down object's copy value is its profile (`CopyVal` face high bit).
@@ -331,6 +333,14 @@ event emits nothing.
 - **Face state through resolution**: a face-down spell resolves face down
   with its profile (708.4), and a face-down object leaving the stack or
   battlefield any other way is known to every seat (708.9).
+- **What happens as a permanent is turned face up** (CR 708.11): the counters
+  of a card's face stand in its turn entry (`Program::turn_entry`, `Entry::up`),
+  the record a transforming face uses too. `gx-core::act::entering::turn` adds
+  them to the batch that turns the permanent, so nothing sees it face up
+  without them. It reads the permanent as it is face up: one that has lost its
+  abilities puts none, and a copy puts what it copies says. A number of
+  "other" permanents leaves the permanent itself out. A permanent that enters
+  face up is not turned. A spell cast face down asks for no X (CR 708.4).
 
 - **A move onto the battlefield may name its face.** A `ZoneMove` that is
   not a `Create` carries in `b` the face the permanent enters with (low 4

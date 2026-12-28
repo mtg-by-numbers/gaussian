@@ -1,0 +1,47 @@
+# CR 208.1: a real creature (Oracle id c54b375d) gets +X/+0, X the greatest power among creature cards in its controller's
+# graveyard. The four cards it mills raise it from 2 to 7: the greatest, not the sum, and not the greater mana value of the
+# card. A greater one in another graveyard does not count.
+scenario a-real-creature-gets-the-greatest-power-in-its-controllers-graveyard
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag static graveyard oracle multiplayer
+def "Stand-in Grub" oracle c54b375d-a456-4886-96f2-8dc7a0024a5b
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 hand "Stand-in Grub" as @grub
+card p1 graveyard "Stand-in Bear" as @bear
+card p2 graveyard "Stand-in Wurm" as @other
+card p1 library "Stand-in Wurm" as @wurm
+mana p1 {3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @grub 2
+toughness @grub 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wurm graveyard
+power @grub 7
+toughness @grub 5

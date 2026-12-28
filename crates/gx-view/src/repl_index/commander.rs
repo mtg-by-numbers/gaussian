@@ -95,6 +95,12 @@ pub(super) fn add(
     if gx_state::mutant::on("commander-entry-library-only") {
         zq &= !(1 << ZoneClass::LeaveHand as u16 | 1 << ZoneClass::ToHand as u16);
     }
+    // CR 401.4, 903.9b: a card in its owner's library isn't put into it again as its owner arranges it there.
+    // Engine point: wrong, its owner is asked once more.
+    let there = slot.zone == zone::library(usize::from(slot.owner()));
+    if there && !gx_state::mutant::on("arranged-commander-asked-again") {
+        zq &= !(1 << ZoneClass::ToLibrary as u16);
+    }
     b.add(&entry_of(&def, src, NIL), zq, Some(si))?;
     // Engine point (CR 121.1, 903.9b): wrong, a draw meets no commander entry.
     if commander_drawable(slot, n) && !gx_state::mutant::on("commander-draw-unheard") {

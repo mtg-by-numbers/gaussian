@@ -1,0 +1,35 @@
+# The upkeep ability of c12b8e31: p1 exiles the artifact of p2, and p2 gains control of the enchantment.
+scenario a-real-enchantment-goes-to-the-controller-of-what-it-exiled
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle c12b8e31-5702-4d3c-80c9-56c87e50679d
+def "Card B" oracle 07ff619a-21ee-44b6-b666-ceab4a78096a
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p2 battlefield "Card B" as @t
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @t exile
+controller @e p2

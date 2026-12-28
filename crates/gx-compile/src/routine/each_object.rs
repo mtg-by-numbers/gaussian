@@ -73,7 +73,7 @@ pub(super) fn whose(k: u8, code: u8, t: &mut Text<'_>) -> Result<String, Refusal
 }
 
 /// Whether the passes' instances of `e` are one simultaneous step: it makes, moves or changes
-/// objects or deals damage. Cards are drawn one at a time (CR 121.2) and life is one player's.
+/// objects, puts counters on one or deals damage. Cards are drawn one at a time (CR 121.2) and life is one player's.
 fn at_once(e: &Effect) -> Result<bool, Refusal> {
     Ok(match e {
         Effect::CreateTokens(_)
@@ -82,8 +82,22 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
         | Effect::CreateTokenCopies(_)
         | Effect::Damage { .. }
         | Effect::DamageFrom { .. }
-        | Effect::Attach { .. } => true,
+        | Effect::Attach { .. }
+        | Effect::AddCounters {
+            on: ObjSet::One(_), ..
+        } => true,
         Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
+        // CR 608.2c: "for each of them that ...": the test is read before the step changes anything.
+        Effect::If {
+            then, otherwise, ..
+        } if !then.is_empty() => {
+            for e in then.iter().chain(otherwise) {
+                if !at_once(e)? {
+                    return Err("engine:each object body".into());
+                }
+            }
+            true
+        }
         _ => return Err("engine:each object body".into()),
     })
 }

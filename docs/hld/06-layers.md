@@ -228,6 +228,9 @@ only the printed ones, `ability_by_routine` all of them.
 A filter that asks which kinds of ability an object has now ("creatures with no
 abilities") joins all of these in `chars::abilities`; the walk reads the grants it
 has recorded for the slot, any other site the entry's chain.
+The same chain keeps an object's base power and toughness (`chars_spill_kind::BASE_SIZE`)
+as layer 7b leaves them, only where they differ from the copied face's and only in a
+program with `rare::BASE_SIZE` (CR 208.4b).
 
 "Has all activated abilities of" a set of cards (CR 113.10, 613.1f) is one part,
 `GrantActivatedOf`: the cards linked to its source in exile, or cards in
@@ -804,10 +807,22 @@ entries at the `ce` build; walk-time conditions (`When::Walk`) keep their entrie
 and are tested in `chars::Walk::cond_holds_plain`; `When::Elsewhere` codes never
 produce `ce` entries.
 
+**One reader (CR 611.3a, 614.12).** What a condition asks is written once, in `chars::scope::board`:
+a `Board` gives the objects' entries, the layer walk's or the committed views', and the questions are asked
+of it. What decides how a permanent enters is considered before it is there: a condition of its own that
+counts permanents, mana symbols or entries does not count it, and one that counts the cards of the zone it
+leaves does. Only a test of the permanent itself reads it as it would exist on the battlefield
+(`chars::entered`). So `gx-core::act::entering` holds no list of conditions. It asks `entered::holds` for the
+permanent's own statics of layers 2 to 5, and `entered::exists` for the statics of the permanents
+already there: a static whose condition fails makes no effect that what enters could meet. The count of a
+keyword's instances (`gx-core::trigger::keyword`, CR 113.2c, 702.25b) asks `entered::exists` too. The column
+`enters` of the gate table says which codes can be asked of an entering permanent. A static that
+decides what enters by any other is refused when it is compiled (`engine:static condition as it enters`).
+
 **Negation (CR 611.3a, 508.1c, 509.1b).** "Can't attack unless you control ..." is a restriction under the negation of a
 gate (`StaticCond::Not`, one level). It is no code of its own: the gate keeps its code, its
 reader, its argument and its `dyn_code` bit, and the top bit of the argument's count byte
-(`static_cond::NOT`) turns the answer round in `chars::Walk::turned` whenever
+(`static_cond::NOT`) turns the answer round in `chars::scope::negate::turned` whenever
 `gx-prog::static_cond::gate(code).negatable` holds. A gate whose source slot is gone holds
 neither way. The count byte then holds at most 127. A negated union of conditions, or a
 negated test of another player's board, is not lowered.
@@ -1450,8 +1465,10 @@ within one store.
   Sublayer 1a is built: copy entries sort first, and the walk applies that run in
   timestamp order before the `layer::WALK` sweep (`chars.rs`, the leading `L1A`
   loop; `chars/copy.rs`; `ce::part::layer::built` lists `L1A`). Sublayer 1b
-  is not a part entry: face-down profiles are the store's own (11). Layer 3 and the
-  player layer are not built (`ce::part::layer`).
+  is not a part entry: face-down profiles are the store's own (11). The
+  player layer is not built (`ce::part::layer`). Of layer 3 only the names that an
+  effect sets are built (`Op::SetName`, CR 612.8): its entries sort before layer 4's
+  and ride that layer's sweep, so the walk has no pass for them; the text maps are not.
 - **Power and toughness are `i16` (layer 7, CR 613.4, 122.1).** `chars` holds
   both as `i16` (`ch-entry` layout), and the counter step clamps the sum to
   `i16::MIN..=i16::MAX` (`gx-view/src/chars/members.rs`, `counter_pt`); the

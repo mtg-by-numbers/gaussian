@@ -110,8 +110,8 @@ fn emit_may_ask(steps: &[Effect], d: u8, seat: &str, t: &mut Text<'_>) {
     }
 }
 
-/// Runs `steps` of an optional body. After a leading discard, move or top-card
-/// reveal/look whose result later steps read, the later steps are not read
+/// Runs `steps` of an optional body. After a leading discard, move, top-card
+/// look or reveal from the top whose result later steps read, the later steps are not read
 /// themselves (CR 608.2c).
 pub(super) fn run_steps(
     steps: &[Effect],
@@ -232,12 +232,13 @@ fn line_with(
     )
 }
 
-/// Whether `e` is a discard, move or top-card reveal/look whose result later steps read.
+/// Whether `e` is a discard, move, look at the top card or reveal from the top of one library whose result
+/// later steps read.
 fn is_this_way_head(e: &Effect) -> bool {
     matches!(
         e,
         Effect::Discard(_) | Effect::Move(..) | Effect::LookAtTop { .. }
-    ) || matches!(e, Effect::Library(l) if crate::routine::reveal_set::is_top_card(l))
+    ) || matches!(e, Effect::Library(l) if crate::routine::reveal_set::is_tops_of_one(l))
 }
 
 /// The "may" forms that are one pick list and no yes or no, which have no

@@ -48,6 +48,9 @@ const PAID_OBJECT_LINK: u16 = 0x7F82;
 /// `gx_core::marks::link::PAIRED`: the row of a paired creature holds the tag of the other
 /// (CR 702.95b).
 const PAIRED_LINK: u16 = 0x7FA8;
+/// `gx_core::marks::link::PILE_FIRST`: each row holds the tag of the first card of
+/// the melded permanent its owner left as part of (CR 713.8c).
+const PILE_FIRST_LINK: u16 = 0x7F85;
 
 /// `gx_core::marks::link::LATER_OBJECT`: each row holds the tag of a target of the
 /// text a spell gone from the stack still runs (CR 608.2m).
@@ -66,6 +69,10 @@ const DAMAGE_PAIR_LINK: u16 = 0x7E0B;
 /// row holding the enlisting attacker's tag (CR 702.154a).
 const ENLISTED_BY_LINK: u16 = 0x7E0D;
 
+/// `gx_core::marks::link::CREWED` and `SADDLED`: the permanent tapped to crew or saddle, its row
+/// holding the tag of what it was tapped for (CR 702.122c, 702.171c).
+const CREWED_LINKS: (u16, u16) = (0x7E98, 0x7E99);
+
 /// `gx_core::marks::link::RESOLVED` and the id of its eighth ability index:
 /// the resolution marks hold their source's tag (CR 603.7h).
 const RESOLVED_LINKS: (u16, u16) = (0x7E30, 0x7E37);
@@ -79,10 +86,12 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == PREPARED_COPY_LINK
         || link == DAMAGE_PAIR_LINK
         || link == ENLISTED_BY_LINK
+        || (link >= CREWED_LINKS.0 && link <= CREWED_LINKS.1)
         || link == CONVOKED_LINK
         || link == TAP_PAID_LINK
         || link == PAID_OBJECT_LINK
         || link == PAIRED_LINK
+        || link == PILE_FIRST_LINK
         || (link >= LATER_OBJECT_LINKS.0 && link <= LATER_OBJECT_LINKS.1)
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
         || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)

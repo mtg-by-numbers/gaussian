@@ -46,24 +46,35 @@ pub(super) fn require(condition: &Value) -> Result<Casting, Refusal> {
     if let Some(w) = period::window(condition) {
         return Ok(Casting::OnlyCombatWindow(w));
     }
-    // The caster is active, and the count of their turns is one of those; `Not` is what makes it a
-    // refusal of those turns.
+    // `Not` is what makes it a refusal of those turns.
     if kind(condition) == Some("Not")
-        && kind(args(condition)) == Some("AllOf")
-        && let Some([active, turns]) = args(args(condition)).arr()
-        && kind(active) == Some("PlayerIsActive")
-        && kind(args(active)) == Some("AbilityController")
-        && kind(turns) == Some("Compare")
+        && let Some(last) = first_turns(args(condition))
     {
-        return after_turn(args(turns)).map(Casting::OnlyAfterTurn);
+        let next = last?.checked_add(1);
+        return next
+            .map(Casting::OnlyAfterTurn)
+            .ok_or_else(|| shape("cast require"));
     }
     flow::condition(condition).map(|c| Casting::OnlyIf(Box::new(c)))
 }
 
-/// The first turn the caster may cast from, from the `Compare` condition's
-/// `{left, test}`: `1 + m` when `left` is the caster's turns begun and `test`
-/// names exactly the turns `1..=m`, `m >= 1` (CR 601.3, 117.1a).
-fn after_turn(c: &Value) -> Result<u8, Refusal> {
+/// How many of your own first turns `c` names, when it says that you are the active player and that
+/// the count of your turns is one of some numbers (CR 500.1, 102.1); `None` for another condition.
+pub(in crate::lower) fn first_turns(c: &Value) -> Option<Result<u8, Refusal>> {
+    let [active, turns] = args(c).arr().filter(|_| kind(c) == Some("AllOf"))? else {
+        return None;
+    };
+    let yours = kind(active) == Some("PlayerIsActive")
+        && kind(args(active)) == Some("AbilityController")
+        && kind(turns) == Some("Compare")
+        && kind(field(args(turns), "left")) == Some("PlayerNumber")
+        && field(args(field(args(turns), "left")), "number").str() == Some("TurnsBegun");
+    yours.then(|| last_turn(args(turns)))
+}
+
+/// The last of the turns the `Compare` condition's `{left, test}` names: `m` when `left` is your
+/// turns begun and `test` names exactly the turns `1..=m`, `m >= 1`.
+fn last_turn(c: &Value) -> Result<u8, Refusal> {
     let bad = || shape("cast require");
     let left = field(c, "left");
     if kind(left) != Some("PlayerNumber") {
@@ -107,7 +118,7 @@ fn after_turn(c: &Value) -> Result<u8, Refusal> {
     if turns != (1..=max).collect::<Vec<u8>>() {
         return Err(bad());
     }
-    max.checked_add(1).ok_or_else(bad)
+    Ok(max)
 }
 
 /// `If { condition, rule }` to `Casting::If` (CR 601.2f).

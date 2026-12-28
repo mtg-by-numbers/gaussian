@@ -92,8 +92,16 @@ pub(super) fn bind_random(binding: u8, from: &PlayerSet, t: &mut Text<'_>) -> Re
     }
     t.lines.push(format!("ADD r{tmp}, r{tmp}, r{seat}"));
     t.lines.push(format!("CHOOSE_RANDOM r{seat}, #0, r{tmp}"));
-    t.picks.push((binding, seat));
+    chosen(binding, seat, from, t);
     Ok(())
+}
+
+/// The player picked from `from` is in the register `seat`.
+fn chosen(binding: u8, seat: u8, from: &PlayerSet, t: &mut Text<'_>) {
+    t.picks.push((binding, seat));
+    if matches!(from, PlayerSet::Opponents(PlayerRef::You)) {
+        t.rivals.push(seat);
+    }
 }
 
 /// A list inside another counts its instructions anew, so two choices can share a number,
@@ -136,6 +144,6 @@ pub(super) fn bind(
         let you = player(&PlayerRef::You, t)?;
         t.lines.push(format!("LOAD r{seat}, {you}"));
     }
-    t.picks.push((binding, seat));
+    chosen(binding, seat, from, t);
     Ok(())
 }

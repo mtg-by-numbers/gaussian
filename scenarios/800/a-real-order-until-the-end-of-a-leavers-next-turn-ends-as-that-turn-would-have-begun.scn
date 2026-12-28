@@ -1,0 +1,73 @@
+# Four seats. The attack order of Oracle id be02005c lasts until the end of its controller's next turn, and p1 leaves the
+# game before that. It neither ends at once nor lasts for good (800.4m): it still binds the creature in p4's turn, and ends
+# where p1's next turn would have begun, so in p4's turn after that the creature is free.
+scenario a-real-order-until-the-end-of-a-leavers-next-turn-ends-as-that-turn-would-have-begun
+cites 800.4m
+source cr-rule 800.4m
+seats 4
+format commander
+tag combat requirement duration leave oracle multiplayer
+def "Star Rider" oracle be02005c-0e37-4dba-ac8e-3c69d06bbec2
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Star Rider" as @s
+card p4 battlefield "Moss Bear" as @bear
+card p4 battlefield "Moss Bear" as @free
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+p1 concede
+p2 pass-to p4 begin-combat
+p4 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 attackers attackers
+done-not-offered
+offered attack @bear p2
+not-offered attack @bear p3
+
+[actions]
+p4 attack @bear p2
+
+[expect]
+done-offered
+offered attack @free p3
+
+[actions]
+p4 attack done
+p4 pass-to p2 upkeep
+p2 pass-to p4 begin-combat
+p4 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 attackers attackers
+done-offered
+offered attack @bear p3

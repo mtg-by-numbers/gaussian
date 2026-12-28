@@ -1,0 +1,29 @@
+# CR 601.3b: the effect exiles from the top of the library and lets its controller cast what it exiled.
+# A card still in the library is not offered.
+scenario a-real-exiled-top-card-may-be-cast-this-turn-c470a802-1
+cites 601.3b
+source cr-rule 601.3b
+seats 2
+format duel
+tag oracle cast graveyard
+def "Card A" oracle c470a802-931f-4b63-92fd-ef9cf2e796dd
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+
+[setup]
+card p1 battlefield "Card A" as @c
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 1
+
+[actions]
+p1 activate @c ability 1
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 3
+zone @c graveyard

@@ -181,7 +181,7 @@ fn cond_ok<G: EmitStore + Source + ?Sized>(
 /// Whether the object `ev` puts onto the battlefield passes `f` as it would
 /// exist there: its printed face (face down: a colourless creature) with the
 /// battlefield's effects on it, under the seat that will control it (CR 614.12).
-fn entering_ok<G: EmitStore + ?Sized>(
+fn entering_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,

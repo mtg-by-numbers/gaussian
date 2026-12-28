@@ -1,0 +1,46 @@
+# Two permanents with the same text (Oracle id a188fe7e), of p1 and of p2, name two creatures. Each
+# ban reads the choice made for its own permanent (CR 607.2d), so both are stopped and a third is
+# not.
+scenario two-real-bans-on-abilities-by-name-each-read-their-own
+cites 607.2 101.2
+source cr-rule 607.2
+seats 4
+format commander
+tag activate prohibition oracle multiplayer
+def "Stand-in Needle" oracle a188fe7e-68de-4c7c-806c-bfe8fc7b44bf
+def "Stand-in Untapper" oracle 699fc7cf-1ad3-4c32-b3e4-49f9a2da4b26
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Giant" oracle adff8c13-8909-47d0-acad-ba63597f2e96
+
+[setup]
+card p1 hand "Stand-in Needle" as @n1
+card p1 hand "Stand-in Needle" as @n2
+card p1 battlefield "Stand-in Untapper" as @there
+card p1 battlefield "Stand-in Pinger" as @ping
+card p1 battlefield "Stand-in Giant" as @giant
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Stand-in Untapper"
+p1 cast @n2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Stand-in Pinger"
+
+[expect]
+not-offered activate @there 0
+not-offered activate @ping 0
+offered activate @giant 1

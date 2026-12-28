@@ -63,8 +63,9 @@ fn grave_rule_mask() -> u16 {
 #[inline]
 fn grave_rule_row(value: u16, seat: u8) -> bool {
     let mask = grave_rule_mask();
-    let want =
-        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    let want = crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0)
+        .1
+        & mask;
     value & mask == want
 }
 
@@ -91,8 +92,9 @@ fn active_grave_rules(
         return (false, subs, 0);
     }
     let mask = grave_rule_mask();
-    let want =
-        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    let want = crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0)
+        .1
+        & mask;
     for i in crate::marks::used_rows(links_free, links.len()) {
         let Some(rec) = links.get(i) else { continue };
         if rec.link != TURN_RULE || rec.value & mask != want {

@@ -45,7 +45,9 @@ chosen-word @fork 1
 p1 pass-to p2 end
 
 [actions]
-p2 pass-to p1 upkeep
+p2 pass-to p2 end
+p2 pass
+p1 pass
 
 [expect]
 events TriggerPend 1

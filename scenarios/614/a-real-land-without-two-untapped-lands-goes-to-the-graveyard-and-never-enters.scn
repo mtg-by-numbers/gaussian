@@ -1,0 +1,37 @@
+# With one untapped land the price of two can't be paid: nothing is asked, nothing is sacrificed, and the land goes from
+# the hand to its owner's graveyard. It never was on the battlefield: neither what hears lands enter nor what hears
+# them leave for the graveyard triggers (CR 614.12a, 118.3).
+scenario a-real-land-without-two-untapped-lands-goes-to-the-graveyard-and-never-enters
+cites 614.12a 118.3
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Two Taker" oracle 01fc5bb3-ebd7-4ab4-8aef-2ece1e1d9b7c
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Cobra" oracle 8ad91f64-ccab-4edc-bd54-b2ee9267d614
+def "Titan" oracle d0ade00d-a496-441d-9b7e-7dc033d3292c
+
+[setup]
+card p1 hand "Two Taker" as @v
+card p1 battlefield "Green Land" as @a
+card p1 battlefield "Red Land" as @t tapped
+card p1 battlefield "Cobra" as @cobra
+card p1 battlefield "Titan" as @titan
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v
+
+[expect]
+decision p1 priority main1
+zone @v graveyard
+zone @a battlefield
+zone @t battlefield
+count p1 battlefield 4

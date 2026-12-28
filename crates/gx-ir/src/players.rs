@@ -38,12 +38,9 @@ pub struct Who {
 pub enum Quality {
     /// Another player than this one.
     Not(crate::filter::PlayerRef),
-    /// Has more (`Gt`) or fewer (`Lt`) of something than the other player.
-    Than(
-        crate::flow::Measure,
-        crate::value::Cmp,
-        crate::filter::PlayerRef,
-    ),
+    /// Has more (`Gt`) or fewer (`Lt`) of something than the other player, or by a lead at least
+    /// or at most as many.
+    Than(Than),
     /// It is their turn (CR 102.1).
     Active,
     /// They attacked this turn (CR 508.1).
@@ -53,6 +50,23 @@ pub enum Quality {
     /// The ability's source dealt them damage this turn (CR 120.3a), combat damage only when true
     /// (CR 510.2).
     DamagedBySource(bool),
+}
+
+/// How many of something a target player has against another player ([`Quality::Than`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Than {
+    /// What is counted for each of the two.
+    pub by: crate::flow::Measure,
+    /// How the target player's number compares.
+    pub cmp: crate::value::Cmp,
+    /// The other player.
+    pub other: crate::filter::PlayerRef,
+    /// Added to the other player's number: 2 for "at least two more than", -2 for "at least two
+    /// fewer than".
+    pub lead: i8,
+    /// Asked as the target is chosen and not again on resolution ("... than you do as you activate
+    /// this ability"; CR 601.2c, 608.2b).
+    pub announced: bool,
 }
 
 /// An instruction done for each player.

@@ -85,7 +85,7 @@ pub(in crate::control::cast) fn spell_of<'p, G: EmitStore>(
         }
         (s.card, s.face, s.cast_as)
     };
-    let mut sp = crate::control::cast::facedown::spell_of(prog, card, face)?;
+    let mut sp = crate::control::cast::facedown::cast_spell(prog, (card, face), cast_as)?;
     if cast_as == super::MADNESS {
         apply_x(prog, card, face, &mut sp);
     }

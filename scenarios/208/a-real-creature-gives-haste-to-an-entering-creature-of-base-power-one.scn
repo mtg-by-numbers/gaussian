@@ -1,0 +1,39 @@
+# A creature with base power 1 that enters gains haste (Oracle id 098a43e3, CR 208.4b), and as it was cast the other
+# ability does nothing. Its power now is 2: only the base power is asked.
+scenario a-real-creature-gives-haste-to-an-entering-creature-of-base-power-one
+cites 208.4b
+source cr-rule 208.4b
+seats 4
+format commander
+tag creature haste oracle multiplayer
+def "Stand-in Augmenter" oracle 098a43e3-341d-4b27-8c17-ef5990e21b0a
+def "Stand-in Banner" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "One Drop" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+
+[setup]
+card p1 battlefield "Stand-in Augmenter" as @z
+card p1 battlefield "Stand-in Banner"
+card p1 hand "One Drop" as @a
+mana p1 {U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a haste
+power @a 2
+power @z 2

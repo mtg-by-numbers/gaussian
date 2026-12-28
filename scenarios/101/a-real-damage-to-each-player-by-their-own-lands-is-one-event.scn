@@ -1,0 +1,67 @@
+# Damage to each player equal to the number of lands they control is one event, with an amount
+# for each player (CR 101.4, 120.3). A creature that gets a counter whenever a red source of its
+# controller deals damage to one or more players or permanents gets one counter; with an event
+# for each player it would get three. The spell is cast twice: two counters.
+scenario a-real-damage-to-each-player-by-their-own-lands-is-one-event
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Red Watcher" oracle 557bd3c9-1c60-480d-9650-30c317506097
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Soil" oracle 4ccc1ac5-db90-4fc9-9795-7afaf7466c3e
+
+[setup]
+card p1 battlefield "Stand-in Red Watcher" as @z
+card p1 battlefield "Stand-in Land" as @l1
+card p2 battlefield "Stand-in Land" as @l2
+card p2 battlefield "Stand-in Land" as @l3
+card p3 battlefield "Stand-in Land" as @l4
+card p1 hand "Stand-in Soil" as @s
+card p1 hand "Stand-in Soil" as @t
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+life p2 38
+life p3 39
+life p4 40
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @z +1/+1 1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+counter @z +1/+1 2

@@ -485,13 +485,42 @@ pub(super) fn has_routine(table: &[u32], slot: usize, routine: u16) -> bool {
     table.get(1..1 + n).is_some_and(|recs| recs.contains(&want))
 }
 
-/// What the walk recorded for `slot` so far, in walk order: the routine of a granted ability, `None`
-/// for a word of another kind.
-pub(super) fn recorded(table: &[u32], slot: usize) -> impl Iterator<Item = Option<u16>> + '_ {
+/// Records the base power and toughness of each member of `set` whose size in the walk, now that
+/// layer 7b is through, is not what its copied face prints (CR 208.4b): the reader ([`base_size`])
+/// takes the face's for the others.
+#[cold]
+#[inline(never)]
+pub(super) fn note_sizes(
+    table: &mut [u32],
+    prog: &dyn crate::ce::part::Program,
+    walk: &[ChEntry],
+    set: &[u32],
+) -> Result<(), DeriveError> {
+    let mut n = len(table);
+    for si in derive::members(set) {
+        let Some(x) = walk.get(si) else { break };
+        let face = super::copy::face_of(prog, x.copy);
+        if (x.power, x.toughness) != (face.power, face.toughness) {
+            for v in [x.power, x.toughness] {
+                push(table, &mut n, si, (chars_spill_kind::BASE_SIZE, v as u16))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The base power and toughness kept by [`note_sizes`] among the records `recs`, each a kind and
+/// a word.
+pub(super) fn base_size(recs: impl Iterator<Item = (u8, u16)>) -> Option<(i16, i16)> {
+    let mut kept = recs.filter(|r| r.0 == chars_spill_kind::BASE_SIZE);
+    Some((kept.next()?.1 as i16, kept.next()?.1 as i16))
+}
+
+/// What the walk recorded for `slot` so far, in walk order: each record's kind and word.
+pub(super) fn recorded(table: &[u32], slot: usize) -> impl Iterator<Item = (u8, u16)> + '_ {
     let keep = (slot as u32) << 16 & SLOT_MASK;
     let recs = table.get(1..1 + len(table)).unwrap_or(&[]);
-    (recs.iter().filter(move |&&x| x & SLOT_MASK == keep))
-        .map(|&x| (kind_of(x) == chars_spill_kind::GRANTED_TRIGGER).then_some(x as u16))
+    (recs.iter().filter(move |&&x| x & SLOT_MASK == keep)).map(|&x| (kind_of(x), x as u16))
 }
 
 /// Drops the records of `slot` that `gone` names, keeping the others in order.
@@ -718,6 +747,12 @@ fn unchanged(b: &[u8], run: &[u32], (hw, head, count): (usize, u16, u8)) -> bool
         hw,
     };
     chain.eq(run.iter().map(|&x| (kind_of(x), x as u16)))
+}
+
+/// The records of the committed chain at `head` holding `count`, in walk order: each one's kind and
+/// word.
+pub(super) fn records(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = (u8, u16)> + '_ {
+    chain(spill, head, count)
 }
 
 /// The routines of the committed chain at `head` holding `count`, in walk

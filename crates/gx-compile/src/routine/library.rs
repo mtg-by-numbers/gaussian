@@ -48,7 +48,7 @@ use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
-use gx_ir::library::{Chosen, Dest, Library, Turned};
+use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_ir::value::Value;
 use look::looked;
 pub(super) use zones::library_searched;
@@ -351,25 +351,49 @@ const PUT_FLIPPED: u8 = 64;
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
 
-/// The flag bit of a put with another face up, else 0.
-const fn turned_flag(to: Dest) -> u8 {
-    match to {
-        Dest::BattlefieldTurned(Turned::Transformed) => PUT_TRANSFORMED,
-        Dest::BattlefieldTurned(Turned::Flipped) => PUT_FLIPPED,
-        _ => 0,
-    }
+/// `PUT_ONTO_BATTLEFIELD`'s face-down flag bit (`gx-core::exec::library::put_flag::FACE_DOWN`, CR 708.3); the
+/// profile (gx-view `ce::part::face_down`) is in the bits from 8.
+const PUT_FACE_DOWN: u16 = 128;
+
+/// The flag bits of a put with another face up or face down, else 0. The subtype a face-down
+/// profile has is named in the program's list `st`.
+fn turned_flag(to: Dest, st: &crate::filter::Subtypes) -> Result<u16, Refusal> {
+    let Dest::BattlefieldTurned(turned) = to else {
+        return Ok(0);
+    };
+    let down = |profile: u16| PUT_FACE_DOWN | profile << 8;
+    Ok(match turned {
+        Turned::Transformed => PUT_TRANSFORMED.into(),
+        Turned::Flipped => PUT_FLIPPED.into(),
+        Turned::FaceDown(FaceDown::Plain) => down(0),
+        Turned::FaceDown(FaceDown::Cyberman) => {
+            st.id("Cyberman")?;
+            down(4)
+        }
+        Turned::FaceDown(FaceDown::Artifact5) => down(5),
+        Turned::FaceDown(FaceDown::Forest) => {
+            st.id("Forest")?;
+            down(6)
+        }
+    })
 }
 
 /// `PUT_ONTO_BATTLEFIELD` flag bits and whether the card enters under its own
 /// owner (`PUT_OWNER`, CR 110.2a, 614.1d, 712.11a).
-fn put_flags(to: Dest, tapped: bool, controller: &PlayerRef) -> (u8, bool) {
-    let turned = turned_flag(to);
+fn put_flags(
+    to: Dest,
+    tapped: bool,
+    controller: &PlayerRef,
+    t: &Text<'_>,
+) -> Result<(u16, bool), Refusal> {
+    let turned = turned_flag(to, t.st)?;
     let under_owner = to == Dest::BattlefieldUnderOwner
         || (turned != 0 && *controller == super::put_counter::OWNER_EACH);
     // Wrong compile (scenario mutant): drops tapped bit when setting PUT_OWNER.
     let drop_tap = under_owner && crate::toggle::on("put-under-owner-drops-tapped");
-    let flags = u8::from(tapped && !drop_tap) | turned | if under_owner { PUT_OWNER } else { 0 };
-    (flags, under_owner)
+    let owner = if under_owner { PUT_OWNER } else { 0 };
+    let flags = u16::from(tapped && !drop_tap) | turned | u16::from(owner);
+    Ok((flags, under_owner))
 }
 
 /// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_), .. }`
@@ -383,7 +407,7 @@ fn put_set_battlefield(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let (flags, under_owner) = put_flags(to, tapped, controller);
+    let (flags, under_owner) = put_flags(to, tapped, controller, t)?;
     c.library = true;
     let enter = super::entering::take(t);
     if let Some((k, f)) = super::results::as_set(set, t) {
@@ -436,6 +460,19 @@ fn put_set_battlefield(
     };
     // CR 400.7, 608.2c: a later instruction reads the object this made.
     if let Some(r) = t.pin_returned(set)? {
+        if let Some(cards) = super::follow::both_cards(set, t)? {
+            let s = super::sacrifice::free_set(t, "returned")?;
+            t.note_returned_set(s);
+            t.lines.push(format!("COLLECT_NEXT s{s}"));
+            t.lines.push("BATCH_OPEN".into());
+            for o in cards {
+                t.lines
+                    .push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
+                super::entering::with(&enter, &o, &mut t.lines);
+            }
+            t.lines.push("BATCH_CLOSE".into());
+            return Ok(());
+        }
         return each_obj_ops(set, (false, true, !enter.is_empty()), t, c, |o, lines| {
             lines.push(format!("LOAD r{r}, {o}"));
             lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
@@ -508,14 +545,14 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
 /// `MOVE_SET`'s zone operand: exile (`zone_code::EXILE`, 5), cards moved in
 /// library order (`gx-core::exec::position::IN_LIBRARY_ORDER`, bit 4 of the
 /// position byte; CR 401.1, 406.1, 406.2).
-const EXILE_IN_ORDER: u16 = 0x10 << 8 | 5;
+pub(super) const EXILE_IN_ORDER: u16 = 0x10 << 8 | 5;
 /// `MOVE_SET`'s zone operand for exile.
 pub(super) const EXILED: u16 = 5;
 /// The bit of the same operand for cards exiled face down
 /// (`gx-core::exec::position::FACE_DOWN`; CR 406.3).
 pub(crate) const EXILE_FACE_DOWN: u16 = 0x20 << 8;
 /// `MOVE_SET`'s cause operand: `Cause::Exile` (`gx-state::zone`).
-const EXILE: u8 = 3;
+pub(super) const EXILE: u8 = 3;
 
 /// Compiles [`Library::ExileTop`] and [`Library::ExileTopFaceDown`], which differ in the zone
 /// operand `to` (CR 401.1, 406.1, 406.2, 406.3, 608.2c):
@@ -750,9 +787,10 @@ pub(in crate::routine) fn put_found(
 ) -> Result<(), Refusal> {
     match to {
         Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
-            let turned = turned_flag(to);
+            let turned = turned_flag(to, t.st)?;
             let under_owner = to == Dest::BattlefieldUnderOwner || (turned != 0 && who.is_empty());
-            let flags = u8::from(tapped) | turned | if under_owner { PUT_OWNER } else { 0 };
+            let owner = if under_owner { PUT_OWNER } else { 0 };
+            let flags = u16::from(tapped) | turned | u16::from(owner);
             let seat = if under_owner { "ctx.controller" } else { who };
             let r = match r {
                 Some(r) => r,
@@ -836,11 +874,17 @@ fn look(
         return Ok(());
     }
     let (who, k) = (player(who, t)?, super::amount(n, c, t)?);
-    t.lines.push(if op == "SCRY" {
+    let line = if op == "SCRY" {
         format!("SCRY {who}, {k}, {who}")
+    } else if t.performed.wants(t.this_way.at) {
+        // CR 608.2c, 701.25a: a later instruction reads how many of the cards stayed on top.
+        let (at, kept) = (t.this_way.at, t.reg()?);
+        t.performed.record(at, kept);
+        format!("SURVEIL {who}, {k}, #{kept}")
     } else {
         format!("SURVEIL {who}, {k}")
-    });
+    };
+    t.lines.push(line);
     t.lines.push("SET_OP s0, s0, #0".into());
     Ok(())
 }

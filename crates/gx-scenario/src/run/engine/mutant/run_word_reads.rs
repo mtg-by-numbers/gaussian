@@ -20,6 +20,8 @@ group! {
     /// `RUN_SHARE` reads the share of the neighbouring entry of the targets run (`e ^ 1`),
     /// so the divided amount lands swapped between the picks (CR 601.2d, 608.2b).
     RunSharesSwapped,
+    /// A trigger that needs exactly the number read is not removed with fewer targets to choose (CR 603.3d).
+    ExactNumberShort,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TriggerRunHeldToEight, "trigger-run-held-to-eight"),
     (M::DividedRunHeldToSeven, "divided-run-held-to-seven"),
     (M::RunSharesSwapped, "run-shares-swapped"),
+    (M::ExactNumberShort, "trigger-exact-number-short"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -68,6 +71,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-divided-damage-among-any-number-of-targets-gives-each-its-share",
         ],
     ),
+    (
+        M::ExactNumberShort,
+        &["603.3d"],
+        &["a-real-entry-trigger-with-fewer-creatures-than-targets-is-removed"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -76,4 +84,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TriggerRunHeldToEight, "gx-core::control::trigger::run"),
     (M::DividedRunHeldToSeven, "gx-core::control::cast::divide"),
     (M::RunSharesSwapped, "gx-core::exec::run_word"),
+    (M::ExactNumberShort, "gx-core::control::trigger::run"),
 ];

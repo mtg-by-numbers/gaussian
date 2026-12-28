@@ -271,10 +271,7 @@ fn play_until(d: &Value) -> Option<PlayUntil> {
     if d.str() == Some("EndOfTurn") {
         return Some(PlayUntil::ThisTurn);
     }
-    if let Some(who) = d.get("UntilEndOfNextTurn")
-        && kind(who) == Some("AbilityController")
-        && who.get("args").is_none_or(Value::is_null)
-    {
+    if crate::lower::effects::end_of_your_next_turn(d) {
         return Some(PlayUntil::EndOfYourNextTurn);
     }
     None

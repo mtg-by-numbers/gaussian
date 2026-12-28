@@ -43,18 +43,7 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
         return;
     }
     o.int("n", i64::from(n));
-    let slot = match topic {
-        Topic::Target => match legal_operand::target(n) {
-            Ref::Object(slot) => Some(slot),
-            Ref::Seat(_) => None,
-        },
-        Topic::Hand | Topic::Permanent | Topic::StateBased => object_base(f.g, topic)
-            .and_then(|base| n.checked_sub(base))
-            .and_then(|s| u16::try_from(s).ok()),
-        // CR 701.23a: a library choice's operand is the slot itself.
-        Topic::Library => u16::try_from(n).ok(),
-        _ => None,
-    };
+    let slot = offered(f.g, topic, n);
     // CR 609.7a: a source of damage that has ceased to exist, by its last known information.
     let gone = slot.filter(|_| topic == Topic::Permanent);
     let gone = gone.and_then(|s| departed::shown(&f.g.regions_ref().into(), s).map(|d| (s, d)));
@@ -85,6 +74,22 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
     }
     if topic == Topic::Target {
         ref_of(o, f, "target", legal_operand::target(n));
+    }
+}
+
+/// The slot of the object that option `n` of the open question about `topic` picks, if it picks one.
+fn offered(g: &mut St, topic: Topic, n: u32) -> Option<u16> {
+    match topic {
+        Topic::Target => match legal_operand::target(n) {
+            Ref::Object(slot) => Some(slot),
+            Ref::Seat(_) => None,
+        },
+        Topic::Hand | Topic::Permanent | Topic::StateBased => object_base(g, topic)
+            .and_then(|base| n.checked_sub(base))
+            .and_then(|s| u16::try_from(s).ok()),
+        // CR 701.23a: a library choice's operand is the slot itself.
+        Topic::Library => u16::try_from(n).ok(),
+        _ => None,
     }
 }
 

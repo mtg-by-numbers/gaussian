@@ -164,6 +164,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         TriggerEvent::ZoneChange { .. }
         | TriggerEvent::Leaves(_)
         | TriggerEvent::LeavesAlive(_)
+        | TriggerEvent::Sacrifices { .. }
         | TriggerEvent::BecomesTapped(_)
         | TriggerEvent::Taps { .. }
         | TriggerEvent::TurnsFaceUp { .. }

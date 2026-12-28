@@ -50,7 +50,7 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
     }
     let face = copy_val::face(e.copy);
     if face & copy_val::PROFILE != 0 {
-        return NONE;
+        return face_down(prog, face);
     }
     let card = copy_val::card(e.copy);
     // Engine point (CR 205.3a): wrong, the face's printed subtypes are not read.
@@ -58,6 +58,18 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
         return NONE;
     }
     object_subtypes(prog.subtypes(card, face))
+}
+
+/// The subtype that a face-down profile `face` lists, none for most (CR 708.2).
+#[cold]
+pub(super) fn face_down(prog: &dyn Program, face: u8) -> ObjectSubtypes {
+    // Engine point (CR 708.2): wrong, only the types that the effect lists count.
+    if gx_state::mutant::on("face-down-subtype-dropped") {
+        return NONE;
+    }
+    let mut out = NONE;
+    out[0] = prog.face_down_subtype(face & !copy_val::PROFILE);
+    out
 }
 
 /// Engine points (CR 304.3, 307.3), cold: an instant, or a sorcery, lists no
@@ -415,6 +427,19 @@ pub fn candidate(
     f: &pf::Filter,
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
 ) -> Candidate {
+    candidate_here(prog, e, obj, f, slot)
+}
+
+/// [`candidate`] written out in its caller: for the one place that tests every candidate of a
+/// target as the choices are listed, where the call and the copy of the answer cost more than the body.
+#[inline(always)]
+pub fn candidate_here(
+    prog: &dyn Program,
+    e: &ChEntry,
+    obj: u32,
+    f: &pf::Filter,
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+) -> Candidate {
     let mut sig = u128::from_le_bytes(e.signature);
     // Test-only wrong engine (CR 205.2b): a type test reads one card type.
     if gx_state::mutant::on("type-filter-reads-last-type") {
@@ -556,8 +581,8 @@ pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
 // Keyword families (CR 702.51a): see `fill_family`; every site that fills the
 // printed kinds fills these too, since the two atoms share one need bit.
 
-/// The [`family`] bits of the face `(card, face)` has.
-fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
+/// The [`family`] bits of the face `(card, face)` has, of a card or a spell with that face up.
+pub fn families(prog: &dyn Program, card: u16, face: u8) -> u8 {
     let mut out = 0;
     // CR 702.51a: a record that taps creatures to pay.
     if super::level::casting_active(prog, card, face)
@@ -650,7 +675,7 @@ pub fn fill_family(
         let face = copy_val::face(e.copy);
         if face & copy_val::PROFILE == 0 {
             let card = copy_val::card(e.copy);
-            c.family = bits(prog, card, super::printed_face(prog, card, face));
+            c.family = families(prog, card, super::printed_face(prog, card, face));
         }
         // CR 702.34a: a card given flashback has it.
         if e.granted != 0 && super::granted::flashback(prog, spill, e) {

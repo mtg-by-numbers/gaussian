@@ -132,3 +132,20 @@ fn removing_all_of_every_kind_from_one_object() {
         vec![Effect::CountersWhole(ObjSet::One(ObjRef::Source), Counter::EachKind, true)]
     );
 }
+
+/// CR 122.1, 107.1: "remove up to two counters" and "any number" are picked as it resolves, of the kind named
+/// or of any; "up to" is one number for all kinds together.
+#[test]
+fn a_removal_of_up_to_a_number_is_picked() {
+    let two = r#"{"Count":{"UpTo":{"args":2,"kind":"Constant"}}}"#;
+    let any = r#"{"Count":"AnyNumber"}"#;
+    for (amount, most) in [(two, Some(gx_ir::value::Value::Fixed(2))), (any, None)] {
+        for (kind, want) in [("null", None), (r#"{"Named":"ChargeCounter"}"#, Some(Counter::Charge))] {
+            let effects = lowered(&remove(kind, amount, "null")).expect("lowers");
+            let [Effect::PickedCounters(x)] = &effects[..] else {
+                panic!("{effects:?}");
+            };
+            assert_eq!((x.kind, &x.most, &x.to), (want, &most, &None));
+        }
+    }
+}

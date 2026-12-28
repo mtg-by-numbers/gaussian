@@ -692,6 +692,11 @@ impl<'w> Exec<'w> {
         if id > 0xff {
             return Err(ExecError::Operand { pc, op });
         }
+        // CR 122.1: a kind a register names; with none there, there are none of it.
+        let Some(id) = self.counter_named(routine, id, (pc, op))? else {
+            self.set(a, 0);
+            return Ok(());
+        };
         let n = if o < SEAT_LIMIT {
             let s = Self::seat(g, o, pc, op)? as usize;
             counters::seat_counter(g, s, id as u8)

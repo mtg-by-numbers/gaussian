@@ -1,0 +1,62 @@
+# The second chapter destroys the creatures that are not legendary, which the Ring-bearer is (CR 701.54c), and the
+# third has each opponent lose life for the creature cards in their own graveyard (Oracle id c75add5e).
+scenario a-real-saga-destroys-what-is-not-legendary-and-counts-each-graveyard
+cites 701.54c
+source cr-rule 701.54c
+seats 4
+format commander
+tag saga destroy life oracle multiplayer
+def "Stand-in Raider" oracle 0e353a41-b523-4c22-9bda-d10460ba99c7
+def "Mid Beast" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Captain" oracle adeed5e8-9019-4740-83ea-67dcd754e194
+def "Stand-in Verse" oracle c75add5e-4e9d-4c68-a8ad-b878b1dbc0a4
+
+[setup]
+card p1 hand "Stand-in Raider" as @t
+card p1 hand "Stand-in Raider" as @u
+card p1 battlefield "Stand-in Verse" as @s counter lore 1
+card p1 battlefield "Small Bear" as @b
+card p1 battlefield "Mid Beast" as @z
+card p2 battlefield "Small Bear" as @x
+card p2 battlefield "Stand-in Captain" as @y
+card p2 graveyard "Small Bear" x 2
+card p1 graveyard "Small Bear" x 2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @t battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+zone @z graveyard
+zone @x graveyard
+zone @y battlefield
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 37
+life p3 40
+zone @s graveyard

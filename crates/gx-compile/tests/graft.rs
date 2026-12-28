@@ -49,8 +49,21 @@ fn move_counters_effect_compiles_and_refuses_bad_shapes() {
         (Opcode::MoveCounters, Arg::Imm((1 << 8) | 1))
     );
 
+    // CR 107.3a, 122.5: X is worked out into a register, and the word names that register.
+    let x = routine::compile(&body(ObjRef::Target(0), Some(Value::X)), &st).expect("X");
+    let (load, moves) = (Instr::decode(x.ops[0]), Instr::decode(x.ops[1]));
+    let (load, moves) = (load.expect("decodes"), moves.expect("decodes"));
+    let Arg::Reg(r) = load.args[0] else {
+        panic!("X in a register: {load:?}")
+    };
+    let word = ((gx_prog::op::COUNT_IN + u16::from(r)) << 8) | 1;
     assert_eq!(
-        routine::compile(&body(ObjRef::Target(0), Some(Value::X)), &st).unwrap_err(),
+        (load.op, moves.op, moves.args[2]),
+        (Opcode::Load, Opcode::MoveCounters, Arg::Imm(word))
+    );
+    let most = Value::Fixed(i32::from(gx_prog::op::COUNT_IN));
+    assert_eq!(
+        routine::compile(&body(ObjRef::Target(0), Some(most)), &st).unwrap_err(),
         "engine:move counters count"
     );
     assert_eq!(

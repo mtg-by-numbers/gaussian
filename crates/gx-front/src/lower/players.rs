@@ -195,7 +195,7 @@ fn controlled(what: &Value, p: &Value) -> Result<Filter, Refusal> {
 }
 
 /// A loop's binding number.
-fn binding(v: &Value) -> Result<u8, Refusal> {
+pub(super) fn binding(v: &Value) -> Result<u8, Refusal> {
     v.int()
         .and_then(|n| u8::try_from(n).ok())
         .ok_or_else(|| shape("for each binding"))

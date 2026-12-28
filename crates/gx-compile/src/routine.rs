@@ -146,8 +146,8 @@ mod word_library;
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
     arm_hole, emit_guards, emit_skips, eval_guards, event_other, giver, host_lki, host_of,
-    owner_needs_live_guard, patch_arm, patch_guards, patch_skips, resolve_obj, set_filter,
-    set_filter_owner, set_filter_seats, skip_hole, source_of,
+    owner_needs_live_guard, patch_arm, patch_guards, patch_skips, resolve_obj, ring_bearer,
+    set_filter, set_filter_owner, set_filter_seats, skip_hole, source_of,
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref};
@@ -258,12 +258,11 @@ pub(crate) struct Text<'s> {
     pub(super) limit: u8,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
     pub(crate) st: &'s Subtypes,
-    /// The register of each for-each-player binding in scope
-    /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
+    /// The (binding, register) of each for-each-player loop in scope, innermost last.
     bound: Vec<(u8, u8)>,
-    /// The players chosen by an instruction so far (`pick_player::bind`): (binding,
-    /// register), the latest last; for the rest of the routine.
+    /// The same of each player an instruction chose; the registers of those who are your opponents.
     picks: Vec<(u8, u8)>,
+    rivals: Vec<u8>,
     /// The object of each for-each-object loop in scope ([`ObjRef::Bound`]), innermost last.
     bound_objects: Vec<each_object::At>,
     /// The register of each bound value in scope
@@ -298,6 +297,8 @@ pub(crate) struct Text<'s> {
     /// The copies made so far whose exception gives them abilities: each has an entry of the effect
     /// table ([`crate::effects::next_part`]; CR 707.9a).
     pub(crate) copies_given: usize,
+    /// This is the copy for a permanent that left as two cards ([`follow::for_both`]).
+    pub(super) both: bool,
     /// True while a `BATCH_OPEN` is open (inner loops omit nested `BATCH_OPEN`/`BATCH_CLOSE`).
     batched: bool,
     /// True only inside a CR 608.2f union batch (`flow::batch_if`), where each
@@ -379,6 +380,8 @@ pub(crate) struct Text<'s> {
     pub(super) made: Vec<u8>,
     pub(super) exiled: Vec<u8>,
     pub(super) returned: Vec<u8>,
+    /// Set registers holding both returned cards in the `both` copy, by `Returned(k)` index.
+    pub(super) returned_sets: Vec<(usize, u8)>,
     pub(super) picked: Vec<u8>,
     /// The operand the step being written has asked about already ([`if_there`]).
     pub(super) there: Option<String>,
@@ -582,7 +585,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
         }
-        Effect::CreateEmblem(_) | Effect::CreateEmblemOf(_) => emblem::line(t)?,
+        _ if emblem::owns(e) => emblem::line(e, c, t)?,
         Effect::CopySpell(_)
         | Effect::CopySpellTo(_)
         | Effect::ChangeTargets(_)
@@ -711,6 +714,8 @@ pub(crate) struct Kind {
     apart: bool,
     /// Lowered again with more registers than the engine has ([`fit`]).
     wide: bool,
+    /// The copy of a routine for a permanent that left as two cards ([`follow::for_both`]).
+    both: bool,
 }
 
 /// [`compile`] for the body of a spell: its source is the spell that resolves (CR 608.2).
@@ -790,24 +795,28 @@ fn compile_tried(
     let b = unmarked.as_ref().unwrap_or(b);
     attach::picked::past_eight(b)?;
     targets::refuse_lost_controller(b)?;
-    let first = compile_at(b, st, (trigger, became, kind), None);
-    match word::retry(first, b, st, (trigger, became, kind)) {
-        // CR 608.2c: a result that a later instruction wrote over, or that a put did not leave.
-        Err(e) if e == results::THIS_WAY => {
-            let kind = Kind {
-                apart: true,
-                ..kind
-            };
-            let apart = compile_at(b, st, (trigger, became, kind), None);
-            word::retry(apart, b, st, (trigger, became, kind)).or(Err(e))
+    let run = |kind: Kind| {
+        let first = compile_at(b, st, (trigger, became, kind), None);
+        match word::retry(first, b, st, (trigger, became, kind)) {
+            // CR 608.2c: a result that a later instruction wrote over, or that a put did not leave.
+            Err(e) if e == results::THIS_WAY => {
+                let kind = Kind {
+                    apart: true,
+                    ..kind
+                };
+                let apart = compile_at(b, st, (trigger, became, kind), None);
+                word::retry(apart, b, st, (trigger, became, kind)).or(Err(e))
+            }
+            Err(e) if e == regs::FULL => {
+                let kind = Kind { wide: true, ..kind };
+                let wide = compile_at(b, st, (trigger, became, kind), None);
+                wide.map_err(|w| if w == fit::LOST { w } else { e })
+            }
+            done => done,
         }
-        Err(e) if e == regs::FULL => {
-            let kind = Kind { wide: true, ..kind };
-            let wide = compile_at(b, st, (trigger, became, kind), None);
-            wide.map_err(|w| if w == fit::LOST { w } else { e })
-        }
-        done => done,
-    }
+    };
+    let one = run(kind)?;
+    Ok(follow::for_both(one, || run(Kind { both: true, ..kind })))
 }
 
 fn new_text<'s>(
@@ -829,6 +838,7 @@ fn new_text<'s>(
         st,
         bound: Vec::new(),
         picks: Vec::new(),
+        rivals: Vec::new(),
         bound_objects: Vec::new(),
         bound_values: Vec::new(),
         kept_players: None,
@@ -842,6 +852,7 @@ fn new_text<'s>(
         spell: kind.spell,
         paid_cond: targets::paid_cond(b).map_or_else(Vec::new, |(_, fs)| fs),
         copies_given: 0,
+        both: kind.both,
         batched: false,
         dedup_seats: false,
         batch_ones: Vec::new(),
@@ -874,6 +885,7 @@ fn new_text<'s>(
         made: Vec::new(),
         exiled: Vec::new(),
         returned: Vec::new(),
+        returned_sets: Vec::new(),
         picked: Vec::new(),
         there: None,
         held: kind.held,
@@ -939,10 +951,9 @@ fn compile_pass(
     let kept_word = players::kept::word(&b.effects, &mut t)?;
     let limited = repeat::open(b, regs, &mut c, &mut t)?;
     let mark = t.next;
-    let fused = divided::run(b, &mut c, &mut t)?.max(kept_word);
     let kept = affected::plan(&b.effects)?;
     let list = kept.as_ref().map_or(&b.effects, |p| &p.list);
-    for (i, e) in list.iter().enumerate().skip(fused) {
+    for (i, e) in list.iter().enumerate().skip(kept_word) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.begin(i, t.lines.len());
@@ -951,10 +962,10 @@ fn compile_pass(
         }
         affected::gather(kept.as_ref(), i, &mut c, &mut t)?;
         excess::before(i, &mut t)?;
-        let open = arith::performed_before(e, i, &mut t)?;
+        let open = arith::performed_before(e, i, &mut c, &mut t)?;
         reflexive::step(list, i, &mut c, &mut t)?;
         if let Some(regs) = open {
-            arith::performed_after(e, i, regs, &mut t)?;
+            arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }
         excess::after(i, &mut t)?;
         t.release(mark, &mut c);
@@ -964,6 +975,8 @@ fn compile_pass(
     repeat::close(limited, &mut t);
     t.lines.push("RET".into());
     keyword_act::end_is_last(&t.lines)?;
+    divided::check(&t.lines)?;
+    players::check(&t.lines)?;
     word::place(&mut t.lines)?;
     word_library::place(&mut t.lines);
     let eg = t

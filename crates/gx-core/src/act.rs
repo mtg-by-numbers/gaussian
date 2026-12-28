@@ -226,9 +226,7 @@ where
     let mut scan = if p.events.iter().any(|e| {
         e.kind == K::ZoneMove as u8
             || e.kind == K::TurnFaceDown as u8
-            || (e.kind == K::SetFace as u8
-                && e.cause <= gx_state::event::emit::face_change::CONVERT
-                && pcx.prog.has_turn_entries())
+            || (entering::turn::is_turn(e) && pcx.prog.has_turn_entries())
     }) {
         entering::any(g, pcx.prog, p.events)
     } else {

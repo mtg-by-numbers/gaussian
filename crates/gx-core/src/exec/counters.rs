@@ -205,6 +205,12 @@ fn counter_word(c: Arg) -> Option<(u8, u32)> {
     (id != 0 || word == 0).then_some((id, u32::from(word >> 8)))
 }
 
+/// The register the cap of a [`counter_word`] names (`gx_prog::op::COUNT_IN`); `None` for a number itself.
+fn count_in(cap: u32) -> Option<u8> {
+    let r = cap.checked_sub(u32::from(gx_prog::op::COUNT_IN))?;
+    (r < u32::from(gx_prog::op::REGS)).then_some(r as u8)
+}
+
 /// The flag of a staged `RemoveCounters` that goes only if another event can happen (CR 614.17c): the put in the
 /// row after it, when the counters move (CR 122.5), else the untap it is made instead of (CR 122.1d). The flag is
 /// taken off before the batch is emitted.
@@ -293,9 +299,40 @@ impl Exec<'_> {
         })
     }
 
+    /// Whether a counter can move by the instruction at `at`, when it moves as many as register `reg` holds; any
+    /// other instruction does not depend on it (CR 122.5, 608.2d).
+    pub(super) fn moves_the_number<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (at, reg): (u16, u8),
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let Some(mv) = decode_at(routine, at).filter(|i| i.op == Opcode::MoveCounters) else {
+            return true;
+        };
+        let Some((id, cap)) = counter_word(mv.args[2]) else {
+            return true;
+        };
+        // Engine point (CR 608.2d): wrong, a number is asked for though none can move.
+        if count_in(cap) != Some(reg) || gx_state::mutant::on("number-asked-though-none-moves") {
+            return true;
+        }
+        let at_reg = |a: Arg| self.val(routine, a, at, mv.op).ok().flatten();
+        let ends = at_reg(mv.args[0]).zip(at_reg(mv.args[1]));
+        let id = self.counter_named(routine, u16::from(id), (at, mv.op));
+        let (Some(ends), Ok(Some(id))) = (ends, id) else {
+            return false;
+        };
+        self.movable(g, d, ends, (id as u8, 1))
+    }
+
     /// `MOVE_COUNTERS`: CR 122.5 moves counters of kind `c & 0xff` from `a` to
     /// `b` in one batch. High byte `c >> 8` caps how many move (`0` = every
-    /// counter of that kind, `1..=255` = up to that many). `c` 0 moves every counter of
+    /// counter of that kind, `COUNT_IN + r` = as many as register `r` holds, any other = up to that many). `c` 0 moves every counter of
     /// every kind.
     pub(super) fn move_counters<G: EmitStore + ?Sized>(
         &mut self,
@@ -318,6 +355,15 @@ impl Exec<'_> {
             return Ok(());
         };
         let id = id as u8;
+        let cap = match count_in(cap) {
+            Some(r) => match self.val(routine, Arg::Reg(r), pc, op)? {
+                // CR 107.1: none is not every one.
+                None => return Ok(()),
+                Some(n) if n as i32 <= 0 => return Ok(()),
+                Some(n) => n,
+            },
+            None => cap,
+        };
         if id != 0 {
             let n = movable_counters(g, from, to, id, cap);
             return self.move_kind(from, to, (id, n), pc);
