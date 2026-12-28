@@ -322,9 +322,32 @@ impl<G: Layout> Game<G> {
         if flex.is_empty() && units.iter().all(|&n| n == 0) {
             return Ok(());
         }
-        // Either colour pays a two-colour hybrid symbol (CR 107.4e): nothing is given where one
-        // choice of halves can be paid. Else the choice that lacks least is completed, of equals
-        // the one with the most first colours at the front.
+        let Some(units) = self.least_missing(seat, (units, pips), &flex, floating)? else {
+            return Ok(());
+        };
+        if !flex.is_empty() && self.prog.has_mana_spent() {
+            return Err(not_impl(
+                "which colour pays a hybrid symbol, where a card asks what was spent",
+            ));
+        }
+        self.add_mana_units(seat, units)?;
+        self.control(|g, d, log, env| {
+            let mut cx =
+                gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            gx_core::control::priority::after_injected(&mut cx)
+        })
+    }
+
+    /// What `seat` lacks of the cost `units` (`pips` without its generic part) with the two-colour hybrid
+    /// symbols `flex`. Either colour pays one (CR 107.4e): `None` where one choice of halves can be paid.
+    /// Else the choice that lacks least, of equals the one with the most first colours at the front.
+    fn least_missing(
+        &mut self,
+        seat: u8,
+        (units, pips): ([u8; mana::TYPES], gx_prog::spell::Pips),
+        flex: &[gx_prog::spell::FlexPip],
+        floating: bool,
+    ) -> Result<Option<[u8; mana::TYPES]>, Refusal> {
         let mut least: Option<[u8; mana::TYPES]> = None;
         for halves in 0..1u32 << flex.len().min(8) {
             let (mut units, mut pips) = (units, pips);
@@ -334,11 +357,11 @@ impl<G: Layout> Game<G> {
                 pips[half] += 1;
             }
             if self.potential_pays(seat, &pips)? {
-                return Ok(());
+                return Ok(None);
             }
             let missing = if floating {
                 let Some(missing) = self.missing_units(seat, units) else {
-                    return Ok(());
+                    return Ok(None);
                 };
                 missing
             } else {
@@ -349,20 +372,7 @@ impl<G: Layout> Game<G> {
                 least = Some(missing);
             }
         }
-        if !flex.is_empty() && self.prog.has_mana_spent() {
-            return Err(not_impl(
-                "which colour pays a hybrid symbol, where a card asks what was spent",
-            ));
-        }
-        let Some(units) = least else {
-            return Ok(());
-        };
-        self.add_mana_units(seat, units)?;
-        self.control(|g, d, log, env| {
-            let mut cx =
-                gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-            gx_core::control::priority::after_injected(&mut cx)
-        })
+        Ok(least)
     }
 
     fn blob(&mut self) -> Result<Vec<u8>, Refusal> {
