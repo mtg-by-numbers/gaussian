@@ -1,7 +1,7 @@
 # A real creature (Oracle id 2facb1b3-4522-4610-a0ab-29ac53ca7fcd): when it
 # dies, its controller may exile it; if they do, they return a target card from
-# their graveyard to hand. The cost is "exile it", the card the source became
-# in the graveyard (CR 400.7, 118.3, 406.2): paying moves that card to exile,
+# their graveyard to hand. "It" is the card the source became in the
+# graveyard (CR 400.7e, 406.2): a yes moves that card to exile and asks no more,
 # then the rest happens (CR 608.2c). Declining leaves it in the graveyard and
 # the target where it is.
 scenario exiling-the-card-the-source-became-pays-a-trigger-cost
@@ -40,13 +40,7 @@ p2 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose @a
+p1 choose yes
 
 [expect]
 zone @a exile

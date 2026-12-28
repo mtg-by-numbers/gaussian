@@ -1,14 +1,8 @@
 //! `gx-front::lower::replace`: a permanent's own replacement and prevention
 //! effects that are not how it enters (CR 614.1, 614.1a, 615.1).
 //!
-//! Lowered, both battlefield replacements that name the whole event:
+//! Lowered, all battlefield replacements that name the whole event:
 //!
-//! - "Prevent all combat damage that would be dealt to this permanent": the
-//!   event is `Damage` with `grouping` `SourceRecipient`, `kind` `Combat`,
-//!   `subject` `Recipient`, no test on the source, and the recipient
-//!   `SameObject(Source)`; the body is one `ModifyEvent` `PreventDamage`
-//!   (CR 615.1, 510.2). It lowers to
-//!   [`Repl::PreventCombatDamageToSelf`](gx_ir::ability::Repl::PreventCombatDamageToSelf).
 //! - Gaining N more life (or N times as much) in place of the event's amount (`GainLifeTimes`, sb-run16, for the product): the event is
 //!   `Player` `GainLife` of you, and the body is `ModifyEvent` `Cancel` then
 //!   `GainLife` of `EventAmount + N` (`N * EventAmount`) to the same player
@@ -83,14 +77,15 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         if let Some(Err(e)) = then {
             return Some(Err(e));
         }
-        prevent_combat_damage(damage, x)
-            .or_else(|| prevent_counters(damage, x))
+        prevent_counters(damage, x)
             .or_else(|| then?.ok())
             .or_else(|| super::replace_from::prevent_from(damage, x))
             .or_else(|| redirect_damage(damage, x))
-            .or_else(|| super::replace_body::repl(damage, x))?
+            .or_else(|| super::replace_body::repl(event, x))?
     } else if let Some(enter) = event.get("Enter") {
         entering(enter, x)?
+    } else if event.get("Measured").is_some() || event.get("EachPoint").is_some() {
+        super::replace_body::repl(event, x)?
     } else if let Some(zone) = event.get("ZoneChange") {
         super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -233,28 +228,6 @@ fn collect_either(members: &[(String, Value)], alts: &[Value], out: &mut Vec<Abi
         }
     }
     true
-}
-
-/// "Prevent all combat damage that would be dealt to this permanent"
-/// (CR 615.1, 510.2): combat damage only, recipient the source, the whole
-/// amount, and no test on the source.
-fn prevent_combat_damage(damage: &Value, x: &Value) -> Option<Repl> {
-    if !by_hit(damage, true)
-        || field(damage, "kind").str() != Some("Combat")
-        || field(damage, "subject").str() != Some("Recipient")
-        || field(damage, "source_kind").str() != Some("Any")
-    {
-        return None;
-    }
-    if filter::filter(field(damage, "sources")).ok()? != Filter::Any {
-        return None;
-    }
-    let recipients = filter::filter(field(damage, "recipients").get("Objects")?).ok()?;
-    if recipients != Filter::SameObject(ObjRef::Source) {
-        return None;
-    }
-    let change = only_change(x)?;
-    prevents_all(change).then_some(Repl::PreventCombatDamageToSelf)
 }
 
 /// Prevention of damage to this (the object it is attached to, other
@@ -409,7 +382,7 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         return Some(each);
     }
     if !you_create(event) {
-        return None;
+        return any_tokens_times(event, x);
     }
     let limit = field(event, "tokens");
     let kind_filter = if kind(limit) == Some("Any") {
@@ -449,6 +422,19 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         that_many,
         change: Box::new(change),
     })
+}
+
+/// Every creation of tokens makes several times as many: whoever creates
+/// them, and no other token in their place (CR 111.1, 614.1a).
+fn any_tokens_times(event: &Value, x: &Value) -> Option<Repl> {
+    let replace = only_change(x)?.get("ReplaceTokens")?;
+    let n = u8::try_from(field(replace, "copies").int()?).ok()?;
+    let whole = field(event, "controllers").is_null()
+        && field(event, "creators").is_null()
+        && matches!(field(event, "each"), Value::Bool(false))
+        && kind(field(event, "tokens")) == Some("Any")
+        && field(replace, "tokens").arr()?.is_empty();
+    (whole && n > 1).then_some(Repl::AnyTokensTimes(n))
 }
 
 /// A replacement that makes one of each of several tokens for each token of a
@@ -700,15 +686,6 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
     let dk = damage_class(d)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
     let sources = damage_sources(d)?;
-    // "Prevent all combat damage that would be dealt to this" is the M1 shape.
-    if change == DamageChange::PreventAll
-        && dk == DamageClass::Combat
-        && sources == Filter::Any
-        && objects == Some(Filter::SameObject(ObjRef::Source))
-        && players.is_none()
-    {
-        return None;
-    }
     let none = || Filter::Not(Box::new(Filter::Any));
     match change {
         DamageChange::PreventAll => Some(Repl::PreventDamage {
@@ -793,6 +770,11 @@ pub(super) fn redirect_to(to: &Value) -> Option<RedirectTo> {
         {
             RedirectTo::SourceController
         }
+        (Some("Players"), Some("ControllerOf"))
+            if kind(args(one)) == Some("AttachedTo") && kind(args(args(one))) == Some("Source") =>
+        {
+            RedirectTo::HostController
+        }
         _ => return None,
     })
 }
@@ -805,6 +787,38 @@ pub(super) fn damage_class(d: &Value) -> Option<DamageClass> {
         "Noncombat" => Some(DamageClass::Noncombat),
         _ => None,
     }
+}
+
+/// "[The] [combat] damage [that would be dealt by ...] can't be prevented", as a printed ability says it
+/// (CR 615.12): by any source where `sources` names none.
+pub(super) fn not_prevented(x: &Value) -> Result<Ability, Refusal> {
+    super::statics::check_keys(x, &["combat_only", "sources"])?;
+    let sources = match (field(x, "sources"), kind(field(x, "sources"))) {
+        (Value::Null, _) => Filter::Any,
+        // Wrong lowering (`UnpreventedFromEverySource`): the named sources are not read.
+        _ if crate::toggle::on("unprevented-from-every-source") => Filter::Any,
+        (s, Some("One")) => Filter::SameObject(filter::obj_ref(args(s))?),
+        (s, Some("Zone"))
+            if kind(args(s)) == Some("Permanent")
+                && field(field(args(s), "scope"), "Shared").str() == Some("Battlefield") =>
+        {
+            on_zone(filter::filter(field(args(s), "filter"))?, Zone::Battlefield)
+        }
+        _ => return Err(super::shape("damage sources")),
+    };
+    // Wrong lowering (`UnpreventedCombatWordDropped`): all of their damage.
+    let combat = field(x, "combat_only") == &Value::Bool(true)
+        && !crate::toggle::on("unprevented-combat-word-dropped");
+    let kind = [DamageClass::Any, DamageClass::Combat][usize::from(combat)];
+    Ok(Ability::Replacement(Repl::DamageEdit(Box::new(
+        DamageEdit {
+            sources,
+            objects: Some(Filter::Any),
+            players: Some(PlayerSet::All),
+            kind,
+            how: DamageHow::CantBePrevented,
+        },
+    ))))
 }
 
 /// The source filter of a plain damage event `d`. Its `source_kind` keeps two texts apart:

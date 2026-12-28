@@ -93,7 +93,7 @@ fn word_holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let p = Picked::of(Ranges::new(prog.mode_targets(spell.routine), n, word));
     let p = gift::restrict(cx.g, spell, o, p);
     let p = announce::restrict_kicked(cx.g, spell, o, p);
-    let kicked = gx_prog::casting::kick::total(announce::kicks_of(cx.g, o)) != 0;
+    let kicked = announce::extra(cx.g, spell, o);
     let (at, w, b) = ((o.slot, seat, 0), x / 64, u32::from(x % 64));
     let many = count::window_for(cx, spell, at, w, (kicked, Some(p)))?;
     Ok(many >> b & 1 != 0 && x::picked_hold(cx, spell, at, (w, b), p)?)

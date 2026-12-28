@@ -130,6 +130,7 @@ fn ability(m: &ManaCost, st: &Subtypes) -> Result<(AbilityRow, effects::Table), 
         legs,
         zone: super::GRAVEYARD,
         zero_mana: *m == ManaCost::default(),
+        sort: 0,
         ..AbilityRow::default()
     };
     Ok((row, haste))

@@ -103,7 +103,7 @@ fn note_owner(r: &mut Reads) {
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
     seen.refs.push(o);
     match o {
-        ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
+        ObjRef::Target(i) | ObjRef::HostOfTarget(i) | ObjRef::SourceOf(i) => seen.note(i, |_| {}),
         ObjRef::HostOfSourceHost | ObjRef::GrantingObject | ObjRef::EventOther | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
@@ -261,6 +261,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenType
         | Filter::ChosenColour
         | Filter::ChosenName
+        | Filter::Parity(..)
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
@@ -284,9 +285,11 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Equipped
         | Filter::Enchanted
         | Filter::IsAttached
+        | Filter::WasCast
         | Filter::HasFamily(_)
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CountersPut { .. }
+        | Filter::Paired { .. }
         | Filter::CastFrom(_)
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
@@ -322,6 +325,8 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::EventAmount
             | Expr::CastSpellX
             | Expr::RollDie(_)
+            | Expr::PickNumber(..)
+            | Expr::ChosenNumber
             | Expr::Performed(_)
             | Expr::Excess(..)
             | Expr::Devotion(_)
@@ -446,6 +451,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CantBeRegenerated(s)
         | Effect::Transform(s)
         | Effect::Convert(s)
+        | Effect::Flip(s)
         | Effect::UnlockDoor(s)
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
@@ -457,6 +463,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ExchangeControl(a, b) => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);
+        }
+        Effect::ExchangeLife(p, with) => {
+            player_ref(*p, seen);
+            match with {
+                gx_ir::effect::LifeFor::Life(q) => player_ref(*q, seen),
+                gx_ir::effect::LifeFor::Power(o) | gx_ir::effect::LifeFor::Toughness(o) => obj_ref(*o, seen),
+            }
         }
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
@@ -602,6 +615,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(n, seen);
             effects(v, seen);
         }
+        Effect::Again(n) => n.iter().for_each(|n| value(n, seen)),
         Effect::ForEachObject(x) => {
             obj_set(&x.set, seen);
             effects(&x.body, seen);
@@ -689,9 +703,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::Suspect(s)
             | gx_ir::effect::KeywordAct::TurnFaceUp(s)
             | gx_ir::effect::KeywordAct::Unattach(s)
+            | gx_ir::effect::KeywordAct::BecomeSaddled(s)
             | gx_ir::effect::KeywordAct::BecomeBlocked(s)
             | gx_ir::effect::KeywordAct::Unsuspect(s)
             | gx_ir::effect::KeywordAct::PhaseOut(s)
+            | gx_ir::effect::KeywordAct::Pair(s)
             | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
                 player_ref(*who, seen);
@@ -785,8 +801,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LoseGame(_)
         | Effect::WinGame(_)
         | Effect::ModesUnchosen { .. }
-        | Effect::ChooseCreatureType
-        | Effect::ChooseCardName(_) => {}
+        | Effect::ChooseCreatureType(_) => {}
+        Effect::ChooseCardName(p, _) => player_ref(*p, seen),
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);

@@ -19,6 +19,9 @@ group! {
     /// of a target word, whatever X is (wrong, CR 601.2d). Engine point
     /// `divided-amount-held-to-eight` in `gx-core::control::cast::run` (`allowed`).
     DividedAmountHeldToEight,
+    /// A target of another word of the spell takes a share of the divided amount (wrong, CR
+    /// 601.2d). Engine point `other-word-takes-a-share` in `gx-core::control::cast::modes`.
+    OtherWordTakesAShare,
     /// An activated ability that divides an amount never writes the shares it
     /// is answered, so each target is dealt 0 (CR 601.2d, 602.2b). Engine point `activate-share-dropped` in
     /// `gx-core::control::activate::divide`.
@@ -57,6 +60,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
 pub const POINTS: &[(M, &str)] = &[
     (M::DividedSharesSwapped, "divided-shares-swapped"),
     (M::DividedAmountHeldToEight, "divided-amount-held-to-eight"),
+    (M::OtherWordTakesAShare, "other-word-takes-a-share"),
     (M::ActivateShareDropped, "activate-share-dropped"),
     (M::ActivateShareMayBeZero, "activate-share-may-be-zero"),
     (M::TriggerShareDropped, "trigger-share-dropped"),
@@ -88,6 +92,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DividedAmountHeldToEight,
         &["601.2d"],
         &["a-real-x-of-twelve-is-divided-between-two-attackers"],
+    ),
+    (
+        M::OtherWordTakesAShare,
+        &["601.2d"],
+        &["a-real-divided-damage-gives-no-share-to-the-target-opponent"],
     ),
     (
         M::ActivateShareDropped,
@@ -136,6 +145,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::DividedSharesSwapped, "gx-core::exec::choice"),
     (M::DividedAmountHeldToEight, "gx-core::control::cast::run"),
+    (M::OtherWordTakesAShare, "gx-core::control::cast::modes"),
     (
         M::ActivateShareDropped,
         "gx-core::control::activate::divide",

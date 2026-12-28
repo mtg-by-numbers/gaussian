@@ -77,7 +77,7 @@ use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, CopyEntry, CounterChoice, Entry, Grant};
-use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
@@ -348,7 +348,7 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
 }
 
 /// The optional enter-as-a-copy choice (CR 614.1c, 707.2): the `Optional` arguments
-/// `a`, decided by its controller, with a `CopyOf` change of one battlefield set and maybe
+/// `a`, decided by its controller, with a `CopyOf` change of one set on the battlefield or in graveyards and maybe
 /// `SetTapped` (CR 614.1d), as [`CopyEntry`].
 fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
     let by_you = a
@@ -389,14 +389,27 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
         Some(_) => return Err(shape("enter copy until")),
     };
     let objects = copy.get("objects").ok_or_else(|| shape("enter copy"))?;
-    let set = filter::set(objects)?;
-    let ObjSet::Zone {
-        zone: Zone::Battlefield,
-        players: None,
-        filter,
-    } = set
-    else {
-        return Err(shape("enter copy zone"));
+    // CR 707.2: a permanent, or a card in a graveyard, everyone's or its controller's.
+    let filter = match filter::set(objects)? {
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => filter,
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: None | Some(PlayerSet::All),
+            filter,
+        } => Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), filter]),
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter,
+        } => {
+            let yours = Filter::Owner(Relation::You);
+            Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), yours, filter])
+        }
+        _ => return Err(shape("enter copy zone")),
     };
     Ok(Entry {
         copy: Some(CopyEntry {

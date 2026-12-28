@@ -16,3 +16,16 @@ fn a_chosen_card_name_is_undone_and_forked() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// CR 107.1, 607.2d: a number, chosen as something resolves and as a permanent enters.
+#[test]
+fn a_chosen_number_is_undone_and_forked() {
+    for name in [
+        "107/a-real-spell-destroys-each-creature-of-the-chosen-power-or-more-for-each-number",
+        "107/a-real-spell-has-each-player-sacrifice-the-number-of-creatures-chosen",
+        "614/a-real-number-chosen-on-entry-is-each-from-the-lowest-to-the-highest",
+        "607/a-real-copy-chooses-its-own-number-and-each-hears-its-own",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

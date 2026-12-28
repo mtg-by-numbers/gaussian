@@ -144,7 +144,7 @@ impl Exec<'_> {
                 };
                 if x >= SEAT_LIMIT
                     && op == Opcode::Designate
-                    && let Some(done) = self.of_entering(g, x, (id, v), pc)
+                    && let Some(done) = self.of_two(g, d, x, (id, v), pc)
                 {
                     return done;
                 }
@@ -244,7 +244,7 @@ impl Exec<'_> {
 
     /// The `DESIGNATE` ids of a seat that name an act, not a designation:
     /// `RING_TEMPT_ACT` (CR 701.54d), `DESIGNATE_DAY_NIGHT` (CR 732.1) and
-    /// `DESIGNATE_AMASSED` (CR 701.47b);
+    /// `DESIGNATE_AMASSED` (CR 701.47b), `DESIGNATE_PROLIFERATED` (CR 701.34a);
     /// `None` for any other id.
     fn seat_act<G: EmitStore + ?Sized>(
         &mut self,
@@ -273,6 +273,13 @@ impl Exec<'_> {
                 let ev = Event::new(K::Act, 0)
                     .with_seat(seat)
                     .with_cause(act_kind::AMASSED);
+                Some(self.stage(ev, pc))
+            }
+            // CR 701.34a: the seat proliferated, whatever it chose.
+            gx_prog::enter::DESIGNATE_PROLIFERATED => {
+                let ev = Event::new(K::Act, 0)
+                    .with_seat(seat)
+                    .with_cause(act_kind::PROLIFERATED);
                 Some(self.stage(ev, pc))
             }
             _ => None,
@@ -730,6 +737,22 @@ impl Exec<'_> {
         };
         let b = u32::from(link) | u32::from(sum) << 16;
         self.stage(Event::new(K::LinkSet, 0).with_a(obj).with_b(b), pc)
+    }
+
+    /// The `DESIGNATE` ids whose value is no designation's: the other creature of a pair (CR 702.95b),
+    /// and those of [`Self::of_entering`]; `None` for another id.
+    fn of_two<G: EmitStore + Source, D: Buffer>(
+        &mut self,
+        g: &mut G,
+        d: &mut D,
+        obj: u32,
+        (id, v): (u16, u32),
+        pc: u16,
+    ) -> Option<Result<(), ExecError>> {
+        if id == u16::from(gx_prog::enter::DESIGNATE_PAIR) {
+            return Some(self.pair(g, d, (obj, v), pc));
+        }
+        self.of_entering(g, obj, (id, v), pc)
     }
 
     /// The `DESIGNATE` ids that say how an object enters: the counters its spell gives it, or the gate of

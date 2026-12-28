@@ -208,8 +208,8 @@ fn token_stays_a_token_until_it_ceases() {
     assert_eq!(st.slots[3].status, status::TOKEN);
     assert_eq!(st.slots[3].base, 0xAB);
     assert_eq!(
-        st.slots[3].known, 0b0010,
-        "a hand is known to its owner only (CR 402.3)"
+        st.slots[3].known, 0b1111,
+        "every seat saw which permanent went to the hand (CR 400.2)"
     );
     let gone = st
         .zone_move(3, zone::hand(1), zone::NONE, Pos::Top, Cause::Cease)

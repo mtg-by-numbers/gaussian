@@ -144,9 +144,9 @@ pub enum Change {
         each: Option<Box<crate::filter::Filter>>,
     },
     // #7295 (D-LABEL append)
-    /// The affected players can't draw cards (CR 101.2, 121.3): the mirror of
-    /// [`Change::NoLifeGain`].
-    NoDraws,
+    /// The affected players can't draw more than this many cards each turn (CR 121.2b), with 0 can't
+    /// draw cards (CR 101.2, 121.3): the mirror of [`Change::NoLifeGain`].
+    NoDraws(u8),
     /// Layer 6: has every activated ability of the objects of the set, read anew as it changes
     /// (CR 113.10, 613.1f, 611.3a). Appended under D-LABEL.
     GainActivatedOf(Box<crate::filter::ObjSet>),
@@ -158,4 +158,22 @@ pub enum Change {
         /// Only the player whose cards they are sees them.
         alone: bool,
     },
+    /// The affected player may play cards from exile (CR 305.1, 601.3, 607.2a), each for its own costs:
+    /// those of the set, which are the cards exiled with the source or those a filter passes.
+    /// Appended under D-LABEL.
+    PlayFromExile {
+        /// The cards.
+        cards: Box<crate::filter::ObjSet>,
+        /// Lands may be played.
+        lands: bool,
+        /// Spells may be cast.
+        casts: bool,
+        /// Mana of any type may be spent to cast them (CR 609.4b).
+        any_mana_type: bool,
+        /// They may be cast as though they had flash (CR 601.3e, 702.8a).
+        flash: bool,
+    },
+    /// The affected player may look at face-down creatures others control at any time (CR 708.5).
+    /// Appended under D-LABEL.
+    LookFaceDown,
 }

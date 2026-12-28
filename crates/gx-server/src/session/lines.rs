@@ -3,7 +3,7 @@
 //!
 //! Design: [17-wire-protocol.md](../../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::Event;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
@@ -133,10 +133,7 @@ impl<P: Program> Session<P> {
         o.int("answerer", i64::from(seat));
         o.str("kind", kind_name(d.kind));
         o.bool("multi", multi(d.kind));
-        let stack = {
-            let r = EmitStore::regions(&mut *self.g);
-            zone::segment(r.order, r.zones, r.index, zone::stack(N)).len()
-        };
+        let stack = view::segment(&mut self.g, zone::stack(N)).len();
         o.int("stack", stack as i64);
         let mut defs = core::mem::take(&mut self.defs[usize::from(seat) % N]);
         let pulled = self.pull_chars();

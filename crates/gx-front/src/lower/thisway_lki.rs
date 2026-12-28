@@ -46,7 +46,11 @@ fn bf_filter(objects: &Value) -> Option<Value> {
         return (scope.and_then(Value::str) == Some("Battlefield"))
             .then(|| a.get("filter").cloned().unwrap_or(Value::Null));
     }
-    let slot = is_target_word(objects).then(|| word_slot(objects))??;
+    slot_filter(is_target_word(objects).then(|| word_slot(objects))??)
+}
+
+/// The filter of target slot `slot`, when its targets are permanents.
+fn slot_filter(slot: i64) -> Option<Value> {
     TARGETS.with(|c| {
         let ts = c.borrow();
         let spec = ts
@@ -65,6 +69,15 @@ fn bf_filter(objects: &Value) -> Option<Value> {
 /// targets that are.
 pub(crate) fn moves_permanents(objects: &Value) -> bool {
     bf_filter(objects).is_some()
+}
+
+/// Whether `objects` is one target, a permanent.
+pub(crate) fn one_permanent(objects: &Value) -> bool {
+    let x = args(objects);
+    (kind(objects) == Some("One") && kind(x) == Some("Target"))
+        .then(|| args(x).get("slot").and_then(Value::int))
+        .flatten()
+        .is_some_and(|slot| slot_filter(slot).is_some())
 }
 
 /// Whether `op` moves the targets of one slot, each a card in a zone that holds no permanent and no
@@ -148,9 +161,8 @@ fn lki_atom(a: &Value) -> bool {
 pub(in crate::lower) fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
     let a = args(inst);
     let body = a.get("body").unwrap_or(&Value::Null);
-    let self_exile = kind(inst) == Some("Optional");
-    let b = body_arm(ins, j, body, self_exile)?;
-    let p = match a.get("players").filter(|_| !self_exile) {
+    let b = body_arm(ins, j, body)?;
+    let p = match a.get("players").filter(|_| kind(inst) != Some("Optional")) {
         Some(p) => map_node(p, &mut |n| resolve(ins, j, n))?,
         None => None,
     };

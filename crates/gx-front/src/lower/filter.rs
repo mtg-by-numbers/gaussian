@@ -165,33 +165,18 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
     match kind(v) {
         Some("Source") => Ok(ObjRef::Source),
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
+        // CR 113.7a: the source of the ability that is a target.
+        Some("SourceOf") if kind(args(v)) == Some("Target") => {
+            target_index(args(args(v))).map(ObjRef::SourceOf)
+        }
         // CR 113.10, 201.5a: the object that gives the ability, never the one that has it.
         Some("GrantingObject") => Ok(ObjRef::GrantingObject),
-        // CR 603.2, 115.1: the spell or ability that a player became the target of.
-        Some("EventStackObject") if super::evsubj::in_stack_body() => Ok(ObjRef::EventSubject),
-        // CR 603.2, 608.2h: the spell or ability that a permanent became the target of.
+        // CR 603.2, 608.2h: the spell or ability that a permanent or a player became the target of,
+        // or the ability that was activated.
         Some("EventStackObject") if super::evsubj::in_target_body() => Ok(ObjRef::EventOther),
-        Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
-        // CR 301.5, 303.4, 608.2h: the host of a target (live, else last known),
-        // or of the source's host ("the creature enchanted Equipment is attached to").
         // CR 608.2c: the object the enclosing "for each object" is at.
         Some("Bound") => super::each_object::bound(v).map_or_else(|| refuse("ObjectRef", v), Ok),
-        Some("AttachedTo") => match kind(args(v)) {
-            Some("Bound") => {
-                super::each_object::host(args(v)).ok_or_else(|| shape("attached to another object"))
-            }
-            Some("Target") => target_index(args(args(v))).map(ObjRef::HostOfTarget),
-            Some("AttachedToCurrentOrLastKnown") if kind(args(args(v))) == Some("Source") => {
-                Ok(ObjRef::HostOfSourceHost)
-            }
-            _ => Err(shape("attached to another object")),
-        },
-        // CR 608.2h, 303.4: the source's host now, or the one it last had
-        // once the source left (an Aura sacrificed as the cost).
-        Some("AttachedToCurrentOrLastKnown") if kind(args(v)) == Some("Source") => {
-            Ok(ObjRef::AttachedToSourceLki)
-        }
-        Some("AttachedToCurrentOrLastKnown") => Err(shape("attached to another object")),
+        Some("AttachedTo" | "AttachedToCurrentOrLastKnown") => host_ref(v),
         // CR 603.10, 701.9a: "that card", where the discard put it.
         Some("Discarded") if super::evsubj::in_discard_body() => Ok(ObjRef::EventSubject),
         // CR 603.2, 608.2h: "that creature", the one object the trigger's event is about.
@@ -207,6 +192,28 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
             None => refuse("ObjectRef", v),
         },
         _ => refuse("ObjectRef", v),
+    }
+}
+
+/// The object that `v` says another one is attached to (CR 301.5, 303.4).
+fn host_ref(v: &Value) -> Result<ObjRef, Refusal> {
+    let of = args(v);
+    let other = || shape("attached to another object");
+    match (kind(v), kind(of)) {
+        (Some("AttachedTo"), Some("Source")) => Ok(ObjRef::AttachedToSource),
+        (Some("AttachedTo"), Some("Bound")) => super::each_object::host(of).ok_or_else(other),
+        // CR 608.2h: the host of a target (live, else last known), or of the source's host
+        // ("the creature enchanted Equipment is attached to").
+        (Some("AttachedTo"), Some("Target")) => target_index(args(of)).map(ObjRef::HostOfTarget),
+        (Some("AttachedTo"), Some("AttachedToCurrentOrLastKnown"))
+            if kind(args(of)) == Some("Source") =>
+        {
+            Ok(ObjRef::HostOfSourceHost)
+        }
+        // CR 608.2h, 303.4: the source's host now, or the one it last had
+        // once the source left (an Aura sacrificed as the cost).
+        (Some("AttachedToCurrentOrLastKnown"), Some("Source")) => Ok(ObjRef::AttachedToSourceLki),
+        _ => Err(other()),
     }
 }
 
@@ -229,8 +236,12 @@ pub(crate) fn paid_object(v: &Value, (want_phase, want_view): (&str, &str)) -> O
 /// became in the zone it moved to (CR 400.7: "not the card this became in the
 /// graveyard", 400.7e, 603.6), or the card the object of its event became there.
 /// Those only lower inside a trigger on that zone change, [`SELF_MOVED_TO`];
-/// anywhere else the query keeps [`obj_ref`]'s refusal.
+/// anywhere else the query keeps [`obj_ref`]'s refusal. "The creature [this] is paired with" (CR
+/// 702.95b) is a test, not an object held; what anything else is paired with refuses.
 fn same_object(v: &Value) -> Result<Filter, Refusal> {
+    if kind(v) == Some("PairedWith") && kind(args(v)) == Some("Source") {
+        return Ok(Filter::Paired { with_source: true });
+    }
     match (source_card_zone(v), SELF_MOVED_TO.with(Cell::get)) {
         (Some(z), Some((to, card))) if z == to => Ok(Filter::SameObject(card)),
         _ => Ok(Filter::SameObject(obj_ref(v)?)),
@@ -555,12 +566,35 @@ fn nothing() -> Filter {
 fn property(a: &Value) -> Result<Filter, Refusal> {
     let p = a.get("property").unwrap_or(&Value::Null);
     let t = a.get("test").unwrap_or(&Value::Null);
+    // "With mana value 2 or 3": one of the tests holds.
+    if kind(t) == Some("AnyOf") {
+        let mut each = args(t).arr().unwrap_or(&[]);
+        if crate::toggle::on("takes-the-first-number-alone") {
+            each = each.get(..1).unwrap_or(each);
+        }
+        let each: Result<Vec<Filter>, Refusal> = each.iter().map(|t| tested(p, t)).collect();
+        return each.map(Filter::AnyOf);
+    }
+    tested(p, t)
+}
+
+/// The filter of one comparison `t` of the characteristic `p` ([`property`]).
+fn tested(p: &Value, t: &Value) -> Result<Filter, Refusal> {
     if kind(t) != Some("Compare") {
         return refuse("NumberTest", t);
     }
     let ta = args(t);
-    let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
     let n = number(ta.get("value").unwrap_or(&Value::Null))?;
+    // CR 107.1: as odd or as even as that number.
+    if ta.get("comparison").and_then(Value::str) == Some("SameParity") {
+        return match (p.str(), n) {
+            (Some("Power" | "Toughness" | "ManaValue"), Num::Fixed(n)) => {
+                Ok(Filter::Parity(prop(p)?, n & 1 == 1))
+            }
+            _ => refuse("Comparison", t),
+        };
+    }
+    let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
     if p.str() == Some("ColorCount") {
         colour_count(c, n)
     } else {
@@ -598,7 +632,7 @@ fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
 }
 
 /// "Owned by" (CR 108.3).
-fn owned_by(a: &Value) -> Result<Filter, Refusal> {
+pub(super) fn owned_by(a: &Value) -> Result<Filter, Refusal> {
     Ok(match player_set(a)? {
         // CR 108.3, 111.2: every object has an owner.
         PlayerSet::All => Filter::Any,
@@ -706,10 +740,6 @@ pub(super) fn ability(f: Filter) -> Filter {
 
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
-    // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::filter(v) {
-        return r;
-    }
     let a = args(v);
     let s = || a.str().unwrap_or("?");
     Ok(match kind(v) {
@@ -737,6 +767,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
+        Some("HasActivatedAbility") => super::family_filter::ability(a)?,
         Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,

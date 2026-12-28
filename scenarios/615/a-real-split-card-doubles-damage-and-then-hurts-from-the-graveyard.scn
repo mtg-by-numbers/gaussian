@@ -1,0 +1,47 @@
+# The first half of 47543892: damage can't be prevented and p1's is doubled. Its other half, cast from the
+# graveyard, deals 4 to a 3/3 that all damage is prevented to and 4 to p2, and the card is exiled.
+scenario a-real-split-card-doubles-damage-and-then-hurts-from-the-graveyard
+cites 615.12 702.127a 614.1a
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Card A" oracle 47543892-4d60-4c6b-a6a4-69b9172af01e
+def "Card B" oracle 307421ed-aa59-4518-a0eb-689c60d7b709
+def "Card C" oracle fbf7a7f4-9915-4a53-84b3-e55e9f487323
+
+[setup]
+card p1 hand "Card A" as @x
+card p2 battlefield "Card B" as @shut
+card p2 battlefield "Card C" as @veil
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+
+[actions]
+p1 cast @x face 2 as aftermath target @shut target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @shut
+p2 choose @veil
+
+[expect]
+zone @shut graveyard
+life p2 36
+zone @x exile

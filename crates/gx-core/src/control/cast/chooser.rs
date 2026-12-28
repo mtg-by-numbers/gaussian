@@ -93,6 +93,10 @@ pub(crate) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ctl: u8,
 ) -> Result<u8, StepError> {
     let Some(s) = who(cx, at, ctl) else {
+        // CR 800.4g: the one named has left. Their name goes too, or "they control" would still be theirs.
+        if named(cx.g, usize::from(at.o.slot)).is_some() {
+            keep(cx, at.o, None)?;
+        }
         return Ok(ctl);
     };
     if at.theirs && s != ctl && named(cx.g, usize::from(at.o.slot)) != Some(s) {

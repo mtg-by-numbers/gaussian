@@ -27,6 +27,7 @@ use gx_ir::filter::ObjRef;
 use gx_ir::tokens::{CreateTokens, EnterState, TokensEnter};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
+use gx_prog::op::next_attack;
 
 /// Fixed counts up to this are unrolled; past it, a loop.
 pub const UNROLL: u16 = 4;
@@ -451,6 +452,9 @@ pub(super) fn makes_one(e: &Effect) -> bool {
 /// controls the token (each skips a creature that attacks already), and `RESELECT` asks the
 /// token's controller (one defender: no question, CR 101.3). A token that may not attack only
 /// enters (CR 506.3, 508.4a). Not in a batch: the objects do not exist until it closes.
+///
+/// It attacks as it enters, though (CR 508.4, 611.3c): [`next_attacking`] in front of the creation says so,
+/// and the ops above settle whom, or put onto the attack what a question in between kept from it.
 pub(super) fn entering(x: &TokensEnter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let (at, walker) = match (x.state, &x.make) {
         (EnterState::AttachedTo(h), Effect::CreateTokens(k) | Effect::CreateTokensTapped(k)) => {
@@ -539,11 +543,16 @@ fn line_attacking_with(
     if t.lines.last().map(String::as_str) != Some(COLLECT) {
         t.lines.push(COLLECT.into());
     }
+    // Scoped wrong compile (CR 508.4): the token enters and never attacks.
+    let attacks = !crate::toggle::on(skip_toggle);
+    if attacks {
+        next_attacking(at, c, t)?;
+    }
     let mark = t.next;
     emit(c, t)?;
     t.release(mark, c);
-    // Scoped wrong compile (CR 508.4): the token enters and never attacks.
-    if !crate::toggle::on(skip_toggle) {
+    if attacks {
+        t.lines.push(NEXT_ATTACK_OFF.into());
         enter_attacking_in(0, at, walker, c, t)?;
     }
     Ok(())
@@ -552,6 +561,47 @@ fn line_attacking_with(
 /// `RESELECT`'s second operand for "every defender, and the creature's controller chooses"
 /// (`gx-core::exec::reselect`, CR 508.4).
 const ITS_CONTROLLER: u16 = 1 << 8;
+/// `RESELECT`'s second operand for "the player it attacks, or a planeswalker they control" (CR 508.4).
+pub(crate) const ITS_PLAYER: u16 = 1 << 9;
+
+/// The op that ends what [`next_attack`] began.
+pub(crate) const NEXT_ATTACK_OFF: &str = "ENTER_ATTACKING ctx.self, ctx.self, #4";
+const _: () = assert!(next_attack::OFF == 4);
+
+/// The op that has what the ops after it put onto the battlefield attack `target` as it enters (CR 508.4,
+/// 611.3c); `how` adds to it ([`next_attack`]).
+pub(crate) fn next_attack(target: &str, how: u16) -> String {
+    format!(
+        "ENTER_ATTACKING ctx.self, {target}, #{}",
+        next_attack::NEXT | how
+    )
+}
+
+/// [`next_attack`] at `at`, or at what the source attacks, or any opponent: which one is asked once the
+/// object is there ([`enter_attacking_in`]).
+pub(super) fn next_attacking(
+    at: Option<&gx_ir::filter::PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 508.4): the plain ops alone say what it attacks, and get it wrong.
+    if crate::toggle::on("attacking-token-spares-ability-controller") {
+        return Ok(());
+    }
+    let mark = t.next;
+    let line = match at {
+        Some(p) => next_attack(&player(p, t)?, 0),
+        None => {
+            let d = t.reg()?;
+            t.lines
+                .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
+            next_attack(&format!("r{d}"), next_attack::ANY)
+        }
+    };
+    t.lines.push(line);
+    t.release(mark, c);
+    Ok(())
+}
 
 /// Puts every object collected in set register `s{set_reg}` onto the attack
 /// (CR 508.4, 508.7): at `at` when given, else at the source's `#ATTACKED`

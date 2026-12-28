@@ -1,0 +1,46 @@
+# The spell's delayed ability triggers in combat, long after the spell left the stack. Its source is still
+# the black spell: the creature with protection from black cannot be its target, the other one can.
+scenario a-black-spells-delayed-ability-cannot-target-a-creature-with-protection-from-black
+cites 608.2h 702.16b
+source cr-rule 608.2h
+seats 4
+format commander
+tag delayed damage source lki oracle
+def "Black Stare" oracle b3a479d4-3e36-496b-abf8-b83231628d76
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Rider" oracle ddb021df-ae4a-4ac1-8353-d0b375761714
+
+[setup]
+card p1 hand "Black Stare" as @s
+card p1 battlefield "Reed Bear" as @a
+card p2 battlefield "White Rider" as @k tapped
+card p2 battlefield "Reed Bear" as @o tapped
+mana p1 {1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @k
+offered choose @o

@@ -134,6 +134,63 @@ fn other_blocker_limits_refuse() {
     }
 }
 
+/// `BIG` with the group of `amount`, `comparison` and `role`.
+fn group(amount: &str, comparison: &str, others: bool, role: &str) -> String {
+    BIG.replace(
+        r#""args":1,"kind":"Constant""#,
+        &format!(r#""args":{amount},"kind":"Constant""#),
+    )
+    .replace("LessOrEqual", comparison)
+    .replace(
+        r#""others_only":false"#,
+        &format!(r#""others_only":{others}"#),
+    )
+    .replace("BlockedAttacker", role)
+}
+
+/// CR 506.5, 508.1c, 509.1b: how many others must or may be declared with a creature. A group that
+/// is not of the others only counts the creature itself.
+#[test]
+fn a_group_of_attackers_or_blockers_is_how_many_others() {
+    for (amount, comparison, others, role, want) in [
+        ("1", "Greater", false, "Attacker", (false, 1, None)),
+        ("1", "GreaterOrEqual", true, "Blocker", (true, 1, None)),
+        ("2", "GreaterOrEqual", true, "Attacker", (false, 2, None)),
+        ("1", "Equal", false, "Attacker", (false, 0, Some(0))),
+        ("1", "LessOrEqual", false, "Blocker", (true, 0, Some(0))),
+        ("2", "LessOrEqual", false, "Attacker", (false, 0, Some(1))),
+    ] {
+        let Some(c) = changes(&group(amount, comparison, others, role)) else {
+            return;
+        };
+        let (blocks, least, most) = want;
+        let rule = Rule::Company {
+            blocks,
+            least,
+            most,
+            others: gx_ir::filter::Filter::Any,
+        };
+        assert_eq!(c, [Change::Rule(Box::new(rule))], "{amount} {comparison} {role}");
+    }
+}
+
+/// A limit of three, a limit of none, "at least one" of a group that counts the creature itself and
+/// "exactly two" are other rules and refuse.
+#[test]
+fn another_group_of_attackers_refuses() {
+    for (amount, comparison) in [
+        ("3", "LessOrEqual"),
+        ("0", "LessOrEqual"),
+        ("1", "GreaterOrEqual"),
+        ("2", "Equal"),
+    ] {
+        let Some(r) = judge(&group(amount, comparison, false, "Attacker")) else {
+            return;
+        };
+        assert!(r.is_err(), "{amount} {comparison} lowered");
+    }
+}
+
 /// CR 702.83a, 613.1f: a granted exalted is a layer 6 keyword.
 #[test]
 fn granted_exalted_lowers_to_the_keyword() {

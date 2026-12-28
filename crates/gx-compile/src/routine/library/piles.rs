@@ -126,14 +126,17 @@ fn line(
         t.lines
             .push(format!("SEARCH r{tmp}, {any}, ctx.controller"));
     }
-    t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
+    t.lines.push(format!(
+        "MOVE_SET s0, #{HAND}, #{}",
+        gx_prog::op::SHOWN_MOVE
+    ));
     if let Some(l) = t.lines.get_mut(keep) {
         *l = format!("JUMP_IF r{tmp}, #{take}");
     }
     if rest == Rest::Graveyard {
         t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0"));
     } else {
-        crate::routine::m1p::look::order_rest(LIBRARY_BOTTOM, "ctx.controller", c, t)?;
+        crate::routine::m1p::look::order_rest(LIBRARY_BOTTOM, "ctx.controller", true, c, t)?;
     }
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(none) {

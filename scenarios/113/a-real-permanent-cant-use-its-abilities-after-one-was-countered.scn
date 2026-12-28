@@ -1,0 +1,54 @@
+# Four seats. A real instant (Oracle id 93771480-2672-4bc7-81a8-011d3b8878b0) counters the ability
+# of p2's creature. For the rest of the turn no activated ability of that creature, the source (CR
+# 113.7), can be activated by anyone; another creature with the same abilities still can. Its caster
+# draws a card.
+scenario a-real-permanent-cant-use-its-abilities-after-one-was-countered
+cites 113.7
+source cr-rule 113.7
+seats 4
+format commander
+tag counter source activated prohibit oracle multiplayer
+def "Stern Word" oracle 93771480-2672-4bc7-81a8-011d3b8878b0
+def "Odd Soldier" oracle 2c1dd6f4-2db5-449d-9ed8-579d98cfcfb8
+
+[setup]
+card p1 hand "Stern Word" as @o
+mana p1 {1}{U}
+card p2 battlefield "Odd Soldier" as @r
+card p2 battlefield "Odd Soldier" as @s
+mana p2 {4}
+mana p3 {1}
+await-ability @grow @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @r ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 cast @o target @grow
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @r 2
+count p1 hand 1
+not-offered activate @r
+offered activate @s
+
+[actions]
+p2 pass
+
+[expect]
+not-offered activate @r
+offered activate @s
+decision p3 priority main1

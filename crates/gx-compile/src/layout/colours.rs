@@ -215,6 +215,7 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         | E::BindValue(_, amount)
         | E::AddCounters { count: amount, .. }
         | E::Repeat(amount, _)
+        | E::Again(Some(amount))
         | E::RemoveCounters(_, _, amount) => value_mana_spent_colours(amount),
         E::Discard(d) => match &**d {
             gx_ir::discard::Discard::Cards { count: n, .. }

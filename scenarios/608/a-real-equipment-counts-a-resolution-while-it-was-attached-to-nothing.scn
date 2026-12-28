@@ -1,0 +1,43 @@
+# The number of times the ability has resolved this turn (Oracle id 82ebd4fa) takes in a time it resolved while the
+# Equipment was attached to no creature.
+scenario a-real-equipment-counts-a-resolution-while-it-was-attached-to-nothing
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag equipment oracle multiplayer
+def "Stand-in Club" oracle 82ebd4fa-9db1-4723-8305-8b8a9ce958e2
+def "Three Drop" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Three Drop" as @c
+card p1 battlefield "Stand-in Club" as @a
+mana p1 {5}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @a ability 1 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @a @c
+power @c 5
+toughness @c 3

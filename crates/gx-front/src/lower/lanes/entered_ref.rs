@@ -164,7 +164,7 @@ fn prefix_upto(
     if let Some(marked) = super::m1_earlier::prefix(ins, i)? {
         upto = marked;
     } else if kind(objects) == Some("InZone") {
-        let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects, None)?
+        let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects)?
         else {
             return Ok(None);
         };

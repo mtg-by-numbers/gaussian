@@ -209,7 +209,7 @@ fn an_unread_event_key_refuses() {
 
 /// CR 508.3a, 508.3b, 603.2c: whole-batch and single-defender ("you") attack
 /// batches lower to `Batch(AttacksDefender)`, counted `by: null` batches lower
-/// to `AttacksWith`, and multi-defender or counted defender batches refuse.
+/// to `AttacksWith`, and counted defender batches to `AttacksEachDefender`.
 #[test]
 fn batch_around_attacks_defender_lowers_whole_and_single_defender() {
     let mk = |per: &str, count: &str, by: &str, def: &str| {
@@ -244,7 +244,16 @@ fn batch_around_attacks_defender_lowers_whole_and_single_defender() {
             min: 1,
         }
     );
-    assert_eq!(refusal(&mk("Defender", two, "null", &you_def)), "BatchPer::Defender");
+    // CR 508.3b, 603.2c: two or more that attack one defender, here you.
+    assert_eq!(
+        triggered(&mk("Defender", two, "null", &you_def)).0,
+        TriggerEvent::AttacksEachDefender {
+            attackers: Filter::Type(CardType::Creature),
+            min: 2,
+            players: PlayerSet::One(PlayerRef::You),
+            walkers: false,
+        }
+    );
 }
 
 /// An attack trigger may carry a target (CR 603.1): the target list is

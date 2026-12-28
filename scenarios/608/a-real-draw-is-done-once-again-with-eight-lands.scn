@@ -1,0 +1,59 @@
+# Four seats. A real creature (Oracle id 5bc66b18-22ac-4138-b527-fa711116e298) lets its controller draw a card and put a
+# land from their hand onto the battlefield; with eight lands or more it is done once again (CR
+# 608.2c), which counts the land just put there. Nine lands after that do not make it a third time.
+scenario a-real-draw-is-done-once-again-with-eight-lands
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag activate repeat draw land multiplayer oracle
+def "Stand-in Heir" oracle 5bc66b18-22ac-4138-b527-fa711116e298
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Heir" as @heir
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Green Grove" x 7
+card p1 library "Green Grove" as @a
+card p1 library "Green Grove" as @b
+card p1 library "Green Grove" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @heir ability 0 sacrifice @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+zone @a battlefield
+zone @b hand
+decision p1 choose
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b battlefield
+zone @c library
+decision p1 choose
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @c library
+decision p1 priority

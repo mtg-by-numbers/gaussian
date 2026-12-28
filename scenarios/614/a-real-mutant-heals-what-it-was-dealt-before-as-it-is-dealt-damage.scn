@@ -1,0 +1,66 @@
+# Card A (Oracle id 8429ba6a) has toughness 5. 4 damage, then 3 more: the 4 is healed as the 3 is dealt (CR 120.6,
+# 614.1a), so it lives. Two blockers deal it 3 and 2 at one time, one event of 5, which heals the 3 and destroys it.
+scenario a-real-mutant-heals-what-it-was-dealt-before-as-it-is-dealt-damage
+cites 614.1a 120.6
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Stand-in Mutant" oracle 8429ba6a-6c06-4a83-a6ee-023b64b825f8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Mutant" as @claw
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Giant" as @b
+card p2 hand "Stand-in Bolt" as @bolt
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @b @claw 4
+
+[expect]
+damage @claw 4
+
+[actions]
+p1 pass
+p2 cast @bolt target @claw
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+damage @claw 3
+zone @claw battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @claw p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @claw
+p2 block @b @claw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass-to p1 main2
+
+[expect]
+zone @claw graveyard

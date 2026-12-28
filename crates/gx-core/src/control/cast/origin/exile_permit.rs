@@ -2,7 +2,9 @@
 //! may play for a time (CR 406.1, 601.2, 305.1, 611.2a, 513.1).
 //!
 //! Such a card has a mark of its own: a permission the program describes (`PLAY_PERMIT`,
-//! [`super::permit`]), or a foretold, plotted, warped or prepared card's. This file makes the one
+//! [`super::permit`]), or a foretold, plotted, warped or prepared card's. Or a permanent of the player
+//! has a rule that names it ([`super::exile_rule`]), which is asked beside the marks at each place that
+//! asks them. This file makes the one
 //! pass over the links pool that finds them for a listing ([`slots`]), lists the casts ([`push`])
 //! and, as a turn begins, frees the marks that are over ([`sweep`]). A mark names an object, so a
 //! card that leaves its zone has none (CR 400.7).
@@ -154,6 +156,7 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     lands: bool,
     walk: &mut SlotWalk,
 ) {
+    super::exile_rule::slots(cx, seat, lands, walk);
     let has_any = {
         let r = cx.g.regions();
         !step::none_used(r.links_free, r.links.len())
@@ -223,16 +226,24 @@ pub(super) fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     rows(cx, seat, (slot, face)).is_some_and(|t| t.free) || super::plot::open(cx, seat, slot)
 }
 
-/// What the program's permissions on the card in `slot` let `seat` do with its face `face`
-/// ([`super::permit::terms`]). One bitmap test when no link row is used.
+/// What the permissions on the card in `slot` let `seat` do with its face `face`: those of effects
+/// ([`super::permit::terms`]) and those of permanents ([`super::exile_rule::terms`]), together. One
+/// bitmap test when no link row is used and the program has no such rule.
 fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     at: (u16, u8),
 ) -> Option<super::permit::Terms> {
-    (crate::marks::any_mark(cx.g, PLAY_PERMIT))
+    let marked = (crate::marks::any_mark(cx.g, PLAY_PERMIT))
         .then(|| super::permit::terms(cx, seat, at))
-        .flatten()
+        .flatten();
+    match super::exile_rule::terms(cx, seat, at.0) {
+        Some(ruled) => Some(super::permit::Terms {
+            own: ruled.own.max(marked.and_then(|t| t.own)),
+            ..marked.unwrap_or_default()
+        }),
+        None => marked,
+    }
 }
 
 /// Whether the card in `slot` lies in a graveyard, where a permission may name it.
@@ -557,7 +568,7 @@ pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
         })
 }
 
-/// Adds `seat`'s permitted lands in exile to `walk` (CR 305.1); one bitmap
+/// Adds the lands in exile a mark lets `seat` play to `walk` (CR 305.1); one bitmap
 /// test when no card holds a permission.
 pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

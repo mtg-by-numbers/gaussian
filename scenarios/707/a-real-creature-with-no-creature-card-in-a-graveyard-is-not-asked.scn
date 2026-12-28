@@ -1,0 +1,34 @@
+# With no creature card in a graveyard nothing is asked: it enters as the 0/0 it is and dies, though a creature is on the
+# battlefield (CR 707.5, 704.5f).
+scenario a-real-creature-with-no-creature-card-in-a-graveyard-is-not-asked
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Echo" oracle 895527a6-e3b2-454d-a3be-c0036630ec73
+def "Dryad" oracle 03af9d24-2df6-4318-82f2-8abdd22206f1
+def "Swell" oracle 120446cc-f55b-40db-915d-2669c1083e56
+
+[setup]
+card p1 graveyard "Swell" as @swell
+card p2 battlefield "Dryad" as @there
+card p1 hand "Echo" as @e
+mana p1 {4}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e graveyard
+decision p1 priority main1

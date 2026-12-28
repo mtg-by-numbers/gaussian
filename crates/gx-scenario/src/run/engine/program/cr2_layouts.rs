@@ -142,23 +142,6 @@ pub(super) fn row(
         row.ops = super::routine(Some(src))?;
         row.regs = super::regs_of(Some(src));
     }
-    // A flip the wrong engine never runs (CR 710): `SET_FACE r0, #2, #1`
-    // becomes a bare `RET`.
-    let (Mutation::Cr2Layouts(m), Some(t)) = (mutation, d.does.as_deref()) else {
-        return Ok(());
-    };
-    let gone = match m {
-        M::FlipNoop => "SET_FACE r0, #2, #1",
-        // A flip that turns over as a transform does: the second turns back.
-        M::FlipsBack => {
-            row.ops = super::routine(Some(
-                &t.replace("SET_FACE r0, #2, #1", "SET_FACE r0, #0, #0"),
-            ))?;
-            return Ok(());
-        }
-        _ => return Ok(()),
-    };
-    row.ops = super::routine(Some(&t.replace(gone, "RET")))?;
     Ok(())
 }
 
@@ -237,7 +220,6 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
                     p.rows[h].face.mana_value = value;
                 }
             }
-            (M::FrontCostDropped, 2) => r.face.mana_value = 0,
             (M::FlipShowsBottomHalf, 2) => {
                 r.face.power = face.power;
                 r.face.toughness = face.toughness;

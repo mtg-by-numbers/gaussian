@@ -1,8 +1,11 @@
 //! `gx-core::control::cast::origin::top_permit::look`: the look at the top card
 //! of the library that a static permission gives its seat (CR 401.5, 701.20), and the cards that players
-//! play with revealed (`kind::SHOWN`; CR 401.5, 402.3): the one place that shows cards for a static.
+//! play with revealed or others' face-down creatures that a player may look at (`kind::SHOWN`; CR 401.5,
+//! 402.3, 708.5): the one place that shows cards for a static.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#algorithms).
+
+use core::ops::ControlFlow;
 
 use gx_prog::player_rule::{PlayerRule, gate, kind, permit, shown};
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -10,9 +13,11 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
+use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 
-use super::{Permits, Src};
+use super::Src;
+use crate::control::combat::ty::CREATURE;
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, player_rules};
 
 /// The seats that look at the top card of their library now (CR 401.5, 701.20):
@@ -66,10 +71,6 @@ fn look_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let n = cx.g.regions().n;
     let sight = Sight::of(prog, cx.g, &cx.d.view(), n);
-    // Named here, before a seat gets priority: a listing would leave the ninth out in silence (D6).
-    if sight.over {
-        return Err(super::too_many());
-    }
     let all = (1u32 << n) - 1;
     let mut batch = None;
     for seat in 0..n {
@@ -95,6 +96,42 @@ fn look_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             while show(cx, (zone::hand(seat), at), shown, &mut batch)? {
                 at += 1;
             }
+        }
+    }
+    if sight.faces != 0 {
+        face_down(cx, sight.faces, &mut batch)?;
+    }
+    Ok(())
+}
+
+/// Shows each face-down creature to the seats of `faces` (CR 708.5): one asks what the permanent is now,
+/// and its controller knows it already. A phased-out one is treated as though it isn't there (CR 702.26b).
+#[cold]
+#[inline(never)]
+fn face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    faces: u32,
+    batch: &mut Option<u16>,
+) -> Result<(), StepError> {
+    let n = cx.g.regions().n;
+    let z = zone::battlefield(n);
+    // Engine point (CR 708.5): wrong, every player looks at them.
+    let by_all = gx_state::mutant::on("face-down-looked-at-by-all");
+    let want = if by_all { (1 << n) - 1 } else { faces };
+    for at in 0.. {
+        let r = cx.g.regions();
+        let Some(&slot) = zone::segment(r.order, r.zones, r.index, z).get(at) else {
+            break;
+        };
+        let hidden = r.slots.get(usize::from(slot)).is_some_and(|x| {
+            x.status & (zone::status::FACE_DOWN | zone::status::PHASED_OUT)
+                == zone::status::FACE_DOWN
+        });
+        if hidden
+            && chars::get(&cx.d.view(), usize::from(slot))
+                .is_some_and(|e| chars::types(&e) & CREATURE != 0)
+        {
+            show(cx, (z, at), want, batch)?;
         }
     }
     Ok(())
@@ -166,8 +203,8 @@ struct Sight {
     tops: u32,
     /// The seats whose hand every player sees.
     hands: u32,
-    /// A seat has more different permissions than a list holds.
-    over: bool,
+    /// The seats that look at the face-down creatures of others.
+    faces: u32,
 }
 
 impl Sight {
@@ -179,23 +216,37 @@ impl Sight {
     ) -> Self {
         let mut out = Self::default();
         for seat in 0..n as u8 {
-            let (mut gated, mut permits) = (false, 0);
+            let mut gated_look = false;
             player_rules::walk(prog, g, v, seat, |_, _, list| {
                 for rule in list {
-                    permits += usize::from(kind::is_permit(rule.kind));
-                    if kind::is_permit(rule.kind) && gate::index(rule.n).is_some() {
-                        gated = true;
+                    if rule.kind == kind::PLAY_FROM_TOP
+                        && rule.n & permit::LOOK != 0
+                        && gate::index(rule.n).is_some()
+                    {
+                        gated_look = true;
                     } else {
                         out.add(rule, seat, n as u8);
                     }
                 }
             });
-            // The walk holds the store: a permission under a condition is asked after it.
-            if gated || permits > super::MAX {
-                let held = Permits::of(prog, g, v, seat);
-                out.over |= held.over;
-                for s in held.of_kind(kind::PLAY_FROM_TOP) {
-                    out.add(s.rule(prog), seat, n as u8);
+            // The walk holds the store: a conditional look is asked after it,
+            // only if the seat does not already have an unconditional one.
+            if gated_look && out.looks & (1 << seat) == 0 {
+                let hit = super::each_walk(
+                    prog,
+                    g,
+                    v,
+                    seat,
+                    |r| {
+                        r.kind == kind::PLAY_FROM_TOP
+                            && r.n & permit::LOOK != 0
+                            && gate::index(r.n).is_some()
+                    },
+                    |_, _| ControlFlow::Break(()),
+                )
+                .is_break();
+                if hit {
+                    out.looks |= 1 << seat;
                 }
             }
         }
@@ -221,7 +272,9 @@ impl Sight {
                 }
             })
             .fold(0, |m, s| m | 1 << s);
-        if rule.n & shown::ALONE != 0 {
+        if rule.n & shown::FACE_DOWN != 0 {
+            self.faces |= whom;
+        } else if rule.n & shown::ALONE != 0 {
             self.looks |= whom;
         } else if rule.n & shown::HAND != 0 {
             self.hands |= whom;

@@ -1,0 +1,41 @@
+# Four seats. A real creature (Oracle id 7bee3848-24e2-4e12-a341-a759214308c0) is sacrificed for its
+# ability, which counters the ability of an indestructible artifact of p2 (CR 702.12b). Its source
+# is named (CR 113.7) and stays; the ability is gone, so p2 looks at no card.
+scenario a-real-artifact-that-cant-be-destroyed-stays-when-its-ability-is-countered
+cites 113.7 702.12b
+source cr-rule 113.7
+seats 4
+format commander
+tag counter destroy source indestructible oracle multiplayer
+def "Sly Ouphe" oracle 7bee3848-24e2-4e12-a341-a759214308c0
+def "Hard Orb" oracle 431838a8-f020-4e4e-a6f4-2d4ca27c56df
+
+[setup]
+card p1 battlefield "Sly Ouphe" as @o
+mana p1 {G}
+card p2 battlefield "Hard Orb" as @r
+mana p2 {1}
+await-ability @scry @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @r
+p2 pass
+p3 pass
+p4 pass
+p1 activate @o target @scry
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r battlefield
+tapped @r
+decision p1 priority main1

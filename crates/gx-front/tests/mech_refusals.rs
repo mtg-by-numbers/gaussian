@@ -56,13 +56,19 @@ fn an_equip_with_only_its_sorcery_limit_lowers() {
     );
 }
 
+/// CR 602.5b, 702.6a: an equip ability that may be activated only once each turn says so.
 #[test]
-fn an_equip_once_each_turn_refuses() {
+fn an_equip_once_each_turn_keeps_its_limit() {
     let limits = r#"{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":true,"sorcery":true}"#;
-    assert_eq!(
-        lower(&equip_ability(limits, ATTACH_EFFECT)),
-        Err("engine:equip variant".to_owned())
+    let ab = lower(&equip_ability(limits, ATTACH_EFFECT)).expect("lowers");
+    let once = matches!(
+        ab,
+        Ability::Keyword(Keyword::EquipWhere {
+            once_each_turn: true,
+            ..
+        })
     );
+    assert!(once, "{ab:?}");
 }
 
 #[test]
@@ -223,7 +229,7 @@ fn an_equip_with_a_limit_on_its_target_lowers_to_equip_where() {
         r#"{{"kind":"AllOf","args":[{CREATURE},{{"kind":"Subtype","args":"Hero"}},{YOURS}]}}"#
     );
     match lower(&equip_with(MANA_3, &f)) {
-        Ok(Ability::Keyword(Keyword::EquipWhere { cost, target })) => {
+        Ok(Ability::Keyword(Keyword::EquipWhere { cost, target, .. })) => {
             assert_eq!(cost.parts.len(), 1);
             let Filter::AllOf(parts) = *target else {
                 panic!("an AllOf");

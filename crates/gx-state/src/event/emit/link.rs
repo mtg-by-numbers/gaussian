@@ -35,9 +35,19 @@ const CARD_LINK_MAX: u16 = 0x00FF;
 pub const PAID_OBJECT_LINK: u16 = 0x7F82;
 
 /// `gx_core::marks::link::GONE_CARD` and `GONE_LOOKS`: how a token that is gone last looked. They too
-/// only widen that choice, so they give their rows up likewise. They are the one record whose owner may
-/// be gone as it is written: an ability can come to name the token only as it leaves (CR 603.10a).
+/// only widen that choice, so they give their rows up likewise. Their owner may be gone as they are
+/// written: an ability can come to name the token only as it leaves (CR 603.10a).
 pub const GONE_LINKS: (u16, u16) = (0x7F83, 0x7F84);
+
+/// `gx_core::marks::link::CHOSEN_TYPE`: its owner may be gone too. A spell goes on when its controller has
+/// left the game and taken it along (CR 608.2m), and another player then chooses the type it asks for
+/// (CR 800.4g).
+pub const CHOSEN_TYPE_LINK: u16 = 0x7F46;
+
+/// `gx_core::marks::link::PLAY_PERMIT`: its owner may be gone. A permission to play the cards exiled with an
+/// object names that object, which may have left before the ability resolved (CR 607.2a, 608.2h). A card
+/// that is gone gets no such mark: the op that writes one asks first.
+pub const PLAY_PERMIT_LINK: u16 = 0x7F58;
 
 const fn of_gone(link: u16) -> bool {
     link >= GONE_LINKS.0 && link <= GONE_LINKS.1
@@ -45,7 +55,7 @@ const fn of_gone(link: u16) -> bool {
 
 /// The tag of an object word: the slot in bits 0 to 11 and the low four bits of the incarnation above
 /// (`gx_core::marks::link::tag`).
-const fn tag(raw: u32) -> u16 {
+pub const fn tag(raw: u32) -> u16 {
     let o = ObjRef::from_u32(raw);
     o.slot & 0x0FFF | o.incarnation << 12
 }
@@ -156,11 +166,14 @@ impl<B: MarkOps> Regions<'_, B> {
             .is_some_and(|s| s.zone == exile && s.incarnation & 0x000F == value >> 12)
     }
 
-    /// `LinkSet`: the owner must be live (CR 400.7), but for [`GONE_LINKS`].
+    /// `LinkSet`: the owner must be live (CR 400.7), but for [`GONE_LINKS`],
+    /// [`CHOSEN_TYPE_LINK`] and [`PLAY_PERMIT_LINK`].
     pub(super) fn fold_link_set(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let (link, value) = ((ev.b & 0xFFFF) as u16, (ev.b >> 16) as u16);
         let si = match self.live(ev.a) {
-            Err(_) if of_gone(link) => usize::from(ObjRef::from_u32(ev.a).slot),
+            Err(_) if of_gone(link) || link == CHOSEN_TYPE_LINK || link == PLAY_PERMIT_LINK => {
+                usize::from(ObjRef::from_u32(ev.a).slot)
+            }
             live => live?,
         };
         let by_val = ev.cause & LINK_BY_VALUE != 0;

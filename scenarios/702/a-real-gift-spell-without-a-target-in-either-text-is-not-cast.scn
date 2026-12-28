@@ -1,0 +1,45 @@
+# Four seats. The opponents have only lands and p1 only its own creature: neither text has a
+# target, so the spell is not offered. An artifact of p2 comes and it is.
+scenario a-real-gift-spell-without-a-target-in-either-text-is-not-cast
+cites 702.174m
+source cr-rule 702.174m
+seats 4
+format commander
+tag gift cast target oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Maw" oracle 8cb36a67-9206-4665-a03f-64f52ba559c4
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Stand-in Maw" as @c
+mana p1 {U}
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Forest" as @l
+card p2 graveyard "Stand-in Ring" as @a
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @c
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @a p2 0
+
+[expect]
+castable @c
+
+[actions]
+p1 cast @c gift p2 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+count p2 battlefield 2

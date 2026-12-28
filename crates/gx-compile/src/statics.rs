@@ -401,7 +401,19 @@ fn layer_scope(s: &StaticAbility, st: &Subtypes) -> Result<Scope, Refusal> {
     if blocker_rules_only(s) {
         Ok(Scope::SET)
     } else {
-        scope(&s.scope, st, all_rules(s))
+        let out = scope(&s.scope, st, all_rules(s))?;
+        // CR 613.8: what a layer up to the sixth does can depend on who has an ability, and the
+        // trial of a dependency gives none. A size and a rule come after all of them.
+        let late = (s.changes.iter()).all(|c| matches!(c, Change::Pump { .. } | Change::Rule(_)));
+        if !late
+            && out
+                .prog
+                .as_ref()
+                .is_some_and(gx_prog::filter::Filter::reads_abilities_now)
+        {
+            return Err(atom("abilities"));
+        }
+        Ok(out)
     }
 }
 
@@ -420,6 +432,7 @@ fn blocker_check(
         Rule::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
         Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
         Rule::AssignAsUnblocked { may } => crate::combat::as_unblocked(*may, &s.scope, st),
+        Rule::Company { .. } => crate::combat::company(r, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }?;
     Ok(gx_prog::combat::Check { flags, ..check })
@@ -781,6 +794,7 @@ pub(crate) fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Ref
     match k {
         Keyword::Devoid => Err("engine:granted devoid".to_owned()),
         Keyword::ProtectionFrom(ref q) => crate::granted_protection::static_bits(q, st),
+        Keyword::ProtectionKeeps(ref q, k) => crate::granted_protection::keeping_bits(q, k, st),
         k => match crate::layout::granted_bits(k) {
             0 => Err("engine:keyword bit".to_owned()),
             m => Ok(m),
@@ -802,7 +816,7 @@ pub(crate) fn lost_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
         Keyword::Devoid => Err("engine:lose devoid".to_owned()),
         Keyword::Changeling => Err("engine:lose changeling".to_owned()),
         Keyword::Protection(0) => Ok(kw::PROTECTION),
-        Keyword::Protection(_) | Keyword::ProtectionFrom(_) => {
+        Keyword::Protection(_) | Keyword::ProtectionFrom(_) | Keyword::ProtectionKeeps(..) => {
             Err("engine:lose protection quality".to_owned())
         }
         Keyword::Landwalk(0) => Ok(kw::LANDWALK),
@@ -887,7 +901,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         // copy a resolving effect makes.
         Change::FlashFor(_)
         | Change::ProhibitGameEnd { .. }
-        | Change::NoDraws
+        | Change::NoDraws(_)
         | Change::CopyOf(..)
         | Change::Pump { .. }
         | Change::SetBasePtExpr { .. }
@@ -914,6 +928,8 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayLimited { .. }
         | Change::RetainMana(_)
         | Change::PlayRevealed { .. }
+        | Change::PlayFromExile { .. }
+        | Change::LookFaceDown
         | Change::NoLifeGain => crate::routine::m1p::change(c)?,
         // Built above (`made`), but a rule for players has no part.
         Change::GrantAbility(_) | Change::PumpExpr { .. } | Change::Cda(_) | Change::Rule(_) => {

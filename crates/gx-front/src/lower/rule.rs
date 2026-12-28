@@ -96,6 +96,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
         | Rule::BlockExtra(_)
+        | Rule::Company { .. }
         | Rule::AssignAsUnblocked { .. } => true,
         Rule::CantAttack
         | Rule::CantBlock
@@ -567,6 +568,8 @@ const GROUP_KEYS: [&str; 5] = [
 /// only the others (`others_only`) is another group and refuses. Every other
 /// role, comparison, amount or participant set refuses by shape
 /// (`shape:combat group`), as does an unread key.
+///
+/// The role of an attacker or a blocker is [`Rule::Company`] ([`company`]).
 fn combat_group(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
         return Err(shape("combat group"));
@@ -578,6 +581,9 @@ fn combat_group(v: &Value) -> Result<Rule, Refusal> {
     }
     let field = |k| v.get(k).unwrap_or(&Value::Null);
     let amount = field("amount");
+    if let Some(role @ ("Attacker" | "Blocker")) = field("role").str() {
+        return company(v, role == "Blocker").ok_or_else(|| shape("combat group"))?;
+    }
     let common = field("role").str() == Some("BlockedAttacker")
         && matches!(field("others_only"), Value::Null | Value::Bool(false))
         && unrestricted_creatures(field("participants"))
@@ -594,6 +600,45 @@ fn combat_group(v: &Value) -> Result<Rule, Refusal> {
             .map_err(|_| shape("combat group")),
         _ => Err(shape("combat group")),
     }
+}
+
+/// "Can't attack alone", "can only attack alone", "no more than two creatures can block": how many
+/// others must be declared with an attacker or blocker, and how many may be (CR 506.5, 508.1c,
+/// 509.1b). The group counts the creature itself unless it is of the others only. A limit is on every
+/// creature declared, and only one of no other or of one other is built. `None` for any other shape.
+fn company(v: &Value, blocks: bool) -> Option<Result<Rule, Refusal>> {
+    let amount = v.get("amount").filter(|a| kind(a) == Some("Constant"))?;
+    let n = u8::try_from(args(amount).int()?).ok()?;
+    let own = match v.get("others_only")? {
+        Value::Bool(others) => u8::from(!others),
+        _ => return None,
+    };
+    let any = unrestricted_creatures(v.get("participants")?);
+    let (least, most) = match v.get("comparison")?.str()? {
+        "Greater" => (n.checked_add(1)?.checked_sub(own)?, None),
+        "GreaterOrEqual" => (n.checked_sub(own)?, None),
+        // Its own attack alone: one creature in all.
+        "Equal" if own == 1 && n == 1 => (0, Some(0)),
+        "LessOrEqual" => (0, Some(n.checked_sub(own)?)),
+        _ => return None,
+    };
+    if most.is_some_and(|m| m > 1 || !any) || (least == 0 && most.is_none()) {
+        return None;
+    }
+    let others = if any {
+        Ok(Filter::Any)
+    } else {
+        // The creature the rule is of is its static's source (`gx-compile` refuses any other).
+        let me = Value::Obj(vec![("kind".to_owned(), Value::Str("Source".to_owned()))]);
+        let of = super::each_object::with_affected_as;
+        of(v.get("participants")?, &me, super::filter::filter)
+    };
+    Some(others.map(|others| Rule::Company {
+        blocks,
+        least,
+        most,
+        others,
+    }))
 }
 
 /// The rule an `AttackException` body `v` lowers to (CR 702.3b, 508.1a): the

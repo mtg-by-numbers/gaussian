@@ -300,13 +300,12 @@ fn word_chooser(event: &str) -> FaceRec {
 }
 
 /// CR 614.12b (#6229): the word is chosen as the source itself enters; another
-/// event is not that choice and refuses. (The choice's `result` id is one of
-/// the census's `result` members, left to their own slice.)
+/// event is not that choice and refuses. A result number that an instruction could
+/// read is no word choice either.
 #[test]
 fn a_word_choice_reads_its_entering_event() {
     let own = r#"{"Enter":{"objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
-    let result = "abilities[0].args.body.instructions[0].args.result";
-    assert_eq!(census_unread(&word_chooser(own)), vec![result.to_owned()]);
+    assert_eq!(census_unread(&word_chooser(own)), Vec::<String>::new());
     let other = r#"{"Enter":{"objects":{"kind":"SameObject","args":{"kind":"EventSubject"}}}}"#;
     assert!(!lowers(&word_chooser(other)));
 }

@@ -1,0 +1,63 @@
+# A sorcery gives all creatures -2/-2 and its caster 1 life whenever a creature dies this turn. Card
+# A (Oracle id 3d21f710) dies of it in the same event as a small creature: neither causes the
+# delayed ability to trigger (CR 603.7a, 603.10a). It goes on waiting, so the giant that dies later
+# in the turn gives 1 life.
+scenario a-real-delayed-trigger-waits-on-while-dying-causes-no-trigger
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Stand-in Faerie" oracle 3d21f710-6bbc-41ae-a8e5-02debe3e02bd
+def "Stand-in Crab" oracle df4569d7-ee75-4ba0-bbc3-7766ac686523
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Plague" oracle 0842cc1d-de1e-4fb7-a54b-78a4c8f40d3e
+def "Stand-in Wrath" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+
+[setup]
+card p2 battlefield "Stand-in Faerie" as @hush
+card p1 battlefield "Stand-in Crab" as @crab
+card p3 battlefield "Stand-in Giant" as @giant
+card p1 hand "Stand-in Plague" as @plague
+card p1 hand "Stand-in Wrath" as @wrath
+mana p1 {B}{G}{W}{W}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plague
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hush graveyard
+zone @crab graveyard
+stack 0
+life p1 40
+decision p1 priority main1
+
+[actions]
+p1 cast @wrath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41

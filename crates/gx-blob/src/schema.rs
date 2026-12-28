@@ -50,8 +50,11 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// name word holds two name ids, and a permanent keeps the excess damage of the turn;
 /// 5: no mark on a card says that it may be cast this turn, and an entry's questions, the first tap
 /// of a turn and who put counters on an object have marks; 6: no mark gives a suspended card's spell haste, a
-/// waiting phase counts its equals, and a chosen card name and the seat an object enters under are links).
-pub const HISTORY_REV: u16 = 6;
+/// waiting phase counts its equals, and a chosen card name and the seat an object enters under are links;
+/// 7: a last-known row keeps an ability that left the stack and the blockers of an attacker, a delayed trigger
+/// its source as it left, a pair of creatures and a chosen number are links, and a draw may wait for the
+/// routine that runs in its place).
+pub const HISTORY_REV: u16 = 7;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

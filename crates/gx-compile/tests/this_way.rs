@@ -605,7 +605,7 @@ fn exile_batch_optional_and_under_owner_compile() {
     assert_eq!(put_op.c, 32, "owner flag (32)");
 }
 
-/// CR 712.11a, 714.4, 110.2a, 614.1d: `Dest::BattlefieldTransformed` sets
+/// CR 712.11a, 714.4, 110.2a, 614.1d: `Dest::BattlefieldTurned` sets
 /// `put_flag::TRANSFORMED` (2), combines cleanly with `TAPPED` (1) and
 /// `OWNER` (32 via `OwnerOf(SourceCard)`), and compiles a transforming Saga's
 /// exile-and-return chapter.
@@ -624,7 +624,7 @@ fn battlefield_transformed_compiles_flags_and_transforming_saga() {
                 Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile),
                 Effect::Library(Box::new(Library::Put {
                     from: Chosen::Set(in_exile(0)),
-                    to: Dest::BattlefieldTransformed,
+                    to: Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed),
                     tapped,
                     controller,
                 })),
@@ -632,7 +632,7 @@ fn battlefield_transformed_compiles_flags_and_transforming_saga() {
             ..Default::default()
         };
         let got = routine::compile(&body, &Subtypes::default())
-            .expect("exile source + return BattlefieldTransformed compiles");
+            .expect("exile source + return BattlefieldTurned(Transformed) compiles");
         let put_op = got.ops.iter().find(|o| o.code() == put_code).expect("PUT");
         assert_eq!(
             put_op.c, want_flags,

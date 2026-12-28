@@ -119,13 +119,13 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// departure"; #468).
 pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    lv: Leavers<'_>,
+    mut lv: Leavers,
     rest: u8,
 ) -> Result<Batch, StepError> {
     let over = over_row(lv.mask, rest).map(|ev| (ev, tail_state(cx.g).0));
     if over.is_none() {
-        // CR 608.2m: a resolving spell that goes with its caster resolves fully.
-        super::super::resolve::later::departing(cx, lv.mask)?;
+        // CR 608.2m: a resolving spell or ability that goes with its controller resolves fully.
+        lv.held = super::super::resolve::later::departing(cx, lv.mask)?;
     }
     let env = &mut *cx.env;
     let mut rows = Rows {
@@ -211,7 +211,7 @@ pub(in crate::control) fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         }
         let live = cx.live_mask();
         let mask = ((1u16 << cx.seats()) - 1) as u8 & !live;
-        match batch(cx, Leavers { mask, skip: &[] }, live)? {
+        match batch(cx, Leavers { mask, held: None }, live)? {
             Batch::Done(_) => {}
             Batch::Empty => return Ok(false),
             Batch::Waits => return Ok(true),
@@ -249,7 +249,7 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     }
     let live = cx.live_mask();
-    let waits = match batch(cx, Leavers { mask, skip: &[] }, live)? {
+    let waits = match batch(cx, Leavers { mask, held: None }, live)? {
         Batch::Empty => return Ok(false),
         Batch::Done(_) => {
             cx.set(stamp.0, 1, u64::from(stamp.1))?;
@@ -290,5 +290,12 @@ fn land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.top().is_none_or(|t| t.kind == FrameKind::Replace) {
         return Ok(false);
     }
-    rest(cx).map(|_| true)
+    rest(cx)?;
+    // In the middle of a cast nothing else does this before the next question.
+    let casting =
+        |t: super::super::FrameRef| matches!(t.kind, FrameKind::Cast | FrameKind::Activate);
+    if !owed(cx) && cx.top().is_some_and(casting) {
+        super::give_back(cx)?;
+    }
+    Ok(true)
 }

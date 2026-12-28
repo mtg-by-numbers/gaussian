@@ -11,7 +11,7 @@ use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
 use super::shuffle::{self, Pay};
 use super::tally::{self, Pre};
-use super::{ActError, draw_nth, take_batch};
+use super::{ActError, draw_nth, hand_known, take_batch};
 use crate::replace::ReplError;
 
 /// A batch with no row left. One that took its id (a `Replace` batch whose
@@ -126,6 +126,47 @@ fn into_library<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, row:
     seen::of(&r, row, beside)
 }
 
+/// Before row `i` is written: who will know the card it moves ([`into_library`]), and the seat whose hand it
+/// leaves unseen with cards left there ([`hand_known`]). `exile`: the exile zone, where a card may lie face down.
+#[inline(always)]
+fn whereabouts<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    i: usize,
+    row: &mut Event,
+    exile: u8,
+) -> Option<u8> {
+    // Library numbers are multiples of 3; the battlefield's is one too, so `into_library` looks again.
+    let to = row.c() as u8;
+    let moves = row.kind == K::ZoneMove as u8 && (to.is_multiple_of(3) || to == exile);
+    if moves || hand_known::cast_face_down(row) {
+        hides(g, rows, i, row, moves && to != exile)
+    } else {
+        None
+    }
+}
+
+/// [`whereabouts`] for a row that may put a card out of sight.
+#[cold]
+#[inline(never)]
+fn hides<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    i: usize,
+    row: &mut Event,
+    library: bool,
+) -> Option<u8> {
+    let leaves = hand_known::leaves(g, rows, i, row);
+    if library {
+        // CR 402.3: the only card of a hand is no question, whether it was shown or not.
+        if leaves.is_some_and(|(_, alone)| alone) {
+            row.b |= seen::SHOWN;
+        }
+        row.b = into_library(g, rows, i, row);
+    }
+    leaves.filter(|&(_, alone)| !alone).map(|(seat, _)| seat)
+}
+
 pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -141,6 +182,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // (marker row, row to follow). A fifth is settled where its marker stands.
     let mut due = [(0usize, 0usize); 4];
     let mut waiting = 0;
+    let exile = zone::exile(g.regions().n);
     for (i, ev) in rows.iter().enumerate() {
         if let Some(m) = shuffle::read(ev) {
             let at = shuffle::last_naming(g, rows, (i, m.0));
@@ -168,12 +210,12 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         if kind_of(row.kind) == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0, &[]);
         }
-        // Library numbers are multiples of 3; the battlefield's is one too, so `into_library` looks again.
-        if row.kind == K::ZoneMove as u8 && (row.c() as u8).is_multiple_of(3) {
-            row.b = into_library(g, rows, i, &row);
-        }
+        let hides = whereabouts(g, rows, i, &mut row, exile);
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
+        if let Some(seat) = hides {
+            hand_known::forget::<J, L, G>((g, d, log), seat, batch)?;
+        }
         turn_marks::<J, L, G>((g, d, log), prog, (&row, i), pay)?;
         for &(at, _) in due.iter().take(waiting).filter(|w| w.1 == i) {
             if let Some(m) = rows.get(at).and_then(shuffle::read) {

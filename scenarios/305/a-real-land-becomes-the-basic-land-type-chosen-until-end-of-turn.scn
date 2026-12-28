@@ -1,0 +1,124 @@
+# Oracle id 4ad870b2-133c-4229-84a8-f91e4c62fcd0: each of the five types is chosen once; the land loses its own type
+# (CR 305.7) until the turn ends. The first creature has left the battlefield before its ability resolves.
+scenario a-real-land-becomes-the-basic-land-type-chosen-until-end-of-turn
+cites 305.7
+source cr-rule 305.7
+seats 4
+format commander
+tag oracle choice layers turn
+def "Card A" oracle 4ad870b2-133c-4229-84a8-f91e4c62fcd0
+def "Gate" oracle bf75a3d1-f184-4b48-a913-21caee1db084
+
+[setup]
+card p1 battlefield "Card A" as @s0
+card p1 battlefield "Gate" as @l0
+card p1 battlefield "Card A" as @s1
+card p2 battlefield "Gate" as @l1
+card p1 battlefield "Card A" as @s2
+card p1 battlefield "Gate" as @l2
+card p1 battlefield "Card A" as @s3
+card p2 battlefield "Gate" as @l3
+card p1 battlefield "Card A" as @s4
+card p1 battlefield "Gate" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s0 ability 0 target @l0
+p1 op MOVE @s0 graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+subtype @l0 Plains
+not-subtype @l0 Gate
+not-subtype @l0 Island
+not-subtype @l0 Swamp
+not-subtype @l0 Mountain
+not-subtype @l0 Forest
+
+[actions]
+p1 activate @s1 ability 0 target @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+subtype @l1 Island
+not-subtype @l1 Gate
+not-subtype @l1 Plains
+not-subtype @l1 Swamp
+not-subtype @l1 Mountain
+not-subtype @l1 Forest
+
+[actions]
+p1 activate @s2 ability 0 target @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+subtype @l2 Swamp
+not-subtype @l2 Gate
+not-subtype @l2 Plains
+not-subtype @l2 Island
+not-subtype @l2 Mountain
+not-subtype @l2 Forest
+
+[actions]
+p1 activate @s3 ability 0 target @l3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+subtype @l3 Mountain
+not-subtype @l3 Gate
+not-subtype @l3 Plains
+not-subtype @l3 Island
+not-subtype @l3 Swamp
+not-subtype @l3 Forest
+
+[actions]
+p1 activate @s4 ability 0 target @l4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+
+[expect]
+subtype @l4 Forest
+not-subtype @l4 Gate
+not-subtype @l4 Plains
+not-subtype @l4 Island
+not-subtype @l4 Swamp
+not-subtype @l4 Mountain
+
+[actions]
+p1 activate @l0 ability 2
+
+[expect]
+pool p1 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+subtype @l0 Gate
+not-subtype @l0 Plains
+subtype @l1 Gate
+not-subtype @l1 Island

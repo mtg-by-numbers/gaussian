@@ -15,6 +15,8 @@ pub struct TriggersAgain {
     pub cause: Option<TriggerEvent>,
     /// What the triggering ability's source must be, its controller included.
     pub sources: Filter,
+    /// The ability does not trigger at all for that event (CR 603.2, 101.2) instead of once more.
+    pub never: bool,
     /// "As long as ...": the extra trigger happens only while the
     /// condition holds for the permanent that makes it (CR 603.2d, 611.3a);
     /// `None`: always.

@@ -1,0 +1,82 @@
+# Four seats. A real planeswalker (Oracle id 58ad45fc-b625-4484-8d49-ebc42db9040a) exiles the top
+# three cards of its controller's library, who may play them until the turn ends (CR 611.1): a land,
+# a creature card as its Adventure, and an instant they can't pay for, which stays in exile.
+# No other player may cast it, and p1 may not once the turn is over.
+scenario a-real-planeswalker-lets-cards-it-exiled-of-each-kind-be-played-this-turn
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle activate exile cast land adventure duration multiplayer
+def "Stand-in Walker" oracle 58ad45fc-b625-4484-8d49-ebc42db9040a
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 5
+card p1 library "Green Grove" as @land
+card p1 library "Rose Beast" as @beast
+card p1 library "Quick Aid" as @aid
+card p1 library "Quick Aid" as @under
+card p1 library "Filler Card" x 5
+card p1 battlefield "White Plain" as @k tapped
+card p1 battlefield "White Plain" as @l tapped
+card p2 battlefield "White Plain" x 2
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aid exile
+zone @under library
+playable @land
+castable-face @beast 1 inset
+not-castable-impulse @aid
+
+[actions]
+p1 play @land
+p1 cast @beast face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land battlefield
+zone @beast exile
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-castable-impulse @aid
+
+[actions]
+p1 op UNTAP @k
+p1 op UNTAP @l
+p2 pass-to p1 end
+
+[expect]
+castable-impulse @aid
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 empty
+
+[expect]
+zone @aid exile
+not-castable-impulse @aid

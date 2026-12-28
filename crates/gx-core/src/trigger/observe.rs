@@ -316,11 +316,19 @@ pub fn condition_holds<G: Source + ?Sized, D: Buffer + ?Sized>(
 /// and a mana ability's frame is on top, whether the sacrifice is its cost or
 /// its effect (CR 605.1b); 0 otherwise. One flag test in a game with no such row.
 fn mana_now<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, e: &TrigEntry) -> u8 {
+    if e.subject_filter & filter::PROGRAM == 0 || !prog.has_mana_trigger() {
+        return 0;
+    }
+    mana_row(g, prog, e)
+}
+
+/// [`mana_now`] in a program with such a row.
+#[cold]
+#[inline(never)]
+fn mana_row<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, e: &TrigEntry) -> u8 {
     // Engine points (CR 605.1b, 603.3): every sacrifice runs it at once, or
     // none does.
-    if e.subject_filter & filter::PROGRAM == 0
-        || !prog.has_mana_trigger()
-        || gx_state::mutant::on("sacrifice-mana-counted-not-made")
+    if gx_state::mutant::on("sacrifice-mana-counted-not-made")
         || !(crate::control::activate::paying_mana_ability(g)
             || gx_state::mutant::on("sacrifice-mana-at-once-always"))
     {
@@ -377,10 +385,16 @@ fn mana_sacrifice_unheard<G: EmitStore + ?Sized>(
 /// ability a permanent gives to the spells it hears (CR 113.7, 702.85a), and
 /// [`group::SPELL_X`] for one that reads the X of the spell cast (CR 107.3e).
 fn cast_marks(prog: &dyn Program, ev: &Event, e: &TrigEntry) -> u8 {
-    use gx_prog::spell::this;
     if ev.kind != K::CastCommitted as u8 || e.subject_filter & filter::PROGRAM == 0 {
         return 0;
     }
+    cast_row_marks(prog, e)
+}
+
+/// [`cast_marks`] of cast row `e`.
+#[inline(never)]
+fn cast_row_marks(prog: &dyn Program, e: &TrigEntry) -> u8 {
+    use gx_prog::spell::this;
     let of = |t: gx_prog::spell::Trigger<'_>| match t.on == gx_prog::spell::On::Cast {
         true => t.this,
         false => 0,
@@ -450,7 +464,13 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             {
                 continue;
             }
-            match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
+            let found = match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
+                EntryMatch::None => continue,
+                // CR 101.2, 603.2: a permanent may say that this event causes no trigger.
+                _ if again && super::again::silenced(g, d, prog, &e, &at) => continue,
+                found => found,
+            };
+            match found {
                 // CR 603.2c, 120.3a: a seat's simultaneous damage losses are one event.
                 EntryMatch::Leader(_) if dmgtrig::fold_loss(&idx, out, rows, (&e, ri)) => {}
                 EntryMatch::Leader(ctl) => {
@@ -581,9 +601,22 @@ fn fold_counters(
 }
 
 /// The object a leader match names (CR 603.2, 120.3, 303.4, 509.3c): what its
-/// entry's row reads as "that creature".
-#[inline]
+/// entry's row reads as "that creature". A move names what moved.
 fn leader_subject<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> u32 {
+    if at.ev.kind == K::ZoneMove as u8 {
+        return at.subject;
+    }
+    unmoved_subject(g, prog, e, at)
+}
+
+/// [`leader_subject`] of an event that moves nothing.
+#[inline(never)]
+fn unmoved_subject<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     e: &TrigEntry,
@@ -603,9 +636,6 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
         // Engine point (CR 509.3c, 603.2): the declaration of blockers
         // names no attacker for its group.
         0
-    } else if ev.kind == K::Act as u8 && e.flags & flags::GROUP != 0 && stack_subject(prog, e, ev) {
-        // CR 603.2, 115.1: "that spell or ability", which targets the permanent or the player.
-        ev.b
     } else if ev.kind == K::DeclareBlocker as u8
         && e.flags & flags::GROUP != 0
         && attacker_subject(prog, e)
@@ -623,25 +653,6 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
         e.source
     } else {
         at.subject
-    }
-}
-
-/// Whether `e`'s row, about the target `ev` names, reads the spell or ability that targets it as its group.
-#[cold]
-#[inline(never)]
-fn stack_subject(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> bool {
-    use gx_prog::spell::{On, this};
-    use gx_state::event::emit::act_kind;
-    // Engine point (CR 115.1): wrong, the group is the permanent.
-    if gx_state::mutant::on("targeting-spell-is-the-permanent") {
-        return false;
-    }
-    match ev.cause {
-        act_kind::PLAYER_TARGETED => true,
-        act_kind::BECOMES_TARGET => prog
-            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
-            .is_some_and(|t| t.on == On::BecomesTarget && t.this & this::STACK_OBJECT != 0),
-        _ => false,
     }
 }
 

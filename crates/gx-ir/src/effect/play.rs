@@ -24,6 +24,20 @@ pub struct PlayGrant {
     pub cond: Option<Cond>,
     /// A spell cast this way is exiled instead of being put into a graveyard (CR 614.1a).
     pub into_exile: bool,
+    /// The player may look at the cards while they are face down in exile (CR 406.3).
+    pub look: bool,
+    /// How many of the cards it lets the player play.
+    pub count: GrantCount,
+}
+
+/// How many of its cards a [`PlayGrant`] is for (CR 601.3). It has no default: a text that says a
+/// number no reader knows is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GrantCount {
+    /// Each of them.
+    Each,
+    /// One of them: once it is played, the others may not be played by this permission.
+    One,
 }
 
 /// How long a [`PlayGrant`] lasts (CR 611.2a).

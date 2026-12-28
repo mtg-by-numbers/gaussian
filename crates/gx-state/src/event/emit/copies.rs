@@ -126,7 +126,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .and_then(|sl| triggers::lone_group_word(sl.choice_at));
         let lki = match src {
             Some(x) => self.copy_lki_deltas(x, group)?,
-            None => triggers::LkiDeltas::EMPTY,
+            None => self.held_lki_deltas(&o)?,
         };
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -329,6 +329,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let at = core::mem::offset_of!(ChEntry, copy);
         let base = u32::from_le_bytes(l.chars_copy.get(at..at + 4)?.try_into().ok()?);
         let runs = |n: usize| (n != 0).then_some((0, n));
+        // Engine point (CR 113.7a, 608.2h): wrong, the copy of an ability that left has no source.
+        let ability = triggers::lki_row_ability(l, self.lki_spill)
+            .filter(|_| !crate::mutant::on("ability-image-without-source"));
         let face = (base >> 16) as u8;
         let o = Original {
             card: base as u16,
@@ -336,9 +339,12 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: img.cast_as,
             cast_x: img.cast_x,
             cast_flags: img.cast_flags,
-            paid: 0,
-            amount: 0,
-            stack_source: 0,
+            // Engine point (CR 608.2h): wrong, what the ability's cost paid is not known to its copy.
+            paid: ability
+                .filter(|_| !crate::mutant::on("ability-image-without-paid-object"))
+                .map_or(0, |a| a.paid),
+            amount: ability.map_or(0, |a| a.amount),
+            stack_source: ability.map_or(0, |a| a.source),
             stack_ability: img.routine,
             base,
             targets: runs(img.targets().len()),
@@ -372,10 +378,29 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some((group_at, true)) = group {
             self.push_group_lki(group_at, &mut deltas, Some(K::CopyStack))?;
         }
+        self.lki_room(&deltas, K::CopyStack)?;
+        Ok(deltas)
+    }
+
+    /// The rows a copy `o` of an ability that left the stack holds, as the ability did (CR 608.2h, 707.10).
+    fn held_lki_deltas(&self, o: &Original) -> Result<triggers::LkiDeltas, EmitError> {
+        let mut deltas = triggers::LkiDeltas::EMPTY;
+        if o.stack_source != 0 {
+            for word in [o.paid, o.cast_flags] {
+                let row = word & crate::event::push_ability::LKI_MASK;
+                deltas.push(row.checked_sub(1).unwrap_or(triggers::NO_LKI), 1);
+            }
+            self.lki_room(&deltas, K::CopyStack)?;
+        }
+        Ok(deltas)
+    }
+
+    /// Whether each row of `deltas` is in use and has room for that many more holders.
+    pub(super) fn lki_room(&self, deltas: &triggers::LkiDeltas, k: K) -> Result<(), EmitError> {
         for &(row, n) in deltas.slice() {
             let l = self
                 .lki_used(usize::from(row))
-                .ok_or(EmitError::BadOperand(K::CopyStack))?;
+                .ok_or(EmitError::BadOperand(k))?;
             if u16::from(l.refs) + u16::from(n) > u16::from(u8::MAX - 1) {
                 return Err(EmitError::Capacity(CapacityExceeded {
                     what: Capacity::CopyRefs,
@@ -384,7 +409,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 }));
             }
         }
-        Ok(deltas)
+        Ok(())
     }
 
     /// Journals the rows [`Self::copy_lki_deltas`] found and the copied

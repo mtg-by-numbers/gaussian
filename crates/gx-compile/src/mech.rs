@@ -193,7 +193,9 @@ fn rebound(c: &Card, row: &mut Row) -> Result<(), Refusal> {
 /// The signature bit of a parameterised keyword, 0 for one with none.
 pub fn bit(k: Keyword) -> u64 {
     match k {
-        Keyword::Protection(_) | Keyword::ProtectionFrom(_) => kw::PROTECTION,
+        Keyword::Protection(_) | Keyword::ProtectionFrom(_) | Keyword::ProtectionKeeps(..) => {
+            kw::PROTECTION
+        }
         Keyword::Landwalk(_) => kw::LANDWALK,
         Keyword::Devoid => kw::DEVOID,
         Keyword::Toxic(_) => kw::TOXIC,
@@ -290,6 +292,7 @@ fn attach_row(
 pub(crate) fn equip_row(
     cost: &gx_ir::cost::Cost,
     target: Option<&Filter>,
+    once_each_turn: bool,
     st: &Subtypes,
 ) -> Result<AbilityRow, Refusal> {
     use gx_ir::cost::CostPart;
@@ -326,6 +329,8 @@ pub(crate) fn equip_row(
     };
     let limits = gx_ir::ability::Limits {
         sorcery: true,
+        // Wrong compile (CR 602.5b): it may be activated again this turn.
+        once_each_turn: once_each_turn && !crate::toggle::on("equip-again-this-turn"),
         ..Default::default()
     };
     crate::layout::ability_row(cost, &limits, &body, st, 0)
@@ -338,15 +343,14 @@ pub(crate) fn equip_row(
 /// and the attaching does nothing when the target is gone, as a creature
 /// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses.
 fn equip_where(
-    cost: &gx_ir::cost::Cost,
-    target: &Filter,
+    (cost, target, once): (&gx_ir::cost::Cost, &Filter, bool),
     (c, row): (&Card, &mut Row),
     st: &Subtypes,
 ) -> Result<(), Refusal> {
     if !subtype(c, "Equipment") {
         return Err("engine:equip variant".into());
     }
-    let r = equip_row(cost, Some(target), st)?;
+    let r = equip_row(cost, Some(target), once, st)?;
     if crate::toggle::on("equip-falls-off-without-the-quality") {
         // Wrong (CR 702.6c): the limit is the attachment's own, tested every
         // time state-based actions are checked.
@@ -708,6 +712,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             return Ok(());
         }
         Keyword::ProtectionFrom(f) => return protection_from(f, row, st),
+        // CR 702.16n: only an Aura's grant says it.
+        Keyword::ProtectionKeeps(..) => return Err("engine:protection quality".into()),
         Keyword::Landwalk(m) => {
             if *m == 0 {
                 return Err("engine:landwalk variant".into());
@@ -741,7 +747,11 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             attach_row(m, types::LAND, true, st)?
         }
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
-        Keyword::EquipWhere { cost, target } => return equip_where(cost, target, (c, row), st),
+        Keyword::EquipWhere {
+            cost,
+            target,
+            once_each_turn,
+        } => return equip_where((cost, target, *once_each_turn), (c, row), st),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
         Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) => {
             if m.x > 0 || row.mech.morph.is_some() {

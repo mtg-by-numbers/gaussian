@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
-use gx_front::ir::filter::{CardType, Filter};
+use gx_front::ir::filter::{CardType, Filter, Relation, Zone};
 use gx_front::ir::keyword::Keyword;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
@@ -96,6 +96,29 @@ fn another_exception_zone_and_duration_refuse() {
     // A quoted ability is read where a granted one is, and refused by the name of what it lacks.
     let quoted = r#"[{"kind":"AddAbilities","args":[{"kind":"Keyword","args":{"kind":"Haste"}},{"kind":"Triggered","args":{}}]}]"#;
     assert_eq!(named(copy_of(quoted, "Battlefield", "null")), "EventSpec::?");
-    assert_eq!(named(copy_of("[]", "Graveyard", "null")), "shape:enter copy zone");
+    assert_eq!(named(copy_of("[]", "Exile", "null")), "shape:enter copy zone");
     assert_eq!(named(copy_of("[]", "Battlefield", r#""UntilLeaves""#)), "shape:enter copy until");
+}
+
+/// CR 404.1, 707.2: a creature card in a graveyard, everyone's or its controller's; no opponent's alone.
+#[test]
+fn a_copy_of_a_card_in_a_graveyard_lowers() {
+    let of = |players: &str| {
+        lower(&[optional(&[effect(&format!(
+            r#"{{"Entry":{{"CopyOf":{{"exceptions":[],"objects":{{"kind":"Zone","args":{{"kind":"Card","scope":{{"Players":{{"players":{players},"zone":"Graveyard"}}}},"filter":{{"kind":"CardType","args":"Creature"}}}}}},"until":null}}}}}}"#
+        ))])])
+    };
+    let yard = Filter::Zone(Zone::Graveyard);
+    let creature = Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Creature)]);
+    let yours = Filter::Owner(Relation::You);
+    for (players, want) in [
+        (r#"{"kind":"All"}"#, vec![yard.clone(), creature.clone()]),
+        (r#"{"kind":"One","args":{"kind":"AbilityController"}}"#, vec![yard, yours, creature]),
+    ] {
+        let Ok(Ability::Enter(e)) = of(players) else {
+            panic!("not an entry");
+        };
+        assert_eq!(e.copy.expect("the copy entry").filter, Filter::AllOf(want));
+    }
+    assert_eq!(of(r#"{"kind":"Opponents"}"#).err().as_deref(), Some("PlayerSet::Opponents"));
 }

@@ -24,13 +24,14 @@ use super::Unit;
 
 mod alone;
 mod attack_where;
+pub(super) mod company;
 mod effect_block;
 mod effect_reqs;
 mod enlist;
 mod exert;
 mod extra;
 mod goaded;
-use crate::control::{Ctx, GameStore};
+use crate::control::{Ctx, FrameKind, GameStore};
 pub(super) use attack_where::{Defending, defending};
 pub use effect_block::assigns_none;
 use effect_block::check_of;
@@ -144,6 +145,11 @@ pub(super) struct Active {
     min_blockers: bool,
     attack_where: bool,
     goaded: bool,
+    /// Some check says who may attack together (1), or block together (2).
+    company: u8,
+    /// The [`Kind::Company`] role this declaration does not ask about: such a check takes no row.
+    /// 2 while neither attackers nor blockers are declared.
+    unasked: u8,
     /// More rows than [`MAX_ACTIVE`] were offered (counted as a capacity stall).
     overflow: bool,
 }
@@ -172,6 +178,8 @@ impl Active {
         min_blockers: false,
         attack_where: false,
         goaded: false,
+        company: 0,
+        unasked: 2,
         overflow: false,
     };
 
@@ -189,6 +197,11 @@ impl Active {
             return Self::EMPTY;
         }
         let mut out = Self::EMPTY;
+        out.unasked = match cx.top().map(|f| f.kind) {
+            Some(FrameKind::DeclareAttackers) => 1,
+            Some(FrameKind::DeclareBlockers) => 0,
+            _ => 2,
+        };
         {
             let v = cx.d.view();
             let copies = chars::copies(v.ce_orders);
@@ -227,6 +240,12 @@ impl Active {
     }
 
     fn push_row(&mut self, row: Row) {
+        let role = row.check.pips[gx_prog::combat::company::ROLE];
+        // Engine point (CR 508.1c): wrong, a check on blockers takes the place of one on attackers.
+        let unasked = role == self.unasked && !gx_state::mutant::on("company-of-both-roles");
+        if row.check.kind == Kind::Company && unasked {
+            return;
+        }
         let Some(dst) = self.rows.get_mut(self.n) else {
             self.overflow = true;
             return;
@@ -266,6 +285,10 @@ impl Active {
                 Kind::MinBlockers => self.min_blockers = true,
                 Kind::CantAttackYou | Kind::CantAttackUnless => self.attack_where = true,
                 Kind::GoadedBySource => self.goaded = true,
+                // Engine point (CR 508.1c, 509.1b): the wrong engine reads no such check.
+                Kind::Company if !gx_state::mutant::on("company-unread") => {
+                    self.company |= 1 << (row.check.pips[gx_prog::combat::company::ROLE] & 1);
+                }
                 _ => {}
             }
         }
@@ -288,10 +311,11 @@ impl Active {
         self.block_costs
     }
 
-    /// Whether any active check imposes a block requirement (CR 509.1c).
+    /// Whether a block must be judged with the whole declaration (CR 509.1b, 509.1c): some check
+    /// requires one, or says who may block together.
     #[inline]
-    pub(super) const fn has_block_reqs(&self) -> bool {
-        self.block_reqs
+    pub(super) const fn judges_blocks(&self) -> bool {
+        self.block_reqs || self.has_block_company()
     }
 
     /// Whether any active check forbids a block by a filter (CR 509.1b).

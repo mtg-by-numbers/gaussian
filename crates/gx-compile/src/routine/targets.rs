@@ -15,7 +15,7 @@ mod reads;
 use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Counter, Effect, Recipient, Target};
+use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
@@ -388,6 +388,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Target(i) => note(i, seen),
         // CR 608.2h: the host is read as the target last had it (a kept reference).
         ObjRef::HostOfTarget(i) => note_info(i, seen),
+        // CR 113.7a: read as the body begins ([`super::asof::Plan::sources`]).
+        ObjRef::SourceOf(i) => note(i, seen),
         // CR 400.7j: an object a cost paid is a routine operand only as a
         // power read (`value`'s `Expr::Of` arm); anywhere else it has no
         // engine form.
@@ -436,6 +438,15 @@ fn relation(r: Relation, seen: &mut Seen) {
         }
         Relation::DefendingPlayerOf(o) => player_ref(PlayerRef::DefendingPlayerOf(o), seen),
         Relation::EventSubject | Relation::Bound(_) => seen.outer = true,
+    }
+}
+
+/// The reads of [`Effect::ExchangeLife`].
+fn exchange_life(p: PlayerRef, with: &LifeFor, seen: &mut Seen) {
+    player_ref(p, seen);
+    match with {
+        LifeFor::Life(q) => player_ref(*q, seen),
+        LifeFor::Power(o) | LifeFor::Toughness(o) => obj_ref(*o, seen),
     }
 }
 
@@ -565,6 +576,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x)
         | Filter::AttachedToMatching(x)
         | Filter::HasTargetMatching(x)
+        | Filter::HasAttached(x)
         | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
@@ -574,18 +586,13 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o)
-        | Filter::SharesWith(_, o) => {
-            obj_ref(*o, seen);
-        }
-        Filter::HasAttached(f) => filter(f, seen),
+        | Filter::SharesWith(_, o) => obj_ref(*o, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
-        Filter::Controller(r)
-        | Filter::Owner(r)
-        | Filter::AttackingPlayer(r)
-        | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
+        Filter::Controller(r) | Filter::Owner(r) => relation(*r, seen),
+        Filter::AttackingPlayer(r) | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)
@@ -611,6 +618,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenType
         | Filter::ChosenColour
         | Filter::ChosenName
+        | Filter::Parity(..)
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
@@ -630,11 +638,13 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CountersPut { .. }
+        | Filter::Paired { .. }
         | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
         | Filter::IsAttached
+        | Filter::WasCast
         | Filter::HasFamily(_)
         | Filter::CastFrom(_)
         | Filter::Warped
@@ -697,14 +707,13 @@ fn parts(v: &Value, seen: &mut Seen) {
             | Expr::LargestGroup(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
-            Expr::OpponentsAttacked(p)
-            | Expr::OpponentsAttackedThisCombat(p)
-            | Expr::CommanderCasts(p) => player_ref(*p, seen),
-            // CR 603.12: a reflexive trigger's own event is what the instruction did.
-            Expr::CastSpellX | Expr::SubjectCountersLki(_) => seen.outer = true,
+            Expr::OpponentsAttackedThisCombat(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
+            Expr::CastSpellX | Expr::SubjectCountersLki(_) => seen.outer = true, // CR 603.12
             Expr::EventAmount => seen.event_amount = true,
             Expr::IdentityColours(_)
             | Expr::RollDie(_)
+            | Expr::PickNumber(..)
+            | Expr::ChosenNumber
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
@@ -721,7 +730,7 @@ fn parts(v: &Value, seen: &mut Seen) {
                     seen.excess.push((*i, *of));
                 }
             }
-            Expr::StartingLife(p) => player_ref(*p, seen),
+            Expr::StartingLife(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
@@ -932,6 +941,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CantBeRegenerated(s)
         | Effect::Transform(s)
         | Effect::Convert(s)
+        | Effect::Flip(s)
         | Effect::UnlockDoor(s)
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
@@ -943,10 +953,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
-        Effect::ExchangeControl(a, b) => {
-            obj_ref(*a, seen);
-            obj_ref(*b, seen);
-        }
+        Effect::ExchangeControl(a, b) => [a, b].into_iter().for_each(|o| obj_ref(*o, seen)),
+        Effect::ExchangeLife(p, with) => exchange_life(*p, with, seen),
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);
@@ -1016,8 +1024,10 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         KeywordAct::AirbendEach(s) => obj_set(s, seen),
         KeywordAct::Monstrosity(n) => value(n, seen),
         KeywordAct::PhaseOut(s)
+        | KeywordAct::Pair(s)
         | KeywordAct::TurnFaceUp(s)
         | KeywordAct::Unattach(s)
+        | KeywordAct::BecomeSaddled(s)
         | KeywordAct::BecomeBlocked(s)
         | KeywordAct::Suspect(s)
         | KeywordAct::Unsuspect(s) => obj_set(s, seen),
@@ -1082,6 +1092,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             value(n, seen);
             effects(v, seen);
         }
+        Effect::Again(n) => n.iter().for_each(|n| value(n, seen)),
         Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),

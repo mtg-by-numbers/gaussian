@@ -8,10 +8,11 @@
 gx_alloc::install!();
 
 use core::mem::offset_of;
-use gx_blob::StoreCodec;
 use gx_blob::redact::{N4, redact};
+use gx_blob::{CodecError, Invalid, StoreCodec};
 use gx_state::event::emit::{
-    CHOOSE_KIND, NO_BODY, RESOLVE_KIND, TURN_KIND, frame, frame_bytes, set_tail as tail,
+    CHOOSE_KIND, NO_BODY, REDACTED_RESOLVE, RESOLVE_KIND, TURN_KIND, frame, frame_bytes,
+    set_tail as tail,
 };
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
@@ -214,7 +215,12 @@ fn every_frame_kind_redacts_as_the_audit_says() {
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
         redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
-        back.decode(&seat_blob[..end]).unwrap();
+        assert_eq!(
+            back.decode(&seat_blob[..end]),
+            Err(CodecError::Invalid(Invalid::RedactedResolve)),
+            "seat {seat}: decode refuses mid-resolution redacted copy"
+        );
+        back.decode_view(&seat_blob[..end]).unwrap();
         // The source with exactly the audit's bits and counts cleared.
         let mut want = g.frames;
         want[f.turn + offset_of!(FrameTurn, choices)..][..2].fill(0);
@@ -243,6 +249,7 @@ fn every_frame_kind_redacts_as_the_audit_says() {
         assert!(back.frames == want, "seat {seat}: frames differ");
         assert!(bit(&back.frames, hand, f.perm), "public bit stays");
         let mut control = g.control;
+        control.flags |= REDACTED_RESOLVE;
         if seat != control.seat && seat != control.answerer {
             control.count = 0;
         }
@@ -274,6 +281,16 @@ fn redact_frames_equals_the_blob_redaction() {
         let cleared =
             seat_view::redact_frames(&mut copy.frames, &copy.control, &copy.slots, seat, N);
         seat_view::redact_counts(&mut copy.frames, &mut copy.control, seat);
+        seat_view::redact_rows(&mut copy.frames, &mut copy.control, &copy.slots, seat, N);
+        seat_view::redact_hidden(
+            &mut copy.slots,
+            &mut copy.facts,
+            &mut copy.order,
+            &copy.zones,
+            &mut copy.lki,
+            seat,
+            N,
+        );
         // Resolve: the library slot in two registers; Choose LIBRARY: the
         // library slot in two sets and the hand card in the candidates; the
         // HAND frame: the hand cards a seat does not own.

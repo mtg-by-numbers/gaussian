@@ -1,0 +1,61 @@
+# Four seats. p1's real permanent (Oracle id 692a6833-3014-42f6-b1ad-333bb3292c65) replaces the draw of their
+# draw step with two. The first of them is a real card with miracle (78260893-c443-44c8-ab45-ce86ef347d98), which
+# asks as it is drawn. The second is beyond the first one of the step, so p2's real enchantment
+# (eae87919-6322-4bd2-ae9c-b1ce25d686da) has p1 discard a card and then draw: that draw was doubled and replaced
+# already, so it is one card (CR 614.5, 614.11a).
+scenario a-real-doubled-draw-with-miracle-is-asked-before-the-second-draw-is-replaced-by-a-discard
+cites 614.11a
+source cr-rule 614.11a
+seats 4
+format commander
+tag draw replace choose oracle multiplayer
+def "Card A" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Card B" oracle eae87919-6322-4bd2-ae9c-b1ce25d686da
+def "Card M" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card B" as @b
+card p1 hand "Filler Card" as @h
+card p1 library "Card M" as @m
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @m hand
+zone @l1 library
+known @m p1
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+zone @m hand
+zone @h hand
+
+[actions]
+p1 choose @h
+
+[expect]
+zone @h graveyard
+zone @m hand
+zone @l1 hand
+library p1 @l2
+count p1 hand 2
+decision p1 priority draw
+count p1 stack 1

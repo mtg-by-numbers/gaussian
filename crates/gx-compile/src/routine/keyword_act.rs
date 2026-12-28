@@ -13,6 +13,7 @@
 //! | `KeywordAct::TurnFaceUp(s)`, `Unattach(s)`, `BecomeBlocked(s)` | `TURN_FACE_UP o`, `UNATTACH o`, `BECOME_BLOCKED o`, in one batch over a set | 708.8, 701.3d, 509.1h |
 //! | `KeywordAct::TimeTravel` | two pick lists, then the counters of both in one batch (`time_travel`) | 701.56a |
 //! | `KeywordAct::CastKeptCard` | `COPY_OF_CARD sN, ctx.event_n, ctx.controller`; `CAST sN, #flags, #65535`, free, one or none | 702.192a, 707.12 |
+//! | `KeywordAct::Pair(s)` | `DESIGNATE o, #DESIGNATE_PAIR, ctx.self`, `o` the one object or the pick (`chosen`) | 702.95b, 702.95c |
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o, #i`, `i` the permission in `Compiled::permits` | 701.65a |
 //! | `KeywordAct::Suspect(s)`, `Unsuspect(s)` | `ADD_EFFECT` of the marked parts, `UNDESIGNATE o, OBJ_SUSPECT`, one per object | 701.60a, 701.60c |
 //! | `KeywordAct::AirbendEach(s)` | `AIRBEND o, #i`, in one batch over a set | 701.65a, 608.2f |
@@ -103,12 +104,18 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::SkipThisTurn { player, part } => skip_this_turn(player, *part, t),
         KeywordAct::EndTurn => end(END_TURN, t),
         KeywordAct::EndCombat => end(END_COMBAT, t),
-        KeywordAct::TurnFaceUp(s) => on_battlefield(s, "TURN_FACE_UP", c, t),
-        KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", c, t),
-        KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", c, t),
+        KeywordAct::TurnFaceUp(s) => on_battlefield(s, "TURN_FACE_UP", "", c, t),
+        KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", "", c, t),
+        KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", "", c, t),
+        // CR 702.171b: the engine clears it as the turn ends.
+        KeywordAct::BecomeSaddled(_) if crate::toggle::on("saddle-undesignated") => Ok(()),
+        KeywordAct::BecomeSaddled(s) => {
+            on_battlefield(s, "DESIGNATE", &format!(", #{OBJ_SADDLED}, #0"), c, t)
+        }
         KeywordAct::TimeTravel => time_travel::line(c, t),
         KeywordAct::CastKeptCard if t.batched => Err("engine:cast kept card in a batch".into()),
         KeywordAct::CastKeptCard => crate::effects::cast_kept_card(t),
+        KeywordAct::Pair(s) => chosen::pair(s, c, t),
         KeywordAct::GetCitysBlessing(p) => {
             let s = super::player(p, t)?;
             t.lines
@@ -141,15 +148,21 @@ pub(super) fn end_is_last(lines: &[String]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `op` for each permanent of `s`. The op does nothing to a card in another zone, so a set that
+/// `op`, with the operands `rest` after the object, for each permanent of `s`. The op does nothing to a card in another zone, so a set that
 /// is not on the battlefield refuses.
-fn on_battlefield(s: &ObjSet, op: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn on_battlefield(
+    s: &ObjSet,
+    op: &str,
+    rest: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if matches!(s, ObjSet::Zone { zone, .. } if *zone != Zone::Battlefield)
         || super::linked::picked_mapped(s).is_some()
     {
         return Err(format!("compile:{op} outside the battlefield"));
     }
-    super::each_obj(s, t.batched, false, t, c, |o| format!("{op} {o}"))
+    super::each_obj(s, t.batched, false, t, c, |o| format!("{op} {o}{rest}"))
 }
 
 /// The player `p` skips their next occurrence of `part` (CR 500.11, 614.10).
@@ -221,6 +234,10 @@ fn become_crewed(t: &mut Text<'_>) -> Result<(), Refusal> {
 /// `DESIGNATE`'s object id of a Vehicle becoming crewed (CR 702.122e):
 /// `gx_core::control::combat::require::OBJ_CREWED`.
 pub const OBJ_CREWED: u8 = 20;
+
+/// `DESIGNATE`'s object id of the saddled designation (CR 702.171b):
+/// `gx_core::control::combat::require::OBJ_SADDLED`.
+pub const OBJ_SADDLED: u8 = 21;
 
 /// The permanent `o` is airbent (CR 701.65a): `AIRBEND` exiles it and marks
 /// it, on its new object, for its owner to cast for {2} while it stays in

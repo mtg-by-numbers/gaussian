@@ -420,13 +420,12 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesBlocked(_) => Class::Other(18),
         // CR 509.3g: the same declaration point, but a different engine row.
         T::AttacksUnblocked(_) => Class::Other(23),
-        T::BecomesTapped(_) | T::Taps { .. } => Class::Other(2),
-        // CR 701.26b: becoming untapped is its own occurrence.
-        T::BecomesUntapped(_) => Class::Other(42),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
         // same engine event as a plain becomes-tapped and never proved
         // disjoint from it.
-        T::TappedForMana { .. } => Class::Other(2),
+        T::BecomesTapped(_) | T::Taps { .. } | T::TappedForMana { .. } => Class::Other(2),
+        // CR 701.26b: becoming untapped is its own occurrence.
+        T::BecomesUntapped(_) => Class::Other(42),
         // CR 601.2: a cast that must target is the same cast event.
         T::Cast { .. }
         | T::CastGiven { .. }
@@ -483,6 +482,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesTarget { .. } => Class::Other(22),
         // CR 603.2c: a spell that targets a player and a permanent does each once.
         T::PlayerBecomesTarget { .. } => Class::Other(44),
+        // CR 602.2: activating an ability is its own occurrence.
+        T::Activated { .. } => Class::Other(45),
         // CR 700.13: a crime is its own occurrence.
         T::CommitsCrime(_) => Class::Other(24),
         // CR 700.14: reaching a total is its own occurrence.
@@ -496,6 +497,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Scries(_) => Class::Other(38),
         T::Surveils(_) => Class::Other(39),
         T::Explores(_) => Class::Other(40),
+        // CR 603.2: each deed is its own occurrence.
+        T::Does(deed, _) => Class::Other(46 + *deed as u8),
         // CR 702.110b: exploiting a creature is its own occurrence.
         T::Exploits(_) => Class::Other(41),
         // CR 107.14: getting energy is its own occurrence.

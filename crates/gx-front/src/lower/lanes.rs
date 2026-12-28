@@ -19,8 +19,8 @@
 use super::Refusal;
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::effect::{Effect, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::effect::Effect;
+use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::value::Value as Num;
 
 /// A lane's answer at one hook point: `None` keeps today's lowering.
@@ -33,15 +33,11 @@ pub struct Hooks {
     pub ability: Option<fn(&Value) -> Answer<Ability>>,
     /// An `Operation` by its kind and arguments (`ability::effect`).
     pub effect: Option<fn(&str, &Value) -> Answer<Effect>>,
-    /// One `TargetSpec` at announcement position `at` (`ability`'s targets).
-    pub target: Option<fn(&Value, usize) -> Answer<Target>>,
     /// A triggered ability's arguments and its event spec
     /// (`ability::triggered`), before the intervening if and the limits.
     pub triggered: Option<fn(&Value, &Value) -> Answer<Ability>>,
     /// One `EventSpec` (`ability::trigger_event`).
     pub trigger_event: Option<fn(&Value) -> Answer<TriggerEvent>>,
-    /// An `ObjectFilter` (`filter::filter`).
-    pub filter: Option<fn(&Value) -> Answer<Filter>>,
     /// A number expression (`filter::number`).
     pub number: Option<fn(&Value) -> Answer<Num>>,
     /// An `ObjectRef` (`filter::obj_ref`).
@@ -55,10 +51,8 @@ impl Hooks {
     pub const NONE: Hooks = Hooks {
         ability: None,
         effect: None,
-        target: None,
         triggered: None,
         trigger_event: None,
-        filter: None,
         number: None,
         obj_ref: None,
         set: None,
@@ -92,11 +86,6 @@ pub fn effect(k: &str, a: &Value) -> Answer<Effect> {
     first(|h| h.effect.and_then(|f| f(k, a)))
 }
 
-/// [`Hooks::target`] of the first lane that answers.
-pub fn target(t: &Value, at: usize) -> Answer<Target> {
-    first(|h| h.target.and_then(|f| f(t, at)))
-}
-
 /// [`Hooks::triggered`] of the first lane that answers.
 pub fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     first(|h| h.triggered.and_then(|f| f(x, ev)))
@@ -105,11 +94,6 @@ pub fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
 /// [`Hooks::trigger_event`] of the first lane that answers.
 pub fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
     first(|h| h.trigger_event.and_then(|f| f(v)))
-}
-
-/// [`Hooks::filter`] of the first lane that answers.
-pub fn filter(v: &Value) -> Answer<Filter> {
-    first(|h| h.filter.and_then(|f| f(v)))
 }
 
 /// [`Hooks::number`] of the first lane that answers.

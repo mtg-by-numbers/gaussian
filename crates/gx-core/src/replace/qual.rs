@@ -105,6 +105,9 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
         None if e.qualifier == qual::LATER_DRAW => {
             ev.event_kind() == Some(K::Draw) && super::drawn::later(g, ev)
         }
+        None if e.qualifier == qual::DRAWN_BEFORE => {
+            ev.event_kind() == Some(K::Draw) && super::drawn::after_one(g, ev)
+        }
         None => super::chance::qual_ok(e.qualifier, ev),
     }
 }

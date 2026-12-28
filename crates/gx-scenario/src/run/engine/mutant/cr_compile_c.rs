@@ -593,7 +593,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::HeldCreatedEmpty,
         &["603.7c"],
-        &["a-real-populate-token-is-sacrificed-at-the-next-end-step"],
+        &[
+            "a-real-populate-token-is-sacrificed-at-the-next-end-step",
+            "a-real-pair-of-lands-put-from-the-library-is-sacrificed-at-your-next-end-step",
+            "a-real-pair-of-land-reveals-waits-for-two-end-step-sacrifices",
+        ],
     ),
     (
         M::HeldEventSubjectIsSource,

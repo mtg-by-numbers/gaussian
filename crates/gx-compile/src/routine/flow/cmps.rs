@@ -5,7 +5,7 @@
 
 use crate::filter::Refusal;
 use gx_ir::flow::Cond as C;
-use gx_ir::value::Cmp;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp;
 
 /// `cmp` with its operands swapped (`a < b` is `b > a`).
@@ -176,6 +176,19 @@ pub(super) fn early(
         && matches!(&**x, C::Monarch(_))
     {
         return monarch(x);
+    }
+    // CR 603.4, 603.7c: "if any of those cards remain exiled", asked of what the trigger holds.
+    if on.is_some()
+        && let C::Compare(Value::Count(set), op, Value::Fixed(n)) = k
+        && **set == gx_ir::filter::ObjSet::Held
+    {
+        return match (op, n) {
+            (Cmp::Gt, 0) | (Cmp::Ge, 1) => Ok(Some(gx_prog::spell::Cond {
+                kind: gx_prog::spell::cond::HOLDS,
+                ..gx_prog::spell::Cond::NONE
+            })),
+            _ => refuse(k),
+        };
     }
     let C::SubjectCounters(kind, op, n) = k else {
         // CR 603.4, 119.1, 700.5, 700.8a: the controller against each opponent, its party, its devotion.

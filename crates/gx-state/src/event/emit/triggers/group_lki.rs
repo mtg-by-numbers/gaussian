@@ -273,25 +273,40 @@ impl<B: MarkOps> Regions<'_, B> {
                 hits += 1;
             }
         }
-        if hits == 0 {
+        // The image of an ability in the group owes what its source last was, if this is its source.
+        let owed = self.images_awaiting(first..end, target_obj);
+        if hits + owed == 0 {
             return Ok((ObjRef::NONE, Touched::default()));
         }
 
-        let (row, fresh) = self.group_lki_alloc(&img, hits)?;
+        let (row, fresh) = self.group_lki_alloc(&img, hits + owed)?;
         let mut hold = Hold {
             row,
             fresh,
             facts,
             spills: Spills::EMPTY,
         };
+        // The counters it had (CR 608.2h, 122.2), which any holder of this row may read.
+        if fresh {
+            self.spills_counters(&mut hold.spills, target_obj.to_u32())?;
+        }
         if fresh && ev.cause & group_lki_cause::SPELL != 0 {
             self.spills_spell(&mut hold.spills, target_obj.to_u32())?;
         }
+        let held = match hold.spills.nspell {
+            0 => None,
+            _ => Some(self.image_rows_save(target_obj, ev.batch)?),
+        };
         let positions = match_pos.get(..hits).unwrap_or(&[]);
+        self.image_sources_save(first..end, target_obj, ev.batch)?;
         self.group_lki_save(&mut hold, &img, positions, ev.batch, holder)?;
         let asked = (ev, group_lki_cause::ATTACKED);
         let hit = self.attacked_now((row, fresh), asked, target_obj.to_u32())?;
         self.group_lki_write(holder, &img, positions, &mut hold);
+        self.image_sources_put(first..end, target_obj, hold.row);
+        if let Some(rows) = held {
+            self.image_rows_put(&rows);
+        }
         self.attacked_put(row, hit);
         Ok((ObjRef::NONE, Touched::default()))
     }

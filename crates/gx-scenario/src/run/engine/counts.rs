@@ -6,7 +6,10 @@
 //! undone) takes its rows back out of the counts: `events KIND N` counts
 //! only the events the game kept.
 
-use gx_state::event::{Event, EventKind, Purpose, emit::leave_cause};
+use gx_state::event::{
+    Event, EventKind, Purpose,
+    emit::{leave_cause, seen},
+};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
@@ -55,6 +58,9 @@ struct LibRow {
     slot: u16,
     seat: u8,
     what: LibWhat,
+    /// A put on the bottom that shows who knew the card where it now is: the one card that is left
+    /// of a list for the bottom in a random order goes there so (CR 401.2).
+    left_over: bool,
 }
 
 /// The `extra` bit of a `Chance` row that is a coin flip, the seat in the low
@@ -132,8 +138,8 @@ impl Counts {
     /// `seat`'s library identity epoch since the first action: how often its order was
     /// changed. A shuffle does (CR 701.24a); so does an effect that puts cards of the library
     /// back on it, one time for all of them however many rows they take (CR 401.4), a
-    /// scry's or surveil's order, and cards put on the bottom in a random order unless the
-    /// library holds no other. A card that comes from another zone changes no order.
+    /// scry's or surveil's order, and cards put on the bottom in a random order. A library that
+    /// holds no other card has no order to change, nor does a card that comes from another zone.
     pub fn epoch_of(&self, seat: usize) -> u32 {
         let mut inside: Vec<u16> = self
             .lib_start
@@ -147,6 +153,8 @@ impl Counts {
         for r in &self.lib_rows {
             let here = usize::from(r.seat) == seat;
             match r.what {
+                // Left alone for the bottom in a random order, the library's only card has no order.
+                LibWhat::Put if here && r.left_over && inside == [r.slot] => {}
                 LibWhat::Put if here => {
                     if !inside.contains(&r.slot) {
                         inside.push(r.slot);
@@ -301,6 +309,7 @@ impl Counts {
                 slot,
                 seat,
                 what,
+                left_over: ev.b & seen::SHOWN != 0 && ev.c[1..] == [0xff, 0xff],
             });
         }
     }
@@ -691,5 +700,13 @@ mod tests {
         let mut two = library_of(2);
         two.append(&bottom);
         assert_eq!(two.epoch_of(0), 1);
+        // One card alone goes there by a move that shows it; put back in any order, it was ordered.
+        let to = zone::pack_dest(zone::library(0), zone::Pos::Bottom);
+        let left = Event::zone_move(1, put(1, 1).a, to, Cause::Effect).with_b(seen::SHOWN);
+        for (n, row, epoch) in [(1, left, 0), (2, left, 1), (1, put(1, 1), 1)] {
+            let mut log = library_of(n);
+            log.append(&row);
+            assert_eq!(log.epoch_of(0), epoch);
+        }
     }
 }

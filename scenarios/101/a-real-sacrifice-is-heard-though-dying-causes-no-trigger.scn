@@ -1,0 +1,43 @@
+# Card A (Oracle id 3d21f710) says that creatures entering or dying cause no ability to trigger. A
+# creature that draws a card when it dies is sacrificed: it draws none. An ability that hears a
+# permanent being sacrificed triggers all the same, for that is another event (CR 701.21a).
+scenario a-real-sacrifice-is-heard-though-dying-causes-no-trigger
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Stand-in Faerie" oracle 3d21f710-6bbc-41ae-a8e5-02debe3e02bd
+def "Stand-in Crab" oracle df4569d7-ee75-4ba0-bbc3-7766ac686523
+def "Stand-in Zombie" oracle 0dcefc00-9425-43e3-bd47-1e34fff8b0e2
+def "Stand-in Shaman" oracle 0a8c1002-e237-42d8-b152-aefecab283d0
+
+[setup]
+card p2 battlefield "Stand-in Faerie" as @hush
+card p1 battlefield "Stand-in Crab" as @crab
+card p1 battlefield "Stand-in Zombie" as @outlet
+card p1 battlefield "Stand-in Shaman" as @shaman
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @outlet
+p1 choose @crab
+
+[expect]
+zone @crab graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @shaman 4
+count p1 hand 0

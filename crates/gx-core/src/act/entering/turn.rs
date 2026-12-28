@@ -24,10 +24,13 @@ pub(crate) fn is_turn(ev: &Event) -> bool {
                 && !gx_state::mutant::on("turn-entry-transform-only")))
 }
 
-/// The face read for `SetFace` `ev`: the face turned to (`ev.c()`, CR 701.27i).
+/// The face read for `SetFace` `ev`: the face turned to (`ev.c()`, CR 701.27i), or `s.face` for a
+/// same-faces double-faced token whose `slot.face` does not change (CR 707.8a).
 #[inline]
 pub(crate) fn target_face(ev: &Event, s: &Slot) -> u8 {
-    if gx_state::mutant::on("turn-entry-reads-old-face") {
+    if gx_state::mutant::on("turn-entry-reads-old-face")
+        || ev.flags() & face_change::SAME_FACE_FLAG != 0
+    {
         s.face
     } else {
         ev.c() as u8

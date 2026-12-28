@@ -3,10 +3,8 @@
 //!
 //! Event kind ordinals stay in [`kind`] (`gx-compile` has no `gx-state` edge);
 //! `gx-bench::real::replace` maps them onto `EventKind` and asserts them equal.
-//! The two variants carry the two M1 shapes: `PreventCombatDamageToSelf` is a
-//! `DamageDealt` row of the prevention class, combat damage only, affected the
-//! source; `GainLifePlus(n)` is a `GainLife` modified amount, affected the
-//! source's controller.
+//! `GainLifePlus(n)` is a `GainLife` modified amount, affected the source's controller; the
+//! damage variants are [`dmgrepl`](crate::routine)'s.
 //!
 //! [`game_end`] compiles the two player prohibitions of CR 101.2, 104.3a and
 //! 104.2b: a static whose only change is `Change::ProhibitGameEnd` is one
@@ -90,6 +88,8 @@ pub struct ProgFilters<'a> {
     bodies: Option<&'a mut Vec<gx_prog::repl::body::Body>>,
     /// The rows are for an effect a routine makes ([`Self::made_affected`]).
     made: bool,
+    /// The place, among the abilities a face gives, of the row whose routine is run in place of a draw.
+    pub(crate) run: Option<u8>,
 }
 
 impl<'a> ProgFilters<'a> {
@@ -101,6 +101,7 @@ impl<'a> ProgFilters<'a> {
             conds: None,
             bodies: None,
             made: false,
+            run: None,
         }
     }
 
@@ -621,16 +622,6 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::DamageBody(b) => return body::rows(b, out, pf),
         Repl::OnYourTurn(inner) => return turn::on_your_turn(inner, out, pf),
         Repl::When { cond, repl } => return turn::when_cond(cond, repl, out, pf),
-        Repl::PreventCombatDamageToSelf => ReplDef {
-            kind: kind::DAMAGE_DEALT,
-            zq: 0,
-            qualifier: qual::COMBAT,
-            class: class::OTHER,
-            flags: flags::PREVENTION,
-            routine: routine::code(routine::PREVENT, routine::ALL),
-            affected: filter::SELF,
-            source: filter::ANY,
-        },
         // CR 614.1a, 111.1: each creation row under your control gains the
         // rider token, or becomes it.
         Repl::TokensChange { instead, .. } => token_rows::token_rider(*instead, false, out)?,
@@ -647,18 +638,13 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             players,
             later,
             instead,
-        } => drawn::def(players, *later, instead, out, pf)?,
-        // CR 614.1a, 111.1: each creation row under your control is repeated.
-        Repl::TokensTimes(n) => ReplDef {
-            kind: kind::ZONE_MOVE,
-            zq: ENTER,
-            qualifier: qual::CREATED,
-            class: class::OTHER,
-            flags: 0,
-            routine: routine::code(routine::REPEAT, u16::from(*n)),
-            affected: filter::YOU,
-            source: filter::ANY,
-        },
+            optional,
+        } => drawn::def(players, (*later, *optional), instead, out, pf)?,
+        Repl::TokensTimes(n) => token_rows::times(*n, filter::YOU),
+        Repl::AnyTokensTimes(n) if crate::toggle::on("any-tokens-times-is-yours") => {
+            token_rows::times(*n, filter::YOU)
+        }
+        Repl::AnyTokensTimes(n) => token_rows::times(*n, filter::ANY),
         // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
         // instead remove all damage marked on it and destroy this Aura.
         Repl::UmbraArmor => {

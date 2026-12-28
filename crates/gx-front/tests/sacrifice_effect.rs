@@ -5,7 +5,7 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::ability::Ability;
+use gx_front::ir::ability::{Ability, DrawnInstead, Repl};
 use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::ir::cost::CostPart;
@@ -334,6 +334,20 @@ fn ability_has_sacrifice_one(ab: &Ability) -> bool {
         Ability::Scoped(s) => ability_has_sacrifice_one(&s.ability),
         // A word-anchored ability (CR 607.2m) is the ability it anchors.
         Ability::Anchored { ability, .. } => ability_has_sacrifice_one(ability),
+        Ability::Replacement(r) => repl_has_sacrifice_one(r),
+        _ => false,
+    }
+}
+
+/// The instructions followed in place of a draw (CR 614.11): a look's mandatory take, or an exact search,
+/// stands inside them. A replacement that holds only while a condition does is the one it wraps.
+fn repl_has_sacrifice_one(r: &Repl) -> bool {
+    match r {
+        Repl::DrawInstead {
+            instead: DrawnInstead::Run(b),
+            ..
+        } => effects_have_sacrifice_one(&b.effects),
+        Repl::OnYourTurn(repl) | Repl::When { repl, .. } => repl_has_sacrifice_one(repl),
         _ => false,
     }
 }

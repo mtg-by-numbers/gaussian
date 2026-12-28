@@ -82,7 +82,7 @@ fn opponent_owned_off_battlefield_creature(f: &Filter) -> bool {
 
 /// [`Repl::DiesInstead`] (sb-run16; CR 614.1a, 700.4): each move of the
 /// affected object from the battlefield to a graveyard (`ZoneClass::Die`)
-/// goes to exile by `REDIRECT`: the source itself (`SELF`), any permanent
+/// goes to exile, or to its owner's hand, by `REDIRECT`: the source itself (`SELF`), any permanent
 /// (`ANY`), a creature an opponent controls ([`filter::OPPONENT_CREATURE`]),
 /// or a nontoken creature an opponent owns
 /// ([`filter::OPPONENT_OWNED_NONTOKEN_CREATURE`]).
@@ -91,9 +91,13 @@ fn dies_instead(
     to: &Destination,
     pf: &mut ProgFilters<'_>,
 ) -> Result<(u16, u16, u16), Refusal> {
-    if *to != Destination::Exile {
-        return Err("engine:zonerepl dies destination".into());
-    }
+    let to = match to {
+        Destination::Exile => routine::ZONE_EXILE,
+        // Wrong compile (scenario mutant `DiesToHandExiled`): it is exiled, as others say.
+        Destination::Hand if crate::toggle::on("dies-to-hand-exiled") => routine::ZONE_EXILE,
+        Destination::Hand => routine::ZONE_HAND,
+        _ => return Err("engine:zonerepl dies destination".into()),
+    };
     crate::routine::linked::refuse_unlinked("a replacement")?;
     let affected = match objects {
         Filter::SameObject(ObjRef::Source) => filter::SELF,
@@ -111,7 +115,7 @@ fn dies_instead(
     };
     Ok((
         crate::replace::DIE,
-        routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+        routine::code(routine::REDIRECT, to),
         affected,
     ))
 }

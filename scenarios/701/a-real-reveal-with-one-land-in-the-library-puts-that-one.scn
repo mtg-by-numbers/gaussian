@@ -1,0 +1,68 @@
+# Four seats. The library holds one land: every card is revealed, the land comes onto the
+# battlefield and is sacrificed at the end step. On p2's turn there is no trigger.
+scenario a-real-reveal-with-one-land-in-the-library-puts-that-one
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag reveal land delayed trigger sacrifice library oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Riker" oracle 7c1fd7c6-2f3d-496f-9f09-660a13ef923f
+
+[setup]
+card p1 battlefield "Stand-in Riker" as @c
+tape pick 2 0
+card p1 library "Stand-in Bolt" as @x
+card p1 library "Stand-in Forest" as @one
+card p1 library "Stand-in Bear" as @y
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+zone @x library
+zone @y library
+count p1 library 2
+tape-empty
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one graveyard
+count p1 graveyard 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+
+[expect]
+tape-empty
+stack 0
+count p1 library 2

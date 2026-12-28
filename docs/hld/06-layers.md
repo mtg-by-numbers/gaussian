@@ -225,6 +225,10 @@ the grants applied before the removal. A ninth index is a counted
 after its printed ones (`Row::granted_abilities`); `Program::ability` serves
 only the printed ones, `ability_by_routine` all of them.
 
+A filter that asks which kinds of ability an object has now ("creatures with no
+abilities") joins all of these in `chars::abilities`; the walk reads the grants it
+has recorded for the slot, any other site the entry's chain.
+
 "Has all activated abilities of" a set of cards (CR 113.10, 613.1f) is one part,
 `GrantActivatedOf`: the cards linked to its source in exile, or cards in
 graveyards. It saves nothing. The walk reads the set as it applies the part

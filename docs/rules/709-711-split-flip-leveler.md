@@ -36,10 +36,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 710 | Group title | none | `definition` | none |
 | 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows; gx follows |
 | 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row; scenario: `a-flip-card-uses-its-top-half-until-it-flips`; mutant `FlipShowsBottomHalf` (`cr2_layouts`) | `compile` | follows; gx follows |
-| 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-view::chars` layer 0 keeps the front face's mana value | `compile` | follows; gx follows |
+| 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-front::lower::faces` gives the lower half the card's mana cost, so its colours, mana value and devotion are the card's | `compile` | follows; gx follows |
 | 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows; gx follows (1 scn): `scenarios/710/a-flipped-permanent-keeps-its-cost-and-forgets-on-leaving.scn` |
 | 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
-| 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows; gx follows |
+| 710.4 | Flipping is one way; a flipped permanent stays the same object | `Effect::Flip` compiles to `SET_FACE` `flip`; `gx-core::exec::faces::turn` flips once, the flag never clears; a copy of a flip card flips by its own status and keeps its own card's face | `op` | follows; gx follows |
 | 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows; gx follows |
 | 711 | Group title | none | `definition` | none |
 | 711.1 | Leveler frame: striated text box, three P/T boxes | `gx-front::lower::stages` (the layout is read as a plain face whose printed size is the uppermost) | `compile` | follows; gx not-impl: no scenario cites it |

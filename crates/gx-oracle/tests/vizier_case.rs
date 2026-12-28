@@ -336,7 +336,7 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         (uns, "action:producing")
     );
     assert_eq!(
-        refused(&one, "A choose for $a choice 1 = \"text\";"),
+        refused(&one, "A choose for $a choice 1 = @x;"),
         (uns, "action:choose-value")
     );
     // An ability another object grants.

@@ -12,10 +12,11 @@
 //! object refuses
 //! `engine:counter test of a gone object`, never a wrong answer. An
 //! attachment-state test (CR 700.9) follows the same rule and refuses
-//! `engine:attachment state of a gone object`.
+//! `engine:attachment state of a gone object`; so does one of a kind of ability, for
+//! the last-known row keeps that an effect gave abilities and not which.
 
 use super::{Refusal, Text};
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, KeywordFamily, ObjRef};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Opcode, spec::EventKind as K};
 
@@ -23,6 +24,9 @@ use gx_prog::op::{Opcode, spec::EventKind as K};
 const GONE: &str = "engine:counter test of a gone object";
 /// The refusal of an attachment-state test of an object that may have left (CR 608.2h).
 const WORN_GONE: &str = "engine:attachment state of a gone object";
+
+/// The refusal of a test of a kind of ability of an object that may have left (CR 608.2h).
+const KIND_GONE: &str = "engine:kind of ability of a gone object";
 
 /// Whether `f` names a count of counters anywhere in it.
 pub(crate) fn in_filter(f: &Filter) -> bool {
@@ -45,6 +49,26 @@ pub(crate) fn worn_in_filter(f: &Filter) -> bool {
     }
 }
 
+/// Whether `f` asks for a kind of ability an effect may have given (CR 113.10).
+fn kind_in_filter(f: &Filter) -> bool {
+    use KeywordFamily::{Activated, ActivatedNotMana, ManaAbility};
+    match f {
+        Filter::HasFamily(k) => matches!(k, Activated | ActivatedNotMana | ManaAbility),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(kind_in_filter),
+        Filter::Not(x) => kind_in_filter(x),
+        _ => false,
+    }
+}
+
+/// Refuses a test of a member of the trigger's event group for a kind of ability an effect may
+/// have given: a member that left is read from its last-known row (CR 608.2h, 603.10a).
+pub(super) fn of_member(f: &Filter) -> Result<(), Refusal> {
+    if kind_in_filter(f) {
+        return Err(KIND_GONE.into());
+    }
+    Ok(())
+}
+
 /// Whether the op a routine line names can move an object between zones.
 pub(super) fn moves(line: &str) -> bool {
     let name = line.split_whitespace().next().unwrap_or("");
@@ -61,20 +85,21 @@ pub(super) fn guard(
     lines: &[String],
     targets: usize,
 ) -> Result<(), Refusal> {
-    let (counts, worn) = (in_filter(f), worn_in_filter(f));
-    if !counts && !worn {
+    let refused = if in_filter(f) {
+        GONE
+    } else if worn_in_filter(f) {
+        WORN_GONE
+    } else if kind_in_filter(f) {
+        KIND_GONE
+    } else {
         return Ok(());
-    }
+    };
     let live = match o {
         ObjRef::Target(_) => targets == 1 && !lines.iter().any(|l| moves(l)),
         ObjRef::AttachedToSource => true,
         _ => false,
     };
-    match (live, counts) {
-        (true, _) => Ok(()),
-        (false, true) => Err(GONE.into()),
-        (false, false) => Err(WORN_GONE.into()),
-    }
+    if live { Ok(()) } else { Err(refused.into()) }
 }
 
 /// The one counters atom of `f` and whether it is negated, when `f` is that

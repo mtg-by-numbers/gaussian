@@ -237,7 +237,12 @@ pub(super) fn source_filter(
     no_common_colour(filter, what)?;
     let fills = crate::filter::fills::SCOPE | gx_prog::filter::needs::MARK;
     let pf = crate::filter::compile_with(filter, Site::Other, st, fills)?;
-    let put = if pf.reads_counters_put() { f::LINK } else { 0 };
+    // CR 122.6, 702.95b: a link row, which wakes the walk as it is written (`gx-view::derive::dynamic`).
+    let put = if pf.reads_counters_put() || pf.reads_pair() {
+        f::LINK
+    } else {
+        0
+    };
     let status = put | f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
     if crate::filter::sites::unwalked(&pf).is_some()
         || pf.chars_reads & !CHARS != 0

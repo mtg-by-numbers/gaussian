@@ -131,6 +131,8 @@ pub struct AbilityRow {
     pub any_player: bool,
     /// Its cost prints a mana part that is `{0}` (CR 118.5, 602.1a; `Program::prints_zero_mana`).
     pub zero_mana: bool,
+    /// The sort of ability it is (`gx_prog::spell::ability_sort`; `Program::ability_sort`), 0 for none.
+    pub sort: u8,
     /// It is one printed ability with the ability before it: a choice of mana
     /// types split into one ability per type (CR 106.1, 605.3c; `Program::mana_with_prev`).
     pub mana_with_prev: bool,
@@ -351,6 +353,9 @@ pub struct Row {
     pub abilities: Vec<AbilityRow>,
     /// Triggered abilities, in order.
     pub triggers: Vec<TriggerRow>,
+    /// Whether the face has any ability (CR 113.1a), one no other field shows too; an instant or a
+    /// sorcery always has (113.3a), though a lane may lower its body apart.
+    pub has_ability: bool,
     /// How many of `triggers` the face prints: those from this index on were
     /// granted by its statics (CR 113.10) and are served by routine only.
     pub own_triggers: u8,
@@ -773,6 +778,9 @@ fn compile_rows(
     if c.subtypes.len() > subtypes.len() {
         return Err("engine:subtypes past four".into());
     }
+    if identity::prints_type_mana(c) {
+        return Err("engine:own mana ability like its land type's (#7867)".into());
+    }
     for (d, s) in subtypes.iter_mut().zip(&c.subtypes) {
         *d = st.id(s)?;
     }
@@ -784,7 +792,6 @@ fn compile_rows(
         .supertypes
         .iter()
         .fold(0u8, |m, &s| m | 1 << (s as u32).min(7));
-    let cost = c.cost.as_ref().map_or([0; 8], pips);
     let flex = c
         .cost
         .as_ref()
@@ -794,12 +801,13 @@ fn compile_rows(
     let mut row = Row {
         types: t,
         supertypes,
+        has_ability: !c.abilities.is_empty() || t & (types::INSTANT | types::SORCERY) != 0,
         colours: colours::of_face(c),
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
         mana_value: c.cost.map_or(0, colours::mana_value),
         subtypes,
-        cost,
+        cost: c.cost.as_ref().map_or([0; 8], pips),
         no_cost: c.cost.is_none(),
         flex,
         x: c.cost.map_or(0, |m| m.x),

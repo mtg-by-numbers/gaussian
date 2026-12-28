@@ -43,7 +43,7 @@ fn reading(fact: Fact) -> Filter {
             cmp: Cmp::Ge,
             value: Value::Fixed(1),
         }),
-        Fact::Printed => one(Filter::HasFamily(KeywordFamily::Convoke)),
+        Fact::Printed => one(Filter::HasFamily(KeywordFamily::AnyAbility)),
         Fact::Attached => one(Filter::AttachedTo(ObjRef::Source)),
         Fact::SourceCard => one(Filter::SameObject(ObjRef::SourceCard)),
         Fact::Mark => one(Filter::DealtDamageToControllerBySource),
@@ -225,6 +225,7 @@ fn samples() -> Vec<Filter> {
         F::ChosenType,
         F::ChosenColour,
         F::ChosenName,
+        F::Parity(Prop::ManaValue, true),
         F::AttackingPlayer(r),
         F::Counters {
             kind: 1,
@@ -250,6 +251,7 @@ fn samples() -> Vec<Filter> {
         F::SharesNameWith(ObjRef::Target(0)),
         F::CastFrom(Zone::Hand),
         F::IsAttached,
+        F::WasCast,
         F::HadToAttack,
         F::BlockedBy(o),
         F::WasDealtDamageBy(o),
@@ -316,6 +318,7 @@ fn listed(f: &Filter) {
         | F::ChosenType
         | F::ChosenColour
             | F::ChosenName
+            | F::Parity(..)
         | F::AttackingPlayer(_)
         | F::Counters { .. }
         | F::DealtDamageToControllerBySource
@@ -337,6 +340,7 @@ fn listed(f: &Filter) {
         | F::SharesNameWith(_)
         | F::CastFrom(_)
         | F::IsAttached
+        | F::WasCast
         | F::HadToAttack
         | F::Blocked
         | F::Goaded
@@ -351,6 +355,7 @@ fn listed(f: &Filter) {
         | F::HasAttached(_)
         | F::DealtDamageToPlayer { .. }
         | F::CountersPut { .. }
+        | F::Paired { .. }
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
         | F::SharesWithSet(..)

@@ -6,6 +6,7 @@
 //! | `MayPlayThisTurn(Moved(k) \| MovedWhere(k, f), cast_only)` after a mill `k` | `PERMIT o, ctx.controller, #i` for each card the mill put in a graveyard that passes `f` | 305.1, 601.3, 701.17a |
 //! | `Library::MayPlayLinked { link, until, cast_only, owned }` | `LINKED_SET s0, #link`; for each card (that the controller owns, when `owned`) `PERMIT o, ctx.controller, #i` | 607.2a, 305.1, 601.3, 611.2a |
 //! | `PlayGrant(x)` | `PERMIT o, seat, #i` for each card of the set (a move's, or one an `ExileUntil` or a pick kept), `i` the permission in `Compiled::permits` | 601.3, 611.2a |
+//! | the same over the cards exiled with the source | one `PERMIT ctx.self, seat, #i` with [`Permit::exiled_with`]: cards exiled later in the turn are covered too; one card of them, [`Permit::one`] | 607.2a, 611.2c, 601.3 |
 //! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
 //!
 //! The operand is an object the `Resolve` frame has already rechecked
@@ -15,11 +16,11 @@
 use super::guards::resolve_obj;
 use super::{Compiled, Text, filter_ref};
 use crate::filter::Refusal;
-use gx_ir::effect::{ExiledGain, GrantPrice, GrantUntil, PlayGrant};
+use gx_ir::effect::{ExiledGain, GrantCount, GrantPrice, GrantUntil, PlayGrant};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 use gx_ir::library::{Library, PlayUntil};
 use gx_prog::casting::exiled_gains;
-use gx_prog::side::{Permit, price, until};
+use gx_prog::side::{ONE_ROWS, Permit, price, until};
 use gx_prog::spell::Cond;
 
 /// The number of permission `row` in its routine (`Compiled::permits`).
@@ -74,16 +75,76 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
             None => Cond::NONE,
         },
         into_exile: x.into_exile,
+        ..Permit::PLAIN
     };
+    if let Some((link, rest)) = super::linked::picked(&x.cards) {
+        return grant_exiled_with(x, row, link, &rest, c, t);
+    }
+    if x.count != GrantCount::Each {
+        return Err("engine:play permission for a number of cards".into());
+    }
     // CR 611.2a: a permission for the source is for the card the cost put into exile, nowhere else.
     if x.cards == ObjSet::One(ObjRef::SourceBecame) && t.became != gx_ir::filter::Zone::Exile {
         return Err("engine:permission for a source not in exile".into());
     }
     let i = made(row, c)?;
-    let who = super::value::player(&x.player, t)?;
+    // Wrong compile (scenario mutant, CR 601.3): the controller may play them, whoever the text names.
+    let who = if crate::toggle::on("play-grant-to-the-controller") {
+        super::value::player(&gx_ir::filter::PlayerRef::You, t)?
+    } else {
+        super::value::player(&x.player, t)?
+    };
+    // Wrong compile (scenario mutant, CR 406.3): the player may play the cards and not look at them.
+    if x.look && !crate::toggle::on("play-grant-hides-the-cards") {
+        super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
+            format!("LOOK_AT {o}, {who}")
+        })?;
+    }
     super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
         format!("PERMIT {o}, {who}, #{i}")
     })
+}
+
+/// [`grant`] over the cards exiled with the source under `link`: one mark names the source (there or
+/// gone, CR 607.2a), since the permission changes no characteristics of the cards and so covers those
+/// exiled after it began (CR 611.2c).
+fn grant_exiled_with(
+    x: &PlayGrant,
+    mut row: Permit,
+    link: u8,
+    rest: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let plain = row.until == until::END_OF_TURN
+        && row.cond == Cond::NONE
+        && !(row.into_exile || x.look)
+        && *rest == Filter::Any;
+    row.one = x.count == GrantCount::One;
+    // Which of two prices a card is cast at names the permission that is used up.
+    let priced = !row.one || matches!(row.price, price::OWN | price::FREE);
+    // The engine reads the first link of a face, and no other.
+    if !plain || !priced || super::linked::mapped(link) != 0 {
+        return Err("engine:permission over the cards exiled with the source".into());
+    }
+    // Wrong compile (scenario mutant, CR 611.2c): it covers the cards that are in exile as it begins.
+    if crate::toggle::on("exiled-with-permit-locks-its-cards") {
+        let i = made(row, c)?;
+        let who = super::value::player(&x.player, t)?;
+        return super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
+            format!("PERMIT {o}, {who}, #{i}")
+        });
+    }
+    row.exiled_with = true;
+    let i = made(row, c)?;
+    if row.one {
+        for _ in 1..ONE_ROWS {
+            made(row, c)?;
+        }
+    }
+    let who = super::value::player(&x.player, t)?;
+    t.lines.push(format!("PERMIT ctx.self, {who}, #{i}"));
+    Ok(())
 }
 
 /// Compiles `ExiledGains`: each card of `set` still in exile gains suspend or becomes plotted.

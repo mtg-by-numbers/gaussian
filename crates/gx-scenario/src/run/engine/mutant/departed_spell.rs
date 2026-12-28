@@ -16,6 +16,14 @@ group! {
     /// A departed spell gets no copy for an object it could have targeted (wrong, CR 707.10d,
     /// 707.10e, 608.2h).
     CopyToOfDepartedSpellLost,
+    /// The copy of an ability that left the stack has no source (wrong, CR 113.7a, 608.2h, 707.10).
+    AbilityImageWithoutSource,
+    /// The copy of an ability that left the stack does not know what its cost paid (wrong, CR 608.2h, 707.10).
+    AbilityImageWithoutPaidObject,
+    /// The image of an ability that left the stack does not hold the rows it names (wrong, CR 608.2h).
+    AbilityImageHoldsNoRows,
+    /// A source that left after its ability did is not known to that ability's image (wrong, CR 113.7a, 608.2h).
+    AbilityImageForgetsALaterSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +36,13 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CopyToOfDepartedSpellLost,
         "copy-to-of-a-departed-spell-lost",
+    ),
+    (M::AbilityImageWithoutSource, "ability-image-without-source"),
+    (M::AbilityImageWithoutPaidObject, "ability-image-without-paid-object"),
+    (M::AbilityImageHoldsNoRows, "ability-image-holds-no-rows"),
+    (
+        M::AbilityImageForgetsALaterSource,
+        "ability-image-forgets-a-later-source",
     ),
 ];
 
@@ -62,6 +77,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-spell-exiled-from-the-stack-is-copied-by-its-caster-for-each-other-golem",
         ],
     ),
+    (
+        M::AbilityImageWithoutSource,
+        &["707.10", "608.2h"],
+        &["a-real-countered-ability-is-copied-though-its-source-was-its-cost"],
+    ),
+    (
+        M::AbilityImageWithoutPaidObject,
+        &["707.10", "608.2h"],
+        &["a-real-countered-ability-is-copied-with-the-card-its-cost-exiled"],
+    ),
+    (
+        M::AbilityImageHoldsNoRows,
+        &["707.10", "608.2h"],
+        &["a-real-countered-ability-is-copied-with-the-card-its-cost-exiled"],
+    ),
+    (
+        M::AbilityImageForgetsALaterSource,
+        &["707.10", "608.2h"],
+        &["a-real-countered-ability-is-copied-after-its-source-died-too"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -71,5 +106,12 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::CopyToOfDepartedSpellLost,
         "gx-core::control::resolve::copy_legal",
+    ),
+    (M::AbilityImageWithoutSource, "gx-state::event::emit::copies"),
+    (M::AbilityImageWithoutPaidObject, "gx-state::event::emit::copies"),
+    (M::AbilityImageHoldsNoRows, "gx-state::event::emit::triggers"),
+    (
+        M::AbilityImageForgetsALaterSource,
+        "gx-state::event::emit::triggers",
     ),
 ];

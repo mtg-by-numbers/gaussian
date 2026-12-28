@@ -31,6 +31,7 @@ pub use gx_view::chars::chosen::{Marks, set_cx};
 /// `LinkSet` link id on an entering permanent holding its chosen creature
 /// type (a subtype id; CR 614.1c, 205.3m), from the engine mark registry.
 pub use crate::marks::link::CHOSEN_TYPE as CHOSEN_TYPE_LINK;
+const _: () = assert!(CHOSEN_TYPE_LINK == gx_state::event::emit::CHOSEN_TYPE_LINK);
 
 /// `LinkSet` link id on an entering permanent holding its chosen colour (an
 /// index W U B R G; CR 614.1c, 105.1), from the engine mark registry.
@@ -235,6 +236,14 @@ pub fn chosen_player<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8
     let obj = obj_of(g, slot)?;
     let kept = choices(&g.regions()).kept(obj, table::one(kind::PLAYER));
     kept.get(kind::PLAYER).map(|s| s as u8)
+}
+
+/// The number the permanent in `slot` had chosen as it entered (CR 107.1, 607.2d, 614.12), or `None`
+/// when it chose none for the abilities it has now (CR 607.5a).
+pub(crate) fn chosen_number<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
+    let obj = obj_of(g, slot)?;
+    let want = table::one(kind::NUMBER);
+    choices(&g.regions()).linked(obj, want).get(kind::NUMBER)
 }
 
 /// Whether the choice of the permanent in `slot` was made for none of the

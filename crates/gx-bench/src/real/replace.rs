@@ -69,7 +69,7 @@ impl Replaces {
         for (i, r) in rows.iter().enumerate() {
             let tokens = riders.get(i).map_or(&[][..], Vec::as_slice);
             let v: Vec<ReplDef> = (r.repl.iter())
-                .map(|d| numbered(def(d)?, &r.repl_bodies, tokens, &mut bodies))
+                .map(|d| numbered(def(d)?, (i, &r.repl_bodies), tokens, &mut bodies))
                 .collect::<Result<_, _>>()?;
             any |= !v.is_empty();
             by_card.push(v);
@@ -214,7 +214,8 @@ fn created_list<'a>(
 /// The definitions `of` a routine as the engine's, `own` the body rows they name.
 fn made(of: &[c::ReplDef], own: &[Body], all: &mut Vec<Body>) -> Result<Vec<ReplDef>, String> {
     of.iter()
-        .map(|d| numbered(def(d)?, own, &[], all))
+        // No card of its own: a routine's replacement runs none in place of a draw.
+        .map(|d| numbered(def(d)?, (usize::from(u16::MAX), own), &[], all))
         .collect()
 }
 
@@ -252,7 +253,7 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
 /// `own`: equal rows of all cards are one. `tokens` has the card ids of the face's rider tokens.
 fn numbered(
     mut d: ReplDef,
-    own: &[Body],
+    (card, own): (usize, &[Body]),
     tokens: &[u16],
     all: &mut Vec<Body>,
 ) -> Result<ReplDef, String> {
@@ -265,6 +266,12 @@ fn numbered(
         s.what = *tokens
             .get(usize::from(s.what))
             .ok_or("replacement body token")?;
+    }
+    for s in b.steps.iter_mut().filter(|s| s.act == act::RUN) {
+        s.what = (u16::try_from(card + 1).ok())
+            .zip(u8::try_from(s.what).ok())
+            .and_then(|(card, k)| super::trigger_routine(card, k))
+            .ok_or("replacement body routine")?;
     }
     let at = all.iter().position(|x| *x == b).unwrap_or_else(|| {
         all.push(b);

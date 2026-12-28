@@ -394,15 +394,71 @@ macro_rules! suite {
                 );
             }
 
+            /// The image of an ability that left the stack names its source, and its choices and targets may
+            /// name objects (CR 113.7a, 608.2h): the canonical form renumbers all three. Its rows keep their
+            /// numbers, as those an ability on the stack holds do.
+            #[test]
+            fn a_held_abilitys_source_choices_and_targets_follow_canonical_renumbering() {
+                use gx_state::facts::lki_spill_kind::{ABILITY, SPELL};
+                let named = [FIRST + 1, FIRST, FIRST + 2];
+                let (mut g, mut d) = base();
+                for (slot, card) in [(FIRST, 7), (FIRST + 1, 8), (FIRST + 2, 9)] {
+                    create(&mut g, &mut d, slot, BF, card, 0);
+                }
+                let [source, choice, target] =
+                    named.map(|s| ObjRef::from_u32(obj(&g, s)).to_u32());
+                let at = core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill);
+                let mut row = Lki { from: zone::stack(N), refs: 1, ..Lki::ZERO };
+                row.chars_copy[at..at + 2].copy_from_slice(&1u16.to_le_bytes());
+                g.lki[0] = row;
+                g.lki[1] = Lki { from: BF, refs: 1, ..Lki::ZERO };
+                let half = |w: u32| [w as u16, (w >> 16) as u16];
+                let entry = |next, kind, count, w: [u32; 3]| {
+                    let [[a, b], [c, d], [e, f]] = w.map(half);
+                    gx_state::store::d06_layers::LkiSpill {
+                        next,
+                        kind,
+                        count,
+                        items: [a, b, c, d, e, f],
+                    }
+                };
+                // The paid object is row 1, named as 2. One target, one choice.
+                g.lki_spill[0] = entry(1, ABILITY, 5, [source, 5, 2]);
+                g.lki_spill[1] = entry(2, SPELL, 3, [3, 7 | 1 << 22 | 1 << 27, choice]);
+                g.lki_spill[2] = entry(zone::END, SPELL, 1, [target, 0, 0]);
+                g.lki_spill_pool.used = 3;
+                for r in 0..2 {
+                    zone::set_bit(&mut g.lki_free, r, false);
+                }
+                let (blob, cix) = export(&g);
+                for seed in 1..=8u64 {
+                    let mut p = Pick(0x1234_5678_9ABC_DEF1 ^ seed << 32);
+                    let q = permuted(&g, &mut p);
+                    assert!(export(&q).0 == blob, "the order of the slots is noise");
+                }
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&blob).unwrap();
+                let a = gx_state::event::emit::lki_row_ability(&f.lki[0], &f.lki_spill)
+                    .expect("the ability survives the blob");
+                assert_eq!((a.amount, a.paid), (5, 2));
+                let img = gx_state::event::emit::lki_row_spell(&f.lki[0], &f.lki_spill)
+                    .expect("the image survives the blob");
+                let slot = |v: u32| gx_state::store::resolve(&f.slots, ObjRef::from_u32(v));
+                assert_eq!(
+                    [a.source, img.choices()[0], img.targets()[0]].map(slot),
+                    named.map(|s| Some(cix[s as usize] as u16))
+                );
+            }
+
             /// What was attached to an object that left, or what it was blocking, is held in
             /// its `Lki` row's spill entries by reference (CR 608.2h). Two equal stores with
             /// other slot orders export the same bytes, which of two twins is named is
             /// noise, and the decoded row names the same objects.
             #[test]
             fn objects_named_by_a_departed_object_follow_canonical_renumbering() {
-                use gx_state::event::emit::{lki_row_attached, lki_row_blocking};
-                use gx_state::facts::lki_spill_kind::{ATTACHED, BLOCKING};
-                for kind in [ATTACHED, BLOCKING] {
+                use gx_state::event::emit::{lki_row_attached, lki_row_blocked_by, lki_row_blocking};
+                use gx_state::facts::lki_spill_kind::{ATTACHED, BLOCKED_BY, BLOCKING};
+                for kind in [ATTACHED, BLOCKING, BLOCKED_BY] {
                     let build = |twin: u32| {
                         let (mut g, mut d) = base();
                         for (slot, card) in [(FIRST, 7), (FIRST + 1, 7), (FIRST + 2, 9)] {
@@ -442,8 +498,17 @@ macro_rules! suite {
                     assert!(export(&build(FIRST + 1)).0 == blob, "kind {kind}: the twin");
                     let mut f = Box::new(St::EMPTY);
                     f.decode(&blob).unwrap();
-                    let read = if kind == ATTACHED { lki_row_attached } else { lki_row_blocking };
-                    let (words, n, _) = read(&f.lki[0], &f.lki_spill);
+                    let read = match kind {
+                        ATTACHED => lki_row_attached,
+                        _ => lki_row_blocking,
+                    };
+                    let (mut words, mut n, _) = read(&f.lki[0], &f.lki_spill);
+                    if kind == BLOCKED_BY {
+                        n = 0;
+                        for w in lki_row_blocked_by(&f.lki[0], &f.lki_spill) {
+                            (words[n], n) = (w, n + 1);
+                        }
+                    }
                     let at = |w: u32| gx_state::store::resolve(&f.slots, ObjRef::from_u32(w));
                     let want = [FIRST, FIRST + 2].map(|s| Some(cix[s as usize] as u16));
                     assert_eq!((n, [at(words[0]), at(words[1])]), (2, want), "kind {kind}");

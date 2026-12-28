@@ -170,18 +170,18 @@ fn has_affected(v: &Value) -> bool {
     }
 }
 
-/// Rewrites `{"kind": "Affected"}` outside nested filter/condition scopes to `{"kind": "Bound", "args": k}`.
-fn replace_affected(v: &mut Value, k: u8) {
+/// Rewrites `{"kind": "Affected"}` outside nested filter/condition scopes to `to`.
+fn replace_affected(v: &mut Value, to: &Value) {
     if is_affected_ref(v) {
-        *v = bound_ref(k);
+        *v = to.clone();
         return;
     }
     match v {
-        Value::Arr(xs) => xs.iter_mut().for_each(|x| replace_affected(x, k)),
+        Value::Arr(xs) => xs.iter_mut().for_each(|x| replace_affected(x, to)),
         Value::Obj(pairs) => {
             for (name, x) in pairs {
                 if !matches!(name.as_str(), "filter" | "condition") {
-                    replace_affected(x, k);
+                    replace_affected(x, to);
                 }
             }
         }
@@ -196,11 +196,20 @@ fn with_affected<R>(
     k: u8,
     f: impl FnOnce(&Value) -> Result<R, Refusal>,
 ) -> Result<R, Refusal> {
+    with_affected_as(v, &bound_ref(k), f)
+}
+
+/// Runs `f` on `v` with `to` for every `ObjectRef::Affected`, credited as [`with_affected`] does.
+pub(super) fn with_affected_as<R>(
+    v: &Value,
+    to: &Value,
+    f: impl FnOnce(&Value) -> Result<R, Refusal>,
+) -> Result<R, Refusal> {
     if !has_affected(v) {
         return f(v);
     }
     let mut copy = v.clone();
-    replace_affected(&mut copy, k);
+    replace_affected(&mut copy, to);
     let since = crate::fields::mark();
     let res = f(&copy)?;
     crate::fields::read_rewritten(since, v, &copy);

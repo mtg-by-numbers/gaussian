@@ -1,0 +1,59 @@
+# Four seats. A real planeswalker (Oracle id 58ad45fc-b625-4484-8d49-ebc42db9040a) exiles three
+# cards its controller may play this turn, and then leaves: the permission goes on (CR 611.1). Of two
+# lands one is played, for a turn has one land play (CR 305.2), and a spell with X is paid for.
+scenario a-real-planeswalker-that-is-gone-lets-one-land-and-an-x-spell-be-played
+cites 611.1 305.2
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle activate exile cast land x-spell duration multiplayer
+def "Stand-in Walker" oracle 58ad45fc-b625-4484-8d49-ebc42db9040a
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Frost" oracle f49302c5-8510-4360-841c-a59f53f87e0b
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 5
+card p1 library "Green Grove" as @land
+card p1 library "Green Grove" as @second
+card p1 library "Stand-in Frost" as @snap
+card p1 library "Filler Card" x 5
+card p2 battlefield "Moss Bear" as @foe
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @walker
+
+[expect]
+zone @walker graveyard
+playable @land
+playable @second
+castable-impulse @snap
+
+[actions]
+p1 play @land
+
+[expect]
+not-playable @second
+
+[actions]
+p1 cast @snap as impulse x 1 target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @foe
+zone @second exile
+pool p1 0

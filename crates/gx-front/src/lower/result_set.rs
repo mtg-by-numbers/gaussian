@@ -5,6 +5,10 @@
 //! |---|---|---|
 //! | a moved set `T` (`Transition`, `TransitionWhere`, `Recorded`) inside `InZone { zone, .. }`, `Matching { filter, .. }` or `Zone { scope, filter: AllOf[.., InSet(T)] }`, in any nesting | `ObjSet::MovedWhere(i, AllOf[Zone(z), filter..])`: the objects effect `i` moved, each tested where it is now | 608.2c, 400.7j |
 //! | the same `T` whose mover is an instruction of the arm of an `If` or of the `Optional` the read is in, or that ended before it | the same, `i` the index of that `If` or `Optional` | 608.2c, 608.2d |
+//! | the same, the `If` that of an action asked for just before it ("may have you draw; if they don't, you mill") | the same, `i` the index of the two together | 608.2c, 608.2d |
+//! | `T` after an exile, returned by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a, 608.2d |
+//! | `T` a loop `ForEachObject` runs over | `ObjSet::Moved(i)`: its body reads whose each was | 608.2c, 608.2h |
+//! | `Aggregate` over `T` before a sacrifice or a destroy | the number over `MovedBefore(i, ..)`: each as it last was | 608.2h |
 //! | `InZone { zone: z, objects: One(Target(i)) }`, read by the first instruction of a body whose target `i` is chosen in `z` | `ObjSet::One(Target(i))`: a target that left `z` is illegal | 608.2b |
 //! | `Selected(r)`, or a `Matching` over it, counted by an `If` after the `Search` `r` | `ObjSet::Moved(i)`, `MovedWhere(i, filter)`, `i` the search's index, or that of the one move of the found cards since | 701.23a, 608.2c, 400.7j |
 //! | `Affected(r)`, `r` an earlier `CreateContinuousEffect` or `SetTapped` of the same body that lowers to one effect | `ObjSet::Affected(i)`, `i` that effect's index: the group fixed as the effect began | 608.2c, 611.2c |
@@ -39,6 +43,7 @@ pub(in crate::lower) mod kept;
 use super::lanes::Answer;
 use super::lanes::entered_ref::ENTERED;
 use super::lanes::m1_thisway::{EFFECT, Swap, atoms, index, lowered_copy, map_node, mover, with};
+use super::lanes::m1p_delayed::HELD_SET;
 use crate::json::Value;
 use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, results, shape, untap_next};
@@ -51,6 +56,9 @@ use gx_ir::filter::{Filter, ObjSet, Zone};
 /// in it.
 const FAM: &str = "read_where";
 
+/// The member that says that each is read as it last was before the move (CR 608.2h).
+const LAST: &str = "as_it_left";
+
 /// In place of a zone in a [`Read`]: the text says where the objects came from.
 const FROM: &str = "from";
 
@@ -62,8 +70,26 @@ struct Read<'a> {
     of: &'a Value,
     zones: Vec<&'a str>,
     tests: Vec<&'a Value>,
+    /// Whose hand or graveyard the text names: the objects' owner (CR 400.3).
+    owner: Option<&'a Value>,
     /// The text says "card": a token is none (CR 108.2b).
     card: bool,
+}
+
+impl<'a> Read<'a> {
+    /// Adds the zone the text names, and whose it is: a card's owner's (CR 400.3). `None` when it
+    /// names another player already, or a player's permanents, who controls them.
+    fn within(&mut self, zone: &'a str, who: Option<&'a Value>) -> Option<()> {
+        let one = who.filter(|w| kind(w) != Some("All"));
+        if matches!((self.owner, one), (Some(a), Some(b)) if a != b)
+            || (one.is_some() && zone == "Battlefield")
+        {
+            return None;
+        }
+        self.owner = self.owner.or(one);
+        self.zones.push(zone);
+        Some(())
+    }
 }
 
 /// Whether `v` is a moved set, marked or not.
@@ -96,15 +122,20 @@ fn parse(v: &Value) -> Option<Read<'_>> {
         }
         "Matching" => {
             let mut r = parse(a.get("objects")?)?;
-            let f = a.get("filter")?;
-            // "Put into a graveyard this way": the zone is a test like the node's own.
-            match args(f).get("Players").filter(|_| kind(f) == Some("InZone")) {
-                // Wrong lowering (scenario mutant): what was moved is read, wherever it went.
-                Some(_) if crate::toggle::on("earlier-died-anywhere") => {}
-                Some(p) if p.get("players").and_then(kind) == Some("All") => {
-                    r.zones.push(p.get("zone").and_then(Value::str)?);
+            // "Put into a graveyard this way", "creature cards exiled this way": the zone is a test
+            // like the node's own, and whose it is says whose the cards are (CR 400.3).
+            for f in atoms(a.get("filter")?) {
+                let own = args(f).get("Players").filter(|_| kind(f) == Some("InZone"));
+                let shared = args(f).get("Shared").filter(|_| kind(f) == Some("InZone"));
+                match own.or(shared) {
+                    // Wrong lowering (scenario mutant): what was moved is read, wherever it went.
+                    Some(_) if crate::toggle::on("earlier-died-anywhere") => {}
+                    Some(p) => {
+                        let zone = p.str().or_else(|| p.get("zone").and_then(Value::str));
+                        r.within(zone?, p.get("players"))?;
+                    }
+                    None => r.tests.push(f),
                 }
-                _ => r.tests.push(f),
             }
             Some(r)
         }
@@ -112,13 +143,11 @@ fn parse(v: &Value) -> Option<Read<'_>> {
         // moved set are the moved objects still there, read from the set and never by a scan.
         "Zone" => {
             let scope = a.get("scope")?;
-            let zone = match scope.get("Shared").and_then(Value::str) {
-                Some(z) => z,
+            let (zone, owner) = match scope.get("Shared").and_then(Value::str) {
+                Some(z) => (z, None),
                 None => {
                     let p = scope.get("Players")?;
-                    // Every player's: whose zone it is adds no test (a card is its owner's).
-                    (p.get("players").and_then(kind) == Some("All")).then_some(())?;
-                    p.get("zone").and_then(Value::str)?
+                    (p.get("zone").and_then(Value::str)?, p.get("players"))
                 }
             };
             let want = if zone == "Battlefield" {
@@ -135,7 +164,7 @@ fn parse(v: &Value) -> Option<Read<'_>> {
                 return None;
             };
             let mut r = parse(args(set))?;
-            r.zones.push(zone);
+            r.within(zone, owner)?;
             r.card |= want == "Card";
             r.tests.extend(all.into_iter().filter(|x| !member(x)));
             Some(r)
@@ -151,6 +180,7 @@ fn parse(v: &Value) -> Option<Read<'_>> {
                 of: v,
                 zones,
                 tests: Vec::new(),
+                owner: None,
                 card: false,
             }
         }),
@@ -173,8 +203,10 @@ pub(in crate::lower) fn read(v: &Value) -> Answer<ObjSet> {
                 fs.push(z);
             }
         }
-        for f in &r.tests {
-            match crate::lower::filter::filter(f)? {
+        let whose = r.owner.map(crate::lower::filter::owned_by);
+        let tests = r.tests.iter().map(|f| crate::lower::filter::filter(f));
+        for f in whose.into_iter().chain(tests) {
+            match f? {
                 Filter::Any => {}
                 Filter::AllOf(v) => fs.extend(v),
                 f => fs.push(f),
@@ -182,6 +214,14 @@ pub(in crate::lower) fn read(v: &Value) -> Answer<ObjSet> {
         }
         if r.card && tokens {
             fs.push(Filter::Not(Box::new(Filter::Token)));
+        }
+        if r.of.get(LAST).is_some() {
+            let all = if fs.is_empty() {
+                Filter::Any
+            } else {
+                Filter::AllOf(fs)
+            };
+            return Ok(ObjSet::MovedBefore(i, Box::new(all)));
         }
         Ok(match (fs.pop(), fs.is_empty()) {
             (None, _) => ObjSet::Moved(i),
@@ -498,6 +538,19 @@ fn left_before(x: &Value, n: &Value) -> Option<usize> {
     None
 }
 
+/// Whether `ins[j]` is the "if they do" or "if they don't" of the action asked for before it, the
+/// two one effect (CR 608.2c, 608.2d), and what that action moves is no part of what `n` reads.
+fn after_payment(ins: &[Value], j: usize, n: &Value) -> bool {
+    let a = args(&ins[j]);
+    let no = match a.get("condition").and_then(kind) {
+        Some("Not") => "then",
+        _ => "otherwise",
+    };
+    j > 0
+        && super::lanes::pay_by_doing::pair(ins, j - 1).is_some_and(|p| p.0 == 2)
+        && (leavers(&ins[j - 1]) == 0 || a.get(no).is_some_and(|x| holds(x, n)))
+}
+
 /// Whether `n` stands anywhere in `v`.
 fn holds(v: &Value, n: &Value) -> bool {
     v == n
@@ -569,9 +622,10 @@ pub(in crate::lower) fn producer<'a>(
         },
         false => ins[..=i.min(j)].to_vec(),
     };
+    let paid = nested && i == j && after_payment(ins, j, n);
     // A prefix that does not lower by itself is another lane's (a look and its take are one
     // effect): that lane reads its own results.
-    let Ok(at) = results::start(&shown[..pick]) else {
+    let Ok(at) = results::start(&shown[..pick - usize::from(paid)]) else {
         return Ok(None);
     };
     if i < j && results::start(&shown) != Ok(at + 1) {
@@ -630,10 +684,20 @@ pub(in crate::lower) fn moved_one_choice(ins: &[Value], j: usize, op: &Value) ->
 fn picks_cards(ins: &[Value], s: i64) -> bool {
     ins.iter().any(|x| match find(x, s) {
         Some(op) if kind(op) == Some("ChooseObjects") => {
-            player_cards(args(op).get("objects").unwrap_or(&Value::Null))
+            all_cards(args(op).get("objects").unwrap_or(&Value::Null))
         }
         _ => false,
     })
+}
+
+/// Whether every object of the set `v` is a card no permanent: of a player's zone, or one that was
+/// looked at or revealed (CR 108.2b, 400.1, 701.20a).
+fn all_cards(v: &Value) -> bool {
+    match kind(v) {
+        Some("Take" | "Observed") => true,
+        Some("Matching" | "InZone") => args(v).get("objects").is_some_and(all_cards),
+        _ => player_cards(v) || v.get(CARDS).is_some() || super::lanes::shown_set::shown(v),
+    }
 }
 
 /// Whether `v` is a set of cards in a zone of some player (CR 108.2b, 400.1).
@@ -650,9 +714,7 @@ fn cards_only(op: &Value) -> bool {
     let from = args(op).get("objects").unwrap_or(&Value::Null);
     match kind(op) {
         Some("Mill" | "Discard" | "DiscardObjects" | "Draw") => true,
-        Some("Move") => {
-            kind(from) == Some("Take") || player_cards(from) || from.get(CARDS).is_some()
-        }
+        Some("Move") => all_cards(from),
         _ => false,
     }
 }
@@ -675,13 +737,17 @@ fn sent_to(op: &Value) -> Option<&'static str> {
 }
 
 /// The operations that act on the objects themselves, and read no property of them.
-const ACTS: &[&str] = &["ChooseObjects", "Move", "SetTapped"];
+const ACTS: &[&str] = &["ChooseObjects", "Move", "SetTapped", "ReturnAfter"];
 
 /// The set a node reads as objects, not as the characteristics they have or had: what an
 /// [`ACTS`] operation acts on, what counters are put on, or what `CountObjects` counts.
 fn acted_on(n: &Value) -> Option<&Value> {
     // What a continuous effect applies to.
     if let Some(v) = n.get("Objects") {
+        return Some(v);
+    }
+    // What a player may play for a time (CR 601.3).
+    if let Some(v) = n.get("PlayPermission").and_then(|p| p.get("cards")) {
         return Some(v);
     }
     // What a token is made a copy of (CR 707.2).
@@ -692,6 +758,8 @@ fn acted_on(n: &Value) -> Option<&Value> {
         "CountObjects" | "Objects" => Some(args(n)),
         // What a player may play (CR 608.2g).
         "PlayCards" => args(n).get("cards"),
+        // What a loop runs over: its body reads whose each was (CR 608.2h).
+        "ForEachObject" => args(n).get("objects"),
         k if ACTS.contains(&k) => args(n).get("objects"),
         _ => None,
     }
@@ -717,7 +785,7 @@ fn came_from<'a>(ins: &'a [Value], op: &'a Value) -> Option<&'a str> {
     loop {
         let a = args(of);
         match kind(of)? {
-            "InZone" => return a.get("zone").and_then(Value::str),
+            "InZone" | HELD_SET => return a.get("zone").and_then(Value::str),
             "Zone" => {
                 let scope = a.get("scope")?;
                 let own = || scope.get("Players")?.get("zone").and_then(Value::str);
@@ -747,6 +815,8 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
     if kind(op) == Some("Draw") {
         // The cards drawn are named as cards in hand, whatever is said of them (CR 121.6c).
         !before && r.zones.iter().all(|z| Some(*z) == to)
+    } else if was_summed(n, r, op) {
+        true
     } else if whole {
         // A permanent that a move made is acted on; how many it made is not read (it may have
         // left as itself and entered as another object, CR 608.2h).
@@ -770,6 +840,30 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
         let there = there && (!before || kind(n) == Some("CountObjects"));
         r.zones.iter().all(|z| Some(*z) == to) && (cards || (there && !r.zones.is_empty()))
     }
+}
+
+/// Whether `n` is a sum over permanents destroyed or sacrificed, each as it last was: "their total
+/// power" (CR 608.2h).
+fn was_summed(n: &Value, r: &Read<'_>, op: &Value) -> bool {
+    kind(n) == Some("Aggregate")
+        && r.zones.is_empty()
+        && super::before(args(r.of)) == Some(true)
+        && matches!(kind(op), Some("Destroy" | "Sacrifice"))
+}
+
+/// The moved set `of` of the read `r` in node `n`, marked with the index or the id `at` of what `op`
+/// moved.
+fn mark(n: &Value, r: &Read<'_>, of: &Value, op: &Value, (at, cards): (i64, bool)) -> Value {
+    let of = with(of, EFFECT, Value::Int(at));
+    // The arrivals counters are put on are collected as they enter (CR 400.7).
+    if whole(r) && sent_to(op) == Some("Battlefield") && kind(n) == Some("Objects") {
+        return with(&of, ENTERED, Value::Bool(true));
+    }
+    let of = with(&of, FAM, Value::Bool(!cards));
+    if was_summed(n, r, op) {
+        return with(&of, LAST, Value::Bool(true));
+    }
+    of
 }
 
 /// The marked copy of node `n`, read by instruction `j` of `ins`: a moved set, alone or with the
@@ -807,25 +901,17 @@ pub(in crate::lower) fn resolve(
     if came_from(ins, op).is_some_and(|z| args(r.of).get("from").and_then(Value::str) == Some(z)) {
         r.zones.retain(|z| *z != FROM);
     }
-    let whole = whole(&r);
     if !fits(n, &r, op, act, cards)
         || (!std::ptr::eq(v, n) && map_node(v, &mut |x| by_place(ins, j, x))?.is_some())
     {
         return Ok(None);
     }
-    // The arrivals counters are put on are collected as they enter (CR 400.7).
-    let arrivals = whole && sent_to(op) == Some("Battlefield") && kind(n) == Some("Objects");
     // Where they came from is no test any more: the mover took them from there.
     let of = match args(r.of).get("from") {
         Some(_) => with(r.of, "args", with(args(r.of), "from", Value::Null)),
         None => r.of.clone(),
     };
-    let of = with(&of, EFFECT, Value::Int(at));
-    let marked = if arrivals {
-        with(&of, ENTERED, Value::Bool(true))
-    } else {
-        with(&of, FAM, Value::Bool(!cards))
-    };
+    let marked = mark(n, &r, &of, op, (at, cards));
     map_node(
         n,
         &mut |x| Ok(std::ptr::eq(x, r.of).then(|| marked.clone())),

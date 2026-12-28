@@ -400,6 +400,35 @@ fn cards_played_with_revealed_lower_for_each_subject() {
     }
 }
 
+/// CR 708.5: a look at creatures others control is one at their face-down ones; at your own, at others'
+/// permanents of another type, or for every player, it is no such rule.
+#[test]
+fn a_look_at_others_face_down_creatures_lowers() {
+    let look = |ty: &str, whose: &str, audience: &str| {
+        let top = r#""args":{"count":"#;
+        let card = revealed(MINE, false, audience);
+        let at = card.find(top).expect("the top card") - 1;
+        let end = card[at..].find(r#""kind":"Take"}"#).expect("its end") + at + 14;
+        let zone = format!(
+            r#"{{"args":{{"filter":{{"args":[{{"args":"{ty}","kind":"CardType"}},{{"args":{{"args":{{"kind":"AbilityController"}},"kind":"{whose}"}},"kind":"ControlledBy"}}],"kind":"AllOf"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}}"#
+        );
+        format!("{}{zone}{}", &card[..at], &card[end..])
+    };
+    for whose in ["OthersThan", "OpponentsOf"] {
+        let Some(got) = the_static(&look("Creature", whose, "AffectedPlayer")) else {
+            return;
+        };
+        assert_eq!(got, (you(), vec![Change::LookFaceDown]));
+    }
+    for (ty, whose, audience) in [
+        ("Creature", "One", "AffectedPlayer"),
+        ("Land", "OthersThan", "AffectedPlayer"),
+        ("Creature", "OthersThan", "Everyone"),
+    ] {
+        assert!(judge(&look(ty, whose, audience)).is_none_or(|r| r.is_err()));
+    }
+}
+
 /// CR 118.8, 601.2f: a permission to cast from the graveyard "by paying 1 life in addition" is not one
 /// at the cards' own costs. The reader refuses it itself, whatever the lists of kinds hold.
 #[test]
@@ -441,4 +470,48 @@ fn a_leave_to_look_is_dropped_only_for_the_player_who_looked() {
         lower::lower(&face_rec(&hidden(other))).err().as_deref(),
         Some("shape:hidden cards another player may look at")
     );
+}
+
+/// A permission over the cards in exile that `filter` passes: what may be done with them, and its terms.
+fn exiled(filter: &str, action: &str, (spend, flash, limit): (&str, bool, &str)) -> String {
+    format!(
+        r#"{{"abilities":[{{"args":{{"affected":{{"Players":{MINE}}},"changes":[{{"args":{{"PlayPermission":{{"action":"{action}","cards":{{"args":{{"filter":{filter},"kind":"Card","scope":{{"Shared":"Exile"}}}},"kind":"Zone"}},"cast_effects":null,"counter_payment":null,"filter":{{"kind":"Any"}},"origins":["Exile"],"terms":{{"cast_filter":null,"condition":null,"cost":"Normal","during":null,"effects":[],"face_down":null,"flash":{flash},"into_exile":false,"limit":{limit},"may_look":false,"spend_as":{spend},"then":null}}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    )
+}
+
+/// CR 305.1, 601.3, 607.2a: "you may play cards exiled with this" and its terms; one spell each turn is a
+/// limit no rule of the engine counts, so it refuses by name.
+#[test]
+fn a_permission_over_the_cards_exiled_with_this_lowers() {
+    use gx_ir::filter::{ObjSet, Zone};
+    let with = r#"{"args":{"kind":"Source"},"kind":"ExiledWith"}"#;
+    let cards = Box::new(ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::ExiledWith { link: 0 },
+    });
+    for (action, lands, casts) in [
+        ("Either", true, true),
+        ("PlayLand", true, false),
+        ("CastSpell", false, true),
+    ] {
+        for (spend, any_mana_type, flash) in [("null", false, true), (r#""AnyType""#, true, false)] {
+            let Some((scope, got)) = the_static(&exiled(with, action, (spend, flash, "null")))
+            else {
+                return;
+            };
+            assert_eq!(scope, you());
+            let want = Change::PlayFromExile {
+                cards: cards.clone(),
+                lands,
+                casts,
+                any_mana_type,
+                flash,
+            };
+            assert_eq!(got, [want], "{action}");
+        }
+    }
+    let once = exiled(with, "CastSpell", ("null", false, r#"{"EachTurn":1}"#));
+    let why = judge(&once).expect("the release is there").err();
+    assert_eq!(why, Some(vec!["shape:play permission limit".to_owned()]));
 }

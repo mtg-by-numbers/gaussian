@@ -57,6 +57,11 @@ pub const FIRST_TAP: u32 = 1 << 20;
 /// Some row asks whether this is the first time counters were put on a permanent this turn
 /// ([`crate::spell::first_time`]; CR 603.2, 122.6), so each one that gets counters is marked.
 pub const FIRST_COUNTER: u32 = 1 << 22;
+/// Some trigger hears an ability that is activated ([`crate::spell::On::Activated`]; CR 602.2).
+pub const ACTIVATED: u32 = 1 << 24;
+
+/// Some card asks whether a creature is paired (CR 702.95): the pairs that have ended are looked for.
+pub const PAIR: u32 = 1 << 27;
 
 /// Some permanent has a rule about players that also binds players who do not control it (CR 402.2,
 /// 305.2): a seat's rules are then looked for on every permanent. Or some card or effect says that a player
@@ -68,6 +73,22 @@ pub const LEFT_TYPES: u32 = 1 << 21;
 /// Some permanent says that objects can't be the targets of some spells or abilities (CR 115.1), or the
 /// program has player rules and cannot say which.
 pub const TARGET_BAN: u32 = 1 << 19;
+
+/// Some permanent lets a player play cards from exile ([`crate::player_rule::kind::PLAY_FROM_EXILE`];
+/// CR 601.3, 305.1), or the program has player rules and cannot say which.
+pub const PLAY_EXILE: u32 = 1 << 23;
+
+/// Some filter asks what blocks the source of its ability, or what that source blocks (CR 509.1g,
+/// 509.1h): what blocked an attacker as it left is kept only then (CR 608.2h).
+pub const FOUGHT: u32 = 1 << 28;
+
+/// Some filter asks whether an object was cast ([`crate::filter::atom::WAS_CAST`]; CR 601.2a), so
+/// the cast of every card spell writes where it was cast from.
+pub const WAS_CAST: u32 = 1 << 25;
+
+/// Some delayed triggered ability reads its source (CR 603.7d): the source is remembered as it
+/// leaves (CR 608.2h).
+pub const DELAYED_SOURCE: u32 = 1 << 26;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM | MANA_TRIGGER;

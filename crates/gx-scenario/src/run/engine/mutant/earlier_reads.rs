@@ -23,6 +23,14 @@ group! {
     /// "Returned to your hand this way" holds of a card put into the command zone instead
     /// (wrong, CR 614.6, 903.9b).
     TargetAsked,
+    /// Of the permissions one effect gives only the first is given (wrong, CR 611.2a).
+    OnePermissionOfSeveral,
+    /// The cards a player or chance chose to move are not known after it (wrong, CR 608.2c).
+    ChosenMoveForgotten,
+    /// A process that is repeated is done once (wrong, CR 608.2).
+    ProcessDoneOnce,
+    /// A process that is repeated once goes on for as long as its test holds (wrong, CR 608.2).
+    ProcessUncounted,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -34,6 +42,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::AssumedDone => "earlier-assumed-done",
         M::SourceRead => "earlier-source-read",
         M::TargetAsked => "returned-this-way-anywhere",
+        M::OnePermissionOfSeveral => "earlier-one-permission-of-several",
+        M::ChosenMoveForgotten => "earlier-chosen-move-forgotten",
+        M::ProcessDoneOnce => "repeat-process-once",
+        M::ProcessUncounted => "repeat-process-uncounted",
     }
 }
 
@@ -85,6 +97,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-commander-that-goes-to-the-command-zone-instead-deals-no-damage-by-its-power",
         ],
     ),
+    (
+        M::OnePermissionOfSeveral,
+        &["611.1"],
+        &["a-real-effect-of-two-permissions-gives-land-plays-and-free-casts"],
+    ),
+    (
+        M::ChosenMoveForgotten,
+        &["611.1"],
+        &["a-real-card-of-a-graveyard-exiled-at-random-is-played-this-turn"],
+    ),
+    (
+        M::ProcessDoneOnce,
+        &["608.2h"],
+        &[
+            "a-real-upkeep-reveal-is-repeated-until-a-card-is-no-land",
+            "a-real-opponent-may-have-a-draw-spell-done-again",
+            "a-real-clash-that-is-won-does-the-whole-spell-again",
+            "a-real-die-that-comes-up-high-is-rolled-again",
+            "a-real-reveal-repeated-by-choice-costs-the-life-of-each-card-alone",
+            "a-real-trade-done-again-stops-when-nothing-is-left-to-sacrifice",
+        ],
+    ),
+    (
+        M::ProcessUncounted,
+        &["608.2h"],
+        &[
+            "a-real-punisher-is-done-twice-and-no-more",
+            "a-real-draw-is-done-once-again-with-eight-lands",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -95,4 +137,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AssumedDone, "gx-front::lower::found_read"),
     (M::SourceRead, "gx-front::lower::lanes::m1_earlier"),
     (M::TargetAsked, "gx-front::lower::misread"),
+    (M::OnePermissionOfSeveral, "gx-front::lower::player_rule::named"),
+    (M::ChosenMoveForgotten, "gx-front::lower::lanes::pick_set"),
+    (M::ProcessDoneOnce, "gx-compile::routine::repeat"),
+    (M::ProcessUncounted, "gx-compile::routine::repeat"),
 ];

@@ -23,7 +23,8 @@ use crate::mech::{
     PROTECTED_BY_CHOSEN, PROTECTED_BY_FILTER, PROTECTED_FROM_EVERYTHING, contextual,
 };
 use gx_ir::filter::Filter;
-use gx_ir::keyword::Keyword;
+use gx_ir::keyword::{KeptAuras, Keyword};
+use gx_prog::filter::keeps;
 
 /// Where the filter id rides: `gx_view::chars::PROTECTION_ID_ARG`.
 pub const ID_ARG: u32 = 56;
@@ -32,7 +33,7 @@ pub const ID_ARG: u32 = 56;
 /// resolving effect (CR 702.16a): a quality that reads an entry choice refuses,
 /// because a resolving spell's choice does not stay live in `links`.
 pub fn bits(q: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
-    bits_with(q, st, false)
+    bits_with(q, st, false, keeps::NONE)
 }
 
 /// The `AddKeywords` argument that grants protection from quality `q` from a
@@ -42,14 +43,26 @@ pub fn bits(q: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
 /// permanent's entry choice sets both `PROTECTED_BY_FILTER` and
 /// `PROTECTED_BY_CHOSEN` alongside its filter id.
 pub fn static_bits(q: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
-    bits_with(q, st, true)
+    bits_with(q, st, true, keeps::NONE)
 }
 
-fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool) -> Result<u64, Refusal> {
+/// [`static_bits`] of an Aura's grant that does not remove the Auras `kept` (CR 702.16n). A colour
+/// takes a filter id too, so the grant stays apart from any other protection from it.
+pub fn keeping_bits(q: &Filter, kept: KeptAuras, st: &Subtypes) -> Result<u64, Refusal> {
+    let kept = match kept {
+        // Wrong compile (scenario mutant): the effect removes the Aura it comes from.
+        _ if crate::toggle::on("protection-removes-its-own-aura") => keeps::NONE,
+        KeptAuras::Granter => keeps::GRANTER,
+        KeptAuras::All => keeps::AURAS,
+    };
+    bits_with(q, st, true, kept)
+}
+
+fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool, kept: u8) -> Result<u64, Refusal> {
     let compiled = compile_with(q, Site::Other, st, fills::CHOICE)?;
     let base = keyword_bit(Keyword::ProtectionFrom(Box::new(q.clone())));
     let at = crate::layout::PROTECTION_ARG;
-    if compiled == gx_prog::filter::Filter::ANY {
+    if compiled == gx_prog::filter::Filter::ANY && kept == keeps::NONE {
         return Ok(base | u64::from(PROTECTED_FROM_EVERYTHING) << at);
     }
     // A chosen name (CR 201.4) is not among the marks a grant hands on.
@@ -59,10 +72,10 @@ fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool) -> Result<u64, Refus
     {
         return Err("engine:granted protection quality".to_owned());
     }
-    if matches!(q, Filter::ChosenColour) {
+    if matches!(q, Filter::ChosenColour) && kept == keeps::NONE {
         return Ok(base | u64::from(PROTECTED_BY_CHOSEN) << at);
     }
-    let id = st.granted_protection(compiled)?;
+    let id = st.granted_protection(compiled, kept)?;
     let mut flags = PROTECTED_BY_FILTER;
     if compiled.reads_chosen() {
         flags |= PROTECTED_BY_CHOSEN;

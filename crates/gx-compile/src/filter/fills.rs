@@ -52,7 +52,8 @@ pub const CAST_WATCH: u16 = family::AT_TRIGGER;
 /// each object's counters are read ("modified", CR 700.9).
 pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
 /// A static's program scope, as the layer walk tests a member (CR 611.3a).
-pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
+pub const SCOPE: u16 =
+    counters::AT_SCOPE | family::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
 /// A replacement's affected filter, as the event is probed (CR 614.1): the
 /// probe reads no attachment and no combat state.
 pub const REPLACEMENT: u16 = MADE | needs::CHOSEN;
@@ -68,8 +69,10 @@ pub const CHOICE: u16 = needs::CHOSEN;
 /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom
 /// each creature attacks, the source's defending player (CR 506.2), its choice and its own power or
 /// toughness ([`kind::PROP_OF`](gx_prog::filter::operand::kind) only), and
-/// counts each permanent's counters ("a creature with a counter on it", CR 122.1).
+/// counts each permanent's counters ("a creature with a counter on it", CR 122.1), with what the
+/// link rows say of it ("another unpaired creature", CR 702.95a).
 pub const COND: u16 = needs::DEFENDER
+    | needs::MARK
     | needs::DEFENDING
     | needs::CHOSEN
     | operand_read::AT_TRIGGER
@@ -83,6 +86,8 @@ pub const GATE: u16 = counters::AT_SCOPE;
 /// The permanents a static's size counts, in the same walk ([`GATE`]), with what is attached to
 /// its source (CR 301.5, 303.4) and the choice the source made as it entered (CR 105.3, 607.2d).
 pub const SIZE: u16 = GATE | needs::ATTACHED | needs::CHOSEN;
+/// The cards in exile a permission names (CR 601.3): their counters (CR 122.1).
+pub const EXILED: u16 = counters::AT_COUNT;
 /// The facts every site fills, so no `fills` word names them: the
 /// candidate builder (`gx-view::chars::candidate`) reads the subtype cells
 /// and the commander mark for any filter that asks (CR 205.3, 903.3).

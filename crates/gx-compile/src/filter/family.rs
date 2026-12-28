@@ -8,10 +8,22 @@
 
 use gx_ir::filter::{Designation, Filter, KeywordFamily};
 use gx_prog::filter::{atom, needs};
+use gx_prog::static_cond::zone_bit;
 
-/// The [`atom::family`] bit of a keyword family.
-pub(super) const fn bit(f: KeywordFamily) -> u8 {
-    match f {
+/// The atom that asks for a keyword family, and its bits there. Cycling is a printed ability of a
+/// kind ([`atom::printed`]), and so are the kinds of ability an object has now and a face on each
+/// side of a card; every other family is an [`atom::family`] bit of the face.
+pub(super) const fn asks(f: KeywordFamily) -> (u8, u8) {
+    use atom::printed;
+    let bit = match f {
+        KeywordFamily::Cycling => return (atom::PRINTED, printed::CYCLING),
+        KeywordFamily::AnyAbility => return (atom::PRINTED, printed::ANY),
+        KeywordFamily::ManaAbility => return (atom::PRINTED, printed::MANA),
+        KeywordFamily::Activated => {
+            return (atom::PRINTED, printed::ACTIVATED | printed::MANA_ACTIVATED);
+        }
+        KeywordFamily::ActivatedNotMana => return (atom::PRINTED, printed::ACTIVATED),
+        KeywordFamily::DoubleFaced => return (atom::PRINTED, printed::TWO_FACES),
         KeywordFamily::Convoke => atom::family::CONVOKE,
         KeywordFamily::Flashback => atom::family::FLASHBACK,
         KeywordFamily::Unearth => atom::family::UNEARTH,
@@ -20,7 +32,38 @@ pub(super) const fn bit(f: KeywordFamily) -> u8 {
         KeywordFamily::HasX => atom::family::HAS_X,
         KeywordFamily::Adventure => atom::family::ADVENTURE,
         KeywordFamily::Kicker => atom::family::KICKER,
+    };
+    (atom::FAMILY, bit)
+}
+
+/// The refusal of "has cycling" of an object that may be anywhere but in a graveyard. The printed
+/// abilities answer it, and those of a card in a hand or of a permanent are not all it has: an
+/// effect gives cards in a hand cycling and takes a permanent's abilities (CR 702.29b, 613.1f).
+const PRINTED_SITE: &str = "engine:cycling outside a graveyard";
+
+/// The refusal of "double-faced" of a permanent. A token has two faces or one by what it was made
+/// from (CR 707.8a), which the site does not read.
+const TWO_FACES_SITE: &str = "engine:double-faced permanent";
+
+/// Refuses what `f` asks of an object's face or abilities where the engine does not fill it: `fills`
+/// is what it does fill there (CR 702.51a).
+pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super::Refusal> {
+    use atom::printed::{CYCLING, REINFORCE, TWO_FACES};
+    let asks = |bits: u8| {
+        (f.atoms.iter().take(usize::from(f.atoms_n)))
+            .any(|a| a.kind == atom::PRINTED && a.value as u8 & bits != 0)
+    };
+    let scope = fills & !needs::MARK == super::fills::SCOPE;
+    if f.needs & needs::PRINTED & !fills != 0 || scope && f.reads_family() {
+        return Err(SITE.into());
     }
+    if asks(CYCLING | REINFORCE) && !f.only_zone(zone_bit::GRAVEYARD) {
+        return Err(PRINTED_SITE.into());
+    }
+    if asks(TWO_FACES) && (fills != super::fills::ROUTINE || f.only_zone(zone_bit::BATTLEFIELD)) {
+        return Err(TWO_FACES_SITE.into());
+    }
+    Ok(())
 }
 
 /// The [`atom::fact`] number of the stored fact `f` asks for.
@@ -31,6 +74,7 @@ pub(super) const fn fact(f: &Filter) -> i16 {
         Filter::Designated(Designation::Renowned) => fact::RENOWNED,
         Filter::Designated(Designation::Suspected) => fact::SUSPECTED,
         Filter::Designated(Designation::Prepared) => fact::PREPARED,
+        Filter::Designated(Designation::Saddled) => fact::SADDLED,
         Filter::Designated(Designation::PaidOption) => fact::PAID_OPTION,
         _ => fact::ENTERED,
     }
@@ -45,6 +89,9 @@ pub(super) const AT_ROUTINE: u16 = needs::PRINTED;
 /// The [`needs`] bit a trigger's subject filter fills, as the event is seen
 /// (CR 603.2, 601.2i): a cast event's spell is on the stack.
 pub(super) const AT_TRIGGER: u16 = needs::PRINTED;
+/// The [`needs`] bit the layer walk fills for a member: its abilities as the layers stand, and no
+/// family of its face ([`check`]).
+pub(super) const AT_SCOPE: u16 = needs::PRINTED;
 
 /// The refusal of "kicked" where the object may be a permanent. The kicker is read from the
 /// face the object has, and a permanent that was cast with another option paid can be a copy
@@ -52,4 +99,4 @@ pub(super) const AT_TRIGGER: u16 = needs::PRINTED;
 pub const KICKED_SITE: &str = "engine:kicked permanent";
 
 /// The refusal of a family atom at a site that does not fill it.
-pub(super) const SITE: &str = "engine:keyword family site";
+const SITE: &str = "engine:keyword family site";

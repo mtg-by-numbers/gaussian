@@ -291,7 +291,7 @@ impl ReplIndex<'_> {
     }
     /// Whether some live `class::CANT` entry watches `kind` (CR 614.17c): O(1)
     /// byte test for the four cost-event kinds (`Tap`, `ZoneMove`, `AddCounters`,
-    /// `RemoveCounters`), falling back to `self.kinds()` for any other kind.
+    /// `RemoveCounters`) and `DamageDealt`, falling back to `self.kinds()` for any other kind.
     pub fn has_cant(&self, kind: EventKind) -> bool {
         let bit = cant_bit(kind);
         if bit == 0 {
@@ -436,6 +436,7 @@ const fn cant_bit(kind: EventKind) -> u8 {
         EventKind::ZoneMove => 1 << 1,
         EventKind::AddCounters => 1 << 2,
         EventKind::RemoveCounters => 1 << 3,
+        EventKind::DamageDealt => 1 << 4,
         _ => 0,
     }
 }

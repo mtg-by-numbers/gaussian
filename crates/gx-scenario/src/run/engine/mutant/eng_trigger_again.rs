@@ -1,6 +1,6 @@
 // group: EngTriggerAgain + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_trigger_again`: the engine points for
-//! an ability that triggers an additional time (CR 603.2d). A variant is a
+//! an ability that triggers an additional time (CR 603.2d) or not at all (CR 101.2). A variant is a
 //! one-line wrong branch in `gx-core` behind `gx_state::mutant::on("name")`
 //! (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build only.
 
@@ -44,6 +44,21 @@ group! {
     /// extra-trigger ability leaves exalted, ward, flanking, decayed, enlist,
     /// a Siege's defeat and the "when you do" of an exerted attacker at one (CR 603.2d, 702.83a).
     ExtraTriggersSkipKeywords,
+    /// A permanent that says creatures entering or dying cause no ability to trigger is not
+    /// heard: the abilities trigger (CR 101.2, 603.2).
+    StoppedTriggersTrigger,
+    /// Such a permanent stops no delayed triggered ability (CR 101.2, 603.7a).
+    StoppedTriggersNotDelayed,
+    /// Such a permanent that names one side's permanents stops the abilities of every permanent
+    /// (CR 101.2, 603.2).
+    StoppedTriggersOfEverybody,
+    /// A cause that names entering or dying also covers the abilities that hear a land played or a
+    /// permanent sacrificed, which is another event of the same move (CR 603.2, 305.1, 701.21a).
+    MoveCauseOfEveryKind,
+    /// "A triggered ability of a permanent" is one of a card in any zone too (CR 110.1, 603.2d).
+    TriggerRowsReachEveryZone,
+    /// A card "put into a graveyard from anywhere" hears its own dying (CR 603.6c, 603.10a).
+    OwnGraveyardTriggerIsDying,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +74,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExtraTriggerFaceUpHearsTransform, "extra-trigger-face-up-hears-set-face"),
     (M::ExtraTriggerIgnoresCondition, "extra-trigger-ignores-condition"),
     (M::ExtraTriggersSkipKeywords, "extra-triggers-skip-keywords"),
+    (M::StoppedTriggersTrigger, "stopped-triggers-trigger"),
+    (M::StoppedTriggersNotDelayed, "stopped-triggers-not-delayed"),
+    (M::StoppedTriggersOfEverybody, "stopped-triggers-of-everybody"),
+    (M::MoveCauseOfEveryKind, "move-cause-of-every-kind"),
+    (M::TriggerRowsReachEveryZone, "trigger-rows-reach-every-zone"),
+    (M::OwnGraveyardTriggerIsDying, "own-graveyard-trigger-is-dying"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -129,6 +150,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-wolf-doubles-the-defeat-trigger-of-a-siege",
         ],
     ),
+    (M::StoppedTriggersTrigger, &["101.2"], &["a-real-artifact-keeps-an-entering-creature-from-triggering-anything", "a-real-creature-that-dies-with-another-stops-both-dies-triggers"]),
+    (M::StoppedTriggersNotDelayed, &["101.2"], &["a-real-delayed-trigger-waits-on-while-dying-causes-no-trigger"]),
+    (M::StoppedTriggersOfEverybody, &["101.2"], &["a-real-praetor-stops-only-the-abilities-of-its-opponents-permanents"]),
+    (M::MoveCauseOfEveryKind, &["101.2"], &["a-real-land-creature-is-played-though-entering-causes-no-trigger", "a-real-sacrifice-is-heard-though-dying-causes-no-trigger"]),
+    (
+        M::TriggerRowsReachEveryZone,
+        &["101.2", "603.2d"],
+        &[
+            "a-real-graveyard-card-triggers-though-permanents-of-opponents-do-not",
+            "a-real-graveyard-card-triggers-once-though-permanents-trigger-twice",
+        ],
+    ),
+    (
+        M::OwnGraveyardTriggerIsDying,
+        &["101.2"],
+        &[
+            "a-real-creature-hears-its-own-way-to-the-graveyard-though-dying-is-unheard",
+            "a-real-creature-with-both-triggers-keeps-only-the-graveyard-one",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -144,4 +185,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExtraTriggerFaceUpHearsTransform, "gx-core::trigger::again"),
     (M::ExtraTriggerIgnoresCondition, "gx-core::trigger::again"),
     (M::ExtraTriggersSkipKeywords, "gx-core::trigger::again"),
+    (M::StoppedTriggersTrigger, "gx-core::trigger::again"),
+    (M::StoppedTriggersNotDelayed, "gx-core::trigger::again"),
+    (M::StoppedTriggersOfEverybody, "gx-core::trigger::again"),
+    (M::MoveCauseOfEveryKind, "gx-core::trigger::again"),
+    (M::TriggerRowsReachEveryZone, "gx-core::trigger::again"),
+    (M::OwnGraveyardTriggerIsDying, "gx-core::trigger::again"),
 ];

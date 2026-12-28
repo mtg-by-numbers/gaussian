@@ -1,0 +1,46 @@
+# Four seats. "Target spell you control that wasn't cast" (Oracle id 23e6df25-90db-42a4-8658-e592e67be15e): the copy of a creature spell.
+scenario a-real-only-a-spell-that-was-not-cast-may-be-copied
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag token oracle multiplayer
+def "Copy Sneak" oracle 23e6df25-90db-42a4-8658-e592e67be15e
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Echo Spell" oracle ece44a82-dcf0-4439-bdd9-a09c99a6f159
+
+[setup]
+card p1 battlefield "Copy Sneak" as @r
+card p1 hand "Tin Walker" as @c
+card p1 hand "Echo Spell" as @e
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+
+[expect]
+not-offered activate @r
+
+[actions]
+p1 cast @e
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @r
+
+[actions]
+p1 activate @r
+
+[expect]
+not-offered target @c
+decision p1 choose

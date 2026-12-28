@@ -1,0 +1,76 @@
+# Oracle id 9a0c6b4d-b16a-4849-9106-047b009a99b3: every creature type but Wall is offered (CR 608.2d, 205.3m); one chosen, the creature loses
+# its own types until the turn ends. A second choice of the turn replaces the first.
+scenario a-real-creature-type-choice-other-than-one-type-does-not-offer-it
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag oracle choice layers turn
+def "Card A" oracle 9a0c6b4d-b16a-4849-9106-047b009a99b3
+def "Wall" oracle a55202a9-bddb-40df-b93f-06678ae1e0ea
+def "Hob" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card A" as @t
+card p2 battlefield "Wall" as @wall
+card p1 battlefield "Hob" as @hob
+card p1 battlefield "Elf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @wall
+p1 op MOVE @s graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose Goblin
+offered choose Elf
+not-offered choose Wall
+
+[actions]
+p1 choose Goblin
+
+[expect]
+subtype @wall Goblin
+not-subtype @wall Wall
+
+[actions]
+p1 activate @t ability 0 target @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose Wall
+
+[actions]
+p1 choose Elf
+
+[expect]
+subtype @wall Elf
+not-subtype @wall Goblin
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+subtype @wall Wall
+not-subtype @wall Elf

@@ -17,7 +17,7 @@
 //! | `Expr::Earlier { what: Returned, measure: Count, by }` | a move to its owner's hand | the count of `ObjSet::Moved(i)`; by you, of `MovedWhere(i, owned by you)` | 608.2c, 108.3 |
 //! | `PlayerTook { player: Bound(b), result: r }` | a discard, a sacrifice, or a card of their hand or graveyard put somewhere, one by each player of a loop | `Count(MovedBy { player: Bound(b) }) > 0`, read as above | 608.2c, 608.2d |
 //! | `CountPlayers(Matching(PlayerTook { .. }))` | the same | `Count(Moved(i))`: one object a player | 608.2c |
-//! | `Expr::Earlier { what: Milled, measure: Total(p) }` | the body's only mill | `Expr::Sum(p, Moved(i))` | 608.2h |
+//! | `Expr::Earlier { what: Milled, measure: Total(p) }` | the body's only mill, also one before it in the same arm of an "if" | `Expr::Sum(p, Moved(i))` | 608.2h |
 //! | `Expr::Earlier { what: Exiled, measure: Of(p) }`, and `ObjectProperty` of that instruction's `Result` | an exile of one top card | `Expr::Sum(p, Moved(i))` | 608.2h, 400.7j |
 //!
 //! `m1_thisway` finds the reads and shifts their marks; it asks [`resolve`] first. The
@@ -286,7 +286,11 @@ pub(super) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         Some("Performed") => destroyed(ins, j, n),
         Some("CountPlayers") => takers(ins, j, a),
         Some("PlayerTook") => took(ins, j, a),
+        // The one revealed card's: `reveal_top` reads it.
+        Some("Earlier") if a.get("what").and_then(Value::str) == Some("Revealed") => Ok(None),
         Some("Earlier") if a.get("measure").is_some() => measured(ins, j, n),
+        // One object an earlier instruction acted on: `result_set::kept` names it.
+        Some("Recorded") if a.int().is_none() => Ok(None),
         Some("Recorded" | "Earlier" | "MovedBy") => match set_read(ins, j, n)? {
             (p, By::Nobody) if matches!(p.kind, "Mill" | "Discard") => Ok(Some(mark(n, p.at, ALL))),
             _ => Err(shape("earlier read")),
@@ -685,6 +689,42 @@ fn destroyed(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     })
 }
 
+/// The one instruction that does `what` before the read `n` in the same arm of the "if" or "may"
+/// `ins[j]`, when nothing before that does it too (CR 608.2c): what it moved is named by the index
+/// of `ins[j]`, as `result_set` names it.
+fn own_arm<'a>(
+    ins: &'a [Value],
+    j: usize,
+    n: &Value,
+    what: &str,
+) -> Result<Option<Producer<'a>>, Refusal> {
+    fn only(v: &Value, what: &str) -> Option<i64> {
+        match v {
+            Value::Obj(m) => {
+                let does = args(v).get("operation").is_some_and(|o| does(o, what));
+                let own = (does && kind(v) == Some("Effect")).then(|| args(v).get("result")?.int());
+                own.flatten()
+                    .or_else(|| m.iter().find_map(|(_, x)| only(x, what)))
+            }
+            Value::Arr(xs) => xs.iter().find_map(|x| only(x, what)),
+            _ => None,
+        }
+    }
+    let at = ins.get(j).filter(|x| kind(x) != Some("Effect"));
+    let all: usize = ins.iter().take(j + 1).map(|x| doers(x, what)).sum();
+    let Some(r) = at.filter(|_| all == 1).and_then(|x| only(x, what)) else {
+        return Ok(None);
+    };
+    let found = crate::lower::result_set::producer(ins, j, n, r)?;
+    Ok(found.and_then(|(at, op)| {
+        Some(Producer {
+            at,
+            kind: kind(op)?,
+            op: args(op),
+        })
+    }))
+}
+
 /// `Expr::Earlier`: a measure of what an earlier instruction moved.
 fn measured(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let a = args(n);
@@ -693,7 +733,12 @@ fn measured(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     }
     let what = a.get("what").and_then(Value::str);
     let who = by(a.get("by"))?;
-    let p = producer(ins, j, a.get("result").and_then(Value::int), what)?;
+    let r = a.get("result").and_then(Value::int);
+    let p = match what.filter(|_| r.is_none()) {
+        Some(w) => own_arm(ins, j, n, w)?,
+        None => None,
+    };
+    let p = p.map_or_else(|| producer(ins, j, r, what), Ok)?;
     let m = a.get("measure").unwrap_or(&Value::Null);
     let how = match (what, who) {
         (Some("Returned"), By::Nobody) if p.to("OwnersHand") && m.str() == Some("Count") => ALL,

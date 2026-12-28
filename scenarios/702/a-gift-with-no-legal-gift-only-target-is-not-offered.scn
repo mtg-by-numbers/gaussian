@@ -22,6 +22,9 @@ priority p1
 
 # Case 1: p1's graveyard is empty. The promise to p2 (2) is not offered; only 0
 # (no promise) is offered, and the cast completes and resolves without it.
+[expect]
+castable @empty
+
 [actions]
 p1 cast @empty
 

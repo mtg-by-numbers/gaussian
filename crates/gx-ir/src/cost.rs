@@ -183,12 +183,14 @@ pub enum CostPart {
         set: ObjSet,
     },
     /// Tap any number of untapped objects of the set with total power `power`
-    /// or more (CR 702.122a).
+    /// or more (CR 702.122a, 702.171a).
     TapPower {
         /// The total power.
         power: u8,
         /// The objects chosen from.
         set: ObjSet,
+        /// Whether it is saddle's cost: a bonus to crewing Vehicles does not count to it.
+        saddle: bool,
     },
     // M1T-2 (re-land of #1647)
     /// Not paid: the mana part of this ability's cost is reduced by `per`

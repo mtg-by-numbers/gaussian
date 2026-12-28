@@ -14,8 +14,9 @@ pub const TOKEN: u16 = 1 << 4;
 pub const COPY: u16 = 1 << 5;
 /// Summoning sick (CR 302.6).
 pub const SICK: u16 = 1 << 6;
-/// Transformed (CR 701.27h), in a status word a view gives. No slot holds it: `gx_view::chars::is_transformed`
-/// works it out from the face that is up.
+/// Transformed (CR 701.27h), in a status word a view gives: `gx_view::chars::is_transformed` works it out
+/// from the face that is up. Only the slot of a token both of whose faces are the same copied values
+/// (`gx_prog::copy::SAME_FACES`, `SAME_FACES_BACK`; CR 707.8a) holds it, for its face says nothing.
 pub const TRANSFORMED: u16 = 1 << 7;
 /// Attacking.
 pub const ATTACKING: u16 = 1 << 8;

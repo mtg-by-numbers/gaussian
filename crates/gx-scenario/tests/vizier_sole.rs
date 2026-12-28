@@ -341,3 +341,35 @@ fn a_reveal_leg_closes_after_a_payment_by_hand() {
         &["$a_draw.zone = A.hand", "$b_draw.zone = B.hand", "$subject.zone = A.hand"],
     );
 }
+
+/// "You may choose not to untap" and a limit of one artifact untapped (CR 502.3).
+const STAYS: &str = "c7f20899-2625-4b3a-8bd8-0bcee07ed86e";
+const LIMIT: &str = "1201520a-d76a-4c8a-be5c-ff37ffd2c024";
+
+/// Under the limit the step's list takes what untaps, so "tap" must not pick from it.
+#[test]
+fn tap_is_not_read_from_the_list_of_what_untaps() {
+    if !have_release() {
+        return;
+    }
+    let tick = format!(
+        "card oracle \"{STAYS}\" as $tick {{ owner = A; controller = A; zone = battlefield; \
+         tapped = true; }}\n"
+    );
+    let state = format!(
+        "turn {{ number = 2; active = B; phase = ending; step = end; upcoming = [A, B]; }}\n\
+         {tick}{}{}",
+        card("one", LAND, "A", "library"),
+        card("other", LAND, "B", "library"),
+    );
+    let actions = "B pass priority;\nA pass priority;\nA choose for $tick choice 0 = tap;";
+    legal(&state, actions, &[]);
+    // Two such artifacts, so the limit is in the way of one of them.
+    let limited = format!(
+        "{state}{}{}",
+        tick.replace("$tick", "$two"),
+        card("field", LIMIT, "B", "battlefield")
+    );
+    let (code, out) = run(&limited, actions);
+    assert_ne!(code, Code::Legal, "{out}");
+}

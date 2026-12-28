@@ -3,7 +3,7 @@
 # "leaves the battlefield" abilities trigger (CR 603.6c). One is of p1 (Oracle
 # id 21ad3d41), one of p3 (Oracle id 2a2376b8), which asks for counters on the
 # creature as it last was (CR 603.10a); each hears the creature its controller
-# controlled.
+# controlled. p1 had passed before, and passes again on each ability (CR 117.4).
 scenario a-permanent-that-leaves-the-game-with-its-owner-leaves-the-battlefield
 cites 603.6c
 source cr-rule 603.6c
@@ -39,9 +39,9 @@ count p3 stack 1
 p3 pass
 p4 pass
 p1 pass
+p1 pass
 p3 pass
 p4 pass
-p1 pass
 
 [expect]
 count p1 stack 0

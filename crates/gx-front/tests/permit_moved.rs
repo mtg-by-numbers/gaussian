@@ -10,8 +10,8 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
-use gx_ir::effect::Effect;
-use gx_ir::filter::ObjSet;
+use gx_ir::effect::{Effect, GrantPrice};
+use gx_ir::filter::{CardType, Filter, ObjSet};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -126,4 +126,118 @@ fn a_card_moved_from_elsewhere_than_a_library_is_castable_until_the_end_of_the_n
     assert!(made.contains("EndOfNextTurn") && made.contains("MovedWhere(0"), "{made}");
     // The permission is over the cards of another instruction.
     assert!(effects(&format!("{}, {may_cast}", exiled(3))).is_err());
+}
+
+/// The top card of your library exiled, as result 0.
+const TOP: &str = r#"{"kind": "Effect", "args": {"result": 0, "operation": {"kind": "Move", "args": {
+    "destination": {"Exile": {"arrival": {"counters": [], "states": []}, "visibility": "FaceUp"}},
+    "objects": {"kind": "Take", "args": {"count": {"kind": "Constant", "args": 1}, "from": "Top",
+        "objects": {"kind": "Zone", "args": {"filter": {"kind": "Any"}, "kind": "Card", "scope": {"Players": {
+            "players": {"kind": "One", "args": {"kind": "AbilityController"}}, "zone": "Library"}}}}}},
+    "qualifiers": []}}}}"#;
+
+/// Several permissions of one effect are one permission each (CR 611.2a): the lands exiled may be
+/// played, and spells cast, each for its own price.
+#[test]
+fn an_effect_of_two_permissions_gives_both() {
+    let two = permission("PlayLand", 0, "EndOfTurn", "null")
+        .replace(r#"["Exile", "Graveyard"]"#, r#"["Exile"]"#)
+        .replace(
+            r#"{"args": {"args": {"index": 0, "phase": "After", "result": 0}, "kind": "Result"}, "kind": "One"}"#,
+            r#"{"args": {"phase": "After", "result": 0}, "kind": "Transition"}"#,
+        );
+    let from = two.find(r#"{"kind": "PlayerRule""#).expect("a change");
+    let to = two.find(r#"],
+    "duration""#);
+    let to = to.expect("the end of the changes");
+    let free = r#""terms": {"cast_filter": null, "condition": null, "cost": "Free", "during": null,
+        "effects": [], "face_down": null, "flash": false, "into_exile": false, "limit": null,
+        "may_look": false, "spend_as": null, "then": null}"#;
+    let cast = two[from..to]
+        .replace("PlayLand", "CastSpell")
+        .replace(r#""terms": null"#, free);
+    let two = format!("{}, {cast}{}", &two[..to], &two[to..]);
+    let got = effects(&format!("{TOP}, {two}")).expect("lowers");
+    let grants: Vec<_> = got
+        .iter()
+        .filter_map(|e| match e {
+            Effect::PlayGrant(g) => Some((g.cast_only, g.price, g.spells.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(grants, [
+            (false, GrantPrice::Own, Filter::Type(CardType::Land)),
+            (true, GrantPrice::Free, Filter::Any)
+        ]);
+}
+
+/// A card chosen at random and then moved is known to the permission after it (CR 608.2c).
+#[test]
+fn a_card_of_the_graveyard_exiled_at_random_may_be_played() {
+    let exiled = r#"{"kind": "Effect", "args": {"result": 0, "operation": {"kind": "WithSelections", "args": {
+    "action": {"kind": "Move", "args": {
+        "destination": {"Exile": {"arrival": {"counters": [], "states": []}, "visibility": "FaceUp"}},
+        "objects": {"kind": "Prepared", "args": 0}, "qualifiers": []}},
+    "steps": [{"binding": 0, "chooser": "Chance", "constraints": [],
+        "count": {"AsManyAsCan": {"kind": "Constant", "args": 1}},
+        "objects": {"kind": "Zone", "args": {"filter": {"kind": "Any"}, "kind": "Card", "scope": {"Players": {
+            "players": {"kind": "One", "args": {"kind": "AbilityController"}}, "zone": "Graveyard"}}}}}]}}}}"#;
+    let play = |result| {
+        permission("Either", result, "EndOfTurn", "null")
+            .replace(r#"["Exile", "Graveyard"]"#, r#"["Exile"]"#)
+    };
+    let got = effects(&format!("{exiled}, {}", play(0))).expect("lowers");
+    assert!(got.iter().any(|e| matches!(e, Effect::Kept(..))), "{got:?}");
+    assert!(effects(&format!("{exiled}, {}", play(3))).is_err());
+}
+
+/// Any number of target cards of a graveyard whose owner the data does not say refuse, for any
+/// graveyard would do (CR 115.1); with the owner they lower.
+#[test]
+fn any_number_of_cards_of_a_graveyard_need_its_owner() {
+    let exile = r#"{"kind": "Effect", "args": {"result": 0, "operation": {"kind": "Move", "args": {
+    "destination": {"Exile": {"arrival": {"counters": [], "states": []}, "visibility": "FaceUp"}},
+    "objects": {"kind": "Targets", "args": 0}, "qualifiers": []}}}}"#;
+    let play = permission("Either", 0, "EndOfTurn", "null")
+        .replace(r#"["Exile", "Graveyard"]"#, r#"["Exile"]"#)
+        .replace(
+            r#"{"args": {"args": {"index": 0, "phase": "After", "result": 0}, "kind": "Result"}, "kind": "One"}"#,
+            r#"{"args": {"phase": "After", "result": 0}, "kind": "Transition"}"#,
+        );
+    let of = |filter: &str| {
+        let mut f = card(&format!("{exile}, {play}"));
+        let target = format!(
+            r#"[{{"chooser": null, "constraints": [], "count": "AnyNumber", "distribute": null,
+            "filter": {filter}, "kind": {{"Object": {{"kind": "Card", "zones": ["Graveyard"]}}}},
+            "players": null, "slot": 0}}]"#
+        );
+        let Value::Obj(m) = &mut f.card else { panic!("an object") };
+        let all = m.iter_mut().find(|(k, _)| k == "abilities").expect("abilities");
+        put_targets(&mut all.1, &json(&target));
+        lower::lower(&f).map(|_| ())
+    };
+    let mine = r#"{"kind": "InZone", "args": {"Players": {"zone": "Graveyard",
+        "players": {"kind": "One", "args": {"kind": "AbilityController"}}}}}"#;
+    assert_eq!(of(mine), Ok(()));
+    assert_eq!(
+        of(r#"{"kind": "Any"}"#),
+        Err("shape:permission over any number of cards of any graveyard".to_string())
+    );
+}
+
+/// Sets each `targets` list in `v`.
+fn put_targets(v: &mut Value, to: &Value) {
+    match v {
+        Value::Obj(m) => {
+            for (k, x) in m {
+                if k == "targets" {
+                    *x = to.clone();
+                } else {
+                    put_targets(x, to);
+                }
+            }
+        }
+        Value::Arr(xs) => xs.iter_mut().for_each(|x| put_targets(x, to)),
+        _ => {}
+    }
 }

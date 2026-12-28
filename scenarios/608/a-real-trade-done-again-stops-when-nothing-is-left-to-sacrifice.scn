@@ -1,0 +1,59 @@
+# Four seats. A real sorcery (Oracle id 4b5d9c76-8be8-4e25-b978-9750df3d8c15): its controller sacrifices a nontoken permanent;
+# if they did, the target opponent loses 2 life unless they sacrifice a permanent or discard a card,
+# and the controller may do it all again. The third time they have nothing left to sacrifice (CR 608.2c,
+# 608.2h): the opponent is asked nothing and loses nothing more, and that is the end.
+scenario a-real-trade-done-again-stops-when-nothing-is-left-to-sacrifice
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag repeat sacrifice life cast multiplayer oracle
+def "Stand-in Trade" oracle 4b5d9c76-8be8-4e25-b978-9750df3d8c15
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Trade" as @spell
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {2}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+zone @a graveyard
+life p2 38
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b graveyard
+life p2 36
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p2 36
+zone @spell graveyard
+decision p1 priority

@@ -7,10 +7,14 @@
 //! | Parser node | Field | CR |
 //! |---|---|---|
 //! | `duration` `EndOfTurn`, `UntilEndOfNextTurn`, `UntilNext` (`EndStepBegins`), `UntilNextTurn`, `DuringNextTurn`, `WhileExiled`, `WhileAnyExiled`, of the player | `until` | 611.2a, 502.4, 400.7 |
-//! | `action` `CastSpell` or `Either` | `cast_only` | 305.1 |
+//! | `action` `CastSpell`, `Either`; `PlayLand`, whose `spells` are the lands: none | `cast_only` | 305.1, 305.9 |
 //! | `cost` `Normal` or `Free`, `spend_as` | `price` | 118.9, 609.4b |
 //! | `filter` | `spells` | 601.3e |
 //! | `into_exile` | `into_exile` | 614.1a |
+//! | `may_look` | `look` | 406.3 |
+//!
+//! A player's look at the top cards of a library, all then exiled face down for that player to play
+//! and look at, is the exile and the permission: [`seen_by_its_player`].
 //!
 //! The cards are written as a transition, its first result or the cards in exile among them;
 //! [`ability`] writes the one form the reader of moved sets takes, `InZone(Exile, Transition)`: a
@@ -24,6 +28,11 @@
 //! `cards` the source, `origins` exile, with no stated end: the card that its ability's cost
 //! exiled, `SourceBecame`.
 //!
+//! `cards` the ones exiled with the source, for the turn, with a term that `player_rule::turn` has no room
+//! for: all that it exiles in that turn, before or after (CR 607.2a, 611.2c). `limit` `Total` 1, and the
+//! `SpecialAction` that plays exactly one of them once in the turn, are "one of them"
+//! ([`GrantCount::One`]); every other number is refused ([`from_source`]).
+//!
 //! Every other term, duration or player refuses `shape:permission to play named cards`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
@@ -32,15 +41,15 @@ use super::only;
 use crate::fields;
 use crate::json::Value;
 use crate::lower::effect_on::{in_exile, moved};
-use crate::lower::filter::{filter, player_ref, set};
+use crate::lower::filter::{filter, is_linked, player_ref, set};
 use crate::lower::lanes::m1_thisway::with;
 use crate::lower::lanes::pick_set::KEPT_SET;
 use crate::lower::library::look_read::exiled_as;
 use crate::lower::statics::check_keys;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, GrantPrice, GrantUntil, PlayGrant};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet};
 
 fn deny() -> Refusal {
     shape("permission to play named cards")
@@ -194,6 +203,73 @@ fn unlooked(v: &Value) -> Value {
     }
 }
 
+/// The permission's player in `v` who may look at and play what the instruction `r` moved.
+fn may_look<'a>(v: &'a Value, r: &Value) -> Option<&'a Value> {
+    if kind(v) == Some("CreateContinuousEffect") {
+        let p = permission(args(v))?;
+        let look = p.get("terms")?.get("may_look")? == &Value::Bool(true);
+        return (look && cards_of(p.get("cards")?)? == r)
+            .then(|| player(args(v)))
+            .flatten();
+    }
+    match v {
+        Value::Obj(m) => m.iter().find_map(|(_, x)| may_look(x, r)),
+        Value::Arr(xs) => xs.iter().find_map(|x| may_look(x, r)),
+        _ => None,
+    }
+}
+
+/// `[LookAt(top n of a library, by p), Move(those cards, exile face down)]`, the pair before `all`'s
+/// permission for `p` to look at and play them: the exile of the top cards. All that `p` saw is
+/// what `p` may look at (CR 701.20e, 406.3).
+fn seen_and_exiled(look: &Value, exile: &Value, all: &Value) -> Option<Value> {
+    let (l, m) = (args(look).get("operation")?, args(exile).get("operation")?);
+    if kind(l) != Some("LookAt") || kind(m) != Some("Move") {
+        return None;
+    }
+    let (l, a) = (args(l), args(m));
+    let seen = a.get("objects").filter(|o| kind(o) == Some("Observed"))?;
+    let same = args(look).get("result") == Some(args(seen));
+    let down = exiled_as(a.get("destination")?, "FaceDown");
+    let who = may_look(all, args(exile).get("result")?)?;
+    let cards = l.get("objects").filter(|o| kind(o) == Some("Take"))?;
+    (same && down && l.get("player") == Some(who)).then(|| {
+        let a = with(a, "objects", cards.clone());
+        with(
+            exile,
+            "args",
+            with(args(exile), "operation", with(m, "args", a)),
+        )
+    })
+}
+
+/// `v`, a part of the ability `all`, with each such pair as its exile; `None` when it has none.
+fn seen_by_its_player(v: &Value, all: &Value) -> Option<Value> {
+    match v {
+        Value::Obj(m) => {
+            let new: Vec<_> = m.iter().map(|(_, x)| seen_by_its_player(x, all)).collect();
+            new.iter().any(Option::is_some).then(|| {
+                let of = |((k, x), n): (&(String, Value), Option<Value>)| {
+                    (k.clone(), n.unwrap_or_else(|| x.clone()))
+                };
+                Value::Obj(m.iter().zip(new).map(of).collect())
+            })
+        }
+        Value::Arr(xs) => {
+            let (mut out, mut found, mut i) = (Vec::with_capacity(xs.len()), false, 0);
+            while let Some(x) = xs.get(i) {
+                let pair = xs.get(i + 1).and_then(|y| seen_and_exiled(x, y, all));
+                i += 1 + usize::from(pair.is_some());
+                let new = pair.or_else(|| seen_by_its_player(x, all));
+                found |= new.is_some();
+                out.push(new.unwrap_or_else(|| x.clone()));
+            }
+            found.then_some(Value::Arr(out))
+        }
+        _ => None,
+    }
+}
+
 /// Whether `v` names a library, or the top cards of one.
 fn library(v: &Value) -> bool {
     match v {
@@ -207,9 +283,14 @@ fn library(v: &Value) -> bool {
 /// Whether the result `r` is what an instruction in `v` moved from elsewhere than a library.
 fn from_elsewhere(v: &Value, r: &Value) -> bool {
     let own = v.get("operation").is_some_and(|op| {
-        v.get("result") == Some(r)
-            && kind(op) == Some("Move")
-            && !args(op).get("objects").is_none_or(library)
+        // A move of cards a player or chance chose first has them in its steps (CR 608.2d).
+        let chosen = args(op).get("action").and_then(kind) == Some("Move");
+        let of = match kind(op) {
+            Some("Move") => args(op).get("objects"),
+            Some("WithSelections") if chosen => args(op).get("steps"),
+            _ => None,
+        };
+        v.get("result") == Some(r) && !of.is_none_or(library)
     });
     own || match v {
         Value::Obj(m) => m.iter().any(|(_, x)| from_elsewhere(x, r)),
@@ -218,15 +299,48 @@ fn from_elsewhere(v: &Value, r: &Value) -> bool {
     }
 }
 
+/// Whether each change of the effect `a`, two or more, is a permission to play cards.
+fn several(a: &Value) -> bool {
+    let play = |c: &Value| only(args(c)).is_some_and(|(k, _)| k == "PlayPermission");
+    let changes = a.get("changes").and_then(Value::arr).unwrap_or(&[]);
+    changes.len() > 1 && changes.iter().all(play)
+}
+
+/// The effects of the instruction `i`: one for each permission it gives (CR 611.2a), when it
+/// gives several.
+fn apart(i: &Value) -> Vec<Value> {
+    let op = args(i).get("operation");
+    let Some(op) = op.filter(|op| kind(op) == Some("CreateContinuousEffect") && several(args(op)))
+    else {
+        return vec![each_apart(i)];
+    };
+    let of = |c: &Value| {
+        let a = with(args(op), "changes", Value::Arr(vec![c.clone()]));
+        with(i, "args", with(args(i), "operation", with(op, "args", a)))
+    };
+    let changes = args(op).get("changes").and_then(Value::arr);
+    changes.unwrap_or(&[]).iter().map(of).collect()
+}
+
+/// `v` with each effect of several permissions as one effect for each.
+fn each_apart(v: &Value) -> Value {
+    match v {
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), each_apart(x))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().flat_map(apart).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// Whether some permission in `v`, a part of the ability `all`, is one this module takes; `hides`:
 /// whatever it says.
 fn any(v: &Value, all: &Value, hides: bool) -> bool {
     let own = kind(v) == Some("CreateContinuousEffect")
         && permission(args(v)).is_some_and(|p| {
-            let d = args(v).get("duration").and_then(only).map(|(d, _)| d);
+            let d = args(v).get("duration");
+            let d = d.and_then(|d| d.str().or_else(|| only(d).map(|(d, _)| d)));
             let lasts = matches!(
                 d,
-                Some("UntilEndOfNextTurn" | "WhileExiled" | "WhileAnyExiled")
+                Some("EndOfTurn" | "UntilEndOfNextTurn" | "WhileExiled" | "WhileAnyExiled")
             );
             p.get("cards")
                 .and_then(cards_of)
@@ -270,6 +384,12 @@ fn one_form(v: &Value) -> Value {
 
 /// Credits the cards of each permission of `v`, which the one form names another way.
 fn credit(v: &Value) {
+    if kind(v) == Some("CreateContinuousEffect") && several(args(v)) {
+        fields::consume(
+            v,
+            "CR 611.2a: each permission is lowered as an effect of its own",
+        );
+    }
     if let Some(cards) = v.get("PlayPermission").and_then(|p| p.get("cards")) {
         fields::consume(cards, "CR 400.7: the cards the move put into exile");
     }
@@ -286,6 +406,25 @@ fn credit(v: &Value) {
     }
 }
 
+/// Credits the look of each pair in `v`, a part of the ability `all`, that [`seen_by_its_player`]
+/// says as its exile.
+fn credit_seen(v: &Value, all: &Value) {
+    match v {
+        Value::Obj(m) => m.iter().for_each(|(_, x)| credit_seen(x, all)),
+        Value::Arr(xs) => {
+            for (i, x) in xs.iter().enumerate() {
+                let pair = xs.get(i + 1).and_then(|y| seen_and_exiled(x, y, all));
+                if pair.is_some() {
+                    let why = "CR 406.3: who looked at the cards is who may look at them in exile";
+                    fields::consume(x, why);
+                }
+                credit_seen(x, all);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The copy of a spell's branch `v` with its permissions of this module in the one form, or `None`
 /// for a branch without one. Whoever lowers the copy credits the original by [`credited`].
 pub(in crate::lower) fn branch(v: &Value) -> Option<Value> {
@@ -298,21 +437,67 @@ pub(in crate::lower) fn credited(since: fields::Mark, v: &Value, copy: &Value) {
     credit(v);
 }
 
+/// Whether the ability `a` targets any number of cards of a graveyard and says no owner of it.
+/// The one card of this shape says whose, and the data has lost it: any graveyard would be a
+/// wrong play (CR 115.1).
+fn graveyard_of_nobody(a: &Value) -> bool {
+    fn owned(v: &Value) -> bool {
+        match v {
+            Value::Obj(m) => kind(v) == Some("InZone") || m.iter().any(|(_, x)| owned(x)),
+            Value::Arr(xs) => xs.iter().any(owned),
+            _ => false,
+        }
+    }
+    let targets = args(a).get("announcement").and_then(|n| n.get("targets"));
+    targets.and_then(Value::arr).unwrap_or(&[]).iter().any(|t| {
+        let zones = t
+            .get("kind")
+            .and_then(|k| k.get("Object"))
+            .and_then(|o| o.get("zones"));
+        let zones = zones.and_then(Value::arr).unwrap_or(&[]);
+        t.get("count").and_then(Value::str) == Some("AnyNumber")
+            && zones.iter().any(|z| z.str() == Some("Graveyard"))
+            && null(t.get("players"))
+            && !t.get("filter").is_some_and(owned)
+    })
+}
+
 /// An ability with a permission of this module, lowered from a copy with it in the one form.
 pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
-    let hides = hides(a);
-    let plain = if hides { unlooked(a) } else { a.clone() };
+    let seen = seen_by_its_player(a, a);
+    let hides = seen.is_some() || hides(a);
+    let plain = each_apart(&match seen {
+        Some(copy) => copy,
+        None if hides => unlooked(a),
+        None => a.clone(),
+    });
     if hides && shows_others(&plain) {
         return Some(Err(shape("hidden cards another player may look at")));
     }
     if !any(&plain, &plain, hides) {
         return None;
     }
+    if graveyard_of_nobody(a) {
+        return Some(Err(shape(
+            "permission over any number of cards of any graveyard",
+        )));
+    }
     let copy = one_form(&plain);
     let since = fields::mark();
-    let r = crate::lower::ability::ability(&copy);
+    let mut r = crate::lower::ability::ability(&copy);
     if r.is_ok() {
         credited(since, a, &copy);
+        credit_seen(a, a);
+    }
+    // Test-only wrong lowering (CR 611.2a): of several permissions the first alone is given.
+    if let Ok(Ability::Activated { body, .. }) = &mut r
+        && crate::toggle::on("earlier-one-permission-of-several")
+    {
+        let mut n = 0;
+        body.effects.retain(|e| {
+            n += u8::from(matches!(e, Effect::PlayGrant(_)));
+            n < 2 || !matches!(e, Effect::PlayGrant(_))
+        });
     }
     Some(r)
 }
@@ -351,22 +536,24 @@ fn until(a: &Value, who: &Value, cards: &Value) -> Option<GrantUntil> {
     }
 }
 
-/// The price of a permission's terms and whether they exile its spell; `None` for any other term
+/// The price of a permission's terms, whether they exile its spell and whether they let the player look; `None` for any other term
 /// but the condition, which [`condition`] reads.
-fn terms(p: &Value) -> Option<(GrantPrice, bool)> {
+fn terms(p: &Value) -> Option<(GrantPrice, bool, bool)> {
     let Some(t) = p.get("terms").filter(|t| !t.is_null()) else {
-        return Some((GrantPrice::Own, false));
+        return Some((GrantPrice::Own, false, false));
     };
-    let (mut free, mut spend, mut into_exile) = (false, None, false);
+    let (mut free, mut spend, mut into_exile, mut look) = (false, None, false, false);
     for (k, _) in t.obj()? {
         let v = t.get(k)?;
         let inert =
             v.is_null() || matches!(v, Value::Bool(false)) || v.arr().is_some_and(<[_]>::is_empty);
         match (k.as_str(), v.str()) {
             _ if inert => {}
-            ("condition", _) => {}
+            // Each caller reads it: [`count`].
+            ("condition" | "limit", _) => {}
             ("cost", Some("Normal")) => {}
             ("into_exile", _) if v == &Value::Bool(true) => into_exile = true,
+            ("may_look", _) if v == &Value::Bool(true) => look = true,
             ("cost", Some("Free")) => free = true,
             ("spend_as", Some("AnyColor")) => spend = Some(GrantPrice::AnyColour),
             ("spend_as", Some("AnyType")) => spend = Some(GrantPrice::AnyType),
@@ -378,11 +565,14 @@ fn terms(p: &Value) -> Option<(GrantPrice, bool)> {
         (false, s) => s.unwrap_or(GrantPrice::Own),
         (true, Some(_)) => return None,
     };
-    Some((price, into_exile))
+    Some((price, into_exile, look))
 }
 
 /// One `CreateContinuousEffect` by its arguments: a permission in the one form, else `None`.
 pub(super) fn effect(a: &Value) -> Option<Result<Effect, Refusal>> {
+    if let Some(p) = from_source(a) {
+        return Some(p.and_then(|p| grant_from_source(a, &p)));
+    }
     let p = permission(a).filter(|p| {
         p.get("cards")
             .is_some_and(|c| one_set(c) || own_card(c) || target(c))
@@ -420,7 +610,10 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
     let who = player(a).ok_or_else(deny)?;
     let node = p.get("cards").ok_or_else(deny)?;
     let until = until(a, who, node).ok_or_else(deny)?;
-    let (price, into_exile) = terms(p).ok_or_else(deny)?;
+    let (price, into_exile, look) = terms(p).ok_or_else(deny)?;
+    let count = count(p)
+        .filter(|n| *n == GrantCount::Each)
+        .ok_or_else(deny)?;
     let exile =
         matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
     let cards = match set(node)? {
@@ -430,18 +623,151 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         | ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => s,
         _ => return Err(deny()),
     };
+    let action = p.get("action").and_then(Value::str);
+    let spells = match (action, filter(p.get("filter").ok_or_else(deny)?)?) {
+        // No spell is a land (CR 305.1, 305.9): the permission covers land plays alone.
+        (Some("PlayLand"), Filter::Any) => Filter::Type(CardType::Land),
+        (Some("PlayLand"), _) => return Err(deny()),
+        (_, f) => f,
+    };
     Ok(Effect::PlayGrant(Box::new(PlayGrant {
         cards,
         player: player_ref(who)?,
         until,
-        cast_only: match p.get("action").and_then(Value::str) {
+        cast_only: match action {
+            Some("Either" | "PlayLand") => false,
+            Some("CastSpell") => true,
+            _ => return Err(deny()),
+        },
+        price,
+        spells,
+        cond: condition(a, p)?,
+        into_exile,
+        look,
+        count,
+    })))
+}
+
+/// How many cards the permission `p` is for: its term `limit`, none of which means each of them.
+fn count(p: &Value) -> Option<GrantCount> {
+    match p.get("terms").and_then(|t| t.get("limit")) {
+        n if null(n) => Some(GrantCount::Each),
+        Some(n) => {
+            let ("Total", n) = only(n)? else {
+                return None;
+            };
+            (n.int() == Some(1)).then_some(GrantCount::One)
+        }
+        None => None,
+    }
+}
+
+/// A permission over the cards exiled with the source: what holds its action and terms, its cards, the
+/// spells it is for and how many.
+struct FromSource<'a> {
+    of: &'a Value,
+    cards: &'a Value,
+    spells: Option<&'a Value>,
+    count: GrantCount,
+}
+
+/// The one permission of the effect `a` over the cards exiled with the source that says more than
+/// `player_rule::turn` reads (CR 607.2a); `None` for every other effect.
+fn from_source(a: &Value) -> Option<Result<FromSource<'_>, Refusal>> {
+    let [change] = a.get("changes")?.arr()? else {
+        return None;
+    };
+    let (name, v) = (kind(change) == Some("PlayerRule"))
+        .then(|| only(args(change)))
+        .flatten()?;
+    if name == "PlayPermission" {
+        let cards = v.get("cards").filter(|c| is_linked(c))?;
+        let more = !crate::lower::play::bare(v);
+        let keys = ["action", "cards", "filter", "origins", "terms"];
+        return more.then(|| {
+            check_keys(v, &keys)?;
+            Ok(FromSource {
+                of: v,
+                cards,
+                spells: v.get("filter"),
+                count: count(v).ok_or_else(deny)?,
+            })
+        });
+    }
+    // "You may cast a spell from among them": one play of exactly one of them, once in the turn, at the
+    // spell's own timing (CR 601.3, 304.5).
+    let program = (name == "SpecialAction")
+        .then(|| v.get("body").filter(|b| kind(b) == Some("Program")))??;
+    let program = args(program);
+    let [one] = program.get("instructions")?.arr()? else {
+        return None;
+    };
+    let play = args(one)
+        .get("operation")
+        .filter(|o| kind(o) == Some("PlayCards"))?;
+    let (play, set) = (args(play), args(play).get("cards")?);
+    let (spells, cards) = match kind(set) {
+        Some("Matching") => (args(set).get("filter"), args(set).get("objects")?),
+        _ => (None, set),
+    };
+    is_linked(cards).then(|| {
+        check_keys(v, &["body", "instant_speed", "limit"])?;
+        check_keys(program, &["instructions"])?;
+        check_keys(play, &["action", "actor", "cards", "count", "terms"])?;
+        let one = |n: Option<(&str, &Value)>, name: &str| {
+            n.is_some_and(|(k, n)| k == name && n.int().or_else(|| args(n).int()) == Some(1))
+        };
+        let once = one(v.get("limit").and_then(only), "EachTurn")
+            && one(play.get("count").and_then(only), "Exactly")
+            && v.get("instant_speed") == Some(&Value::Bool(false));
+        let own = play.get("actor").filter(|p| kind(p) == Some("One"));
+        let own = own.is_some_and(|p| kind(args(p)) == Some("AbilityController"));
+        if !once || !own || count(play) != Some(GrantCount::Each) {
+            return Err(deny());
+        }
+        Ok(FromSource {
+            of: play,
+            cards,
+            spells,
+            count: GrantCount::One,
+        })
+    })
+}
+
+/// The effect `a` whose permission [`from_source`] read as `p`: for the turn, and for what its source
+/// exiles while it lasts, so the set is not one locked as it begins (CR 611.2c).
+fn grant_from_source(a: &Value, p: &FromSource<'_>) -> Result<Effect, Refusal> {
+    let keys = [
+        "kind",
+        "affected",
+        "changes",
+        "duration",
+        "evaluation",
+        "source",
+    ];
+    check_keys(a, &keys)?;
+    let live = a.get("evaluation").and_then(Value::str) == Some("LiveObjects");
+    let turn = a.get("duration").and_then(Value::str) == Some("EndOfTurn");
+    let who = player(a).ok_or_else(deny)?;
+    let (price, into_exile, look) = terms(p.of).ok_or_else(deny)?;
+    let cond = p.of.get("terms").and_then(|t| t.get("condition"));
+    if !live || !turn || into_exile || look || !null(cond) {
+        return Err(deny());
+    }
+    Ok(Effect::PlayGrant(Box::new(PlayGrant {
+        cards: set(p.cards)?,
+        player: player_ref(who)?,
+        until: GrantUntil::EndOfTurn,
+        cast_only: match p.of.get("action").and_then(Value::str) {
             Some("Either") => false,
             Some("CastSpell") => true,
             _ => return Err(deny()),
         },
         price,
-        spells: filter(p.get("filter").ok_or_else(deny)?)?,
-        cond: condition(a, p)?,
-        into_exile,
+        spells: p.spells.map_or(Ok(Filter::Any), filter)?,
+        cond: None,
+        into_exile: false,
+        look: false,
+        count: p.count,
     })))
 }

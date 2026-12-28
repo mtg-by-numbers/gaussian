@@ -13,6 +13,7 @@
 //! other IR shape of the lane refuses `engine:m1p combat not built`.
 
 use crate::filter::Refusal;
+use crate::routine::next_attack;
 use crate::routine::sacrifice::free_set;
 use crate::routine::{
     Compiled, Text, emit_choose_hand_word, event_group_filter_ref, filter_ref, player,
@@ -74,8 +75,8 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 }
 
 /// "Put a card from your hand onto the battlefield tapped and attacking"
-/// (CR 508.4): the choice of `PutFromHand`, then per card the put (tapped,
-/// not batched: the register then names the new object, CR 400.7),
+/// (CR 508.4): the choice of `PutFromHand`, then per card `next_attack` (it attacks as it enters,
+/// 611.3c), the put (tapped, not batched: the register then names the new object, CR 400.7),
 /// `ENTER_ATTACKING` against what the source attacks and `RESELECT`, which
 /// lets the controller choose the player or planeswalker it attacks. The
 /// creature is never declared, so no attack trigger fires.
@@ -137,12 +138,20 @@ fn put_attacking_loop(set_reg: u8, seat: &str, t: &mut Text<'_>) -> Result<(), R
     let head = t.pc();
     t.lines.push(String::new());
     let (r, d) = (t.reg()?, t.reg()?);
-    t.lines
-        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #1"));
     // Scoped wrong compile (CR 508.4): the card enters and never attacks.
-    if !crate::toggle::on("put-attacking-not-attacking") {
+    let attacks = !crate::toggle::on("put-attacking-not-attacking");
+    if attacks {
         t.lines
             .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
+        // CR 508.4: no player is named, so one who has left is not the only one to attack.
+        // Scoped wrong compile: it attacks only what the source did.
+        let any = !crate::toggle::on("put-attacking-only-what-the-source-attacked");
+        let how = u16::from(any) * gx_prog::op::next_attack::ANY;
+        t.lines.push(next_attack(&format!("r{d}"), how));
+    }
+    t.lines
+        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #1"));
+    if attacks {
         t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
         t.lines.push(format!("RESELECT r{r}, #0"));
     }
@@ -174,9 +183,13 @@ fn put_self_attacking(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         1
     };
     t.lines.push(format!("LOAD r{r}, ctx.self"));
+    let attacks = !crate::toggle::on("ninjutsu-not-attacking");
+    if attacks {
+        t.lines.push(next_attack("ctx.event_a", 0));
+    }
     t.lines
         .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{flags}"));
-    if !crate::toggle::on("ninjutsu-not-attacking") {
+    if attacks {
         t.lines.push(format!("ENTER_ATTACKING r{r}, ctx.event_a"));
     }
     Ok(())

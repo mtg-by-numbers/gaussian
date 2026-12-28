@@ -3,7 +3,7 @@
 //!
 //! Design: [11-copy-faces.md](../../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{PlayerDeed, TriggerEvent};
 use gx_ir::effect::Body;
 use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
@@ -262,14 +262,12 @@ fn other_object(
     }
 }
 
-/// The constant amount `body` divides among a triggered ability's targets
-/// (CR 603.3d, 601.2d); refuses a non-constant total, a modal trigger, or one
+/// The amount `body` divides among a triggered ability's targets, a constant or the number its
+/// run word reads (CR 603.3d, 601.2d); refuses a modal trigger, or one
 /// whose `choices` run already carries an event group.
 fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
     let divide = upto::divide(body)?;
-    if divide != 0
-        && (divide & gx_prog::spell::DIVIDE_READ != 0 || modes > 0 || this & this::GROUP != 0)
-    {
+    if divide != 0 && (modes > 0 || this & this::GROUP != 0) {
         return Err("compile:divided total".into());
     }
     Ok(divide)
@@ -383,7 +381,14 @@ fn check_event_reads(
     }
     // CR 603.2: the events that carry another object are `gx-core::trigger::group::event_other`'s.
     if gx_prog::spell::names_other(&c.ops)
-        && (batch || held || !matches!(ev, TriggerEvent::BecomesTarget { .. }))
+        && (batch
+            || held
+            || !matches!(
+                ev,
+                TriggerEvent::BecomesTarget { .. }
+                    | TriggerEvent::PlayerBecomesTarget { .. }
+                    | TriggerEvent::Activated { .. }
+            ))
     {
         return Err("engine:event's other object of this trigger".into());
     }
@@ -402,7 +407,6 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             } => this::FROM_ZONE,
             _ if library::excepts(ev) => this::FROM_ZONE,
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
-            TriggerEvent::BecomesTarget { names_it: true, .. } => this::STACK_OBJECT,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
             TriggerEvent::CountersPut { .. } | TriggerEvent::EachCounterPut { .. } => {
@@ -462,13 +466,10 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
         // CR 508.3f, 509.3g: the declaration's row for an attacker with no blocker.
-        T::AttacksUnblocked(f) => {
-            if crate::toggle::on("attacks-unblocked-as-attack") {
-                (On::Attacks, seat::ANY, f)
-            } else {
-                (On::Unblocked, seat::ANY, f)
-            }
+        T::AttacksUnblocked(f) if crate::toggle::on("attacks-unblocked-as-attack") => {
+            (On::Attacks, seat::ANY, f)
         }
+        T::AttacksUnblocked(f) => (On::Unblocked, seat::ANY, f),
         T::CastTargeting { .. } | T::CastTargetingOnly { .. } => targeting::parts(ev)?,
         T::TurnedFaceUp(_) | T::TurnsFaceUp { .. } | T::BecomesPlotted(_) => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
@@ -504,11 +505,15 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         // CR 603.10a, 404.1: the graveyard's owner is the row's seat relation;
         // the card is tested as it was in the graveyard.
         T::LeavesGraveyard { players, objects } => (On::LeaveGraveyard, seat_of(players)?, objects),
-        T::BecomesTarget { .. } | T::PlayerBecomesTarget { .. } => targeting::parts(ev)?,
+        T::BecomesTarget { .. } | T::PlayerBecomesTarget { .. } | T::Activated { .. } => {
+            targeting::parts(ev)?
+        }
         // CR 700.13: the criminal is the `Act` row's seat; no object.
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
         // CR 700.14: the spender is the `Act` row's seat; no object.
         T::Expends { players, n } => (On::Expend(*n), seat_of(players)?, &ANY),
+        // CR 603.2: who does it is the event's seat; no object.
+        T::Does(deed, p) => (deed_on(*deed), seat_of(p)?, &ANY),
         // CR 700.17: the chooser is the `Act` row's seat; no object.
         T::FacesDilemma(p) => (On::Dilemma, seat_of(p)?, &ANY),
         // CR 107.14: the seat that gets the energy is the row's seat relation.
@@ -561,6 +566,15 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         | T::AttacksWith { .. }
         | T::AttacksTogether { .. } => attack_parts(ev)?,
     })
+}
+
+/// The event of a player's deed (CR 603.2).
+fn deed_on(deed: PlayerDeed) -> On {
+    match deed {
+        PlayerDeed::RingTempts => On::RingTempts,
+        PlayerDeed::Proliferates => On::Proliferates,
+        PlayerDeed::CompletesDungeon => On::CompletesDungeon,
+    }
 }
 
 /// The kind of an inert row: no event is heard for it.
@@ -624,12 +638,12 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // the row hears; `atkwith::cond` counts the attackers of that defender.
         T::AttacksEachDefender {
             attackers,
-            opponents,
+            players,
             walkers,
             ..
         } => (
             On::Attacks,
-            if *opponents { seat::OTHERS } else { 0 } | if *walkers { seat::WALKERS } else { 0 },
+            super::atkwith::defenders(players)? | if *walkers { seat::WALKERS } else { 0 },
             attackers,
         ),
         // CR 508.3b, 303.4, 701.3a: only the seat the source is attached to is
@@ -715,7 +729,7 @@ fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(
     if filter.reads_worn() && !live_subject(x) {
         return Err("engine:attachment state of a gone object".into());
     }
-    if filter.reads_family() {
+    if filter.reads_family() || filter.reads_abilities_now() {
         return Err("engine:keyword family of a gone object".into());
     }
     // "Modified" counts counters as part of the attachment test (CR 700.9).

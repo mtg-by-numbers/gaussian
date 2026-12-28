@@ -17,9 +17,21 @@ use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 /// kicked-only one. A spell with no kicked-only target pays one test.
 #[inline]
 pub(super) fn has_kick_targets(s: &Spell<'_>) -> bool {
-    s.targets
-        .last()
-        .is_some_and(|t| t.kicked_only || t.unkicked_only)
+    s.targets.last().is_some_and(|t| {
+        t.kicked_only
+            || t.unkicked_only
+            || (t.gift_only && s.targets.iter().any(|t| t.unkicked_only))
+    })
+}
+
+/// Whether the optional extra that spell `o` offers was chosen: a kick (CR 702.33d), or the promise
+/// of its gift (CR 702.174a). No card offers both with targets of its own (`gx-compile` refuses it).
+#[inline]
+pub(super) fn extra<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> bool {
+    gx_prog::casting::kick::total(kicks_of(g, o)) != 0
+        || (spell.gift
+            && gift::promised(g, o)
+            && !gx_state::mutant::on("promised-gift-keeps-declined-target"))
 }
 
 #[inline]
@@ -41,15 +53,15 @@ pub(super) fn targets_for(spell: &Spell<'_>, kicks: u16) -> usize {
     spell.targets.iter().position(drop).unwrap_or(n)
 }
 
-/// The targets of `spell`, cast as stack object `o`, that it announces (CR 702.33g):
-/// every one when it was kicked, else those before the first kicked-only one. One test
-/// for a spell with no kicked-only target.
+/// The targets of `spell`, cast as stack object `o`, that it announces (CR 702.33g, 702.174m):
+/// every one when it was kicked or its gift promised, else those before the first that is only for
+/// that. Two tests for a spell with no such target.
 pub(super) fn active_targets<'a, G: EmitStore + ?Sized>(
     g: &mut G,
     spell: &Spell<'a>,
     o: ObjRef,
 ) -> &'a [gx_prog::spell::Target] {
-    if !has_kick_targets(spell) {
+    if !has_kick_targets(spell) && !spell.gift {
         return spell.targets;
     }
     active_kicked(g, spell, o)
@@ -61,7 +73,11 @@ fn active_kicked<'a, G: EmitStore + ?Sized>(
     spell: &Spell<'a>,
     o: ObjRef,
 ) -> &'a [gx_prog::spell::Target] {
-    let n = targets_for(spell, kicks_of(g, o));
+    let mut n = targets_for(spell, kicks_of(g, o));
+    // Engine point (CR 601.2c, 702.174m, wrong): a declined gift's target is still to come.
+    if spell.gift && !gx_state::mutant::on("declined-gift-target-still-to-come") {
+        n = n.min(gift::target_count(spell, gift::promised(g, o)));
+    }
     if gx_state::mutant::on("unkicked-lookahead-reads-kicked-target") {
         return spell.targets;
     }
@@ -81,7 +97,7 @@ pub(super) fn check_order(spell: &Spell<'_>) -> Result<(), StepError> {
     for t in spell.targets.iter().take(8) {
         if (t.kicked_only && t.unkicked_only)
             || (kicked && !t.kicked_only)
-            || (unkicked && !t.unkicked_only && !t.kicked_only)
+            || (unkicked && !t.unkicked_only && !t.kicked_only && !t.gift_only)
         {
             return Err(StepError::OutOfRange);
         }
@@ -89,7 +105,10 @@ pub(super) fn check_order(spell: &Spell<'_>) -> Result<(), StepError> {
         unkicked |= t.unkicked_only;
         gift |= t.gift_only;
     }
-    if gift && (kicked || unkicked) {
+    // The targets of a declined gift end with a promised one, which `gift::target_count` cuts off.
+    if (gift && kicked)
+        || (spell.gift && unkicked && !spell.targets.last().is_some_and(|t| t.gift_only))
+    {
         return Err(StepError::OutOfRange);
     }
     Ok(())
@@ -103,8 +122,8 @@ pub(super) fn kicks_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u16 {
         .map_or(0, crate::act::lki::slot_kicks)
 }
 
-/// Drops the kicked-only targets of `p` when stack object `o` was not kicked
-/// (CR 702.33g). One test for a spell without one.
+/// Drops the kicked-only targets of `p` when stack object `o` was not kicked, and those for a spell
+/// without its optional extra when it was, or its gift was promised (CR 702.33g, 702.174m). One test for a spell without one.
 #[inline]
 pub(crate) fn restrict_kicked<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -128,13 +147,13 @@ fn restrict_unkicked<G: EmitStore + ?Sized>(
     p.without(unkicked_mask(g, spell, o))
 }
 
-/// The target indices gated off by kick state on stack object `o` (CR 702.33g):
+/// The target indices gated off by [`extra`] on stack object `o` (CR 702.33g, 702.174m):
 /// those registers hold no target, so resolution marks them dead (608.2b).
 pub fn unkicked_mask<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> u8 {
     if !has_kick_targets(spell) {
         return 0;
     }
-    let kicked = gx_prog::casting::kick::total(kicks_of(g, o)) != 0;
+    let kicked = extra(g, spell, o);
     if !kicked && gx_state::mutant::on("unkicked-announces-kicked-target") {
         return 0;
     }
@@ -162,7 +181,8 @@ pub(super) fn lookahead<G: EmitStore + ?Sized>(
     u16::from(m) >> (i + 1).min(8) == 0
 }
 
-/// Whether choosing `kicked` would lead to a required target with no candidate (F24).
+/// Whether choosing `kicked` would lead to a required target with no candidate (F24). Not `kicked`:
+/// also a gift declined (CR 702.174m).
 pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
@@ -190,7 +210,7 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
         use candidates::feasible::joint;
-        let sk = joint::inactive_mask(spell.targets, true, kicked, 0);
+        let sk = joint::inactive_mask(spell.targets, kicked, 0);
         let rg = 0..spell.targets.len().min(8);
         return Ok(!joint::distinct_words(
             cx,
@@ -208,9 +228,8 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 /// Whether promising a gift would lead to a target stage with nothing to
 /// choose (CR 702.174m, 601.2c, 734.1; F24): some required (`!up_to`)
 /// gift-only target of `spell` has no legal candidate. A spell with no
-/// gift-only target pays one test. A gift-only target whose filter reads X,
-/// earlier targets, or the promised opponent (`EVENT_PLAYER`, written by the
-/// promise itself) is left offered here; no card in the four decks needs it.
+/// gift-only target pays one test. A gift-only target whose filter reads X
+/// or the promised opponent (`EVENT_PLAYER`, written by the promise itself) is left offered here.
 pub(super) fn gift_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
@@ -240,7 +259,7 @@ fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         if !t.gift_only || candidates::upto::optional(up_to, i) {
             continue;
         }
-        if t.filter.needs & (needs::X | needs::TARGETS | needs::EVENT_PLAYER) != 0 {
+        if t.filter.needs & (needs::X | needs::EVENT_PLAYER) != 0 {
             skip |= 1 << i;
             continue;
         }
@@ -249,7 +268,7 @@ fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
     }
     if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
-        let sk = candidates::feasible::joint::inactive_mask(spell.targets, false, false, skip);
+        let sk = candidates::feasible::joint::inactive_mask(spell.targets, true, skip);
         if !candidates::feasible::joint::distinct_words(
             cx,
             spell.targets,
@@ -308,7 +327,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = cx.read(at + SEAT, 1) as u8;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let total = divide::total(cx, &spell, (o, seat), at)?;
+        let total = divide::total(cx, (&spell, false), (o, seat), Some(at))?;
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         (u32::from(lo), u32::from(hi))
     } else {
@@ -453,7 +472,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let words = divide::words(cx.g, prog, &spell, o);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let total = divide::total(cx, &spell, (o, seat), at)?;
+        let total = divide::total(cx, (&spell, false), (o, seat), Some(at))?;
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         if v < u32::from(lo) || v > u32::from(hi) {
             return Err(StepError::OutOfRange);

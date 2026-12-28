@@ -126,6 +126,11 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         format!("FOR_EACH_SEAT r{o}, #{}, #{end}", seats::ALL),
     );
     t.lines.push("BATCH_CLOSE".into());
+    // CR 701.34a: they proliferated, whatever they chose. Scoped wrong compile: no event.
+    if !crate::toggle::on("proliferate-not-heard") {
+        let id = gx_prog::enter::DESIGNATE_PROLIFERATED;
+        t.lines.push(format!("DESIGNATE {who}, #{id}, #0"));
+    }
     c.regs = c.regs.max(t.next);
     t.next = mark;
     Ok(())

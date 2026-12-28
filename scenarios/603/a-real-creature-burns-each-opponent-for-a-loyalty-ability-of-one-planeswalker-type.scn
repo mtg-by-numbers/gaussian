@@ -1,0 +1,77 @@
+# CR 603.2, 205.3j. As its controller activates a loyalty ability of a planeswalker of the type it names, the creature
+# with Oracle id 0a865453 deals 1 damage to each opponent. A planeswalker of another type, and one of that type that an
+# opponent controls, are not heard.
+scenario a-real-creature-burns-each-opponent-for-a-loyalty-ability-of-one-planeswalker-type
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate loyalty oracle multiplayer
+def "Card A" oracle 0a865453-ddc8-4403-8f1e-5752e3582458
+def "Card W" oracle 536c1112-694f-42f8-a7b1-604389e54a95
+def "Card L" oracle a6c05941-2cfb-4dac-a7c0-ab808187eb7c
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card W" as @w counter loyalty 3
+card p1 battlefield "Card L" as @l counter loyalty 5
+card p2 battlefield "Card W" as @o counter loyalty 3
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 activate @o ability 0 target p1
+[expect]
+events TriggerPend 0
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @l ability 0 target p2
+[expect]
+events TriggerPend 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w ability 0 target p2
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+life p1 39
+life p2 39
+life p3 39
+life p4 39
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+life p2 38
+life p3 39
+stack 0

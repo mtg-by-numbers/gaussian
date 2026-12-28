@@ -68,6 +68,10 @@ group! {
     /// "If this (a creature an opponent controls) would die, exile it
     /// instead" applies to every permanent that dies (wrong, CR 614.1a).
     DiesInsteadAnyObject,
+    /// A permanent that goes to its owner's hand instead of dying is exiled (wrong, CR 614.1a).
+    DiesToHandExiled,
+    /// Tokens created under any player's control are multiplied for one player only (wrong, CR 614.1a).
+    AnyTokensTimesIsYours,
     /// "You gain twice that much life instead" gains that much plus two
     /// (wrong, CR 614.1a, 119.3).
     GainLifeTimesAdds,
@@ -78,6 +82,9 @@ group! {
     /// attacking" only puts it: it enters tapped and never attacks (wrong,
     /// CR 508.4).
     PutAttackingNotAttacking,
+    /// It attacks only what the source of the trigger attacked, so nobody once that player has left
+    /// (wrong, CR 508.4).
+    PutAttackingOnlyAtTheSources,
     /// A face with dethrone compiles without its trigger, so the creature
     /// never grows (wrong, CR 702.105a).
     DethroneNotCompiled,
@@ -267,6 +274,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ability-removes-a-counter-from-its-target"],
     ),
     (
+        M::AnyTokensTimesIsYours,
+        &["614.1a"],
+        &["a-real-enchantment-doubles-the-tokens-and-counters-of-every-player"],
+    ),
+    (
+        M::DiesToHandExiled,
+        &["614.6"],
+        &["a-real-enchanted-creature-that-would-die-returns-to-its-owners-hand"],
+    ),
+    (
         M::DiesInsteadAnyObject,
         &["701.8"],
         &[
@@ -290,6 +307,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-attack-trigger-puts-a-creature-from-hand-onto-the-attack",
             "a-real-attack-trigger-put-creature-may-attack-the-same-player",
+        ],
+    ),
+    (
+        M::PutAttackingOnlyAtTheSources,
+        &["508.4"],
+        &[
+            "a-real-creature-put-onto-the-attack-after-the-attacked-player-left-attacks-another",
+            "a-real-creature-put-onto-the-attack-attacks-the-one-player-who-is-left",
         ],
     ),
     (
@@ -407,8 +432,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-put-from-a-shown-hand-is-sacrificed-at-the-end-step",
             "a-real-creature-card-exiled-from-the-library-is-returned-to-hand-at-the-end-step",
             "a-real-creature-card-exiled-with-a-permanent-is-sacrificed-at-the-end-step-and-exiled",
-            "a-real-pair-of-lands-put-from-the-library-is-sacrificed-at-your-next-end-step",
-            "a-real-pair-of-land-reveals-waits-for-two-end-step-sacrifices",
             "a-real-pair-of-creatures-put-attacking-waits-for-two-returns-at-end-of-combat",
             "a-real-coin-flip-exiles-a-permanent-that-returns-at-the-end-step",
             "a-real-pair-of-creatures-from-the-library-waits-for-two-end-step-returns",
@@ -472,10 +495,16 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HistoryTestAfterMove, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
+    (M::DiesToHandExiled, "gx-compile::routine::m1p_zonerepl"),
+    (M::AnyTokensTimesIsYours, "gx-compile::replace"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
     (
         M::PutAttackingNotAttacking,
+        "gx-compile::routine::m1p_combat",
+    ),
+    (
+        M::PutAttackingOnlyAtTheSources,
         "gx-compile::routine::m1p_combat",
     ),
     (M::DethroneNotCompiled, "gx-compile::mech::dethrone"),
@@ -544,9 +573,12 @@ pub const fn toggle(m: M) -> &'static str {
         M::HistoryTestAfterMove => "history-test-after-move",
         M::RemoveCountersAdds => "remove-counters-adds",
         M::DiesInsteadAnyObject => "dies-instead-any-object",
+        M::DiesToHandExiled => "dies-to-hand-exiled",
+        M::AnyTokensTimesIsYours => "any-tokens-times-is-yours",
         M::GainLifeTimesAdds => "gain-life-times-adds",
         M::DrawnOpOmitted => "drawn-op-omitted",
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",
+        M::PutAttackingOnlyAtTheSources => "put-attacking-only-what-the-source-attacked",
         M::DethroneNotCompiled => "dethrone-not-compiled",
         M::FoldResultRegisterReused => "fold-result-register-reused",
         M::DistinctSetIgnoresWhose => "distinct-set-ignores-whose",

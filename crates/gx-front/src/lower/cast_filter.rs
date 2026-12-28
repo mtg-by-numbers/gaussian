@@ -6,10 +6,11 @@
 //! zone), and for a hand or graveyard of "your" (or of the spell's caster when the enclosing
 //! cost modifier is restricted to the ability's controller, CR 112.2, 601.2i) an owner test
 //! beside it (a card in a hand or a graveyard is its owner's, CR 404.1, 108.3). `by` is absent
-//! or the ability's controller, as for the source's own test (`super::flow::cast_from`); no
-//! zone is refused by name (`shape:cast filter without a zone`), since "was cast" holds of every
-//! spell a cost is set for and of none elsewhere. Compile accepts the atom only at a cost
-//! modifier's spell filter.
+//! or the ability's controller, as for the source's own test (`super::flow::cast_from`).
+//! Compile accepts `CastFrom` only at a cost modifier's spell filter. With no zone and no `by`
+//! it is [`Filter::WasCast`], the fact of a spell or permanent (CR 601.2a, 707.10); with no zone
+//! and `by` it is refused (`shape:cast filter without a zone`), since the fact does not say who
+//! cast it.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -110,6 +111,14 @@ pub(super) fn is_caster_of_candidate(who: &Value) -> bool {
         && kind(args(args(who))) == Some("Candidate")
 }
 
+/// Whether `f` is "you cast it", with no zone named.
+pub(super) fn cast_by_you(f: &Value) -> bool {
+    let a = args(f);
+    kind(f) == Some("Cast")
+        && matches!(a.get("from"), Some(Value::Null) | None)
+        && a.get("by").is_some_and(is_you_players)
+}
+
 /// Lowers `Not(Cast)` on the source permanent or spell (CR 601.2a, 707.10).
 /// When the zone names `CasterOf(Candidate)` ("cast from anywhere other than
 /// its caster's hand"), requires `SourceCast(None)` beside the negation so an
@@ -141,8 +150,14 @@ fn cast_has_caster_of(a: &Value) -> bool {
 /// The filter of a `Cast` object filter whose arguments are `a`.
 pub fn filter(a: &Value) -> Result<Filter, Refusal> {
     let caster_is_you = CASTER_IS_YOU.with(Cell::get);
-    let zone =
-        cast_from_of_with(a, caster_is_you)?.ok_or_else(|| shape("cast filter without a zone"))?;
+    let Some(zone) = cast_from_of_with(a, caster_is_you)? else {
+        // CR 601.2a: the fact does not say who cast it, so "you cast" is read only where the
+        // trigger's event already names your object (`lanes::evsubj_ref`).
+        return match field(a, "by") {
+            Value::Null => Ok(Filter::WasCast),
+            _ => Err(shape("cast filter without a zone")),
+        };
+    };
     let from = a.get("from").unwrap_or(&Value::Null);
     let mine = from
         .get("Players")

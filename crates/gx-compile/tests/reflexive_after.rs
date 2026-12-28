@@ -152,16 +152,14 @@ fn a_token_is_counted_before_the_guard() {
 }
 
 #[test]
-fn a_surveil_is_counted_before_the_guard() {
-    // CR 701.25a, 603.12: a non-empty library says surveil was done.
-    let body = after(Effect::Library(Box::new(Library::Surveil(
-        PlayerRef::You,
-        Value::Fixed(2),
-    ))));
-    let ops = ops(&body).expect("a surveil before a reflexive trigger compiles");
-    let want = [Opcode::Count, Opcode::Surveil];
-    assert!(in_order(&ops, &want), "{ops:?}");
-    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+fn a_surveil_or_scry_is_done_whatever_the_library_holds() {
+    // CR 701.22d, 701.25d: nothing asks how many cards the library holds.
+    for act in [Library::Surveil, Library::Scry] {
+        let body = after(Effect::Library(Box::new(act(PlayerRef::You, Value::Fixed(2)))));
+        let ops = ops(&body).expect("a surveil or scry before a reflexive trigger compiles");
+        assert!(!ops.contains(&Opcode::Count), "{ops:?}");
+        assert!(in_order(&ops, &GUARDED), "{ops:?}");
+    }
 }
 
 #[test]

@@ -331,16 +331,40 @@ fn attachment(r: &RegionsRef<'_>, i: usize, s: &Slot, priority: bool, note: &mut
     }
 }
 
+/// Whether `s` is the spell or ability that a `Resolve` frame is carrying out.
+fn resolving(r: &RegionsRef<'_>, i: usize, s: &Slot) -> bool {
+    let me = ObjRef {
+        slot: i as u16,
+        incarnation: s.incarnation,
+    };
+    let mut at = r.control.top;
+    s.zone == zone::stack(r.n)
+        && core::iter::from_fn(|| {
+            let f = frame_at(r.frames, r.control.used, at)?;
+            at = f.below;
+            Some(f)
+        })
+        .take(usize::from(u8::MAX))
+        .any(|f| {
+            let o = usize::from(f.at) + super::resolve::OBJ;
+            f.kind == FrameKind::Resolve
+                && r.frames.get(o..o + 4) == Some(&me.to_u32().to_le_bytes()[..])
+        })
+}
+
 /// [`Id::Leaver`] for one live object while a decision is posed. An ability on
-/// the stack is not an owned object: its controller is the test (CR 800.4a).
-fn leaver(r: &RegionsRef<'_>, i: usize, s: &Slot, note: &mut impl Note) {
+/// the stack is not an owned object: its controller is the test (CR 800.4a). The spell or
+/// ability that is resolving may stay: its frame removes it (CR 608.2m) before anyone gets
+/// priority (`priority`).
+fn leaver(r: &RegionsRef<'_>, i: usize, s: &Slot, priority: bool, note: &mut impl Note) {
     let gone = left(r);
     let detail = i as u32 | u32::from(s.zone) << 16;
-    if bit(gone, s.owner()) && s.stack_source == 0 {
+    let stays = || !priority && resolving(r, i, s);
+    if bit(gone, s.owner()) && s.stack_source == 0 && !stays() {
         note(Id::Leaver, 1, detail);
     }
     let held = s.zone == zone::battlefield(r.n) || s.zone == zone::stack(r.n);
-    if bit(gone, s.controller()) && held {
+    if bit(gone, s.controller()) && held && !stays() {
         note(Id::Leaver, 2, detail);
     }
 }
@@ -368,7 +392,7 @@ fn objects(
         stored(r, i, s, note);
         attachment(r, i, s, priority, note);
         if playing {
-            leaver(r, i, s, note);
+            leaver(r, i, s, priority, note);
         }
         if priority && s.status & status::TOKEN != 0 && s.zone != field {
             note(Id::Sba, sba::TOKEN, i as u32);

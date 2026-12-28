@@ -19,7 +19,9 @@ use gx_state::journal::MarkOps;
 use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
 use gx_state::store::d04_control_stack::Control;
 use gx_state::store::{n2, n4, n8};
+use gx_state::zone;
 use gx_view::ce::part::Program;
+use gx_view::seat_view;
 
 /// What one comparison came to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -28,6 +30,8 @@ pub struct Compared {
     pub blobs: u32,
     /// Seat blobs compared while a card that seat does not know differed.
     pub hidden: u32,
+    /// Seat blob pairs compared across a hidden library/hand reorder.
+    pub reorders: u32,
     /// Whether the games parted: a hidden card had something happen in one of them that all players
     /// see and that did not happen in the other, a question among it, or a card was revealed.
     pub parted: bool,
@@ -99,11 +103,93 @@ impl<G: Layout> Game<G> {
         Ok(self.redacted[..n].to_vec())
     }
 
+    /// The store's blob as `seat` gets it after secretly reordering the cards
+    /// hidden from `seat` in each owner's library and hand. Returns `Ok(None)`
+    /// when no hidden card can be reordered for `seat`.
+    fn reordered_seat_blob(&mut self, seat: u8) -> Result<Option<Vec<u8>>, String> {
+        *self.copy = *self.g;
+        if self.g.regions().mb.open_marks() > 0 {
+            self.copy.clear_marks();
+        }
+        let moved = {
+            let r = self.copy.regions();
+            reorder_hidden(r.slots, r.order, r.zones, seat, r.n)
+        };
+        if !moved {
+            return Ok(None);
+        }
+        let end = (self.copy.encode(&mut self.whole)).map_err(|e| format!("encode: {e:?}"))?;
+        let n = redact(&G::BLOB, &self.whole[..end], seat, &mut self.redacted)
+            .map_err(|e| format!("redact: {e:?}"))?;
+        Ok(Some(self.redacted[..n].to_vec()))
+    }
+
     /// Whether a question is open in the seat blob `blob`.
     fn open_in(&mut self, blob: &[u8]) -> Result<bool, String> {
-        (self.copy.decode(blob)).map_err(|e| format!("decode: {e:?}"))?;
+        (self.copy.decode_view(blob)).map_err(|e| format!("decode: {e:?}"))?;
         Ok(self.copy.regions().control.flags & DECISION_PENDING != 0)
     }
+}
+
+/// Secretly reorders the hidden library and hand cards for `seat`: reverses
+/// hidden positions in each library with at least two hidden cards, and swaps
+/// a hidden library card with a hidden hand card when an owner has both.
+/// Returns whether any hidden card moved. What names a card (targets,
+/// attachments, links, combat rows and the like) stays as it was, so a slot
+/// number that such a reference tells a seat is not found here.
+fn reorder_hidden(
+    slots: &mut [StoreSlot],
+    order: &mut [u16],
+    zones: &[zone::ZoneHeader],
+    seat: u8,
+    n: usize,
+) -> bool {
+    let mut moved = false;
+    for owner in 0..n {
+        let lib_z = zone::library(owner);
+        let hand_z = zone::hand(owner);
+        let lib_hdr = zones[usize::from(lib_z)];
+        let hand_hdr = zones[usize::from(hand_z)];
+        let (ls, ll) = (usize::from(lib_hdr.start), usize::from(lib_hdr.len));
+        let (hs, hl) = (usize::from(hand_hdr.start), usize::from(hand_hdr.len));
+        let lib_hid: Vec<usize> = (ls..ls + ll)
+            .filter(|&i| {
+                let si = usize::from(order[i]);
+                slots
+                    .get(si)
+                    .is_some_and(|s| s.zone == lib_z && seat_view::hidden(s, seat, n))
+            })
+            .collect();
+        if lib_hid.len() >= 2 {
+            let mut k = 0;
+            while k < lib_hid.len() / 2 {
+                let a = lib_hid[k];
+                let b = lib_hid[lib_hid.len() - 1 - k];
+                order.swap(a, b);
+                k += 1;
+            }
+            moved = true;
+        }
+        let hand_hid: Option<usize> = (hs..hs + hl).find(|&i| {
+            let si = usize::from(order[i]);
+            slots
+                .get(si)
+                .is_some_and(|s| s.zone == hand_z && seat_view::hidden(s, seat, n))
+        });
+        if let (Some(&li), Some(hi)) = (lib_hid.first(), hand_hid) {
+            let a = usize::from(order[li]);
+            let b = usize::from(order[hi]);
+            if (slots[a].status & seat_view::PUBLIC_STATUS)
+                == (slots[b].status & seat_view::PUBLIC_STATUS)
+            {
+                order.swap(li, hi);
+                slots[a].zone = hand_z;
+                slots[b].zone = lib_z;
+                moved = true;
+            }
+        }
+    }
+    moved
 }
 
 /// `e` on the open game of `engine`, whatever its layout.
@@ -150,34 +236,153 @@ fn differences(engine: &CoreEngine, a: &[u8], b: &[u8]) -> String {
 
 /// Plays `a` and `b`, the same scenario with other hidden cards, and compares what every seat gets.
 pub fn compare(a: &Scenario, b: &Scenario) -> Compared {
+    compare_with_reorders(a, b, false)
+}
+
+/// Runs the hidden-reorder check on `x` if a `LibraryOrder` or `Shuffle` event occurred since `prev`.
+fn check_if_reordered(
+    x: &mut CoreEngine,
+    seats: u8,
+    line: u32,
+    prev: &mut (u32, u32),
+    out: &mut Compared,
+) -> bool {
+    let now = reorder_events(x);
+    if now == *prev {
+        return false;
+    }
+    *prev = now;
+    check_reorder_point(x, seats, line, out)
+}
+
+/// Like [`compare`], and when `reorders` is true also compares two exported copies of each seat of
+/// `a` across hidden library and hand reorders at setup, after every `LibraryOrder` or `Shuffle`,
+/// and at the end of `a` (CR 401.2, 402.3; #7825).
+pub fn compare_with_reorders(a: &Scenario, b: &Scenario, reorders: bool) -> Compared {
     let mut out = Compared::default();
     let (mut x, mut y) = (CoreEngine::new(), CoreEngine::new());
     if x.setup(a).is_err() || y.setup(b).is_err() {
+        return out;
+    }
+    if reorders && check_reorder_point(&mut x, a.seats, 0, &mut out) {
         return out;
     }
     let mut apart = 0u8;
     if look(&mut x, &mut y, a.seats, 0, &mut apart, &mut out) {
         return out;
     }
+    let mut prev = reorder_events(&x);
+    let mut last_line = 0u32;
     for step in &a.steps {
+        let Some(line) = step_pair(&mut x, &mut y, &step.item, step.line) else {
+            return out;
+        };
+        if line == 0 {
+            continue;
+        }
+        last_line = line;
+        if reorders && check_if_reordered(&mut x, a.seats, line, &mut prev, &mut out) {
+            return out;
+        }
+        if look(&mut x, &mut y, a.seats, line, &mut apart, &mut out) {
+            return out;
+        }
+    }
+    if reorders && last_line != 0 {
+        let _ = check_reorder_point(&mut x, a.seats, last_line, &mut out);
+    }
+    out
+}
+
+/// Applies one scenario step to both `x` and `y`: returns `None` on refusal, `Some(0)` on
+/// non-action steps (`Tape`, `Expect`), and `Some(line)` after an `Act`.
+fn step_pair(x: &mut CoreEngine, y: &mut CoreEngine, item: &Step, line: u32) -> Option<u32> {
+    match item {
+        Step::Tape(t) => (x.tape(t).is_ok() && y.tape(t).is_ok()).then_some(0),
+        Step::Act(act) => (x.apply(act).is_ok() && y.apply(act).is_ok()).then_some(line),
+        Step::Expect(_) => Some(0),
+    }
+}
+
+/// Plays `sc` and compares two exported copies of each seat across hidden
+/// library and hand reorders (CR 401.2, 402.3): checked at setup, after every
+/// action that emits `LibraryOrder` or `Shuffle`, and at the final state.
+pub fn compare_reorders(sc: &Scenario) -> Compared {
+    let mut out = Compared::default();
+    let mut e = CoreEngine::new();
+    if e.setup(sc).is_err() {
+        return out;
+    }
+    if check_reorder_point(&mut e, sc.seats, 0, &mut out) {
+        return out;
+    }
+    let mut reorders = reorder_events(&e);
+    let mut last_line = 0u32;
+    for step in &sc.steps {
         match &step.item {
             Step::Tape(t) => {
-                if x.tape(t).is_err() || y.tape(t).is_err() {
+                if e.tape(t).is_err() {
                     return out;
                 }
             }
             Step::Act(act) => {
-                if x.apply(act).is_err() || y.apply(act).is_err() {
+                if e.apply(act).is_err() {
                     return out;
                 }
-                if look(&mut x, &mut y, a.seats, step.line, &mut apart, &mut out) {
-                    return out;
+                last_line = step.line;
+                let now = reorder_events(&e);
+                if now != reorders {
+                    reorders = now;
+                    if check_reorder_point(&mut e, sc.seats, step.line, &mut out) {
+                        return out;
+                    }
                 }
             }
             Step::Expect(_) => {}
         }
     }
+    if last_line != 0 {
+        let _ = check_reorder_point(&mut e, sc.seats, last_line, &mut out);
+    }
     out
+}
+
+fn reorder_events(e: &CoreEngine) -> (u32, u32) {
+    match &e.game {
+        Some(Either::N2(g)) => (g.log.of(K::LibraryOrder as u8), g.log.of(K::Shuffle as u8)),
+        Some(Either::N4(g)) => (g.log.of(K::LibraryOrder as u8), g.log.of(K::Shuffle as u8)),
+        Some(Either::N8(g)) => (g.log.of(K::LibraryOrder as u8), g.log.of(K::Shuffle as u8)),
+        None => (0, 0),
+    }
+}
+
+fn check_reorder_point(e: &mut CoreEngine, seats: u8, line: u32, out: &mut Compared) -> bool {
+    for seat in 0..seats {
+        let two = game!(
+            e,
+            g => g.reordered_seat_blob(seat),
+            Err(String::from("no game"))
+        );
+        let two = match two {
+            Ok(Some(b)) => b,
+            Ok(None) => continue,
+            Err(err) => {
+                out.leak = Some((line, seat, err));
+                return true;
+            }
+        };
+        let one = game!(e, g => g.seat_blob(seat), Err(String::from("no game")));
+        out.blobs += 1;
+        out.reorders += 1;
+        let what = match one {
+            Ok(one) if one == two => continue,
+            Ok(one) => differences(e, &one, &two),
+            Err(err) => err,
+        };
+        out.leak = Some((line, seat, what));
+        return true;
+    }
+    false
 }
 
 /// Plays `sc` and gives every seat's blob of the state it ends in, each with whether a question is

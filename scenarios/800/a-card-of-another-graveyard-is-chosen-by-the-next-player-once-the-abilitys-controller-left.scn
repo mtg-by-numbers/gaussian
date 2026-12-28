@@ -1,0 +1,85 @@
+# Four seats. A real permanent's ability mills cards of each player, and its controller then chooses a creature card in
+# each graveyard. p1 leaves after the first of these choices. The next one is among p2's cards: they are still
+# there, so the next player in turn order chooses (CR 800.4g, 800.4h), and nobody's first card is taken for them.
+scenario a-card-of-another-graveyard-is-chosen-by-the-next-player-once-the-abilitys-controller-left
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag leave multiplayer oracle
+def "Stand-in Oath" oracle ebbd5b9c-07ff-4b42-81c2-ba09539f3a42
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {W}{W}{U}{U}{B}{B}{G}{G}{R}{R}{10}
+card p1 hand "Stand-in Oath" as @d
+card p1 library "Stand-in Bear" as @l10
+card p1 library "Stand-in Bear" as @l11
+card p1 library "Stand-in Bear" as @l12
+card p1 library "Stand-in Bear" as @l13
+card p1 library "Stand-in Bear" as @l14
+card p1 library "Stand-in Bear" as @l15
+card p1 library "Stand-in Bear" as @l16
+card p1 library "Stand-in Bear" as @l17
+card p1 library "Stand-in Bear" as @l18
+card p1 library "Stand-in Bear" as @l19
+card p1 library "Stand-in Bear" as @l110
+card p1 library "Stand-in Bear" as @l111
+card p2 library "Stand-in Bear" as @l20
+card p2 library "Stand-in Bear" as @l21
+card p2 library "Stand-in Bear" as @l22
+card p2 library "Stand-in Bear" as @l23
+card p2 library "Stand-in Bear" as @l24
+card p2 library "Stand-in Bear" as @l25
+card p2 library "Stand-in Bear" as @l26
+card p2 library "Stand-in Bear" as @l27
+card p2 library "Stand-in Bear" as @l28
+card p2 library "Stand-in Bear" as @l29
+card p2 library "Stand-in Bear" as @l210
+card p2 library "Stand-in Bear" as @l211
+card p3 library "Stand-in Bear" as @l30
+card p3 library "Stand-in Bear" as @l31
+card p3 library "Stand-in Bear" as @l32
+card p3 library "Stand-in Bear" as @l33
+card p3 library "Stand-in Bear" as @l34
+card p3 library "Stand-in Bear" as @l35
+card p3 library "Stand-in Bear" as @l36
+card p3 library "Stand-in Bear" as @l37
+card p3 library "Stand-in Bear" as @l38
+card p3 library "Stand-in Bear" as @l39
+card p3 library "Stand-in Bear" as @l310
+card p3 library "Stand-in Bear" as @l311
+card p4 library "Stand-in Bear" as @l40
+card p4 library "Stand-in Bear" as @l41
+card p4 library "Stand-in Bear" as @l42
+card p4 library "Stand-in Bear" as @l43
+card p4 library "Stand-in Bear" as @l44
+card p4 library "Stand-in Bear" as @l45
+card p4 library "Stand-in Bear" as @l46
+card p4 library "Stand-in Bear" as @l47
+card p4 library "Stand-in Bear" as @l48
+card p4 library "Stand-in Bear" as @l49
+card p4 library "Stand-in Bear" as @l410
+card p4 library "Stand-in Bear" as @l411
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @l10
+p1 concede
+
+[expect]
+lost p1
+decision p2 choose
+offered choose @l20

@@ -112,6 +112,9 @@ impl Program for Guide {
     fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
         Some(index.into())
     }
+    fn side_flags(&self) -> u32 {
+        gx_prog::side::flag(gx_prog::side::PERMIT)
+    }
     fn foretell_cost(&self, card: u16) -> Option<Pips> {
         (card == FLASH).then_some(ONE)
     }

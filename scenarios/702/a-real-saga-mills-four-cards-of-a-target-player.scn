@@ -1,0 +1,34 @@
+# The second chapter mills four cards of the target player (Oracle id 0eff910a, CR 702.155a).
+scenario a-real-saga-mills-four-cards-of-a-target-player
+cites 702.155a
+source cr-rule 702.155a
+seats 4
+format commander
+tag saga mill oracle multiplayer
+def "Stand-in Path" oracle 0eff910a-712d-4652-8b3b-9eddf63eb891
+
+[setup]
+card p1 hand "Stand-in Path" as @s
+mana p1 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 graveyard 4

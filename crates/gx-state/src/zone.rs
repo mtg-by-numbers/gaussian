@@ -356,6 +356,24 @@ pub fn no_card(s: &Slot, n: usize) -> bool {
         && !crate::mutant::on("waiting-copy-is-a-card")
 }
 
+/// Whether `s`, in a game of `n` seats, is a spell or ability that a departed player (`left`, the header's
+/// mask) owns or controls (an ability has no owner, CR 113.8). Of those only the one that was resolving still
+/// has its slot, for the rest of its text (CR 608.2m): it has ceased to exist (CR 800.4a), so nothing that
+/// counts, targets, moves, lists or shows the objects on the stack takes it.
+#[inline]
+pub fn ceased(s: &Slot, n: usize, left: u8) -> bool {
+    let has = |seat: u8| left >> (seat & 7) & 1 != 0;
+    s.zone == stack(n)
+        && left != 0
+        && (has(s.controller()) || s.stack_source == 0 && has(s.owner()))
+}
+
+/// The seats that have left the game, of the header's seat fields (13-seat-header `left`).
+#[inline]
+pub fn left_seats(seat_fields: &[u8; 8]) -> u8 {
+    seat_fields[core::mem::offset_of!(crate::store::d13_multiplayer::SeatHeader, left)]
+}
+
 /// Zone `z`'s slots, top first (01, "Decisions": iteration is a slice).
 #[inline]
 pub fn segment<'o>(order: &'o [u16], zones: &[ZoneHeader], index: &[u8; 256], z: u8) -> &'o [u16] {
@@ -506,6 +524,12 @@ pub fn position(order: &[u16], zones: &[ZoneHeader], h: usize, slot: u16) -> Opt
         .position(|&x| x == slot)
 }
 
+/// The incarnation of every library and hand card a seat's copy hides (12
+/// "Redact"): one that no object of a game reaches, so that a reference to an
+/// object that is gone names no hidden card (CR 400.7). Not `u16::MAX`, which a
+/// shuffle refuses as a wrap.
+pub const HIDDEN_INCARNATION: u16 = 0x7000;
+
 /// A slot no object holds: zone `NONE`, no subgame origin (15), no counter
 /// spill cell. Its incarnation is the caller's to keep.
 pub const FREE_SLOT: Slot = {
@@ -602,6 +626,33 @@ pub fn known_after_widened(to: ZoneKind, owner: u8, n: usize, facts: &[SeatFacts
         widen_seat(owner, facts)
     } else {
         0
+    }
+}
+
+/// Engine point (CR 400.2): wrong, a card that everyone saw go to a hand is known there to its owner alone.
+pub(crate) fn lost_in_hand() -> bool {
+    crate::mutant::on("returned-card-lost-in-hand")
+}
+
+/// Engine point (CR 402.3): wrong, the rest of a hand stays known as a card nobody saw leaves it, so the card that
+/// left is known by what is missing.
+pub fn hand_stays_known() -> bool {
+    crate::mutant::on("hand-known-after-an-unseen-card-left")
+}
+
+/// [`known_after_widened`] of a card the seats `known` knew in a zone of kind `from`, once it is in the hand of
+/// `owner`: a hand it goes to from a public zone does not make anyone forget it (CR 400.2). A permanent or a spell
+/// is shown as it leaves (708.9); a card exiled face down is known to who saw it there. What a library gives up out
+/// of sight is known to its owner alone; a drawn card is its top card, which `fold_draw` carries over.
+pub fn known_in_hand(known: u8, from: ZoneKind, owner: u8, n: usize, facts: &[SeatFacts]) -> u8 {
+    let base = known_after_widened(ZoneKind::Hand, owner, n, facts);
+    if lost_in_hand() {
+        return base;
+    }
+    match from {
+        ZoneKind::Battlefield | ZoneKind::Stack => ((1u32 << n) - 1) as u8,
+        ZoneKind::Library | ZoneKind::Hand | ZoneKind::None => base,
+        _ => base | known,
     }
 }
 

@@ -17,8 +17,8 @@ use crate::replace::{self as repl, MAX_ROWS, Rows};
 mod keyed;
 
 pub(crate) use keyed::Waiting;
-use keyed::{Entries, collect_entries};
-pub(super) use keyed::{build_translation, remap_set};
+use keyed::collect_entries;
+pub(super) use keyed::{Entries, build_translation, collect, match_live, remap_set};
 
 /// Words of the per-row bit set of [`Keys`].
 const HELD_WORDS: usize = MAX_ROWS.div_ceil(64);
@@ -236,7 +236,8 @@ pub(in crate::control) fn entry_replace_frame<
     f: FrameRef,
 ) -> Option<FrameRef> {
     if f.kind == FrameKind::Replace {
-        return Some(f);
+        // The sets of a draw that waits for its routine are read by its own names ([`super::ran`]).
+        return Some(f).filter(|f| !matches!(f.pc, super::RUN | super::RAN));
     }
     if f.kind == FrameKind::Choose && super::choose::is_entry_choice(cx, f) {
         let below = cx.frame(f.below).filter(|g| {
@@ -437,7 +438,10 @@ fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
                 )
         }
         repl::Affected::Created(s) => left(s),
-        repl::Affected::Nothing => names_left(g, rows.rows(), at),
+        repl::Affected::Nothing => {
+            names_left(g, rows.rows(), at)
+                || crate::act::joins::idle(g.regions().n, rows.rows(), at)
+        }
     }
 }
 

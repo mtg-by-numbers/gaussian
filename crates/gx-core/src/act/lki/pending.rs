@@ -256,7 +256,7 @@ pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore +
     d: &mut G::Derived,
     log: &mut L,
     pending: PendingSnaps<'_>,
-    batch: u16,
+    (fought, batch): (bool, u16),
 ) -> Result<(), ActError> {
     for ps in pending.rows {
         let Some(img) = pending.images.get(usize::from(ps.image)) else {
@@ -270,7 +270,8 @@ pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore +
                         pending_lki::ATTACKED
                     } else {
                         0
-                    },
+                    }
+                    | if fought { pending_lki::FOUGHT } else { 0 },
             );
         let n = TRIG_LKI_WORDS + if img.facts { gx_state::facts::WORDS } else { 0 };
         let words = img.lki_words.get(..n).unwrap_or(&img.lki_words);

@@ -23,7 +23,7 @@ pub use code::{
 };
 pub use enc::{
     Arg, CTX_SLOTS, Ctx, DecodeError, EncodeError, FOLLOW_SUBJECT, Instr, REGS, key_operand,
-    zone_operand,
+    next_attack, zone_operand,
 };
 pub use text::{AsmError, AsmErrorKind, DisError, assemble, disassemble, parse_line};
 
@@ -47,8 +47,13 @@ pub const TAPPED_BY_ITS_CONTROLLER: u16 = 1;
 /// (CR 701.19c). A shield's duration code is far below.
 pub const CANT_REGENERATE: u16 = 0x100;
 /// Bit of the cause operand of `MOVE` and `MOVE_SET`: every player sees which card it is that moves (one
-/// named out of a revealed hand, the top card), so in a library who knew it still does (CR 401.2, 701.20a).
+/// named out of a revealed hand, the top card), so in a library who knew it still does (CR 401.2, 701.20a),
+/// and in a hand all of them know it (400.2).
 pub const SHOWN_MOVE: u16 = 1 << 10;
+
+/// Bit of the cause operand of a `MOVE_SET` to the bottom in a random order: the cards' owner looked at them
+/// and took some unseen, so they alone know one that goes there alone (CR 701.20e, 401.2).
+pub const OWNER_SAW_MOVE: u16 = 1 << 11;
 
 /// The choice-slot immediate of `CHOOSE_VALUE` that offers `n` options is
 /// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);
@@ -59,6 +64,26 @@ pub const OPTION_BASE: u16 = 0x100;
 /// spell or ability as its chosen type (CR 607.2;
 /// `gx-core::control::choose::chosen`).
 pub const CHOICE_TYPE: u16 = 1;
+/// [`CHOICE_TYPE`] without the type whose subtype id the destination register holds: "choose a
+/// creature type other than Wall" (CR 608.2d).
+pub const CHOICE_TYPE_EXCEPT: u16 = 2;
+/// The choice-slot immediate of `CHOOSE_VALUE` for one number from a lowest to a highest (CR 107.1,
+/// 608.2d): the destination register holds [`number_range`], and the answer is the number itself.
+pub const CHOICE_NUMBER: u16 = 3;
+/// The largest number a [`CHOICE_NUMBER`] choice offers, and the largest that can be its lowest: the
+/// question keeps what it leaves out as a mask.
+pub const NUMBER_MOST: u8 = 31;
+/// See [`NUMBER_MOST`].
+pub const NUMBER_LOWEST: u8 = 8;
+
+/// The word a [`CHOICE_NUMBER`] choice from `lo` to `hi` reads; `None` for a range it can't pose.
+pub const fn number_range(lo: u8, hi: u8) -> Option<u16> {
+    if lo < hi && lo <= NUMBER_LOWEST && hi <= NUMBER_MOST {
+        Some(u16::from_le_bytes([lo, hi]))
+    } else {
+        None
+    }
+}
 /// The choice-slot immediates `CHOICE_COUNTER + r` of `CHOOSE_VALUE` choose a kind among the
 /// counters on the object or player in register `r` (CR 122.1, 608.2d): the answer is the
 /// counter id. One kind is taken without a question and none leaves 0.
@@ -72,7 +97,7 @@ pub const COUNTER_IN: u16 = 0xF0;
 pub const CHOICE_NAME: u16 = 0x80;
 // Each block of choice-slot immediates ends before the next begins.
 const _: () = assert!(
-    CHOICE_TYPE < CHOICE_COUNTER
+    CHOICE_NUMBER < CHOICE_COUNTER
         && CHOICE_COUNTER + enc::REGS <= CHOICE_NAME
         && CHOICE_NAME + crate::chosen::NAME_RULES.len() as u16 <= OPTION_BASE
         && COUNTER_IN + enc::REGS <= filter_any()
@@ -95,10 +120,30 @@ pub const OPTION_MAX: u16 = 8;
 /// A flag of the option immediate: a seat that has left is not asked and the
 /// answer stays 0, where otherwise its choice passes to a live seat (CR 800.4g).
 pub const OPTION_LIVE: u16 = 0x200;
+/// A flag of the immediate of a one-pick option choice (in a multi-pick these bits are its `max`):
+/// option `i` is to draw `i` cards, so one that the chooser may not draw is not offered (CR 121.2b,
+/// 121.3).
+pub const OPTION_DRAWS: u16 = 0x800;
+// No bit of a one-pick choice, nor the mark of a multi-pick, whose `max` the bit would be part of.
+const _: () = assert!(OPTION_DRAWS & (OPTION_BASE | OPTION_LIVE | choose_option::MULTI | 0xF) == 0);
 /// Where the chooser operand of a one-pick option choice holds the options that can't be done (CR
 /// 608.2d): bit `OPTION_BARRED + i` for option `i`, above the seat. They are not listed, and with
 /// one option left or none nothing is asked.
 pub const OPTION_BARRED: u32 = 8;
+/// `EXCHANGE_LIFE`'s third operand, where the second is a permanent (CR 701.12g).
+pub mod life_for {
+    const TOUGHNESS: u16 = 0x10;
+
+    /// The register that says whether the exchange was made, and which size takes part.
+    pub const fn pack(done: u8, toughness: bool) -> u16 {
+        done as u16 & 15 | if toughness { TOUGHNESS } else { 0 }
+    }
+
+    /// What [`pack`] put together.
+    pub const fn unpack(how: u16) -> (u8, bool) {
+        ((how & 15) as u8, how & TOUGHNESS != 0)
+    }
+}
 /// `SHIELD`'s `form` operand (02 "Op catalogue"; CR 615.7): `0x00..=0x7F` stages
 /// a body row (definition index on the creating routine); `SHIELD_PLAIN` (`0x80`)
 /// stages a plain prevention shield row (`flags = 0`, `rider = 0`);
@@ -114,10 +159,10 @@ pub const SHIELD_BODY_COUNTED: u16 = 1 << 11;
 /// `expires` code (07-shield.toml; CR 611.2a).
 const SHIELD_BODY_ENDS: u32 = 12;
 
-/// The body row `form` that ends as the code `ends` says; `None` for a form that is no body row, and
-/// for a code no effect may state: 2 has no clock at all.
+/// The body row `form` that ends as the code `ends` says (2: no clock ends it, "for the rest of the
+/// game"); `None` for a form that is no body row, and for no such code.
 pub const fn with_body_ends(form: u16, ends: u8) -> Option<u16> {
-    if form & 0xFF >= SHIELD_PLAIN || !matches!(ends, 0 | 1 | 3) {
+    if form & 0xFF >= SHIELD_PLAIN || ends > 3 {
         return None;
     }
     Some(form & !(3 << SHIELD_BODY_ENDS) | (ends as u16) << SHIELD_BODY_ENDS)
@@ -127,7 +172,7 @@ pub const fn with_body_ends(form: u16, ends: u8) -> Option<u16> {
 /// form of a chosen source the same bits are properties of that source ([`SHIELD_PROPS_SHIFT`]).
 pub const fn body_ends(form: u16) -> Option<u8> {
     let ends = (form >> SHIELD_BODY_ENDS & 3) as u8;
-    if form & 0xFF >= SHIELD_PLAIN || ends == 2 {
+    if form & 0xFF >= SHIELD_PLAIN {
         None
     } else {
         Some(ends)

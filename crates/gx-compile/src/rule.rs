@@ -83,6 +83,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
         | Rule::BlockExtra(_)
+        | Rule::Company { .. }
         | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
         Rule::NoCombatDamage => Kind::NoCombatDamage,
         Rule::CantBeRegenerated => Kind::NoRegen,

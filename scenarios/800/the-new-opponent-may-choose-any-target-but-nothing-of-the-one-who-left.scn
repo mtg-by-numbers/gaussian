@@ -1,0 +1,52 @@
+# The second target of p1's ability may be any target of an opponent's choice. p3 is named and leaves. p4 is named
+# next and may choose p2 or p2's creature, but neither p3 nor what p3 owned (CR 800.4a, 800.4g).
+scenario the-new-opponent-may-choose-any-target-but-nothing-of-the-one-who-left
+cites 800.4g 601.2c
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card W" oracle 638eeb16-9e0e-4cc6-b97e-8ff0df81ca58
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card W" as @x
+card p2 battlefield "Card B" as @b
+card p3 battlefield "Card B" as @d
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x target p2
+p1 choose p3
+p3 concede
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p4
+not-offered choose p3
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p4 choose
+offered choose p2
+offered target @b
+not-offered choose p3
+
+[actions]
+p4 choose @b
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+life p2 39
+damage @b 1
+tapped @x

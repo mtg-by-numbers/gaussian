@@ -1,0 +1,68 @@
+# Four seats. A real creature (Oracle id 3e765710-e567-4af0-b5f5-7c182649b757) becomes blocked by three
+# creatures and is destroyed while its trigger waits. The trigger damages the creatures that blocked it
+# as it left (CR 608.2h): one that was then removed from combat is still one of them, one that was
+# exiled is not damaged, and the blocker of another attacker never was one.
+scenario a-real-trigger-damages-what-blocked-its-source-as-it-left
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle combat block trigger damage multiplayer
+def "Stand-in Raider" oracle 3e765710-e567-4af0-b5f5-7c182649b757
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Stand-in Raider" as @war
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Rough Colossus" as @a
+card p2 battlefield "Rough Colossus" as @b
+card p2 battlefield "Rough Colossus" as @c
+card p2 battlefield "Rough Colossus" as @other
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @war p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @war
+p2 block @b @war
+p2 block @c @war
+p2 block @other @hound
+
+[expect]
+stack 1
+
+[actions]
+p1 op DESTROY @war
+p1 op REMOVE_FROM_COMBAT @a
+p1 op EXILE @c
+
+[expect]
+zone @war graveyard
+out-of-combat @a
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+damage @a 1
+damage @b 1
+damage @other 0
+zone @c exile

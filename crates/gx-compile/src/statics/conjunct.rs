@@ -72,6 +72,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::DealtDamageToPlayer { .. } => return Err(HISTORY_IN_STATIC.into()),
         // CR 122.6: the program scope reads the turn's mark (`program_scope`).
         Filter::CountersPut { .. } => return Err(atom("counters put")),
+        // CR 702.95b: the program scope reads the pair (`program_scope`).
+        Filter::Paired { .. } => return Err(atom("paired")),
         // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());
@@ -131,7 +133,7 @@ fn plain_refusal(f: &Filter) -> &'static str {
         Filter::Owner(_) => "owner",
         Filter::Zone(_) => "zone",
         Filter::SameObject(_) | Filter::WordPlace(_) => "same object",
-        Filter::Compare(..) => "compare",
+        Filter::Compare(..) | Filter::Parity(..) => "compare",
         Filter::Tapped => "tapped",
         Filter::Attacking => "attacking",
         Filter::Blocking => "blocking",

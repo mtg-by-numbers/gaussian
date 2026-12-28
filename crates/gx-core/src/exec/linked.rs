@@ -19,7 +19,7 @@
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`.
 
 use gx_prog::op::Ctx;
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, RegionsRef};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
@@ -95,6 +95,43 @@ fn row_of(
     } else {
         Row::Other
     }
+}
+
+/// Whether `source`, still there or gone, exiled the card in `slot` under `link` (CR 607.2a, 400.7): a
+/// member of what its `LINKED_SET` finds.
+pub(crate) fn exiled_by(r: &RegionsRef<'_>, link: u16, source: u32, slot: u16) -> bool {
+    let (exile, tag) = (zone::exile(r.n), crate::trigger::link::tag(source));
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).filter(|rec| rec.link == link).is_some_and(|rec| {
+            matches!(row_of(r.slots, exile, source, tag, rec), Row::Member(o) if o.slot == slot)
+        })
+    })
+}
+
+/// The slot of the object that exiled the card in `slot` under `link`, while that object and the
+/// card in exile are still the ones the row names (CR 400.7, 607.2a): the same rows as `LINKED_SET`
+/// reads, asked from the card.
+pub(crate) fn exiler(r: &RegionsRef<'_>, link: u16, slot: u16) -> Option<u16> {
+    let exile = zone::exile(r.n);
+    let live = |slot: u16| {
+        r.slots.get(usize::from(slot)).map(|s| ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        })
+    };
+    let card = live(slot)?;
+    crate::marks::used_rows(r.links_free, r.links.len()).find_map(|i| {
+        let rec = r.links.get(i).filter(|rec| rec.link == link)?;
+        let by = if rec.owner == card.to_u32() {
+            live(rec.value & 0x0FFF)?
+        } else {
+            ObjRef::from_u32(rec.owner)
+        };
+        let here = by.slot != slot && live(by.slot) == Some(by);
+        let (source, tag) = (by.to_u32(), crate::trigger::link::tag(by.to_u32()));
+        let named = here.then(|| row_of(r.slots, exile, source, tag, rec))?;
+        matches!(named, Row::Member(o) if o == card).then_some(by.slot)
+    })
 }
 
 /// Engine point (CR 607.2a): wrong, every card in exile joins the set, not

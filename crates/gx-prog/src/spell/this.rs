@@ -90,11 +90,6 @@ pub const CYCLE: u8 = 0x10;
 /// bit with [`PER_SOURCE`] (only on `On::Damage`), [`CYCLE`] (only on `On::Discard`) and a
 /// counters-put row's mark (only on `On::Enter`): every test of it also tests `On::Cast`.
 pub const SPELL_X: u8 = 0x10;
-/// A becomes-a-target row (`On::BecomesTarget`) whose group is the spell or ability that targets the
-/// permanent, "counter that spell or ability", not the permanent (CR 115.1, 608.2h). It shares a bit with
-/// [`FROM_ZONE`], [`SPELL_SOURCE`] and [`EXCESS`] (other rows only): every test of it also tests
-/// `On::BecomesTarget`.
-pub const STACK_OBJECT: u8 = 0x04;
 /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
 pub const BATCH: u8 = 0x40;
 /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

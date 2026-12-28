@@ -19,7 +19,8 @@
 //!   one `ModifyEvent` `SetDestination Exile`: from nowhere in particular of
 //!   any card or token is [`Repl::ToGraveyardInstead`] of `Any`; from the
 //!   battlefield of the source, any permanent, or a creature an opponent
-//!   controls is [`Repl::DiesInstead`] (CR 614.1a, 700.4).
+//!   controls is [`Repl::DiesInstead`] (CR 614.1a, 700.4), and so is
+//!   `SetDestination OwnersHand`.
 //!
 //! Every other shape (another object filter, a `from`, a destination, a body
 //! of another length, a field this reading does not carry) answers `None` and
@@ -262,19 +263,21 @@ fn simplify_filter(f: Filter) -> Filter {
     }
 }
 
-/// A permanent passing any lowered filter that would die is exiled instead
-/// (CR 614.1a, 700.4): a battlefield replacement of a move from the battlefield
-/// to a graveyard whose body is one `SetDestination Exile`. Any other `from` or
+/// A permanent passing any lowered filter that would die is exiled, or returned to its
+/// owner's hand, instead (CR 614.1a, 700.4): a battlefield replacement of a move from the
+/// battlefield to a graveyard whose body is one `SetDestination`. Any other `from` or
 /// body is `None`; `gx-compile` decides which filters it can name.
 fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Option<Repl> {
     let [one] = ins else { return None };
-    (field(x, "active").str() == Some("Battlefield")
-        && from.str() == Some("Battlefield")
-        && change(one)?.get("SetDestination")?.str() == Some("Exile"))
-    .then_some(Repl::DiesInstead {
-        objects,
-        to: Destination::Exile,
-    })
+    let to = match change(one)?.get("SetDestination")?.str()? {
+        "Exile" => Destination::Exile,
+        "OwnersHand" => Destination::Hand,
+        // Two that die at one time go into the library in the order their owner chooses (CR 401.4),
+        // which no replacement asks for.
+        _ => return None,
+    };
+    (field(x, "active").str() == Some("Battlefield") && from.str() == Some("Battlefield"))
+        .then_some(Repl::DiesInstead { objects, to })
 }
 
 /// One ability, before `WithPresentation` is unwrapped: the three shapes,

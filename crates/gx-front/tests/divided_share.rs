@@ -26,6 +26,9 @@ const UP_TO_3: &str = r#"{"UpTo":{"args":3,"kind":"Constant"}}"#;
 const BETWEEN_1_3: &str = r#"{"Between":{"maximum":{"args":3,"kind":"Constant"},"minimum":{"args":1,"kind":"Constant"}}}"#;
 const DAMAGE: &str = r#"{"args":{"operation":{"args":{"additional":[],"amount":{"args":0,"kind":"DistributedShare"},"preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,"source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967295},"kind":"Effect"}"#;
 
+/// The recipients of [`DAMAGE`]; a word of objects names them as a set.
+const BARE: &str = r#"{"args":0,"kind":"Targets"}"#;
+
 fn lowered(a: &Value) -> Body {
     match ability::ability(a) {
         Ok(Ability::Spell(b)) => b,
@@ -115,15 +118,19 @@ fn any_number_of_targets_divide_a_total_read_at_cast() {
 /// CR 601.2c, 601.2d, 115.1d: the same word naming objects ("among any number of target
 /// creatures") is one optional place and a run word bounded by that total (#4344): the damage is
 /// dealt to the run word's picks, each with the share at the place, and the divided form
-/// keeps the total read at cast. An activated ability's such word keeps the seven places.
+/// keeps the total read at cast. An activated and a triggered ability's such word are the same (CR
+/// 602.2b, 603.3d), and a trigger's X is that of its source's cast (CR 107.3m): it is read, not announced.
 #[test]
 fn an_object_word_divides_a_total_read_at_cast_over_a_run_word() {
     let object = r#"{"Object":{"kind":"Permanent","zones":["Battlefield"]}}"#;
-    let src = |kind: &str, extra: &str| {
+    let damage = DAMAGE.replace(BARE, &format!(r#"{{"args":{BARE},"kind":"Objects"}}"#));
+    assert_ne!(damage, DAMAGE);
+    let of = |kind: &str, extra: &str, total: &str| {
         format!(
-            r#"{{"kind":"{kind}","args":{{{extra}"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":"AnyNumber","distribute":{GREATEST_POWER},"filter":{{"kind":"Any"}},"kind":{object},"players":null,"slot":0}}]}},"body":{{"instructions":[{DAMAGE}]}}}}}}"#
+            r#"{{"kind":"{kind}","args":{{{extra}"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":"AnyNumber","distribute":{total},"filter":{{"kind":"Any"}},"kind":{object},"players":null,"slot":0}}]}},"body":{{"instructions":[{damage}]}}}}}}"#
         )
     };
+    let src = |kind: &str, extra: &str| of(kind, extra, GREATEST_POWER);
     let b = lowered(&parse(src("Spell", "").as_bytes()).expect("parses"));
     assert_eq!(b.targets.len(), 1);
     assert!(matches!(b.targets[0].kind, TargetKind::UpTo(_, 0)));
@@ -157,7 +164,39 @@ fn an_object_word_divides_a_total_read_at_cast_over_a_run_word() {
     let Ok(Ability::Activated { body: b, .. }) = ability::ability(&a) else {
         panic!("not an activated ability");
     };
-    assert_eq!((b.targets.len(), b.counts.len()), (7, 0));
+    assert_eq!((b.targets.len(), b.counts.len(), b.read.is_some()), (1, 1, true));
+    let trig = r#""event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":null,"#;
+    let cast_x = r#"{"args":{"kind":"Source"},"kind":"CastX"}"#;
+    for total in [GREATEST_POWER, cast_x] {
+        let a = parse(of("Triggered", trig, total).as_bytes()).expect("parses");
+        let Ok(Ability::Triggered { body: b, .. }) = ability::ability(&a) else {
+            panic!("not a triggered ability");
+        };
+        assert_eq!((b.targets.len(), b.counts.len()), (1, 1));
+        let Some(TargetForm::Divided { total, .. }) = &b.divided else {
+            panic!("not divided: {:?}", b.divided);
+        };
+        assert_eq!(b.read.as_ref().map(|r| &r.max), Some(total));
+        assert!(!b.counts[0].max_x, "a trigger announces no X");
+    }
+}
+
+/// CR 601.2c, 601.2d: "divided among any number of targets. Target opponent gains life": the opponent is a
+/// place of another word after the divided one's, with no share; a word before it that may repeat refuses.
+#[test]
+fn a_word_after_the_divided_one_takes_no_share() {
+    let gain = GAIN_LIFE.replace(r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#, r#"{"args":1,"kind":"Targets"}"#);
+    assert_ne!(gain, GAIN_LIFE);
+    let src = |count: &str| {
+        format!(
+            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":{count},"distribute":{CONSTANT_3},"filter":{{"kind":"Any"}},"kind":"DamageRecipient","players":null,"slot":0}},{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"distribute":null,"filter":{{"kind":"Any"}},"kind":"Player","players":null,"slot":1}}]}},"body":{{"instructions":[{DAMAGE},{gain}]}}}}}}"#
+        )
+    };
+    let b = lowered(&parse(src(UP_TO_3).as_bytes()).expect("parses"));
+    assert_eq!((b.targets.len(), b.effects.len()), (4, 4));
+    let optional = |t: &gx_front::ir::effect::Target| matches!(t.kind, TargetKind::UpTo(..));
+    assert_eq!(b.targets.iter().map(optional).collect::<Vec<_>>(), [true, true, true, false]);
+    assert!(ability::ability(&parse(src(BETWEEN_1_3).as_bytes()).expect("parses")).is_err());
 }
 
 /// A count that is not the divided number keeps the refusal.

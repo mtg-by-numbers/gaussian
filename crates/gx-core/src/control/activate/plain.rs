@@ -112,8 +112,8 @@ pub(crate) fn ability_in<'p, D: Buffer + ?Sized>(
 ) -> Option<(Ability<'p>, bool)> {
     let v = d.view();
     if let Some(ab) = at
-        .filter(|_| chars::flags_at(v.chars, usize::from(slot)) & chars::ch_flag::LOST_ALL == 0)
         .and_then(|(c, f)| prog.ability(c, f, i))
+        .filter(|_| act_sets::printed_lost_at(prog, &v, at, slot.into()) >> i & 1 == 0)
     {
         return Some((ab, true));
     }
@@ -146,8 +146,8 @@ impl Past {
     ) -> Option<(Ability<'p>, bool)> {
         let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
         if let Some(ab) = printed {
-            let flags = chars::flags_at(d.view().chars, usize::from(slot));
-            return (flags & chars::ch_flag::LOST_ALL == 0).then_some((ab, true));
+            let lost = act_sets::printed_lost_at(prog, &d.view(), at, slot.into());
+            return (lost >> i & 1 == 0).then_some((ab, true));
         }
         if mana_grants_ignored() {
             return None;
@@ -176,10 +176,10 @@ impl Past {
         (slot, i, more): (u16, u8, bool),
         printed: Option<Ability<'p>>,
     ) -> Option<Ability<'p>> {
-        // A printed ability is suppressed when all are lost (CR 613.1f).
+        // A printed ability is suppressed when it is lost (CR 613.1f, 305.6).
         if printed.is_some() {
-            let flags = chars::flags_at(d.view().chars, usize::from(slot));
-            return printed.filter(|_| flags & chars::ch_flag::LOST_ALL == 0);
+            let lost = act_sets::printed_lost_at(prog, &d.view(), at, slot.into());
+            return printed.filter(|_| lost >> i & 1 == 0);
         }
         self.beyond(d, prog, at, (slot, i, more))
     }

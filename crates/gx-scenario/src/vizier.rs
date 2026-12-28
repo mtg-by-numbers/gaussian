@@ -57,6 +57,12 @@ use gx_oracle::vizier::{Code, Refusal};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+/// The case gives the engine something it never asked for, so a refusal here
+/// would be the adapter's own and a pass would prove nothing.
+fn never_asked(what: &str) -> Refusal {
+    Refusal::unsupported("action:choice-never-asked", what)
+}
+
 /// The `capabilities` line: the corpus pin's release names
 /// ([`gx_oracle::vizier::CORPUS_RULES`],
 /// [`gx_oracle::vizier::CORPUS_ORACLE`]) unless

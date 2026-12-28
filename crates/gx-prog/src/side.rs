@@ -105,7 +105,17 @@ pub struct Permit {
     pub cond: Cond,
     /// A spell cast by it is exiled instead of being put into a graveyard (CR 614.1a).
     pub into_exile: bool,
+    /// It covers each card exiled with the object its mark names, now and later (CR 607.2a, 611.2c);
+    /// else that object itself.
+    pub exiled_with: bool,
+    /// It is for one card of those it covers. Such a row stands [`ONE_ROWS`] times in a line, so that the
+    /// permissions of one object given again before the first is used are marks apart.
+    pub one: bool,
 }
+
+/// How many rows each [`Permit::one`] has: so many unused ones of one object and player can stand at a
+/// time.
+pub const ONE_ROWS: u16 = 16;
 
 impl Permit {
     /// "You may play that card this turn."
@@ -116,6 +126,8 @@ impl Permit {
         spells: None,
         cond: Cond::NONE,
         into_exile: false,
+        exiled_with: false,
+        one: false,
     };
 }
 

@@ -222,6 +222,9 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
         // home here (CR 101.2, 104.3a, 104.2b); every other rule keeps its
         // `Change::PlayerRule` refusal.
         Some("PlayerRule") if is_prohibit(a) => prohibit(a),
+        Some("PlayerRule") if draw_limit(a).is_some() => {
+            draw_limit(a).ok_or_else(|| "PlayerRule::LimitPerTurn".to_owned())
+        }
         other => super::cda::change(c)
             .or_else(|| super::rule::change(c))
             .unwrap_or_else(|| Err(format!("Change::{}", other.unwrap_or("?")))),
@@ -265,6 +268,15 @@ fn is_prohibit(a: &Value) -> bool {
 /// game" (`win: true`); `GainLife` and `Draw` are "can't gain life" and
 /// "can't draw cards"; any other action refuses by its name (CR 101.2,
 /// 104.3a, 104.2b, 119.7, 121.3).
+/// "Can't draw more than N cards each turn" (CR 121.2b).
+pub(super) fn draw_limit(a: &Value) -> Option<Change> {
+    let limit = a.get("LimitPerTurn")?;
+    let n = (limit.get("amount")).filter(|n| kind(n) == Some("Constant"))?;
+    let n = u8::try_from(args(n).int()?).ok().filter(|&n| n > 0)?;
+    (limit.obj()?.len() == 2 && limit.get("action")?.str() == Some("Draw"))
+        .then_some(Change::NoDraws(n))
+}
+
 fn prohibit(a: &Value) -> Result<Change, Refusal> {
     let Some([(k, action)]) = a.obj() else {
         return Err(format!("PlayerRule::{}", variant(a)));
@@ -287,7 +299,7 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
     // CR 101.2, 119.7, 121.3: the gain or the draw does not happen.
     match action.str() {
         Some("GainLife") => return Ok(Change::NoLifeGain),
-        Some("Draw") => return Ok(Change::NoDraws),
+        Some("Draw") => return Ok(Change::NoDraws(0)),
         _ => {}
     }
     // CR 614.17, 122.1: the player gets no such counters.

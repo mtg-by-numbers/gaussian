@@ -1,0 +1,88 @@
+# Four seats. The ability of the creature of Oracle id 3f03d0e6 moves a counter from one creature onto another. With
+# both there p1 is asked which kind. Then the first one is returned to its owner's hand in response, and then the
+# second one of another pair: nothing can move (CR 122.5), and nobody is asked (CR 608.2d).
+scenario a-real-counter-to-move-is-asked-for-only-while-both-creatures-are-there
+cites 122.5
+source cr-rule 122.5
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Merfolk" oracle 3f03d0e6-c7c0-484c-bb65-b8cbf0bd802b
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Return Stand-in" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Merfolk" as @m tapped
+card p1 battlefield "Merfolk" as @n tapped
+card p1 battlefield "Merfolk" as @o tapped
+card p1 battlefield "Bear" as @a counter stun 2 counter charge 1
+card p1 battlefield "Bear" as @b
+card p1 battlefield "Bear" as @c counter stun 1 counter charge 1
+card p1 battlefield "Bear" as @d counter stun 1 counter charge 1
+card p1 hand "Return Stand-in" as @r
+card p1 hand "Return Stand-in" as @s
+mana p1 {U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @n target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose stun
+offered choose charge
+
+[actions]
+p1 choose charge
+
+[expect]
+counter @a stun 2
+counter @a charge 0
+counter @b charge 1
+
+[actions]
+p1 activate @m target @c target @b
+p1 cast @r target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @c hand
+counter @b charge 1
+counter @b stun 0
+count p1 stack 0
+
+[actions]
+p1 activate @o target @d target @a
+p1 cast @s target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a hand
+counter @d charge 1
+counter @d stun 1
+count p1 stack 0

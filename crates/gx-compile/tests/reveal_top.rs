@@ -1,5 +1,5 @@
 //! Compiling "reveal the top card of a library, then act on it" (CR 701.20a,
-//! 701.20b, 608.2c, 608.2h): `Library::RevealTop` and the readers `ObjSet::Moved(i)`
+//! 701.20b, 608.2c, 608.2h): `Library::RevealTops` and the readers `ObjSet::Moved(i)`
 //! and `ObjSet::MovedWhere(i, f)` of its card.
 
 gx_alloc::install!();
@@ -23,9 +23,9 @@ fn compile(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
 }
 
 fn reveal() -> Effect {
-    Effect::Library(Box::new(Library::RevealTop {
-        player: PlayerRef::You,
-        n: 1,
+    Effect::Library(Box::new(Library::RevealTops {
+        players: PlayerSet::One(PlayerRef::You),
+        n: Value::Fixed(1),
     }))
 }
 

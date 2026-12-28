@@ -31,6 +31,11 @@ pub(super) struct Offers {
     /// answer.
     resolved: u32,
     declined: u32,
+    /// Counter kinds named since then that the engine asked no question for.
+    kinds: u32,
+    /// The counter kinds something held then: one that came with the resolution is not a kind
+    /// the player was asked to choose among (CR 608.2d).
+    held: Vec<String>,
     /// The length of the event log then, and the coins called since.
     log: u64,
     called: usize,
@@ -41,7 +46,11 @@ pub(super) struct Offers {
 impl Driver<'_> {
     pub(super) fn snapshot_offers(&mut self) {
         let (log, resolved) = self.eng.auto_choice_log().unwrap_or((0, 0));
+        let held = self
+            .read()
+            .map_or_else(|_| Vec::new(), |r| kinds_held(&r).0);
         self.auto_choice.offers = Offers {
+            held,
             resolved,
             log,
             coin_called: self.auto_choice.offers.coin_called,
@@ -82,6 +91,26 @@ impl Driver<'_> {
         }
         offers.declined += 1;
         self.at_priority()
+    }
+
+    /// Whether `word` names a kind of counter where the engine asks no question because one
+    /// kind is all it could be (CR 122.1, 608.2d): something holds that kind, and no permanent
+    /// and no player holds two. Once for each spell or ability that resolved.
+    pub(super) fn names_an_unasked_counter_kind(&mut self, word: &str) -> Result<bool, Refusal> {
+        let resolved = self.resolved();
+        let offers = &self.auto_choice.offers;
+        if offers.kinds >= resolved.saturating_sub(offers.resolved)
+            || self.pending_choice()?.is_some()
+        {
+            return Ok(false);
+        }
+        let is = |k: &String| k.eq_ignore_ascii_case(word);
+        let (now, two) = kinds_held(&self.read()?);
+        let held = !two && now.iter().any(is) && self.auto_choice.offers.held.iter().any(is);
+        if held {
+            self.auto_choice.offers.kinds += 1;
+        }
+        Ok(held)
     }
 
     /// The token an instruction made or added loyalty to, named by the case where
@@ -148,4 +177,25 @@ impl Driver<'_> {
             .any(|o| o.handles.contains(&land) && o.tapped());
         Ok(none_to_show && tapped)
     }
+}
+
+/// The counter kinds permanents and players hold, and whether one of them holds two.
+fn kinds_held(read: &GameRead) -> (Vec<String>, bool) {
+    let mut held = Vec::new();
+    let mut two = false;
+    for o in battlefield(read) {
+        two |= o.counters.len() > 1;
+        held.extend(o.counters.iter().map(|(k, _)| k.clone()));
+    }
+    for s in &read.seats {
+        let kinds = [
+            ("poison", s.poison),
+            ("energy", s.energy),
+            ("rad", s.rad),
+            ("experience", s.experience),
+        ];
+        two |= kinds.iter().filter(|k| k.1 > 0).count() > 1;
+        held.extend(kinds.iter().filter(|k| k.1 > 0).map(|k| k.0.to_string()));
+    }
+    (held, two)
 }

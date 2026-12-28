@@ -46,6 +46,8 @@ pub struct Facts {
     ward_rows: Vec<u16>,
     /// The protection qualities layer-6 grants name (`Program::granted_protection_filter`).
     granted_protection: Vec<gx_prog::filter::Filter>,
+    /// What each of them keeps (`Program::granted_protection_keeps`).
+    granted_keeps: Vec<u8>,
     /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
     rebound: bool,
     /// Some row has an enchant filter (`Program::has_enchant_filters`, CR 702.5a).
@@ -182,6 +184,7 @@ impl Facts {
             ward: ward_table(rows)?,
             ward_rows: ward_rows(rows)?,
             granted_protection: st.granted_protections(),
+            granted_keeps: st.granted_keeps(),
             rebound: rows.iter().any(|r| r.mech.rebound),
             enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })
@@ -257,6 +260,14 @@ impl Facts {
         usize::from(id)
             .checked_sub(1)
             .and_then(|i| self.granted_protection.get(i))
+    }
+
+    /// The Auras that protection grant `id` does not remove (CR 702.16n).
+    pub fn granted_protection_keeps(&self, id: u8) -> u8 {
+        let i = usize::from(id).checked_sub(1);
+        i.and_then(|i| self.granted_keeps.get(i))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Whether some row has an enchant filter (CR 702.5a).

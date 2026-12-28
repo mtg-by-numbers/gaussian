@@ -360,7 +360,13 @@ impl Pref {
         self.best > 0
     }
 
-    fn obeyed(&self, t: u32) -> u8 {
+    /// The most requirements a target with no cost obeys.
+    pub(super) const fn best(&self) -> u8 {
+        self.best
+    }
+
+    /// The requirements that attacking `t` obeys.
+    pub(super) fn obeyed(&self, t: u32) -> u8 {
         if t < TARGET_OBJ {
             let s = t as usize;
             let goads = self.total - self.goads.get(s).copied().unwrap_or(0);

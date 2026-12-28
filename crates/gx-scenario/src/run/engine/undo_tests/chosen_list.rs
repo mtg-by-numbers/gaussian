@@ -1,0 +1,19 @@
+//! Undo and fork where one value of a short list is chosen as something resolves (CR 608.2d): by its
+//! controller, by the player it targets, by each player in turn, and a creature type but one.
+
+use super::each_action_undone_and_forked;
+
+#[test]
+fn a_value_chosen_from_a_short_list_is_undone_and_forked() {
+    for name in [
+        "205/a-real-creature-type-choice-other-than-one-type-does-not-offer-it",
+        "305/a-real-land-becomes-the-basic-land-type-chosen-until-end-of-turn",
+        "201/a-real-ability-has-its-target-player-choose-the-name-of-the-card-they-reveal",
+        "701/a-real-dig-takes-the-first-card-of-the-kind-chosen-and-puts-the-rest-at-the-bottom",
+        "603/a-real-delayed-trigger-gives-landwalk-of-the-land-type-chosen-as-it-resolves",
+        "702/a-real-enchantment-has-each-player-choose-a-kind-that-phases-out-in-their-upkeep",
+        "800/a-real-choice-of-a-target-s-controller-who-leaves-passes-to-another-player",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

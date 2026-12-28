@@ -3,15 +3,16 @@
 //!
 //! | `ChooseValue` of one value by `One(AbilityController)` | [`Choose`] |
 //! |---|---|
-//! | `CreatureType`, no options | [`Choose::CreatureType`] (CR 205.3m) |
+//! | `CreatureType`, no options | [`Choose::CreatureType`] (CR 205.3m); as an ability resolves one type may be left out ("other than Wall") |
 //! | `Color`, any or `Other` than one | [`Choose::Colour`], [`Choose::ColourExcept`] (CR 105.1) |
 //! | `Player`, any or an opponent | [`Choose::Player`], [`Choose::Opponent`] (CR 607.2d) |
 //! | `CardName`, one `CardsInOracle` term | [`Choose::CardName`] with the cards the term leaves (CR 201.4, 201.4a) |
+//! | `Number` with the numbers from one printed end to the other | [`Choose::Number`] (CR 107.1); as an ability resolves `Effect::BindValue` of `Expr::PickNumber` |
 //!
 //! [`one`] is the one reader. A permanent's entry keeps its answer (`lower::enter`); a resolution
-//! ([`effect`]) keeps a type or a name on the resolving object, and a colour is one of five lists
-//! there. The instructions and abilities after it read `Chosen(..)`, lowered by
-//! `lower::filter`. Any other chooser, count or term refuses.
+//! ([`effect`]) keeps a type or a name on the resolving object, a name of any player's choice, and a
+//! value of a short list is one list of effects each (`lower::chosen`). The instructions and abilities after it read `Chosen(..)`, lowered by
+//! `lower::filter`. Any other count or term refuses.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
@@ -19,7 +20,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
 use gx_ir::enter::{CardNames, Choose};
-use gx_ir::filter::{CardType, Supertype};
+use gx_ir::filter::{CardType, PlayerRef, Supertype};
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -27,19 +28,48 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 /// The value the `ChooseValue` arguments `a` have the controller choose (module docs).
 pub(super) fn one(a: &Value) -> Result<Choose, Refusal> {
-    let refuse = || shape("choice of a value");
-    let (who, t) = (at(a, "choosers"), at(a, "terms"));
-    let by_you = kind(who) == Some("One") && kind(args(who)) == Some("AbilityController");
+    match (player(a), value(a)?) {
+        (Ok(PlayerRef::You), (of, None)) => Ok(of),
+        _ => Err(shape("choice of a value")),
+    }
+}
+
+/// The one player whom the `ChooseValue` arguments `a` have choose.
+fn player(a: &Value) -> Result<PlayerRef, Refusal> {
+    let who = at(a, "choosers");
+    match kind(who) {
+        Some("One") => super::filter::player_ref(args(who)),
+        _ => Err(shape("choice of a value")),
+    }
+}
+
+/// Whether the terms `t` have one value chosen in the open, by its chooser and not at random.
+fn single(t: &Value) -> bool {
     let n = at(at(t, "count"), "Exactly");
-    let single = kind(n) == Some("Constant") && args(n).int() == Some(1);
-    let plain = ["except", "ordered", "random", "secret", "unchosen"]
-        .iter()
-        .all(|k| t.get(k).is_none_or(super::statics::is_inert));
-    if !by_you || !single || !plain {
+    kind(n) == Some("Constant")
+        && args(n).int() == Some(1)
+        && ["ordered", "random", "secret", "unchosen"]
+            .iter()
+            .all(|k| t.get(k).is_none_or(super::statics::is_inert))
+}
+
+/// The value the `ChooseValue` arguments `a` have a player choose, and the creature type left out.
+fn value(a: &Value) -> Result<(Choose, Option<&str>), Refusal> {
+    let refuse = || shape("choice of a value");
+    let t = at(a, "terms");
+    let except = at(t, "except").arr().unwrap_or(&[]);
+    if !single(t) {
         return Err(refuse());
     }
     let options = at(t, "options").arr().unwrap_or(&[]);
-    match (at(a, "kind").str(), options) {
+    let kind = at(a, "kind").str();
+    // CR 205.3m: "choose a creature type other than Wall".
+    let except = match except {
+        [] => None,
+        [w] if kind == Some("CreatureType") => Some(word(w, "CreatureType").ok_or_else(refuse)?),
+        _ => return Err(refuse()),
+    };
+    let of = match (kind, options) {
         (Some("CreatureType"), []) => Ok(Choose::CreatureType),
         (Some("Color"), []) => Ok(Choose::Colour),
         (Some("Color"), [o]) if any_colour(o) => Ok(Choose::Colour),
@@ -49,8 +79,12 @@ pub(super) fn one(a: &Value) -> Result<Choose, Refusal> {
             .ok_or_else(refuse),
         (Some("Player"), _) => super::enter::player_choice(options).ok_or_else(refuse),
         (Some("CardName"), [o]) => names(o).map(Choose::CardName),
+        (Some("Number"), all) => between(all)
+            .map(|(lo, hi)| Choose::Number(lo, hi))
+            .ok_or_else(|| shape("choice of a number")),
         _ => Err(refuse()),
-    }
+    };
+    Ok((of?, except))
 }
 
 /// Whether option `o` is any colour.
@@ -133,15 +167,46 @@ fn is_basic_land(o: &Value) -> bool {
     is(a, "IsSupertype", "SuperType", "Basic") && is(b, "IsCardtype", "CardType", "Land")
 }
 
+/// The numbers a printed "between .. and .." offers: the lowest and the highest, and all of them
+/// between (CR 107.1). With no printed end there is no list, and it refuses.
+fn between(options: &[Value]) -> Option<(u8, u8)> {
+    let number = |o: &Value| {
+        let n = (kind(o) == Some("Integer")).then(|| args(o).int())??;
+        u8::try_from(n).ok()
+    };
+    let (lo, hi) = (number(options.first()?)?, number(options.last()?)?);
+    let all = (lo..=hi).map(Some).eq(options.iter().map(number));
+    (all && lo < hi).then_some((lo, hi))
+}
+
+/// "Choose a number between .. and .." as the ability resolves (CR 608.2d).
+fn number(a: &Value) -> Result<Effect, Refusal> {
+    match (value(a)?, player(a)?) {
+        ((Choose::Number(lo, hi), None), PlayerRef::You) => {
+            let n = gx_ir::arith::Expr::PickNumber(lo, hi);
+            Ok(Effect::BindValue(
+                gx_ir::arith::CHOSEN_NUMBER,
+                gx_ir::value::Value::Expr(Box::new(n)),
+            ))
+        }
+        _ => Err(shape("choice of a number")),
+    }
+}
+
 /// A `ChooseValue` as the ability resolves, of a value the resolving object keeps; `None` for
 /// another operation, and for a colour, which other readers have.
 pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
+    if k == "ChooseValue" && at(a, "kind").str() == Some("Number") {
+        return Some(number(a));
+    }
     if k != "ChooseValue" || !matches!(at(a, "kind").str(), Some("CreatureType" | "CardName")) {
         return None;
     }
-    Some(one(a).and_then(|c| match c {
-        Choose::CreatureType => Ok(Effect::ChooseCreatureType),
-        Choose::CardName(of) => Ok(Effect::ChooseCardName(of)),
+    Some(value(a).and_then(|c| match (c, player(a)?) {
+        ((Choose::CreatureType, except), PlayerRef::You) => {
+            Ok(Effect::ChooseCreatureType(except.map(str::to_owned)))
+        }
+        ((Choose::CardName(of), None), who) => Ok(Effect::ChooseCardName(who, of)),
         _ => Err(shape("choice of a value")),
     }))
 }

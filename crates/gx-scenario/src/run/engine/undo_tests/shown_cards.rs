@@ -54,8 +54,29 @@ fn cards_put_into_a_library_from_a_public_zone_are_undone_saved_and_loaded() {
         "401/a-real-look-at-a-top-card-put-on-the-bottom-stays-known-to-who-looked",
         "401/a-real-top-card-all-know-is-followed-to-the-bottom-until-a-shuffle",
         "401/a-real-card-picked-from-a-revealed-hand-is-known-third-from-the-top",
+        "401/real-revealed-top-cards-put-on-the-bottom-are-known-until-a-shuffle",
+        "401/one-real-card-left-of-those-revealed-is-known-on-the-bottom-and-of-two-the-order-is-not",
+        "401/one-real-card-left-in-a-random-order-is-known-on-the-bottom-and-two-are-not",
+        "401/the-one-real-card-left-when-another-was-taken-unseen-is-known-to-its-owner-alone",
+        "400/real-cards-revealed-from-the-top-are-known-in-the-hand",
         "401/a-real-token-put-under-a-library-beside-a-card-hides-nothing",
         "401/a-real-card-shown-in-a-hand-is-lost-when-its-owner-puts-one-on-top",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// CR 400.2, 402.3: a card seen to go to a hand is known there, until a card leaves the hand unseen.
+#[test]
+fn what_is_known_of_a_hand_is_undone_saved_and_loaded() {
+    for name in [
+        "400/a-real-creature-returned-to-a-hand-is-known-there-to-all",
+        "400/a-real-top-card-all-know-is-known-in-the-hand-that-draws-it",
+        "402/a-real-hand-that-loses-a-card-unseen-is-known-to-its-owner-alone",
+        "402/a-real-shown-hand-put-under-the-library-is-known-to-its-owner-alone",
+        "402/a-real-card-exiled-face-down-from-a-shown-hand-hides-which-is-left",
+        "402/the-only-real-card-of-a-hand-is-known-on-top-of-the-library",
+        "708/a-real-card-cast-face-down-from-a-shown-hand-hides-which-it-is",
     ] {
         each_action_undone_and_forked(name);
     }
@@ -100,5 +121,18 @@ fn the_copy_a_seat_gets_names_no_card_a_scry_put_out_of_its_sight() {
         };
         assert_eq!(names(&mut p1), [false, false, true], "{name}");
         assert_eq!(names(&mut p2), [true, true, false], "{name}");
+    }
+}
+
+/// A look at others' face-down creatures as they come, phase in and as the permanent that allows it
+/// changes hands (CR 708.5).
+#[test]
+fn a_look_at_face_down_creatures_is_undone_saved_and_loaded() {
+    for name in [
+        "708/a-real-artifact-shows-the-top-card-and-the-face-down-creatures-of-others",
+        "708/a-real-golem-shows-its-controller-the-face-down-creatures-of-others",
+        "708/two-real-permanents-show-face-down-creatures-to-two-players",
+    ] {
+        super::each_action_undone_and_forked(name);
     }
 }

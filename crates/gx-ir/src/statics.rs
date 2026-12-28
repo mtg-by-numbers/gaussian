@@ -301,11 +301,29 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::BoastCostLess { generic, each } => {
             (26, i32::from(*generic), i32::from(each.is_some()), None)
         }
-        Change::NoDraws => (28, 0, 0, None),
+        Change::NoDraws(n) => (28, i32::from(*n), 0, None),
         // The set holds no bits in the key, as the filters above.
         Change::GainActivatedOf(_) => (29, 0, 0, None),
         Change::PlayRevealed { hand, alone } => (30, i32::from(*hand), i32::from(*alone), None),
+        Change::PlayFromExile { .. } => (31, exile_terms(c), 0, None),
+        Change::LookFaceDown => (32, 0, 0, None),
     }
+}
+
+/// The terms of a [`Change::PlayFromExile`] as bits; its cards hold none, as the filters of [`key`].
+fn exile_terms(c: &Change) -> i32 {
+    let Change::PlayFromExile {
+        lands,
+        casts,
+        any_mana_type,
+        flash,
+        ..
+    } = c
+    else {
+        return 0;
+    };
+    let bits = [*lands, *casts, *any_mana_type, *flash];
+    bits.iter().fold(0, |n, b| n << 1 | i32::from(*b))
 }
 
 impl StaticAbility {

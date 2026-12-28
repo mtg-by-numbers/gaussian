@@ -98,10 +98,14 @@ fn a_transform_card_with_day_and_night_lowers() {
 }
 
 #[test]
-fn a_flip_card_still_refuses_its_layout() {
+fn the_lower_half_of_a_flip_card_has_the_cost_of_the_card() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts_shared(&rel).expect("verdicts");
-    assert_eq!(v[FLIP], vec!["Layout::flip".to_owned()]);
+    let l = lowered(&rel, FLIP);
+    // CR 710.1, 710.1c: two halves on one side, and flipping changes neither cost nor colour.
+    assert_eq!(l.layout, Layout::Flip);
+    assert_eq!(l.faces.len(), 1);
+    assert!(l.card.cost.is_some());
+    assert_eq!(l.faces[0].cost, l.card.cost);
 }
 
 #[test]
@@ -115,11 +119,12 @@ fn two_faced_cards_lower_over_the_release() {
         n(Layout::Modal)
     );
     assert!(n(Layout::Transforming) > 0 && n(Layout::Modal) > 0);
-    // Adventure, Omen, prepare, split and Room cards carry faces too (CR 716.1, 721.1, 723.1, 709).
+    // Flip, Adventure, Omen, prepare, split and Room cards carry faces too (CR 710.1, 716.1, 721.1, 723.1, 709).
     assert!(cards.iter().all(|c| !c.faces.is_empty()
         == matches!(
             c.layout,
             Layout::Transforming
+                | Layout::Flip
                 | Layout::Modal
                 | Layout::Adventure
                 | Layout::Omen

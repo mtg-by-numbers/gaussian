@@ -1,0 +1,43 @@
+# 03e356ae costs {4}{U}, or {2} less with the promised target (e233cb5b): with {4}{U} the gift
+# may be declined, and the full cost is paid.
+scenario a-real-gift-spell-asks-freely-when-both-ways-can-be-paid
+cites 702.174m
+source cr-rule 702.174m
+seats 4
+format commander
+tag static cast targets oracle multiplayer
+def "Ink Fighter" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Deep Read" oracle 03e356ae-f1e8-4730-8d2b-b9e2f32db915
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ink Fighter" as @k
+card p1 hand "Deep Read" as @v
+card p2 battlefield "Moss Bear" as @b
+mana p1 {4}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable @v
+
+[actions]
+p1 cast @v
+
+[expect]
+decision p1 choose
+offered gift none
+offered gift p2
+
+[actions]
+p1 choose 0
+p1 choose target p1
+
+[expect]
+decision p1 priority main1
+not-gift-promised @v
+pool p1 0

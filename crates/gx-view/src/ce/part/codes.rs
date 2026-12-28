@@ -38,6 +38,15 @@ pub mod layout {
     /// A card with bestow (CR 702.103): face 0 the card, face 1 the bestowed
     /// Aura (702.103b).
     pub const BESTOW: u8 = 14;
+
+    /// Whether a card of layout `l` is double-faced (CR 712.1): the one that
+    /// transforms, converts, enters transformed and is a "transformed
+    /// permanent". Any other second face (a flip card's lower half, an inset, a
+    /// half, a prototype) is on the card's one front.
+    #[inline]
+    pub const fn double_faced(l: u8) -> bool {
+        matches!(l, TRANSFORMING | MODAL)
+    }
 }
 
 /// The `split` bits of a split card's flags (`Program::split_flags`).

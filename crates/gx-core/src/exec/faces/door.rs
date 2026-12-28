@@ -80,24 +80,28 @@ impl Exec<'_> {
         }
         let to = if door {
             let r = g.regions();
-            r.slots.get(si).and_then(|s| {
-                target(
-                    self.work.derive.prog.layout(card_of(v, si, s.card)),
-                    si,
-                    s,
-                    r.facts,
-                    (code, want),
-                )
-            })
+            r.slots
+                .get(si)
+                .and_then(|s| {
+                    target(
+                        self.work.derive.prog.layout(card_of(v, si, s.card)),
+                        si,
+                        s,
+                        r.facts,
+                        (code, want),
+                    )
+                })
+                .map(|(o, face)| (o, face, 0))
         } else {
-            self.face_target(g, v, si, code, want)
+            self.face_target(g, v, si, code)
         };
         match to {
-            Some((o, face)) => self.stage(
+            Some((o, face, flags)) => self.stage(
                 Event::new(K::SetFace, 0)
                     .with_a(o.to_u32())
                     .with_c(u32::from(face))
-                    .with_cause(code),
+                    .with_cause(code)
+                    .with_flags(flags),
                 pc,
             ),
             None => Ok(()),
@@ -153,14 +157,22 @@ impl Exec<'_> {
     }
 }
 
-/// CR 709.5b: the copiable value of a copy of `v`. A copy of a Room has both
-/// halves whichever doors the Room has unlocked, and no door unlocked itself:
-/// it names the shared type line (face 3). Anything but a Room is `v`.
+/// The copiable value of a copy of `v`: a status or a designation is not copied (CR 707.2).
+/// A copy of a Room has both halves whichever doors the Room has unlocked, and no door
+/// unlocked itself: it names the shared type line (face 3, CR 709.5b). A copy of a flip
+/// card is not flipped: it names the upper half (CR 110.5b, 710.2). Anything else is `v`.
 #[inline]
 pub(crate) fn copy(prog: &dyn gx_view::derive::Program, v: u32) -> u32 {
-    use gx_view::ce::part::copy_val;
+    use gx_view::ce::part::{copy_val, layout};
+    if copy_val::face(v) == 1
+        && prog.layout(copy_val::card(v)) == layout::FLIP
+        // Engine point (CR 707.2): the copy of a flipped permanent is flipped.
+        && !gx_state::mutant::on("copy-of-a-flipped-is-flipped")
+    {
+        return copy_val::pack(copy_val::card(v), 0, copy_val::patch(v));
+    }
     if !prog.has_rooms()
-        || prog.layout(copy_val::card(v)) != gx_view::ce::part::layout::ROOM
+        || prog.layout(copy_val::card(v)) != layout::ROOM
         // Engine point (CR 709.5b): the copy keeps the doors the Room had.
         || gx_state::mutant::on("room-copy-keeps-doors")
     {

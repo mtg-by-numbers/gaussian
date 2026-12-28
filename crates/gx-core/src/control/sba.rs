@@ -181,7 +181,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<bool, StepError> {
     // CR 613.1b: the store controller follows layer 2 before the check. An
     // 800.4c exile that waits on a replacement choice runs first.
-    if super::follow::sync(cx)? {
+    if super::pairs::settle(cx)? {
         return Ok(true);
     }
     let live = cx.live_mask();

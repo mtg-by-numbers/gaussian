@@ -198,6 +198,7 @@ impl Prog {
                 players: PlayerSet::One(PlayerRef::You),
                 later: false,
                 instead: DrawnInstead::Draw(2),
+                optional: false,
             }),
             cant_draw: Served {
                 defs: vec![ReplDef {

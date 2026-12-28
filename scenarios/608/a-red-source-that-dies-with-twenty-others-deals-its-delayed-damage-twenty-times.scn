@@ -1,0 +1,167 @@
+# The red creature entered this turn, so each other creature that dies makes it deal 1 damage to each
+# creature that is no Wall. It dies together with twenty others: twenty abilities wait (and one more when the giant dies), one source as it
+# last existed serves all of them, and a creature with protection from red takes nothing.
+scenario a-red-source-that-dies-with-twenty-others-deals-its-delayed-damage-twenty-times
+cites 608.2h 702.16e
+source cr-rule 608.2h
+seats 4
+format commander
+tag delayed damage source lki oracle
+def "Red Weed" oracle a4374baa-a846-4b34-afbf-6bb7feb4648c
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Plague" oracle d6850616-7db5-4141-9ab0-ae8d1f08114f
+def "Shielded Angel" oracle 107f204c-9fd3-490d-8887-be63d14fc6a4
+def "Small Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Tall Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Red Weed" as @w
+card p1 hand "Small Bolt" as @b
+card p1 hand "Black Plague" as @p
+card p1 battlefield "Reed Bear" x 20
+card p2 battlefield "Shielded Angel" as @k
+card p3 battlefield "Tall Giant" as @g
+mana p1 {2}{R}{R}{R}{1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @p
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+
+[expect]
+zone @w graveyard
+count p1 battlefield 0
+stack 20
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @g graveyard
+zone @k battlefield
+damage @k 0

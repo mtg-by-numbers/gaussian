@@ -24,7 +24,7 @@
 //! in the cold capture path.
 
 use gx_state::event::emit::source_lki_cause;
-use gx_state::event::emit::{KeptCells, kind_of};
+use gx_state::event::emit::{FIGHTS, KeptCells, kind_of};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -44,7 +44,7 @@ use pending::{
 
 mod left;
 pub(crate) use left::{KEPT_TAIL, LeftRows};
-pub(super) use left::{any_counted, any_heard, with_left};
+pub(super) use left::{any_heard, any_kept, with_left};
 
 mod card;
 pub(crate) use card::lki_card_slot;
@@ -184,7 +184,7 @@ impl BeforeRow {
     /// Captures the pre-batch zone, owner byte, kick bits and facts word of
     /// `ev`'s subject from one slot lookup, and reports whether that slot has
     /// an attachment link (`attached != ObjRef::NONE`) and whether it holds a counter
-    /// (nonzero), for a move.
+    /// or fights (nonzero), for a move.
     pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool, u32) {
         match kind_of(ev.kind) {
             Some(K::ZoneMove) => {
@@ -202,7 +202,7 @@ impl BeforeRow {
                         (
                             Self::of(s.zone, s.bits_owner, word, facts),
                             s.attached != ObjRef::NONE.to_u32(),
-                            KeptCells::bits(s),
+                            KeptCells::bits(s) | u32::from(s.status & FIGHTS),
                         )
                     })
             }
@@ -603,6 +603,21 @@ fn packed<'a, B: ?Sized>(
     })
 }
 
+/// The staged image of the object `ev` moves, with its facts word, as it is before the batch, and
+/// whether it has such a word (CR 608.2h); the words `with_snapshots` stages for the same move.
+pub(super) fn departing<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    ev: &Event,
+) -> Option<(pending::LkiWords, bool)> {
+    let v = d.view();
+    let r = g.regions();
+    let p = packed(&r, &v, ev, true)?;
+    Some(pack_pending_lki(
+        ev, p.si, p.slot, p.raw, p.host, p.ctl, p.facts,
+    ))
+}
+
 /// Captures pre-batch `ChEntry` and `Lki` snapshots for every stack ability,
 /// live pending trigger, live event-group member, and resolving target whose
 /// object is moved by `rows`, then invokes `f` with the collected slices. Kept
@@ -757,6 +772,7 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
 where
     G::Derived: Buffer,
 {
+    let fought = prog.rare() & gx_prog::rare::FOUGHT != 0;
     for snap in snaps.stack {
         let Some(img) = snaps.stack_images.get(usize::from(snap.image)) else {
             continue;
@@ -774,14 +790,15 @@ where
                         source_lki_cause::ATTACKED
                     } else {
                         0
-                    },
+                    }
+                    | if fought { source_lki_cause::FOUGHT } else { 0 },
             );
         let n = gx_state::event::emit::TRIG_LKI_WORDS
             + if img.facts { gx_state::facts::WORDS } else { 0 };
         let words = img.lki_words.get(..n).unwrap_or(&img.lki_words);
         emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
     }
-    emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
+    emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, (fought, batch))?;
     group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;
     if snaps.more {
         group::emit_rest::<J, L, G>(g, d, log, rows, (prog, batch))?;

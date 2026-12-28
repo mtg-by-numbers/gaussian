@@ -105,6 +105,32 @@ fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
     }
 }
 
+/// "Every basic land type in addition to its other types" (CR 205.3i, 305.6, 305.7): one change
+/// for as many types as a part holds, all of one static or effect.
+pub(super) fn every_basic(a: &Value) -> Result<Vec<Change>, Refusal> {
+    statics::check_keys(a, &["mode", "scope"])?;
+    let word = |k| a.get(k).and_then(Value::str);
+    if (word("mode"), word("scope")) != (Some("Add"), Some("Basic")) {
+        return Err("Change::LandTypes".to_owned());
+    }
+    let mut lists = vec![&["Plains", "Island", "Swamp", "Mountain"][..], &["Forest"]];
+    // Wrong lowering (scenario mutant): the types of the first part only.
+    if crate::toggle::on("every-basic-land-type-but-one") {
+        lists.pop();
+    }
+    Ok(lists
+        .into_iter()
+        .map(|names| {
+            let types = names.iter().map(|n| (*n).to_owned()).collect();
+            let change = CdaChange::LandTypes {
+                mode: Mode::Add,
+                types,
+            };
+            Change::Cda(Box::new(Cda { change, cda: false }))
+        })
+        .collect())
+}
+
 /// The colours of one `Colors` change.
 fn colours(v: &Value) -> Result<Vec<gx_ir::filter::Colour>, Refusal> {
     let names = strings(v).ok_or_else(|| shape("colours"))?;

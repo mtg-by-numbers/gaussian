@@ -11,13 +11,22 @@ group! {
     /// Setting a land's subtype to a basic land type in layer 4 keeps its
     /// printed abilities instead of removing them (wrong, CR 305.7).
     BasicLandSetKeepsAbilities,
+    /// A permanent that is no longer of a basic land type keeps the type's
+    /// printed mana ability (wrong, CR 305.6).
+    LandTypeManaOutlivesType,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::BasicLandSetKeepsAbilities,
-    "basic-land-set-keeps-abilities",
-)];
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::BasicLandSetKeepsAbilities,
+        "basic-land-set-keeps-abilities",
+    ),
+    (
+        M::LandTypeManaOutlivesType,
+        "land-type-mana-outlives-the-type",
+    ),
+];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -37,7 +46,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-card-replaces-basic-land-types",
         ],
     ),
+    (
+        M::LandTypeManaOutlivesType,
+        &["305.6"],
+        &[
+            "a-real-copy-of-a-land-creature-that-is-only-an-artifact-has-no-land-types-mana",
+            "a-land-creature-that-is-an-enchantment-alone-loses-its-land-types-mana",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::BasicLandSetKeepsAbilities, "gx-view::chars")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::BasicLandSetKeepsAbilities, "gx-view::chars"),
+    (M::LandTypeManaOutlivesType, "gx-view::act_sets::basic"),
+];

@@ -186,6 +186,14 @@ impl super::Filter {
             })
     }
 
+    /// Whether an atom asks what blocks the source, or what the source blocks
+    /// ([`crate::rare::FOUGHT`]).
+    pub fn reads_fought(&self) -> bool {
+        self.reads_blocked_by()
+            && (self.holds(super::atom::BLOCKING_SOURCE)
+                || self.holds(super::atom::BLOCKED_BY_SOURCE))
+    }
+
     /// Whether the filter holds an atom of `kind`.
     pub fn holds(&self, kind: u8) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == kind)
@@ -245,13 +253,26 @@ impl super::Filter {
             || self.reads_event_defending()
     }
 
-    /// Whether an atom tests [`Candidate::seat_history`](super::Candidate::seat_history) (CR
-    /// 120.3a, 122.6): shares [`needs::MARK`](super::needs::MARK).
+    /// Whether an atom tests a fact of the candidate that the link rows hold, its
+    /// [`Candidate::seat_history`](super::Candidate::seat_history) (CR 120.3a, 122.6) or its pair
+    /// (CR 702.95b): shares [`needs::MARK`](super::needs::MARK).
     pub fn reads_seat_history(&self) -> bool {
-        use super::atom::{COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER};
+        use super::atom::{COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, PAIRED};
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into()))
-                .any(|a| matches!(a.kind, DEALT_DAMAGE_TO_PLAYER | COUNTERS_PUT))
+                .any(|a| matches!(a.kind, DEALT_DAMAGE_TO_PLAYER | COUNTERS_PUT | PAIRED))
+    }
+
+    /// Whether an atom tests [`atom::PAIRED`](super::atom::PAIRED) (CR 702.95b).
+    pub fn reads_pair(&self) -> bool {
+        self.needs & super::needs::MARK != 0
+            && (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::PAIRED)
+    }
+
+    /// Whether an atom tests [`atom::WAS_CAST`] (CR 601.2a): the engine writes where a card
+    /// spell was cast from for every card only then ([`crate::rare::WAS_CAST`]).
+    pub fn reads_was_cast(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::WAS_CAST)
     }
 
     /// Whether an atom tests [`atom::COUNTERS_PUT`] (CR 122.6): the engine marks each put only
@@ -275,12 +296,14 @@ impl super::Filter {
     }
 
     /// Whether an atom tests a per-object this-turn history flag (CR 120.2a,
-    /// 120.3, 403.4, 508.6): shares [`needs::DEFENDER`](super::needs::DEFENDER).
+    /// 120.3, 403.4, 508.6) or another stored fact of the facts word (a designation, whether it
+    /// was cast, CR 601.2a): shares [`needs::DEFENDER`](super::needs::DEFENDER).
     pub fn reads_turn_history(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
             matches!(
                 a.kind,
                 super::atom::FACT
+                    | super::atom::WAS_CAST
                     | super::atom::WAS_DEALT_DAMAGE_THIS_TURN
                     | super::atom::ATTACKED_THIS_TURN
                     | super::atom::DEALT_DAMAGE_THIS_TURN

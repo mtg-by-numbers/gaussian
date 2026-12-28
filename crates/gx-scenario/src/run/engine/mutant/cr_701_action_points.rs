@@ -54,6 +54,11 @@ group! {
     /// Who knew the cards of a scry or surveil still knows each of them once two or more were put
     /// back in an order out of sight (CR 401.2).
     ScryOrderSeen,
+    /// Who knew a card sees where it stands between two answers of a scry (wrong, CR 401.2).
+    ScryOrderSeenMidway,
+    /// A library played with its top card revealed shows the new top card between two answers of a scry (wrong, CR
+    /// 401.2, 701.22a).
+    ScryTopChangesMidway,
     /// A reveal pulls the card out of its zone (CR 701.20b).
     RevealMovesCard,
     /// Revealing a revealed card hides it again (CR 701.20c).
@@ -166,6 +171,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ScryZeroLooks, "scry-zero-looks"),
     (M::SurveilZeroLooks, "surveil-zero-looks"),
     (M::ScryOrderSeen, "scry-order-seen-by-all"),
+    (M::ScryOrderSeenMidway, "scry-order-seen-midway"),
+    (M::ScryTopChangesMidway, "scry-top-changes-midway"),
     (M::RevealMovesCard, "reveal-moves-card"),
     (M::RevealTwiceHides, "reveal-twice-hides"),
     (M::ShuffleKeepsReveal, "shuffle-keeps-reveal"),
@@ -243,6 +250,20 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ScryOrderSeenMidway,
+        &["401.2"],
+        &[
+            "a-scry-of-six-orders-both-ends-out-of-sight",
+        ],
+    ),
+    (
+        M::ScryTopChangesMidway,
+        &["401.2"],
+        &[
+            "a-scry-of-six-orders-both-ends-out-of-sight",
+        ],
+    ),
     (
         M::ScryOrderSeen,
         &["401.2"],
@@ -390,6 +411,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ScryZeroLooks, "gx-core::exec::library"),
     (M::SurveilZeroLooks, "gx-core::exec::library"),
     (M::ScryOrderSeen, "gx-core::exec::library"),
+    (M::ScryOrderSeenMidway, "gx-core::exec::library"),
+    (M::ScryTopChangesMidway, "gx-core::exec::library"),
     (M::RevealMovesCard, "gx-core::exec"),
     (M::RevealTwiceHides, "gx-state::event"),
     (M::ShuffleKeepsReveal, "gx-state::event"),

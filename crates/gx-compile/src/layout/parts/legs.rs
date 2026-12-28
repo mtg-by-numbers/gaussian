@@ -517,7 +517,15 @@ fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::TapUntapped { count, set } => {
             (spell::leg::TAP_UNTAPPED, u16::from(*count), set, false)
         }
-        CostPart::TapPower { power, set } => (spell::leg::TAP_POWER, u16::from(*power), set, true),
+        CostPart::TapPower { power, set, saddle } => {
+            // Test-only wrong compile: crew's leg, which counts a crewing bonus.
+            let kind = if *saddle && !crate::toggle::on("saddle-takes-crew-bonus") {
+                gx_prog::spell_legs::TAP_POWER_SADDLE
+            } else {
+                spell::leg::TAP_POWER
+            };
+            (kind, u16::from(*power), set, true)
+        }
         CostPart::TapX { set } => (gx_prog::spell_legs::TAP_UNTAPPED_X, 1, set, false),
         _ => return Err("engine:cost part other".into()),
     };

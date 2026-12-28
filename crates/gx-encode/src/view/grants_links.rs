@@ -118,9 +118,9 @@ impl SeatView<'_> {
                 chars::granted_routines(sp, head, count)
                     .for_each(|r| f(GrantedAbility::Routine(r)));
                 chars::granted_protections(sp, head, count)
-                    .for_each(|p| f(GrantedAbility::Protection(p)));
-                chars::granted_protections_chosen(sp, head, count)
                     .for_each(|(p, _)| f(GrantedAbility::Protection(p)));
+                chars::granted_protections_chosen(sp, head, count)
+                    .for_each(|(p, ..)| f(GrantedAbility::Protection(p)));
                 chars::granted_landwalks(sp, head, count)
                     .for_each(|w| f(GrantedAbility::Landwalk(w)));
             }

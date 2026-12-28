@@ -232,6 +232,8 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         if let Ability::Static(s) = a {
             return s.changes.iter().find_map(|c| match c {
                 Change::GainActivatedOf(of) => picked(of).map(|p| p.0),
+                // CR 607.2a, 601.3: and one that lets a player play those cards.
+                Change::PlayFromExile { cards, .. } => picked(cards).map(|p| p.0),
                 // CR 607.2a, 613.4: and one whose size is worked out from those cards.
                 c => link_of(c),
             });
@@ -356,6 +358,8 @@ fn read(
     };
     t.lines.push(format!("LINKED_SET s0, #{link}"));
     t.lines.push(format!("MOVE_SET s0, {to}"));
+    // CR 608.2c: "each card put into a graveyard this way" counts what the move left.
+    super::sacrifice::record_this_way_reg(t, 0);
     Ok(())
 }
 

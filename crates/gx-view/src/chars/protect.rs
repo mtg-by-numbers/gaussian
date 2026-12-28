@@ -11,7 +11,7 @@
 
 use super::sig::{self, set_field};
 use super::{
-    PROTECTION_EVERYTHING, PROTECTION_FILTERED, candidate, colour_byte, colours, protection,
+    Kept, PROTECTION_EVERYTHING, PROTECTION_FILTERED, candidate, colour_byte, colours, protection,
 };
 use crate::ce::part::{Face, Program, copy_val};
 use gx_prog::filter::{self, FilterCx};
@@ -32,11 +32,36 @@ pub fn protected_from(
     source_obj: u32,
     cx: &FilterCx,
 ) -> bool {
+    removes(prog, spill, protected, (source, source_obj), cx, None)
+}
+
+/// Whether a protection of `protected` removes the attachment `source` in slot `aura`, an Aura there
+/// (CR 702.16c, 702.16n): [`protected_from`] but for the grants that do not remove it. Another
+/// protection from the same quality does.
+#[inline]
+pub(crate) fn removes(
+    prog: &dyn Program,
+    spill: &[u8],
+    protected: &ChEntry,
+    source: (&ChEntry, u32),
+    cx: &FilterCx,
+    aura: Option<u16>,
+) -> bool {
     let p = protection(protected);
-    if p & (PROTECTION_EVERYTHING | colours(source) & 0x1f) != 0 {
+    if p & (PROTECTION_EVERYTHING | colours(source.0) & 0x1f) != 0 {
         return true;
     }
-    p & PROTECTION_FILTERED != 0 && filtered(prog, spill, protected, source, source_obj, cx)
+    p & PROTECTION_FILTERED != 0 && filtered(prog, spill, protected, source, cx, aura)
+}
+
+/// Whether a grant that keeps `kept` lets the Aura in slot `aura` stay (CR 702.16n).
+fn stays(kept: Kept, aura: Option<u16>) -> bool {
+    aura.is_some_and(|at| match kept {
+        Kept::None => false,
+        // Engine point (wrong): a grant for its own Aura keeps every Aura.
+        Kept::In(slot) => slot == at || gx_state::mutant::on("protection-keeps-other-auras"),
+        Kept::Auras => true,
+    })
 }
 
 /// The filter half of [`protected_from`].
@@ -46,9 +71,9 @@ fn filtered(
     prog: &dyn Program,
     spill: &[u8],
     protected: &ChEntry,
-    source: &ChEntry,
-    source_obj: u32,
+    (source, source_obj): (&ChEntry, u32),
     cx: &FilterCx,
+    aura: Option<u16>,
 ) -> bool {
     let test =
         |f: &filter::Filter| filter::test(f, &candidate(prog, source, source_obj, f, None), cx);
@@ -66,7 +91,8 @@ fn filtered(
         return false;
     }
     if super::granted_protections(spill, protected.spill, protected.granted)
-        .filter_map(|id| prog.granted_protection_filter(id))
+        .filter(|&(_, kept)| !stays(kept, aura))
+        .filter_map(|(id, _)| prog.granted_protection_filter(id))
         .any(test)
     {
         return true;
@@ -75,14 +101,19 @@ fn filtered(
     if gx_state::mutant::on("granted-chosen-type-ignored") {
         return false;
     }
-    super::granted_protections_chosen(spill, protected.spill, protected.granted).any(|(id, m)| {
-        let Some(f) = prog.granted_protection_filter(id) else {
-            return false;
-        };
-        let mut gcx = *cx;
-        super::chosen::set_cx(&mut gcx, m);
-        filter::test(f, &candidate(prog, source, source_obj, f, None), &gcx)
-    })
+    super::granted_protections_chosen(spill, protected.spill, protected.granted).any(
+        |(id, m, kept)| {
+            if stays(kept, aura) {
+                return false;
+            }
+            let Some(f) = prog.granted_protection_filter(id) else {
+                return false;
+            };
+            let mut gcx = *cx;
+            super::chosen::set_cx(&mut gcx, m);
+            filter::test(f, &candidate(prog, source, source_obj, f, None), &gcx)
+        },
+    )
 }
 
 /// Whether `protected` has protection from a quality that compares a mana value, printed or
@@ -105,7 +136,8 @@ pub fn protected_by_value(prog: &dyn Program, spill: &[u8], protected: &ChEntry)
             .iter()
             .any(value)
         || super::granted_protections(spill, at, n)
-            .chain(super::granted_protections_chosen(spill, at, n).map(|(id, _)| id))
+            .map(|(id, _)| id)
+            .chain(super::granted_protections_chosen(spill, at, n).map(|(id, ..)| id))
             .filter_map(|id| prog.granted_protection_filter(id))
             .any(value)
 }

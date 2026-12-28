@@ -165,6 +165,15 @@ fn any_of_counts(a: &Value) -> bool {
         == Some("AnyOf")
 }
 
+/// Whether `a` triggers as either main phase begins (CR 505.1, 603.2), two alternatives of this family.
+fn either_main_phase(a: &Value) -> bool {
+    ["args", "event", "Turn", "point"]
+        .iter()
+        .try_fold(a, |v, k| v.get(k))
+        .and_then(Value::str)
+        == Some("MainPhaseBegins")
+}
+
 /// Every ability of every face that lowers today and uses none of this
 /// family's kinds goes through `anyof::abilities` untouched (`None`), so the hook,
 /// which runs first, never takes a face from today's lowering (review
@@ -193,7 +202,7 @@ fn anyof_takes_nothing_that_lowers_today() {
         for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
             let mut kinds = BTreeSet::new();
             schema.ability(a, &mut kinds);
-            if kinds.contains("EventSpec::AnyOf") || any_of_counts(a) {
+            if kinds.contains("EventSpec::AnyOf") || any_of_counts(a) || either_main_phase(a) {
                 continue;
             }
             assert!(

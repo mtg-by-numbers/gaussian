@@ -54,6 +54,12 @@ group! {
     /// A one-shot skip emits the upkeep step bit instead of the named turn,
     /// phase or step (wrong, CR 500.11).
     SkipNextWrongPart,
+    /// A saddle ability resolves and marks nothing (wrong, CR 702.171b).
+    MountStaysUnsaddled,
+    /// A saddle ability may be activated at any time (wrong, CR 702.171a).
+    SaddledAtAnyTime,
+    /// A creature's crewing bonus counts to saddle (wrong, CR 702.171a).
+    CrewBonusSaddles,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -159,6 +165,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-ability-skips-controllers-next-untap-step",
         ],
     ),
+    (
+        M::MountStaysUnsaddled,
+        &["702.171b"],
+        &[
+            "a-real-mount-saddled-triggers-as-it-attacks-that-turn-only",
+            "a-real-artifact-saddles-a-target-mount",
+            "a-real-mount-that-enters-is-saddled-by-another-card",
+        ],
+    ),
+    (
+        M::SaddledAtAnyTime,
+        &["702.171a"],
+        &["a-real-saddle-ability-is-offered-only-at-sorcery-timing"],
+    ),
+    (
+        M::CrewBonusSaddles,
+        &["702.171a"],
+        &["a-real-crewing-bonus-does-not-count-to-saddle"],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -186,6 +211,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SkipNextHitsController, "gx-compile::routine::keyword_act"),
     (M::SkipNextCollapsesStack, "gx-compile::routine::keyword_act"),
     (M::SkipNextWrongPart, "gx-compile::routine::keyword_act"),
+    (M::MountStaysUnsaddled, "gx-compile::routine::keyword_act"),
+    (M::SaddledAtAnyTime, "gx-front::lower::ability::tapcost"),
+    (M::CrewBonusSaddles, "gx-compile::layout::parts::legs"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
@@ -216,5 +244,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::SkipNextHitsController => Some("skip-next-hits-controller"),
         M::SkipNextCollapsesStack => Some("skip-next-collapses-stack"),
         M::SkipNextWrongPart => Some("skip-next-wrong-part"),
+        M::MountStaysUnsaddled => Some("saddle-undesignated"),
+        M::SaddledAtAnyTime => Some("saddle-any-time"),
+        M::CrewBonusSaddles => Some("saddle-takes-crew-bonus"),
     }
 }

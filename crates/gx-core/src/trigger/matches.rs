@@ -21,8 +21,9 @@ pub struct Matches<'a> {
     /// Whether any `ZoneMove` row in phase 2 had a nonzero facts word (the same
     /// scan, for the word `lki_image` keeps; D-ARCH1).
     pub(super) any_facts: bool,
-    /// Whether an object the batch moves had a counter before it (CR 122.2).
-    pub(crate) any_counters: bool,
+    /// Whether an object the batch moves had a counter before it (CR 122.2) or was an attacker or a
+    /// blocker (CR 509.1g).
+    pub(crate) any_kept: bool,
     /// Whether phase 2's pull left `trig_index` fresh by the fresh mask (no
     /// live dynamic static condition): phase 4's no-pull test needs it.
     pub(super) fresh: bool,
@@ -95,7 +96,7 @@ impl Matches<'_> {
             n: 0,
             any_kicks: false,
             any_facts: false,
-            any_counters: false,
+            any_kept: false,
             fresh: false,
             m: None,
             before_small: [BeforeRow::NONE; SMALL_ROWS],
@@ -120,11 +121,22 @@ impl Matches<'_> {
             .and_then(|m| m.get_mut(..self.n))
             .unwrap_or(&mut [])
     }
+    /// Makes the in-place list, before its first match: out of line, so that [`Self::push`] is small.
+    #[cold]
+    #[inline(never)]
+    fn open(&mut self) {
+        self.m = Some([NO_MATCH; MATCHES_INLINE]);
+    }
     pub(super) fn push(&mut self, x: Match) -> Result<(), TrigError> {
         let cap = self.capacity() as u32;
         let m = match &mut self.spill {
             Some(sp) => &mut sp.m[..],
-            None => &mut self.m.get_or_insert([NO_MATCH; MATCHES_INLINE])[..],
+            None => {
+                if self.m.is_none() {
+                    self.open();
+                }
+                self.m.as_mut().map_or(&mut [][..], |m| &mut m[..])
+            }
         };
         let slot = m.get_mut(self.n).ok_or(TrigError::Matches(cap))?;
         *slot = x;

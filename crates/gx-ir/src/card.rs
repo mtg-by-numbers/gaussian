@@ -48,6 +48,25 @@ pub enum Layout {
     Bestow = 14,
 }
 
+impl Layout {
+    /// Whether the faces after the first are printed on the card with names of their
+    /// own (CR 709.4a, 710.1b, 712.6, 716.1, 721.1, 723.1). A prototype and a bestowed
+    /// Aura are the card itself, and a meld card's other face is another card's back.
+    pub const fn names_other_faces(self) -> bool {
+        matches!(
+            self,
+            Self::Split
+                | Self::Flip
+                | Self::Transforming
+                | Self::Modal
+                | Self::Adventure
+                | Self::Omen
+                | Self::Prepare
+                | Self::Room
+        )
+    }
+}
+
 /// One lowered face.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Card {

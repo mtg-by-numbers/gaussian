@@ -3017,10 +3017,9 @@ kind.
   event, so undo restores it. When no `SPLICE_*` mark remains, the spell leaves
   the stack (CR 608.2n, 702.47e).
 
-- **A spell gone before its later text (CR 608.2m, 800.4a).** A spell that leaves
-  the stack while it resolves still resolves fully, but its slot and targets run
-  go with it. Just before that (`control::resolve::later`: a departure whose
-  leavers own or control it, or a first text that may move its own spell) the
+- **A spell gone before its later text (CR 608.2m).** A spell that its own text moves
+  off the stack still resolves fully, but its slot and targets run
+  go with it. So before a text that may do so (`control::resolve::later`) the
   parts not begun are written as link rows of the spell, which stay when their
   owner is gone: `LATER_TEXT` (the routine of a fused spell's right half; a
   spliced part, which comes after that half, has its `SPLICE_i` mark already), and one `LATER_SEAT` or
@@ -3029,6 +3028,23 @@ kind.
   part from those rows and frees them. A fused spell's header `routine` then names
   the half that runs, as a spliced part's does. No row is written for any other
   resolution.
+- **A spell or ability whose player leaves while it resolves (CR 608.2m, 800.4a).** The rest
+  of its text reads from its stack object: a spell's X, kicks, mana value, facts, divided
+  amounts and later targets, an ability's source, X, amount, choices and event objects. So
+  the departure leaves the slot of that one object (`later::departing` finds it by its
+  `Resolve` frame, whose targets were rechecked and whose leave does not wait), and its
+  frame removes it when the text has ended, before state-based actions and before anyone
+  gets priority: an ability by `PopStack`, a spell by the move its departure would have
+  made (`leave::held_move`: its owner's card, a token or a copy ceases to exist, another
+  player's card is exiled; never its owner's graveyard). By the rules it has ceased to
+  exist: `zone::ceased` (a stack object that a seat in the header's `left` mask controls,
+  or a spell such a seat owns) says so, and counts and choices of objects
+  (`exec::each_match`), actions on an object (`exec::obj_ops::live_existing`, `MOVE_SET`),
+  targets (`target`), damage sources (`control::choose::mixed`) and the server's stack
+  list and count leave it out. The rules monitor allows it only while a `Resolve` frame
+  names it and no one has priority. No field is stored for it. One thing is later than the
+  rules say: another player's card is exiled when the text ends, not as its caster leaves,
+  which only the rest of that same text could tell.
 
 **Copies (CR 707.10, 707.10c).** A copy of a spliced spell has the same texts
 spliced onto it, in the same order, with their targets. The cards to splice are
@@ -3247,12 +3263,14 @@ compile step shuffles a word's set once only when every pick is the controller's
 701.24a). Engine point `run-word-reads-eight-picks` (`exec::run_word`) reads only the first eight
 picks.
 
-Divided amounts (#4344 design B, slice 5): `lanes::m1_t5` lowers a spell's object word with an
-amount read as it is cast ("X damage divided as you choose among any number of target
+Divided amounts (#4344 design B, slice 5): `xrun::divided` lowers the object word of a spell, or of an
+activated or triggered ability (CR 602.2b, 603.3d), with an amount read as its targets are chosen ("X damage divided as you choose among any number of target
 creatures", or the amount a count or the greatest power among its caster's creatures) to one
 place and an open run word, its
-damage on `ObjSet::RunWord` with the place's `Value::Share`; an activated ability's word and a
-word that may name a player keep the seven places. The word reads the amount as its own bound, the
+damage or counters on `ObjSet::RunWord` with the place's `Value::Share`; a word that may name a player
+keeps the seven places. A constant amount takes the same form where the word stands after other targets.
+A place past the last optional one is of another word, takes no share and may name a target of the
+divided word again (`upto::divided_end`, CR 115.3). The word reads the amount as its own bound, the
 announced X or a `Body::read` number, since each target takes at least 1; the amount divided is
 that same number (`Spell::divide` = `DIVIDE_WORD`, `cast::run::allowed`, CR 601.2d), so there is
 one reader. A word that may name a player has no run, and a read amount over it is refused. After the picks, the share stage asks each chosen pick its

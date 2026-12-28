@@ -21,12 +21,20 @@
 //! blob's bytes only, never `gx-view`: `gx-view::seat_view` is the other
 //! half of 12's agreement check, and tests hold the two equal.
 //!
-//! Not yet: a library becomes its count plus known positions, and the
-//! re-canonicalisation, both wait on `canon` (the slot order is the
-//! identity today, so a slot's index is still in the seat blob).
+//! Hidden cards in libraries and hands are renumbered per owner onto their
+//! sorted slot indices (libraries top-to-bottom, hands sorted by observable
+//! fields and `order` sorted ascending), normalized (`incarnation = zone::HIDDEN_INCARNATION`,
+//! `known = 0`, `timestamp = 0`, `facts = 0`), and `Lki::new_ref` cleared
+//! where it names one (CR 401.2, 402.3; #7825). When any `Resolve` frame is
+//! on the control stack its registers and `aux` are blanked, a `Replace` frame
+//! whose rows tell of a hidden card (as one about to be milled) loses them, and
+//! `REDACTED_RESOLVE` is set on `Control::flags`, so `StoreCodec::decode`
+//! refuses the copy with `Invalid::RedactedResolve` (`decode_view` loads it
+//! for read-only inspection, and `gx-core::control` refuses to play on with
+//! `StepError::RedactedResolve`).
 //!
-//! Cost: one pass over the slot and link sections and a walk of at most
-//! `depth` frame headers; no allocation.
+//! Cost: one pass over the slot, link, combatant, control/frame and hidden
+//! library/hand sections; no allocation.
 
 use core::mem::offset_of;
 
@@ -34,8 +42,8 @@ use crate::codec::{CodecError, Reader, check_blob, seal, section_range};
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{Section, Wire};
 use gx_state::event::emit::{
-    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, RESOLVE_KIND, TURN_KIND, choose_pick,
-    frame as fr, set_tail,
+    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE, RESOLVE_KIND, TURN_KIND,
+    choose_pick, frame as fr, set_tail,
 };
 use gx_state::store::d01_store_identity_zones::slot_at;
 use gx_state::store::d04_control_stack::{
@@ -44,6 +52,8 @@ use gx_state::store::d04_control_stack::{
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d10_combat::Combatant;
 use gx_state::zone::{self, ZoneKind, status};
+
+mod hidden;
 
 /// The link ids whose value stays when the record's owner is hidden: the
 /// restatement of `gx_view::seat_view::PUBLIC_LINKS` (this crate reads bytes
@@ -142,29 +152,16 @@ fn blank(r: &mut [u8]) {
     put(r, slot_at::STATUS, &st.to_le_bytes());
 }
 
-/// Writes blob `blob` redacted to seat `seat` into `out`; returns its length.
-/// A bad blob writes nothing the caller may read (the checks of `decode`).
-pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<usize, CodecError> {
-    let c = check_blob(blob, layout.sections, layout.schema, layout.seats)?;
-    let end = blob.len();
-    let have = out.len();
-    let dst = out
-        .get_mut(..end)
-        .ok_or(CodecError::Space { need: end, have })?;
-    let src = blob
-        .get(..end)
-        .ok_or(CodecError::Truncated { at: 0, need: end })?;
-    dst.copy_from_slice(src);
+/// Blanks non-public link values whose owning slot is hidden from `seat`.
+fn blank_links_section(
+    layout: &Layout,
+    blob: &[u8],
+    dst: &mut [u8],
+    slots_range: (usize, usize),
+    seat: u8,
+) -> Result<(), CodecError> {
     let n = usize::from(layout.seats);
-    let (s0, s1) = payload(blob, layout.sections, "slots").ok_or(CodecError::Hash)?;
-    let slots = dst
-        .get_mut(s0..s1)
-        .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
-    for r in slots.as_chunks_mut::<{ slot_at::SIZE }>().0 {
-        if hidden(r, seat, n) {
-            blank(r);
-        }
-    }
+    let (s0, s1) = slots_range;
     let (l0, l1) = payload(blob, layout.sections, "links").ok_or(CodecError::Hash)?;
     let (head, links) = dst
         .split_at_mut_checked(l0)
@@ -191,6 +188,33 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
             );
         }
     }
+    Ok(())
+}
+
+/// Writes blob `blob` redacted to seat `seat` into `out`; returns its length.
+/// A bad blob writes nothing the caller may read (the checks of `decode`).
+pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<usize, CodecError> {
+    let c = check_blob(blob, layout.sections, layout.schema, layout.seats)?;
+    let end = blob.len();
+    let have = out.len();
+    let dst = out
+        .get_mut(..end)
+        .ok_or(CodecError::Space { need: end, have })?;
+    let src = blob
+        .get(..end)
+        .ok_or(CodecError::Truncated { at: 0, need: end })?;
+    dst.copy_from_slice(src);
+    let n = usize::from(layout.seats);
+    let (s0, s1) = payload(blob, layout.sections, "slots").ok_or(CodecError::Hash)?;
+    let slots = dst
+        .get_mut(s0..s1)
+        .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
+    for r in slots.as_chunks_mut::<{ slot_at::SIZE }>().0 {
+        if hidden(r, seat, n) {
+            blank(r);
+        }
+    }
+    blank_links_section(layout, blob, dst, (s0, s1), seat)?;
     let (r0, r1) = payload(blob, layout.sections, "combatants").ok_or(CodecError::Hash)?;
     let (head, rows) = dst
         .split_at_mut_checked(r0)
@@ -218,6 +242,20 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
         .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
     blank_frames(frames, ctl, slots, seat, n);
     blank_told(dst, (c0, c1), (f0, f1), seat);
+    // `blank_told` may have taken a frame off, so what is walked is read again.
+    let (head, tail) = dst
+        .split_at_mut_checked(f0)
+        .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
+    let short = CodecError::Truncated { at: f0, need: f1 };
+    let frames = tail.get_mut(..f1 - f0).ok_or(short)?;
+    let ctl = head.get(c0..c1).ok_or(short)?;
+    let slots = head.get(s0..s1).ok_or(short)?;
+    if hidden::blank_rows(frames, ctl, slots, (seat, n))
+        && let Some(fl) = head.get_mut(c0 + offset_of!(Control, flags))
+    {
+        *fl |= REDACTED_RESOLVE;
+    }
+    hidden::renumber_hidden(layout, blob, dst, seat)?;
     if let Some(at) = c.mark {
         blank_marks(dst.get_mut(at..).unwrap_or(&mut []));
     }
@@ -402,21 +440,28 @@ fn blank_counts(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) 
     }
     let used = usize::from(u16_at(ctl, offset_of!(Control, used))).min(f.1 - f.0);
     let mut at = usize::from(u16_at(ctl, offset_of!(Control, top)));
+    let mut has_resolve = false;
     for _ in 0..ctl[offset_of!(Control, depth)] {
         if at + fr::HEADER > used {
-            return;
+            break;
         }
         let size = usize::from(u16_at(frames, at + fr::SIZE));
         let below = u16_at(frames, at + fr::BELOW);
         if size < fr::HEADER || at + size > used {
-            return;
+            break;
         }
         let one = &mut frames[at..at + size];
+        if one[fr::KIND] == RESOLVE_KIND && size >= FrameResolve::SIZE {
+            has_resolve = true;
+        }
         blank_frame_counts(one, asked);
         if below == fr::NONE_BELOW {
-            return;
+            break;
         }
         at = usize::from(below);
+    }
+    if has_resolve && let Some(fl) = ctl.get_mut(offset_of!(Control, flags)) {
+        *fl |= REDACTED_RESOLVE;
     }
 }
 

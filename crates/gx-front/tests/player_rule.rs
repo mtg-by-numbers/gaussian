@@ -256,6 +256,31 @@ fn a_static_with_no_change_is_not_claimed() {
     assert!(player_rule::ability(&v).is_none());
 }
 
+/// CR 121.2b: "can't draw more than one card each turn" is a limit on the players' own draws; one of
+/// no card, of a number that isn't printed or on another act refuses.
+#[test]
+fn a_limit_of_draws_a_turn_keeps_its_number() {
+    let of = |who: &str, action: &str, amount: &str| {
+        let rule = player_rule_change(&format!(
+            r#"{{"LimitPerTurn":{{"action":{action},"amount":{amount}}}}}"#
+        ));
+        gx_front::lower::statics::ability(&statics(who, &[&rule]))
+    };
+    let limit = |action: &str, amount: &str| of(OPPONENTS, action, amount);
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let got = format!("{:?}", limit(r#""Draw""#, one));
+    assert!(got.contains("NoDraws(1)"), "{got}");
+    let all = r#"{"Players":{"kind":"All"}}"#;
+    assert!(of(all, r#""Draw""#, one).is_ok());
+    for (action, amount) in [
+        (r#""Draw""#, r#"{"kind":"Constant","args":0}"#),
+        (r#""Draw""#, r#"{"kind":"EventAmount"}"#),
+        (r#""GainLife""#, one),
+    ] {
+        assert!(limit(action, amount).is_err(), "{action} {amount}");
+    }
+}
+
 /// CR 101.2, 119.7, 121.3: "players can't draw cards" and "can't gain life", every change a bare
 /// ban; a limit beside the action, or a change that is no ban, refuses.
 #[test]

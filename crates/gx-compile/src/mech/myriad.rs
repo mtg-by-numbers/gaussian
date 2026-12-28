@@ -27,7 +27,7 @@
 
 use crate::filter::{Refusal, Site, Subtypes, compile_x};
 use crate::layout::{Row, TriggerRow};
-use crate::routine;
+use crate::routine::{self, NEXT_ATTACK_OFF, next_attack};
 use gx_ir::filter::{CardType, Filter};
 use gx_prog::filter::{prop, seats};
 use gx_prog::spell::{MAX_TRIGGERS, On, seat, this};
@@ -191,6 +191,22 @@ pub(crate) fn collect(l: &mut Vec<String>, extras: bool, by_name: bool, left_out
     split
 }
 
+/// The copy made next attacks the player in `r7`, less one, as it enters (CR 508.4, 611.3c), and so do the
+/// tokens a replacement adds, until their player is chosen. `on` false ends it. Not under the scoped wrong compiles that
+/// say after the creation whom the tokens attack.
+fn settle(l: &mut Vec<String>, on: bool) {
+    let after = ["myriad-tokens-attack-defender", "myriad-pairs-by-position"];
+    if after.into_iter().any(crate::toggle::on) {
+        return;
+    }
+    if on {
+        l.push("SUB r7, r7, #1".into());
+        l.push(next_attack("r7", 0));
+    } else {
+        l.push(NEXT_ATTACK_OFF.into());
+    }
+}
+
 /// The ops of one instance.
 fn text(creature: usize) -> String {
     let mut l: Vec<String> = vec![
@@ -228,12 +244,14 @@ fn text(creature: usize) -> String {
     let top = l.len();
     l.push(String::new());
     pop(&mut l);
+    settle(&mut l, true);
     l.push("CREATE_TOKEN_COPY_TAPPED r5, ctx.self, ctx.controller".into());
     first_copy(&mut l, 3, by_name);
     l.push("ADD r4, r4, #1".into());
     l.push(format!("JUMP #{top}"));
     l[top] = format!("JUMP_IF_NOT r6, #{}", l.len());
     l.push("BATCH_CLOSE".into());
+    settle(&mut l, false);
     only_copies(&mut l, 3, by_name);
     // 3: each copy attacks the seat its original was made for and is exiled
     // at end of combat. A replacement that makes more tokens (CR 614.1a) makes

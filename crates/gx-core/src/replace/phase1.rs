@@ -231,6 +231,9 @@ fn phase1_pass<const STOPS: bool, G: EmitStore + Source + ?Sized>(
                 prog: pcx.prog,
             };
             answer_row(r, &idx, &ch, rows, (cursor, &cand, c), shuf)?;
+            if drawn::runs(rows.rows(), cursor) {
+                return Ok(Pass::Choose(drawn::stop(cursor)));
+            }
             continue;
         }
         let cand = alike::still(&idx, &ev, cand);
@@ -241,34 +244,65 @@ fn phase1_pass<const STOPS: bool, G: EmitStore + Source + ?Sized>(
             cursor = advance_plain(g, (pcx.prog, &ch), rows, cursor, &ev);
             continue;
         }
-        let (sub, cant) = narrow(&idx, &cand);
-        let sub = once_for_all(g, pcx.prog, (&idx, &ch), rows, (&ev, sub));
-        let first = repl_index::first(&sub).unwrap_or(0);
-        let e = idx.entry(first);
-        let n = repl_index::count(&sub);
-        let reads = &mut Reads {
-            g: &mut *g,
-            prog: pcx.prog,
-        };
-        let ic = (&idx, &ch);
-        if let Some((i, amount)) = lone(reads, ic, rows, cursor, (first, &e, &sub, n), cant) {
-            apply_one(g, pcx.prog, (&idx, &ch), rows, (cursor, i, amount), shuf)?;
-            continue;
+        if let Some(p) = settle(g, pcx.prog, (&idx, &ch), rows, (cursor, &ev, &cand), shuf)? {
+            return Ok(Pass::Choose(p));
         }
-        // A lone entry its affected object's owner decides (903.9b) asks
-        // that owner; otherwise the 616.1 decider chooses.
-        let owner = (n == 1 && repl_index::commander::owner_decides(&e))
-            .then(|| owner_of(g, ev.a))
-            .flatten();
-        let decider = owner.unwrap_or_else(|| super::decider_in(g, &ch, &ev, rows.rows()));
-        return Ok(Pass::Choose(Phase1::Choose {
-            cursor,
-            cand: sub,
-            own_cand: false,
-            decider,
-        }));
     }
     Ok(Pass::Done)
+}
+
+/// Applies the one of the candidates `cand` of the row `ev` at `cursor` that is applied unasked, or gives
+/// what phase 1 stops at: the question which one is, or a routine that is run in the row's place.
+#[inline(always)]
+fn settle<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ic: (&ReplIndex<'_>, &View<'_>),
+    rows: &mut Rows<'_>,
+    (cursor, ev, cand): (usize, &Event, &Bits),
+    shuf: Option<&dyn ShuffleSource>,
+) -> Result<Option<Phase1>, ReplError> {
+    let (idx, ch) = ic;
+    if drawn::inherits(g, idx, rows, (cursor, ev, cand)) {
+        return Ok(None);
+    }
+    let (sub, cant) = narrow(idx, cand);
+    let sub = once_for_all(g, prog, ic, rows, (ev, sub));
+    let first = repl_index::first(&sub).unwrap_or(0);
+    let e = idx.entry(first);
+    let n = repl_index::count(&sub);
+    let reads = &mut Reads { g: &mut *g, prog };
+    if let Some((i, amount)) = lone(reads, ic, rows, cursor, (first, &e, &sub, n), cant) {
+        apply_one(g, prog, ic, rows, (cursor, i, amount), shuf)?;
+        if drawn::runs(rows.rows(), cursor) {
+            return Ok(Some(drawn::stop(cursor)));
+        }
+        return Ok(None);
+    }
+    Ok(Some(ask(g, ch, rows, cursor, (ev, &e, sub, n))))
+}
+
+/// The question which of the `n` candidates `sub` of the row `ev` at `cursor` is applied; `e` is the first.
+#[inline(always)]
+fn ask<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &Rows<'_>,
+    cursor: usize,
+    (ev, e, sub, n): (&Event, &ReplEntry, Bits, u32),
+) -> Phase1 {
+    // A lone entry its affected object's owner decides (903.9b) asks
+    // that owner; otherwise the 616.1 decider chooses.
+    let owner = (n == 1 && repl_index::commander::owner_decides(e))
+        .then(|| owner_of(g, ev.a))
+        .flatten();
+    let decider = owner.unwrap_or_else(|| super::decider_in(g, ch, ev, rows.rows()));
+    Phase1::Choose {
+        cursor,
+        cand: sub,
+        own_cand: false,
+        decider,
+    }
 }
 
 /// What stops the pass before row `cursor` is looked at: the player whose rows begin there has early
@@ -436,6 +470,14 @@ fn protected<G: EmitStore + Source + ?Sized>(
     ),
 ) -> Result<Prot, ReplError> {
     noted::listen(rows, idx, pcx.prog);
+    // CR 615.12: what says that the damage can't be prevented comes before all that would.
+    if idx.has_cant(K::DamageDealt) {
+        let row = (ev, &rows.applied_of(cursor), rows.rows());
+        if let Some(i) = super::shield::settles(g, pcx.prog, (idx, ch), row) {
+            apply_one(g, pcx.prog, (idx, ch), rows, (cursor, i, 0), shuf)?;
+            return Ok(Prot::Done);
+        }
+    }
     if !protection::prevents(g, pcx.prog, ch, ev) {
         return Ok(Prot::No);
     }

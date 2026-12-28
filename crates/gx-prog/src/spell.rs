@@ -543,6 +543,37 @@ pub enum On {
     /// `PLAYER_TARGETED`, one per targeted player; the row's seat relation is the targeted player's, and
     /// "that spell or ability" the one member of its group. Appended.
     PlayerBecomesTarget,
+    /// A player activates an ability (CR 602.2): an `Act` of action `ACTIVATED`; which abilities it hears is
+    /// [`ability_sort`]'s word. The seat relation is the player's, the filter reads
+    /// the ability's source (CR 113.7a), and "that ability" is the one member of its group. Appended.
+    Activated(u8),
+    /// A player proliferates (CR 701.34a): an `Act` of action `PROLIFERATED`. Appended.
+    Proliferates,
+    /// A player completes a dungeon (CR 309.7): the `Designate` that counts it. Appended.
+    CompletesDungeon,
+}
+
+/// Sorts of activated abilities (`Program::ability_sort`), 0 for one no trigger names, and the word of
+/// [`On::Activated`]: the sort it hears, 0 for any, with [`ability_sort::MANA`] when it hears mana abilities.
+pub mod ability_sort {
+    /// A loyalty ability (CR 606.1): read from its cost, never what `Program::ability_sort` gives.
+    pub const LOYALTY: u8 = 1;
+    /// Boast (CR 702.142a).
+    pub const BOAST: u8 = 2;
+    /// Exhaust (CR 702.177a).
+    pub const EXHAUST: u8 = 3;
+    /// Power-up (CR 702.193a).
+    pub const POWER_UP: u8 = 4;
+    /// Outlast (CR 702.107a).
+    pub const OUTLAST: u8 = 5;
+    /// On a row, the ability is a mana ability (CR 605.1a); on a trigger, it hears those too.
+    pub const MANA: u8 = 0x80;
+
+    /// Whether a trigger with the word `want` hears an ability with the word `is`.
+    #[must_use]
+    pub const fn hears(want: u8, is: u8) -> bool {
+        (is & MANA == 0 || want & MANA != 0) && (want & !MANA == 0 || want & !MANA == is & !MANA)
+    }
 }
 
 impl On {

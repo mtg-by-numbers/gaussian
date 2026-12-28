@@ -102,7 +102,7 @@ fn is_creation(e: &Effect) -> bool {
             &**l,
             Library::Put {
                 from: Chosen::Set(s),
-                to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
+                to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_),
                 ..
             } if matches!(
                 s,

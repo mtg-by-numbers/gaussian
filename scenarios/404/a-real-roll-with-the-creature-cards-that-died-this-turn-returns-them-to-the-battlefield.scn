@@ -1,0 +1,49 @@
+# Four seats. A real instant (Oracle id 55eb3c21-6834-4c62-8ab9-54b901531fed) rolls a d20 and adds
+# the creature cards in its controller's graveyard that were put there from the battlefield this
+# turn: two (CR 404.1). A creature card that was there before, one that was discarded this turn and
+# the one in p2's graveyard do not count and do not move. 13 and 2 make 15: the two go to the
+# battlefield.
+scenario a-real-roll-with-the-creature-cards-that-died-this-turn-returns-them-to-the-battlefield
+cites 404.1
+source cr-rule 404.1
+seats 4
+format commander
+tag graveyard dice count turn-history oracle multiplayer
+def "Lucky Rite" oracle 55eb3c21-6834-4c62-8ab9-54b901531fed
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Lucky Rite" as @l
+mana p1 {2}{W}
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Plain Bear" as @b
+card p2 battlefield "Plain Bear" as @c
+card p1 graveyard "Plain Bear" as @before
+card p1 hand "Plain Bear" as @tossed
+tape die 20 13
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+p1 op DESTROY @b
+p1 op DESTROY @c
+p1 op MOVE @tossed graveyard
+p1 cast @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @c graveyard
+zone @before graveyard
+zone @tossed graveyard
+zone @l graveyard
+tape-empty

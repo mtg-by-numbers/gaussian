@@ -126,6 +126,7 @@ pub(super) fn bits(
         e,
         &he,
         host_marks(f, host, chars::protection(&he)),
+        Some(si),
     ) {
         0
     } else {
@@ -208,13 +209,15 @@ fn host_marks(f: &Facts<'_>, slot: Option<usize>, p: u8) -> chars::chosen::Marks
 /// allows (CR 303.4a), Equipment to a creature (301.5), a Fortification to a
 /// land (301.6), and never to a permanent with protection from one of its
 /// colours (702.16c, 702.16d). `chosen` is the host's entry choice, read only
-/// by a quality that asks for it (607.2). A non-attachment fits nothing.
+/// by a quality that asks for it (607.2). A non-attachment fits nothing. `on` is the slot of an
+/// attachment that is on that permanent already: a protection may keep it there (702.16n).
 fn host_fits_face(
     (prog, spill): (&dyn Program, &[u8]),
     f: &Face,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
     chosen: chars::chosen::Marks,
+    on: Option<usize>,
 ) -> bool {
     let ht = chars::types(he);
     let mut cx = gx_prog::filter::FilterCx {
@@ -226,7 +229,8 @@ fn host_fits_face(
     }
     // Engine points (CR 702.16c, 702.16d): wrong, an Aura or an Equipment
     // ignores the host's protection.
-    let protected = chars::protected_from(prog, spill, he, e, 0, &cx)
+    let aura = on.filter(|_| f.attach == attach::AURA).map(|s| s as u16);
+    let protected = chars::removes(prog, spill, he, (e, 0), &cx, aura)
         && !(f.attach == attach::AURA && gx_state::mutant::on("protection-lets-auras-stay"))
         && !(f.attach == attach::EQUIPMENT
             && gx_state::mutant::on("protection-lets-equipment-stay"));
@@ -373,16 +377,17 @@ fn effective_attach(
 /// 702.16d). Shared by the state-based checks and the attach op
 /// (`gx-core::exec`, CR 701.3b); `chosen` is the host's entry choice, which a
 /// caller with the store reads and a caller without passes as
-/// [`Marks::EMPTY`](chars::chosen::Marks::EMPTY).
+/// [`Marks::EMPTY`](chars::chosen::Marks::EMPTY). `spill` is the `chars_spill` region, where the
+/// host's granted protections are.
 pub fn host_fits(
-    prog: &dyn Program,
+    (prog, spill): (&dyn Program, &[u8]),
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
     chosen: chars::chosen::Marks,
 ) -> bool {
     let mut face = chars::face_of(prog, e.copy);
     face.attach = effective_attach(prog, e, &face);
-    host_fits_face((prog, &[]), &face, e, he, chosen)
+    host_fits_face((prog, spill), &face, e, he, chosen, None)
 }
 
 /// Whether the attachment with `chars` entry `e` may be attached to live seat

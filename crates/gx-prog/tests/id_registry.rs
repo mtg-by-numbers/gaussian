@@ -91,6 +91,9 @@ fn atom_kinds_are_unique_and_listed() {
             w[1].kind,
         );
     }
+    for r in atom::ROWS {
+        assert_eq!(atom::row(r.kind).name, r.name, "a row that is not found");
+    }
 }
 
 #[test]

@@ -1,0 +1,58 @@
+# CR 305.6, 205.1a, 707.9b: the token (142b2f24) is a copy of a creature land (e996cd67) except for its creature type.
+# It is still a Forest land, so on p1's next turn it is tapped for green mana.
+scenario a-land-creatures-copy-with-another-creature-type-keeps-its-land-types-mana
+cites 305.6
+source cr-rule 305.6
+seats 4
+format commander
+tag land mana oracle multiplayer copy
+def "Land Creature" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Green One" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Frog Maker" oracle 142b2f24-49f6-4ef8-9731-9ae2e513f796
+
+[setup]
+card p1 hand "Frog Maker" as @x
+card p2 battlefield "Land Creature" as @a
+await-copy @token @a
+mana p1 {G}{U}{1}
+card p1 hand "Green One" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @token land
+subtype @token Forest
+subtype @token Frog
+not-subtype @token Dryad
+not-castable @l
+
+[actions]
+p1 op MOVE @a hand
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+castable @l
+
+[actions]
+p1 activate @token
+p1 cast @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @token
+zone @l battlefield

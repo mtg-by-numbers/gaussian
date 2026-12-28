@@ -90,6 +90,15 @@ pub mod lki_spill_kind {
     /// table held them before the batch. Chained after the other entries, at
     /// most 2 of them.
     pub const BLOCKING: u8 = 7;
+    /// The creatures that were blocking a departed attacker as it left (CR 509.1g, 603.10a,
+    /// 608.2h): the form of [`BLOCKING`], as many entries as there is room for. Kinds 8 to 10 belong to the derived
+    /// pool's [`chars_spill_kind`](super::chars_spill_kind).
+    pub const BLOCKED_BY: u8 = 11;
+    /// What the image of an activated ability that left the stack has beyond a spell's (CR 608.2h, 707.10):
+    /// `count` 5 words in `items`, its source's `ObjRef` word and its event amount, low u16 first, then its
+    /// `pile` word, which names the row of what its cost paid. Its image's row holds that row and its source's.
+    /// Chained before its `SPELL` entries.
+    pub const ABILITY: u8 = 12;
 }
 
 /// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06
@@ -668,6 +677,8 @@ mod tests {
             lki_spill_kind::SPELL,
             lki_spill_kind::ATTACHED,
             lki_spill_kind::BLOCKING,
+            lki_spill_kind::ABILITY,
+            lki_spill_kind::BLOCKED_BY,
         ];
         assert!(
             chars.iter().all(|c| !lki.contains(c)),

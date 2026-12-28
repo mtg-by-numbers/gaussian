@@ -87,7 +87,11 @@ pub(super) fn line(win: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result
     v.push(":n2 NEXT @i2".into());
     v.push(":k2 NEXT @x1".into());
     // The cards move together; the caster wins with the greater value.
-    v.push(format!(":x2 MOVE_SET s{chosen}, #{LIBRARY_BOTTOM}, #0"));
+    // Every player saw each card and where it went (CR 701.20a, 401.2).
+    let cause = gx_prog::op::SHOWN_MOVE;
+    v.push(format!(
+        ":x2 MOVE_SET s{chosen}, #{LIBRARY_BOTTOM}, #{cause}"
+    ));
     v.push(format!("LT r{mv}, r{theirs}, r{mine}"));
     resolve(&mut v, base)?;
     t.lines.extend(v);

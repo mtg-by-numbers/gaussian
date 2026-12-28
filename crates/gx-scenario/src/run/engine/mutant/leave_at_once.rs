@@ -28,6 +28,8 @@ group! {
     LeaverOrdersTheCopies,
     /// A controller who has left is asked who makes a departed player's choice (wrong, CR 800.4g).
     DepartedControllerNamesTheChooser,
+    /// A choice whose controller has left is made by nobody, so its first answer counts (wrong, CR 800.4g, 800.4h).
+    DepartedControllersChoiceDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -60,6 +62,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::DepartedControllerNamesTheChooser,
         "departed-controller-names-the-chooser",
+    ),
+    (
+        M::DepartedControllersChoiceDropped,
+        "departed-controllers-choice-dropped",
     ),
 ];
 
@@ -143,8 +149,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DepartedControllerNamesTheChooser,
         &["800.4g"],
         &[
-            "a-controller-who-leaves-while-naming-who-chooses-leaves-the-choice-undone",
-            "a-controller-who-leaves-while-naming-who-chooses-a-pile-leaves-it-undone",
+            "a-controller-who-leaves-while-naming-who-chooses-leaves-the-choice-to-the-next",
+            "a-controller-who-leaves-while-naming-who-chooses-a-pile-leaves-two-empty-piles",
+        ],
+    ),
+    (
+        M::DepartedControllersChoiceDropped,
+        &["800.4g"],
+        &[
+            "a-card-of-another-graveyard-is-chosen-by-the-next-player-once-the-abilitys-controller-left",
+            "a-choice-passed-on-is-over-when-one-player-is-left",
+            "a-colour-is-chosen-by-the-next-player-once-the-abilitys-controller-left",
+            "a-colour-is-chosen-by-the-next-player-once-the-spells-controller-left",
+            "a-colour-is-chosen-by-the-third-player-once-the-first-two-left",
+            "a-controller-who-leaves-while-naming-who-chooses-leaves-the-choice-to-the-next",
+            "a-creature-type-is-chosen-by-the-next-player-once-the-spells-controller-left",
         ],
     ),
 ];
@@ -166,6 +185,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeaverOrdersTheCopies, "gx-core::control::resolve"),
     (
         M::DepartedControllerNamesTheChooser,
+        "gx-core::control::choose",
+    ),
+    (
+        M::DepartedControllersChoiceDropped,
         "gx-core::control::choose",
     ),
 ];

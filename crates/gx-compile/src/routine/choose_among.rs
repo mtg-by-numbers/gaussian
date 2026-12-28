@@ -138,7 +138,10 @@ fn barred(
         || lists.iter().flat_map(|l| l.first()).any(|e| {
             matches!(
                 e,
-                Effect::Sacrifice { .. } | Effect::Discard(_) | Effect::Transform(_)
+                Effect::Sacrifice { .. }
+                    | Effect::Discard(_)
+                    | Effect::Transform(_)
+                    | Effect::Flip(_)
             )
         })
     {

@@ -138,14 +138,14 @@ impl TargetOrder {
         }
         if x.gift_only {
             self.gift = true;
-        } else if self.gift && !x.kicked_only && !x.unkicked_only {
+        } else if self.gift && !x.kicked_only {
             return Err("compile:gift target order".into());
         }
         Ok(())
     }
 
     fn finish(&self) -> Result<(), Refusal> {
-        if self.gift && (self.kicked || self.unkicked) {
+        if self.gift && self.kicked {
             return Err("compile:kicked target with gift".into());
         }
         if self.alt && (self.gift || self.kicked || self.unkicked) {
@@ -157,8 +157,8 @@ impl TargetOrder {
 
 /// Compiles a target list, refusing a gift-only target before a plain one
 /// (CR 702.174m, 601.2c), a kicked-only or unkicked-only target out of
-/// `plain* -> unkicked_only* -> kicked_only*` order or outside a spell, and a
-/// body mixing conditional kinds (CR 702.33d, 702.33g). Returns the compiled
+/// `plain* -> unkicked_only* -> kicked_only*` order (a gift's for `kicked_only`) or outside a spell,
+/// and a body mixing conditional kinds (CR 702.33d, 702.33g). Returns the compiled
 /// targets and any extra continuation bits promoted from required
 /// pairwise-distinct words (`upto::promote_fixed_distinct`).
 pub(super) fn targets(
@@ -820,7 +820,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if row.counts != 0 && row.x == 0 && !lx {
         return Err("compile:target count without {X}".into());
     }
-    super::kicked::check(b, tgts)?;
+    super::kicked::check(row, b, tgts)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
     let paid = super::paid::mark_spell(row, b, st)?;

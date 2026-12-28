@@ -105,7 +105,11 @@ fn a_spell_or_an_ability_alone_is_a_filter_on_what_targets() {
     let ability = Filter::StackAbility(StackAbility::Any);
     for (kind, by, want) in [
         ("Spell", EVERY, Filter::Spell),
-        ("Spell", FILTER, Filter::AllOf(vec![Filter::Spell, theirs.clone()])),
+        (
+            "Spell",
+            FILTER,
+            Filter::AllOf(vec![Filter::Spell, theirs.clone()]),
+        ),
         ("Ability", FILTER, Filter::AllOf(vec![ability, theirs])),
     ] {
         let Ok(Ability::Triggered { event, .. }) =
@@ -149,7 +153,9 @@ fn becomes_target_announcement_reads_stack_controller_and_unwraps_presentation()
     let mut rec = card(&ev, CONTROLLER_OF_STACK);
     rec.card = json::parse(raw.as_bytes()).expect("card json");
     let c = lower::lower(&rec).expect("wrapped becomes-target lowers");
-    let [Ability::Triggered { body, .. }] = c.abilities.as_slice() else { panic!() };
+    let [Ability::Triggered { body, .. }] = c.abilities.as_slice() else {
+        panic!()
+    };
     assert!(format!("{:?}", body.targets[0].filter).contains("EventSubject"));
 }
 
@@ -166,4 +172,41 @@ fn a_player_who_becomes_the_target_lowers_with_what_targets_them() {
     };
     assert_eq!(players, PlayerSet::One(PlayerRef::You));
     assert!(format!("{of:?}").contains("Opponent"), "{of:?}");
+}
+
+/// CR 602.2, 605.1a, 606.1: an activated ability is heard only when the event says it is no mana ability: in
+/// its own words, in the "if" of the trigger, as a loyalty ability or as one with a target. A source that
+/// may be a card anywhere is refused.
+#[test]
+fn an_activated_ability_is_heard_only_when_it_cannot_be_a_mana_ability() {
+    let event = |abilities: &str| {
+        format!(
+            r#"{{"Activated":{{"abilities":{abilities},"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}}"#
+        )
+    };
+    let recipients = r#"{"kind":"Players","args":{"kind":"All"}}"#;
+    let not_mana = r#"{"kind":"Not","args":{"kind":"OnStack","args":"Mana"}}"#;
+    let here = r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"InZone","args":{"Shared":"Battlefield"}}]}"#;
+    let of = |source: &str| {
+        event(&format!(
+            r#"{{"kind":"AllOf","args":[{{"kind":"AbilityOf","args":{source}}},{not_mana}]}}"#
+        ))
+    };
+    let is_loyalty = |ev: &str| match lowered(ev, recipients) {
+        Ok(Ability::Triggered {
+            event: TriggerEvent::Activated { sort, .. },
+            ..
+        }) => sort == Some(gx_ir::ability::AbilitySort::Loyalty),
+        other => panic!("the trigger lowers, got {other:?}"),
+    };
+    assert!(is_loyalty(&event(r#"{"kind":"OnStack","args":"Loyalty"}"#)));
+    assert!(!is_loyalty(&event(not_mana)));
+    assert!(!is_loyalty(&of(here)));
+    for refused in [
+        event(r#"{"kind":"Any"}"#),
+        of(r#"{"kind":"CardType","args":"Creature"}"#),
+    ] {
+        let why = lowered(&refused, recipients).expect_err("a shape that may hear a mana ability");
+        assert!(why.contains("activated ability"), "{why}");
+    }
 }

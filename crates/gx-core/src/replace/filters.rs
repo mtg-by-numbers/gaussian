@@ -326,7 +326,13 @@ fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) 
         return false;
     }
     let you = you_of(g, ch, e);
-    let causer = crate::act::lki::resolving_controller(g);
+    let causer = match crate::control::replace::cause(g) {
+        // Engine point (CR 614.6; wrong): the player who would draw causes what is done in its place.
+        Some(src) if !gx_state::mutant::on("draw-routine-discard-by-the-drawer") => {
+            controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src))
+        }
+        _ => crate::act::lki::resolving_controller(g),
+    };
     relation_ok(e.source_filter, false, causer, you)
 }
 
@@ -370,7 +376,7 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if source_mod::recorded_ignored(e) {
         return true;
     }
-    if let Some(r) = damage_amount::source(g, ch, e, src) {
+    if let Some(r) = damage_amount::source(g, e, src) {
         return r;
     }
     if gx_state::mutant::on("source-filter-battlefield-only") && !source_mod::on_battlefield(g, src)

@@ -13,6 +13,7 @@
 //! | `Count(MovedWhere(k, f))`, `Sum` or `Most` of a mill's or discard's `Moved(k)`, an instruction that can move cards between | the ops of `mill_this_way::count` or `fold`, right after effect `k`'s `MOVE_SET`; the read is their register | 608.2i |
 //! | `Count(Moved(k))`, the size of the set a move, or a reveal, left (CR 701.20b), an instruction that can move cards between | `COUNT_SET` right after effect `k`; the read is its register | 608.2i, 400.7 |
 //! | `Count(MovedWhere(k, f))` of what a reveal left, `f` testing that the card is in the library | the ops at the read: a card put elsewhere since is not there (CR 701.20b) | 608.2c |
+//! | any of these of the one top card of a library that was revealed | the ops at the read: once cast or moved it is another object | 400.7, 608.2c |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
 //! | the same, `f` only subtypes | refuses `compile:this way set`: the release doesn't say whether the permanent or the card is meant | 111.6, 400.7 |
@@ -60,6 +61,12 @@ fn reveals(e: &Effect) -> bool {
         | Library::RevealTops { .. } | Library::RevealAtRandom { .. }))
 }
 
+/// Whether effect `e` reveals the one top card of a library: a later "it" is that card, and asks what it
+/// is only while it is still the object that was revealed (CR 400.7, 608.2c).
+fn one_card(e: &Effect) -> bool {
+    matches!(e, Effect::Library(l) if super::reveal_set::is_top_card(l))
+}
+
 /// The instruction of `e` that moves the cards: `e` itself, or the one a step done for each
 /// player makes, whose cards move as one batch (`players::gather`, CR 101.4).
 fn mover(e: &Effect) -> &Effect {
@@ -102,7 +109,7 @@ fn leaves(e: &Effect) -> bool {
                 | Effect::SacrificeN { .. }
         )
         || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. } | Library::ExileTopFaceDown { .. }))
-        || reveals(e)
+        || (reveals(e) && (!one_card(e) || crate::toggle::on("shown-in-library-read-early")))
 }
 
 /// Whether the moving effect `e` ([`leaves`]) moves permanents only.
@@ -150,7 +157,7 @@ fn moves(e: &Effect) -> bool {
             | Effect::Reveal(_)
     );
     let library = matches!(e, Effect::Library(l)
-        if matches!(**l, Library::Shuffle(_) | Library::RevealTop { .. } | Library::RevealFound(_)));
+        if matches!(**l, Library::Shuffle(_) | Library::RevealFound(_)));
     !still && !library && !reveals(e)
 }
 
@@ -303,11 +310,7 @@ pub(super) fn picked(
         let (Some(skips), Some(f)) = (t.this_way.moving(k, &t.lines), permanent_test(&v, k)) else {
             continue;
         };
-        let mut n = t.reg()?;
-        // Declined, the sacrifice leaves the count as it was: 0 in a register no line wrote.
-        while skips && super::results::named(&t.lines, &format!("r{n}")) {
-            n = t.reg()?;
-        }
+        let n = super::results::count_reg(skips, t)?;
         t.lines.push(format!("LOAD r{n}, #0"));
         let mark = t.next;
         let f = filter_ref(c, &f, t)?;

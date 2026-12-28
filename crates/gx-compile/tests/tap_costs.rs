@@ -15,7 +15,7 @@ use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
@@ -131,6 +131,7 @@ fn crew_is_a_power_leg_with_its_effect() {
         parts: vec![CostPart::TapPower {
             power: 3,
             set: zone(crew_filter()),
+            saddle: false,
         }],
     };
     let st = Subtypes::default();
@@ -164,6 +165,24 @@ fn crew_is_a_power_leg_with_its_effect() {
     );
 }
 
+/// CR 702.171a: saddle's leg is crew's under its own kind, the one that no crewing bonus counts for,
+/// and its source is then designated saddled.
+#[test]
+fn saddle_is_a_power_leg_of_its_own_kind() {
+    let part = |saddle| CostPart::TapPower { power: 3, set: zone(crew_filter()), saddle };
+    let body = |act| Body { effects: vec![Effect::KeywordAct(Box::new(act))], ..Body::default() };
+    let st = Subtypes::default();
+    let row = |saddle, act| {
+        let cost = Cost { parts: vec![part(saddle)] };
+        compile_card(&activated(cost, body(act), true), &st).expect("compiles")
+    };
+    let saddled = KeywordAct::BecomeSaddled(ObjSet::One(ObjRef::Source));
+    let (saddle, crew) = (row(true, saddled), row(false, KeywordAct::BecomeCrewed));
+    let (s, c) = (&saddle.abilities[0].legs[0], &crew.abilities[0].legs[0]);
+    assert_eq!((s.kind, s.n), (gx_prog::spell_legs::TAP_POWER_SADDLE, 3));
+    assert_eq!((c.kind, &c.filter), (leg::TAP_POWER, &s.filter));
+}
+
 /// A tap leg draws from a shared battlefield zone the activator controls;
 /// any other set refuses `engine:cost tap`.
 #[test]
@@ -182,7 +201,7 @@ fn a_tap_cost_of_another_set_is_refused() {
         },
     ] {
         let cost = Cost {
-            parts: vec![CostPart::TapPower { power: 3, set }],
+            parts: vec![CostPart::TapPower { power: 3, set, saddle: false }],
         };
         assert_eq!(
             compile_card(&activated(cost, gain_one(), false), &Subtypes::default())

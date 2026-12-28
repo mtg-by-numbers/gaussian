@@ -399,7 +399,20 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + CURSOR, 1, next as u64)
 }
 
-/// CR 700.13: the ability is activated; with its targets it may be a crime.
+/// CR 602.2: the frame at `at` keeps the ability `o` on the stack, one with no target too, when a trigger
+/// may hear that it was activated.
+pub(super) fn keep_for_triggers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED == 0 {
+        return Ok(());
+    }
+    cx.set(at + STACK_OBJ, 4, u64::from(o.to_u32()))
+}
+
+/// CR 602.2b, 700.13: the ability is activated; with its targets it may be a crime.
 pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -408,6 +421,20 @@ pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let raw = cx.read(f.at as usize + STACK_OBJ, 4) as u32;
     if raw != 0 {
         crate::trigger::becomes_target::committed(cx, ObjRef::from_u32(raw), seat)?;
+        // CR 602.2: heard once the costs are paid. Costs one bit test while nothing hears it.
+        if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED != 0 {
+            let does = |ab: Ability<'_>| {
+                ab.costs
+                    .iter()
+                    .any(|l| l.part().does == gx_prog::part::Does::Loyalty)
+            };
+            let sort = match super::frame_ability(cx, f) {
+                Some(ab) if does(ab) => gx_prog::spell::ability_sort::LOYALTY,
+                Some(ab) => cx.env.derive.prog.ability_sort(ab.effect.routine),
+                None => 0,
+            };
+            crate::trigger::activated::heard(cx, ObjRef::from_u32(raw), seat, sort)?;
+        }
     }
     Ok(())
 }

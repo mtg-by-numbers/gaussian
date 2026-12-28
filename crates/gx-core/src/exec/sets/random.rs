@@ -12,6 +12,8 @@
 //! highest (`gx-state::event::emit::library_order`), clears `known` and
 //! `status::REVEALED` (CR 701.20d, 701.20e), and advances `incarnation` (CR
 //! 701.20d: the reordered cards become new objects).
+//! One card alone that every player saw, or its owner (`SHOWN_MOVE`, `OWNER_SAW_MOVE` in the cause operand), has no order to hide: it goes
+//! there by a `ZoneMove` that keeps who knew it (CR 401.2, 701.20a).
 //! The rows record every draw, so a replay and a tape give the same order
 //! (03 "Randomness").
 //!
@@ -27,7 +29,7 @@
 //! `Chance` row per card but the last and one `LibraryRandomBottom` row per
 //! library.
 
-use gx_prog::op::Instr;
+use gx_prog::op::{Instr, OWNER_SAW_MOVE, SHOWN_MOVE};
 use gx_state::event::emit::seen;
 use gx_state::event::{EmitStore, Event, EventKind as K, Purpose};
 use gx_state::journal::{FullLog, Journal};
@@ -80,7 +82,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let op = ins.op;
-        let [a, b, _] = ins.args;
+        let [a, b, c] = ins.args;
         if Self::imm(b) as u8 != zone_code::LIBRARY {
             return Err(ExecError::Unsupported(op));
         }
@@ -108,8 +110,9 @@ impl Exec<'_> {
         if away > 0 {
             return Err(ExecError::Unsupported(op));
         }
+        let saw = Self::imm(c);
         for seat in 0..g.regions().n {
-            self.random_library::<J, L, G, C>(g, d, log, chance, (reg, seat), pc)?;
+            self.random_library::<J, L, G, C>(g, d, log, chance, (reg, seat, saw), pc)?;
         }
         Ok(())
     }
@@ -123,7 +126,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         chance: &mut C,
-        (reg, seat): (usize, usize),
+        (reg, seat, saw): (usize, usize, u16),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -161,6 +164,34 @@ impl Exec<'_> {
         }
         if k > MAX_SHUFFLE {
             return Err(staging);
+        }
+        // CR 401.2, 701.20a: one card alone has no order to hide; who saw it knows it there.
+        if k == 1 && saw & (SHOWN_MOVE | OWNER_SAW_MOVE) != 0 {
+            let slot = *self.work.payload.get(1).ok_or(staging)?;
+            let (sl, owner) = {
+                let r = g.regions();
+                let sl = r.slots.get(usize::from(slot)).copied();
+                (
+                    sl.ok_or(staging)?,
+                    zone::widen_seat(seat as u8, r.seat_facts),
+                )
+            };
+            let o = ObjRef {
+                slot,
+                incarnation: sl.incarnation,
+            };
+            // Its owner alone sees which card was left: hidden from who knew it before.
+            let others = sl.known & !owner;
+            // Engine point (CR 401.2): wrong, who knew the card knows that it is the one left.
+            let follows = gx_state::mutant::on("card-left-unseen-stays-known");
+            if saw & SHOWN_MOVE == 0 && others != 0 && !follows {
+                let ev = Event::new(K::Conceal, 0).with_a(o.to_u32());
+                self.stage(ev.with_b(u32::from(others)), pc)?;
+            }
+            let to = pack_dest(zone::library(seat), Pos::Bottom);
+            let ev = Event::zone_move(0, o.to_u32(), to, Cause::Effect);
+            self.stage(ev.with_b(seen::SHOWN), pc)?;
+            return self.flush::<J, L, G>(g, d, log, pc);
         }
         for i in 0..k - 1 {
             let bound = (k - i) as u32;

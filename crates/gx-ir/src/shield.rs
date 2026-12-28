@@ -90,6 +90,8 @@ pub enum RedirectTo {
     // fam-replace (appended)
     /// The object this names as the effect is made (CR 611.2c, 614.9).
     Object(crate::filter::ObjRef),
+    /// The controller of the permanent the replacement's source is attached to (CR 614.9).
+    HostController,
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
@@ -120,6 +122,8 @@ pub enum DamageHow {
     // fam-replace (appended)
     /// All but so much of it is prevented (CR 615.1).
     PreventAllBut(u8),
+    /// It can't be prevented (CR 615.12): no replacement, but settled before any of them.
+    CantBePrevented,
 }
 
 /// A static change of damage of one class, over any source filter and
@@ -287,11 +291,26 @@ pub struct DamageBody {
     pub players: Option<crate::filter::PlayerSet>,
     /// Combat damage, noncombat damage or both (CR 120.2).
     pub kind: DamageClass,
+    /// Which damage of these it applies to, of one source to one recipient.
+    pub when: BodyWhen,
     /// The damage is prevented (CR 615.1), all of it but for a [`BodyAct::PreventSome`]; otherwise
     /// something else happens instead (CR 614.6).
     pub prevents: bool,
     /// What happens, in printed order.
     pub steps: Vec<BodyStep>,
+}
+
+/// A fact of the damage itself that a [`DamageBody`] asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BodyWhen {
+    /// None: any damage.
+    Always,
+    /// That much damage or more.
+    AtLeast(u8),
+    /// That much damage or less.
+    AtMost(u8),
+    /// Damage to an object by another one that shares a colour with it (CR 105.2).
+    SharesColour,
 }
 
 /// One step of a [`DamageBody`], done `times` times the damage plus `fixed`.
@@ -328,6 +347,14 @@ pub enum BodyAct {
     More(BodyNumber),
     /// The number of the damage is prevented, the rest is dealt (CR 615.1).
     PreventSome(BodyNumber),
+    /// The damage becomes the step's fixed number (CR 614.1a).
+    Set,
+    /// What the damage would be dealt to is shuffled into its owner's library (CR 701.24).
+    ShuffleIn,
+    /// The damage is dealt, and what was marked on the object before is removed (CR 120.6).
+    Heal,
+    /// The controller of the damage's source draws cards (CR 121.1).
+    DealerDraws,
 }
 
 /// A number read as the damage would be dealt (CR 614.6, 615.1).

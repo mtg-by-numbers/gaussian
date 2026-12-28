@@ -28,6 +28,8 @@ group! {
     SearchOwnerLooks,
     /// An optional multi-zone search runs without asking (wrong, CR 608.2d, 701.24a).
     SearchMayForced,
+    /// "For each card exiled from their hand this way" counts the cards of every zone (wrong, CR 608.2h).
+    HandExileCountsEveryZone,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -58,6 +60,15 @@ const OTHER: &str = "a-real-search-of-another-library-shows-it-to-the-searcher-a
 const CMDR: &str = "a-commander-in-a-graveyard-is-found-while-command-zone-is-unsearched";
 const MANDATORY: &str = "a-mandatory-search-of-library-and-graveyard-must-find-a-graveyard-card";
 const MAYDEC: &str = "declining-a-may-search-asks-nothing-more-and-shuffles-nothing";
+
+const FROM_HAND: &[&str] = &[
+    "a-real-spell-exiles-up-to-four-cards-of-a-name-and-the-hand-is-drawn-again",
+    "a-real-spell-exiles-any-number-of-cards-of-a-name-and-some-may-be-left-in-the-hand",
+    "a-real-spell-gives-its-target-a-creature-token-for-each-card-exiled-from-their-hand",
+    "a-real-artifact-exiled-as-a-cost-counts-the-cards-its-search-took-from-the-hand",
+    "a-real-spell-exiles-a-permanent-and-its-namesakes-and-its-controller-draws-for-the-hand",
+    "a-real-counterspell-exiles-the-spells-namesakes-and-its-controller-draws-for-the-hand",
+];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -99,6 +110,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::SearchOwnerLooks, &["701.23a"], &[OTHER]),
     (M::SearchMayForced, &["701.24a"], &[MAYDEC]),
+    (M::HandExileCountsEveryZone, &["608.2h"], FROM_HAND),
 ];
 
 /// The module each mutation breaks.
@@ -134,6 +146,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::SearchOwnerLooks, "gx-core::control::choose::library"),
     (M::SearchMayForced, "gx-compile::routine::flow::may"),
+    (
+        M::HandExileCountsEveryZone,
+        "gx-front::lower::library::zones",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle` (`None` for an engine point).
@@ -146,6 +162,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::SearchZonesWithoutHand => Some("search-zones-without-hand"),
         M::SearchGraveyardMayFail => Some("search-graveyard-may-fail"),
         M::SearchMayForced => Some("search-may-forced"),
+        M::HandExileCountsEveryZone => Some("hand-exile-counts-every-zone"),
         M::SearchShowsLibraryToAll | M::SearchLooksThoughDeclined | M::SearchOwnerLooks => None,
     }
 }

@@ -5,11 +5,7 @@ use gx_view::ce::part::{Face, Part, Static};
 const fn row(until: u8) -> Permit {
     Permit {
         until,
-        cast_only: false,
-        price: price::OWN,
-        spells: None,
-        cond: gx_prog::spell::Cond::NONE,
-        into_exile: false,
+        ..Permit::PLAIN
     }
 }
 

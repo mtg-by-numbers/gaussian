@@ -26,7 +26,7 @@ use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{
-    BodyAct, BodyOn, CreatedShield, DamageClass, MadeChange, MadeEvent, MadePrinted,
+    BodyAct, BodyOn, CreatedShield, DamageClass, DamageHow, MadeChange, MadeEvent, MadePrinted,
     MadeReplacement, MadeTo, NextSource, NextThen, NextTime, PreventToObject, RedirectTo,
     RiderThen,
 };
@@ -62,6 +62,37 @@ pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             .or(other)
             .or_else(|| read(a)),
     }
+}
+
+/// A rule about the game that a resolving spell or ability makes for the turn (CR 611.2a): damage
+/// can't be prevented (CR 615.12). Every other one refuses as it did.
+pub(super) fn game_effect(a: &Value) -> Result<Effect, Refusal> {
+    let term = args(field(a, "effect"));
+    let form = field(term, "form").str();
+    let none = kind(field(a, "effect")) == Some("Term")
+        && field(term, "operands")
+            .arr()
+            .is_some_and(<[Value]>::is_empty);
+    let family = field(term, "family").str();
+    if (family, form) != (Some("GameEffect"), Some("DamageCantBePrevented")) || !none {
+        return Err("Operation::GameEffect".into());
+    }
+    super::statics::check_keys(a, &["effect", "until"])?;
+    let until = until(field(a, "until")).ok_or_else(|| shape("game effect duration"))?;
+    Ok(Effect::MakeReplacement(Box::new(MadeReplacement {
+        event: MadeEvent::Damage {
+            kind: DamageClass::Any,
+            sources: Filter::Any,
+            to: MadeTo::Described {
+                objects: Some(Filter::Any),
+                players: Some(PlayerSet::All),
+            },
+        },
+        change: MadeChange::Edit(DamageHow::CantBePrevented),
+        until,
+        once: false,
+        amount: None,
+    })))
 }
 
 /// "The next time target creature (this creature) would deal damage this turn, ..." or all the
@@ -807,6 +838,14 @@ fn printed(a: &Value) -> Option<Effect> {
     let Ability::Replacement(repl) = read?.ok()? else {
         return None;
     };
+    // What an effect makes has no permanent for the counters, and its player is not asked.
+    if let Repl::DrawInstead {
+        instead, optional, ..
+    } = &repl
+        && (*optional || super::replace_draw::on_source(instead))
+    {
+        return None;
+    }
     // "The next time" is one event: cards are drawn one at a time (CR 121.2).
     if once && !matches!(repl, Repl::DrawInstead { .. }) {
         return None;
@@ -878,7 +917,9 @@ fn redirect(r: &Value) -> Option<RedirectTo> {
         return None;
     }
     let to = field(r, "recipients");
-    if let Some(to) = redirect_to(to).filter(|to| *to != RedirectTo::AttachedHost) {
+    if let Some(to) = redirect_to(to)
+        .filter(|to| !matches!(to, RedirectTo::AttachedHost | RedirectTo::HostController))
+    {
         return Some(to);
     }
     match kind(to)? {

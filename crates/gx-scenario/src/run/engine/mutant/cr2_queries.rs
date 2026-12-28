@@ -32,7 +32,8 @@ group! {
     /// The arms of a union effect run in separate batches instead of one
     /// simultaneous batch (CR 608.2f).
     UnionArmsSplit,
-    /// A spell that left the stack stops resolving (CR 608.2m).
+    /// A spell that left the stack stops resolving, and an ability whose
+    /// controller left the game (CR 608.2m).
     StopsWhenGone,
     /// A `FOR_EACH_SEAT` loop draws for the first seat it visits only, so the
     /// first of two one-step actions over several players has not run for
@@ -53,6 +54,10 @@ group! {
     /// (CR 701.20e).
     LookAtFirstSeat,
 }
+
+/// The engine point a variant also turns on: a departed player's ability loses the rest of its text, and
+/// their spell what was chosen for it as it was cast.
+pub const POINTS: &[(M, &str)] = &[(M::StopsWhenGone, "departed-ability-text-lost")];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.

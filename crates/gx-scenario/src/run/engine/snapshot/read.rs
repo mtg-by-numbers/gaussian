@@ -5,7 +5,7 @@ use super::{Game, Layout, ObjectRead, Refusal, StoreSlot, refused};
 use gx_prog::card::{CopyLimit, Kinds};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Program, layout};
+use gx_view::ce::part::Program;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl<G: Layout> Game<G> {
@@ -69,8 +69,7 @@ impl<G: Layout> Game<G> {
         s: StoreSlot,
         o: &mut ObjectRead,
     ) -> Result<(), Refusal> {
-        let lay = self.prog.layout(s.card);
-        o.back_face = s.face == 1 && matches!(lay, layout::TRANSFORMING | layout::MODAL);
+        o.back_face = gx_view::chars::is_back_face_up(&self.prog, self.g.regions().patches, &s);
         o.stack_ability = s.stack_source != 0;
         (o.can_be_commander, o.unlimited_copies) = self.card_deck_flags(s.card, s.status);
         if o.types & (1 << 11) != 0 {

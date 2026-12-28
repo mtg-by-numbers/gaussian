@@ -510,6 +510,8 @@ impl Active {
                     .slots
                     .get(usize::from(o.slot))
                     .is_some_and(chars::is_commander),
+            // CR 601.2a: no cost is set on a spell that asks how it was cast.
+            was_cast: false,
             // A spell on the stack is not attacking (CR 508.1b).
             defender: 0,
             // CR 122.1: a cost modifier's filter compiles no counters atom.
@@ -576,6 +578,8 @@ pub(super) fn face_candidate(
         },
         obj: 0,
         commander,
+        // CR 601.2a: no cost is set on a spell that asks how it was cast.
+        was_cast: false,
         // A spell on the stack is not attacking (CR 508.1b).
         defender: 0,
         // CR 122.1: a site that compiles no counters atom (`filter::compile`

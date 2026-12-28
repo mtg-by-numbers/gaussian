@@ -16,8 +16,33 @@ use crate::routine::Text;
 use crate::statics::{Op, StaticRow};
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::costred::Scale;
-use gx_ir::effect::SeatAbility;
+use gx_ir::effect::{Effect, SeatAbility};
+use gx_ir::filter::PlayerSet;
+use gx_ir::statics::Scope;
 use gx_prog::player_rule::kind;
+
+/// The players of the ability of `x`, when it says that an event can't happen to them ("can't gain life",
+/// CR 101.2, 119.7): the engine asks no static for it, so `crate::routine::made::event_ban` makes its rows
+/// and there is no part.
+pub(crate) fn event_ban(x: &SeatAbility) -> Option<&PlayerSet> {
+    use gx_ir::change::Change;
+    let Ability::Static(s) = &x.ability else {
+        return None;
+    };
+    let event = |c: &Change| matches!(c, Change::NoLifeGain | Change::NoDraws(0));
+    match &s.scope {
+        Scope::Players(who) if s.changes.iter().any(event) => Some(who),
+        _ => None,
+    }
+}
+
+/// The ability that `e` gives a player as a part of its effect record: any but an [`event_ban`].
+pub(super) fn given(e: &Effect) -> Option<&SeatAbility> {
+    match e {
+        Effect::SeatAbility(x) if event_ban(x).is_none() => Some(x),
+        _ => None,
+    }
+}
 
 /// The row of the ability `a`, by the owner of the printed one.
 fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {

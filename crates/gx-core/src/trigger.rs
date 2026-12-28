@@ -31,6 +31,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, condition, filter, flags};
+pub(crate) mod activated;
 mod again;
 mod attack;
 pub(crate) mod becomes_target;
@@ -53,7 +54,7 @@ mod image;
 mod kept;
 mod operand;
 use crate::act::lki::LeftRows;
-use image::{Before, attacked_before, facts_before, lki_image, put_image, stage};
+use image::{Before, attacked_before, facts_before, left_source, lki_image, put_image, stage};
 pub mod inherent;
 pub mod initiative;
 pub(crate) mod link;
@@ -234,9 +235,9 @@ where
     let mut any_kicks = false;
     let mut any_facts = false;
     let mut any_attached = false;
-    let mut any_counters = 0;
+    let mut any_kept = 0;
     for (i, (b, ev)) in out.before_for(rows.len()).iter_mut().zip(rows).enumerate() {
-        let (mut row, att, counters) = crate::act::lki::BeforeRow::capture(g, ev);
+        let (mut row, att, kept) = crate::act::lki::BeforeRow::capture(g, ev);
         // CR 121.4: a draw from an empty library draws no card, so nothing
         // triggers on it; `a` is only the proposal here, the library says.
         if kind_of(ev.kind) == Some(K::Draw) && crate::act::resolved(g, rows, i, batch).a == 0 {
@@ -246,11 +247,11 @@ where
         any_kicks |= row.kicks() != 0 && !crate::act::lki::names_its_card(ev);
         any_facts |= row.facts() != 0;
         any_attached |= att;
-        any_counters |= counters;
+        any_kept |= kept;
     }
     out.any_kicks = any_kicks;
     out.any_facts = any_facts;
-    out.any_counters = any_counters != 0;
+    out.any_kept = any_kept != 0;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     out.fresh = gx_view::derive::fresh_or_answered(&*d, ViewId::TrigIndex);

@@ -189,7 +189,7 @@ pub(in crate::run::engine) fn printed(n: u8, mana_value: u8, (loyalty, m): (bool
 /// 201.4d) or an adventurer's (CR 201.4f).
 pub(in crate::run::engine) fn drops_back_name(row_layout: u8, base: bool, m: Mutation) -> bool {
     base || match m {
-        Mutation::DfcBackNameUnnamed => matches!(row_layout, layout::TRANSFORMING | layout::MODAL),
+        Mutation::DfcBackNameUnnamed => layout::double_faced(row_layout),
         Mutation::AdventureNameUnnamed => row_layout == layout::ADVENTURE,
         _ => false,
     }

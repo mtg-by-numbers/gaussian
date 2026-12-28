@@ -44,6 +44,12 @@ macro_rules! items {
             let _ = routine;
             false
         }
+        /// The sort of activated ability `routine` is (`gx_prog::spell::ability_sort`), read only while a
+        /// trigger hears activations. 0, none a trigger names, by default.
+        fn ability_sort(&self, routine: u16) -> u8 {
+            let _ = routine;
+            0
+        }
         /// Whether activated mana ability `routine` is one printed ability with the
         /// ability before it: a choice of mana types split into one ability per type
         /// (CR 106.1, 605.3c). False by default.
@@ -85,6 +91,11 @@ macro_rules! items {
         /// Whether some trigger asks for the first time counters were put on a permanent this turn
         /// (`gx_prog::spell::first_time`; CR 603.2, 122.6). False by default.
         fn has_first_counter(&self) -> bool {
+            false
+        }
+        /// Whether some trigger hears an ability that is activated (`gx_prog::spell::On::Activated`; CR
+        /// 602.2). False by default.
+        fn has_activated_trigger(&self) -> bool {
             false
         }
         /// Whether some card has miracle (CR 702.94a): the first card drawn in a turn is looked at

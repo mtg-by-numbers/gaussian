@@ -15,7 +15,6 @@
 //! lookup and a walk of its counter cells only for a program trigger of its
 //! own source's move.
 
-use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigEntry;
@@ -34,14 +33,24 @@ pub(super) fn amount<G: EmitStore + ?Sized>(
     at: &Seen<'_>,
     back: bool,
 ) -> u16 {
-    if !back {
-        return entered_x(g, e, at);
+    if !own_move(e, at) {
+        return 0;
     }
-    if kind_of(at.ev.kind) != Some(K::ZoneMove)
-        || e.subject_filter & filter::PROGRAM == 0
-        || at.subject != e.source
-        || gx_state::mutant::on("dies-counters-read-zero")
-    {
+    if back { counters(g, at) } else { cast_x(g, at) }
+}
+
+/// Whether `at` is the move of program entry `e`'s own source: what both counts are about.
+#[inline]
+fn own_move(e: &TrigEntry, at: &Seen<'_>) -> bool {
+    at.ev.kind == K::ZoneMove as u8
+        && e.subject_filter & filter::PROGRAM != 0
+        && at.subject == e.source
+}
+
+/// The +1/+1 counters of [`amount`], out of line: few entries hear their own source leave.
+#[inline(never)]
+fn counters<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> u16 {
+    if gx_state::mutant::on("dies-counters-read-zero") {
         return 0;
     }
     let r = g.regions();
@@ -54,13 +63,8 @@ pub(super) fn amount<G: EmitStore + ?Sized>(
 /// The X the source was cast with as its own enters trigger matches (CR 107.3m,
 /// 113.7a): kept in the pending row's amount, so the ability on the stack still
 /// reads it when its source is gone by resolution (`ctx.x`, `control::resolve`).
-/// 0 for any other match; `gx-compile` lets only that row read X.
-pub(super) fn entered_x<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>) -> u16 {
-    if kind_of(at.ev.kind) != Some(K::ZoneMove)
-        || e.subject_filter & filter::PROGRAM == 0
-        || at.subject != e.source
-    {
-        return 0;
-    }
+/// `gx-compile` lets only that row read X. Out of line, as [`counters`] is.
+#[inline(never)]
+fn cast_x<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> u16 {
     u16::try_from(super::cond::source_cast_x(g, at.subject)).unwrap_or(0)
 }

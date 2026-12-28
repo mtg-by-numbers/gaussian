@@ -7,7 +7,7 @@
 use super::Driver;
 use super::answers::plus_one_count;
 use super::drive::word_arg;
-use crate::dsl::{Arg, Verb};
+use crate::dsl::{Arg, Verb, Zone};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{EntryAsk, GameRead, Options, PendingChoice};
 use gx_oracle::vizier::Refusal;
@@ -54,6 +54,21 @@ fn numbering(p: &PendingChoice) -> Numbering {
     } else {
         Numbering::Verbatim
     }
+}
+
+/// The zone and seat `handle`'s card is in.
+fn zone_of(read: &GameRead, handle: &String) -> Option<(Zone, Option<u8>)> {
+    (read.zones.iter())
+        .find(|z| z.2.iter().any(|o| o.handles.contains(handle)))
+        .map(|z| (z.0, z.1))
+}
+
+/// The slot of the spell or ability on top of the stack.
+fn top_of_stack(read: &GameRead) -> Option<usize> {
+    (read.zones.iter())
+        .find(|z| z.0 == Zone::Stack)
+        .and_then(|z| z.2.first())
+        .map(|o| o.slot)
 }
 
 /// Six arms at a resolving option list: artifacts and the five colours.
@@ -168,7 +183,7 @@ impl Driver<'_> {
             return self.apply(by, Verb::Choose, vec![Arg::Int(arm)]);
         }
         match numbering(p) {
-            Numbering::OneBased if n < 1 => Err(Refusal::illegal("a number counts from 1")),
+            Numbering::OneBased if n < 1 => Err(super::never_asked("a number below the first")),
             Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
             Numbering::Verbatim => self.apply(by, Verb::Choose, vec![Arg::Int(n)]),
             Numbering::Counters => self.riot_counters(by, n),
@@ -176,7 +191,7 @@ impl Driver<'_> {
                 self.apply(by, Verb::Choose, vec![Arg::Int(2 - n)])
             }
             Numbering::Price => Err(Refusal::illegal("there are two answers")),
-            Numbering::Paid if n < 1 => Err(Refusal::illegal("a number counts from 1")),
+            Numbering::Paid if n < 1 => Err(super::never_asked("a number below the first")),
             // "One or more" is declined by name (CR 107.14).
             Numbering::Paid if n == 1 && p.done => {
                 self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
@@ -251,18 +266,69 @@ impl Driver<'_> {
         by: usize,
         (of, word): (&str, &str),
     ) -> Result<(), Refusal> {
+        // A quoted value is a card's name only where a name is asked (CR 201.4).
+        let quoted = word.strip_prefix('"');
+        let word = quoted.unwrap_or(word);
+        if quoted.is_some() && self.pending_choice()?.is_some_and(|p| p.names) {
+            return self.apply(by, Verb::Choose, vec![Arg::Name(word.into())]);
+        }
         if self.calls_a_coin(by, word) || self.replacement_of(by, of, word)? {
             return Ok(());
         }
         if let Some(p) = self.pending_choice()?
-            && self.answer_word(at, by, word, &p)?
+            && (self.keeps_tapped(at, by, (of, word), &p)? || self.answer_word(at, by, word, &p)?)
         {
             return Ok(());
         }
-        if self.declines_no_offer(word)? {
+        if self.declines_no_offer(word)? || self.names_an_unasked_counter_kind(word)? {
             return Ok(());
         }
         self.apply(by, Verb::Choose, vec![word_arg(word)])
+    }
+
+    /// "You may choose not to untap" (CR 502.3) is one pick list of what stays tapped: a
+    /// fixture's `tap` picks the permanent, `untap` leaves it out; the list is closed after the
+    /// last such answer.
+    fn keeps_tapped(
+        &mut self,
+        at: usize,
+        by: usize,
+        (of, word): (&str, &str),
+        p: &PendingChoice,
+    ) -> Result<bool, Refusal> {
+        let (tap, untap) = (
+            word.eq_ignore_ascii_case("tap"),
+            word.eq_ignore_ascii_case("untap"),
+        );
+        // Under a limit on untapping the list takes what untaps (CR 502.3): neither word is read
+        // there, so the question stays open and shows.
+        if !(tap || untap)
+            || p.untaps
+            || !(p.done && is_pick_list(p))
+            || self.read()?.step != "untap"
+        {
+            return Ok(false);
+        }
+        // Either word is an answer about a permanent the list offers.
+        let named = [Target::Object(of.to_string())];
+        let offered = self.object_slots(&named);
+        let Some(h) = self.handles.get(of).cloned() else {
+            return Ok(false);
+        };
+        if !offered.iter().any(|&s| super::ordinals::offers(p, s)) {
+            return Ok(false);
+        }
+        if tap {
+            self.say(by, Arg::Handle(h))?;
+        }
+        let more = matches!(self.case.actions.get(at + 1), Some(Act::ChooseWord { .. }));
+        let open = self
+            .pending_choice()?
+            .is_some_and(|p| p.done && is_pick_list(&p));
+        if !more && open {
+            self.say(by, Arg::Word("done".into()))?;
+        }
+        Ok(true)
     }
 
     /// `true` for the source of one of the replacement effects on offer applies that one (CR 616.1).
@@ -350,6 +416,13 @@ impl Driver<'_> {
         let slot = self.eng.handle_slot(handle);
         let listed = p.choices.iter().any(|&c| slot == Some(c as usize));
         if listed || p.topic != "library" || !(p.done && is_pick_list(&p)) {
+            return Ok(false);
+        }
+        // A source in a graveyard is a card a search did not offer, not "put none" (CR 701.23a).
+        let dead = self.read()?.zones.iter().any(|z| {
+            z.0 == Zone::Graveyard && z.2.iter().any(|o| o.handles.iter().any(|h| h == handle))
+        });
+        if dead {
             return Ok(false);
         }
         match self.eng.is_decision_source(handle) {
@@ -847,6 +920,25 @@ impl Driver<'_> {
 }
 
 impl Driver<'_> {
+    /// An empty list at a replacement that offers a decline declines it (a commander stays
+    /// where it was going, CR 903.9a, 616.1), and at an entry copy makes none.
+    fn empty_list_answers(&mut self, by: usize) -> Result<bool, Refusal> {
+        if let Some(c) = self
+            .pending_choice()?
+            .and_then(|p| replacement_answer(&p, "false"))
+        {
+            self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))])?;
+            return Ok(true);
+        }
+        let copies = self
+            .pending_choice()?
+            .is_some_and(|p| super::ordinals::copies_on_entry(&p));
+        if copies {
+            self.apply(by, Verb::Choose, vec![Arg::Int(0)])?;
+        }
+        Ok(copies)
+    }
+
     /// `choose for $x choice 0 = [...]` (CR 118.12, 608.2d, 700.2).
     pub(super) fn choose_many(
         &mut self,
@@ -881,20 +973,103 @@ impl Driver<'_> {
                 {
                     return Ok(());
                 }
-                if targets.is_empty()
-                    && self
-                        .pending_choice()?
-                        .is_some_and(|p| super::ordinals::copies_on_entry(&p))
-                {
-                    return self.apply(by, Verb::Choose, vec![Arg::Int(0)]);
+                if targets.is_empty() && self.empty_list_answers(by)? {
+                    return Ok(());
                 }
-                if self.search_by_parts(at, by, picks)? {
+                if self.search_by_parts(at, by, picks)? || self.pick_by_kinds(at, by, targets)? {
                     return Ok(());
                 }
                 self.choose_targets(by, targets, false)
             }
             PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals, false),
         }
+    }
+
+    /// One list of cards where one instruction asks kind by kind ("a creature card and/or a
+    /// land card", CR 608.2d): each card is named where it is offered, and a kind with none
+    /// of the list is declined. One card is the open pick's own answer; an empty list with
+    /// nothing after it declines every kind.
+    fn pick_by_kinds(&mut self, at: usize, by: usize, targets: &[Target]) -> Result<bool, Refusal> {
+        if targets.len() == 1 || (targets.is_empty() && self.next_chooses(by)) {
+            return Ok(false);
+        }
+        if !self
+            .pending_choice()?
+            .is_some_and(|p| is_pick_list(&p) && p.done)
+        {
+            return Ok(false);
+        }
+        let mut rest: Vec<(Arg, usize)> = Vec::with_capacity(targets.len());
+        for t in targets {
+            let slot = self.object_slots(std::slice::from_ref(t)).first().copied();
+            let Some(slot) = slot else { return Ok(false) };
+            rest.push((self.target(t)?, slot));
+        }
+        // A list the open pick takes whole is its answer. The rest is tried on a copy first: a list the
+        // kinds cannot take keeps the plain answer's verdict, and so does one with no copy.
+        let Some(mut probe) = self.probe() else {
+            return Ok(false);
+        };
+        if !targets.is_empty() && probe.choose_targets(by, targets, false).is_ok() {
+            return Ok(false);
+        }
+        let picked: Vec<usize> = rest.iter().map(|r| r.1).collect();
+        let answered = self.picks_follow(at, by);
+        let tried = self
+            .probe()
+            .map(|mut p| p.answer_kinds(by, rest.clone(), answered));
+        if !matches!(tried, Some(Ok(true)))
+            || !self.answer_kinds(by, std::mem::take(&mut rest), answered)?
+        {
+            return Ok(false);
+        }
+        self.note_explicit_slots(&picked);
+        Ok(true)
+    }
+
+    /// Answers each kind's pick with a card of `rest` it offers, else declines it; whether
+    /// every card was taken by one instruction: a card that has left the zone it was in before
+    /// the next pick was taken by an instruction of its own. No pick of another spell or
+    /// ability is answered.
+    fn answer_kinds(
+        &mut self,
+        by: usize,
+        mut rest: Vec<(Arg, usize)>,
+        answered: bool,
+    ) -> Result<bool, Refusal> {
+        // The open pick is always this statement's to answer.
+        let mut asked = false;
+        let mut taken: Vec<(String, Zone, Option<u8>)> = Vec::new();
+        let resolving = top_of_stack(&self.read()?);
+        while let Some(p) = self.pending_choice()?.filter(|p| is_pick_list(p) && p.done) {
+            let read = self.read()?;
+            if top_of_stack(&read) != resolving {
+                break;
+            }
+            if taken
+                .iter()
+                .any(|(h, z, s)| zone_of(&read, h) != Some((*z, *s)))
+            {
+                return Ok(false);
+            }
+            let next = rest.iter().position(|r| super::ordinals::offers(&p, r.1));
+            let arg = match next {
+                Some(i) => {
+                    let arg = rest.remove(i).0;
+                    if let Arg::Handle(h) = &arg
+                        && let Some((z, s)) = zone_of(&read, h)
+                    {
+                        taken.push((h.clone(), z, s));
+                    }
+                    arg
+                }
+                None if rest.is_empty() && answered && asked => break,
+                None => Arg::Word("done".into()),
+            };
+            self.apply(by, Verb::Choose, vec![arg])?;
+            asked = true;
+        }
+        Ok(rest.is_empty())
     }
 
     /// `choose for $x choice 0 = ordered [...]` (CR 603.3b, 608.2d).

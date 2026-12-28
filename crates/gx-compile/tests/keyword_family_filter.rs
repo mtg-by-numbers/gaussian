@@ -9,7 +9,7 @@ use gx_compile::layout::compile as compile_card;
 use gx_compile::statics;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
-use gx_ir::change::Change;
+use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
@@ -102,6 +102,76 @@ fn the_real_cast_trigger_compiles() {
         .filter(|t| t.filter.reads_family())
         .count();
     assert_eq!(family_triggers, 1, "one trigger asks about convoke");
+}
+
+/// Cycling is asked of the printed abilities, and only of a card that can be in a graveyard alone:
+/// elsewhere an effect gives or takes it (CR 702.29b, 613.1f).
+#[test]
+fn cycling_is_a_printed_ability_of_a_card_in_a_graveyard() {
+    let st = Subtypes::default();
+    let of = |zone: Option<Zone>| {
+        let mut all = vec![Filter::HasFamily(KeywordFamily::Cycling)];
+        all.extend(zone.map(Filter::Zone));
+        compile_with(&Filter::AllOf(all), Site::SpellTarget, &st, fills::TARGET)
+    };
+    let f = of(Some(Zone::Graveyard)).expect("a card in a graveyard");
+    assert!(f.reads_printed() && !f.reads_family());
+    for zone in [None, Some(Zone::Battlefield), Some(Zone::Hand)] {
+        let e = of(zone).expect_err("elsewhere").to_string();
+        assert_eq!(e, "engine:cycling outside a graveyard", "{zone:?}");
+    }
+}
+
+/// The abilities an object has now are read at every site that reads its characteristics, a static's
+/// scope too; "double-faced" is not read of a permanent (CR 707.8a).
+#[test]
+fn abilities_now_are_read_where_the_object_is() {
+    let st = Subtypes::default();
+    let of = |k, fills| compile_with(&Filter::HasFamily(k), Site::Other, &st, fills);
+    for (k, bits) in [
+        (KeywordFamily::AnyAbility, atom::printed::ANY),
+        (KeywordFamily::ManaAbility, atom::printed::MANA),
+        (KeywordFamily::ActivatedNotMana, atom::printed::ACTIVATED),
+        (KeywordFamily::Activated, atom::printed::ACTIVATED | atom::printed::MANA_ACTIVATED),
+    ] {
+        for fills in [fills::TARGET, fills::ROUTINE, fills::TRIGGER, fills::SCOPE] {
+            let f = of(k, fills).expect("a site that reads the object");
+            assert_eq!((f.atoms[0].kind, f.atoms[0].value), (atom::PRINTED, i16::from(bits)));
+            assert!(f.reads_abilities_now() && !f.reads_family());
+        }
+        assert_eq!(of(k, fills::COST).unwrap_err(), SITE);
+    }
+    of(KeywordFamily::DoubleFaced, fills::ROUTINE).expect("a card looked at");
+    for fills in [fills::TARGET, fills::TRIGGER, fills::SCOPE] {
+        let e = of(KeywordFamily::DoubleFaced, fills).unwrap_err();
+        assert_eq!(e, "engine:double-faced permanent");
+    }
+}
+
+/// CR 613.8: what gives an ability can change who has one, so a scope that asks for it is taken of a
+/// change of size and refused of a layer 6 change.
+#[test]
+fn a_scope_of_abilities_takes_a_size_and_no_keyword() {
+    let st = Subtypes::default();
+    let row = |c: Change| {
+        let ab = StaticAbility {
+            scope: IrScope::Objects(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::HasFamily(KeywordFamily::ManaAbility),
+                ]),
+            }),
+            changes: vec![c],
+            cond: None,
+        };
+        statics::row(&ab, &st, &mut Vec::new())
+    };
+    let size = Change::Pump { power: Amount::Fixed(2), toughness: Amount::Fixed(2) };
+    row(size).expect("a size");
+    let err = row(Change::GrantKeyword(Keyword::Haste)).expect_err("refused");
+    assert!(err.contains("abilities"), "{err}");
 }
 
 /// Each family reads its own bit of the mask: no two share one (#4398).

@@ -64,7 +64,7 @@ pub const HOOKS: Hooks = Hooks {
 const OP: &str = "ReturnNextEnd";
 const OP_HELD: &str = "DelayedHeld";
 /// Internal `ObjectSet` marker written by [`held_created`] for `ObjSet::Held`.
-pub(super) const HELD_SET: &str = "DelayedHeldSet";
+pub(in crate::lower) const HELD_SET: &str = "DelayedHeldSet";
 
 /// Internal number marker [`keep_number`] writes for `DelayedTrigger.number`.
 pub const HELD_NUMBER: &str = "DelayedHeldNumber";
@@ -282,7 +282,8 @@ fn lower_immediate(d: &Value, kept: Kept) -> Result<Effect, Refusal> {
     if has_outer_ref(&ev, &[]) || has_outer_ref(d.get("intervening_if").unwrap_or(&Value::Null), &[]) {
         return Err(denied());
     }
-    if kept.hold.is_some() && (subject.is_some() || !null(d.get("intervening_if"))) {
+    let iif = d.get("intervening_if");
+    if kept.hold.is_some() && (subject.is_some() || !null(iif) && iif != Some(&still_held())) {
         return Err(denied());
     }
     let body = d.get("body").unwrap_or(&Value::Null);
@@ -320,9 +321,26 @@ fn lower_immediate(d: &Value, kept: Kept) -> Result<Effect, Refusal> {
     credited(d, d_clean, |c| made(c, &ev, subject, next, kept))
 }
 
+/// The delayed trigger `c` on the event `ev` with what its body reads of its own moves, "each card put
+/// into your graveyard this way", marked as an ability's body has it (CR 608.2c).
+fn own_moves(c: &Value, ev: &Value) -> Result<Option<Value>, Refusal> {
+    let Some(ins) = c.get("body").and_then(|b| b.get("instructions")).and_then(Value::arr) else {
+        return Ok(None);
+    };
+    let lead = usize::from(crate::lower::ability::trigger_has_lead(c, ev));
+    let new = match super::m1_thisway::shifted(ins, lead)? {
+        None => super::shown_set::rewrite(ins, lead)?,
+        new => new,
+    };
+    let body = |new| with(c.get("body").unwrap_or(&Value::Null), "instructions", Value::Arr(new));
+    Ok(new.map(|new| with(c, "body", body(new))))
+}
+
 /// The delayed trigger `c` on the event `ev`, which follows target `subject`, with what it keeps.
 fn made(c: &Value, ev: &Value, subject: Option<u8>, next: bool, kept: Kept) -> Result<Effect, Refusal> {
-    match crate::lower::ability::triggered(c, ev)? {
+    let plain = crate::lower::ability::triggered(c, ev);
+    let own = if plain.is_err() { own_moves(c, ev)? } else { None };
+    match own.map_or(plain, |c| crate::lower::ability::triggered(&c, ev))? {
         Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event,
             body,
@@ -517,7 +535,12 @@ fn swap_in<T: PartialEq>(
             return None;
         }
         *seen = Some(id);
-        return Some(Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_SET.into()))]));
+        let held = Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_SET.into()))]);
+        // Where the text says they are, which a later "put into a graveyard this way" asks.
+        let zone = args(v).get("zone").filter(|_| kind(v) == Some("InZone"));
+        return Some(zone.map_or(held.clone(), |z| {
+            with(&held, "args", Value::Obj(vec![("zone".to_owned(), z.clone())]))
+        }));
     }
     match v {
         Value::Arr(xs) => xs.iter().map(|x| swap_in(x, own, seen, take)).collect::<Option<Vec<_>>>().map(Value::Arr),
@@ -568,8 +591,12 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
 }
 
 pub(in crate::lower) fn can_hold(d: &Value) -> bool {
+    null(d.get("intervening_if")) && can_hold_if(d)
+}
+
+/// [`can_hold`] of a trigger that may have an "if" ([`with_if`]).
+fn can_hold_if(d: &Value) -> bool {
     immediate_next(d).is_some()
-        && null(d.get("intervening_if"))
         && !has_outer_ref(d.get("event").unwrap_or(&Value::Null), &[])
 }
 
@@ -635,7 +662,7 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
 /// or `One(Result(After, r))` of a search put via `found_read`) into [`OP_HELD`]
 /// (CR 603.7c, 400.7).
 fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option<Value> {
-    if !can_hold(d) {
+    if !can_hold_if(d) {
         return None;
     }
     let mut r = None;
@@ -649,8 +676,9 @@ fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option
     })?;
     let (r, found) = r?;
     if found {
-        return Some(wrap_held(inst, d, body2, r + lead_of(lead), "moved"));
+        return can_hold(d).then(|| wrap_held(inst, d, body2, r + lead_of(lead), "moved"));
     }
+    let d = &with_if(d, r, false)?;
     if let Ok(n) = exile_index(before, before.len(), r) {
         return Some(wrap_held(inst, d, body2, n + lead_of(lead), "moved"));
     }
@@ -680,7 +708,7 @@ fn after_exile(v: &Value) -> Option<i64> {
 pub(in crate::lower) fn held_kept(inst: &Value, r: i64, id: i64, single: bool) -> Option<Value> {
     let op = args(inst).get("operation").filter(|_| kind(inst) == Some("Effect"))?;
     let d = args(op);
-    if kind(op) != Some("CreateDelayedTrigger") || !can_hold(d) || unplayed(d) {
+    if kind(op) != Some("CreateDelayedTrigger") || !can_hold_if(d) {
         return None;
     }
     let mut seen = None;
@@ -688,13 +716,66 @@ pub(in crate::lower) fn held_kept(inst: &Value, r: i64, id: i64, single: bool) -
         after_exile(v).or_else(|| after_one(v).filter(|_| single)).filter(|&x| x == r)
     })?;
     seen?;
-    Some(wrap_held(inst, d, body, id, "moved"))
+    Some(wrap_held(inst, &with_if(d, r, true)?, body, id, "moved"))
 }
 
-/// Whether the trigger `d` puts a card still in exile into its owner's graveyard: "if the player has
-/// not played the card" (`b3488947`). That is a condition of the trigger (CR 603.4: no ability goes
-/// on the stack once the card was played), the parsed card gives it as the zone of the card alone,
-/// and no trigger condition reads a held set, so it is refused.
+/// The condition of a trigger that holds a set: some card of the set has not moved.
+fn still_held() -> Value {
+    let node = |k: &str, a: Value| Value::Obj(vec![("kind".to_owned(), Value::Str(k.into())), ("args".to_owned(), a)]);
+    let obj = |m: [(&str, Value); 2]| Value::Obj(m.map(|(k, v)| (k.to_owned(), v)).into());
+    let held = Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_SET.into()))]);
+    let some = [("comparison", Value::Str("Greater".into())), ("value", node("Constant", Value::Int(0)))];
+    node(
+        "Compare",
+        obj([("left", node("CountObjects", held)), ("test", node("Compare", obj(some)))]),
+    )
+}
+
+/// The trigger `d` with its "if" asked of the set it is to hold, the cards that the exile of result
+/// `r` moved: "if any of those cards remain exiled", "if you haven't cast the card" (CR 603.4, 400.7).
+/// `d` itself when it has none; `None` when it asks something else.
+///
+/// `unsaid`: a trigger that puts the card still in exile into its owner's graveyard has the "if" too.
+/// The parsed card (`b3488947`) gives it as the zone of the card alone.
+fn with_if(d: &Value, r: i64, unsaid: bool) -> Option<Value> {
+    let c = d.get("intervening_if");
+    if null(c) {
+        let has = unsaid && unplayed(d);
+        return Some(if has { with(d, "intervening_if", still_held()) } else { d.clone() });
+    }
+    let c = c?;
+    let x = args(c);
+    let (count, test) = (x.get("left")?, x.get("test")?);
+    let (cmp, value) = (args(test).get("comparison")?, args(test).get("value")?);
+    let some = [c, count, test, value].map(kind) == [Some("Compare"), Some("CountObjects"), Some("Compare"), Some("Constant")]
+        && (cmp.str(), args(value).int()) == (Some("Greater"), Some(0));
+    (some && remaining(args(count)) == Some(r)).then(|| {
+        crate::fields::read(c);
+        with(d, "intervening_if", still_held())
+    })
+}
+
+/// The result id of the exile whose cards, those of them still in exile, are the set `v`.
+fn remaining(v: &Value) -> Option<i64> {
+    let a = args(v);
+    let exile = |z: &Value| {
+        kind(z) == Some("Zone")
+            && args(z).get("kind").and_then(Value::str) == Some("Card")
+            && args(z).get("scope").and_then(|s| s.get("Shared")).and_then(Value::str) == Some("Exile")
+    };
+    let member = |f: Option<&Value>| f.filter(|f| kind(f) == Some("InSet")).and_then(|f| after_exile(args(f)));
+    match kind(v)? {
+        "InZone" => after_exile(v).or_else(|| after_one(v)),
+        "Zone" if exile(v) => member(a.get("filter")),
+        "Matching" => {
+            let z = a.get("objects").filter(|z| exile(z))?;
+            (args(z).get("filter").and_then(kind) == Some("Any")).then(|| member(a.get("filter")))?
+        }
+        _ => None,
+    }
+}
+
+/// Whether the trigger `d` puts a card still in exile into its owner's graveyard.
 fn unplayed(d: &Value) -> bool {
     let ins = d.get("body").and_then(|b| b.get("instructions")).and_then(Value::arr);
     ins.is_some_and(|ins| {
@@ -722,8 +803,8 @@ fn after_one(v: &Value) -> Option<i64> {
     after.then(|| args(x).get("result").and_then(Value::int))?
 }
 
-/// Effect index of an earlier `Move` of a `Zone` set, or of the cards an earlier mill left that pass a
-/// test, onto the battlefield (`created::is_creation`, CR 400.7).
+/// Effect index of an earlier `Move` of a `Zone` set, or of the cards an earlier mill or reveal
+/// left that pass a test, onto the battlefield (`created::is_creation`, CR 400.7).
 fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
     let i = before
         .iter()
@@ -732,7 +813,9 @@ fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
     let objects = args(op).get("objects").unwrap_or(&Value::Null);
     (kind(op) == Some("Move")
         && args(op).get("destination").and_then(|d| d.get("Battlefield")).is_some()
-        && (kind(objects) == Some("Zone") || super::m1_earlier::matching(objects)))
+        && (kind(objects) == Some("Zone")
+            || super::m1_earlier::matching(objects)
+            || super::shown_set::tested(objects)))
     .then_some(())?;
     let marked = super::m1_earlier::prefix(before, i).ok()?;
     let upto = marked.as_deref().or(before.get(..=i))?;
@@ -744,7 +827,7 @@ fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
 /// `ObjSet::Moved(n)`, `n` the effect index of the exile (CR 603.7c, 400.7, 608.2c). The exile is the
 /// impulse lane's one effect, which leaves the cards in a set register for it (`IMPULSE_EXILE`).
 pub(super) fn held_taken(inst: &Value, d: &Value, (r, n): (i64, i64)) -> Option<Value> {
-    if !can_hold(d) {
+    if !can_hold_if(d) {
         return None;
     }
     let mut seen = None;
@@ -752,7 +835,7 @@ pub(super) fn held_taken(inst: &Value, d: &Value, (r, n): (i64, i64)) -> Option<
         after_exile(v).filter(|&x| x == r)
     })?;
     seen?;
-    Some(wrap_held(inst, d, body, n, "moved"))
+    Some(wrap_held(inst, &with_if(d, r, false)?, body, n, "moved"))
 }
 
 /// The instructions with each delayed trigger that reads the cards a pair exiled rewritten to hold

@@ -19,7 +19,7 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::library::{Chosen, Dest, Library, Turned};
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -82,7 +82,7 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
         body: Body {
             effects: vec![Effect::Library(Box::new(Library::Put {
                 from: Chosen::Set(exiled),
-                to: Dest::BattlefieldTransformed,
+                to: Dest::BattlefieldTurned(Turned::Transformed),
                 tapped: false,
                 controller: PlayerRef::OwnerOf(ObjRef::SourceCard),
             }))],

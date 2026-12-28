@@ -324,6 +324,16 @@ pub fn printed_mask(abilities: &[AbilityRow]) -> u8 {
     mask
 }
 
+/// [`printed_mask`] of the face `row`, and whether it has any ability (CR 113.1a).
+pub fn printed_of(row: &crate::layout::Row) -> u8 {
+    let any = if row.has_ability {
+        gx_prog::filter::atom::printed::ANY
+    } else {
+        0
+    };
+    printed_mask(&row.abilities) | any
+}
+
 /// Whether some row of `abilities` works from a graveyard, a [`GRANTED`] one
 /// too (`Program::has_graveyard_abilities`).
 pub fn graveyard_any(abilities: &[AbilityRow]) -> bool {

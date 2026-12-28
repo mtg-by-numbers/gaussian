@@ -21,6 +21,9 @@ group! {
     SpellTargetUnread,
     /// "Change the target" lets the target stay as it is (wrong, CR 115.7a).
     MustChangeTargetOptional,
+    /// "Counter target ability and destroy that artifact" acts on the ability, not on its source
+    /// (wrong, CR 113.7).
+    SourceOfAbilityIsAbility,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -75,14 +78,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-of-an-ability-is-changed",
         ],
     ),
+    (
+        M::SourceOfAbilityIsAbility,
+        &["113.7"],
+        &[
+            "a-real-artifact-is-destroyed-with-its-countered-ability",
+            "a-real-permanent-whose-ability-was-countered-is-destroyed",
+            "a-real-permanent-cant-use-its-abilities-after-one-was-countered",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (
-        M::AbilityWordTakesSpells,
-        "gx-front::lower::filter",
-    ),
+    (M::AbilityWordTakesSpells, "gx-front::lower::filter"),
     (M::AbilitySortUnread, "gx-compile::filter::stack"),
     (M::AbilitySourceUnread, "gx-compile::filter::stack"),
     (M::SpellOrPermanentAsPermanent, "gx-front::lower::ability"),
@@ -91,6 +100,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::MustChangeTargetOptional,
         "gx-compile::routine::copy_spell",
     ),
+    (M::SourceOfAbilityIsAbility, "gx-compile::routine::guards"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -102,5 +112,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::SpellOrPermanentAsPermanent => "spell-or-permanent-as-permanent",
         M::SpellTargetUnread => "spell-target-unread",
         M::MustChangeTargetOptional => "must-change-target-optional",
+        M::SourceOfAbilityIsAbility => "source-of-ability-is-ability",
     }
 }

@@ -1,0 +1,29 @@
+# With no copy the land enters untapped as the card it is (CR 707.5, 614.1d).
+scenario a-real-land-that-copies-no-card-in-a-graveyard-enters-untapped
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Hollow" oracle 2ef88214-f46d-473e-a55b-795a647e2f03
+def "Life Land" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+
+[setup]
+card p2 graveyard "Life Land" as @land
+card p1 hand "Hollow" as @e
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @e
+p1 choose 0
+
+[expect]
+zone @e battlefield
+untapped @e
+subtype @e Cave
+life p1 40

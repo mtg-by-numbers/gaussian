@@ -144,6 +144,9 @@ pub mod prop {
     /// The excess damage dealt this turn to the object the operand names, also when it is gone,
     /// or to every permanent together when it names a seat (CR 120.10).
     pub const EXCESS: u8 = 43;
+    /// The source of the ability on the stack the operand names (CR 113.7a), a reference that may be
+    /// gone (CR 400.7); no value for a spell, an ability with no source or one that left the stack.
+    pub const SOURCE_OF: u8 = 44;
     /// 1 if the seat the operand names has an enduring story, else 0 (CR 702.195b).
     pub const ENDURING_STORY: u8 = 52;
     /// The object that gave the resolving ability to its source (CR 113.10, 201.5a), a reference

@@ -1,0 +1,23 @@
+# Four seats. A real enchantment (Oracle id e6eff050) gives creatures with no abilities +2/+2. A face-down creature is a
+# 2/2 with no text (CR 708.2a), so it is 4/4, whatever its face prints.
+scenario a-real-enchantment-counts-a-face-down-creature
+cites 708.2a
+source cr-rule 708.2a
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Stand-in Glyphs" oracle e6eff050-f1f6-49ce-a92e-1d1e13e51084
+def "Hidden Brute" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+
+[setup]
+card p1 battlefield "Stand-in Glyphs"
+card p2 battlefield "Hidden Brute" as @h face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @h 4 4

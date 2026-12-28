@@ -245,7 +245,8 @@ fn word_reads(b: &Body, total: &gx_ir::value::Value) -> bool {
 }
 
 /// The amount `b` divides among its targets at 601.2d (CR 601.2d): the
-/// constant total of its divided word, at least one to each of its targets;
+/// constant total of its divided word, at least one to each of its targets (those up to the
+/// last optional one: what follows is of another word, `cast::modes::divided`);
 /// 0 for a body with none. A total read as the spell is cast is the most targets its run word
 /// allows ([`word_reads`]); read any other way, as over the places of a word that may name a
 /// player, it refuses, and so do a share read with no division and a constant smaller than the
@@ -267,8 +268,14 @@ pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refu
         }) => u16::try_from(*n).ok(),
         Some(_) => None,
     };
+    let optional = |t: &Target| matches!(t.kind, TargetKind::UpTo(..));
+    let word = b
+        .targets
+        .iter()
+        .rposition(optional)
+        .map_or(b.targets.len(), |i| i + 1);
     total
-        .filter(|&n| n >= 1 && usize::from(n) >= b.targets.len())
+        .filter(|&n| n >= 1 && usize::from(n) >= word)
         .ok_or_else(|| "compile:divided total".into())
 }
 

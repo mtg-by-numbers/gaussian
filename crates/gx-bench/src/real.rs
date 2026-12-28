@@ -358,6 +358,9 @@ impl Program for RealBook {
     fn granted_protection_filter(&self, id: u8) -> Option<&gx_prog::filter::Filter> {
         self.mech.granted_protection_filter(id)
     }
+    fn granted_protection_keeps(&self, id: u8) -> u8 {
+        self.mech.granted_protection_keeps(id)
+    }
     fn protection_filters(&self, card: u16, f: u8) -> &[gx_prog::filter::Filter] {
         protection::filters(&self.rows, self.dfc.row_of(card, f))
     }

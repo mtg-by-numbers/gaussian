@@ -100,6 +100,11 @@ pub fn zero_mana_of(rows: &[Row], routine: u16) -> bool {
     ability_of(rows, routine).is_some_and(|a| a.zero_mana)
 }
 
+/// The sort of the activated ability whose routine is `routine` among `rows` (`Program::ability_sort`).
+pub fn sort_of(rows: &[Row], routine: u16) -> u8 {
+    ability_of(rows, routine).map_or(0, |a| a.sort)
+}
+
 /// Whether the activated mana ability whose routine is `routine` among `rows` is one printed
 /// ability with the one before it (`Program::mana_with_prev`; CR 106.1, 605.3c): false for any
 /// other routine.
@@ -148,6 +153,9 @@ macro_rules! count_methods {
         }
         fn prints_zero_mana(&$s, r: u16) -> bool {
             $crate::real::upto::zero_mana_of(&$s.rows, r)
+        }
+        fn ability_sort(&$s, r: u16) -> u8 {
+            $crate::real::upto::sort_of(&$s.rows, r)
         }
         fn mana_with_prev(&$s, r: u16) -> bool {
             $crate::real::upto::mana_with_prev_of(&$s.rows, r)

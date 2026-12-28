@@ -1,0 +1,120 @@
+# Three creatures enter beside a creature that exiles the top card of its controller's library each time (Oracle id
+# eaf194a7-d95f-4738-9052-92ad00443a76). It attacks in two combats of one turn: two permissions, each to play a card exiled with it
+# (CR 611.2a, 601.3). Two are cast, and the third may not be.
+scenario a-real-attacker-of-two-combats-lets-two-of-its-cards-be-cast
+cites 607.2a
+source cr-rule 607.2a
+seats 3
+format commander
+tag exile cast multiplayer oracle
+def "Moss Turtle" oracle eaf194a7-d95f-4738-9052-92ad00443a76
+def "Moss Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Second Charge" oracle 2a6abd59-e448-46f1-9af8-bb9040645971
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Moss Turtle" as @t
+card p1 battlefield "Plain Forest" as @f1
+card p1 battlefield "Plain Forest" as @f2
+card p1 battlefield "Plain Forest" as @f3
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p1 battlefield "Red Peak" as @r4
+card p1 hand "Second Charge" as @u
+card p1 hand "Moss Elf" as @one
+card p1 hand "Moss Elf" as @two
+card p1 hand "Moss Elf" as @three
+card p1 library "Moss Elf" as @a
+card p1 library "Moss Elf" as @b
+card p1 library "Moss Elf" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+mana p1 {G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+p1 cast @three
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @t p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 main2
+
+[expect]
+castable-impulse @a
+castable-impulse @c
+
+[actions]
+p1 cast @u target @t pay @r1 pay @r2 pay @r3 pay @r4
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @t p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 main2
+
+[actions]
+p1 cast @a as impulse pay @f1
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose no
+
+[expect]
+zone @a battlefield
+castable-impulse @b
+castable-impulse @c
+
+[actions]
+p1 cast @b as impulse pay @f2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose no
+
+[expect]
+zone @b battlefield
+not-castable-impulse @c

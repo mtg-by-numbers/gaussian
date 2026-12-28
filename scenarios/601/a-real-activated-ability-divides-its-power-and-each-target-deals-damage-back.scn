@@ -1,0 +1,63 @@
+# Oracle id 6783c46d-e4e5-4b43-9d97-6eae8aab4cb9: its power of 8 is divided between a creature of an opponent and one of its own controller,
+# from 1 to 7 for the first, and each of the two deals its power back (CR 602.2b, 601.2d).
+scenario a-real-activated-ability-divides-its-power-and-each-target-deals-damage-back
+cites 601.2d
+source cr-rule 601.2d
+seats 4
+format commander
+tag oracle activated damage target multiplayer
+def "Card A" oracle 6783c46d-e4e5-4b43-9d97-6eae8aab4cb9
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p1 battlefield "Card O" as @own
+card p2 battlefield "Card O" as @a
+card p3 battlefield "Card O" as @b
+card p4 battlefield "Card O" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d
+
+[expect]
+decision p1 choose
+offered target @own
+offered target @d
+
+[actions]
+p1 choose target @a
+p1 choose target @own
+p1 choose done
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode 7
+not-offered mode 8
+
+[actions]
+p1 choose 3
+p1 choose 5
+
+[expect]
+stack 1
+tapped @d
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @a 3
+damage @own 5
+damage @b 0
+damage @d 4
+stack 0

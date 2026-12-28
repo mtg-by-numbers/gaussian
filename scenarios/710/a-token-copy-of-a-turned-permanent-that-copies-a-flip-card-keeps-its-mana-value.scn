@@ -1,0 +1,58 @@
+# Four seats. A double-faced permanent with its back face up copies a flip card, and a token copies it: both of the token's
+# faces are that flip card. Flipped, the token shows the lower half and keeps the one mana cost the card has (CR 710.1c).
+scenario a-token-copy-of-a-turned-permanent-that-copies-a-flip-card-keeps-its-mana-value
+cites 710.1c
+source cr-rule 710.1c
+seats 4
+format commander
+tag copy token faces multiplayer
+def "Watcher" creature 2/2 cost {3}{G} back "Prowler" layout transforming
+def "Prowler" creature 4/4
+def "Source" creature 1/1 cost {1}{G} back "Lower" layout flip
+def "Lower" creature 3/3 cost {5}
+def "Mirror" instant cost {0} target creature target creature copy-of 1 eot
+def "Maker" instant cost {0} target creature does "CREATE_TOKEN_COPY r2, r0, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Watcher" as @k back-face
+card p1 battlefield "Source" as @b
+card p1 hand "Mirror" as @x
+card p1 hand "Maker" as @c
+await-copy @t @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 1 1
+mana-value @t 2
+mana-value @b 2
+
+[actions]
+p1 op SET_FACE @b 2 1
+
+[expect]
+stats @b 3 3
+mana-value @b 2
+
+[actions]
+p1 op SET_FACE @t 2 1
+
+[expect]
+stats @t 3 3
+mana-value @t 2

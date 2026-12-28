@@ -45,6 +45,10 @@ const TAP_PAID_LINK: u16 = 0x7F7F;
 /// took that the owner's text refers to (CR 400.7j).
 const PAID_OBJECT_LINK: u16 = 0x7F82;
 
+/// `gx_core::marks::link::PAIRED`: the row of a paired creature holds the tag of the other
+/// (CR 702.95b).
+const PAIRED_LINK: u16 = 0x7FA8;
+
 /// `gx_core::marks::link::LATER_OBJECT`: each row holds the tag of a target of the
 /// text a spell gone from the stack still runs (CR 608.2m).
 const LATER_OBJECT_LINKS: (u16, u16) = (0x7F88, 0x7F8F);
@@ -78,6 +82,7 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == CONVOKED_LINK
         || link == TAP_PAID_LINK
         || link == PAID_OBJECT_LINK
+        || link == PAIRED_LINK
         || (link >= LATER_OBJECT_LINKS.0 && link <= LATER_OBJECT_LINKS.1)
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
         || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)

@@ -54,8 +54,11 @@ fn morph_creature_sets_mech_morph_and_preserves_other_row_fields() {
     // CR 702.37a: the face carries the morph signature bit, and nothing else differs.
     assert_ne!(with.keywords, 0);
     assert_eq!(without.keywords, 0);
+    // CR 113.3, 702.1: a keyword is an ability, so the card has one.
+    assert_eq!((with.has_ability, without.has_ability), (true, false));
     with.mech.morph = None;
     with.keywords = 0;
+    with.has_ability = false;
     assert_eq!(format!("{with:?}"), format!("{without:?}"));
 }
 

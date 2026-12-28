@@ -24,14 +24,16 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+use super::piles::walk_by;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
+use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::library::{look_read, top_else};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef};
+use gx_ir::filter::{Filter, PlayerRef};
 use gx_ir::library::{Dest, Library, Rest, Take};
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -553,7 +555,7 @@ fn read_later(ins: &[Value], at: usize, used: usize) -> bool {
     fn reads(v: &Value, moves: &[i64]) -> bool {
         match v {
             Value::Obj(m) => {
-                let of = matches!(kind(v), Some("Transition" | "TransitionWhere"));
+                let of = matches!(kind(v), Some("Transition" | "TransitionWhere" | "Result"));
                 let r = args(v).get("result").and_then(Value::int).filter(|_| of);
                 r.is_some_and(|r| moves.contains(&r)) || m.iter().any(|(_, x)| reads(x, moves))
             }
@@ -566,47 +568,13 @@ fn read_later(ins: &[Value], at: usize, used: usize) -> bool {
     later.iter().any(|x| reads(x, &moves))
 }
 
-/// `v` with every `instructions` array (at any depth) rewritten ([`rewrite`]); `None` when
-/// nothing matched.
-fn walk(v: &Value, general: bool) -> Option<Value> {
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (k, x)) in m.iter().enumerate() {
-                let inner = walk(x, general);
-                let base = inner.as_ref().unwrap_or(x);
-                let again = (k == "instructions")
-                    .then(|| base.arr())
-                    .flatten()
-                    .and_then(|l| rewrite(l, general));
-                if let Some(new) = again {
-                    out.get_or_insert_with(|| m.clone())[i].1 = Value::Arr(new);
-                } else if let Some(new) = inner {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = walk(x, general) {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            out.map(Value::Arr)
-        }
-        _ => None,
-    }
-}
-
 /// An ability holding a look chain of this lane: lowered from a copy whose
 /// chains are this lane's synthetic operations; `None` for any other. A chain
 /// `look_read` refuses may be one `shown_set` reads instruction by instruction, and so is a chain
 /// whose moved cards a later instruction names ([`read_later`]).
 fn ability(a: &Value) -> Answer<Ability> {
     let mut refusal = None;
-    let copy = walk(a, false);
+    let copy = walk_by(a, |l| rewrite(l, false));
     let own = copy.as_ref().and_then(|copy| {
         crate::fields::attempt(|| {
             let lowered = super::m1_thisway::lowered_copy(a, copy);
@@ -615,7 +583,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     });
     let general = || {
         crate::fields::attempt(|| {
-            let rest = walk(a, true);
+            let rest = walk_by(a, |l| rewrite(l, true));
             super::shown_set::looked(a, rest.as_ref().or(copy.as_ref().map(|_| a))?)
         })
     };
@@ -631,48 +599,6 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             None => Err(shape("put found on top")),
         }),
         _ => None,
-    }
-}
-
-fn permanent_types() -> Filter {
-    Filter::AnyOf(
-        [
-            CardType::Artifact,
-            CardType::Battle,
-            CardType::Creature,
-            CardType::Enchantment,
-            CardType::Land,
-            CardType::Planeswalker,
-        ]
-        .map(Filter::Type)
-        .to_vec(),
-    )
-}
-
-/// Whether the filter only passes permanent card types.
-fn implies_permanent(f: &Filter) -> bool {
-    match f {
-        Filter::Type(t) => matches!(
-            t,
-            CardType::Artifact
-                | CardType::Battle
-                | CardType::Creature
-                | CardType::Enchantment
-                | CardType::Land
-                | CardType::Planeswalker
-        ),
-        Filter::AllOf(xs) => xs.iter().any(implies_permanent),
-        Filter::AnyOf(xs) => !xs.is_empty() && xs.iter().all(implies_permanent),
-        _ => false,
-    }
-}
-
-/// The permanent cards that pass `f` (CR 400.6).
-pub(crate) fn permanent(f: Filter) -> Filter {
-    match f {
-        f if implies_permanent(&f) => f,
-        Filter::Any => permanent_types(),
-        f => Filter::AllOf(vec![f, permanent_types()]),
     }
 }
 
@@ -721,7 +647,7 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
     }
     // CR 400.6: only a permanent card can go onto the battlefield.
     let pick = if matches!(field(a, "permanent"), Value::Bool(true)) {
-        permanent(pick)
+        restrict_to_permanent(pick)
     } else {
         pick
     };

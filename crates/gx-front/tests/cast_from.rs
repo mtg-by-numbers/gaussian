@@ -175,8 +175,9 @@ fn real_cast_from_faces_lower() {
     has(CAST_AT_ALL, &trig(None));
     has(FROM_GRAVEYARD, &spell(Some(Zone::Graveyard)));
     has(FROM_EXILE, &spell(Some(Zone::Exile)));
-    // The test of the event's creature is not the source's: it keeps refusing.
-    assert!(lowered(&ix, OTHER_OBJECT).is_none());
+    // CR 603.4: whether the event's creature was cast is asked of that creature, never of the source.
+    let other = lowered(&ix, OTHER_OBJECT).expect("lowers");
+    assert!(!format!("{other:?}").contains("SourceCast"), "{other:?}");
 }
 
 /// Real creature: "Spells you cast from your graveyard cost {1} less to cast."

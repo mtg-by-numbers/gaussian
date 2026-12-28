@@ -19,6 +19,8 @@ group! {
     TopSeenOnlyAtPriority,
     /// The next card is seen while the one above it is still being cast (wrong, CR 401.5).
     NextTopSeenDuringACast,
+    /// Every player looks at the face-down creatures that one player may look at (wrong, CR 708.5).
+    FaceDownLookedAtByAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +31,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PermitsCutUnasked, "permits-cut-unasked"),
     (M::TopSeenOnlyAtPriority, "top-seen-only-at-priority"),
     (M::NextTopSeenDuringACast, "next-top-seen-during-a-cast"),
+    (M::FaceDownLookedAtByAll, "face-down-looked-at-by-all"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -80,6 +83,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-top-card-played-revealed-hides-the-next-one-until-the-cast-is-over"],
     ),
     (
+        M::FaceDownLookedAtByAll,
+        &["708.5"],
+        &[
+            "a-real-artifact-shows-the-top-card-and-the-face-down-creatures-of-others",
+            "a-real-golem-shows-its-controller-the-face-down-creatures-of-others",
+            "two-real-permanents-show-face-down-creatures-to-two-players",
+        ],
+    ),
+    (
         M::PermitConditionIgnored,
         &["611.3a"],
         &[
@@ -109,4 +121,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PermitsCutUnasked, "gx-core::control::cast::origin"),
     (M::TopSeenOnlyAtPriority, "gx-core::control::cast::origin"),
     (M::NextTopSeenDuringACast, "gx-core::control::cast::origin"),
+    (M::FaceDownLookedAtByAll, "gx-core::control::cast::origin"),
 ];

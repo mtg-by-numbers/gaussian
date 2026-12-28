@@ -397,6 +397,57 @@ pub fn min_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal
     blocker_limit(Kind::MinBlockers, n, sc, st)
 }
 
+/// The check a `Rule::Company` over `sc` compiles to (CR 506.5, 508.1c, 509.1b). A filter of the
+/// others reads the check's source as the creature itself, so then the static must be its own; so
+/// must one that asks for others at all, or be its host's.
+pub fn company(r: &Rule, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    let Rule::Company {
+        blocks,
+        least,
+        most,
+        others,
+    } = r
+    else {
+        return Err("engine:blocked by scope".to_owned());
+    };
+    let (scope, who) = match sc {
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) if *filter == IrFilter::Type(gx_ir::filter::CardType::Creature) => {
+            (CheckScope::AllCreatures, Filter::ANY)
+        }
+        _ => group(sc, st)?,
+    };
+    let own = scope == CheckScope::SelfOnly;
+    let any = *others == IrFilter::Any;
+    if !(own || *least == 0 || (scope == CheckScope::Attached && any)) {
+        return Err("engine:company scope".to_owned());
+    }
+    Ok(Check {
+        kind: Kind::Company,
+        scope,
+        flags: 0,
+        pips: gx_prog::combat::company::pips(
+            *blocks,
+            *least,
+            most.unwrap_or(gx_prog::combat::company::NO_LIMIT),
+        ),
+        who,
+        by: if any {
+            Filter::ANY
+        } else {
+            crate::filter::compile_with(
+                others,
+                Site::Combat,
+                st,
+                crate::filter::fills::COMBAT_BLOCKER,
+            )?
+        },
+    })
+}
+
 /// The check a `Rule::AssignAsUnblocked` over `sc` compiles to (CR 510.1c, 609.4): 1 for one
 /// that is no choice.
 pub fn as_unblocked(may: bool, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {

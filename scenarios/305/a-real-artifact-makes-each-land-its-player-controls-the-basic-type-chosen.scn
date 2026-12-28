@@ -1,0 +1,54 @@
+# Oracle id 610618f9-8186-44b6-8041-0a5b70f11cc1: the artifact is sacrificed as a cost, so it has left when the type is chosen; each
+# land of its player becomes that type, no other land does, and a land that comes later stays as it is.
+scenario a-real-artifact-makes-each-land-its-player-controls-the-basic-type-chosen
+cites 305.7
+source cr-rule 305.7
+seats 4
+format commander
+tag oracle choice layers
+def "Card A" oracle 610618f9-8186-44b6-8041-0a5b70f11cc1
+def "Gate" oracle bf75a3d1-f184-4b48-a913-21caee1db084
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Gate" as @one
+card p1 battlefield "Gate" as @two
+card p2 battlefield "Gate" as @theirs
+card p1 hand "Gate" as @late
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @s graveyard
+
+[actions]
+p1 choose 2
+p1 play @late
+
+[expect]
+subtype @one Swamp
+not-subtype @one Gate
+subtype @two Swamp
+subtype @theirs Gate
+not-subtype @theirs Swamp
+subtype @late Gate
+not-subtype @late Swamp
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+subtype @one Gate
+not-subtype @one Swamp

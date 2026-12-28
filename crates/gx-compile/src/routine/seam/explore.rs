@@ -64,7 +64,10 @@ fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if crate::toggle::on("explore-land-gets-counter") {
         t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, #1"));
     }
-    t.lines.push(format!("MOVE r{card}, #{HAND}, #0"));
+    t.lines.push(format!(
+        "MOVE r{card}, #{HAND}, #{}",
+        gx_prog::op::SHOWN_MOVE
+    ));
     let mut ends = vec![t.lines.len()];
     t.lines.push(String::new());
     let nonland = t.lines.len();

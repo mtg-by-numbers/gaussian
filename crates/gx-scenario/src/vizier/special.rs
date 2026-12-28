@@ -54,8 +54,8 @@ impl Driver<'_> {
         (no_targets, no_costs, has_producing): (bool, bool, bool),
     ) -> Result<(), Refusal> {
         if has_producing || !no_targets || !no_costs {
-            return Err(Refusal::illegal(
-                "special action takes no targets, costs, or mana colour",
+            return Err(super::never_asked(
+                "targets, costs or a mana colour on a special action",
             ));
         }
         self.mana_floor = None;

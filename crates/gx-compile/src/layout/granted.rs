@@ -143,10 +143,11 @@ fn grant_encore(
 fn grant_equip(
     cost: &gx_ir::cost::Cost,
     target: Option<&gx_ir::filter::Filter>,
+    once_each_turn: bool,
     st: &Subtypes,
     list: &mut Vec<Granted>,
 ) -> Result<Vec<Op>, Refusal> {
-    let row = crate::mech::equip_row(cost, target, st)?;
+    let row = crate::mech::equip_row(cost, target, once_each_turn, st)?;
     let k = list
         .iter()
         .filter(|g| matches!(g.row, Kind::Activated(_)))
@@ -206,11 +207,13 @@ fn grant_keyword(
             let cost = gx_ir::cost::Cost {
                 parts: vec![gx_ir::cost::CostPart::Mana(*m)],
             };
-            Some(grant_equip(&cost, None, st, list))
+            Some(grant_equip(&cost, None, false, st, list))
         }
-        Ability::Keyword(Keyword::EquipWhere { cost, target }) => {
-            Some(grant_equip(cost, Some(target), st, list))
-        }
+        Ability::Keyword(Keyword::EquipWhere {
+            cost,
+            target,
+            once_each_turn,
+        }) => Some(grant_equip(cost, Some(target), *once_each_turn, st, list)),
         Ability::Casting(c) => match &**c {
             Casting::Flashback(c) => Some(grant_flashback(c, list)),
             _ => None,
@@ -490,6 +493,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         divide,
         any_player,
         zero_mana,
+        sort,
         mana_with_prev,
         tally,
         created,
@@ -539,8 +543,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.counts == *counts
         && own.count_read.is_none()
         && own.divide == 0
-        && own.any_player == *any_player
-        && own.zero_mana == *zero_mana
+        && (own.any_player, own.zero_mana, own.sort) == (*any_player, *zero_mana, *sort)
         && own.mana_with_prev == *mana_with_prev
         && own.tally == *tally
         && own.created.is_empty()
@@ -772,6 +775,10 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
         _ => {}
     };
     each_op(row, rebase);
+    let steps = row.repl_bodies.iter_mut().flat_map(|b| &mut b.steps);
+    for s in steps.filter(|s| s.act == gx_prog::repl::body::act::RUN) {
+        s.what += own as u16;
+    }
     Ok(())
 }
 

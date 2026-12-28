@@ -42,6 +42,7 @@ pub(super) fn counted(
         facts,
         prog,
         chars: &*parts.chars,
+        spill: &*parts.chars_spill,
         turn_moved: dynamic::turn_moved(orders, facts.active),
     };
     counted_reach(rd, orders, ents, set, words, out);

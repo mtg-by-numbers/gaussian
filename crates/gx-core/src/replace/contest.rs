@@ -345,12 +345,20 @@ impl Contest {
         set: &Bits,
         ev: &Event,
     ) -> Option<(u32, Bits)> {
+        // A later row is not settled yet: what will say that its damage can't be prevented is in `set`.
+        let marked = shield::made_unpreventable(ev);
+        let ev = if shield::says_so(idx, set) {
+            &marked
+        } else {
+            ev
+        };
         let unprev = shield::unpreventable(Some(ev));
         let (mut mask, mut others, mut fits) = (0u32, EMPTY, true);
         each(set, |i| {
             let e = idx.entry(i);
             if !counted_for(&e, ev) {
-                if !(unprev && e.flags() & super::flags::PREVENTION != 0) {
+                let spent = e.flags() & super::flags::PREVENTION != 0 || shield::not_prevented(&e);
+                if !(unprev && spent) {
                     repl_index::insert(&mut others, i);
                 }
                 return;

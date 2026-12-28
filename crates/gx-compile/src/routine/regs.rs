@@ -6,7 +6,6 @@
 //! recording the true high watermark in [`Compiled::regs`].
 
 use gx_ir::effect::Effect;
-use gx_ir::library::Library;
 use gx_prog::filter::prop;
 
 use super::{Compiled, NO_COPY, Text, value};
@@ -90,7 +89,7 @@ impl Text<'_> {
         let revealed = |k: u8| {
             matches!(
                 self.effects.get(usize::from(k)),
-                Some(Effect::Library(l)) if matches!(**l, Library::RevealTop { n: 1, .. })
+                Some(Effect::Library(l)) if super::reveal_set::is_top_card(l)
             )
         };
         let one = matches!(
@@ -194,7 +193,8 @@ impl Text<'_> {
     /// and the controller of each target read as the body began ("that opponent",
     /// CR 608.2c), as the body's as-of plan names them (`asof::Plan::before`,
     /// `start`): both are read once, at the start of resolution, into
-    /// [`Text::copies`] (`i` and `8 + i`).
+    /// [`Text::copies`] (`i` and `8 + i`). So is the source of each target that is an ability
+    /// (`asof::Plan::sources`, CR 113.7a; `16 + i`).
     pub(super) fn snapshot_targets(&mut self) -> Result<(), Refusal> {
         let info = self.asof.before();
         if info & self.asof.after_return() != 0 {
@@ -219,6 +219,13 @@ impl Text<'_> {
             self.lines
                 .push(format!("GET r{k}, r{}, #{p}", self.copy(i)));
             self.copies[usize::from(i) + 8] = k;
+        }
+        let of = self.asof.sources();
+        for i in (0..8u8).filter(|i| of & (1 << i) != 0) {
+            let k = self.reg()?;
+            let p = prop::SOURCE_OF;
+            self.lines.push(format!("GET r{k}, r{i}, #{p}"));
+            self.copies[usize::from(i) + 16] = k;
         }
         Ok(())
     }

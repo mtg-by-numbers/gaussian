@@ -121,6 +121,23 @@ pub(super) fn source_became(zone: Zone) -> Result<ObjSet, Refusal> {
     }
 }
 
+/// The objects of `set` that are there now, in a set register no earlier line names: what a
+/// question or a test reads of a card that may have gone (CR 400.7, 608.2d).
+pub(super) fn gathered(
+    set: &ObjSet,
+    what: &str,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    let s = super::sacrifice::free_set(t, what)?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    // Nothing is moved yet, so none of them is a member of the batch a later step makes.
+    let ones = core::mem::take(&mut t.batch_ones);
+    super::each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
+    t.batch_ones = ones;
+    Ok(s)
+}
+
 /// CR 400.7, 608.2c: `Cond::Is(SourceBecame, f)`, "if this card is in your
 /// graveyard": 1 when the source's own card is in the zone it was left in and
 /// `f` holds of it, else 0. The card is found as [`source_became`] finds it,
@@ -143,12 +160,8 @@ pub(super) fn became_is(
         players,
         filter: Filter::AllOf(vec![filter, f.clone()]),
     };
-    let s = super::sacrifice::free_set(t, "source became test")?;
     let mark = t.next;
-    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
-    super::each_obj(&set, true, false, t, c, |o| {
-        format!("SET_ADD s{s}, {o}, #0")
-    })?;
+    let s = gathered(&set, "source became test", c, t)?;
     t.release(mark, c);
     let (n, d) = (t.reg()?, t.reg()?);
     t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));

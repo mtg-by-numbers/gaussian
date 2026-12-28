@@ -515,9 +515,14 @@ fn the_kept_set_of_a_move_of_one_card_is_held() {
     );
     let ins = |last: &str| [EXILE_TOP.to_owned(), delayed(ANY, &[last.to_owned()])];
     let to_hand = unplayed.replace("OwnersGraveyard", "OwnersHand");
-    ability::ability(&triggered(OTHER_DIES, &ins(&to_hand))).expect("lowers");
-    let got = ability::ability(&triggered(OTHER_DIES, &ins(&unplayed)));
-    assert!(got.is_err(), "{got:?}");
+    let asks = |last: &str| match ability::ability(&triggered(OTHER_DIES, &ins(last))) {
+        Ok(Ability::Triggered { body, .. }) => match body.effects.last() {
+            Some(Effect::DelayedTrigger(d)) => matches!(d.body.effects[0], Effect::Intervening(_)),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    assert!(asks(&unplayed) && !asks(&to_hand));
     let two = EXILE_TOP.replace(r#""kind":"Constant","args":1"#, r#""kind":"Constant","args":2"#);
     assert_ne!(two, EXILE_TOP);
     let refused = body(&two);

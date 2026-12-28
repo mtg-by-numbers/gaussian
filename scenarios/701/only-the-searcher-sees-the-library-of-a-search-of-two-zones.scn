@@ -1,5 +1,6 @@
-# The same real creature, with a match in the library only. While its controller chooses, the other players
-# learn that they choose and no card. The found card is revealed; the dearer one beside it stays hidden.
+# The same real creature, with a match in the library only. While its controller chooses, the other players learn that
+# they choose and no card. The found card is revealed and goes to the hand, where all know it (CR 701.20a, 400.2); the
+# dearer one beside it stays hidden.
 scenario only-the-searcher-sees-the-library-of-a-search-of-two-zones
 cites 701.23a
 source cr-rule 701.23a
@@ -54,8 +55,8 @@ p1 choose @found
 [expect]
 decision p1 priority main1
 zone @found hand
-not-known @found p2
-not-known @found p4
+known @found p2
+known @found p4
 not-known @dear p2
 events Reveal 1
 events Shuffle 1

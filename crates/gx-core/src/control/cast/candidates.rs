@@ -426,6 +426,38 @@ pub(crate) fn targets_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     feasible_loop::<_, _, _, _, true, false>(cx, spell, slot, seat, skip)
 }
 
+/// [`targets_feasible`] for the spell with its gift promised, where that changes its targets (CR
+/// 702.174a, 702.174m): a gift costs nothing, so the promise is tried when the targets of the spell
+/// without it cannot be chosen (CR 601.2b, 601.2c).
+#[inline]
+fn targets_promised<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+    skip: u8,
+) -> Result<bool, StepError> {
+    if !spell.gift
+        || !spell.targets.iter().any(|t| t.unkicked_only)
+        || gx_state::mutant::on("gift-listed-as-declined")
+    {
+        return Ok(false);
+    }
+    promised_loop(cx, spell, slot, seat, skip)
+}
+
+#[cold]
+#[inline(never)]
+fn promised_loop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+    skip: u8,
+) -> Result<bool, StepError> {
+    feasible_loop::<_, _, _, _, true, true>(cx, spell, slot, seat, skip)
+}
+
 #[inline(always)]
 fn feasible_loop<
     J: Journal,
@@ -447,13 +479,10 @@ fn feasible_loop<
         return super::modes::feasible(cx, spell, slot, seat);
     }
     for (i, t) in spell.targets.iter().enumerate() {
-        // 702.174m: a gift-only target is only chosen after a promise;
-        // 702.33g: a kicked-only one only when kicked (not yet announced);
+        // 702.174m, 702.33g: a target of a promised gift or of a kick only after it (not yet
+        // announced), one of a spell without them only without;
         // 702.96a, 702.148a: an alt-branch target skipped for the other branch.
-        if t.gift_only
-            || if K { t.unkicked_only } else { t.kicked_only }
-            || (S && i < 8 && (skip >> i) & 1 != 0)
-        {
+        if feasible::joint::not_with(t, K) || (S && i < 8 && (skip >> i) & 1 != 0) {
             continue;
         }
         // A spec whose filter reads X or earlier targets is judged by the
@@ -468,23 +497,25 @@ fn feasible_loop<
             && (!upto::optional(cx.env.derive.prog.up_to_targets(spell.routine), i)
                 || gx_state::mutant::on("zero-targets-not-allowed"))
         {
-            return Ok(false);
+            return Ok(!K && targets_promised(cx, spell, slot, seat, skip)?);
         }
     }
     if spell.targets.len() > 1 {
         let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
         if upto::has_required_distinct(up_to) {
             let skip_mask =
-                feasible::joint::inactive_mask(spell.targets, true, K, if S { skip } else { 0 });
-            return feasible::joint::distinct_words(
+                feasible::joint::inactive_mask(spell.targets, K, if S { skip } else { 0 });
+            let rg = 0..spell.targets.len().min(8);
+            let at = (seat, 0);
+            return Ok(feasible::joint::distinct_words(
                 cx,
                 spell.targets,
-                0..spell.targets.len().min(8),
+                rg,
                 up_to,
                 skip_mask,
                 slot,
-                (seat, 0),
-            );
+                at,
+            )? || !K && targets_promised(cx, spell, slot, seat, skip)?);
         }
     }
     Ok(true)

@@ -192,6 +192,7 @@ files! {
     granted_trigger = "granted_trigger.rs",
     granted_trigger_effect = "granted_trigger_effect.rs",
     hand_discard = "hand_discard.rs",
+    hand_exile = "hand_exile.rs",
     hexproof_from_changeling = "hexproof_from_changeling.rs",
     hideaway = "hideaway.rs",
     hideaway_census = "hideaway_census.rs",

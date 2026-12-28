@@ -11,7 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone::status;
 
 use super::super::afford::{Blocks, can_afford_block};
-use super::super::checks::{self, Active, Blocking};
+use super::super::checks::{self, Active, Blocking, company};
 use super::super::solver::BlockProblem;
 use super::super::{SlotSet, Unit, kw, ty};
 use super::evasion_points::{
@@ -83,10 +83,100 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             super::add_solver_edge(cx, &mut prob, (i, b), (j, a), mine, active);
         }
     }
+    if active.has_block_company() {
+        set_company(cx, seat, &mut prob, mine, active);
+    }
     let m = prob
         .max_reward(cx.env.nodes, cx.env.arcs, 0, None)
         .unwrap_or(0);
     (prob, m)
+}
+
+/// Tells `prob` who may block together (CR 509.1b): what the checks say of those who may still block
+/// and of those `seat` has declared. A creature put onto the battlefield blocking is not declared
+/// (CR 509.4), and another player's blockers are ignored (CR 802.4b).
+#[cold]
+#[inline(never)]
+fn set_company<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    prob: &mut BlockProblem,
+    mine: &Blockers,
+    active: &Active,
+) {
+    let mut declared = company::NOBODY;
+    for i in 0..super::super::n_rows(cx.g) {
+        let Some(c) = super::super::row(cx.g, i).filter(|c| {
+            c.flags & combat_flag::ENTERED == 0
+                && c.flags & combat_role::MASK != combat_role::ATTACKER
+        }) else {
+            continue;
+        };
+        let slot = gx_state::store::ObjRef::from_u32(c.obj).slot;
+        // Engine point (CR 802.4b): wrong, the blockers of every player are counted.
+        let any = gx_state::mutant::on("company-of-every-player");
+        if super::super::is(cx.g, &c, combat_role::BLOCKER)
+            && super::super::unit(cx, usize::from(slot))
+                .is_some_and(|u| u.controller == seat || any)
+        {
+            super::super::set_slot(&mut declared, slot);
+        }
+    }
+    let who = company::with(&declared, &mine.offered());
+    let co = active.company(cx, true, &who);
+    prob.set_company(co, declared);
+}
+
+/// Whether the block of attacker `ai` by `bi`, which costs `cost`, may be completed with blockers
+/// that have a cost themselves and can be paid beside it (CR 509.1b, 509.1d). `left` more may join.
+#[cold]
+#[inline(never)]
+fn paid_company<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (prob, base_m): (&BlockProblem, i32),
+    (bi, ai): (usize, usize),
+    (mine, active): (&Blockers, &Active),
+    (blocks, cost, left): (&mut Blocks, &Pips, u8),
+) -> Result<bool, StepError> {
+    for slot in super::super::members(&mine.offered(), 0) {
+        let (Some(b), Some(i)) = (
+            super::super::unit(cx, slot),
+            prob.blocker_index(slot as u16),
+        ) else {
+            continue;
+        };
+        for row in (0..super::super::n_rows(cx.g)).filter(|_| i != bi) {
+            let Some(j) = prob.attacker_index(row).filter(|&j| prob.is_taxed(i, j)) else {
+                continue;
+            };
+            let Some(a) = attacker_unit(cx, row, mine.seat) else {
+                continue;
+            };
+            let more = added_cost(cx, active, &b, &a);
+            if !can_afford_block(cx, mine.seat, blocks, (cost, &more))? {
+                continue;
+            }
+            let mut with = prob.clone();
+            with.set_edge(i, j, true, 0);
+            if with.extendable(cx.env.nodes, cx.env.arcs, base_m, bi, ai) {
+                return Ok(true);
+            }
+            let mut cost = *cost;
+            checks::add_pips(&mut cost, &more);
+            if left > 1
+                && paid_company(
+                    cx,
+                    (&with, base_m),
+                    (bi, ai),
+                    (mine, active),
+                    (blocks, &cost, left - 1),
+                )?
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Whether declaring `(u, row)` is affordable (including a second payable
@@ -123,7 +213,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         }
     }
     if let Some((prob, base_m)) = req
-        && base_m > 0
+        && (base_m > 0 || prob.has_company())
     {
         let Some(bi) = prob.blocker_index(u.obj.slot) else {
             return Ok(false);
@@ -131,8 +221,25 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let Some(ai) = prob.attacker_index(row) else {
             return Ok(false);
         };
-        if !prob.is_legal(bi, ai) || !prob.extendable(cx.env.nodes, cx.env.arcs, base_m, bi, ai) {
+        if !prob.is_legal(bi, ai) {
             return Ok(false);
+        }
+        if !prob.extendable(cx.env.nodes, cx.env.arcs, base_m, bi, ai) {
+            let asks = prob.has_company() && active.has_block_costs();
+            if !asks || !super::super::attack::counts_paid(cx) {
+                return Ok(false);
+            }
+            let Some(a) = attacker_unit(cx, row, mine.seat) else {
+                return Ok(false);
+            };
+            let cost = added_cost(cx, active, u, &a);
+            return paid_company(
+                cx,
+                (prob, base_m),
+                (bi, ai),
+                (mine, active),
+                (blocks, &cost, 2),
+            );
         }
     }
     Ok(true)

@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0xef69` (61289,
-  replacing `0x2508`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0xfa89` (64137,
+  replacing `0xef69`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -338,7 +338,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
   read only `ZONE` and `KNOWN`: no separate face-down test, since the
   `TurnFaceDown` fold narrows `known` to the controller (CR 708.5), a face-down cast
-  keeps who knew the card and adds the controller, and a new controller of a face-down
+  adds the controller to who knew the card and still does (below), and a new controller of a face-down
   permanent is shown it by a `LookAt`. The
   controller of a controlled seat (CR 724.4, seat fact `ctl_by`) needs no reader
   of its own: wherever a fold grants a seat a `known` bit (`ZoneMove` into a
@@ -347,7 +347,11 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   seat's do, and the controller keeps it until the object moves. `Conceal`
   takes out only the mask it names. A move into a library keeps the bits of
   who saw the card go there (`zone::known_in_library`, CR 400.2), and of who
-  knew it when every player sees which card moves (CR 401.2). A card
+  knew it when every player sees which card moves (CR 401.2). A move into a hand
+  keeps them too (`zone::known_in_hand`, CR 400.2). When a card leaves a hand
+  for a library, or face down, and nobody is shown which, the other seats lose that
+  card and every card left there (one `Conceal` each, `gx-core::act::hand_known`,
+  CR 402.3); the only card of a hand they still know in a library or on the stack. A card
   exiled face down for another player to look at and play (CR 406.3) is known to
   that one seat and not to its owner: the same batch's `Conceal` and `LookAt`
   rows move the one bit of the mask. A hidden
@@ -362,16 +366,32 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   shows them (`seat_view::public_chars`), never the hidden face's.
   The control stack is redacted by one rule (CR 400.2): object picks and
   candidates of a `Choose` frame and a `Resolve` frame's set registers lose
-  hidden slots' bits, and what counts hidden cards is zeroed (`redact_counts`, above);
-  every other frame byte is public (`gx-view::seat_view::redact_frames`
-  is the store-side half). A left row of the combat table ([10](10-combat.md)) loses
-  its creature when that slot is hidden now (`redact_left`).
+  hidden slots' bits, and what counts hidden cards is zeroed (`redact_counts`,
+  above); a `Replace` frame whose staged rows tell of a hidden library or
+  hand card (the cards about to be milled, an order of a library) loses its
+  rows, runs and payload (`gx_state::event::emit::withhold_rows`). When any
+  `Resolve` frame is on the stack, or a `Replace` frame lost its rows,
+  `REDACTED_RESOLVE` is set
+  on `Control::flags` so `StoreCodec::decode` refuses a mid-resolution seat
+  copy with `Invalid::RedactedResolve` (`decode_view` loads it for read-only
+  inspection, and `gx-core::control` refuses to play on with
+  `StepError::RedactedResolve`); every other frame byte is public
+  (`gx-view::seat_view::redact_frames` is the store-side half). A left row of
+  the combat table ([10](10-combat.md)) loses its creature when that slot is
+  hidden now (`redact_left`).
   A mark section's saved bytes are zeroed in a seat blob (record headers
   stay): a record can hold a hidden card's prior identity, and a seat view
-  is never rolled back. The library count with known positions and the re-canonicalisation are
-  not built: `canon` works on a store, and a seat blob needs it over blob
-  bytes (or a store decoded from the redacted blob), so the seat blob still
-  carries the source's CIx. The seat view is computed on demand, not kept as a
+  is never rolled back. Hidden library and hand cards are renumbered per owner
+  onto their sorted slot indices (libraries top-to-bottom, hands sorted by
+  observable fields with `order` sorted ascending), normalized
+  (`incarnation = zone::HIDDEN_INCARNATION`, which no object of a game
+  reaches, so that no reference to an object that is gone finds the card
+  (CR 400.7), `known = 0`, `timestamp = 0`, `facts = 0`), with
+  `Lki::new_ref` cleared where it names one (`gx-blob::redact` and
+  `gx-view::seat_view::redact_hidden`, CR 401.2, 402.3; #7825), so a seat's
+  exported copy reveals nothing about original slot numbers across hidden
+  reorders or draws; full cross-zone re-canonicalisation of public/face-down
+  slots stays not built. The seat view is computed on demand, not kept as a
   derived view (`seat_view::pull` stays not built).
 
 - **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a

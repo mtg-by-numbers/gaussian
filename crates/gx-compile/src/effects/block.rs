@@ -175,6 +175,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
             crate::combat::block_object_effect(true)
         }
         Rule::MustBlockObject(_) => return Err("engine:must block object".to_owned()),
+        Rule::Company { .. } => return Err("engine:company by effect".to_owned()),
         Rule::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
         Rule::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
         Rule::CantBlockMatching(gx_ir::filter::Filter::SameObject(ObjRef::Source)) if one => {

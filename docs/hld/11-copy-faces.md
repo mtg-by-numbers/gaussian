@@ -150,11 +150,12 @@ its triggers are pended: a patch an image held stays, any other is freed by the 
 frame beyond this table, tested top to bottom.
 
 <details>
-<summary>Full numbers: algorithms, 8 rows</summary>
+<summary>Full numbers: algorithms, 9 rows</summary>
 
 | Object | Layer-0 values | CR |
 |---|---|---|
 | token or spell copy | its `base` CopyVal | 111.4, 707.10 |
+| copy of a flip card | the half its own `FLIPPED` status names: a status is not copied | 110.5b, 707.2, 710.2 |
 | merged permanent | the top component's face; abilities of every component | 731.2a |
 | on the stack, cast as a half | that half | 709.3b |
 | on the stack, fused | both halves combined | 709.4d |
@@ -223,7 +224,7 @@ event emits nothing.
 | `SetFace{transform}`, `SetFace{convert}` | the face it would turn to is an instant or sorcery face | 701.27e, 701.28e |
 | `TurnFaceDown` | the permanent is double-faced or melded | 712.13, 713.7, 731.2j |
 | `TurnFaceUp` of a merged permanent | a component is an instant or sorcery card: it stays face down and is revealed | 731.2g |
-| `SetFace{flip}` | the permanent is already flipped (flipping is one way) | 710.4 |
+| `SetFace{flip}` | the permanent is already flipped (flipping is one way), or neither its card nor what it copies is a flip card | 710.4 |
 | `SetFace{unlock}` | the door is already unlocked | 709.5 |
 
 </details>
@@ -403,7 +404,7 @@ patch's `refs` equals the count of its holders (LKI records included) found by a
 | Copy effect from a static ability | 707.2c | snapshot taken each walk as the entry applies, not stored |
 | Face-down permanent becomes a copy | 708.10 | 1a replaces the value, 1b reapplies the profile |
 | Patch or pile pool full | none | capacity stall, named and counted |
-| Copy of a melded or transformed permanent | 707.8, 707.8a | snapshot names the face up; a token copy of a double-faced card keeps the card, so it can transform; one of a double-faced permanent that copies a back face has the patch mark `COPIED_BACK`, for its mana value is 0 (202.3b) |
+| Copy of a melded or transformed permanent | 707.8, 707.8a | snapshot names the face up; a token copy of a double-faced card keeps the card, so it can transform; one of a double-faced permanent that is itself a copy carries the patch mark `SAME_FACES` or `SAME_FACES_BACK`, keeps both faces as the copied values (mana value of the copied face, 202.3b), and tracks which face is up in `status::TRANSFORMED` |
 | Merged permanent leaves | 731.3, 713.8 | `ZoneMove` of the object moves every component; the owner's order is a decision recorded in the blob (D15) |
 | Effect looks for the object a melded or merged permanent became | 713.8c, 731.3c | the move returns every new ObjRef, and the routine's follow register holds all of them |
 | Room copies | 709.5b | half existence is part of `CopyVal` (face rows), door designations are not |

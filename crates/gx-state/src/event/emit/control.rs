@@ -18,6 +18,7 @@
 use super::*;
 use crate::event::plan_entry;
 use crate::facts::TURN_HISTORY;
+use crate::store::d07_replacement::ReplaceFrame;
 use crate::zone::{pick, put};
 
 mod emit_fast;
@@ -46,6 +47,41 @@ pub const NO_BODY: u32 = u32::MAX;
 
 /// Control header flag: a decision is pending (set by `SetDecision`, cleared by `ChoiceMade`).
 pub const DECISION_PENDING: u8 = 1;
+
+/// Control header flag: a `Resolve` frame's registers or a `Replace` frame's rows were blanked for a
+/// seat's copy (12 "Redact"); the copy may be inspected, never played on from.
+pub const REDACTED_RESOLVE: u8 = 1 << 1;
+
+/// Zeroes the staged rows of the `Replace` frame `f` (header included) of a store of `slots` slots, with
+/// the runs and the payload after them, when they tell of a card that `hides` says is hidden: a row
+/// names it, or the payload holds an order of a library (CR 400.2, 401.2). Packed rows are not read, they
+/// always go. Returns whether the rows went; such a frame cannot be stepped ([`REDACTED_RESOLVE`]).
+pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32) -> bool) -> bool {
+    use core::mem::offset_of;
+    // The two applied sets of the generated frame are drawn at four seats (07-replace-frame.toml).
+    let drawn = offset_of!(ReplaceFrame, cand) - offset_of!(ReplaceFrame, applied);
+    let set = (slots / 4 / 8).next_multiple_of(4);
+    let at = |field: usize| field - 2 * drawn + 2 * set;
+    let count = at(offset_of!(ReplaceFrame, count));
+    let Some(&[k0, k1]) = f.get(count..count + 2) else {
+        return false;
+    };
+    let k = usize::from(u16::from_le_bytes([k0, k1]));
+    let packed = f.get(frame::FLAGS).is_some_and(|&b| b != 0);
+    let Some(rest) = f.get_mut(at(offset_of!(ReplaceFrame, rows))..) else {
+        return false;
+    };
+    let tells = |b: &[u8; 16]| {
+        let ev = Event::from_bytes(b);
+        let order = K::Shuffle.mask() | K::LibraryOrder.mask() | K::LibraryRandomBottom.mask();
+        ev.event_kind().is_some_and(|k| order & k.mask() != 0) || hides(ev.a) || hides(ev.b)
+    };
+    let told = packed || rest.as_chunks::<16>().0.iter().take(k).any(tells);
+    if told {
+        rest.fill(0);
+    }
+    told
+}
 
 /// `FramePush`'s `c`: frame kind (bits 0 to 7), size in 8-byte units (bits 8
 /// to 19), header flags (bits 20 to 23).

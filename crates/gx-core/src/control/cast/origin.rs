@@ -127,6 +127,7 @@ pub(super) mod alt_cast;
 pub(in crate::control::cast) mod disturb;
 pub(in crate::control) mod escape;
 pub(crate) mod exile_permit;
+pub(in crate::control) mod exile_rule;
 pub(super) mod faced;
 pub(crate) mod foretell;
 pub(in crate::control) mod given;
@@ -212,7 +213,7 @@ fn faces_of<
     seat: u8,
     (slot, card): (u16, u16),
     named: (bool, bool, bool),
-    by: Option<&top_permit::Permits>,
+    by: top_permit::Kinds,
     (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
 ) -> Option<bool> {
     if cx.env.derive.prog.layout(card) == layout::NORMAL {
@@ -272,7 +273,7 @@ fn others<
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
-        let by = granted.as_ref().filter(|_| offered);
+        let by = granted.when(offered);
         let out = (&mut *sink, &mut *memo);
         match faces_of(
             cx,
@@ -299,8 +300,8 @@ fn others<
             break;
         }
         if offered
-            && let Some(p) = &granted
-            && !top_permit::offer(cx, seat, (slot, card), sink, memo, p)
+            && !granted.is_empty()
+            && !top_permit::offer(cx, seat, (slot, card), sink, memo, granted)
         {
             break;
         }

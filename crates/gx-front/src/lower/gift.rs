@@ -7,7 +7,8 @@
 //! (CR 702.174b, 603.4); a one-shot runs the gift before its own effects and
 //! picks the promised branch only when the promise was made (CR 702.174j).
 //! A promised-only target is a `TargetKind::GiftOnly` slot after every plain
-//! one (CR 702.174m).
+//! one (CR 702.174m). Where the unpromised targets do not begin the promised ones, those after the
+//! shared ones are `TargetKind::UnkickedOnly` slots before them, as a kicker's are.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -39,14 +40,14 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
     let keyword = Ability::Keyword(Keyword::Gift);
     let mut out = vec![keyword];
     if one_shot {
-        let (promised_targets, mut promised, required) = branch(field(a, "promised"))?;
-        let (unpromised_targets, unpromised, _) = branch(field(a, "unpromised"))?;
-        // A declined gift with one legal object rewinds when the word's extra
-        // place is required: the engine picks it before dropping it (CR 702.174m).
-        if required.is_some_and(|i| i >= unpromised_targets.len()) {
-            return Err(shape("gift targets"));
+        let (mut more, mut promised) = branch(field(a, "promised"), (0, 0))?;
+        let (plain, unpromised) = branch(field(a, "unpromised"), (0, 0))?;
+        let prefix = plain.iter().zip(&more).take_while(|(u, p)| u == p).count();
+        let shift = plain.len() - prefix;
+        if shift > 0 {
+            (more, promised) = branch(field(a, "promised"), (prefix, shift))?;
         }
-        let targets = targets(&promised_targets, &unpromised_targets)?;
+        let targets = super::kicker_branch::targets(&more, &plain, prefix, TargetKind::GiftOnly)?;
         // CR 702.174j: the gift is given first.
         let mut effects = vec![Effect::If {
             cond: Cond::GiftPromised,
@@ -109,13 +110,14 @@ fn kept_start(promised: &[Effect], unpromised: &[Effect]) -> bool {
         && start.iter().zip(unpromised).all(|(a, b)| bare(a) == *b)
 }
 
-/// A branch's targets, its effects, and where its optional part starts, when it has one.
-type Branch = (Vec<Target>, Vec<Effect>, Option<usize>);
+/// A branch's targets and its effects.
+type Branch = (Vec<Target>, Vec<Effect>);
 
 /// One `Spell` branch's targets and effects (CR 702.174a), spreading any
 /// "up to N" or fixed multi-target word (CR 601.2c, 702.174m).
-/// Also gives the last required later place of a spread word, if any.
-fn branch(v: &Value) -> Result<Branch, Refusal> {
+/// The slots from the first of the two numbers on are moved up by the second, past the unpromised
+/// branch's own.
+fn branch(v: &Value, (from, shift): (usize, usize)) -> Result<Branch, Refusal> {
     if kind(v) != Some("Spell") {
         return Err(shape("gift branches"));
     }
@@ -128,17 +130,28 @@ fn branch(v: &Value) -> Result<Branch, Refusal> {
     let since = crate::fields::mark();
     let x = args(delayed.as_ref().unwrap_or(cur));
     let (a, bd) = (field(x, "announcement"), field(x, "body"));
-    let spread = super::modeword::spread_mode(a, bd, None, false, false, false);
+    let moved = |v: &Value| super::kicker_branch::shift_from(v, from as i64, shift as i64);
+    let mut spread = super::modeword::spread_mode(a, bd, None, false, false, false);
+    if let Some(ms) = spread.as_mut().filter(|_| shift > 0) {
+        (ms.ann, ms.body) = (moved(&ms.ann), moved(&ms.body));
+    }
     let (targets, effects) = match &spread {
         Some(ms) => {
             let mut ts = announcement(Some(&ms.ann))?;
             super::lanes::m1_t4::mark(&mut ts, &ms.places)?;
-            super::lanes::m1_t4::apply_distinct(&mut ts, &ms.distinct, 0);
+            super::lanes::m1_t4::apply_distinct(&mut ts, &ms.distinct, shift as u8);
             let effects = program(&ms.body)?;
             // #3536: what lowering the spread copy read is the branch's, read.
             crate::fields::read_rewritten(since, a, &ms.ann);
             crate::fields::read_rewritten(since, bd, &ms.body);
             (ts, effects)
+        }
+        None if shift > 0 => {
+            let (ann, body) = (moved(a), moved(bd));
+            let lowered = (announcement(Some(&ann))?, program(&body)?);
+            crate::fields::read_rewritten(since, a, &ann);
+            crate::fields::read_rewritten(since, bd, &body);
+            lowered
         }
         None => (announcement(x.get("announcement"))?, program(bd)?),
     };
@@ -153,12 +166,7 @@ fn branch(v: &Value) -> Result<Branch, Refusal> {
     if let Some(n) = &named {
         super::player_rule::named::credited(since, v, n);
     }
-    let required = spread.as_ref().and_then(|ms| {
-        ms.distinct.iter().enumerate().rposition(|(i, &(lo, hi))| {
-            lo < hi && !matches!(targets.get(i).map(|t| t.kind), Some(TargetKind::UpTo(..)))
-        })
-    });
-    Ok((targets, effects, required))
+    Ok((targets, effects))
 }
 
 /// The instructions of every `Program` in a `Vec<Program>`.
@@ -173,30 +181,6 @@ fn programs(v: &Value) -> Result<Vec<Effect>, Refusal> {
 /// The instructions of one `Program`.
 pub(super) fn program(v: &Value) -> Result<Vec<Effect>, Refusal> {
     instructions(field(v, "instructions").arr().unwrap_or(&[]))
-}
-
-/// The announced targets: the unpromised ones, then the promised-only extras
-/// as [`TargetKind::GiftOnly`] slots, or as [`TargetKind::UpTo`] slots when
-/// continuing an optional word (promoted to gift-only by `gx-compile` while
-/// keeping their up-to mask, CR 702.174m, 601.2c).
-fn targets(promised: &[Target], unpromised: &[Target]) -> Result<Vec<Target>, Refusal> {
-    if unpromised.len() > promised.len() || promised[..unpromised.len()] != *unpromised {
-        return Err(shape("gift targets"));
-    }
-    let mut out = Vec::with_capacity(promised.len());
-    out.extend_from_slice(unpromised);
-    for t in &promised[unpromised.len()..] {
-        if matches!(t.kind, TargetKind::UpTo(..)) {
-            out.push(t.clone());
-            continue;
-        }
-        let b = base(t.kind).ok_or_else(|| shape("gift targets"))?;
-        out.push(Target {
-            kind: TargetKind::GiftOnly(b),
-            ..t.clone()
-        });
-    }
-    Ok(out)
 }
 
 /// The plain target kind of a target (CR 115.1).

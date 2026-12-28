@@ -5,22 +5,30 @@
 //! CR 400.7, 400.7e, 701.24, 701.26, 702.26b, 800.4a.
 
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, Regions};
 use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, amount, each, live};
 
 /// Slot index of live `ObjRef` `v` if it exists (CR 702.26b: phased-out
-/// battlefield permanents are treated as though they do not exist).
+/// battlefield permanents are treated as though they do not exist; [`ceased`]).
 #[inline]
 pub(super) fn live_existing<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
     let si = live(g, v)?;
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     let s = r.slots.get(si)?;
-    (!(s.zone == bf && s.status & status::PHASED_OUT != 0)).then_some(si)
+    (!(s.zone == bf && s.status & status::PHASED_OUT != 0 || ceased(&r, s))).then_some(si)
+}
+
+/// Whether `s` is the resolving object itself, of a player who has left: its text goes on, but there is no
+/// such object to find or act on any more (CR 608.2m, 800.4a).
+pub(super) fn ceased<B: ?Sized>(r: &Regions<'_, B>, s: &Slot) -> bool {
+    zone::ceased(s, r.n, zone::left_seats(&r.header.seat_fields))
+        && !gx_state::mutant::on("departed-spell-moves-itself")
 }
 
 impl Exec<'_> {

@@ -1,0 +1,46 @@
+# 2b947703 cast with flashback for its own cost: the burn deals 9 through a shield and the card is exiled.
+scenario a-real-tripling-spell-is-cast-again-from-the-graveyard
+cites 615.12 702.34a
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Card A" oracle 2b947703-751a-4d95-b5de-e2d6b1fcb502
+def "Card B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card C" oracle a612f30d-cd55-438b-a7de-8c80509183aa
+
+[setup]
+card p1 graveyard "Card A" as @t
+card p1 hand "Card B" as @a
+card p2 hand "Card C" as @ward
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}
+mana p2 {W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @ward target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @t as flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 0
+
+[expect]
+life p2 31
+zone @t exile

@@ -104,11 +104,13 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         // CR 400.3, 110.2a: the revealed card is owned by the player whose library it is in.
         Dest::BattlefieldUnderOwner => format!("PUT_ONTO_BATTLEFIELD {{o}}, {seat}, #0"),
         Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
-        Dest::Zone(Destination::Hand) => format!("MOVE {{o}}, #{HAND}, #0"),
+        Dest::Zone(Destination::Hand) => {
+            format!("MOVE {{o}}, #{HAND}, #{}", gx_prog::op::SHOWN_MOVE)
+        }
         Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
         // A cascade's card not cast goes with the rest.
         Dest::Zone(Destination::LibraryBottom) => String::new(),
-        Dest::BattlefieldTransformed | Dest::BattlefieldAttacking | Dest::Zone(_) => {
+        Dest::BattlefieldTurned(_) | Dest::BattlefieldAttacking | Dest::Zone(_) => {
             return Err("engine:put zone".into());
         }
     };
@@ -306,7 +308,7 @@ fn move_rest(
 ) -> Result<(), Refusal> {
     match rest {
         // CR 701.57a: the rest go from exile to the bottom.
-        Rest::Bottom => random_bottom(t),
+        Rest::Bottom => random_bottom(true, t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         // CR 701.20a: revealed, then exiled, once the found card is put.
         Rest::Exile if !exile => {
@@ -314,7 +316,9 @@ fn move_rest(
             crate::routine::linked::moved(1, EXILE, t)?;
         }
         // CR 401.4: the player whose library it is orders them.
-        Rest::BottomChosen => super::look::order_rest(super::look::LIBRARY_BOTTOM, seat, c, t)?,
+        Rest::BottomChosen => {
+            super::look::order_rest(super::look::LIBRARY_BOTTOM, seat, true, c, t)?
+        }
         // No lowering of a reveal-until makes a rest to hand.
         Rest::Hand => return Err("compile:reveal rest hand".into()),
         // Nor one of a rest its player may leave where it is.

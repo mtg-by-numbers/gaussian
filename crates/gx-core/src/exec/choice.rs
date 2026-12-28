@@ -350,6 +350,7 @@ impl Exec<'_> {
                 .derive
                 .pull(&*g, d, ViewId::Chars)
                 .map_err(derive_err(pc))?;
+            self.blocked_known(g, f, pc)?; // CR 608.2h
             let prog = self.work.derive.prog;
             let v = d.view();
             return Ok(gx_view::chars::get(&v, si).is_some_and(|e| {

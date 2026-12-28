@@ -1,0 +1,74 @@
+# p4's only creature is one that p2 had taken. p2 leaves when asked for the target of p1's ability, so p4 has
+# that creature again (CR 800.4a) and may be named, and it is a legal choice (CR 800.4g).
+scenario the-opponent-asked-next-may-choose-the-only-creature-which-the-leaver-had-taken
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card 12326d23" oracle 12326d23-1fb5-4084-a23a-d6e2c90ea36c
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card 67cf6ba1" oracle 67cf6ba1-55ad-4008-ba1f-96c363a96b16
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}
+card p1 battlefield "Card 12326d23" as @s
+card p1 battlefield "Stand-in Giant" as @m
+card p3 battlefield "Stand-in Giant" as @b3
+mana p2 {U}{U}{U}{U}{C}{C}{C}{C}
+card p2 hand "Card 67cf6ba1" as @t1
+card p2 hand "Card 67cf6ba1" as @t2
+card p4 battlefield "Stand-in Giant" as @e4 controller p2
+card p4 battlefield "Stand-in Giant" as @y4
+card p2 battlefield "Stand-in Bear" as @y2
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t1 target @y4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @y4 p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @s target @m
+p1 choose target p2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 choose
+offered choose p4
+
+[actions]
+p1 choose target p4
+
+[expect]
+count p2 battlefield 0
+offered choose @y4
+
+[actions]
+p4 choose target @y4
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y4 graveyard

@@ -10,8 +10,8 @@ use super::{ProgFilters, ReplDef, flags, routine};
 use crate::filter::Refusal;
 use crate::routine::counter;
 use crate::routine::m1p::dmgrepl_any;
-use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, DamageBody, DamageClass};
-use gx_prog::repl::body::{BODY, BODY_TOKENS, Body, STEPS, Step, act, number as code, on};
+use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody, DamageClass};
+use gx_prog::repl::body::{BODY, BODY_TOKENS, Body, STEPS, Step, act, number as code, on, when};
 
 /// Pushes the row of `b` onto `out`: one for the objects and the players together, or one each
 /// where no code names both (damage goes to one of them).
@@ -27,6 +27,9 @@ pub(super) fn rows(
         return Err("engine:replacement body act".into());
     }
     let routine = number(b.prevents, &b.steps, out, pf)?;
+    if let Some(body) = pf.bodies.as_mut().and_then(|b| b.last_mut()) {
+        (body.when, body.than) = applies(b.when);
+    }
     if routine::arg(routine) >= BODY_TOKENS && affected.len() > 1 {
         return Err("engine:replacement body tokens".into());
     }
@@ -37,6 +40,16 @@ pub(super) fn rows(
         ..dmgrepl_any::template(b.kind, flags, routine)
     }));
     Ok(())
+}
+
+/// The code of the damage a body applies to, and the amount it compares with.
+fn applies(w: BodyWhen) -> (u8, u8) {
+    match w {
+        BodyWhen::Always => (when::ALWAYS, 0),
+        BodyWhen::AtLeast(n) => (when::AT_LEAST, n),
+        BodyWhen::AtMost(n) => (when::AT_MOST, n),
+        BodyWhen::SharesColour => (when::SHARES_COLOUR, 0),
+    }
 }
 
 /// The routine of a new body row of `steps` on the face whose rows so far are `out`.
@@ -62,7 +75,24 @@ pub(super) fn number(
     if tokens != 0 && pf.made {
         return Err("engine:replacement body tokens of an effect".into());
     }
-    let first = if tokens == 0 { BODY } else { BODY_TOKENS };
+    push(body, if tokens == 0 { BODY } else { BODY_TOKENS }, pf)
+}
+
+/// The routine of a new body row that has the routine of the given trigger `k` run in place of a draw
+/// (CR 614.11).
+pub(super) fn run(k: u8, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
+    let mut body = Body::of(false);
+    body.steps[0] = Step {
+        act: act::RUN,
+        on: on::YOU,
+        what: u16::from(k),
+        ..Step::NONE
+    };
+    push(body, BODY, pf)
+}
+
+/// The routine of the new row `body`; `first` is the first code of its kind.
+fn push(body: Body, first: u16, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
     let bodies = pf.bodies.as_mut().ok_or("engine:replacement body site")?;
     let k = u16::try_from(bodies.len()).map_err(|_| "engine:replacement bodies")?;
     if k >= BODY_TOKENS - BODY {
@@ -85,21 +115,31 @@ fn step(s: &BodyStep, rider: usize) -> Result<Step, Refusal> {
         }
         BodyAct::Draw => (act::DRAW, BodyOn::You, 0),
         BodyAct::GainLife => (act::GAIN, BodyOn::You, 0),
+        BodyAct::DealerDraws => return Ok(of(s, act::DRAW, on::DEALER, 0)),
+        BodyAct::Set => (act::SET, BodyOn::You, 0),
+        BodyAct::ShuffleIn => (act::SHUFFLE_IN, BodyOn::Affected, 0),
+        BodyAct::Heal => (act::HEAL, BodyOn::Affected, 0),
         BodyAct::More(n) => (act::MORE, whose(*n), read(*n)?),
         BodyAct::PreventSome(n) => (act::PREVENT, whose(*n), read(*n)?),
     };
-    Ok(Step {
+    let on = match on {
+        BodyOn::You => on::YOU,
+        BodyOn::Affected => on::AFFECTED,
+        BodyOn::Source => on::SOURCE,
+    };
+    Ok(of(s, act, on, what))
+}
+
+/// Step `s` as `act` about `on`.
+fn of(s: &BodyStep, act: u8, on: u8, what: u16) -> Step {
+    Step {
         act,
-        on: match on {
-            BodyOn::You => on::YOU,
-            BodyOn::Affected => on::AFFECTED,
-            BodyOn::Source => on::SOURCE,
-        },
+        on,
         times: s.times,
         fixed: s.fixed,
         prevented: s.prevented,
         what,
-    })
+    }
 }
 
 /// The code of the number `n` (`gx_prog::repl::body::number`).

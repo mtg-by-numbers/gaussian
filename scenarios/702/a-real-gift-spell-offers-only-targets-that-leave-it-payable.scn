@@ -1,0 +1,54 @@
+# Spells of e233cb5b's controller that target a creature cost {2} less. They cast 27905301 with one
+# green mana and promise nothing: its one target has to be the artifact that is a creature, since with
+# the other the spell could not be paid for (CR 601.2c, 601.2f, 601.2h).
+scenario a-real-gift-spell-offers-only-targets-that-leave-it-payable
+cites 702.174m
+source cr-rule 702.174m
+seats 4
+format commander
+tag static cast targets oracle multiplayer
+def "Ink Fighter" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Grind Away" oracle 27905301-333e-4cdd-90cf-188159fcf8e9
+def "Paper Bird" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Grey Pebble" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p1 battlefield "Ink Fighter" as @k
+card p1 hand "Grind Away" as @v
+card p2 battlefield "Paper Bird" as @o
+card p2 battlefield "Grey Pebble" as @a
+mana p1 {G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable @v
+
+[actions]
+p1 cast @v
+
+[expect]
+offered gift none
+offered gift p2
+
+[actions]
+p1 choose 0
+
+[expect]
+offered target @o
+not-offered target @a
+
+[actions]
+p1 choose target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o graveyard
+zone @a battlefield

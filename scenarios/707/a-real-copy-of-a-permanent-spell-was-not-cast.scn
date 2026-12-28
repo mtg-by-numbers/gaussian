@@ -1,0 +1,54 @@
+# Four seats. "If you cast it" (Oracle id bbdb731d-c533-48ef-b82a-cf1a8ba36208): the copy of a creature spell resolves as a token that was not cast.
+scenario a-real-copy-of-a-permanent-spell-was-not-cast
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag token oracle multiplayer
+def "Toll Hall" oracle bbdb731d-c533-48ef-b82a-cf1a8ba36208
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Echo Spell" oracle ece44a82-dcf0-4439-bdd9-a09c99a6f159
+
+[setup]
+card p1 battlefield "Toll Hall" as @h
+card p1 hand "Tin Walker" as @c
+card p1 hand "Echo Spell" as @e
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 cast @e
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c stack
+count p1 stack 1
+tokens p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+tokens p1 2

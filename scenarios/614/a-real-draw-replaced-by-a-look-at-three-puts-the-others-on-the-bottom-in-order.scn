@@ -1,0 +1,57 @@
+# Four seats. A real creature (Oracle id 51d517c9-2812-44ce-ab4d-e5422b5ecf6c) has its controller look at three
+# cards in place of the draw of the draw step, put one into their hand and the others on the bottom of their
+# library in an order they choose (CR 614.11, 401.4).
+scenario a-real-draw-replaced-by-a-look-at-three-puts-the-others-on-the-bottom-in-order
+cites 614.11 401.4
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw decision oracle multiplayer
+def "Card A" oracle 51d517c9-2812-44ce-ab4d-e5422b5ecf6c
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" as @l4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l1
+offered choose @l2
+offered choose @l3
+not-offered choose @l4
+events Reveal 0
+
+[actions]
+p1 choose @l2
+
+[expect]
+decision p1 choose
+zone @l2 hand
+offered choose @l1
+offered choose @l3
+not-offered choose @l4
+
+[actions]
+p1 choose @l3
+
+[expect]
+library p1 @l4 @l3 @l1
+count p1 hand 1
+known @l1 p1
+not-known @l1 p2
+events Draw 0
+decision p1 priority draw

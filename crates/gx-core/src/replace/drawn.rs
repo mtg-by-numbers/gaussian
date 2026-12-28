@@ -6,12 +6,13 @@
 //! an effect that asks how many cards are in a hand or a library asks it anew for
 //! each: [`counted`].
 
-use super::{Event, K, Rows, owner_of, result, slot_of};
+use super::{Event, K, Phase1, Rows, owner_of, result, slot_of};
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::EmitStore;
+use gx_state::event::emit::act_kind;
 use gx_state::zone::{self, ZoneKind};
 use gx_view::ce::part::zone_bit;
-use gx_view::repl_index::drawn;
+use gx_view::repl_index::{self, Bits, ReplIndex, drawn};
 
 /// The rows a candidate for `ev` at `cursor` is asked with: every row of the batch,
 /// and for a draw those before it alone, which are done first (CR 121.2).
@@ -35,8 +36,74 @@ pub(crate) fn waits(rows: &Rows<'_>, cursor: usize) -> bool {
         && rows
             .rows()
             .get(cursor)
-            .is_some_and(|e| e.kind == K::Draw as u8)
+            .is_some_and(|e| e.kind == K::Draw as u8 || is_routine(e))
         && apart(rows, cursor)
+}
+
+/// Whether row `cursor` was a draw and is a routine of the effect that replaced it, still to be run
+/// (`gx_prog::repl::body::act::RUN`; CR 614.6, 614.11).
+#[inline(always)]
+pub(crate) fn runs(rows: &[Event], cursor: usize) -> bool {
+    rows.get(cursor).is_some_and(is_routine)
+}
+
+/// Whether `ev` is a routine run in place of a draw.
+#[inline(always)]
+fn is_routine(ev: &Event) -> bool {
+    ev.kind == K::Act as u8 && ev.cause == act_kind::DRAW_ROUTINE
+}
+
+/// Engine point (CR 614.6, wrong): the rows that stand for a routine and for what was applied to its draw
+/// are written with the draws behind them.
+pub(crate) fn written() -> bool {
+    gx_state::mutant::on("draw-routine-rows-written")
+}
+
+/// The `decider` of a stop of phase 1 at a routine, where nobody decides: no seat has this number.
+pub(crate) const ROUTINE: u8 = u8::MAX;
+
+/// Phase 1 stops at row `cursor`, a routine: the batch waits until it is done.
+pub(crate) const fn stop(cursor: usize) -> Phase1 {
+    Phase1::Choose {
+        cursor,
+        cand: repl_index::EMPTY,
+        own_cand: false,
+        decider: ROUTINE,
+    }
+}
+
+/// Adds to row `cursor`, the event `ev`, when it is a draw with candidates `cand`, what was applied to the
+/// draw in whose place the routine runs that makes it (CR 614.5). Whether that takes a candidate away.
+#[inline(always)]
+pub(super) fn inherits<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    rows: &mut Rows<'_>,
+    (cursor, ev, cand): (usize, &Event, &Bits),
+) -> bool {
+    ev.kind == K::Draw as u8
+        && crate::control::replace::resolves(g)
+        && inherited(g, idx, rows, (cursor, cand))
+}
+
+/// The rest of [`inherits`].
+#[cold]
+#[inline(never)]
+fn inherited<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    rows: &mut Rows<'_>,
+    (cursor, cand): (usize, &Bits),
+) -> bool {
+    let had = crate::control::replace::already(g, idx);
+    let mut any = false;
+    if let Some(a) = rows.applied.get_mut(cursor) {
+        for ((a, h), c) in a.iter_mut().zip(&had).zip(cand) {
+            *a |= *h;
+            any |= h & c != 0;
+        }
+    }
+    any
 }
 
 /// Engine point (CR 614.11a, wrong): every draw is asked as the first one.
@@ -70,7 +137,7 @@ fn apart(rows: &Rows<'_>, cursor: usize) -> bool {
         && !asked_as_first()
         && !asked_after_every()
         && rows.result & open == 0
-        && (left.iter()).all(|e| matches!(e.event_kind(), Some(K::Draw | K::LoseLife)))
+        && (left.iter()).all(|e| matches!(e.event_kind(), Some(K::Draw | K::LoseLife)) || is_routine(e))
         && !done
             .iter()
             .any(|e| e.kind == K::DamageDealt as u8 || crate::act::entering::chosen::pending(e))
@@ -83,6 +150,20 @@ fn apart(rows: &Rows<'_>, cursor: usize) -> bool {
 #[inline(never)]
 pub(super) fn later<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     crate::control::step::draws::in_own_step(g, ev.seat()).is_none_or(|done| done != 0)
+}
+
+/// Whether the player of the draw `ev` has drawn a card this turn, or `ev` stands for a choice to draw
+/// more than one, which nobody who can't draw them all is offered (CR 121.2b).
+#[cold]
+#[inline(never)]
+pub(super) fn after_one<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    // Engine point (CR 121.2b, wrong): the choice to draw two cards is offered for the first.
+    let many = ev.c() != 0 && !gx_state::mutant::on("draw-limit-offers-several");
+    // Engine point (CR 121.2b, wrong): only the draws of a player's own draw step count.
+    if gx_state::mutant::on("draw-limit-of-the-step") {
+        return many || later(g, ev);
+    }
+    many || crate::control::step::draws::drawn(g, ev.seat().into()) != 0
 }
 
 /// Applies argument `arg` of a `GAIN_INSTEAD` to the draw `ev` at row `at`.

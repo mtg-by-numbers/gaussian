@@ -3,12 +3,14 @@
 //! for one shield that its affected player decides.
 
 use super::{
-    Apply, Chosen, Contest, DECLINE, Event, K, NIL, Reads, ReplEntry, ReplError, ReplIndex, Rows,
-    SHIELD_ALL, View, amount, flags, result, source, with_amount,
+    Apply, Bits, Chosen, Contest, DECLINE, Event, K, NIL, Reads, ReplEntry, ReplError, ReplIndex,
+    Rows, SHIELD_ALL, View, amount, flags, narrow, probe, repl_index, result, routine, source,
+    with_amount,
 };
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{DEALT_UNPREVENTABLE, SHIELD_WORDS, shield_flag, shield_to_words};
 use gx_state::store::d07_replacement::Shield;
+use gx_view::ce::part::Program;
 use gx_view::derive::Source;
 
 /// Whether `ev` is damage that can't be prevented (CR 615.12): a
@@ -19,6 +21,52 @@ pub(super) fn unpreventable(ev: Option<&Event>) -> bool {
             && r.flags() & DEALT_UNPREVENTABLE != 0
             && !gx_state::mutant::on("unpreventable-prevented")
     })
+}
+
+/// Damage row `ev` as damage that can't be prevented.
+pub(super) fn made_unpreventable(ev: &Event) -> Event {
+    ev.with_flags(ev.flags() | DEALT_UNPREVENTABLE)
+}
+
+/// Whether entry `e` says that damage can't be prevented (CR 615.12).
+pub(super) fn not_prevented(e: &ReplEntry) -> bool {
+    e.routine == routine::code(routine::NONE, routine::NOT_PREVENTED)
+}
+
+/// Whether an entry of `set` says that damage can't be prevented.
+pub(super) fn says_so(idx: &ReplIndex<'_>, set: &Bits) -> bool {
+    // Engine point (CR 615.7, 615.12): wrong, a later row is held for damage a shield can prevent.
+    if !idx.has_cant(K::DamageDealt)
+        || gx_state::mutant::on("shield-kept-for-damage-it-cant-prevent")
+    {
+        return false;
+    }
+    let mut m = *set;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        if not_prevented(&idx.entry(i)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The entry that says that the damage of row `ev` can't be prevented, where one does: it is applied
+/// before anything prevents it, protection included, and asks nobody (CR 615.12, 702.16e).
+#[cold]
+#[inline(never)]
+pub(super) fn settles<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    (ev, applied, staged): (&Event, &Bits, &[Event]),
+) -> Option<usize> {
+    // Engine point (CR 615.12): wrong, what is always there comes first.
+    if unpreventable(Some(ev)) || gx_state::mutant::on("protection-before-cant-be-prevented") {
+        return None;
+    }
+    let (first, cant) = narrow(idx, &probe(g, prog, idx, ch, ev, applied, staged));
+    repl_index::first(&first).filter(|_| cant)
 }
 
 /// The amount `ShieldUse` rows already staged in `rows` take from shield

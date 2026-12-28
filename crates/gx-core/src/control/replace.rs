@@ -39,6 +39,7 @@ mod decode;
 mod entry;
 mod legal;
 mod packed;
+mod ran;
 mod rebuild;
 mod stage;
 pub(super) use buried::translate_buried;
@@ -54,6 +55,8 @@ pub(super) use entry::{ahead_chapters, asked_link};
 pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
 use legal::{chance_cost, check_entry, own_open};
 pub use legal::{choices, enumerate, has_own_cand};
+pub(crate) use ran::{already, cause, resolves};
+pub(in crate::control) use ran::{ended, is_routine};
 pub(crate) use rebuild::Waiting;
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
 use stage::{payload_need, put_rows};
@@ -73,6 +76,12 @@ pub const ENTRY: u16 = 2;
 /// replacements of the entering counters modify the chosen number, not a
 /// placeholder. After the last such answer phase 1 runs on the batch.
 pub const AHEAD: u16 = 3;
+
+/// The frame's stage: a routine is to be run in place of the draw at the cursor (CR 614.6, 614.11; [`ran`]).
+pub const RUN: u16 = 4;
+
+/// The frame's stage: that routine runs in the frame above; once it is done phase 1 goes on behind the draw.
+pub const RAN: u16 = 5;
 
 /// `ReplaceFrame.chosen` bit 0: the entering object's own entry (`OWN_ENTRY`)
 /// is one of the open CR 616.1e candidates at `cursor`.
@@ -249,6 +258,34 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     suspend_step::<J, L, G>((CHOOSE, false), g, d, log, rows, open, payload)
 }
 
+/// Moves the staged batch `rows` into a new `Replace` frame that runs the routine at row `cursor` in place of
+/// a draw (CR 614.6, 614.11; [`ran`]).
+#[cold]
+#[inline(never)]
+pub(crate) fn suspend_run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &mut Rows<'_>,
+    (batch, cursor): (u16, usize),
+    payload: &[u16],
+) -> Result<act::Acted, act::ActError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    ran::name(&*d, rows, cursor)?;
+    let open = Open {
+        batch,
+        cursor,
+        cand: repl_index::EMPTY,
+        own_cand: false,
+        decider: 0,
+    };
+    let frame = suspend_step::<J, L, G>((RUN, false), g, d, log, rows, &open, payload)
+        .map_err(act::ActError::Frame)?;
+    Ok(act::Acted::waits(rows, frame, batch))
+}
+
 /// Moves the staged batch `rows` into a new `Replace` frame at its entry
 /// stage (CR 614.1c, 614.12) and returns its offset: the batch waits while
 /// each entering permanent's controller answers its "as this enters, choose
@@ -310,7 +347,7 @@ pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// before the token (a sacrifice, CR 702.82a) come first and still meet phase 1.
 fn asked(step: u16, rows: &[gx_state::event::Event], cursor: usize) -> Option<usize> {
     match step {
-        CHOOSE => Some(cursor),
+        CHOOSE | RUN | RAN => Some(cursor),
         AHEAD if cursor & repl::TURN != 0 => {
             Some(entry::turns::place(cursor).saturating_sub(1)).filter(|&i| i < rows.len())
         }
@@ -439,8 +476,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         packed::check(cx.g, f)?;
     }
     let o = Off::at(G::SLOTS);
-    if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) || own_open(cx.g, f) {
-        return entry_run(cx, f);
+    match cx.read(f.at as usize + o.step(), 1) as u16 {
+        ENTRY | AHEAD => return entry_run(cx, f),
+        RUN => return ran::begin(cx, f),
+        RAN => return ran::go_on(cx, f),
+        _ if own_open(cx.g, f) => return entry_run(cx, f),
+        _ => {}
     }
     let mut seat = cx.read(f.at as usize + o.decider(), 1) as u8;
     // Engine point (CR 616.1e): the active player orders, not the affected one.
@@ -704,6 +745,10 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 own_cand,
                 decider,
             } => {
+                if decider == repl::drawn::ROUTINE {
+                    let at = (batch, cursor);
+                    return suspend_run::<J, L, G>(cx.g, cx.d, cx.log, rows, at, cx.env.staging);
+                }
                 let open = Open {
                     batch,
                     cursor,

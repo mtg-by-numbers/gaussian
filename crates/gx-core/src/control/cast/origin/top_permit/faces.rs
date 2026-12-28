@@ -16,6 +16,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
 use core::mem::offset_of;
+use core::ops::ControlFlow;
 
 use gx_prog::player_rule::{kind, permit};
 use gx_state::event::EmitStore;
@@ -28,8 +29,8 @@ use gx_view::ce::part::layout;
 use gx_view::derive::Program;
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Permits, Spend, TOP, TYPES_OF, any_type, castable, each_turn, generic,
-    grant, header_byte, open_types, passes_face, spent, unpaid,
+    FREE_HAND, GRAVE_TYPE, Kinds, Spend, TOP, TYPES_OF, any_type, castable, each_listed, each_turn,
+    generic, grant, header_byte, open_types_listed, passes_face, unpaid,
 };
 use crate::control::cast::faces::options;
 use crate::control::cast::{Listing, operand};
@@ -178,32 +179,10 @@ pub(in crate::control::cast::origin) fn offer<
     at: (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    by: Option<&Permits>,
+    by: Kinds,
 ) -> bool {
-    by.is_none_or(|p| {
-        push(cx, seat, at, sink, memo, p) && each_turn::push(cx, seat, at, sink, memo, p)
-    })
-}
-
-/// Whether a permission of kind `k` among `p` covers the spell that face `face` of `card` is (CR
-/// 601.3e): one that grants a keyword to a spell from the library's top (`grants`), or any other.
-fn covers<G: EmitStore + ?Sized>(
-    prog: &dyn Program,
-    g: &mut G,
-    seat: u8,
-    (card, face): (u16, u8),
-    (p, k): (&Permits, u8),
-    grants: bool,
-) -> bool {
-    // Engine point (CR 601.3e): the permission is asked about the printed face.
-    let asked = if gx_state::mutant::on("play-permit-asks-the-printed-face") {
-        0
-    } else {
-        face
-    };
-    p.of_kind(k)
-        .filter(|s| (k == kind::PLAY_FROM_TOP && s.n & permit::GRANT_HASTE != 0) == grants)
-        .any(|s| passes_face(prog, g, seat, (card, asked), None, s))
+    by.is_empty()
+        || (push(cx, seat, at, sink, memo, by) && each_turn::push(cx, seat, at, sink, memo, by))
 }
 
 /// Whether a spell is cast in the mode `own` from a hand only: fused (CR 702.102a).
@@ -213,20 +192,60 @@ fn hand_only(own: u8) -> bool {
 }
 
 /// The operand's face nibbles of `card` cast as its option `i`, the face `face` in the mode `own`, by
-/// the permissions of kind `k` among `p`: one for those that grant a keyword (CR 611.2c), and one for
-/// the others.
-fn nibbles<G: EmitStore + ?Sized>(
-    prog: &dyn Program,
-    g: &mut G,
+/// the permissions of kind `k`: one for those that grant a keyword (CR 611.2c), and one for the
+/// others.
+fn nibbles<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (card, (i, face, own)): (u16, (u8, u8, u8)),
-    by: (&Permits, u8),
+    k: u8,
 ) -> [Option<u8>; 2] {
+    let prog = cx.env.derive.prog;
+    // Engine point (CR 601.3e): the permission is asked about the printed face.
+    let asked = if gx_state::mutant::on("play-permit-asks-the-printed-face") {
+        0
+    } else {
+        face
+    };
     // Engine point (CR 601.3e, 719.3): a prototyped spell is not offered by a permission that grants.
     let left_out =
         own == cast_as::PROTOTYPE && gx_state::mutant::on("granting-permit-skips-the-prototype");
-    let grants = i == GRANTED_OPTION && !left_out && covers(prog, g, seat, (card, face), by, true);
-    let covered = covers(prog, g, seat, (card, face), by, false);
+    let want_grant = k == kind::PLAY_FROM_TOP && i == GRANTED_OPTION && !left_out;
+    let (mut grants, mut covered) = (false, false);
+    let _ = each_listed(
+        cx,
+        memo,
+        seat,
+        |r| r.kind == k,
+        |g, s| {
+            let is_g = k == kind::PLAY_FROM_TOP && s.n & permit::GRANT_HASTE != 0;
+            let need = if is_g {
+                want_grant && !grants
+            } else {
+                !covered
+            };
+            if need && passes_face(prog, g, seat, (card, asked), None, s) {
+                if is_g {
+                    grants = true;
+                } else {
+                    covered = true;
+                }
+            }
+            if covered && (!want_grant || grants) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    );
     [grants.then_some(GRANTED), covered.then_some(OPTION + i)]
 }
 
@@ -248,20 +267,24 @@ pub(super) fn push<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
+    kinds: Kinds,
 ) -> bool {
     let prog = cx.env.derive.prog;
     let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
     let n = usize::from(seat);
-    let (k, mode) = if z == Some(zone::library(n)) {
-        (kind::PLAY_FROM_TOP, TOP)
+    let (k, mode, has) = if z == Some(zone::library(n)) {
+        (kind::PLAY_FROM_TOP, TOP, kinds.has(Kinds::TOP))
     } else if z == Some(zone::hand(n)) {
-        (kind::CAST_FROM_HAND_FREE, FREE_HAND)
+        (
+            kind::CAST_FROM_HAND_FREE,
+            FREE_HAND,
+            kinds.has(Kinds::FREE_HAND),
+        )
     } else {
-        return z != Some(zone::graveyard(n)) || yard(cx, seat, (slot, card), sink, memo, p);
+        return z != Some(zone::graveyard(n)) || yard(cx, seat, (slot, card), sink, memo, kinds);
     };
     let free = mode == FREE_HAND;
-    if !p.any(k) || at_own_cost(prog, card, free) {
+    if !has || at_own_cost(prog, card, free) {
         return true;
     }
     for (i, face, own) in others(prog, (card, false)) {
@@ -272,13 +295,13 @@ pub(super) fn push<
         let Some(mut spell) = prog.spell(card, face) else {
             continue;
         };
-        let ways = nibbles(prog, cx.g, seat, (card, (i, face, own)), (p, k));
+        let ways = nibbles(cx, memo, seat, (card, (i, face, own)), k);
         if ways == [None; 2] {
             continue;
         }
         if !free {
             // As the payment reads it (`any_type::spends`).
-            let how: Spend = any_type::spend_of(prog, cx.g, seat, card, p);
+            let how: Spend = any_type::spend_listed_if(cx, memo, seat, card, kinds);
             spell.cost = generic(spell.cost, how);
         } else {
             spell.cost = unpaid(spell.cost);
@@ -310,33 +333,38 @@ fn yard<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    p: &Permits,
+    kinds: Kinds,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    if !p.any(kind::PLAY_FROM_GRAVE_PER_TYPE)
+    if !kinds.has(Kinds::GRAVE_TYPE)
         || header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
         // Engine point (CR 709.3, 712.8b): the rule for each type lists the printed face alone.
         || gx_state::mutant::on("grave-type-lists-the-printed-face")
     {
         return true;
     }
-    let used = spent(cx.g, p);
     // The face tested last: a face of two types is tested once.
-    let mut last = None;
+    let mut last: Option<(u8, u8, bool)> = None;
     for (at, (face, _, t)) in (TYPED..).zip(typed(prog, card)) {
         let printed = prog.face(card, face);
         // CR 118.6: a face with no mana cost has none to pay.
-        if printed.no_cost || open_types(printed.types, &used, p) & 1 << t == 0 {
+        if printed.no_cost {
             continue;
         }
-        let ok = match last {
-            Some((f, ok)) if f == face => ok,
-            _ => prog
-                .spell(card, face)
-                .is_some_and(|spell| castable(cx, seat, (slot, card, face), &spell, memo, true)),
+        let (open, ok) = match last {
+            Some((f, open, ok)) if f == face => (open, ok),
+            _ => {
+                let open = open_types_listed(cx, memo, seat, printed.types);
+                let ok = open != 0
+                    && prog
+                        .spell(card, face)
+                        .is_some_and(|s| castable(cx, seat, (slot, card, face), &s, memo, true));
+                last = Some((face, open, ok));
+                (open, ok)
+            }
         };
-        last = Some((face, ok));
-        if ok && !sink.push(code(class::CAST, operand(slot, at, GRAVE_TYPE))) {
+        if open & 1 << t != 0 && ok && !sink.push(code(class::CAST, operand(slot, at, GRAVE_TYPE)))
+        {
             return false;
         }
     }

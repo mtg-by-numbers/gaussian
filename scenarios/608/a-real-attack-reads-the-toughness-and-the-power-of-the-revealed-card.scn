@@ -1,0 +1,46 @@
+# Whenever this creature attacks, its controller reveals the top card of their library; if it is a
+# creature card, they gain life equal to its toughness, lose life equal to its power and put it
+# into their hand. The card has power 1 and toughness 4, so p1 gains 4 life and then loses 1 (CR
+# 608.2h): 43. The next card stays in the library. "Old Root" is Oracle id
+# 0c1e2bb8-0629-466c-b435-c4c71cdc755d, "Plain Bear" is Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0, "Tall Scout" is Oracle id
+# 18710b5e-5403-48cd-9541-8154ba0a0b30.
+scenario a-real-attack-reads-the-toughness-and-the-power-of-the-revealed-card
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger attack reveal life oracle multiplayer
+def "Old Root" oracle 0c1e2bb8-0629-466c-b435-c4c71cdc755d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Scout" oracle 18710b5e-5403-48cd-9541-8154ba0a0b30
+
+[setup]
+card p1 battlefield "Old Root" as @r
+card p1 library "Tall Scout" as @x
+card p1 library "Plain Bear" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+life p2 40
+zone @x hand
+zone @y library
+count p1 hand 1

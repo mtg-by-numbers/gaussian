@@ -276,6 +276,8 @@ impl<'a> Routine<'a> {
                 m.off = true;
                 return vec![m];
             }
+            // It speaks of what a later op puts onto the battlefield, and moves nothing itself.
+            (Opcode::EnterAttacking, [_, _, Arg::Imm(_)]) => return vec![m],
             (Opcode::BatchOpen, _) => {
                 (m.open, m.moved, m.other) = (true, false, false);
                 return vec![m];

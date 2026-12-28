@@ -36,6 +36,11 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
         Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),
         Some("HasX") => Some(Filter::HasFamily(KeywordFamily::HasX)),
+        // CR 113.1a: any text at all is an ability, one a basic land type gives too.
+        Some("NoAbilities") => Some(Filter::Not(Box::new(Filter::HasFamily(
+            KeywordFamily::AnyAbility,
+        )))),
+        Some("DoubleFaced") => Some(Filter::HasFamily(KeywordFamily::DoubleFaced)),
         Some("HasAdventure") => Some(Filter::HasFamily(KeywordFamily::Adventure)),
         // CR 702.62b: in exile, with suspend and with a time counter.
         Some("Suspended") => Some(Filter::AllOf(vec![
@@ -52,12 +57,16 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Equipped") => Some(Filter::Equipped),
         Some("Enchanted") => Some(Filter::Enchanted),
         Some("Unblocked") => Some(Filter::Unblocked),
+        Some("Saddled") => Some(Filter::Designated(Designation::Saddled)),
         Some("HadToAttack") => Some(Filter::HadToAttack),
+        // CR 702.95b: paired with another creature.
+        Some("Paired") => Some(Filter::Paired { with_source: false }),
         _ => None,
     }
 }
 
-/// An `ObjectFilter::History` atom `v`: "was activated this turn" (CR 700.10)
+/// An `ObjectFilter::History` atom `v`: "was activated this turn" (CR 700.10), "was put into a
+/// graveyard (from the battlefield) this turn" (CR 404.1),
 /// or "that convoked it / this spell" (CR 702.51c); or an
 /// `ObjectFilter::ArrivedThisTurn` atom ([`arrived`]).
 pub fn history(v: &Value) -> Option<Filter> {
@@ -69,6 +78,16 @@ pub fn history(v: &Value) -> Option<Filter> {
     let win = a.get("window").and_then(Value::str)?;
     if ev.str() == Some("AbilityActivated") && win == "ThisTurn" {
         return Some(Filter::ActivatedThisTurn);
+    }
+    // CR 700.4, 404.1: a card put into a graveyard from the battlefield, or from anywhere.
+    if win == "ThisTurn" {
+        match ev.str() {
+            Some("DiedOrPutFromBattlefield") => {
+                return Some(Filter::ArrivedThisTurn(Some(Zone::Battlefield)));
+            }
+            Some("PutIntoGraveyard") => return Some(Filter::ArrivedThisTurn(None)),
+            _ => {}
+        }
     }
     if win == "ThisGame"
         && let Some(who) = ev.get("Convoked")

@@ -438,6 +438,14 @@ compare. Three readings of the design above:
   (`atom::family` 2, 4, 8, 16): the last three are the face's own signature bit
   (`Program::face`), read in every zone; a keyword granted to an object is not
   read, and no granting of these is lowered.
+  "With no abilities", "with a mana ability" and "with an activated ability" (CR
+  113.1a, 602.1, 605.1) are bits of the `PRINTED` atom (`atom::printed::NOW`) that
+  read the object as it is now: what its face prints unless it lost that, its
+  keywords from any source, the abilities given to it and a basic land type's
+  (CR 305.6), joined in `gx-view::chars::abilities`. A static's scope reads them
+  for a change of size or a rule; one that changes an earlier layer refuses
+  `engine:static scope abilities` (CR 613.8). "Double-faced" (CR 712.1) is a bit of
+  the card, read of a card a routine looks at and refused of a permanent.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object
@@ -735,6 +743,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | `Effect::ChooseRest` | `CHOOSE_OBJ` (seat `#255`: each player among what they control; one seat; or `CHOOSE_OBJS` up to `n` of any player's), `SET_OP s1, s1, #0`, the rest added by `SET_ADD`, `SET_OP s1, s0, #3` so the picks leave it, then `MOVE_SET` or one batch of the act | 608.2d, 609.3, 101.4 |
 | `Effect::ChooseKinds` | one pick list per kind: `FOR_EACH_SEAT` with a `CHOOSE_OBJ` of that seat for each kind inside, so a seat makes all its choices before the next, or the controller's `CHOOSE_OBJS` once per seat offset; each added to the picks by `SET_OP #2`; then as `ChooseRest`: the rest collected, the picks leave it, one `MOVE_SET` to the graveyard as a sacrifice | 608.2d, 101.4, 701.21a |
 | `Effect::ChooseEach` | one pick for each opponent (or each player): the loop's player picks, `FOR_EACH_SEAT` with a `CHOOSE_OBJ` of that seat whose filter reads the loop's player from the seat register (the greatest `P` among theirs included), in turn order from the active seat with a seat that left skipped; or the controller picks, one exact `CHOOSE_OBJS` for each opponent offset with `Controller(OpponentSeat(i))`; each added to the picks by `SET_OP #2`; then `MOVE_SET` or one batch of the act over the picks | 608.2d, 101.4, 800.4a |
+| `Effect::Again` | the body done again from its first effect: `JUMP` to where each pass begins, which empties the registers the body uses; with a number, a register counts the passes left (`LOAD` first of all, `SUB`, `LE`, `JUMP_IF_NOT`). Only at the end of a pass, in no loop | 608.2, 608.2h |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
 | a target you control | the same, with `Target::YOURS` (bit 7 of the spec's `zones`, which no zone code uses) set: the object's layer-2 controller must be the source's controller; kept in `zones` so the spec's fields and every literal of it stay as they are (w5-attach2) | 702.6a, 115.1 |
 | a set of objects or players ("each opponent") | `FOR_EACH_OBJ` or `FOR_EACH_SEAT` over a zone segment or index bucket, then `NEXT`; no list is built | 608.2c |
@@ -1476,7 +1485,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `GAIN_LIFE` | 0x73 | `obj` seat | `val` amount | - | `LIFE` | `GainLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
 | `LOSE_LIFE` | 0x74 | `obj` seat | `val` amount | - | `LIFE` | `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
 | `SET_LIFE` | 0x75 | `obj` seat | `val` total | - | `LIFE` | `GainLife`, `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
-| `EXCHANGE_LIFE` | 0x76 | `obj` seat | `obj` seat | - | `LIFE` | `GainLife`, `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
+| `EXCHANGE_LIFE` | 0x76 | `obj` seat | `obj` seat, or a permanent | `index?` `op::life_for` (which size, and the register that says whether it was done, CR 701.12g) | `LIFE`, `CHARS_PT` | `GainLife`, `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
 | `PAY_LIFE` | 0x77 | `obj` seat | `val` amount | - | `LIFE` | `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
 | `DEAL_DAMAGE` | 0x78 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [120](../rules/120-damage.md) | [glossary](../glossary.md) |
 | `REMOVE_DAMAGE` | 0x79 | `obj` | `val` amount | - | `DAMAGE` | `ClearDamage` | [701](../rules/701-counters-and-marks.md) | new |
@@ -1504,14 +1513,14 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `END_TURN` | 0x93 | - | - | - | `STACK`, `PENDING`, `TURN` | `ZoneMove`, `PopStack`, `TriggerPut` | [725](../rules/724-730-control-designations-subgames.md) | [725](../rules/724-730-control-designations-subgames.md) |
 | `END_COMBAT` | 0x94 | - | - | - | `STACK`, `PENDING`, `COMBAT` | `ZoneMove`, `PopStack`, `TriggerPut`, `RemoveFromCombat` | [725](../rules/724-730-control-designations-subgames.md) | [725](../rules/724-730-control-designations-subgames.md) |
-| `ENTER_ATTACKING` | 0x95 | `obj` | `obj` attacked | - | `COMBAT`, `ZONE` | `DeclareAttacker` | [508](../rules/507-508-declare-attackers.md) | [508](../rules/507-508-declare-attackers.md) |
+| `ENTER_ATTACKING` | 0x95 | `obj` | `obj` attacked | `index?` 1: what the next ops make enters attacking (611.3c), 2: the first opponent if `b` can't be attacked, 4: ends it | `COMBAT`, `ZONE` | `DeclareAttacker` | [508](../rules/507-508-declare-attackers.md) | [508](../rules/507-508-declare-attackers.md) |
 | `REMOVE_FROM_COMBAT` | 0x96 | `obj` | - | - | `COMBAT` | `RemoveFromCombat` | [506](../rules/506-combat-phase.md) | new |
 | `LOSE_GAME` | 0x97 | `obj` seat | - | - | `SEAT_STATUS` | `SeatLeaves` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `WIN_GAME` | 0x98 | `obj` seat | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | new |
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 | `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
-| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender; plus 256 when the creature's controller chooses, not the ability's (508.4) | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `Designate`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
+| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender; plus 256 when the creature's controller chooses, not the ability's (508.4); 512: the player it attacks now is the only one offered | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `Designate`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
 | `BECOME_BLOCKED` | 0x9D | `obj` attacker | - | - | `COMBAT` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |

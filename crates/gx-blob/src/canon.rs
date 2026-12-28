@@ -40,8 +40,8 @@
 use crate::codec::{CodecError, ObjectOrder, Writer};
 use crate::schema::mix;
 use gx_state::event::emit::{
-    ce_flag, ce_scope, dur, lki_row_attached, lki_row_attacked, lki_row_blocking, lki_row_spell,
-    stack_word,
+    ce_flag, ce_scope, dur, lki_row_ability, lki_row_attached, lki_row_attacked,
+    lki_row_blocked_by, lki_row_blocking, lki_row_spell, stack_word,
 };
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
@@ -425,16 +425,27 @@ fn held_marks(p: &Parts<'_>, w: &mut W<'_>, (r, d): (&Lki, u64)) {
     let hit = lki_row_attacked(r, p.lki_spill);
     let spell = lki_row_spell(r, p.lki_spill);
     let targets = spell.as_ref().map_or(&[][..], |s| s.targets());
+    // An ability that left names its source, and its choices may name objects (CR 608.2h, 702.49c).
+    let ability = lki_row_ability(r, p.lki_spill).map(|a| a.source);
+    let choices = match ability {
+        Some(_) => spell.as_ref().map_or(&[][..], |s| s.choices()),
+        None => &[],
+    };
     let named = [
         (11u64, att.get(..na).unwrap_or(&[])),
         (12, blk.get(..nb).unwrap_or(&[])),
         (13, targets),
         (14, hit.as_slice()),
+        (15, ability.as_slice()),
+        (16, choices),
     ];
     for (tag, words) in named {
         for (k, &v) in words.iter().enumerate() {
             w.mark(p.slots, v, mix(mix(d, tag), k as u64));
         }
+    }
+    for (k, v) in lki_row_blocked_by(r, p.lki_spill).enumerate() {
+        w.mark(p.slots, v, mix(mix(d, 24), k as u64));
     }
 }
 

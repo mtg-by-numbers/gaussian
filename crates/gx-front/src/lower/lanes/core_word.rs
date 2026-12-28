@@ -165,6 +165,11 @@ fn word_choice(x: &Value) -> Option<&Value> {
     })
 }
 
+/// Whether the result number `r` is one no instruction reads: the word kept is named by its text.
+fn unread(r: &Value) -> bool {
+    r.int().is_some_and(|r| r >= 0x8000_0000)
+}
+
 /// The entry a `Word` choice `op` of replacement `x` lowers to (CR 614.12b,
 /// 607.2f): one choice between its `n` words as the source itself enters, and
 /// nothing else in the body.
@@ -192,7 +197,7 @@ fn entry(x: &Value, op: &Value) -> Result<Ability, Refusal> {
         x.get("body")
             .and_then(|b| b.get("instructions"))
             .and_then(Value::arr),
-        Some([i]) if kind(i) == Some("Effect")
+        Some([i]) if kind(i) == Some("Effect") && args(i).get("result").is_some_and(unread)
     );
     if !one || !plain || !by_you || !sole {
         return Err(refuse());

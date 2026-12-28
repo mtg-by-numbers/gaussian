@@ -46,6 +46,7 @@ use super::super::filter::{player_set, relation_of};
 use super::{at, history};
 use crate::json::Value;
 use crate::lower::lanes::Answer;
+use crate::lower::players::dealt::at_least_one;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::filter::{Filter, ObjRef, PlayerSet, Relation};
 
@@ -340,17 +341,6 @@ pub(super) fn source(left: &Value, t: &Value) -> Answer<Filter> {
     let c = at(ev.get("Batch").map_or(ev, |b| at(b, "event")), "Counters");
     on(at(c, "objects"))
         .then(|| put_this_turn(h, "Source").and_then(|f| at_least_one(t).map(|()| f)))
-}
-
-/// "At least one": `Compare { comparison GreaterOrEqual, value Constant 1 }`.
-fn at_least_one(t: &Value) -> Result<(), String> {
-    let a = args(t);
-    let one = kind(at(a, "value")) == Some("Constant") && args(at(a, "value")).int() == Some(1);
-    if kind(t) == Some("Compare") && at(a, "comparison").str() == Some("GreaterOrEqual") && one {
-        Ok(())
-    } else {
-        Err(shape("history compare"))
-    }
 }
 
 /// The filter the whole tree of `Condition`'s argument `c` says.

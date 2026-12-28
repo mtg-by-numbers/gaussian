@@ -15,15 +15,13 @@
 
 use core::ops::{Range, RangeInclusive};
 
-use gx_prog::casting::kick;
 use gx_prog::spell::{FlexPip, GENERIC, Pips, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
-use super::super::super::super::announce::{kicks_of, mode_of};
-use super::super::super::super::gift;
+use super::super::super::super::announce::{extra, mode_of};
 use super::super::super::super::modes::extra_of;
 use super::super::super::super::modes::pick::{Picked, Ranges};
 use super::super::super::super::origin::inactive_alt_mask_for;
@@ -114,9 +112,8 @@ impl<'a> Asking<'a> {
         } else {
             0
         };
-        let kicked = then.kicked || kick::total(kicks_of(cx.g, o)) != 0;
-        let no_gift = !then.gift && !(spell.gift && gift::promised(cx.g, o));
-        let skip = joint::inactive_mask(spell.targets, no_gift, kicked, skip);
+        let extra = then.kicked || then.gift || extra(cx.g, spell, o);
+        let skip = joint::inactive_mask(spell.targets, extra, skip);
         let empty = |i| upto::optional(up_to, i) || skip >> i & 1 != 0;
         let modes = spell.modes != 0 && prog.mode_pick(spell.routine).max > 1;
         if active.eases() && (modes || (0..spell.targets.len().min(8)).any(empty)) {

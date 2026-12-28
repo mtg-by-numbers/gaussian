@@ -287,20 +287,20 @@ fn read_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The most targets the run word of `spell` allows as `seat` casts it, stack object `o`, in the
-/// frame at `at`: the announced X or the number it reads from the game, whatever a run holds; 0
-/// when nothing bounds the word. It is the amount a [`gx_prog::spell::DIVIDE_WORD`] spell divides
-/// (CR 601.2c, 601.2d).
+/// The most targets the run word of `spell` allows as `seat` puts it on the stack, stack object `o`, in the
+/// frame at `at` that announces an X (`None`: a triggered ability; `ability`: any ability): the announced X or the number it reads from the game, whatever a run holds; 0
+/// when nothing bounds the word. It is the amount a [`gx_prog::spell::DIVIDE_WORD`] spell or ability divides
+/// (CR 601.2c, 601.2d, 602.2b, 603.3d).
 pub(super) fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (o, seat): (ObjRef, u8),
-    spell: &Spell<'_>,
-    at: usize,
+    (spell, ability): (&Spell<'_>, bool),
+    at: Option<usize>,
 ) -> Result<u16, StepError> {
-    let Some(run) = of(cx, spell.routine, at)? else {
+    let Some(run) = of_at(cx, spell.routine, at)? else {
         return Ok(0);
     };
-    let n = read_cap(cx, (o, seat), (spell, false), run.place)?.min(run.x);
+    let n = read_cap(cx, (o, seat), (spell, ability), run.place)?.min(run.x);
     // Engine point (CR 601.2d): wrong, the amount is held to the eight places of a target word.
     if gx_state::mutant::on("divided-amount-held-to-eight") {
         return Ok(n.min(8) as u16);

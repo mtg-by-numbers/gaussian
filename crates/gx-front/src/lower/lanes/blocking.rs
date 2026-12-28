@@ -71,6 +71,11 @@ pub fn refused(a: &Value) -> Option<Refusal> {
     if a.get("event").is_some_and(reads) {
         return Some(shape("trigger on a creature blocking an object"));
     }
+    // What blocked the source as it left is in its last known information (CR 113.7a, 608.2h); of
+    // another object nothing keeps it.
+    if refs.iter().all(|k| *k == "Source") {
+        return None;
+    }
     // A trigger on an object leaving the battlefield: the source or the event's object.
     let gone = a.get("event").is_some_and(leaves);
     // A cost or an instruction that sacrifices, destroys or moves the object alone.

@@ -29,8 +29,6 @@ std::thread_local! {
     static IN_OBJ_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the body being lowered belongs to a becomes-a-target trigger.
     static IN_TARGET_BODY: Cell<bool> = const { Cell::new(false) };
-    /// Whether the one object of that body is the spell or ability that targets ([`acts_on_what_targets`]).
-    static IN_STACK_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the body belongs to a "whenever a player casts a spell" trigger, whose event is
     /// about that one spell ([`in_cast_body`]).
     static IN_CAST_BODY: Cell<bool> = const { Cell::new(false) };
@@ -114,7 +112,7 @@ fn about_source(ev: &TriggerEvent) -> bool {
 }
 
 /// Restores the previous flags when dropped.
-struct Guard(bool, bool, bool, bool, bool, bool, bool, bool);
+struct Guard(bool, bool, bool, bool, bool, bool, bool);
 
 impl Drop for Guard {
     fn drop(&mut self) {
@@ -125,7 +123,6 @@ impl Drop for Guard {
         SOURCE_ATTACKS.with(|c| c.set(self.4));
         ANY_ATTACKS.with(|c| c.set(self.5));
         SELF_ENTER.with(|c| c.set(self.6));
-        IN_STACK_BODY.with(|c| c.set(self.7));
     }
 }
 
@@ -159,7 +156,7 @@ fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
 /// Whether `event` names exactly one object, so a condition on "it" or "that
 /// creature" in its body reads one object of the event group (CR 603.2,
 /// 608.2h): a zone change, a leave, a tap, an attack or block declaration, a
-/// spell cast (the spell is the subject) and damage with one object
+/// spell cast or copied (the spell or the copy is the subject) and damage with one object
 /// named by it (the one source, or the one recipient). Not a turn event (no object), a [`TriggerEvent::Batch`] ("one or
 /// more", CR 603.2c) nor damage from or to several objects at once.
 pub fn names_one_object(event: &TriggerEvent) -> bool {
@@ -189,6 +186,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::CountersPut { .. }
         | TriggerEvent::EachCounterPut { .. }
         | TriggerEvent::Cast { .. }
+        | TriggerEvent::Copies { .. }
         | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
         // source unless several deal at once, `Per::Recipient`) and the
@@ -277,8 +275,12 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::EachCounterPut { .. }
     ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d))
         || held;
-    let stack = acts_on_what_targets(ev);
-    let target = stack || matches!(ev, TriggerEvent::BecomesTarget { .. });
+    let target = matches!(
+        ev,
+        TriggerEvent::BecomesTarget { .. }
+            | TriggerEvent::PlayerBecomesTarget { .. }
+            | TriggerEvent::Activated { .. }
+    );
     let self_subj = matches!(
         ev,
         TriggerEvent::BecomesTarget { objects, .. } if is_self_source(objects)
@@ -310,7 +312,6 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
         SOURCE_ATTACKS.with(|c| c.replace(source_attacks)),
         ANY_ATTACKS.with(|c| c.replace(any_attacks)),
         SELF_ENTER.with(|c| c.replace(self_enter)),
-        IN_STACK_BODY.with(|c| c.replace(stack)),
     );
     let pair = match ev {
         TriggerEvent::Blocks(o) | TriggerEvent::BlocksAttacker(o) => {
@@ -476,18 +477,6 @@ fn paid_then_defender(v: &Value) -> bool {
         Value::Obj(m) => m.iter().any(|(_, x)| paid_then_defender(x)),
         _ => false,
     }
-}
-
-/// Whether the body being lowered has the spell or ability that targets as its one object ("counter that
-/// spell or ability"; CR 603.2, 115.1).
-pub(crate) fn in_stack_body() -> bool {
-    IN_STACK_BODY.with(Cell::get)
-}
-
-/// Whether the one object of the body of a trigger on `ev` is the spell or ability that targets: a player who
-/// becomes a target is no object. What targets a permanent is `ObjRef::EventOther`.
-fn acts_on_what_targets(ev: &TriggerEvent) -> bool {
-    matches!(ev, TriggerEvent::PlayerBecomesTarget { .. })
 }
 
 /// Refuses the trigger `x` on `event`, a player who becomes a target, when it names that player: the

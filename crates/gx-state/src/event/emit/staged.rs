@@ -12,8 +12,8 @@
 
 use super::control::{NO_BODY, frame};
 use super::triggers::{
-    LKI_WORDS as TRIG_LKI_WORDS, RECORD_WORDS as TRIG_RECORD_WORDS, group_lki_cause, pend,
-    pending_lki, source_lki_cause,
+    LKI_WORDS as TRIG_LKI_WORDS, RECORD_WORDS as TRIG_RECORD_WORDS, delayed_add, group_lki_cause,
+    pend, pending_lki, source_lki_cause,
 };
 use super::{K, Regions};
 use crate::event::{Event, SourceFlag};
@@ -172,6 +172,9 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::SourceLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & source_lki_cause::FACTS != 0)),
         K::TargetLki => Some(TRIG_LKI_WORDS),
         K::SetLki => Some(if ev.cause == 1 { 0 } else { TRIG_LKI_WORDS }),
+        K::DelayedAdd if ev.cause & delayed_add::SOURCE != 0 => {
+            Some(TRIG_LKI_WORDS + facts_words(ev.cause & delayed_add::FACTS != 0))
+        }
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::PatchAdd => Some(super::patch::PATCH_WORDS),

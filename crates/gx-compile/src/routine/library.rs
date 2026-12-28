@@ -48,7 +48,7 @@ use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::library::{Chosen, Dest, Library, Turned};
 use gx_ir::value::Value;
 use look::looked;
 pub(super) use zones::library_searched;
@@ -270,11 +270,11 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
             c.library = true;
             let who = match to {
                 Dest::Battlefield => player(controller, t)?,
-                Dest::BattlefieldTransformed if *controller != super::put_counter::OWNER_EACH => {
+                Dest::BattlefieldTurned(_) if *controller != super::put_counter::OWNER_EACH => {
                     player(controller, t)?
                 }
                 Dest::BattlefieldUnderOwner
-                | Dest::BattlefieldTransformed
+                | Dest::BattlefieldTurned(_)
                 | Dest::BattlefieldAttacking
                 | Dest::Zone(_) => String::new(),
             };
@@ -285,8 +285,7 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         }
         Library::Put {
             from: Chosen::Set(set),
-            to:
-                to @ (Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed),
+            to: to @ (Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_)),
             tapped,
             controller,
         } => put_set(set, (*to, *tapped, controller), c, t)?,
@@ -322,7 +321,6 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::ExileTopFaceDown { player, n } => {
             exile_top(player, n, EXILE_IN_ORDER | EXILE_FACE_DOWN, c, t)?;
         }
-        Library::RevealTop { player, n } => super::reveal_top::line(player, *n, c, t)?,
         Library::PutAttacking { .. } => put_attacking(x, c, t)?,
         Library::RevealPiles { .. } | Library::RevealPilesChosen { .. } => piles::of(x, c, t)?,
         Library::SeparateSet(s) => pile_set::of(s, c, t)?,
@@ -348,24 +346,33 @@ fn put_set(
 
 /// `PUT_ONTO_BATTLEFIELD`'s transformed flag bit (`gx-core::exec::library::put_flag::TRANSFORMED`, CR 712.11a).
 const PUT_TRANSFORMED: u8 = 2;
+/// `PUT_ONTO_BATTLEFIELD`'s flipped flag bit (`gx-core::exec::library::put_flag::FLIPPED`, CR 710.2).
+const PUT_FLIPPED: u8 = 64;
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
+
+/// The flag bit of a put with another face up, else 0.
+const fn turned_flag(to: Dest) -> u8 {
+    match to {
+        Dest::BattlefieldTurned(Turned::Transformed) => PUT_TRANSFORMED,
+        Dest::BattlefieldTurned(Turned::Flipped) => PUT_FLIPPED,
+        _ => 0,
+    }
+}
 
 /// `PUT_ONTO_BATTLEFIELD` flag bits and whether the card enters under its own
 /// owner (`PUT_OWNER`, CR 110.2a, 614.1d, 712.11a).
 fn put_flags(to: Dest, tapped: bool, controller: &PlayerRef) -> (u8, bool) {
-    let transformed = to == Dest::BattlefieldTransformed;
+    let turned = turned_flag(to);
     let under_owner = to == Dest::BattlefieldUnderOwner
-        || (transformed && *controller == super::put_counter::OWNER_EACH);
+        || (turned != 0 && *controller == super::put_counter::OWNER_EACH);
     // Wrong compile (scenario mutant): drops tapped bit when setting PUT_OWNER.
     let drop_tap = under_owner && crate::toggle::on("put-under-owner-drops-tapped");
-    let flags = u8::from(tapped && !drop_tap)
-        | if transformed { PUT_TRANSFORMED } else { 0 }
-        | if under_owner { PUT_OWNER } else { 0 };
+    let flags = u8::from(tapped && !drop_tap) | turned | if under_owner { PUT_OWNER } else { 0 };
     (flags, under_owner)
 }
 
-/// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed, .. }`
+/// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_), .. }`
 /// (CR 400.6, 614.1d, 110.2a, 400.7, 712.11a), iterating `Moved`/`MovedWhere` sets
 /// through `mill_this_way::each_moved`.
 fn put_set_battlefield(
@@ -470,6 +477,10 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         t.lines.push(format!("COLLECT_NEXT s{s}"));
         s
     };
+    let attacks = !crate::toggle::on("put-card-attacking-not-attacking");
+    if attacks {
+        super::tokens::next_attacking(at.as_ref(), c, t)?;
+    }
     let (mark, start) = (t.next, t.lines.len());
     let counters = counters
         .as_ref()
@@ -487,7 +498,8 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     if t.this_way.read() {
         super::results::arrived(Some((set_reg, start)), c, t)?;
     }
-    if !crate::toggle::on("put-card-attacking-not-attacking") {
+    if attacks {
+        t.lines.push(super::tokens::NEXT_ATTACK_OFF.into());
         super::tokens::enter_attacking_in(set_reg, at.as_ref(), false, c, t)?;
     }
     Ok(())
@@ -498,7 +510,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
 /// position byte; CR 401.1, 406.1, 406.2).
 const EXILE_IN_ORDER: u16 = 0x10 << 8 | 5;
 /// `MOVE_SET`'s zone operand for exile.
-const EXILED: u16 = 5;
+pub(super) const EXILED: u16 = 5;
 /// The bit of the same operand for cards exiled face down
 /// (`gx-core::exec::position::FACE_DOWN`; CR 406.3).
 pub(crate) const EXILE_FACE_DOWN: u16 = 0x20 << 8;
@@ -582,7 +594,7 @@ fn split_found(
     }
     if matches!(
         rest,
-        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_)
     ) {
         return Err("engine:split found rest".into());
     }
@@ -664,7 +676,7 @@ fn put_read(
         return Ok(());
     }
     let zone = match to {
-        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
             Zone::Battlefield
         }
         Dest::Zone(Destination::Hand) => Zone::Hand,
@@ -675,7 +687,7 @@ fn put_read(
     let reg = t.reg()?;
     t.lines.push(format!("LOAD r{reg}, #0"));
     match to {
-        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
             put_found(to, tapped, who, Some(reg), t)?;
         }
         Dest::BattlefieldAttacking | Dest::Zone(_) => {
@@ -737,12 +749,10 @@ pub(in crate::routine) fn put_found(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match to {
-        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
-            let transformed = to == Dest::BattlefieldTransformed;
-            let under_owner = to == Dest::BattlefieldUnderOwner || (transformed && who.is_empty());
-            let flags = u8::from(tapped)
-                | if transformed { PUT_TRANSFORMED } else { 0 }
-                | if under_owner { PUT_OWNER } else { 0 };
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
+            let turned = turned_flag(to);
+            let under_owner = to == Dest::BattlefieldUnderOwner || (turned != 0 && who.is_empty());
+            let flags = u8::from(tapped) | turned | if under_owner { PUT_OWNER } else { 0 };
             let seat = if under_owner { "ctx.controller" } else { who };
             let r = match r {
                 Some(r) => r,
@@ -760,7 +770,11 @@ pub(in crate::routine) fn put_found(
                 *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
             }
         }
-        Dest::Zone(Destination::Hand) => t.lines.push("MOVE_SET s0, #1, #0".into()),
+        Dest::Zone(Destination::Hand) => {
+            // Every player who saw the card sees it go to the hand (CR 400.2, 701.20a).
+            let cause = u16::from(t.found_shown) * gx_prog::op::SHOWN_MOVE;
+            t.lines.push(format!("MOVE_SET s0, #1, #{cause}"));
+        }
         Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
         // CR 406.1, 607.2a: the found cards exiled, linked where the face reads a link.
         Dest::Zone(Destination::Exile) => {

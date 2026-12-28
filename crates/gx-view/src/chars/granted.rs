@@ -270,16 +270,69 @@ pub(super) fn grant_for(
     }
 }
 
+/// The Auras a granted protection does not remove (CR 702.16n).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// None.
+    None,
+    /// The one in this slot, which grants it.
+    In(u16),
+    /// Every Aura.
+    Auras,
+}
+
+/// In the first word of a protection grant: it keeps every Aura.
+const KEEPS_AURAS: u16 = 1 << 15;
+/// In the first word of a protection grant: its last word is the slot of the Aura that grants it.
+const KEEPS_SLOT: u16 = 1 << 14;
+
+impl Kept {
+    /// What the grant `id` of the object `src` keeps.
+    #[inline]
+    pub(super) fn of(prog: &dyn crate::derive::Program, id: Option<u8>, src: u32) -> Self {
+        use gx_prog::filter::keeps;
+        match id.map_or(keeps::NONE, |id| prog.granted_protection_keeps(id)) {
+            keeps::GRANTER => Self::In(gx_state::store::ObjRef::from_u32(src).slot),
+            keeps::AURAS => Self::Auras,
+            _ => Self::None,
+        }
+    }
+
+    const fn bits(self) -> u16 {
+        match self {
+            Self::None => 0,
+            Self::In(_) => KEEPS_SLOT,
+            Self::Auras => KEEPS_AURAS,
+        }
+    }
+
+    /// The code of first word `w`; `rest` is the words after the grant's own.
+    fn read(w: u16, rest: &mut impl Iterator<Item = u16>) -> Self {
+        if w & KEEPS_SLOT != 0 {
+            rest.next().map_or(Self::None, Self::In)
+        } else if w & KEEPS_AURAS != 0 {
+            Self::Auras
+        } else {
+            Self::None
+        }
+    }
+}
+
 /// Records a layer-6 grant of protection from the filter `id` on `slot`
-/// (CR 702.16a, 613.1f), in walk order.
-pub(super) fn grant_protection(table: &mut [u32], slot: usize, id: u8) -> Result<(), DeriveError> {
+/// (CR 702.16a, 613.1f), in walk order: its id with what it keeps, and the slot that names.
+pub(super) fn grant_protection(
+    table: &mut [u32],
+    slot: usize,
+    id: u8,
+    kept: Kept,
+) -> Result<(), DeriveError> {
     let mut n = len(table);
-    push(
-        table,
-        &mut n,
-        slot,
-        (chars_spill_kind::GRANTED_PROTECTION, u16::from(id)),
-    )
+    let k = chars_spill_kind::GRANTED_PROTECTION;
+    push(table, &mut n, slot, (k, u16::from(id) | kept.bits()))?;
+    match kept {
+        Kept::In(s) => push(table, &mut n, slot, (k, s)),
+        _ => Ok(()),
+    }
 }
 
 /// Records protection filter `id` bound to granter choice `m` on `slot` (CR 607.2d, 702.16a).
@@ -288,12 +341,17 @@ pub(super) fn grant_protection_chosen(
     slot: usize,
     id: u8,
     m: super::chosen::Marks,
+    kept: Kept,
 ) -> Result<(), DeriveError> {
     let mut n = len(table);
-    let w0 = u16::from(id) | u16::from(m.col().map_or(0, |c| c + 1)) << 8;
+    let w0 = u16::from(id) | u16::from(m.col().map_or(0, |c| c + 1)) << 8 | kept.bits();
     let k = chars_spill_kind::GRANTED_PROTECTION_CHOSEN;
     push(table, &mut n, slot, (k, w0))?;
-    push(table, &mut n, slot, (k, m.ty()))
+    push(table, &mut n, slot, (k, m.ty()))?;
+    match kept {
+        Kept::In(s) => push(table, &mut n, slot, (k, s)),
+        _ => Ok(()),
+    }
 }
 
 /// Drops the protection grants recorded for `slot` so far in this walk: the
@@ -307,6 +365,10 @@ pub(super) fn revoke_protection(table: &mut [u32], slot: usize) {
     });
 }
 
+/// A layer-6 keyword part naming protection: its op and argument, its granter's choice when it reads
+/// one, and what it keeps.
+pub(super) type Prot = (crate::ce::part::Op, u64, Option<super::chosen::Marks>, Kept);
+
 /// A layer-6 keyword part naming protection, applied to `slot`: an
 /// `AddKeywords` part that grants a filtered quality records its id (and its
 /// granter's choice when `marks` is `Some`), and a `RemoveKeywords` part drops
@@ -314,14 +376,13 @@ pub(super) fn revoke_protection(table: &mut [u32], slot: usize) {
 pub(super) fn protection_part(
     table: &mut [u32],
     slot: usize,
-    (op, arg): (crate::ce::part::Op, u64),
-    marks: Option<super::chosen::Marks>,
+    (op, arg, marks, kept): Prot,
 ) -> Result<(), DeriveError> {
     use crate::ce::part::Op;
     match op {
         Op::AddKeywords => match (super::keyword::granted_filter_id(arg), marks) {
-            (Some(id), Some(m)) => grant_protection_chosen(table, slot, id, m),
-            (Some(id), None) => grant_protection(table, slot, id),
+            (Some(id), Some(m)) => grant_protection_chosen(table, slot, id, m, kept),
+            (Some(id), None) => grant_protection(table, slot, id, kept),
             (None, _) => Ok(()),
         },
         _ => {
@@ -379,7 +440,7 @@ pub(super) fn record(
     table: &mut [u32],
     o: usize,
     grants: Option<Option<(u16, Of)>>,
-    prot: Option<(crate::ce::part::Op, u64, Option<super::chosen::Marks>)>,
+    prot: Option<Prot>,
     walk: Option<(crate::ce::part::Op, u64)>,
 ) -> Result<(), DeriveError> {
     match grants {
@@ -401,8 +462,8 @@ pub(super) fn record(
         Some(None) => revoke(table, o),
         None => {}
     }
-    if let Some((op, arg, marks)) = prot {
-        protection_part(table, o, (op, arg), marks)?;
+    if let Some(p) = prot {
+        protection_part(table, o, p)?;
     }
     if let Some(part) = walk {
         landwalk_part(table, o, part)?;
@@ -422,6 +483,15 @@ pub(super) fn has_routine(table: &[u32], slot: usize, routine: u16) -> bool {
     let want = word(slot, chars_spill_kind::GRANTED_TRIGGER, routine);
     let n = len(table);
     table.get(1..1 + n).is_some_and(|recs| recs.contains(&want))
+}
+
+/// What the walk recorded for `slot` so far, in walk order: the routine of a granted ability, `None`
+/// for a word of another kind.
+pub(super) fn recorded(table: &[u32], slot: usize) -> impl Iterator<Item = Option<u16>> + '_ {
+    let keep = (slot as u32) << 16 & SLOT_MASK;
+    let recs = table.get(1..1 + len(table)).unwrap_or(&[]);
+    (recs.iter().filter(move |&&x| x & SLOT_MASK == keep))
+        .map(|&x| (kind_of(x) == chars_spill_kind::GRANTED_TRIGGER).then_some(x as u16))
 }
 
 /// Drops the records of `slot` that `gone` names, keeping the others in order.
@@ -659,21 +729,25 @@ pub fn routines(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u16>
         .map(|(_, r)| r)
 }
 
-/// The protection filter ids of the committed chain at `head` holding `count`,
+/// The protection filter ids, each with what it keeps, of the committed chain at `head` holding `count`,
 /// in walk order (CR 702.16a, 613.1f): what `Program::granted_protection_filter`
 /// serves.
-pub fn protections(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u8> + '_ {
-    chain(spill, head, count)
+pub fn protections(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = (u8, Kept)> + '_ {
+    let mut it = chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_PROTECTION)
-        .map(|(_, id)| id as u8)
+        .map(|(_, w)| w);
+    core::iter::from_fn(move || {
+        let w = it.next()?;
+        Some((w as u8, Kept::read(w, &mut it)))
+    })
 }
 
-/// Chosen-choice protection `(id, marks)` pairs in the chain (CR 607.2d, 702.16a).
+/// Chosen-choice protection `(id, marks, kept)` in the chain (CR 607.2d, 702.16a).
 pub fn protections_chosen(
     spill: &[u8],
     head: u16,
     count: u8,
-) -> impl Iterator<Item = (u8, super::chosen::Marks)> + '_ {
+) -> impl Iterator<Item = (u8, super::chosen::Marks, Kept)> + '_ {
     use gx_prog::chosen::kind;
     let mut it = chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_PROTECTION_CHOSEN)
@@ -681,10 +755,10 @@ pub fn protections_chosen(
     core::iter::from_fn(move || {
         let (w0, ty) = (it.next()?, it.next()?);
         let mut m = super::chosen::Marks::EMPTY.with(kind::TYPE, ty);
-        if let Some(col) = (w0 >> 8).checked_sub(1) {
+        if let Some(col) = (w0 >> 8 & 0x3f).checked_sub(1) {
             m = m.with(kind::COLOUR, col);
         }
-        Some((w0 as u8, m))
+        Some((w0 as u8, m, Kept::read(w0, &mut it)))
     })
 }
 

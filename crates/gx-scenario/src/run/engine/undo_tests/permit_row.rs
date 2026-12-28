@@ -63,3 +63,17 @@ fn the_begin_of_its_last_turn_is_undone_saved_and_played_again() {
     assert!(open(&mut e), "in the loaded game's turn");
     assert_eq!(differences(&after, &save(&mut e)), "", "the same end");
 }
+
+/// CR 601.3, 611.2a: a permission for one of the cards exiled with an object is used up by the play, comes back
+/// with an undo and is as it was in a loaded game; also when the object is gone, and for each card of a turn.
+#[test]
+fn a_permission_for_one_exiled_card_is_undone_saved_and_loaded() {
+    for name in [
+        "607/a-real-attacker-of-two-combats-lets-two-of-its-cards-be-cast",
+        "607/a-real-attacker-that-died-still-lets-one-card-it-exiled-be-played",
+        "607/a-real-land-exiled-with-an-attacker-is-its-one-card-and-the-land-of-the-turn",
+        "607/a-real-saga-lets-each-card-it-exiled-be-cast-with-any-mana",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

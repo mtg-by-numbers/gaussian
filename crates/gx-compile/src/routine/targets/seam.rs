@@ -234,6 +234,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::Populate(p)
         | Effect::KeepPlayer(p)
         | Effect::LookAtHand(p)
+        | Effect::ChooseCardName(p, _)
         | Effect::LookAtTop { whose: p, .. }
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::CopySpell(x) => {

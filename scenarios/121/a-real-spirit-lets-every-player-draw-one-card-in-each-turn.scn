@@ -1,0 +1,69 @@
+# Card A (Oracle id 1463795b) of p4: of three draws the first is made, and none after it. When all four draw two, the
+# three others get one each and p1 none. In p2's turn the draw step's card is p2's one, and the count of p1 is new.
+scenario a-real-spirit-lets-every-player-draw-one-card-in-each-turn
+cites 121.2b
+source cr-rule 121.2b
+seats 4
+format commander
+tag draw static cant oracle multiplayer
+def "Stand-in Law" oracle 1463795b-ec0c-44d6-ae1a-55f78d9843ec
+def "Stand-in Three" oracle a3d287ec-1a39-4f91-acf1-7c1d2c00ed89
+def "Stand-in Each" oracle 6d42dff5-97ec-4768-b112-84a3584d0b87
+
+[setup]
+card p4 battlefield "Stand-in Law" as @law
+card p1 hand "Stand-in Three" as @three
+card p1 hand "Stand-in Each" as @each
+card p1 hand "Stand-in Each" as @again
+mana p1 {U}{U}{2}{U}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 library 8
+count p1 hand 3
+
+[actions]
+p1 cast @each
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 library 8
+count p2 library 8
+count p3 library 8
+count p4 library 8
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+count p2 library 7
+
+[actions]
+p2 op DRAW p2 2
+p2 op DRAW p1 2
+
+[expect]
+count p2 library 7
+count p1 library 7
+
+[actions]
+p2 op MOVE @law graveyard
+p2 op DRAW p2 2
+
+[expect]
+count p2 library 5

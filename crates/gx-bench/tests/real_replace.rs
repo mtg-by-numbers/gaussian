@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_bench::real::RealBook;
-use gx_front::ir::ability::{Ability, Repl};
+use gx_front::ir::ability::{Ability, DamageClass, Repl};
 use gx_front::ir::card::Card;
 use gx_front::ir::effect::Destination;
 use gx_front::ir::filter::{CardType, Filter, ObjRef, Zone};
@@ -17,6 +17,16 @@ use gx_front::ogram;
 use gx_state::event::EventKind;
 use gx_view::ce::part::Program;
 use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
+
+/// All combat damage to this is prevented (CR 615.1, 510.2).
+fn no_combat_damage() -> Repl {
+    Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::SameObject(ObjRef::Source),
+        players: None,
+        kind: DamageClass::Combat,
+    }
+}
 
 fn card(r: Repl) -> Lowered {
     Lowered {
@@ -39,7 +49,7 @@ fn book(cards: &[Lowered]) -> RealBook {
 /// combat damage only, affected the source.
 #[test]
 fn prevent_combat_damage_to_self_is_served() {
-    let b = book(&[card(Repl::PreventCombatDamageToSelf)]);
+    let b = book(&[card(no_combat_damage())]);
     assert!(b.has_repl_defs());
     assert_eq!(
         b.repl_defs(1, 0),
@@ -110,7 +120,7 @@ fn the_release_shapes_lower_and_compile() {
         let mut any = false;
         for a in &l.card.abilities {
             match a {
-                Ability::Replacement(Repl::PreventCombatDamageToSelf) => {
+                Ability::Replacement(r) if *r == no_combat_damage() => {
                     prevent += 1;
                     any = true;
                 }

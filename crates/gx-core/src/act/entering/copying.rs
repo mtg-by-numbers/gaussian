@@ -1,12 +1,13 @@
 //! `gx-core::act::entering::copying`: "you may have it enter as a copy of a permanent on the
-//! battlefield" (CR 614.1c, 614.12, 614.12a, 616.1c, 707.2, 707.5, 707.6).
+//! battlefield", or of a card in a graveyard (CR 614.1c, 614.12, 614.12a, 616.1c, 707.2, 707.5, 707.6).
 //!
 //! A face whose [`Entry::copies`](gx_prog::enter::Entry::copies) is set stages one
 //! [`ENTRY_COPY_LINK`](crate::chosen::ENTRY_COPY_LINK) mark row after its move and nothing else of
 //! its own entry: the question comes first, in the `Replace` frame's read-ahead stage, before any
 //! other replacement runs (CR 616.1c). The chosen permanent is a choice, not a target. Only a
 //! permanent already on the battlefield passes: neither the entering object nor one that enters
-//! in the same batch.
+//! in the same batch. A card in a graveyard is one there now, before the batch moves anything
+//! (CR 614.12a), and the copy has what is printed on it.
 //!
 //! The answer is the chosen permanent's slot plus 1, or 0 for none. [`restage`] then takes the mark
 //! out of the batch and stages the entry as the permanent would have it: the entry of the card and
@@ -259,13 +260,15 @@ fn free_record<G: EmitStore + ?Sized>(g: &mut G, staged: &[Event]) -> Option<usi
     })
 }
 
-/// The slot of the permanent a mark's answer `value` names, if it is still a phased-in permanent
-/// on the battlefield.
+/// The slot of what a mark's answer `value` names, if it is still a phased-in permanent
+/// on the battlefield or a card in a graveyard.
 fn chosen_slot<G: EmitStore + ?Sized>(g: &mut G, value: u16) -> Option<usize> {
     let si = usize::from(value.checked_sub(1)?);
     let r = g.regions();
     let s = r.slots.get(si)?;
-    (s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT == 0).then_some(si)
+    let yard = (0..r.n).any(|p| s.zone == zone::graveyard(p));
+    let there = s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT == 0;
+    (yard || there).then_some(si)
 }
 
 /// The record of an object `me` that is a copy: scoped to it, lasting while it is on the battlefield,

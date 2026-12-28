@@ -7,13 +7,17 @@
 //!   `2 <= n <= OPTION_MAX`, delivers the chosen index `0..n` into `dst`.
 //!   The chooser operand is `seat | barred << OPTION_BARRED`: an option of `barred` can't be
 //!   done, so it can't be chosen (CR 608.2d) and is not listed. With one option left it is the
-//!   answer and nothing is asked; with none the answer is 0.
+//!   answer and nothing is asked; with none the answer is 0. With [`OPTION_DRAWS`] in the immediate
+//!   the options are numbers of cards to draw, and those the seat may not draw are barred too.
 //! - Multi-pick: `CHOOSE_VALUE dst, #choose_option::pack(n, min, max), seat`
 //!   (`2 <= n <= OPTION_MAX`, `0 <= min <= max <= n`, `max >= 1`) pushes a
 //!   multi-pick `kind::OPTION` frame (chosen options leave the list, `DONE`
 //!   once `picked >= min`) and delivers the `1 << i` bitmask into `dst`.
 //!
-//! Both refuse inside an open batch with [`ExecError::BatchNested`] (D4). A
+//! - A number: `CHOOSE_VALUE dst, #CHOICE_NUMBER, seat` with the lowest and the highest number in
+//!   `dst` (`gx_prog::op::number_range`) is the single pick whose option `i` is the number `i`.
+//!
+//! All refuse inside an open batch with [`ExecError::BatchNested`] (D4). A
 //! dead seat register skips cleanly with `dst = 0` (CR 608.2b), and so does a
 //! seat that has left the game when the immediate carries [`OPTION_LIVE`] (no
 //! CR 800.4g pass-on).
@@ -28,7 +32,7 @@ use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::kind;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
-pub use gx_prog::op::{OPTION_BARRED, OPTION_BASE, OPTION_LIVE, OPTION_MAX};
+pub use gx_prog::op::{OPTION_BARRED, OPTION_BASE, OPTION_DRAWS, OPTION_LIVE, OPTION_MAX};
 
 /// Bit 4 of `ExecError::Choose.kind`: marks a multi-pick `OPTION` suspension
 /// (`min` packs `lo | (n << 4)`, `max` holds `hi`); stripped before pushing the
@@ -53,6 +57,8 @@ impl Exec<'_> {
         let (Arg::Reg(reg), Arg::Imm(i)) = (a, b) else {
             return Err(ExecError::Operand { pc, op });
         };
+        // Read for one pick alone: in a multi-pick the bit is part of `max`.
+        let draws = i & (choose_option::MULTI | OPTION_DRAWS) == OPTION_DRAWS;
         let (n, lo, hi, live_only, multi) = if i & choose_option::MULTI != 0 {
             let Some((n, lo, hi, live_only)) = choose_option::unpack(i) else {
                 return Err(ExecError::Operand { pc, op });
@@ -60,7 +66,7 @@ impl Exec<'_> {
             (n, lo, hi, live_only, true)
         } else {
             let live_only = i & OPTION_LIVE != 0;
-            let n = (i & !OPTION_LIVE).wrapping_sub(OPTION_BASE);
+            let n = (i & !(OPTION_LIVE | OPTION_DRAWS)).wrapping_sub(OPTION_BASE);
             if !(2..=OPTION_MAX).contains(&n) {
                 return Err(ExecError::Operand { pc, op });
             }
@@ -90,6 +96,11 @@ impl Exec<'_> {
         } else {
             barred | self.barred_options(g, d, routine, (pc, n))
         };
+        let barred = if draws {
+            barred | self.barred_draws(g, d, (seat, n))
+        } else {
+            barred
+        };
         if let Some(only) = only_option(n, barred) {
             self.set(a, only);
             return Ok(());
@@ -106,6 +117,41 @@ impl Exec<'_> {
         } else {
             Err(one(pc.wrapping_add(1), seat, (n, barred as u8), reg))
         }
+    }
+}
+
+impl Exec<'_> {
+    /// Runs `CHOOSE_VALUE dst, #CHOICE_NUMBER, seat`: the numbered options from the lowest number to
+    /// the highest that `dst` holds, those below the lowest left out (CR 107.1, 608.2d).
+    pub(super) fn choose_number_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, _, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let word = self.val(routine, a, pc, op)?;
+        let (Arg::Reg(reg), Some(Ok(word))) = (a, word.map(u16::try_from)) else {
+            return Err(bad);
+        };
+        let [lo, hi] = word.to_le_bytes();
+        if gx_prog::op::number_range(lo, hi).is_none() {
+            return Err(bad);
+        }
+        // A suspension inside an open batch would split it (D4).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        self.set(a, 0);
+        let Some(s) = self.val(routine, c, pc, op)? else {
+            return Ok(());
+        };
+        let seat = Self::seat(g, s, pc, op)?;
+        let below = ((1u16 << lo) - 1) as u8;
+        Err(one(pc.wrapping_add(1), seat, (hi + 1, below), reg))
     }
 }
 

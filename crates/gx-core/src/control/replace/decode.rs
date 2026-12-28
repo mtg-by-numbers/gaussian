@@ -407,3 +407,24 @@ pub fn batch_rows<G: EmitStore + ?Sized>(
     }
     (cursor < k).then_some((cursor, k))
 }
+
+/// The applied set of the cursor row of the `Replace` frame `f` and the union of those of all its rows (CR
+/// 614.5), read without a context as [`cursor_event`] is.
+pub(super) fn applied_sets<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<(Bits, Bits)> {
+    let r = g.regions();
+    let o = Off::at(G::SLOTS);
+    let frame = Frame::new(r.frames, f).ok()?;
+    let k = usize::from(frame.u16_at(o.count()).ok()?);
+    let own = frame.set(o.applied(), o.sets).ok()?;
+    let (runs, m, _) = tail(&frame, &o, k).ok()?;
+    let mut all = own;
+    for j in 0..m {
+        let set = frame
+            .run_set(runs + j * replace_run(o.s) + RUN_SET, o.sets)
+            .ok()?;
+        for (u, w) in all.iter_mut().zip(set) {
+            *u |= w;
+        }
+    }
+    Some((own, all))
+}

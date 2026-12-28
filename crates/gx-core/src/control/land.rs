@@ -35,7 +35,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::Buffer;
 
 use super::cast::faces::on_adventure;
-use super::cast::origin::{exile_permit, top_permit};
+use super::cast::origin::{exile_permit, exile_rule, permit, top_permit};
 use super::{Ctx, FrameRef, GameStore, StepError, player_rules, priority, step};
 use crate::legal::{Sink, class, code};
 
@@ -368,6 +368,10 @@ pub(super) fn beyond_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 ) -> Result<(), StepError> {
     super::cast::faces::adventures(cx.g, seat, walk);
     exile_permit::lands(cx, seat, walk);
+    if !cx.env.derive.prog.has_play_permits() {
+        return Ok(());
+    }
+    exile_rule::slots(cx, seat, true, walk);
     top_permit::lands(cx, seat, walk)
 }
 
@@ -436,6 +440,18 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut ev = entering(cx, seat, at)?;
     if permitted {
         top_permit::spend_land(cx, seat, at)?;
+    }
+    let exile = zone::exile(cx.g.regions().n);
+    if cx
+        .g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .is_some_and(|s| s.zone == exile)
+    {
+        // CR 601.3, 305.1: a permission to play one card is used up by the land.
+        let one = permit::used(cx, seat, at, None);
+        permit::use_up(cx, one)?;
     }
     priority::after_action(cx, f)?;
     // Engine point (CR 405.6d): the land play is put on the stack.

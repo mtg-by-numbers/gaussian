@@ -450,7 +450,8 @@ fn to_hand(revealed: bool, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Res
         let o = t.reg()?;
         each_in(picks, o, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     }
-    t.lines.push(format!("MOVE_SET s{picks}, #1, #0"));
+    let cause = u16::from(revealed) * gx_prog::op::SHOWN_MOVE;
+    t.lines.push(format!("MOVE_SET s{picks}, #1, #{cause}"));
     t.clear_found();
     t.release(mark, c);
     Ok(())

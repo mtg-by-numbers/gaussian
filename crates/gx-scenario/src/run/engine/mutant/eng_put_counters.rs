@@ -29,6 +29,8 @@ group! {
     BarredCountersOffered,
     /// A kind of counter that can't be put where it goes can be picked (wrong, CR 608.2d, 614.17b).
     BarredKindsOffered,
+    /// A kind of counter to move is asked for though the object it would go to is gone (wrong, CR 122.5, 608.2d).
+    KindAskedForAGoneDestination,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +46,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BarredEntryCounterOffered, "barred-entry-counter-offered"),
     (M::BarredCountersOffered, "barred-counters-offered"),
     (M::BarredKindsOffered, "barred-kinds-offered"),
+    (M::KindAskedForAGoneDestination, "kind-asked-for-a-gone-destination"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -128,6 +131,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.17b"],
         &["a-real-kind-of-counter-that-cant-be-put-is-not-picked"],
     ),
+    (
+        M::KindAskedForAGoneDestination,
+        &["122.5"],
+        &[
+            "a-real-picked-counter-does-not-move-when-the-second-creature-left",
+            "a-real-counter-to-move-is-asked-for-only-while-both-creatures-are-there",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -143,4 +154,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BarredEntryCounterOffered, "gx-core::control::replace"),
     (M::BarredCountersOffered, "gx-core::exec::choice"),
     (M::BarredKindsOffered, "gx-core::exec::choice"),
+    (M::KindAskedForAGoneDestination, "gx-core::exec::choice"),
 ];

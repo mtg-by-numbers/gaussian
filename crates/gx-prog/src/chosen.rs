@@ -35,6 +35,8 @@ pub mod kind {
     pub const PLAYER: u8 = 5;
     /// A card name (CR 201.4): its name id, one name also of a card with two (CR 201.4b).
     pub const NAME: u8 = 6;
+    /// A number between two printed ones (CR 107.1, 607.2d, 614.12): the number.
+    pub const NUMBER: u8 = 7;
 }
 
 /// The question a kind asks, which has its candidates and says what a value is.
@@ -50,6 +52,8 @@ pub enum Question {
     Seat,
     /// The name of a card (CR 201.4) that a [`NameRule`] allows: its name id.
     Name,
+    /// A number (CR 107.1) from the lowest to the highest the card prints ([`numbers`]): itself.
+    Number,
 }
 
 /// How many colours a colour choice lists (CR 105.1).
@@ -74,6 +78,7 @@ impl Question {
             Question::Colour => Some(COLOURS as u16),
             Question::Option(n) => Some(n as u16),
             Question::Seat => Some(SEATS as u16),
+            Question::Number => Some(crate::op::NUMBER_MOST as u16 + 1),
         }
     }
 
@@ -101,7 +106,7 @@ pub struct Row {
 }
 
 /// Every kind, in the order of [`kind`].
-pub const ROWS: [Row; 6] = [
+pub const ROWS: [Row; 7] = [
     Row {
         link: 0x7F46,
         ask: Question::Subtype(ty::CREATURE | ty::KINDRED),
@@ -132,7 +137,31 @@ pub const ROWS: [Row; 6] = [
         ask: Question::Name,
         on_stack: true,
     },
+    Row {
+        link: 0x7F93,
+        ask: Question::Number,
+        on_stack: true,
+    },
 ];
+
+/// The bits of a number range's code that hold the highest number.
+const HIGHEST: u8 = crate::op::NUMBER_MOST;
+
+/// The code of the numbers from `lo` to `hi` that an entering permanent's text offers, for
+/// [`Entry::except`](crate::enter::Entry::except); `None` for a range with no code.
+pub const fn number_code(lo: u8, hi: u8) -> Option<u8> {
+    // The code plus 1 is a byte too.
+    if lo < hi && hi <= HIGHEST && lo < u8::MAX / (HIGHEST + 1) {
+        Some(lo * (HIGHEST + 1) + hi)
+    } else {
+        None
+    }
+}
+
+/// The lowest and the highest number of the code `c` ([`number_code`]).
+pub const fn numbers(c: u8) -> (u8, u8) {
+    (c / (HIGHEST + 1), c & HIGHEST)
+}
 
 /// The row of kind `k`; `None` for [`kind::NONE`] and a number past the last.
 pub const fn row(k: u8) -> Option<Row> {
@@ -318,6 +347,19 @@ mod tests {
         assert_eq!(name_rule(crate::op::CHOICE_TYPE), None);
         assert_eq!(name_rule(name_choice(NAME_RULES.len() as u8)), None);
         assert_eq!(name_rule(crate::op::OPTION_BASE), None);
+    }
+
+    /// CR 107.1: a range has one code, and a range that can't be told in one has none.
+    #[test]
+    fn a_number_range_has_one_code() {
+        for (lo, hi) in [(0, 10), (1, 10), (0, 13), (6, 31)] {
+            let c = number_code(lo, hi).expect("a code");
+            assert!(c < u8::MAX);
+            assert_eq!(numbers(c), (lo, hi));
+        }
+        for (lo, hi) in [(3, 3), (4, 2), (0, 32), (7, 31)] {
+            assert_eq!(number_code(lo, hi), None);
+        }
     }
 
     /// CR 201.4a: the words are read against the card's types; an artifact land is both.

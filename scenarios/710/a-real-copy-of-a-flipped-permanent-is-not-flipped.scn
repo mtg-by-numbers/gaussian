@@ -1,0 +1,71 @@
+# Flipped is a status and no copiable value: a token copy of a flipped creature and a creature that enters as a copy of it
+# have the upper half, and each flips by its own ability alone (CR 707.2, 110.5b, 710.2).
+scenario a-real-copy-of-a-flipped-permanent-is-not-flipped
+cites 710.2
+source cr-rule 710.2
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Sparkler" oracle 47795817-73e5-4af6-bd1e-d69b193e8e9e
+def "Twinning" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+def "Double" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Sparkler" as @g
+card p1 hand "Twinning" as @twin
+card p1 hand "Double" as @double
+mana p1 {U}{U}{U}{U}{5}
+await-copy @copy @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @g p3 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @twin target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 cast @double
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @g
+
+[expect]
+stats @g 2 2
+stats @copy 1 1
+stats @double 1 1
+has-keyword @copy haste
+has-keyword @double haste
+colour @copy R
+
+[actions]
+p1 op DEAL_DAMAGE @copy p2 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 choose @copy
+
+[expect]
+zone @g graveyard
+stats @copy 2 2
+stats @double 1 1
+colour @copy R
+mana-value @copy 4

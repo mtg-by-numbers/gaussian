@@ -93,12 +93,17 @@ pub mod qual {
     pub const UNCAST_CARD: u8 = UNCAST + 1;
     /// A `Designate` of a permanent as suspected (CR 701.60a), no other designation.
     pub const SUSPECTED: u8 = UNCAST_CARD + 1;
+    /// A draw of a player who has drawn a card this turn, in any step (CR 121.2b).
+    pub const DRAWN_BEFORE: u8 = SUSPECTED + 1;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).
 pub mod routine {
     /// No rewrite (an entry with no routine never applies).
     pub const NONE: u8 = 0;
+    /// A [`NONE`] argument: the damage can't be prevented (CR 615.12), a [`class::CANT`](super::class::CANT)
+    /// entry that says so of the event and leaves it as it is.
+    pub const NOT_PREVENTED: u16 = 1;
     /// Drop the event: a skip or a "can't" (CR 614.10, 614.17).
     pub const DROP: u8 = 1;
     /// Prevent `arg` of the amount, `0xFFF` = all (CR 615.1).
@@ -239,6 +244,9 @@ pub mod routine {
     /// The exec zone code of the battlefield (`gx-core::exec::zone_code::BATTLEFIELD`),
     /// for [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
     pub const ZONE_BATTLEFIELD: u16 = 2;
+    /// The exec zone code of the owner's hand (`gx-core::exec::zone_code::HAND`), for
+    /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
+    pub const ZONE_HAND: u16 = 1;
     /// The exec zone code of exile (`gx-core::exec::zone_code::EXILE`), for
     /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
     pub const ZONE_EXILE: u16 = 5;
@@ -358,8 +366,8 @@ pub mod filter {
     /// its 12-bit argument (CR 205.3, 615.2): a created prevention's source
     /// clause for creatures not of a named subtype.
     pub const NON_SUBTYPE_CREATURE: u16 = 5;
-    /// A creature on the battlefield the source's controller controls, as a
-    /// damage source (CR 614.1a, 110.4).
+    /// A creature on the battlefield the source's controller controls, as the
+    /// affected object (CR 614.1a, 110.4).
     pub const CREATURE_YOU: u16 = 6;
     /// A creature on the battlefield the source's controller controls other
     /// than the source itself, as the affected object (CR 615.1a).
@@ -400,10 +408,7 @@ pub mod filter {
     pub const SHIELD_SOURCE: u16 = 24;
     /// Chosen damage source in `Shield::source`, any recipient (CR 615.6).
     pub const SHIELD_SOURCE_ANY: u16 = 25;
-    /// A red instant or sorcery spell you control (CR 112.1, 105.2, 614.1a).
-    pub const RED_SPELL_YOU: u16 = 26;
-    /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
-    pub const RED_PLANESWALKER_YOU: u16 = 27;
+    // 26 and 27 are unused.
     /// Source's owner drawing while the source is in a graveyard (CR 702.52a).
     pub const GRAVEYARD_OWNER: u16 = 28;
     /// Static granting dredge to land cards in its controller's graveyard (CR 702.52a).
@@ -609,6 +614,9 @@ pub mod permanent {
     pub const DAMAGE_TO_DEST: u16 = 5;
     /// Damage redirected to the object a body shield row keeps as its recipient (CR 614.9).
     pub const DAMAGE_TO_KEPT: u16 = 6;
+    /// Damage redirected to the controller of the permanent the entry's source is attached to (CR
+    /// 614.9).
+    pub const DAMAGE_TO_HOST_CONTROLLER: u16 = 7;
     /// Argument of a `SHIELD_GAIN` that exiles top cards instead of gaining life (CR 615.5).
     pub const EXILE_TOP: u16 = 1;
 
@@ -617,10 +625,13 @@ pub mod permanent {
         routine::code(routine::UMBRA_ARMOR, sub)
     }
 
-    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 6).
+    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 7).
     pub const fn is_damage_to(id: u16) -> bool {
         routine::form(id) == routine::UMBRA_ARMOR
-            && matches!(routine::arg(id), DAMAGE_TO_SOURCE..=DAMAGE_TO_KEPT)
+            && matches!(
+                routine::arg(id),
+                DAMAGE_TO_SOURCE..=DAMAGE_TO_HOST_CONTROLLER
+            )
     }
 }
 

@@ -1,0 +1,55 @@
+# Four seats. A real Mount (Oracle id f7b6f5d4-b122-4ab4-a2c2-449ac781359a) is saddled and attacks: up to two
+# target Mounts or Vehicles get a counter each, and no other creature may be a target (CR 702.171b).
+scenario a-real-saddled-mount-puts-counters-on-mounts-and-vehicles
+cites 702.171b
+source cr-rule 702.171b
+seats 4
+format commander
+tag multiplayer oracle activate cost trigger attack
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Vehicle" oracle 1e9b3c9e-07ae-4de5-8607-93773825f655
+def "Stand-in Mount" oracle f7b6f5d4-b122-4ab4-a2c2-449ac781359a
+
+[setup]
+card p1 battlefield "Stand-in Mount" as @x
+card p1 battlefield "Moss Bear" as @w
+card p1 battlefield "Stand-in Vehicle" as @v
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+
+[expect]
+not-offered choose @w
+
+[actions]
+p1 choose @v
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x +1/+1 1
+counter @v +1/+1 1
+counter @w +1/+1 0

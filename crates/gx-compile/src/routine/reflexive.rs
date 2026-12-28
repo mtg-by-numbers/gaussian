@@ -27,7 +27,7 @@
 //! | a sacrifice or discard of one object of yours whose power, toughness or mana value the trigger reads (`Sum(p, Moved(CARRIED))`) | `GET` of it out of the set before its `MOVE_SET` ([`super::results::carry`]); `REFLEX` with the number as its amount | 603.12, 608.2h |
 //! | `Draw(One(p), n)` | the player's draws of the turn before and after; `SUB`; the whole number ([`whole`]); the guard; `REFLEX` | 121.2, 121.6 |
 //! | `CreateTokens(k)` | `COLLECT_NEXT s0` ahead of the creation ops; `COUNT_SET rD, s0, #0` (the tokens that were made); the guard; `REFLEX` | 111.1 |
-//! | `Library(Surveil \| Scry(You, Fixed(n)))` | `COUNT` of your library before `SURVEIL`/`SCRY` (0 when `n <= 0` or library empty); the guard; `REFLEX` | 701.22b, 701.25b |
+//! | `Library(Surveil \| Scry(You, Fixed(n)))` | the `SURVEIL` or `SCRY`; `LOAD rD, #1`, or `#0` for `n <= 0` (done even with an empty library); the guard; `REFLEX` | 701.22b, 701.22d, 701.25c, 701.25d |
 //! | `Library(Shuffle(One(You)))` | `SHUFFLE ctx.controller`; `LOAD rD, #1`; the guard; `REFLEX` | 701.24a |
 //! | `KeywordAct(Connive(o, Fixed(n)))` | the connive; `LOAD rD, #1` (a permanent connives even if some of it was impossible); the guard; `REFLEX` | 701.50f |
 //! | `AddMana` / `AddManaMore` / `AddManaCounted` | `POOL_COUNT` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 106.3 |
@@ -835,7 +835,7 @@ fn performing(
         Effect::Draw(p, n) => drawn(p, (n, some), e, c, t),
         Effect::CreateTokens(_) | Effect::TokensEnter(_) => made(e, c, t),
         Effect::Library(x) => library_op(x, e, c, t),
-        Effect::KeywordAct(_) => always(e, c, t),
+        Effect::KeywordAct(_) => done_or_not(1, e, c, t),
         Effect::AddMana(_)
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
@@ -1000,40 +1000,25 @@ fn made(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Instruction `e`, which is always performed (CR 701.24a, 701.50f).
-fn always(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Instruction `e`, whose being performed (`done`, 1 or 0) no board changes (CR 701.24a, 701.50f).
+fn done_or_not(done: u8, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     super::line(e, c, t)?;
     let r = t.reg()?;
-    t.lines.push(format!("LOAD r{r}, #1"));
+    t.lines.push(format!("LOAD r{r}, #{done}"));
     t.done = Some(r);
     Ok(())
 }
 
-/// `Library` (`Surveil`, `Scry`, `Shuffle`) before a reflexive trigger:
-/// surveil/scry of 0 or an empty library does nothing (CR 701.22b, 701.25b);
-/// shuffling your own library is always performed (CR 701.24a).
+/// `Library` (`Surveil`, `Scry`, `Shuffle`) before a reflexive trigger: each is done even if some or
+/// all of its actions were impossible, as with an empty library (CR 701.22d, 701.24a, 701.25d); a
+/// surveil or scry of 0 is no event (CR 701.22b, 701.25c).
 fn library_op(x: &Library, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
-        Library::Surveil(PlayerRef::You, Value::Fixed(k))
-        | Library::Scry(PlayerRef::You, Value::Fixed(k)) => {
-            let r = t.reg()?;
-            if *k <= 0 {
-                super::line(e, c, t)?;
-                t.lines.push(format!("LOAD r{r}, #0"));
-            } else {
-                let lib = ObjSet::Zone {
-                    zone: Zone::Library,
-                    players: Some(PlayerSet::One(PlayerRef::You)),
-                    filter: Filter::Any,
-                };
-                let f = super::filter_ref(c, &super::set_filter_owner(&lib)?.filter, t)?;
-                t.lines.push(format!("COUNT r{r}, {f}"));
-                super::line(e, c, t)?;
-            }
-            t.done = Some(r);
-            Ok(())
-        }
-        Library::Shuffle(PlayerSet::One(PlayerRef::You)) => always(e, c, t),
+        Library::Surveil(PlayerRef::You, Value::Fixed(..=0))
+        | Library::Scry(PlayerRef::You, Value::Fixed(..=0)) => done_or_not(0, e, c, t),
+        Library::Surveil(PlayerRef::You, Value::Fixed(_))
+        | Library::Scry(PlayerRef::You, Value::Fixed(_))
+        | Library::Shuffle(PlayerSet::One(PlayerRef::You)) => done_or_not(1, e, c, t),
         _ => Err("engine:reflexive after Library".into()),
     }
 }

@@ -56,6 +56,8 @@ pub(super) struct Has {
     pub(super) crimes: bool,
     /// Any def's "damage is prevented" (`Program::has_prevented_trigger`, CR 615.13).
     pub(super) prevented: bool,
+    /// Any def's "a player activates an ability" (`Program::has_activated_trigger`, CR 602.2).
+    pub(super) activated: bool,
     /// Any def's ops give a seat a rule for the turn (`Program::has_turn_rules`, CR 611.2a).
     pub(super) turn_rules: bool,
     /// Any def's condition or count reads the crime tally (CR 700.13, 500.4).
@@ -136,6 +138,7 @@ impl ScenarioProgram {
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
             yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
+            activated: any(|r| r.triggers.iter().any(|t| matches!(t.on, On::Activated(_)))),
             prevented: any(|r| r.triggers.iter().any(|t| t.on == On::DamagePrevented)),
             crimes: any(|r| r.triggers.iter().any(|t| t.on == On::CommitsCrime)),
             crime_reads: false,

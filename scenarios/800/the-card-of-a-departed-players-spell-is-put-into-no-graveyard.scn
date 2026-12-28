@@ -1,0 +1,49 @@
+# Four seats. p1 leaves while their own spell asks p2. The rest of its text happens (CR 608.2m), then the card leaves the
+# game with its owner (CR 800.4a): p3's enchantment, which triggers on each card that goes to a graveyard, does not trigger.
+scenario the-card-of-a-departed-players-spell-is-put-into-no-graveyard
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave choice trigger
+def "Stand-in Reliquary" enchantment triggered to-graveyard another "GAIN_LIFE ctx.controller, #1; RET"
+def "Surge Rite" sorcery cost {R} target player does "CHOOSE_MAY r1, r0; LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Surge Rite" as @k
+card p3 battlefield "Stand-in Reliquary"
+mana p1 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p1 concede
+p2 choose no
+
+[expect]
+life p2 39
+stale @k
+stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 40
+decision p2 priority begin-combat

@@ -1,0 +1,37 @@
+# Four seats. A real creature (Oracle id d6c008c7-6c87-4677-ba0e-6d95f10d10bc) has its controller reveal three
+# cards in place of the draw of the draw step: the two real creature cards (14c8f55d-d177-4c25-a931-ebeb9e6062a0)
+# go to their hand and the other one to the bottom of their library (CR 614.11). No card is drawn.
+scenario a-real-draw-replaced-by-a-reveal-of-three-takes-every-creature-card
+cites 614.11 401.4
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw decision oracle multiplayer
+def "Card A" oracle d6c008c7-6c87-4677-ba0e-6d95f10d10bc
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Card C" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Card C" as @l3
+card p1 library "Filler Card" as @l4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority draw
+zone @l1 hand
+zone @l3 hand
+library p1 @l4 @l2
+events Reveal 3
+events Draw 0

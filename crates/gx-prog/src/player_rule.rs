@@ -122,10 +122,17 @@ pub mod kind {
     /// much instead (CR 614.1, 120.3a), always or on a condition ([`gate`](super::gate) in `n`).
     pub const DAMAGE_FLOOR: u8 = 25;
 
+    /// The seat may play cards from exile, each for its own costs (CR 305.1, 601.3, 607.2a): the cards
+    /// [`PlayerRule::filter`] passes or, without one, those exiled with the permanent that has the
+    /// rule. [`from_exile`](super::from_exile) in `n` names the terms; always or on a condition
+    /// ([`gate`](super::gate) in `n`). No rule for a turn has this kind: a row of the turn holds
+    /// only a kind below 16.
+    pub const PLAY_FROM_EXILE: u8 = 26;
+
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
     pub const fn is_permit_or_shown(k: u8) -> bool {
-        is_permit(k) || k == SHOWN
+        is_permit(k) || k == SHOWN || k == PLAY_FROM_EXILE
     }
 
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
@@ -183,6 +190,9 @@ pub mod shown {
     pub const HAND: u8 = 4;
     /// Each player sees only their own such cards, at any time (CR 401.5); without it every player does.
     pub const ALONE: u8 = 8;
+    /// The face-down creatures that other players control, always with [`ALONE`]: the seat sees them
+    /// (CR 708.5).
+    pub const FACE_DOWN: u8 = 0x10;
 }
 
 /// The bits of a [`kind::CANT_BE_TARGETED`] rule's `n`: the low seven are the place in the face's
@@ -288,7 +298,7 @@ pub mod gate {
     }
 
     /// Whether a rule of kind `k` may hold under a condition: a play permission
-    /// ([`kind::is_permit`]), hexproof, additional land plays, "as though they had flash", a limit on
+    /// ([`kind::is_permit`], [`kind::PLAY_FROM_EXILE`]), hexproof, additional land plays, "as though they had flash", a limit on
     /// untapping and a floor of life.
     pub const fn takes(k: u8) -> bool {
         kind::is_permit(k)
@@ -299,6 +309,7 @@ pub mod gate {
                     | kind::FLASH_FOR
                     | kind::UNTAP_LIMIT
                     | kind::DAMAGE_FLOOR
+                    | kind::PLAY_FROM_EXILE
             )
     }
 
@@ -310,6 +321,20 @@ pub mod gate {
             None
         }
     }
+}
+
+/// The low five bits of a [`kind::PLAY_FROM_EXILE`] rule's `n`; its condition is above them ([`gate`]).
+pub mod from_exile {
+    /// The cards that are lands may be played (CR 305.1).
+    pub const LANDS: u8 = 1;
+    /// The others may be cast (CR 601.3).
+    pub const CASTS: u8 = 2;
+    /// Mana of any type may be spent to cast them (CR 609.4b).
+    pub const ANY_MANA: u8 = 4;
+    /// They may be cast as though they had flash (CR 601.3e, 702.8a).
+    pub const FLASH: u8 = 8;
+    /// Only during the seat's turns (CR 102.1).
+    pub const YOUR_TURN: u8 = 16;
 }
 
 /// The bits of a [`kind::PLAY_FROM_TOP`] rule's `n`.
@@ -399,6 +424,11 @@ pub fn bans(rules: &[PlayerRule]) -> bool {
 /// Whether `rules` hold a [`kind::CANT_BE_TARGETED`] (CR 115.1).
 pub fn guards(rules: &[PlayerRule]) -> bool {
     rules.iter().any(|r| r.what() == kind::CANT_BE_TARGETED)
+}
+
+/// Whether `rules` hold a [`kind::PLAY_FROM_EXILE`] (CR 601.3).
+pub fn plays_exile(rules: &[PlayerRule]) -> bool {
+    rules.iter().any(|r| r.what() == kind::PLAY_FROM_EXILE)
 }
 
 /// Whether `rules` hold a [`kind::SKIP_STEP`] (CR 614.10).

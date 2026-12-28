@@ -411,39 +411,9 @@ pub(crate) fn look_at_zone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(())
 }
 
-/// Marks the candidates of the frame at `at` for a scry or surveil: the
-/// cards of `seat`'s library at the positions in `mask` (bit `p`: the `p`th
-/// card from the top; CR 701.22a, 701.25a).
-pub(crate) fn begin_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: u16,
-    seat: u8,
-    mask: u8,
-) -> Result<(), StepError> {
-    let s = cx.g.regions().slots.len();
-    let base = usize::from(at) + SET + set_bytes(s);
-    for p in 0..8usize {
-        if mask >> p & 1 == 0 {
-            continue;
-        }
-        let slot = {
-            let r = cx.g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)))
-                .get(p)
-                .copied()
-        };
-        let Some(slot) = slot.map(usize::from).filter(|&i| i < s) else {
-            continue;
-        };
-        let w = base + slot / 64 * 8;
-        let v = cx.read(w, 8) | 1 << (slot % 64);
-        cx.set(w, 8, v)?;
-    }
-    Ok(())
-}
-
 /// Marks the cards at `slots` as the candidates of the frame at `at`: the
-/// cards a mulligan bottomed, still to be ordered (CR 103.5).
+/// cards a mulligan bottomed, still to be ordered (CR 103.5), or the top cards of a library that a
+/// scry, a surveil or a manifest dread offers.
 pub(crate) fn begin_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,

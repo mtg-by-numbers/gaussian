@@ -1,0 +1,80 @@
+# Oracle id 1206b672-e075-45ba-97d4-7c3012be062d: of six cards with the name, four are taken: two from the hand, one from the graveyard, one
+# from the library; two cards are drawn, not four (CR 608.2h). Cast again, it finds none in the hand: no draw.
+scenario a-real-spell-exiles-up-to-four-cards-of-a-name-and-the-hand-is-drawn-again
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle search exile hand
+def "Card A" oracle 1206b672-e075-45ba-97d4-7c3012be062d
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gate" oracle bf75a3d1-f184-4b48-a913-21caee1db084
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 hand "Card A" as @t
+card p2 hand "Gate" as @kept
+card p2 hand "Ox" as @h0
+card p2 hand "Ox" as @h1
+card p2 graveyard "Ox" as @g0
+card p2 graveyard "Ox" as @g1
+card p2 library "Ox" as @d0
+card p2 library "Ox" as @d1
+card p2 library "Filler Card" x 6
+mana p1 {2}{U}{U}{B}{B}
+tape shuffle p2 1 2 3 4 5 6 7
+tape shuffle p2 1 2 3 4 5
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Ox"
+
+[expect]
+decision p1 choose
+offered choose @h0
+offered choose @g0
+offered choose @d0
+not-offered choose @kept
+
+[actions]
+p1 choose @h0
+p1 choose @h1
+p1 choose @g0
+p1 choose @d0
+
+[expect]
+decision p1 priority main1
+zone @h0 exile
+zone @h1 exile
+zone @g0 exile
+zone @d0 exile
+zone @g1 graveyard
+zone @kept hand
+count p2 hand 3
+count p2 library 5
+count p1 hand 1
+events Shuffle 1
+
+[actions]
+p1 cast @t target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Gate"
+p1 choose done
+
+[expect]
+zone @kept hand
+count p2 hand 3
+count p2 library 5
+events Shuffle 2

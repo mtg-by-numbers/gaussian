@@ -4,7 +4,7 @@
 
 use super::Driver;
 use super::drive::PASSES;
-use crate::dsl::{Arg, Verb};
+use crate::dsl::{Arg, Verb, Zone};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Payment, Target};
 
@@ -51,9 +51,33 @@ impl Driver<'_> {
             return Ok(());
         };
         if !self.next_pays_or_cancels(at, by) && self.mana_window_for(by)? {
+            let cast = self.spell_on_top()?;
             self.pay_auto(at, by)?;
+            // A cost nobody can pay takes the cast back (CR 601.2h, 734.1), and the engine
+            // says nothing of it: the choice that cast it is refused.
+            if let Some(card) = cast
+                && !self.on_stack_or_battlefield(&card)?
+            {
+                return Err(Refusal::illegal("the cost of the cast cannot be paid"));
+            }
         }
         Ok(())
+    }
+
+    /// A handle of the card that is the top spell of the stack.
+    fn spell_on_top(&mut self) -> Result<Option<String>, Refusal> {
+        let read = self.read()?;
+        Ok((read.zones.iter())
+            .find(|z| z.0 == Zone::Stack)
+            .and_then(|z| z.2.first())
+            .filter(|o| !o.stack_ability)
+            .and_then(|o| o.handles.first().cloned()))
+    }
+
+    fn on_stack_or_battlefield(&mut self, handle: &str) -> Result<bool, Refusal> {
+        Ok((self.read()?.zones.iter())
+            .filter(|z| matches!(z.0, Zone::Stack | Zone::Battlefield))
+            .any(|z| z.2.iter().any(|o| o.handles.iter().any(|h| h == handle))))
     }
 
     /// Passes priority while the stack holds a trigger that will pose the

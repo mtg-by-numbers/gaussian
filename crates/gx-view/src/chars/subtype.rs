@@ -18,11 +18,11 @@ mod worn;
 pub use worn::{fill_host_entry, fill_host_of, fill_worn, fill_worn_walk};
 
 use super::{ChEntry, ID, ch_flag, kw};
-use crate::ce::part::{Op, Part, Program, copy_val};
+use crate::ce::part::{Op, Part, Program, copy_val, layout};
 use crate::derive::DeriveError;
 use gx_prog::filter::{
-    self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, atom::family,
-    object_subtypes,
+    self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, atom,
+    atom::family, object_subtypes,
 };
 use gx_prog::subtype_kinds::ty;
 
@@ -454,6 +454,7 @@ pub fn candidate(
                 }
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
+        was_cast: false,
         defender: 0,
         // CR 122.1: the object's counter cells are store state, which a layer
         // walk does not have: a caller that has the store fills it
@@ -499,7 +500,11 @@ pub fn fill_printed(
         && !(gx_state::mutant::on("printed-ability-hand-only")
             && s.zone != gx_state::zone::hand(usize::from(s.owner())))
     {
-        c.printed = prog.printed_abilities(s.card, s.face);
+        c.printed = prog.printed_abilities(s.card, s.face) & !atom::printed::NOW;
+        // CR 712.1: the compiler asks it of cards alone, and a copied face changes nothing of them.
+        if layout::double_faced(prog.layout(s.card)) {
+            c.printed |= atom::printed::TWO_FACES;
+        }
         // Engine point (CR 702.77b): reinforce is lost in a library and on the
         // battlefield (zone numbers 3k).
         if s.zone % 3 == 0 && gx_state::mutant::on("reinforce-lost-in-library-and-battlefield") {
@@ -605,6 +610,9 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
 pub fn fill_facts(c: &mut Candidate, w: u64, paid: u16) {
     const PAID: u8 = 1 << (gx_prog::filter::atom::fact::PAID_OPTION - 16);
     c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
+    // CR 601.2a, 707.10: 0 is put onto the battlefield, a token or a copy.
+    c.was_cast = gx_state::facts::get(w, gx_state::facts::ZONE) != 0
+        || gx_state::mutant::on("was-cast-true-when-put");
     c.turn_history = gx_state::facts::turn_history_byte(w) | (u8::from(paid != 0) * PAID);
 }
 
@@ -621,7 +629,8 @@ pub fn paid_options(s: &gx_state::store::d01_store_identity_zones::Slot) -> u16 
 
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or
 /// held by last-known information), when `f` tests a keyword family
-/// (CR 702.51a): one bit test for a filter that does not. A face-down object
+/// (CR 702.51a), and the abilities it has now when `f` tests those ([`super::abilities`]): one bit
+/// test for a filter that does neither. A face-down object
 /// has the profile's face, which has none (CR 708.2a). `spill` is the view's `chars_spill`, where the
 /// abilities an effect gave the object stand (CR 113.10), and empty for one that is gone, whose given
 /// abilities are not kept.
@@ -633,6 +642,10 @@ pub fn fill_family(
     prog: &dyn Program,
     e: &ChEntry,
 ) {
+    if !f.reads_printed() {
+        return;
+    }
+    super::abilities::fill(c, f, prog, e, super::abilities::Given::Pool(spill));
     if f.reads_family() && !gx_state::mutant::on("family-filter-reads-nothing") {
         let face = copy_val::face(e.copy);
         if face & copy_val::PROFILE == 0 {

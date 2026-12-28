@@ -107,7 +107,7 @@ fn craft_one_artifact_lowers_to_exile_self_and_material_then_return_transformed(
                 players: None,
                 filter: Filter::SameObject(ObjRef::SourceCard),
             }),
-            to: Dest::BattlefieldTransformed,
+            to: Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed),
             tapped: false,
             controller: PlayerRef::OwnerOf(ObjRef::SourceCard),
         }
@@ -140,7 +140,7 @@ fn real_craft_cards_lower() {
         let card = index.lower_one(id).expect("lowers").expect("a card");
         let dbg = format!("{:?}", card.card.abilities);
         assert!(
-            dbg.contains("BattlefieldTransformed"),
+            dbg.contains("BattlefieldTurned(Transformed)"),
             "{id}: expected a transformed return in {dbg}"
         );
     }

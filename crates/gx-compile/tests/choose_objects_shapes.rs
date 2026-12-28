@@ -143,6 +143,29 @@ fn exile_until_the_source_leaves_guards_and_holds_the_picks() {
     );
 }
 
+/// CR 610.3: a card goes back to the zone it was exiled from, and the return is to the battlefield: the
+/// creature cards of a graveyard refuse where the creatures of the battlefield compile.
+#[test]
+fn a_set_of_a_graveyard_exiled_until_the_source_leaves_refuses() {
+    let of = |zone| {
+        let set = ObjSet::Zone {
+            zone,
+            players: None,
+            filter: Filter::Type(CardType::Creature),
+        };
+        let b = body(vec![
+            Effect::Move(set, Destination::Exile),
+            Effect::ReturnAfter {
+                objects: ObjSet::Moved(0),
+                until: ObjRef::Source,
+            },
+        ]);
+        routine::compile(&b, &Subtypes::default()).map(|_| ())
+    };
+    assert_eq!(of(Zone::Battlefield), Ok(()));
+    assert_eq!(of(Zone::Graveyard), Err("compile:return after".into()));
+}
+
 /// "Return any number, creatures you control get +X/+X, X the number returned":
 /// the pump reads the moved set before the fill of the creatures reuses `s0`.
 #[test]

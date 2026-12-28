@@ -1,0 +1,89 @@
+# CR 603.2, 115.9b. The creature with Oracle id 0a66ce8b makes a token as it enters, and copies an ability its
+# controller activates that targets a creature or a player: the token's, with a creature as its target, and one with a
+# player. An ability that targets only a land, and one with no target, are not heard.
+scenario a-real-creature-copies-an-ability-that-targets-a-creature-or-a-player
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy oracle multiplayer
+def "Card A" oracle 0a66ce8b-af99-411f-8ecb-52a5d2f6af3d
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 battlefield "Card P" as @p
+card p1 battlefield "Card X" as @x
+card p1 battlefield "Card X" as @y
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Forest" tapped as @f
+await @t "Mercenary"
+mana p1 {R}{W}{3}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+zone @t battlefield
+
+[actions]
+p1 activate @p target p2
+[expect]
+events TriggerPend 2
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+life p2 39
+
+[actions]
+p1 activate @x x 1 target @f
+[expect]
+events TriggerPend 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @y x 0
+[expect]
+events TriggerPend 2
+stack 1

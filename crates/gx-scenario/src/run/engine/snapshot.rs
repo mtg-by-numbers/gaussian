@@ -512,7 +512,11 @@ impl<G: Layout> Game<G> {
         let zn = self.zone_number(z, seat);
         let slots: Vec<u16> = {
             let r = self.g.regions();
-            zone::segment(r.order, r.zones, r.index, zn).to_vec()
+            let left = zone::left_seats(&r.header.seat_fields);
+            // CR 800.4a: an ability that only finishes its text (608.2m) is no object on the stack.
+            let there = |i: &u16| !zone::ceased(&r.slots[usize::from(*i)], r.n, left);
+            let all = zone::segment(r.order, r.zones, r.index, zn).iter();
+            all.copied().filter(there).collect()
         };
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)
             .map_err(|e| refused(format!("chars pull failed: {e:?}")))?;

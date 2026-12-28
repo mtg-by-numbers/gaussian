@@ -40,6 +40,27 @@ fn the_release_shapes_lower_and_read_every_field() {
     assert_eq!(filter(&v).expect("the nonland count lowers"), want);
 }
 
+/// The same two facts in the words of an event (CR 700.4, 404.1). "Milled" is narrower than "put
+/// there from a library" (CR 701.17a), and another window is another question: both refuse.
+#[test]
+fn the_event_form_lowers_and_its_neighbours_refuse() {
+    let of = |event: &str, window: &str| {
+        filter(&json(&format!(
+            r#"{{"kind":"History","args":{{"event":"{event}","window":"{window}"}}}}"#
+        )))
+    };
+    for (event, from) in [
+        ("DiedOrPutFromBattlefield", Some(Zone::Battlefield)),
+        ("PutIntoGraveyard", None),
+    ] {
+        assert_eq!(of(event, "ThisTurn"), Ok(Filter::ArrivedThisTurn(from)), "{event}");
+        assert!(of(event, "ThisCombat").is_err(), "{event}");
+    }
+    for event in ["Milled", "Discarded", "CycledOrDiscarded"] {
+        assert_eq!(of(event, "ThisTurn"), Err("ObjectFilter::History".to_owned()), "{event}");
+    }
+}
+
 /// A zone the arrival code folds into "any other zone", and a missing `from`,
 /// stay refused by name.
 #[test]

@@ -260,7 +260,7 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
             let expr = ann_orig
                 .and_then(|a| a.get("targets")?.arr()?.get(*s))
                 .and_then(|t| t.get("count")?.get("UpTo"))
-                .ok_or_else(|| shape("cost count"))?;
+                .ok_or_else(|| shape("target count"))?;
             let max = crate::lower::filter::number(expr)?;
             if let (Some(ao), Some(bo)) = (ann_orig, bd_orig)
                 && let Some(res) = reflexive_run(ao, bo, max.clone())

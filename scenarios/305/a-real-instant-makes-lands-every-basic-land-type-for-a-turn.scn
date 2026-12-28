@@ -1,0 +1,51 @@
+# Until end of turn the lands its controller controls gain all basic land types, and that player draws a card
+# (Oracle id c4c1e49d-5f14-486c-acf2-1952512b12b2). A land that enters later has none of them, and in the next turn no land has.
+scenario a-real-instant-makes-lands-every-basic-land-type-for-a-turn
+cites 305.7 611.2c
+source cr-rule 305.7
+seats 3
+format commander
+tag layers mana oracle
+def "Bent Land" oracle c4c1e49d-5f14-486c-acf2-1952512b12b2
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Bare Waste" as @waste
+card p1 hand "Bare Waste" as @late
+card p1 hand "Bent Land" as @bend
+mana p1 {C}{C}
+card p3 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bend
+p1 pass
+p2 pass
+p3 pass
+p1 play @late
+
+[expect]
+subtype @waste Plains
+subtype @waste Island
+subtype @waste Swamp
+subtype @waste Mountain
+subtype @waste Forest
+not-subtype @late Plains
+not-subtype @late Island
+not-subtype @late Swamp
+not-subtype @late Mountain
+not-subtype @late Forest
+count p1 hand 1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-subtype @waste Plains
+not-subtype @waste Island
+not-subtype @waste Swamp
+not-subtype @waste Mountain
+not-subtype @waste Forest

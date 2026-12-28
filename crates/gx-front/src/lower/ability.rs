@@ -20,6 +20,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
+mod again;
 mod costs;
 mod event;
 mod nest;
@@ -99,17 +100,11 @@ pub(super) fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
 /// One `TargetSpec` at announcement position `at`; `chosen`: the caller lowers who chooses it
 /// ([`chooser`]).
 fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
-    // An M1 lane's target spec (SEAM-M1), else today's checks.
-    if let Some(r) = super::lanes::target(t, at) {
-        return r;
-    }
     if t.get("slot").and_then(Value::int) != Some(at as i64) {
         return Err(shape("target slot order"));
     }
-    if count_one(field(t, "count"))? != 1
-        || !empty(t.get("constraints"))
-        || !null(t.get("distribute"))
-    {
+    let one = count_one(field(t, "count")).map_err(|_| shape("target count"))?;
+    if one != 1 || !empty(t.get("constraints")) || !null(t.get("distribute")) {
         return Err(shape("target count"));
     }
     if !chosen && !null(t.get("chooser")) {
@@ -403,8 +398,10 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         Some("Repeat") => super::effects::repeated(a)?,
+        Some("RepeatProcess") => again::effect(a)?,
         Some("ChangeSpell") => super::effects::spell_effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
+        Some("GameEffect") => super::replace_made::game_effect(a)?,
         Some("ChooseAction") => super::flow::choose_action(a)?,
         Some("EffectOn") => super::effect_on::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
@@ -630,7 +627,8 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     if ins.is_empty() {
         return Err(shape("empty body"));
     }
-    let mut effects = match super::players::took::body(ins) {
+    let counted = super::library::zones::body(ins);
+    let mut effects = match counted.or_else(|| super::players::took::body(ins)) {
         Some(r) => r?,
         None => {
             use super::result_set::kept::{results, unnamed};
@@ -708,6 +706,11 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
 fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     if let Some(x) = once::without_limit(x) {
         return triggered(&x, orig_ev).map(once::limited);
+    }
+    if let Some((x, ev)) =
+        event::not_a_mana_ability(x, orig_ev).or_else(|| super::dmgtrig::dealt_by(x, orig_ev))
+    {
+        return triggered(&x, &ev);
     }
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, orig_ev) {
@@ -877,9 +880,10 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     if let Some(why) = super::lanes::blocking::refused(a) {
         return Err(why);
     }
-    if let Some(r) =
-        super::play::of_copies(a).or_else(|| super::keyword_act::assimilate::ability(a))
-    {
+    let read = super::play::of_copies(a)
+        .or_else(|| super::keyword_act::assimilate::ability(a))
+        .or_else(|| again::ability(a));
+    if let Some(r) = read {
         return r;
     }
     let implied = super::lanes::m1p_implied::whole(a);
@@ -943,6 +947,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         }
         // CR 603.2d: an ability that makes another trigger an additional time.
         Some("TriggerRule") => super::again::ability(x),
+        Some("DamageCantBePrevented") => super::replace::not_prevented(x),
         Some("Prototype") => super::proto::ability(x),
         Some("OpeningHand") => super::opening::ability(x),
         Some("Backup") => super::backup::ability(x),

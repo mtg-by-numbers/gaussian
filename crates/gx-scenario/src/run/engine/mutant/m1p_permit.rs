@@ -93,6 +93,18 @@ group! {
     /// An effect that permits a cast from a graveyard offers the aftermath half alone (CR 709.3,
     /// 702.127a). Engine point `aftermath-hides-the-first-half`.
     AftermathHidesTheFirstHalf,
+    /// "You may play cards exiled with this" lets its player play every card in exile (CR 607.2a broken).
+    ExileRuleIgnoresLink,
+    /// A permission over the cards in exile with a counter covers those without one (CR 611.3a broken).
+    ExileRuleIgnoresFilter,
+    /// "During your turn" holds in every turn (CR 611.3a broken).
+    ExileRuleAnyTurn,
+    /// A permission to cast spells from exile plays a land too (CR 601.1a broken).
+    ExileRuleCastsLands,
+    /// A cast from exile takes the mana its cost names though mana of any type may be spent (CR 609.4b broken).
+    ExileRuleOwnMana,
+    /// "As though they had flash" gives an exiled card no other time to be cast (CR 601.3b broken).
+    ExileRuleNoFlash,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -120,6 +132,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FreeCastTakesASecondCost, "free-cast-takes-a-second-cost"),
     (M::GraveTypeListsPrintedFace, "grave-type-lists-the-printed-face"),
     (M::AftermathHidesTheFirstHalf, "aftermath-hides-the-first-half"),
+    (M::ExileRuleIgnoresLink, "exile-rule-ignores-link"),
+    (M::ExileRuleIgnoresFilter, "exile-rule-ignores-filter"),
+    (M::ExileRuleAnyTurn, "exile-rule-any-turn"),
+    (M::ExileRuleCastsLands, "exile-rule-casts-lands"),
+    (M::ExileRuleOwnMana, "exile-rule-own-mana"),
+    (M::ExileRuleNoFlash, "exile-rule-no-flash"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -240,6 +258,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-back-face-is-cast-from-the-hand-without-paying-its-mana-cost",
             "a-real-fused-spell-is-cast-from-the-hand-without-paying-its-mana-cost",
             "a-real-half-is-cast-from-the-hand-without-paying-its-mana-cost",
+            "a-real-sorcery-lets-every-face-be-cast-from-the-graveyard-this-turn",
             "a-real-top-card-is-cast-as-a-half-and-never-fused",
             "a-real-top-card-is-cast-as-the-face-the-permission-names",
         ],
@@ -282,6 +301,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-aftermath-card-is-cast-as-the-half-of-few-enough-mana-value",
         ],
     ),
+    (M::ExileRuleIgnoresLink, &["607.2a"], &["a-real-specters-permission-is-over-the-cards-it-exiled-and-ends-as-it-leaves"]),
+    (M::ExileRuleIgnoresFilter, &["611.3a"], &["a-real-hoarder-plays-cards-of-others-with-its-counters-whoever-put-them-there", "a-real-frog-plays-the-cards-its-player-owns-with-a-croak-counter"]),
+    (M::ExileRuleAnyTurn, &["611.3a"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash"]),
+    (M::ExileRuleCastsLands, &["601.1a"], &["a-real-permission-to-cast-exiled-spells-plays-no-land-and-holds-in-any-turn"]),
+    (M::ExileRuleOwnMana, &["609.4b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash", "a-real-hoarder-plays-cards-of-others-with-its-counters-whoever-put-them-there", "a-real-thief-casts-the-exiled-card-only-while-seven-cards-are-in-the-graveyard"]),
+    (M::ExileRuleNoFlash, &["601.3b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash"]),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -305,6 +330,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FreeCastTakesASecondCost, "gx-core::control::cast::origin"),
     (M::GraveTypeListsPrintedFace, "gx-core::control::cast::origin"),
     (M::AftermathHidesTheFirstHalf, "gx-core::control::cast::faces"),
+    (M::ExileRuleIgnoresLink, "gx-core::control::cast::origin::exile_rule"),
+    (M::ExileRuleIgnoresFilter, "gx-core::control::cast::origin::exile_rule"),
+    (M::ExileRuleAnyTurn, "gx-core::control::cast::origin::exile_rule"),
+    (M::ExileRuleCastsLands, "gx-core::control::cast::origin::exile_rule"),
+    (M::ExileRuleOwnMana, "gx-core::control::cast::origin::exile_rule"),
+    (M::ExileRuleNoFlash, "gx-core::control::cast::origin::exile_rule"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

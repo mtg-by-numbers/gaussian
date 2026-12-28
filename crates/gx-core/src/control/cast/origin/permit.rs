@@ -8,6 +8,11 @@
 //! terms of one ([`terms`]) and for what a new turn does to a row ([`turned`]).
 //!
 //! - A mark names an object: a card that left and came back is another (CR 400.7).
+//! - The mark of a permission over the cards exiled with its source ([`Permit::exiled_with`]) names that
+//!   source, there or gone, and the cards are asked for each time: one that it exiles later is covered
+//!   too (CR 611.2c, 607.2a).
+//! - "One of them" ([`Permit::one`]) is one mark for one play: [`used`] says which the play uses up, and
+//!   its row is freed as the cast begins, under the cast's own mark, or as the land is played.
 //! - Each permission on a card counts by itself: two players may each have one, and one player two.
 //!   A free cast is offered beside one at the card's own cost (CR 118.9a).
 //! - "Until end of turn" is over in the cleanup step, also when a player gets priority there
@@ -31,7 +36,7 @@ use gx_view::derive::{Buffer, Program, ViewId};
 use super::super::SlotWalk;
 use super::spend::Spend;
 use crate::control::land::land_faces;
-use crate::control::{Ctx, GameStore, step};
+use crate::control::{Ctx, GameStore, StepError, step};
 use crate::marks::link::{PLAY_PERMIT, play_permit};
 
 /// The mark's bit that says its last turn has begun.
@@ -131,21 +136,48 @@ pub(super) struct Terms {
     pub two: bool,
 }
 
-/// The card a row marks while it is still the same object in exile or a graveyard (CR 400.7).
-fn marked<G: GameStore>(g: &mut G, rec: &LinkedAbilityRecord) -> Option<(u16, u16)> {
-    let (o, r) = (ObjRef::from_u32(rec.owner), g.regions());
+/// The slot and card of `owner` while it is still the same object in exile or a graveyard (CR 400.7).
+fn marked<G: GameStore>(g: &mut G, owner: u32) -> Option<(u16, u16)> {
+    let (o, r) = (ObjRef::from_u32(owner), g.regions());
     let s = r.slots.get(usize::from(o.slot))?;
     let public = s.zone == zone::exile(r.n) || super::exile_permit::in_graveyard(s.zone, r.n);
     (s.incarnation == o.incarnation && public).then_some((o.slot, s.card))
 }
 
-/// The permission of row `i` of the link pool with its mark's card, when it is `seat`'s and open,
-/// and its condition holds.
+/// The link of "exiled with this" on a face that tells no two of them apart; the compile makes no such
+/// permission on another face (`gx-compile::routine::cast_permit`).
+const LINK: u16 = 0;
+
+/// The card in `slot` when the permission `p` of a mark on `owner` is for it (CR 400.7, 607.2a).
+fn names<G: GameStore>(g: &mut G, p: &Permit, owner: u32, slot: u16) -> Option<u16> {
+    if !p.exiled_with {
+        return marked(g, owner).filter(|m| m.0 == slot).map(|m| m.1);
+    }
+    let r = g.regions_ref();
+    let s = r.slots.get(usize::from(slot));
+    let card = s.filter(|s| s.zone == zone::exile(r.n))?.card;
+    let any = gx_state::mutant::on("exiled-with-permit-takes-any-card");
+    (any || crate::exec::exiled_by(&r, LINK, owner, slot)).then_some(card)
+}
+
+/// Whether row `i` is a permission for the card in `slot`, whoever has it, open or not.
+fn on<G: GameStore>(g: &mut G, prog: &dyn Program, i: usize, slot: u16) -> bool {
+    let rec = (g.regions().links.get(i)).filter(|rec| rec.link == PLAY_PERMIT);
+    rec.copied().is_some_and(|rec| {
+        let with = prog.permit(parts(rec.value).1).filter(|p| p.exiled_with);
+        with.map_or(ObjRef::from_u32(rec.owner).slot == slot, |p| {
+            names(g, p, rec.owner, slot).is_some()
+        })
+    })
+}
+
+/// The permission of row `i` of the link pool with the object its mark names, when it is `seat`'s and
+/// open, and its condition holds.
 fn held<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'a, '_, J, L, G, C>,
     seat: u8,
     i: usize,
-) -> Option<(&'a Permit, (u16, u16))> {
+) -> Option<(&'a Permit, u32)> {
     let r = cx.g.regions();
     let rec = *r.links.get(i).filter(|rec| rec.link == PLAY_PERMIT)?;
     let cursor = r.turn_plan.cursor;
@@ -157,10 +189,12 @@ fn held<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !mine || !open(p, rec.value, cursor) {
         return None;
     }
-    let card = marked(cx.g, &rec)?;
+    if !p.exiled_with {
+        marked(cx.g, rec.owner)?;
+    }
     // The wrong engine (`held-permit-condition-ignored`) never asks.
     let asked = p.cond.kind != cond::NONE && !gx_state::mutant::on("held-permit-condition-ignored");
-    (!asked || holds(cx, p, (seat, rec.owner))).then_some((p, card))
+    (!asked || holds(cx, p, (seat, rec.owner))).then_some((p, rec.owner))
 }
 
 /// Whether the condition of `p` holds for `seat` (CR 611.2a). Views that can't be made now hold
@@ -206,20 +240,115 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) {
     let prog = cx.env.derive.prog;
     for i in 0..cx.g.regions().links.len() {
-        let Some((p, (slot, card))) = held(cx, seat, i) else {
+        let Some((p, owner)) = held(cx, seat, i) else {
             continue;
         };
-        let ok = if lands {
-            land_faces(prog, prog.features().faces, card) != 0
-                && (!p.cast_only || gx_state::mutant::on("permit-row-cast-only-plays-lands"))
+        let all = if p.exiled_with {
+            0..cx.g.regions().slots.len() as u16
         } else {
-            prog.face(card, 0).types & LAND == 0
-                && super::faced::faces_of(prog, card).any(|f| covers(prog, p, seat, (card, f)))
+            let slot = ObjRef::from_u32(owner).slot;
+            slot..slot + 1
         };
-        if ok {
-            walk.insert(slot);
+        for slot in all {
+            if let Some(card) = names(cx.g, p, owner, slot)
+                && plays(prog, p, seat, card, lands)
+            {
+                walk.insert(slot);
+            }
         }
     }
+}
+
+/// Whether `p` lets `seat` play `card` as a land (`lands`), or cast one of its faces.
+fn plays(prog: &dyn Program, p: &Permit, seat: u8, card: u16, lands: bool) -> bool {
+    if lands {
+        land_faces(prog, prog.features().faces, card) != 0
+            && (!p.cast_only || gx_state::mutant::on("permit-row-cast-only-plays-lands"))
+    } else {
+        prog.face(card, 0).types & LAND == 0
+            && super::faced::faces_of(prog, card).any(|f| covers(prog, p, seat, (card, f)))
+    }
+}
+
+/// The price a cast that begins with the cast-as mode `mode`, the frame's price `how` and `free` pays by
+/// ([`price`]); `None` for a face-down one, which any permission but a free one allows (CR 702.37c).
+fn paid(mode: u8, how: u16, free: bool) -> Option<u8> {
+    use super::super::price as frame;
+    use super::exile_permit::{HELD_CAST_AS, HELD_CAST_AS_COLOUR, HELD_CAST_AS_TWO};
+    match (mode, how & 0xFF) {
+        _ if free => Some(price::FREE),
+        (gx_state::event::emit::cast_as::FACE_DOWN, _) => None,
+        (HELD_CAST_AS, _) | (_, frame::ANY_TYPE) => Some(price::ANY_TYPE),
+        (HELD_CAST_AS_COLOUR, _) | (_, frame::ANY_COLOUR) => Some(price::ANY_COLOUR),
+        (HELD_CAST_AS_TWO, _) | (_, frame::TWO) => Some(price::TWO),
+        _ => Some(price::OWN),
+    }
+}
+
+/// The row that `seat` uses up by playing the card in `slot`, still in exile, as its face `face`: that of
+/// a permission to play one card of several (CR 601.3). `cast` is how a cast is paid for (its mode, the
+/// frame's price, free), `None` for a land play. No row where a permission without a count allows the
+/// same play: that one is used, since nobody is asked and it costs its player nothing.
+pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    cast: Option<(u8, u16, bool)>,
+) -> Option<u16> {
+    let prog = cx.env.derive.prog;
+    if prog.side_flags() & gx_prog::side::flag(gx_prog::side::PERMIT) == 0
+        || !crate::marks::any_mark(cx.g, PLAY_PERMIT)
+        || gx_state::mutant::on("one-of-permit-never-used-up")
+    {
+        return None;
+    }
+    let pays = cast.map(|(mode, how, free)| paid(mode, how, free));
+    let mut one = None;
+    for i in 0..cx.g.regions().links.len() {
+        let Some((p, owner)) = held(cx, seat, i) else {
+            continue;
+        };
+        let Some(card) = names(cx.g, p, owner, slot) else {
+            continue;
+        };
+        // The cast listed beside that of a permission that exiles is not by it ([`both`]).
+        if p.into_exile && cast.is_some_and(|c| c.0 == super::TURN) {
+            continue;
+        }
+        let by = match pays {
+            None => plays(prog, p, seat, card, true),
+            Some(None) => p.price != price::FREE && covers(prog, p, seat, (card, face)),
+            Some(Some(how)) => p.price == how && covers(prog, p, seat, (card, face)),
+        };
+        // Engine point (CR 601.3): wrong, any play of the card uses the permission for one up.
+        let any = gx_state::mutant::on("one-of-permit-used-up-by-any-play");
+        match (by || any && p.one, p.one) {
+            (true, true) if any => return u16::try_from(i).ok(),
+            (true, false) if !any => return None,
+            (true, true) => one = one.or(u16::try_from(i).ok()),
+            _ => {}
+        }
+    }
+    // A permanent's own rule for the card has no count either.
+    let ruled = match pays {
+        None => super::exile_rule::plays_land(cx, seat, slot),
+        Some(how) => how != Some(price::FREE) && super::exile_rule::terms(cx, seat, slot).is_some(),
+    };
+    one.filter(|_| !ruled)
+}
+
+/// Frees row `row`, which a play used up ([`used`]).
+pub(in crate::control) fn use_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: Option<u16>,
+) -> Result<(), StepError> {
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let b = cx.batch()?;
+    let clear = gx_state::event::Event::new(gx_state::event::EventKind::LinkClear, b);
+    cx.emit_with(&clear.with_c(u32::from(row)), &[])?;
+    Ok(())
 }
 
 /// How `seat` may cast face `face` of the card in `slot` by these permissions; `None` when it has
@@ -236,16 +365,16 @@ pub(super) fn terms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     for i in 0..cx.g.regions().links.len() {
         // The wrong engine (`held-permit-any-mana-everywhere`) gives the terms of one card to every
         // card of the seat.
-        let here = (cx.g.regions().links.get(i)).is_some_and(|r| {
-            r.link == PLAY_PERMIT
-                && (ObjRef::from_u32(r.owner).slot == slot
-                    || gx_state::mutant::on("held-permit-any-mana-everywhere"))
-        });
-        if !here {
+        let all = gx_state::mutant::on("held-permit-any-mana-everywhere")
+            && (cx.g.regions().links.get(i)).is_some_and(|r| r.link == PLAY_PERMIT);
+        if !all && !on(cx.g, prog, i, slot) {
             continue;
         }
         let t: &mut Terms = out.get_or_insert_default();
-        let Some((p, (_, card))) = held(cx, seat, i) else {
+        let Some((p, _)) = held(cx, seat, i) else {
+            continue;
+        };
+        let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
         if !covers(prog, p, seat, (card, face)) {
@@ -287,10 +416,9 @@ pub(super) fn both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let (mut plain, mut exiling) = (false, false);
     for i in 0..cx.g.regions().links.len() {
-        let here = (cx.g.regions().links.get(i))
-            .is_some_and(|r| r.link == PLAY_PERMIT && ObjRef::from_u32(r.owner).slot == slot);
-        if here
-            && let Some((p, (_, card))) = held(cx, seat, i)
+        if on(cx.g, prog, i, slot)
+            && let Some((p, owner)) = held(cx, seat, i)
+            && let Some(card) = names(cx.g, p, owner, slot)
             && covers(prog, p, seat, (card, face))
         {
             match p.price {

@@ -48,7 +48,7 @@ pub enum Step {
 }
 
 mod trigger_event;
-pub use trigger_event::TriggerEvent;
+pub use trigger_event::{PlayerDeed, TriggerEvent};
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
 /// it holds.
@@ -284,16 +284,29 @@ pub struct Limits {
     pub any_player: bool,
     /// Only once, for the object's life (CR 602.5b, 400.7).
     pub once: bool,
+    /// The keyword the ability is printed as, which a trigger may name.
+    pub sort: Option<AbilitySort>,
+}
+
+/// A sort of activated ability a trigger may name ("whenever you activate an exhaust ability").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AbilitySort {
+    /// Its cost has a loyalty symbol (CR 606.1); never on [`Limits`], the cost says it.
+    Loyalty,
+    /// Boast (CR 702.142a).
+    Boast,
+    /// Exhaust (CR 702.177a).
+    Exhaust,
+    /// Power-up (CR 702.193a).
+    PowerUp,
+    /// Outlast (CR 702.107a).
+    Outlast,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a
 /// permanent enters (CR 614.1, 614.1a, 615.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Repl {
-    /// "Prevent all combat damage that would be dealt to this permanent":
-    /// combat damage only, recipient the source, the whole amount (CR 615.1,
-    /// 510.2).
-    PreventCombatDamageToSelf,
     /// "If you would gain life, you gain that much plus `n` instead": the
     /// event's amount plus `n`, to the same player (CR 614.1a).
     GainLifePlus(u8),
@@ -462,6 +475,8 @@ pub enum Repl {
     /// that many are created instead": each creation row of the controller
     /// is repeated `n` times, each copy a token of its own (CR 614.1a, 111.1).
     TokensTimes(u8),
+    /// The same of tokens created under any player's control.
+    AnyTokensTimes(u8),
     // #4800 (D-LABEL append; SIGN)
     /// "If one or more tokens would be created under your control, those
     /// tokens plus an additional `token` are created instead" (`instead`
@@ -630,6 +645,8 @@ pub enum Repl {
         later: bool,
         /// What that player does in place of the one draw.
         instead: DrawnInstead,
+        /// They may ("you may skip that draw instead", CR 614.10): declined, the card is drawn.
+        optional: bool,
     },
 }
 
@@ -647,6 +664,9 @@ pub enum DrawnInstead {
     // fam-replace (appended)
     /// This is done in its place, a fixed number of it (CR 614.6).
     Step(crate::shield::BodyStep),
+    /// The player who would draw follows these instructions: they may ask, look at cards and read
+    /// what they did (CR 121.6, 614.11).
+    Run(Box<crate::effect::Body>),
 }
 
 /// One ability of a face.

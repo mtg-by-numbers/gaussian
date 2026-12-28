@@ -191,12 +191,28 @@ fn lowest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Does every "until" return of the lowest such batch at once (CR 610.3d).
 /// `Ok(false)` when none is pending; `Ok(true)` once they are done, or wait
 /// in a `Replace` frame (an entry choice of the returning objects, D4).
-pub(super) fn returns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn returns<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
-    let Some(batch) = lowest(cx) else {
-        return Ok(false);
-    };
+    // Each step of a round asks this, so all it does when nothing waits is look.
+    match lowest(cx) {
+        Some(batch) => returned(cx, batch).map(|()| true),
+        None => Ok(false),
+    }
+}
+
+/// Does the returns of `batch` ([`returns`]).
+#[cold]
+#[inline(never)]
+fn returned<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    batch: u16,
+) -> Result<(), StepError> {
     let drop = cx.batch()?;
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::super::stall)?;
     match run_all(cx, batch, drop) {
@@ -221,8 +237,7 @@ pub(super) fn returns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
     }
     commit_guard::<J, L, G>(cx.g, cx.log, m)
-        .map_err(|e| StepError::from(gx_state::event::EmitError::Mark(e)))?;
-    Ok(true)
+        .map_err(|e| StepError::from(gx_state::event::EmitError::Mark(e)))
 }
 
 /// Pending row `i`, when it is a `ONE_SHOT` row of `batch`.

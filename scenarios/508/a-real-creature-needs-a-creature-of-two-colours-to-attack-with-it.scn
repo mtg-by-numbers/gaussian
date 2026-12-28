@@ -1,0 +1,55 @@
+# Card A (Oracle id e28e1921) attacks only if a black or a green creature attacks too. The red giant
+# is none; the green bear is one. The creature with defender (Oracle id 35e684fd) can never attack,
+# so it is no company.
+scenario a-real-creature-needs-a-creature-of-two-colours-to-attack-with-it
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Cat" oracle e28e1921-797b-4e6e-8058-3929af46eeb5
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Cat" as @a
+card p1 battlefield "Stand-in Giant" as @raider
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Giant" as @last
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @raider p3
+
+[expect]
+done-not-offered
+offered attack @bear p2
+not-offered attack @last p2
+
+[actions]
+p1 attack @bear p4
+
+[expect]
+done-offered
+offered attack @last p2
+not-offered attack @wall p2
+
+[actions]
+p1 attack done
+
+[expect]
+attacking @a
+attacking @raider
+attacking @bear
+out-of-combat @last

@@ -1,0 +1,56 @@
+# The equipped creature gets +X/+0 for the number of times this ability has resolved this turn, this time among them
+# (Oracle id 82ebd4fa). A second one with the same name counts for itself alone: +1 and then +2 of the first, +1 of
+# the other.
+scenario a-real-equipment-counts-the-times-its-ability-resolved-this-turn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag equipment oracle multiplayer
+def "Stand-in Club" oracle 82ebd4fa-9db1-4723-8305-8b8a9ce958e2
+def "Three Drop" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Three Drop" as @c
+card p1 battlefield "Stand-in Club" as @a attached @c
+card p1 battlefield "Stand-in Club" as @b attached @c
+mana p1 {6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c 4
+toughness @c 3
+
+[actions]
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c 6
+toughness @c 3
+
+[actions]
+p1 activate @b ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c 7
+toughness @c 3

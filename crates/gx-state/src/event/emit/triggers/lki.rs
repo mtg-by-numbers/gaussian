@@ -15,7 +15,7 @@ pub(super) fn lki_ref(r: u16) -> u16 {
 
 /// The LKI row of an ability object's field `v` ([`lki_ref`]'s inverse).
 #[inline]
-fn lki_row(v: u16) -> u16 {
+pub(super) fn lki_row(v: u16) -> u16 {
     v.checked_sub(1).unwrap_or(NO_LKI)
 }
 
@@ -201,6 +201,9 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.save_row::<{ region::LKI }, _>(target::LKI, Lki::SIZE * k, &b, ev)?;
             self.free_word::<{ region::LKI }>(target::LKI_FREE, k / 32, ev)?;
+            if let Some(rows) = self.image_rows_of(&prior) {
+                self.image_rows_free_save(rows, ev)?;
+            }
             self.lki_spill_free_save(k, ev)?;
         }
         Ok(())
@@ -271,12 +274,16 @@ impl<B: MarkOps> Regions<'_, B> {
             return;
         };
         if prior.refs <= n {
+            let held = self.image_rows_of(&prior);
             self.set_bit(region::LKI, target::LKI_FREE, k, true);
             self.lki_spill_free_put(k);
             if let Some(x) = self.lki.get_mut(k) {
                 *x = Lki::ZERO;
             }
             self.patch_drop_put(patch::lki_patch(&prior.chars_copy));
+            if let Some(rows) = held {
+                self.ability_lki_put(rows);
+            }
         } else if let Some(x) = self.lki.get_mut(k) {
             x.refs -= n;
         }
@@ -320,7 +327,7 @@ impl<B: MarkOps> Regions<'_, B> {
             let old = lki_from_bytes(&img).old;
             self.spills_counters(&mut spills, old)?;
             self.spills_attached(&mut spills, old)?;
-            self.spills_blocking(&mut spills, old);
+            self.spills_blocking(&mut spills, old, ev.cause & pending_lki::FOUGHT != 0);
         }
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
         let obj = lki_from_bytes(&img).old;
@@ -339,6 +346,61 @@ impl<B: MarkOps> Regions<'_, B> {
         p.source_lki = lki_row as u16;
         if let Some(x) = self.pending.get_mut(row) {
             *x = p;
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    /// `DelayedAdd` with [`delayed_add::SOURCE`] (CR 603.7d, 608.2h): the record in row `ev.c`
+    /// takes the staged image as its source's last-known row, one reference that `DelayedEnd`
+    /// gives back (D17). A record that names a row already is left as it is.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fold_delayed_source(
+        &mut self,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let bad = EmitError::BadOperand(K::DelayedAdd);
+        let row = ev.c() as usize;
+        if row >= self.delayed.len() || is_free(self.delayed_free, row) {
+            return Err(EmitError::Stale(ev.c()));
+        }
+        let mut rec = self.delayed.get(row).copied().ok_or(bad)?;
+        let words = payload.get(ev.a as usize..).ok_or(bad)?;
+        let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
+        let facts = if ev.cause & delayed_add::FACTS != 0 {
+            let w = words.get(LKI_WORDS..).ok_or(bad)?;
+            Some(crate::facts::from_words(w).ok_or(bad)?)
+        } else {
+            None
+        };
+        if rec.named_lki != NO_LKI {
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
+        let (lki_row, fresh) = self.lki_find(&img, None).ok_or(lki_full(1))?;
+        // Journal everything first (all or nothing).
+        let mut spills = Spills::EMPTY;
+        if fresh {
+            let old = lki_from_bytes(&img).old;
+            self.spills_counters(&mut spills, old)?;
+            self.spills_attached(&mut spills, old)?;
+            // The row is shared: a trigger that asks what fought the object may find it made here.
+            self.spills_blocking(&mut spills, old, true);
+        }
+        self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
+        self.patch_hold_save(lki_img_patch_fresh(fresh, &img), K::DelayedAdd, ev.batch)?;
+        self.lki_save(lki_row, fresh, ev.batch)?;
+        self.save_row::<{ region::PENDING }, _>(
+            target::DELAYED,
+            Delayed::SIZE * row,
+            &delayed_to_bytes(&rec),
+            ev.batch,
+        )?;
+        // Then write.
+        self.lki_hold(lki_row, fresh, &img, 1, facts, &mut spills);
+        rec.named_lki = lki_row as u16;
+        if let Some(x) = self.delayed.get_mut(row) {
+            *x = rec;
         }
         Ok((ObjRef::NONE, Touched::default()))
     }

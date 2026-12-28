@@ -1,0 +1,51 @@
+# Four seats. A real sorcery (Oracle id 2d4e0e0f-7167-40a4-ad76-2d5b45223eaa) asks for a creature type other than one. The
+# caster leaves the game at that question, so the next player answers it (CR 800.4g, 800.4h), and that one type is still
+# not offered.
+scenario a-real-type-choice-other-than-one-type-keeps-that-when-its-chooser-leaves
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle choice layers
+def "Stand-in Change" oracle 2d4e0e0f-7167-40a4-ad76-2d5b45223eaa
+def "Stand-in Wall" oracle a55202a9-bddb-40df-b93f-06678ae1e0ea
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 hand "Stand-in Change" as @s
+card p2 battlefield "Stand-in Wall" as @wall
+card p3 battlefield "Stand-in Elf" as @e
+mana p1 {U}{U}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose Wall
+offered choose Goblin
+
+[actions]
+p1 concede
+
+[expect]
+decision p2 choose
+not-offered choose Wall
+offered choose Elf
+
+[actions]
+p2 choose Elf
+
+[expect]
+subtype @wall Elf
+not-subtype @wall Wall
+stack 0

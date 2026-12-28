@@ -115,6 +115,7 @@ fn carries_group(on: On) -> bool {
         | On::Damage
         | On::BecomesTarget
         | On::PlayerBecomesTarget
+        | On::Activated(_)
         | On::Unattached
         | On::ControlChange
         | On::CreatesToken
@@ -131,6 +132,8 @@ fn carries_group(on: On) -> bool {
         | On::Dilemma
         | On::Scries
         | On::Surveils
+        | On::Proliferates
+        | On::CompletesDungeon
         | On::Amasses
         | On::GetsEnergy
         | On::Room

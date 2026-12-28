@@ -111,6 +111,14 @@ pub fn is_echo(b: &gx_ir::effect::Body) -> bool {
 }
 
 impl Rows {
+    /// What it tests as it enters: each condition, count and choice of something to copy (CR 614.12).
+    pub fn tests(&self) -> impl Iterator<Item = &Cond> {
+        let one = [&self.counted, &self.pair1_if, &self.reveal, &self.copy];
+        one.into_iter()
+            .flatten()
+            .chain(self.tapped_if.iter().flatten())
+    }
+
     /// The program record ([`gx_prog::enter::Entry`]).
     pub fn entry(&self) -> gx_prog::enter::Entry {
         use gx_prog::enter::flags;
@@ -172,10 +180,18 @@ impl Rows {
                 Some(Choose::CardName(of)) => {
                     crate::routine::choose_type::name_rule(of).map_or(0, |r| r + 1)
                 }
+                // CR 107.1: the code of its numbers plus 1 ([`row`] refuses a range with none).
+                Some(Choose::Number(lo, hi)) => number_code(lo, hi).map_or(0, |c| c + 1),
                 _ => 0,
             },
         }
     }
+}
+
+/// The code of an entry's numbers from `lo` to `hi` (CR 107.1), if the engine has one.
+fn number_code(lo: u8, hi: u8) -> Option<u8> {
+    let (lo, hi) = crate::routine::choose_type::ends(lo, hi);
+    gx_prog::chosen::number_code(lo, hi)
 }
 
 /// The kind of value the choice `c` keeps ([`gx_prog::chosen`]; CR 607.2,
@@ -187,6 +203,7 @@ const fn kept_kind(c: Choose) -> u8 {
         Choose::Word(_) => kind::WORD,
         Choose::Player | Choose::Opponent => kind::PLAYER,
         Choose::CardName(_) => kind::NAME,
+        Choose::Number(..) => kind::NUMBER,
         _ => kind::NONE,
     }
 }
@@ -320,6 +337,11 @@ fn choice(c: Choose, e: &Entry, rows: &mut Rows) -> Result<(), Refusal> {
         && crate::routine::choose_type::name_rule(of).is_none()
     {
         return Err("engine:card name rule".into());
+    }
+    if let Choose::Number(lo, hi) = c
+        && number_code(lo, hi).is_none()
+    {
+        return Err("engine:range of a chosen number".into());
     }
     rows.choose = Some(c);
     Ok(())

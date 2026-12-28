@@ -1,0 +1,41 @@
+# Each creature with two ki counters asks at the end step: the one its controller says no for keeps its upper half, and the
+# other flips (CR 710.1b).
+scenario a-real-ki-creature-may-stay-as-it-is
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Vigil" oracle 2358ffc2-6663-4ef3-b3a4-b036a4733ac6
+def "Raider" oracle 3d416f83-32b8-4dad-8e4d-3acd182bbe44
+
+[setup]
+card p1 battlefield "Vigil" as @v counter ki 2
+card p1 battlefield "Raider" as @r counter ki 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @r 2 2
+stats @v 3 4

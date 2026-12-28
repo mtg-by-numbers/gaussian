@@ -68,7 +68,8 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The ability an effect over players gives one of them (CR 611.2a, 611.2c), by the reader of the
-/// printed one: a ban on casting, a rule about the player (maximum hand size, land plays) or a
+/// printed one: a ban on casting or on an event that can't happen to them ("can't gain life"), a rule
+/// about the player (maximum hand size, land plays) or a
 /// change of what spells cost, a permission to play cards. `None` for any other duration or player, which keeps its refusal.
 fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
     use crate::lower::effects::{while_you_control_source, your_next_turn};
@@ -94,6 +95,11 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
     {
         return Some(rule);
     }
+    // A resolving effect marks each card in exile that it lets be played (CR 611.2c, 607.2a); the reader
+    // of the marks takes it.
+    if list.iter().any(super::permit::over_exile) {
+        return None;
+    }
     let players = affected.get("Players")?;
     // An effect about one player gives that player the ability; one about the opponents or about
     // everyone gives it to the controller (CR 109.5).
@@ -114,7 +120,12 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
                 ("affected".into(), affected),
                 ("changes".into(), changes.clone()),
             ]);
-            let read = super::ability(&x).or_else(|| crate::lower::costred::ability(&x))?;
+            // CR 101.2, 119.7: what can't happen to a player, by the reader of the printed ban.
+            let event =
+                || super::all_events_cant_happen(list).then(|| crate::lower::statics::ability(&x));
+            let read = super::ability(&x)
+                .or_else(|| crate::lower::costred::ability(&x))
+                .or_else(event)?;
             match read {
                 Ok(a) => a,
                 Err(e) => return Some(Err(e)),

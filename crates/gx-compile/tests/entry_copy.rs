@@ -7,7 +7,7 @@ gx_alloc::install!();
 use gx_compile::enter::{Rows, row};
 use gx_compile::filter::Subtypes;
 use gx_ir::enter::{CopyEntry, Entry};
-use gx_ir::filter::{CardType, Filter};
+use gx_ir::filter::{CardType, Filter, Zone};
 use gx_ir::keyword::Keyword;
 use gx_prog::spell::cond;
 
@@ -73,4 +73,42 @@ fn a_second_copy_entry_refuses() {
         row(&entry(true), &st, &mut rows).expect_err("refused"),
         "engine:enter copy twice"
     );
+}
+
+/// CR 400.7, 700.4: a copy test that asks how a card came to its graveyard has the game record it.
+#[test]
+fn a_copy_test_of_cards_put_there_from_the_battlefield_records_arrivals() {
+    let mut e = entry(false);
+    let died = Filter::ArrivedThisTurn(Some(Zone::Battlefield));
+    let mut rows = Rows::default();
+    row(&e, &Subtypes::default(), &mut rows).expect("compiles");
+    assert!(!rows.tests().any(|c| c.filter.reads_arrived()));
+    if let Some(c) = &mut e.copy {
+        c.filter = Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), died]);
+    }
+    let mut row_of = gx_compile::layout::Row::default();
+    row(&e, &Subtypes::default(), &mut row_of.enter).expect("compiles");
+    assert!(row_of.reads_arrivals());
+}
+
+/// CR 107.1, 614.12: the entry row keeps the lowest and the highest number of "choose a number between", and
+/// a range with no code refuses.
+#[test]
+fn an_entry_row_keeps_the_ends_of_its_number_choice() {
+    use gx_ir::enter::Choose;
+    let st = Subtypes::default();
+    let e = |lo, hi| Entry {
+        choose: Some(Choose::Number(lo, hi)),
+        ..Entry::default()
+    };
+    for (lo, hi) in [(0, 10), (1, 10), (6, 31)] {
+        let mut rows = Rows::default();
+        row(&e(lo, hi), &st, &mut rows).expect("compiles");
+        let code = rows.entry().except.checked_sub(1).expect("a code");
+        assert_eq!(gx_prog::chosen::numbers(code), (lo, hi));
+    }
+    for (lo, hi) in [(0, 32), (7, 31), (4, 4)] {
+        let r = row(&e(lo, hi), &st, &mut Rows::default());
+        assert_eq!(r.map(|_| ()), Err("engine:range of a chosen number".to_owned()));
+    }
 }

@@ -120,7 +120,8 @@ fn enters_too<G: EmitStore + ?Sized>(
 /// stages one token of the rider's face for the replacement's controller as a
 /// child of the row, in a slot of its own, part of the same modified event, so
 /// it enters tapped when the row does (CR 614.6; the attack of the effect that
-/// makes the row collects it with the others, 508.4); "that many ... instead"
+/// makes the row collects it with the others, 508.4); "plus that many" stages one for each
+/// creation row the entry meets, a child of that row; "that many ... instead"
 /// gives the row that face, its count, slot and flags kept.
 pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     g: &mut G,
@@ -167,39 +168,44 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     } else {
         1
     };
-    // The row is tapped only when the effect's own words say so: another effect's "enters tapped"
-    // meets the row and the added token later, each by itself (CR 616.1g, 614.12).
     // Engine point (CR 614.6, wrong): the added token is never tapped.
-    let tapped = if gx_state::mutant::on("added-token-untapped") {
-        0
-    } else {
-        ev.flags() & enter_face::CREATE_TAPPED
-    };
-    for k in 0..many {
-        let slot = fresh_slot(g, rows, ev)?.a & 0xFFFF;
-        let of = if many > 1 && super::rider::made_for(&ev) {
-            // The rows added so far stand right behind the row.
+    let untapped = gx_state::mutant::on("added-token-untapped");
+    let mut from = at;
+    for _ in 0..many {
+        // One token for each the effect makes, each like its own: it stands right behind that row, so
+        // it enters attacking whom that one attacks (CR 508.4, 614.1a) and is made in place of the
+        // same event (614.6).
+        // Engine point (CR 508.4, 614.1a, wrong): all of them are like the first.
+        let next = if many > 1 && !gx_state::mutant::on("added-tokens-all-like-the-first") {
             let met = rows.rows();
-            let old = |i: &usize| !(at + 1..=at + k).contains(i);
-            (0..rows.n)
-                .filter(old)
-                .filter_map(|i| met.get(i))
-                .filter(|r| is_create(r) && affected_ok(g, prog, ch, e, (r, met)))
-                .nth(k)
-                .copied()
-                .unwrap_or(ev)
+            let meets = |&i: &usize| {
+                let r = met.get(i);
+                r.is_some_and(|r| is_create(r) && affected_ok(g, prog, ch, e, (r, met)))
+            };
+            (from..rows.n).find(meets).unwrap_or(at)
         } else {
-            ev
+            at
         };
+        let of = *rows.ev.get(next).ok_or(ReplError::Staging)?;
+        // The row is tapped only when the effect's own words say so: another effect's "enters tapped"
+        // meets the row and the added token later, each by itself (CR 616.1g, 614.12).
+        let tapped = if untapped {
+            0
+        } else {
+            of.flags() & enter_face::CREATE_TAPPED
+        };
+        let slot = fresh_slot(g, rows, of)?.a & 0xFFFF;
         let make = Event::zone_move(
-            ev.batch,
+            of.batch,
             slot | u32::from(token) << 16,
-            ev.c(),
+            of.c(),
             Cause::Create,
         )
         .with_b(u32::from(token) | u32::from(seat) << 24)
         .with_flags(CREATE_EXTRA | tapped);
-        rows.insert_child(at, super::rider::for_move_of(make, &of))?;
+        rows.insert_child(next, super::rider::for_move_of(make, &of))?;
+        // Past the row and the token just added to it.
+        from = next + 2;
     }
     Ok(())
 }

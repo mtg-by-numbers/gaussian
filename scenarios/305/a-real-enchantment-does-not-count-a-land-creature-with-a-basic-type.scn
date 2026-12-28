@@ -1,0 +1,46 @@
+# Four seats. A real enchantment (Oracle id e6eff050) gives creatures with no abilities +2/+2. While all lands are 2/2
+# creatures, a basic land has the mana ability of its type (CR 305.6) and stays 2/2, as does a land that prints some.
+# One whose own abilities basic types replaced has theirs (CR 305.7). One that lost all abilities has none and is 4/4.
+scenario a-real-enchantment-does-not-count-a-land-creature-with-a-basic-type
+cites 305.6
+source cr-rule 305.6
+seats 4
+format commander
+tag layers oracle multiplayer
+engine-only "the sizes are read from the state alone: a cast would only put the same objects where they are"
+def "Tri Canopy" oracle c8f8fbf0-4f51-4a5c-82f9-99917513df6d
+def "Stand-in Glyphs" oracle e6eff050-f1f6-49ce-a92e-1d1e13e51084
+def "Stand-in Hush" oracle 0c729806-3a23-491e-847f-23a394d27291
+def "Stand-in Revolt" oracle 0df0503b-25e7-499b-a703-a867f2da790c
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Well" oracle 03fe19bb-8e22-4030-8299-2ddd2d5a7eb2
+
+[setup]
+card p1 battlefield "Stand-in Glyphs"
+card p1 battlefield "Stand-in Revolt"
+card p1 battlefield "Stand-in Forest" as @f
+card p2 battlefield "Stand-in Forest" as @o
+card p2 battlefield "Stand-in Well" as @w
+card p2 battlefield "Stand-in Well" as @t
+card p2 battlefield "Tri Canopy" attached @t
+card p1 battlefield "Stand-in Hush" attached @o as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @f 2 2
+stats @o 4 4
+stats @w 2 2
+stats @t 2 2
+
+[actions]
+p1 op ATTACH_TO @h @w
+
+[expect]
+stats @f 2 2
+stats @o 2 2
+stats @w 4 4

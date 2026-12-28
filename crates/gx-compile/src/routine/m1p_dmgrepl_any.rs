@@ -58,6 +58,15 @@ pub(crate) fn edit(dk: DamageClass, how: DamageHow) -> Result<ReplDef, Refusal> 
         }
         DamageHow::Plus(n) => set(routine::ADD, u16::from(n)),
         DamageHow::Minus(n) => set(routine::ADD, LESS | u16::from(n)),
+        DamageHow::CantBePrevented => {
+            // Wrong compile (`UnpreventedAsUndealt`): it is the dealing that can't happen.
+            let undealt = crate::toggle::on("unprevented-as-undealt");
+            let what = if undealt { 0 } else { routine::NOT_PREVENTED };
+            ReplDef {
+                class: crate::replace::class::CANT,
+                ..set(routine::NONE, what)
+            }
+        }
         DamageHow::HalfDown => set(routine::MULTIPLY, LESS | 2),
     })
 }
@@ -148,6 +157,7 @@ fn redirect_parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
         To::Controller => p::DAMAGE_TO_CONTROLLER,
         To::AttachedHost => p::DAMAGE_TO_HOST,
         To::SourceController => p::DAMAGE_TO_DEALER,
+        To::HostController => p::DAMAGE_TO_HOST_CONTROLLER,
         To::Target(_) | To::Object(_) => return Err("engine:static redirect to target".into()),
     };
     Ok((

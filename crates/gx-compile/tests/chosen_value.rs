@@ -497,10 +497,10 @@ fn a_name_chosen_in_a_resolution_is_kept_or_refused() {
             first: false,
         }))
     };
-    let name = || Effect::ChooseCardName(CardNames::default());
+    let name = || Effect::ChooseCardName(PlayerRef::You, CardNames::default());
     for (choice, f) in [
         (name(), Filter::ChosenName),
-        (Effect::ChooseCreatureType, Filter::ChosenType),
+        (Effect::ChooseCreatureType(None), Filter::ChosenType),
     ] {
         for then in [cheaper(f.clone()), on_cast(f)] {
             let got = spell(choice.clone(), then);

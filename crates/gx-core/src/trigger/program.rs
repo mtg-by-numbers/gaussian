@@ -64,6 +64,11 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
         (On::Fights, act_kind::FOUGHT) => true,
         (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
         (On::Crewed, act_kind::CREWED) => true,
+        // CR 602.2, 606.1: who activates it, and whether it is an ability of that sort; the object path
+        // then tests its source.
+        (On::Activated(sort), act_kind::ACTIVATED) => {
+            super::activated::fits(sort, at.ev) && seat_ok(t.seat, event_seat(g, at.ev), ctl)
+        }
         // CR 709.5i: the Room's controller test is in the row's filter.
         (On::FullyUnlock, act_kind::FULLY_UNLOCKED) => true,
         _ => false,
@@ -111,7 +116,7 @@ fn other_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// Whether an `Act` of `cause` names an object a row's subject test reads.
-fn declared_cause(cause: u8) -> bool {
+pub(super) fn declared_cause(cause: u8) -> bool {
     matches!(
         cause,
         act_kind::BLOCKERS_DECLARED
@@ -123,6 +128,7 @@ fn declared_cause(cause: u8) -> bool {
             | act_kind::FOUGHT
             | act_kind::CREWED
             | act_kind::FULLY_UNLOCKED
+            | act_kind::ACTIVATED
     )
 }
 
@@ -135,6 +141,7 @@ fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
             | gx_prog::spell::On::ControlChange
             | gx_prog::spell::On::Exerts
             | gx_prog::spell::On::Crewed
+            | gx_prog::spell::On::Activated(_)
     ) {
         seat::ANY
     } else {
@@ -269,9 +276,11 @@ fn entered_ok(on: On, ev: &gx_state::event::Event) -> bool {
     if on == On::EntersAttacking {
         // Engine points (CR 508.4, 508.3a): none is heard, or a declared one is too.
         return !gx_state::mutant::on("entered-attacker-unheard")
+            // A marker names no attacker (`act::joins`): the rows it stands for are heard.
+            && !crate::act::joins::is(ev)
             && (entered || gx_state::mutant::on("declared-attacker-enters"));
     }
-    !entered
+    !entered && !crate::act::joins::is(ev)
 }
 
 /// The event tests that run after the per-kind arms and before the object
@@ -586,6 +595,8 @@ fn row_condition_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> bool {
     let mut test = |x: &gx_prog::spell::Cond| match x.kind {
         cond::NONE => true,
+        // CR 603.4, 603.7c: what the record itself holds.
+        cond::HOLDS => super::held::still(g, e),
         cond::TESTED => {
             let ev = (at.ev, super::attack::named_player(t, at.ev));
             super::cond::tested::holds((g, d, prog), &t.effect, x, (ctl, e.source), ev)
@@ -689,6 +700,10 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
         // CR 708.7, 708.9: a face-down card revealed as it is cast is no permanent turned face up.
         Some(K::TurnFaceUp) if ev.seat() == SEAT_NONE => return false,
+        // CR 309.7: the event that counts a completed dungeon names the player alone.
+        Some(K::Designate) if t.on == On::CompletesDungeon => {
+            return keyword::dungeon_done(ev) && seat_ok(t.seat, ev.seat(), ctl);
+        }
         Some(K::Designate) if !keyword::monstrous_ok(t.on, ev) => return false,
         // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
         // fall through to the object path (subject, `this` relation, filter).
@@ -724,12 +739,14 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return false;
         }
     }
-    if (t.seat == seat::ANY || t.on == gx_prog::spell::On::ControlChange) && t.filter.is_any() {
+    if (t.seat == seat::ANY || matches!(t.on, On::ControlChange | On::Activated(_)))
+        && t.filter.is_any()
+    {
         return true;
     }
     let v = d.view();
     let si = slot_of(g, filter_subject(t, at));
-    let Some(ch) = keyword::subject_chars(g, &v, t.on, si, filter_subject(t, at)) else {
+    let Some(ch) = keyword::subject_chars(g, &v, t.on, si, (filter_subject(t, at), ev)) else {
         return false;
     };
     if !permanent_ok(t, &ch) {
@@ -747,11 +764,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch, ctl), e.source);
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
-        let attached = if t.filter.reads_attached() {
-            super::attached_of(r.slots, e.source)
-        } else {
-            0
-        };
+        let attached = attached_to(t, e, &r);
         let mut cx = FilterCx {
             controller: ctl,
             source: e.source,
@@ -769,6 +782,19 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         super::operand::fill(g, &v, &t.filter, &mut cx);
         pf::test(&t.filter, &c, &cx)
+    }
+}
+
+/// What the source of row `t` is attached to, when its filter asks (CR 301.5, 303.4).
+fn attached_to<B: ?Sized>(
+    t: &gx_prog::spell::Trigger<'_>,
+    e: &TrigEntry,
+    r: &gx_state::event::emit::Regions<'_, B>,
+) -> u32 {
+    match t.on {
+        _ if !t.filter.reads_attached() => 0,
+        On::Activated(_) => super::activated::host(r, e.source),
+        _ => super::attached_of(r.slots, e.source),
     }
 }
 
@@ -969,9 +995,9 @@ pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntr
     zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).len() >= 2
 }
 
-/// Fills the keyword families of a trigger subject for a filter that tests one (CR 702.51a): those
-/// of the face the subject has, live or held (a cast event's is a spell on the stack), and convoke
-/// that a static ability gives it ([`given_convoke`]). Out of line: few filters ask.
+/// Fills the keyword families and the abilities of a trigger subject for a filter that tests one
+/// (CR 702.51a, 113.10): those the subject has, live or held (a cast event's is a spell on the
+/// stack), and convoke that a static ability gives it ([`given_convoke`]). Out of line: few ask.
 #[cold]
 #[inline(never)]
 fn fill_subject_family<B: ?Sized>(
@@ -983,7 +1009,7 @@ fn fill_subject_family<B: ?Sized>(
 ) {
     let spill = si.map_or(&[][..], |_| view.0.chars_spill);
     chars::fill_family(c, f, spill, view.1, ch);
-    if view.1.has_cost_mods() {
+    if f.reads_family() && view.1.has_cost_mods() {
         given_convoke(c, view, r, si);
     }
     // A wrong read: the family asked as "was paid by tapping creatures".
@@ -1046,7 +1072,7 @@ fn fill_subject<B: ?Sized>(
         ..pf::FilterCx::default()
     };
     crate::facts::fill_damage_pair(c, f, r, &cx, obj);
-    if f.reads_family() {
+    if f.reads_printed() {
         fill_subject_family(c, f, view, r, (si, ch));
     }
     if let Some(si) = si {

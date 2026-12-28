@@ -29,6 +29,7 @@ use crate::filter::Refusal;
 use crate::toggle::on;
 use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation};
+use gx_ir::library::Library;
 use gx_ir::players::Seats;
 use gx_ir::value::Value;
 use gx_prog::op::choose_hand::{self, rule};
@@ -70,25 +71,109 @@ pub(super) fn tapper(s: &ObjSet, t: &Text<'_>) -> Result<String, Refusal> {
     }
 }
 
-/// Bits for the cause operand of the move of `Moved(k)` into a library: every player sees which card it is
-/// when it was picked out of cards revealed to them (CR 701.20a, 401.2).
+/// Bits for the cause operand of the move of `Moved(k)` into a library or a hand: every player sees which card it is
+/// when the cards were revealed to them, or it was picked out of such cards (CR 701.20a, 401.2). Of several
+/// that go together the engine tells nobody but their owner the order (401.4).
 pub(super) fn shown(k: u8, d: Destination, t: &Text<'_>) -> u16 {
-    // Scoped wrong compile (CR 401.2): only its owner knows where it went.
-    let ordered = matches!(
+    let asks = matches!(
         d,
-        Destination::LibraryTop | Destination::LibraryBottom | Destination::LibraryFromTop(_)
+        Destination::Hand
+            | Destination::LibraryTop
+            | Destination::LibraryBottom
+            | Destination::LibraryBottomRandom
+            | Destination::LibraryFromTop(_)
     );
-    if !ordered || crate::toggle::on("card-picked-from-a-revealed-hand-hidden") {
+    if !asks {
         return 0;
     }
-    let picks = crate::walk::all(t.effects);
-    let from = picks.iter().find_map(|e| match e {
-        Effect::Pick(x) if x.keep == k && x.also.is_empty() => Some(&x.from),
+    u16::from(open(k, t.effects)) * gx_prog::op::SHOWN_MOVE
+}
+
+/// Whether every player saw the cards of `Moved(k)` before any instruction of the body `list` moves them:
+/// the effect that made the set revealed them; or, for a set kept under an id, it was picked out of such
+/// cards (or is what that pick left), or an instruction that no branch can skip reveals it first.
+fn open(k: u8, list: &[Effect]) -> bool {
+    let seen = |s: &ObjSet| match s {
+        ObjSet::Moved(i) | ObjSet::MovedWhere(i, _) => *i != k && open(*i, list),
+        _ => false,
+    };
+    if !kept(k) {
+        let made = list.get(usize::from(k)).map(core::slice::from_ref);
+        let made = crate::walk::all(made.unwrap_or(&[]));
+        return made.iter().any(|e| reveals(e)) && !made.iter().any(|e| looks(e));
+    }
+    let picked = crate::walk::all(list).into_iter().find_map(|e| match e {
+        Effect::Pick(x) if x.keep == k || x.rest == Some(k) => Some(x),
         _ => None,
     });
-    let open = matches!(from, Some(ObjSet::Moved(i) | ObjSet::MovedWhere(i, _))
-        if matches!(t.effects.get(usize::from(*i)), Some(Effect::Reveal(_))));
-    u16::from(open) * gx_prog::op::SHOWN_MOVE
+    if picked.is_some_and(|x| seen(&x.from) && x.also.iter().all(seen)) {
+        return true;
+    }
+    revealed(k, list)
+}
+
+/// Whether an instruction of `list` itself, which no branch can skip, reveals `Moved(k)`, a set kept under an
+/// id, before anything may move it.
+fn revealed(k: u8, list: &[Effect]) -> bool {
+    let named = |s: &ObjSet| matches!(s, ObjSet::Moved(i) if *i == k);
+    let mut found = false;
+    for e in list {
+        match e {
+            Effect::Reveal(s) if named(s) => return true,
+            Effect::Kept(id, x) if matches!(&**x, Effect::Library(_)) => found = *id == k,
+            Effect::Library(x) => match &**x {
+                Library::RevealFound(_) if found => return true,
+                Library::Search { .. }
+                | Library::SearchUpTo { .. }
+                | Library::SearchPair { .. } => {
+                    found = false;
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+        // It is moved, or a branch may move it, before it is shown.
+        let moves = |e: &&Effect| match e {
+            Effect::Move(ObjSet::Moved(i) | ObjSet::MovedWhere(i, _), _) => *i == k,
+            _ => false,
+        };
+        if crate::walk::all(core::slice::from_ref(e)).iter().any(moves) {
+            return false;
+        }
+    }
+    false
+}
+
+/// Whether `e` lets some player look at cards the others do not see.
+fn looks(e: &Effect) -> bool {
+    match e {
+        Effect::LookAtTop { .. } => true,
+        Effect::Library(x) => matches!(
+            &**x,
+            Library::Search { .. }
+                | Library::SearchUpTo { .. }
+                | Library::SearchPair { .. }
+                | Library::LookArrange { .. }
+                | Library::LookTake { .. }
+                | Library::LookOther { .. }
+                | Library::Hideaway { .. }
+        ),
+        _ => false,
+    }
+}
+
+/// Whether `e` reveals to every player the cards a later `Moved` of it names (CR 701.20a).
+fn reveals(e: &Effect) -> bool {
+    match e {
+        Effect::Reveal(_) => true,
+        Effect::Library(x) => matches!(
+            &**x,
+            Library::RevealTops { .. }
+                | Library::RevealMatching { .. }
+                | Library::RevealAtRandom { .. }
+        ),
+        _ => false,
+    }
 }
 
 /// Whether each object `f` passes passes `one` as well: `one` is `f` or a part of it.

@@ -249,6 +249,9 @@ fn revealed_cards_compile_to_one_rule_for_each_subject() {
             assert_eq!(row.player_rules, [want]);
         }
     }
+    let row = compile(you(), Change::LookFaceDown).unwrap();
+    assert_eq!(row.player_rules.len(), 1);
+    assert_eq!(row.player_rules[0].n, shown::FACE_DOWN | shown::ALONE);
     let odd = Scope::Players(PlayerSet::One(PlayerRef::ActivePlayer));
     assert_eq!(
         compile(odd, Change::PlayRevealed { hand: true, alone: false }).err(),
@@ -296,5 +299,92 @@ fn a_permission_under_a_condition_compiles_with_its_row() {
     assert_eq!(row.player_rules[0].n, limited::TOP | limited::YOUR_TURN);
     assert!(row.repl_conds.is_empty());
     let got = compile(StaticCond::Monarch, from_top());
+    assert_eq!(got.err(), Some("engine:player rule scope".to_owned()));
+}
+
+/// The cards in exile that pass `f`, any player's.
+fn in_exile(f: Filter) -> Box<gx_front::ir::filter::ObjSet> {
+    Box::new(gx_front::ir::filter::ObjSet::Zone {
+        zone: gx_front::ir::filter::Zone::Exile,
+        players: None,
+        filter: f,
+    })
+}
+
+fn from_exile(f: Filter) -> Change {
+    Change::PlayFromExile {
+        cards: in_exile(f),
+        lands: true,
+        casts: true,
+        any_mana_type: true,
+        flash: false,
+    }
+}
+
+/// CR 305.1, 601.3, 607.2a: the cards exiled with the permanent are a rule with no filter, those with a
+/// counter a rule whose filter says so; the link beside another test, and every card in exile, refuse.
+#[test]
+fn a_permission_over_exile_compiles_to_one_rule() {
+    use gx_prog::player_rule::from_exile as bit;
+    let linked = Filter::ExiledWith { link: 0 };
+    let row = compile(you(), from_exile(linked.clone())).unwrap();
+    let want = PlayerRule {
+        kind: kind::PLAY_FROM_EXILE,
+        n: bit::LANDS | bit::CASTS | bit::ANY_MANA,
+        ..PlayerRule::NONE
+    };
+    assert_eq!(row.player_rules, [want]);
+    let counted = Filter::Counters {
+        kind: 0,
+        cmp: gx_front::ir::value::Cmp::Gt,
+        value: gx_front::ir::value::Value::Fixed(0),
+    };
+    let row = compile(you(), from_exile(counted)).unwrap();
+    assert!(!row.player_rules[0].filter.is_any());
+    for bad in [Filter::Any, Filter::AllOf(vec![creature(), linked])] {
+        let got = compile(you(), from_exile(bad));
+        assert_eq!(got.err(), Some("engine:play permission cards".to_owned()));
+    }
+}
+
+/// CR 611.3a: "during your turn" is a bit of the rule, alone or beside one condition that is a row.
+#[test]
+fn a_permission_over_exile_holds_in_its_players_turn_and_under_one_condition() {
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::{from_exile as bit, gate};
+    let compile = |cond| {
+        let card = Card {
+            types: vec![CardType::Enchantment],
+            abilities: vec![Ability::Static(StaticAbility {
+                scope: you(),
+                changes: vec![from_exile(Filter::ExiledWith { link: 0 })],
+                cond: Some(cond),
+            })],
+            ..Card::default()
+        };
+        layout::compile(&card, &Subtypes::default())
+    };
+    let history = || StaticCond::TurnHistory(gx_front::ir::arith::History::Attacked, 1);
+    for (cond, turn, rows) in [
+        (StaticCond::DuringYourTurn, true, 0),
+        (history(), false, 1),
+        (StaticCond::All(vec![StaticCond::DuringYourTurn, history()]), true, 1),
+    ] {
+        let row = compile(cond).unwrap();
+        let n = row.player_rules[0].n;
+        assert_eq!(n & bit::YOUR_TURN != 0, turn);
+        assert_eq!(row.repl_conds.len(), rows);
+        assert_eq!(gate::index(n), (rows == 1).then_some(0));
+    }
+    let two = StaticCond::All(vec![history(), StaticCond::LifeAtLeast(3)]);
+    assert_eq!(compile(two).err(), Some("engine:player rule scope".to_owned()));
+}
+
+/// A rule given for a turn packs a kind below 16 (`gx-core::marks::turn_rule`), so an effect that makes
+/// this permission refuses by name instead of giving another rule.
+#[test]
+fn an_effect_gives_no_permission_over_exile_for_a_turn() {
+    const { assert!(kind::PLAY_FROM_EXILE > 15) };
+    let got = compile(Scope::This, from_exile(Filter::ExiledWith { link: 0 }));
     assert_eq!(got.err(), Some("engine:player rule scope".to_owned()));
 }

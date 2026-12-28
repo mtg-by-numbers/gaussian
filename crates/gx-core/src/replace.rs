@@ -264,6 +264,12 @@ impl<'a> Rows<'a> {
         Ok(())
     }
 
+    /// Inserts `ev` after row `at` with nothing applied to it.
+    pub(crate) fn insert_plain(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
+        self.insert_child(at, ev)?;
+        self.set_applied(at + 1, EMPTY)
+    }
+
     /// Row `at`'s applied set.
     pub fn applied_of(&self, at: usize) -> Bits {
         self.applied.get(at).copied().unwrap_or(EMPTY)
@@ -367,7 +373,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok_hot(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
-            && damage_to::entry_ok(g, ch, kind, &e, ev)
+            && damage_to::entry_ok(g, prog, ch, &e, ev)
             && tokens::once_for_event(&e, ev, staged, |r| {
                 affected_ok(g, prog, ch, &e, (r, staged))
             })
@@ -522,6 +528,10 @@ pub fn rewrite<G: EmitStore + ?Sized>(
     }
     Ok(match routine::form(id) {
         routine::DROP => drop_row(rows, at, &ev),
+        routine::NONE if arg == routine::NOT_PREVENTED => {
+            set(rows, shield::made_unpreventable(&ev));
+            0
+        }
         routine::PREVENT if counters::is_rider(id) => {
             counters::prevent_and_change(rows, at, arg, None)?
         }

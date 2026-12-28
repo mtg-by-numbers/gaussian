@@ -60,8 +60,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::ReselectAttack(o) => m1z_8::line(*o, c, t),
         Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),
         // SB-CTYPE (CR 608.2d, 205.3m): cards chunk 13.
-        Effect::ChooseCreatureType => super::choose_type::line(t),
-        Effect::ChooseCardName(of) => super::choose_type::name(*of, t),
+        Effect::ChooseCreatureType(except) => super::choose_type::line(except.as_deref(), t),
+        Effect::ChooseCardName(who, of) => super::choose_type::name(*who, *of, t),
         // RS-701-44 (CR 701.44a, 701.44c): rules sub-orch run 37.
         Effect::Explore(o) => explore::line(*o, c, t),
         // RS-701-47 (CR 701.47a): rules sub-orch run 37.

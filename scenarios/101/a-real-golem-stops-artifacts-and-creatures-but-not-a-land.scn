@@ -1,0 +1,48 @@
+# Card A (Oracle id aecc621f) says that artifacts and creatures entering cause no ability to
+# trigger. An artifact that draws a card as it enters draws none. A land that enters is heard by the
+# creature that gains 1 life for it.
+scenario a-real-golem-stops-artifacts-and-creatures-but-not-a-land
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Stand-in Golem" oracle aecc621f-67da-41a7-9d47-05ded302ae35
+def "Stand-in Druid" oracle 92226fd2-ad93-4722-89a0-ca88ea03e1b4
+def "Stand-in Relic" oracle 134a9877-5cfb-4a2a-a0f0-930dce45f58b
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p1 battlefield "Stand-in Druid" as @insect
+card p1 hand "Stand-in Relic" as @relic
+card p1 hand "Stand-in Forest" as @forest
+mana p1 {C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic battlefield
+stack 0
+count p1 hand 1
+
+[actions]
+p1 play @forest
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41

@@ -55,10 +55,6 @@ group! {
     /// The announcement of a cast offers an X no object can pay its additional
     /// cost's leg with (CR 601.2b, 601.2h broken). Engine point `cost-x-leg-ignored`.
     CostXLegIgnored,
-    /// A cost leg's filter reads no source card, so "exile it" of the card the
-    /// source became finds nothing to pay with (CR 400.7, 406.2 broken).
-    /// Engine point `cost-source-card-unread`.
-    CostSourceCardUnread,
     /// A cost's discard at random of a filtered kind picks any card in hand
     /// (CR 701.9b, 602.2b broken). Engine point
     /// `random-discard-filter-ignored`.
@@ -103,7 +99,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostXOffersUnpayable, "cost-x-offers-unpayable"),
     (M::CastCostXUnread, "cast-cost-x-unread"),
     (M::CostXLegIgnored, "cost-x-leg-ignored"),
-    (M::CostSourceCardUnread, "cost-source-card-unread"),
     (M::RandomDiscardFilterIgnored, "random-discard-filter-ignored"),
     (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
     (M::LifeValuePaysOne, "life-value-pays-one"),
@@ -183,10 +178,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["602.2b"],
     &["a-real-ability-sacrifices-an-artifact-with-mana-value-x"],
 ), (
-    M::CostSourceCardUnread,
-    &["406.2"],
-    &["exiling-the-card-the-source-became-pays-a-trigger-cost"],
-), (
     M::RandomDiscardFilterIgnored,
     &["602.2b"],
     &["a-filtered-discard-at-random-needs-a-passing-card"],
@@ -245,7 +236,6 @@ pub const HOMES: &[(M, &str)] = &[
         M::CostXLegIgnored,
         "gx-core::control::cast::candidates::feasible::x",
     ),
-    (M::CostSourceCardUnread, "gx-core::control::activate::costs"),
     (
         M::RandomDiscardFilterIgnored,
         "gx-core::control::activate::costs::random",

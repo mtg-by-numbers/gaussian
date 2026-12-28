@@ -56,13 +56,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong compile, its CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::ShownUntilStopsAtTheFirst, &["701.20b"], &["a-real-reveal-until-two-lands-puts-both-down"]),
+    (M::ShownUntilStopsAtTheFirst, &["701.20b"], &["a-real-reveal-until-two-lands-puts-both-down", "a-real-reveal-until-two-lands-has-both-sacrificed-at-the-end-step"]),
     (M::ShownUntilYourLibrary, &["701.20b"], &["a-real-reveal-until-four-lands-empties-an-opponents-library"]),
     (M::ShownRestStaysOnTop, &["701.20b"], &["a-real-reveal-until-two-lands-leaves-the-rest-under-the-library"]),
     (M::ShownCountReadLate, &["701.20b", "608.2i"], &["a-real-reveal-until-an-artifact-counts-every-card-revealed", "a-real-discarded-hand-counts-the-card-that-came-back"]),
     (M::ShownInLibraryReadEarly, &["701.20b"], &["a-real-reveal-at-end-step-asks-nothing-more-once-the-card-is-on-the-battlefield"]),
     (M::ShownTopsOfOpponentsOnly, &["701.20b"], &["a-real-top-card-of-each-library-makes-a-token-for-each-nonland"]),
-    (M::ShownTestIgnored, &["701.20b"], &["a-real-attack-pumps-attackers-for-each-nonland-top-card"]),
+    (M::ShownTestIgnored, &["701.20b"], &["a-real-attack-pumps-attackers-for-each-nonland-top-card", "a-real-reveal-with-one-land-in-the-library-puts-that-one"]),
     (M::ShownAtRandomFromYourHand, &["701.20a"], &["a-real-random-card-of-a-hand-deals-its-mana-value"]),
     (M::ShownHandFilterIgnored, &["701.20a"], &["a-real-revealed-hand-draws-for-its-lands-of-a-type-and-cards-of-a-colour"]),
     (M::LookedAtCardsStay, &["701.20e"], &["a-real-look-orders-another-players-top-cards-then-may-shuffle"]),

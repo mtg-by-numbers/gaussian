@@ -18,10 +18,24 @@ group! {
     /// "If you've cast another spell this turn" counts the spell that asks
     /// (wrong, CR 608.2h, 601.2i).
     AnotherCastCountsItself,
+    /// The "was cast" filter holds for every object, a token, a copy or one put onto the
+    /// battlefield too (wrong, CR 400.7, 707.10).
+    WasCastTrueWhenPut,
+    /// The cast of a card whose own face asks nothing is not written down, so another object that
+    /// asks finds it "not cast" (wrong, CR 601.2a).
+    WasCastNotNoted,
+    /// A copy of a card that is cast is not written down, as a copy put straight onto the stack
+    /// is not (wrong, CR 707.12).
+    CastCopyReadsUncast,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::CastTestTrueWhenPut, "cast-test-true-when-put")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::CastTestTrueWhenPut, "cast-test-true-when-put"),
+    (M::WasCastTrueWhenPut, "was-cast-true-when-put"),
+    (M::WasCastNotNoted, "was-cast-not-noted"),
+    (M::CastCopyReadsUncast, "cast-copy-reads-uncast"),
+];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -55,6 +69,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-copy-of-a-real-spell-counts-the-spell-it-copies-as-another-one-cast",
         ],
     ),
+    (
+        M::WasCastTrueWhenPut,
+        &["400.7", "707.10", "611.3a"],
+        &[
+            "a-real-creature-put-onto-the-battlefield-was-not-cast",
+            "a-real-copy-of-a-permanent-spell-was-not-cast",
+            "a-real-reanimated-creature-is-copied",
+            "a-real-creature-blinked-after-it-was-cast-was-not-cast",
+            "a-real-reanimated-creature-has-no-haste-or-ward",
+            "a-real-only-a-spell-that-was-not-cast-may-be-copied",
+        ],
+    ),
+    (
+        M::WasCastNotNoted,
+        &["601.2a", "611.3a", "400.7d", "608.2h"],
+        &[
+            "a-real-creature-you-cast-is-destroyed-and-a-zombie-made",
+            "a-real-creature-that-died-before-the-trigger-resolved-was-still-cast",
+            "a-real-creature-taken-before-the-trigger-resolved-is-still-one-you-cast",
+            "a-real-creature-you-cast-is-not-copied",
+            "a-real-commander-cast-from-the-command-zone-was-cast",
+            "a-real-cast-creature-has-haste-and-ward-and-keeps-them-when-taken",
+            "a-real-cast-aura-fetches-one-and-the-fetched-one-was-not-cast",
+        ],
+    ),
+    (
+        M::CastCopyReadsUncast,
+        &["707.12"],
+        &["a-real-cast-copy-of-a-card-was-cast"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -63,6 +107,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastTestTrueWhenPut, "gx-core::trigger::cond"),
     (M::NotCastFromHandAcceptsCopy, "gx-front::lower::flow"),
     (M::AnotherCastCountsItself, "gx-compile::routine::m1p::history"),
+    (M::WasCastTrueWhenPut, "gx-view::chars::subtype"),
+    (M::WasCastNotNoted, "gx-core::control::cast::origin::rebound"),
+    (M::CastCopyReadsUncast, "gx-core::control::cast::origin::rebound"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -70,7 +117,10 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::CastFromAnyZone => Some("cast-from-any-zone"),
-        M::CastTestTrueWhenPut => None,
+        M::CastTestTrueWhenPut
+        | M::WasCastTrueWhenPut
+        | M::WasCastNotNoted
+        | M::CastCopyReadsUncast => None,
         M::NotCastFromHandAcceptsCopy => Some("not-cast-from-hand-accepts-copy"),
         M::AnotherCastCountsItself => Some("another-cast-counts-itself"),
     }

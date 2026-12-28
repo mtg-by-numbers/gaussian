@@ -1,0 +1,73 @@
+# Four seats. Whenever an opponent attacks p1 with two or more creatures, a real creature (Oracle id
+# e017e323-e297-40de-bc77-dd49b610cf5a) draws p1 a card. p2 attacks p1 with two of three creatures and p3
+# with the other: one card (CR 508.3a, 508.1b, 603.2c). p3 then attacks p1 with one creature and p2 with
+# two: none.
+scenario a-real-attack-on-you-with-two-or-more-creatures-draws-a-card-once
+cites 508.3a 508.1b
+source cr-rule 508.3a
+seats 4
+format commander
+tag trigger attack combat oracle multiplayer
+def "Card A" oracle e017e323-e297-40de-bc77-dd49b610cf5a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card B" as @b21
+card p2 battlefield "Card B" as @b22
+card p2 battlefield "Card B" as @b23
+card p3 battlefield "Card B" as @b31
+card p3 battlefield "Card B" as @b32
+card p3 battlefield "Card B" as @b33
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p1 library "Filler Card" as @l14
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @b21 p1
+p2 attack @b22 p1
+p2 attack @b23 p3
+
+[expect]
+count p1 stack 1
+count p1 hand 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 block done
+p1 block done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @b31 p1
+p3 attack @b32 p2
+p3 attack @b33 p2
+
+[expect]
+count p1 stack 0
+count p1 hand 1

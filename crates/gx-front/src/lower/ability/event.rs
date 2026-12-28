@@ -19,7 +19,7 @@ use crate::json::Value;
 use crate::lower::Refusal;
 use crate::lower::flow::condition;
 use crate::lower::{args, kind};
-use gx_ir::ability::{Step, TriggerEvent};
+use gx_ir::ability::{AbilitySort, PlayerDeed, Step, TriggerEvent};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility, Zone};
 use gx_ir::flow::Cond;
@@ -115,7 +115,8 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let any_token = |f: &Filter| matches!(f, Filter::Any | Filter::Token);
     match &ev {
         TriggerEvent::Draws(p) if others(*p) => {}
-        TriggerEvent::GainsLife(p) if you(*p) => {}
+        // CR 603.2, 701.25d: a surveil's first time only, which the compiler says.
+        TriggerEvent::GainsLife(p) | TriggerEvent::Surveils(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
         TriggerEvent::Cast { .. } => {}
         // CR 111.2, 603.2: "the Nth time you create a token each turn" is
@@ -539,12 +540,117 @@ fn becomes_target(b: &Value) -> Result<TriggerEvent, Refusal> {
         Some(_) => return Err(shape("becomes target by")),
     };
     let objects = filter(field(b, "objects"))?;
-    Ok(TriggerEvent::BecomesTarget {
-        objects,
-        by,
-        of,
-        names_it: false,
+    Ok(TriggerEvent::BecomesTarget { objects, by, of })
+}
+
+/// "Whenever a player activates an ability" (CR 602.2). A mana ability is never heard: a shape that says
+/// neither that it is none nor what no mana ability is, a loyalty ability or one with a target (CR 605.1a),
+/// is refused, as is a source that may be a card anywhere, whose last known information is not kept.
+fn activated(a: &Value) -> Result<TriggerEvent, Refusal> {
+    #[derive(Default)]
+    struct Said {
+        no_mana: bool,
+        sort: Option<AbilitySort>,
+        targets: Option<Filter>,
+        source: Vec<Filter>,
+    }
+    fn read(v: &Value, s: &mut Said) -> Result<(), Refusal> {
+        let on_stack = |v: &Value, t| kind(v) == Some("OnStack") && args(v).str() == Some(t);
+        let aims = |v: &Value| kind(v) == Some("TargetsAny");
+        match kind(v) {
+            Some("Any") => Ok(()),
+            Some("AllOf") => (args(v).arr().unwrap_or(&[]).iter()).try_for_each(|x| read(x, s)),
+            Some("Not") if on_stack(args(v), "Mana") => {
+                s.no_mana = true;
+                Ok(())
+            }
+            _ if on_stack(v, "Loyalty") => {
+                s.sort = Some(AbilitySort::Loyalty);
+                Ok(())
+            }
+            Some("OnStack") if s.sort.is_none() && named_sort(args(v)).is_some() => {
+                s.sort = named_sort(args(v));
+                Ok(())
+            }
+            Some("AbilityOf") => {
+                s.source.push(filter(args(v))?);
+                Ok(())
+            }
+            Some("AnyOf") if args(v).arr().is_some_and(|x| x.iter().all(aims)) => {
+                s.targets = Some(filter(v)?);
+                Ok(())
+            }
+            _ if aims(v) => {
+                s.targets = Some(filter(v)?);
+                Ok(())
+            }
+            _ => Err(shape("activated ability")),
+        }
+    }
+    let mut s = Said::default();
+    read(field(a, "abilities"), &mut s)?;
+    // CR 605.1a: a loyalty ability or one with a target is none; one a keyword names may be, and is heard.
+    let mana = !s.no_mana && !matches!(s.sort, None | Some(AbilitySort::Loyalty));
+    if !(s.no_mana || s.sort.is_some() || s.targets.is_some()) {
+        return Err(shape("activated ability that may be a mana ability"));
+    }
+    let source = (s.source.into_iter()).fold(Filter::Any, crate::lower::filter::and);
+    let there = |f: &Filter| match f {
+        Filter::Any | Filter::SameObject(_) | Filter::Zone(Zone::Battlefield) => true,
+        Filter::AllOf(v) => v.contains(&Filter::Zone(Zone::Battlefield)),
+        _ => false,
+    };
+    if s.sort.is_none() && !there(&source) {
+        return Err(shape("activated ability of a source anywhere"));
+    }
+    Ok(TriggerEvent::Activated {
+        players: player_set(field(a, "players"))?,
+        source,
+        sort: s.sort,
+        mana: mana && s.targets.is_none(),
+        targets: s.targets,
     })
+}
+
+/// The sort of activated ability `t`, a trait of an object on the stack, names by its keyword.
+fn named_sort(t: &Value) -> Option<AbilitySort> {
+    match t.get("Keyword")?.str()? {
+        "Boast" => Some(AbilitySort::Boast),
+        "Exhaust" => Some(AbilitySort::Exhaust),
+        "PowerUp" => Some(AbilitySort::PowerUp),
+        "Outlast" => Some(AbilitySort::Outlast),
+        _ => None,
+    }
+}
+
+/// The arguments of the triggered ability `x` and its event with "if it isn't a mana ability" said by the
+/// event alone, `None` for any other trigger. What an ability is does not change, so the second look of an
+/// intervening "if" (CR 603.4) can find nothing new.
+pub(super) fn not_a_mana_ability(x: &Value, ev: &Value) -> Option<(Value, Value)> {
+    let heard = ev.get("Activated")?;
+    let c = x.get("intervening_if").filter(|c| !null(Some(c)))?;
+    let of_it = kind(c) == Some("ObjectMatches")
+        && kind(field(args(c), "object")) == Some("EventStackObject");
+    if !of_it {
+        return None;
+    }
+    let both = Value::Arr(vec![
+        field(heard, "abilities").clone(),
+        field(args(c), "filter").clone(),
+    ]);
+    let all = Value::Obj(vec![
+        ("args".into(), both),
+        ("kind".into(), Value::Str("AllOf".into())),
+    ]);
+    let event = Value::Obj(vec![
+        ("abilities".into(), all),
+        ("players".into(), field(heard, "players").clone()),
+    ]);
+    let without = (x.obj()?.iter()).filter(|(k, _)| k != "intervening_if");
+    Some((
+        Value::Obj(without.cloned().collect()),
+        Value::Obj(vec![("Activated".into(), event)]),
+    ))
 }
 
 /// The `by` term: any controller, or one set of players that control it.
@@ -622,6 +728,10 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         // CR 701.22d, 701.25d: "whenever you scry", "whenever you surveil".
         "Scries" => TriggerEvent::Scries(crime_players(a)?),
         "Surveils" => TriggerEvent::Surveils(crime_players(a)?),
+        // CR 701.54d, 701.34a, 309.7: who is tempted, proliferates or completes a dungeon.
+        "RingTempts" => TriggerEvent::Does(PlayerDeed::RingTempts, crime_players(a)?),
+        "Proliferates" => TriggerEvent::Does(PlayerDeed::Proliferates, crime_players(a)?),
+        "CompletesDungeon" => TriggerEvent::Does(PlayerDeed::CompletesDungeon, crime_players(a)?),
         "Sacrifices" => TriggerEvent::Sacrifices {
             players: players()?,
             objects: objects()?,
@@ -751,6 +861,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Spell", Some("Copy")) => copies(a)?,
         ("State", _) => state_event(a)?,
         ("BecomesTarget", _) => becomes_target(a)?,
+        ("Activated", _) => activated(a)?,
         ("TappedForManaOf", _) => tapped_for_mana(a)?,
         // CR 106.12a, 605.1b: every player's tap, any type of mana.
         ("Object", Some("TappedForMana")) => TriggerEvent::TappedForMana {

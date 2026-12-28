@@ -670,16 +670,17 @@ impl Exec<'_> {
             if !by_library {
                 si = r.slot as usize + 1;
             }
-            let (zn, owner, st, exit) =
-                g.regions()
-                    .slots
+            let at = g.regions();
+            let (zn, owner, exit, gone) =
+                at.slots
                     .get(r.slot as usize)
-                    .map_or((zone::NONE, 0, 0, None), |s| {
+                    .map_or((zone::NONE, 0, None, false), |s| {
                         (
                             s.zone,
                             s.owner(),
-                            s.status,
                             super::zone_move::stack_exit(s, n),
+                            s.zone == zone::battlefield(n) && s.status & status::PHASED_OUT != 0
+                                || super::obj_ops::ceased(&at, s),
                         )
                     });
             // CR 701.8a, 702.12b: only a non-indestructible permanent is destroyed.
@@ -690,7 +691,8 @@ impl Exec<'_> {
             }
             // CR 702.26b: a phased-out permanent is treated as though it does
             // not exist and cannot be affected, whatever the cause.
-            if (zn == zone::battlefield(n) && st & status::PHASED_OUT != 0) || past_eight(&mut k) {
+            // CR 800.4a: nor does the resolving spell itself once its caster has left.
+            if gone || past_eight(&mut k) {
                 continue;
             }
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;

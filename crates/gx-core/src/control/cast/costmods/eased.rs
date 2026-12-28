@@ -34,7 +34,7 @@ use gx_state::zone::status;
 use gx_view::chars::casting_active;
 use gx_view::derive::{Program, ViewId};
 
-use super::super::announce::{kicks_of, mode_of};
+use super::super::announce::{extra, mode_of};
 use super::super::candidates::feasible::{joint, x as feasible_x};
 use super::super::candidates::{candidates_with, named_slots, upto};
 use super::super::modes::{all_modes, target_range};
@@ -465,6 +465,42 @@ pub(in crate::control::cast) fn pays<
     spell: &Spell<'_>,
     (opt, card_casting): (PayOpt, bool),
 ) -> Result<bool, StepError> {
+    if pays_branch(cx, memo, seat, at, spell, (opt, card_casting))? {
+        return Ok(true);
+    }
+    // CR 601.2b, 702.174m: a gift costs nothing, and a target only for its promise may take more off.
+    // Engine point (wrong): the listing does not look at such a target.
+    if opt.branch != Branch::Printed
+        || !(spell.gift && spell.targets.iter().any(|t| t.gift_only))
+        || gx_state::mutant::on("promised-target-reduction-not-listed")
+    {
+        return Ok(false);
+    }
+    let opt = PayOpt {
+        branch: Branch::Kicked,
+        ..opt
+    };
+    pays_branch(cx, memo, seat, at, spell, (opt, card_casting))
+}
+
+/// [`pays`] with the targets of the branch in `opt` alone.
+#[cold]
+#[inline(never)]
+fn pays_branch<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (opt, card_casting): (PayOpt, bool),
+) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (slot, card, face) = at;
     // Engine point (CR 601.2f, wrong): what a target takes off is not looked at in the listing.
@@ -546,7 +582,12 @@ pub(in crate::control::cast) fn prices<
         return Some(out);
     }
     // The X and the number of targets chosen first (CR 601.2b) could change the price too.
-    if spell.x != 0 || prog.target_counts(spell.routine) != 0 || prog.run_word(spell.routine) != 0 {
+    // So could a promised gift, whose targets are not among these (CR 702.174m).
+    if spell.x != 0
+        || spell.gift
+        || prog.target_counts(spell.routine) != 0
+        || prog.run_word(spell.routine) != 0
+    {
         return None;
     }
     let made = Made {
@@ -603,7 +644,7 @@ impl Branch {
             } else {
                 0
             };
-            joint::inactive_mask(spell.targets, true, kicked, skip)
+            joint::inactive_mask(spell.targets, kicked, skip)
         };
         match self {
             Self::Printed => of(false, false),
@@ -711,8 +752,8 @@ fn ahead_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     let alt = cx.read(usize::from(f.at) + FLAGS, 1) as u8 & flag::ALT != 0;
     // Engine point (CR 702.33g, wrong): the targets that the kicker asked about adds are not read.
-    let kicked = asked && !gx_state::mutant::on("kicked-target-reduction-unread")
-        || gx_prog::casting::kick::total(kicks_of(cx.g, o)) != 0;
+    let kicked =
+        asked && !gx_state::mutant::on("kicked-target-reduction-unread") || extra(cx.g, spell, o);
     let branch = match (alt, kicked) {
         (true, _) => Branch::Alternative,
         (_, true) => Branch::Kicked,

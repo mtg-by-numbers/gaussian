@@ -543,6 +543,12 @@ With `gx_prog::delayed::KEEP` too, the event object of the creating trigger, whe
 is kept as it last existed (CR 608.2h): `Delayed.named_lki` names the last-known row the resolving trigger holds
 and takes one reference, which `DelayedEnd` gives back. `trigger::held::pend` hands the row on as the group's one
 member with its image. The compiler sets the bit for a body that makes a token copy of that object.
+Such a record has `Delayed.flags` bit 6 set. In every other compiled record `named_lki` is the source (CR 603.7d):
+when the spell or permanent whose ability made the record leaves while it waits, and the trigger's body reads its
+source (it deals the damage, a value of it is read, or the trigger has a target, CR 702.16b), `act::delayed_source` gives the record the source's
+last-known row in the same batch (`DelayedAdd`, `cause` bit 0), so the damage of a red spell is still dealt by a red
+source. A source that is gone as `DELAY` runs has its row from the resolving ability. A program without such a body
+(`rare::DELAYED_SOURCE`) asks nothing.
 When the record ends (fire-once in `trigger::pend`, cleanup expiry in
 `control::trigger::expire_delayed`, or controller departure in
 `control::leave::pending`), `trigger::held::end_rows` stages `LinkClear` for
@@ -689,12 +695,14 @@ a spell or activated ability.
 | `Plotted` (CR 702.170a, listed from exile) | `LinkSet` of the plot mark | the card's owner |
 | `EntersAttacking` (CR 508.4) | `DeclareAttacker` marked entered; `Attacks` never hears that row (CR 508.3a), and a creature that attacks nothing writes none (CR 508.4a) | the object's controller at the event |
 | `Mills` (CR 701.17a) | `ZoneMove` with cause `Mill`, one per card, to any zone a replacement sends it (CR 701.17c); a card put into a graveyard from a library in another way (a surveil, "the rest into your graveyard") is not heard | the card's owner, whose library it was |
-| `PlayerBecomesTarget` (CR 115.1) | an `Act` of action `PLAYER_TARGETED` (never written, as `BECOMES_TARGET` is not), one per player a spell or ability targets or is changed to target; the filter of its other object is over that spell or ability, which is also the group ("counter that spell") | the targeted player |
+| `PlayerBecomesTarget` (CR 115.1) | an `Act` of action `PLAYER_TARGETED` (never written, as `BECOMES_TARGET` is not), one per player a spell or ability targets or is changed to target; the filter of its other object is over that spell or ability, which its pending row keeps as the event's other object ("counter that spell") | the targeted player |
+| `Activated` (CR 602.2, 606.1) | an `Act` of action `ACTIVATED` (never written), staged as the activation is complete and only when some program hears it; it names the source, the ability on the stack and its sort: a loyalty ability, or the keyword it is printed as (`gx_prog::spell::ability_sort`, which the program answers for a routine, `Program::ability_sort`). A mana ability makes one only when it has such a keyword, and only a trigger that names the keyword and doesn't leave mana abilities out hears it (CR 605.1a); a trigger that would hear any other is refused. A copy of an ability isn't activated (CR 707.10) | the player who activated it |
 | `Cast` | `CastCommitted` | the spell's controller, which is its caster (CR 601.2a) |
 | `Damage` | `DamageDealt` | a player recipient's seat; an object recipient's controller (CR 120.3) |
 | `Draw`, `GainLife`, `LoseLife` | the same kind | the row's `seat` |
 | `Step` | `StepBegin` | the step's player: the row's `seat` (CR 503) |
-| `ManifestDread`, `RingTempts` | `Act` | the row's `seat` |
+| `ManifestDread`, `RingTempts`, `Proliferates` (CR 701.34a, also when nothing was chosen) | `Act` | the row's `seat` |
+| `CompletesDungeon` (CR 309.7) | `Designate` of the seat's count of completed dungeons | the seat |
 | a batch of any of these | — | none: the row fires once for the batch (CR 603.2c) |
 
 </details>

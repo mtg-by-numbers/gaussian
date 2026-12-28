@@ -412,6 +412,19 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 value,
             )));
         }
+        // CR 702.95b.
+        Filter::Paired { with_source } => {
+            let bit = if *with_source {
+                atom::worn::PAIRED_WITH_SOURCE
+            } else {
+                atom::worn::PAIRED
+            };
+            return Some(Ok(Lit::Atom(
+                atom::PAIRED,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                i16::from(bit),
+            )));
+        }
         _ => return None,
     };
     Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
@@ -467,9 +480,14 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
         Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
+        // CR 601.2a, 707.10: the cast-from fact of the facts word.
+        Filter::WasCast => eq(atom::WAS_CAST, 1),
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
-        Filter::HasFamily(f) => eq(atom::FAMILY, i16::from(family::bit(*f))),
+        Filter::HasFamily(f) => {
+            let (kind, bit) = family::asks(*f);
+            eq(kind, i16::from(bit))
+        }
         Filter::Tapped => st(status::TAPPED),
         Filter::Token => st(status::TOKEN),
         Filter::Attacking => st(status::ATTACKING),
@@ -529,6 +547,17 @@ fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
     })
 }
 
+/// `p` is odd, or it is even, zero among them (CR 107.1).
+fn parity(p: Prop, odd: bool) -> Result<Lit, Refusal> {
+    // Wrong on purpose (test-only): odd and even change places.
+    let odd = odd != crate::toggle::on("odd-and-even-swapped");
+    Ok(Lit::Atom(
+        prop_atom(p)?,
+        if odd { cmp::ODD } else { cmp::EVEN },
+        0,
+    ))
+}
+
 pub(super) fn literal(
     f: &Filter,
     neg: bool,
@@ -536,11 +565,8 @@ pub(super) fn literal(
     table: &Subtypes,
     sx: &Scratch<'_>,
 ) -> Result<Lit, Refusal> {
-    if let Some(lit) = turn_history_lit(f, neg) {
+    if let Some(lit) = turn_history_lit(f, neg).or_else(|| state_lit(f, neg).map(Ok)) {
         return lit;
-    }
-    if let Some(lit) = state_lit(f, neg) {
-        return Ok(lit);
     }
     Ok(match f {
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
@@ -573,6 +599,7 @@ pub(super) fn literal(
         | Filter::EnteredThisTurn
         | Filter::Designated(_)
         | Filter::IsAttached
+        | Filter::WasCast
         | Filter::HasFamily(_)
         | Filter::Tapped
         | Filter::Token
@@ -596,7 +623,8 @@ pub(super) fn literal(
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::DealtDamageToPlayer { .. }
-        | Filter::CountersPut { .. } => return Err("compile:filter literal".into()),
+        | Filter::CountersPut { .. }
+        | Filter::Paired { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
         // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
@@ -611,11 +639,11 @@ pub(super) fn literal(
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
         Filter::Compare(p, c, Value::Fixed(n)) => {
-            let k = prop_atom(*p)?;
             let c = if neg { invert(*c) } else { *c };
             let v = i16::try_from(*n).map_err(|_| "compile:filter constant".to_owned())?;
-            Lit::Atom(k, cmp_code(c), v)
+            Lit::Atom(prop_atom(*p)?, cmp_code(c), v)
         }
+        Filter::Parity(p, odd) => parity(*p, *odd != neg)?,
         // A right side that is not a constant: an operand the site reads
         // through the filter context ([`cmp::OPND0`], CR 107.3a, 601.2b).
         Filter::Compare(p, c, v) => {
@@ -623,11 +651,7 @@ pub(super) fn literal(
             let (flag, k) = operand::place(v, site, table, sx)?;
             Lit::Atom(prop_atom(*p)?, cmp_code(c) | flag, k)
         }
-        // CR 205.3: a residual atom on the subtype's program id.
-        Filter::Subtype(s) => {
-            let id = i16::try_from(table.id(s)?).map_err(|_| "compile:subtype ids".to_owned())?;
-            Lit::Atom(atom::SUBTYPE, if neg { cmp::NE } else { cmp::EQ }, id)
-        }
+        Filter::Subtype(s) => subtype_lit(table.id(s)?, neg)?,
         Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
         Filter::WordPlace(k) => same_object_lit(ObjRef::Target(*k), neg, site)?,
         Filter::AttachedTo(o) => attached_to_lit(*o, neg, site)?,
@@ -655,6 +679,13 @@ pub(super) fn literal(
         | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
     })
+}
+
+/// CR 205.3: a residual atom on the subtype's program id.
+fn subtype_lit(id: u16, neg: bool) -> Result<Lit, Refusal> {
+    let id = i16::try_from(id).map_err(|_| "compile:subtype ids".to_owned())?;
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::SUBTYPE, op, id))
 }
 
 /// CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
@@ -844,9 +875,7 @@ pub(crate) fn compile_in(
         return Err(counters::KINDS.into());
     }
     // CR 702.51a: the face's keyword families are read only where the engine fills them.
-    if missing & needs::PRINTED != 0 {
-        return Err(family::SITE.into());
-    }
+    family::check(&pf, fills)?;
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object site".into());
     }

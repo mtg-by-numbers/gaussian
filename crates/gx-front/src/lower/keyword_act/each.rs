@@ -19,11 +19,12 @@ use gx_ir::filter::ObjSet;
 /// An action's name in the data and what it does to a set of objects.
 type Row = (&'static str, fn(ObjSet) -> Effect);
 
-const TABLE: [Row; 9] = [
+const TABLE: [Row; 10] = [
     ("Suspect", |s| act(KeywordAct::Suspect(s))),
     ("Unsuspect", |s| act(KeywordAct::Unsuspect(s))),
     ("Transform", Effect::Transform),
     ("Convert", Effect::Convert),
+    ("Flip", Effect::Flip),
     // CR 723.3a, 723.3b.
     ("Prepare", Effect::Prepare),
     ("Unprepare", Effect::Unprepare),

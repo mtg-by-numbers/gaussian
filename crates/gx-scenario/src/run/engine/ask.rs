@@ -11,6 +11,10 @@ use gx_core::control as ctl;
 use gx_core::control::choose::kind;
 use gx_core::legal::{class, code};
 
+/// Bit of the second operand of `RESELECT`: the player the creature attacks now is the one offered
+/// (`gx-core::exec::reselect`, CR 508.4).
+const ITS_PLAYER: u16 = 1 << 9;
+
 /// A permanent with regeneration shields (an `ObjRef` word) and how many: the
 /// engine never asks which one is used, whatever made them (CR 701.19a).
 pub type ShieldGroup = (u32, u8);
@@ -97,8 +101,8 @@ impl<G: Layout> Game<G> {
         u8::try_from(seat).ok()
     }
 
-    /// The second operand of the `RESELECT` a `Resolve` frame waits at, less one;
-    /// `None` when it is zero (every defender) or another question is open.
+    /// The one player whose defenders the `RESELECT` a `Resolve` frame waits at offers;
+    /// `None` when it offers every defender, or another question is open.
     fn defender_seat(&mut self) -> Option<u8> {
         use core::mem::offset_of;
         use gx_prog::op::{Arg, Instr, Opcode};
@@ -111,11 +115,20 @@ impl<G: Layout> Game<G> {
             .and_then(|si| r.slots.get(usize::from(si)))?;
         let ops = ctl::resolve::effect_of(&self.prog, slot)?.ops;
         let i = Instr::decode(*ops.get(usize::from(res.pc))?).ok()?;
-        let (Opcode::Reselect, Arg::Reg(reg)) = (i.op, i.args[1]) else {
-            return None;
+        let value = |reg: u8| {
+            let at = usize::from(res.at) + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
+            let word = r.frames.get(at..at + 4)?.try_into().ok()?;
+            Some(u32::from_le_bytes(word))
         };
-        let at = usize::from(res.at) + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
-        let seat = u32::from_le_bytes(r.frames.get(at..at + 4)?.try_into().ok()?);
+        let seat = match (i.op, i.args) {
+            (Opcode::Reselect, [_, Arg::Reg(only), _]) => value(only)?,
+            // The player the creature attacks now (CR 508.4).
+            (Opcode::Reselect, [Arg::Reg(o), Arg::Imm(only), _]) if only & ITS_PLAYER != 0 => {
+                let o = value(o)?;
+                u32::from(r.combatants.iter().find(|c| c.obj == o)?.defending)
+            }
+            _ => return None,
+        };
         u8::try_from(seat.checked_sub(1)?).ok()
     }
 

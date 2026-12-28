@@ -36,7 +36,7 @@ no allocation.
 | 802.3b | A band attacks one player, planeswalker or battle | `gx-core::control::combat` band check | `check` | follows; gx not-impl: no scenario cites it |
 | 802.4 | Defending players declare blockers in APNAP order | `gx-core::control::combat` APNAP declaration rounds | `frame` | follows; gx partial (802.4 partial) |
 | 802.4a | Block only with your creatures, only attackers of you or yours | `gx-core::control::combat` block legality | `check` | follows; gx follows (1 scn): `scenarios/802/each-attacked-seat-blocks-only-its-own-attackers.scn` |
-| 802.4b | Block legality ignores other defenders' combats | `gx-core::control::combat` per-defender check | `check` | follows; gx partial (802.4b partial) |
+| 802.4b | Block legality ignores other defenders' combats: company for a blocker is counted among its own player's blockers | `gx-core::control::combat` per-defender check | `check` | follows; gx partial (802.4b partial) |
 | 802.5 | Combat damage assigned in APNAP order | `gx-core::control::combat` damage assignment | `frame` | follows; gx n/a: `scenarios/unobservable.txt`, only the attacking seat divides damage (one blocker blocks one attacker), so the APNAP order cannot be seen; reopen when blocking several attackers lands (#2391) |
 
 ### CR 806 Free-for-All

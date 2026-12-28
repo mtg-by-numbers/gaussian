@@ -50,6 +50,11 @@ pub mod face_change {
     /// the Room, which is locked when open and unlocked when locked (CR
     /// 709.5g). The op turns it into `LOCK` or `UNLOCK` of the door picked.
     pub const FLIP_DOOR: u8 = 11;
+    /// `SetFace` `flags` bit 0 (on `TRANSFORM` or `CONVERT`): the permanent is
+    /// a double-faced token whose front and back faces share the same copied
+    /// face (CR 707.8a); `c` (`0` front, `1` back) writes
+    /// [`status::TRANSFORMED`] and leaves `slot.face` unchanged.
+    pub const SAME_FACE_FLAG: u8 = 1;
 
     /// The values of the game's day and night designation (CR 732.1), the
     /// header byte `day_night` and `SetFace{DAY_NIGHT}`'s `c`.
@@ -221,9 +226,30 @@ impl<B: MarkOps> Regions<'_, B> {
             face_change::FLIP => true,
             _ => return Err(EmitError::BadOperand(k)),
         };
-        self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
-        if flips {
+        self.fold_face_turn(si, ev, face, flips)
+    }
+
+    /// Transform, convert or flip branch of `SetFace` (CR 701.27, 701.28, 707.8a, 710.4).
+    #[cold]
+    #[inline(never)]
+    fn fold_face_turn(
+        &mut self,
+        si: usize,
+        ev: &Event,
+        face: u8,
+        flips: bool,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let same_face = !flips && ev.flags() & face_change::SAME_FACE_FLAG != 0;
+        if same_face {
+            if face > 1 {
+                return Err(EmitError::BadOperand(K::SetFace));
+            }
             self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        } else {
+            self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
+            if flips {
+                self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+            }
         }
         // Engine point (CR 712.15): turning over makes a new object, no damage on it.
         if !flips && crate::mutant::on("transform-clears-damage") {
@@ -232,7 +258,15 @@ impl<B: MarkOps> Regions<'_, B> {
         self.transform_new_object(si, ev)?;
         let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
-        s.face = face;
+        if same_face {
+            if face != 0 {
+                s.status |= status::TRANSFORMED;
+            } else {
+                s.status &= !status::TRANSFORMED;
+            }
+        } else {
+            s.face = face;
+        }
         // Engine point (CR 613.7g): a transform or convert keeps the old timestamp.
         if flips || !crate::mutant::on("transform-keeps-timestamp") {
             s.timestamp = ts;

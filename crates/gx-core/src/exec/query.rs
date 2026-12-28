@@ -142,7 +142,7 @@ impl Exec<'_> {
         g: &mut G,
         o: u32,
     ) -> Option<([u32; RUN], usize)> {
-        let (_, img) = crate::act::held_spell(g, self.group?, o)?;
+        let (_, img) = crate::act::held_spell(g, self.group, o)?;
         let mut out = [0u32; RUN];
         let mut n = 0;
         let was = img.targets().iter();
@@ -440,6 +440,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.pull_chars(g, d, pc)?;
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         let mut names = [0u32; 32];
         let mut n = 0usize;
         let mut all = true;
@@ -476,6 +477,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.pull_chars(g, d, pc)?;
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         let prog = self.work.derive.prog;
         let bad = ExecError::Operand { pc, op };
         let pf::values::Asked { prop, other, set } =
@@ -616,6 +618,7 @@ impl Exec<'_> {
                 if n > 0 {
                     self.pull_chars(g, d, pc)?;
                 }
+                self.blocked_known(g, &f, pc)?; // CR 608.2h
                 let mut hits = 0;
                 for &t in ts.iter().take(n) {
                     hits += usize::from(self.query_passes(g, d, &f, t));

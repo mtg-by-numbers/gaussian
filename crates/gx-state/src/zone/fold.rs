@@ -4,8 +4,8 @@
 
 use super::{
     Cause, DREW_EMPTY, END, FREE_CELL, FREE_SLOT, MoveError, NONE, Pos, ZoneHeader, ZoneKind, bit,
-    hand, header_of, insert, kind, known_after_widened, library, next_incarnation, position,
-    relocate, remove, repositions, segment, set_bit, stack, status,
+    hand, header_of, insert, kind, known_after_widened, known_in_hand, library, next_incarnation,
+    position, relocate, remove, repositions, segment, set_bit, stack, status,
 };
 use crate::event::emit::ce_scope;
 use crate::store::ObjRef;
@@ -118,6 +118,13 @@ fn same_zone_kept(same: bool, tk: ZoneKind) -> bool {
         || (crate::mutant::on("command-to-command-same-object")
             && same
             && matches!(tk, ZoneKind::Command))
+}
+
+/// [`known_in_hand`] of the card `old` that a move takes to a hand from zone `from`, out of line.
+#[cold]
+#[inline(never)]
+fn to_hand((known, owner): (u8, u8), from: u8, n: usize, facts: &[SeatFacts]) -> u8 {
+    known_in_hand(known, kind(from, n), owner, n, facts)
 }
 
 impl Parts<'_> {
@@ -253,7 +260,11 @@ impl Parts<'_> {
                 s.timestamp = !s.timestamp;
             }
             *self.next_ts = self.next_ts.wrapping_add(1);
-            s.known = known_after_widened(tk, s.owner(), self.n, self.seat_facts);
+            s.known = if matches!(tk, ZoneKind::Hand) {
+                to_hand((old.known, old.owner()), from, self.n, self.seat_facts)
+            } else {
+                known_after_widened(tk, old.owner(), self.n, self.seat_facts)
+            };
         }
         if let Some(d) = self.slots.get_mut(si) {
             *d = s;

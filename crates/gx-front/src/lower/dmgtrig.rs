@@ -292,6 +292,49 @@ fn batched(d: &Value) -> bool {
     field(d, "grouping").str() == Some("Batch")
 }
 
+/// The arguments of the triggered ability `x` and its event with "if any of that damage was dealt by" a
+/// permanent of a kind said by the event alone (CR 603.2c, 603.4): combat damage to players, all of it one
+/// event, so the ability hears the damage those permanents deal. Who dealt it does not change, and the
+/// second look of the "if" finds nothing new. `None` for any other trigger.
+pub(super) fn dealt_by(x: &Value, ev: &Value) -> Option<(Value, Value)> {
+    let d = ev.get("Damage").filter(|d| batched(d))?;
+    let is = |k: &str, w: &str| field(d, k).str() == Some(w);
+    let any = kind(field(d, "sources")) == Some("Any");
+    let to_players = field(d, "recipients").get("Players").is_some();
+    // CR 510.1: only creatures deal combat damage.
+    let combat = is("kind", "Combat") && is("source_kind", "Any");
+    if !(combat && is("subject", "Recipient") && any && to_players) {
+        return None;
+    }
+    let c = args(x.get("intervening_if")?);
+    let set = args(field(c, "left"));
+    let test = args(field(c, "test"));
+    let least = field(test, "comparison").str() == Some("GreaterOrEqual")
+        && args(field(test, "value")).int() == Some(1);
+    let of_it = kind(field(c, "left")) == Some("CountObjects")
+        && kind(set) == Some("Matching")
+        && kind(field(args(set), "objects")) == Some("Damage")
+        && args(field(args(set), "objects")).str() == Some("Source");
+    if !least || !of_it {
+        return None;
+    }
+    let by = field(args(set), "filter");
+    // Wrong lowering a scenario turns on: the damage of any source is heard.
+    let unread = crate::toggle::on("damage-dealt-by-unread");
+    let said = |(k, v): &(String, Value)| {
+        let v = match k.as_str() {
+            "sources" if !unread => by.clone(),
+            "subject" => Value::Str("Source".into()),
+            "source_kind" => Value::Str("Permanent".into()),
+            _ => v.clone(),
+        };
+        (k.clone(), v)
+    };
+    let d = Value::Obj(d.obj()?.iter().map(said).collect());
+    let x = super::anyof::with(x, "intervening_if", &Value::Null);
+    Some((x, Value::Obj(vec![("Damage".into(), d)])))
+}
+
 /// Whether the damage `d` can be read hit by hit, a hit being one source's damage to one
 /// recipient. One event for each recipient can when `whole`: its effect takes all of that
 /// damage away, or elsewhere, so hit by hit is the same (CR 615.1, 614.9), and what follows a

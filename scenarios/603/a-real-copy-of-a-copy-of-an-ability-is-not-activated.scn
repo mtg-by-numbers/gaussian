@@ -1,0 +1,93 @@
+# CR 707.10. The artifact with Oracle id bbf9494c copies an ability; another artifact's ability, activated in response,
+# copies that copy. Two abilities were activated, and it hears two: neither copy is heard. Each of the three deals its
+# damage to its own target.
+scenario a-real-copy-of-a-copy-of-an-ability-is-not-activated
+cites 603.2 707.10
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card E" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card P" as @p
+card p1 battlefield "Card E" as @e
+await-ability @one @p
+await-ability @two @p
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @p target p2
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p3
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 activate @e ability 0 target @two
+[expect]
+events TriggerPend 2
+stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p4
+[expect]
+events TriggerPend 2
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+life p4 39
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+life p3 39
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+life p2 39
+stack 0

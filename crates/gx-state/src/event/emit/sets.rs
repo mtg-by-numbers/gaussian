@@ -27,6 +27,10 @@ pub const TURN_KIND: u8 = 1;
 /// (gx-core `control::FrameKind::Resolve`, which a gx-core test pins equal).
 pub const RESOLVE_KIND: u8 = 6;
 
+/// The `Replace` frame's kind byte (gx-core `control::FrameKind::Replace`, pinned equal by a gx-core
+/// test). A seat blob withholds its rows when they tell of hidden cards ([`super::withhold_rows`]).
+pub const REPLACE_KIND: u8 = 10;
+
 /// The `Choose` frame's kind byte (gx-core `control::FrameKind::Choose`,
 /// pinned equal by a gx-core test). A seat blob redacts its pick sets.
 pub const CHOOSE_KIND: u8 = 7;

@@ -21,6 +21,22 @@ fn subtype_lands(subtypes: &[String]) -> u8 {
         .fold(0, |m, (i, _)| m | 1 << i)
 }
 
+/// Whether land `c` prints a `{T}: Add` ability of its own that is the same as the one a basic land type of it gives
+/// (CR 305.6). Only the type's goes when the permanent loses the type, and `gx-view::act_sets::printed_lost` knows it
+/// by its shape alone, so the two could not be told apart (#7867).
+pub(super) fn prints_type_mana(c: &Card) -> bool {
+    let lands = u8::from(c.is(gx_ir::filter::CardType::Land)) * land_types(c);
+    let given = |bit: u8| {
+        c.abilities
+            .iter()
+            .filter(|a| super::colours::intrinsic(a, bit))
+            .count()
+    };
+    (0..5)
+        .map(|i| lands & 1 << i)
+        .any(|bit| bit != 0 && given(bit) > 1)
+}
+
 /// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
 pub(super) fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
     super::colours::cost_mask(m)

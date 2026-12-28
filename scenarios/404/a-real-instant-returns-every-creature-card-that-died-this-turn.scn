@@ -1,0 +1,61 @@
+# Four seats. A real instant (Oracle id 2a114ff8-fa7d-41b8-b412-6232fbb68efc) puts onto the
+# battlefield under its controller's control the creature cards that were put into any graveyard
+# from the battlefield this turn: p1's and p2's. A creature that died on p4's turn, a land, a card
+# discarded, a card milled and a creature card that died, was exiled and then put back into the
+# graveyard from exile (CR 400.7) all stay.
+scenario a-real-instant-returns-every-creature-card-that-died-this-turn
+cites 404.1
+source cr-rule 404.1
+seats 4
+format commander
+tag graveyard battlefield turn-history oracle multiplayer
+def "Second Dawn" oracle 2a114ff8-fa7d-41b8-b412-6232fbb68efc
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Three Land" oracle 00625242-9348-4ef4-b975-f2ac82fee21d
+
+[setup]
+card p1 hand "Second Dawn" as @l
+card p2 battlefield "Plain Bear" as @old
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @dead
+card p3 battlefield "Plain Bear" as @back
+card p3 battlefield "Three Land" as @land
+card p4 hand "Plain Bear" as @tossed
+card p4 library "Plain Bear" as @milled
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 op DESTROY @old
+p4 pass-to p1 main1
+p1 op DESTROY @mine
+p1 op DESTROY @dead
+p1 op DESTROY @land
+p1 op DESTROY @back
+p1 op MOVE @back exile
+p1 op MOVE @back graveyard
+p1 op MOVE @tossed graveyard
+p1 op MILL p4 1
+p1 op ADD_MANA p1 336384
+p1 cast @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine battlefield
+controller @mine p1
+zone @dead battlefield
+controller @dead p1
+zone @old graveyard
+zone @land graveyard
+zone @l graveyard
+zone @back graveyard
+zone @tossed graveyard
+zone @milled graveyard
+count p1 battlefield 2

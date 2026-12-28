@@ -6,6 +6,7 @@
 //! | `AddCounters { on: One(o), counter: k, count: CountersOn(Some(k), o) }` | `COUNT_COUNTERS d, o, #k`, `ADD_COUNTERS o, #k, d`: as many again, counted as it resolves; an object that left has none and gets none | 701.10e |
 //! | `AddCounters { on, counter: EachKind, count: CountersOn(None, o) }`, `o` the source or the event's object | `ADD_COUNTERS x, #0x400, o`: as many of each kind as `o` has, or had as it left | 122.8, 608.2h |
 //! | `CountersOn(Some(k), Target(i))`, the body's lone target, read before any op that can move an object | `COUNT_COUNTERS d, ri, #k` | 122.1, 608.2b |
+//! | the same of the target that deals the damage the count is of, beside other targets | as above ([`of_dealer`]) | 120.3, 608.2b |
 //! | `CountersOn(Some(PlusOne), Source)` in a trigger | `ctx.event_n`, as `SubjectCountersLki(PlusOne)`: only the source's own leaves-the-battlefield row compiles it (`routine::counters_lki`) | 603.10a, 608.2h |
 //!
 //! A lone target the body moves is counted before its first effect
@@ -286,6 +287,24 @@ fn all_kinds(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     let d = t.reg()?;
     t.lines.push(format!("COUNT_COUNTERS r{d}, {from}, #0"));
     Ok(format!("r{d}"))
+}
+
+/// The counters `n` counts on target `s`, when that target deals the damage and no op can have
+/// moved it: were it gone it would deal none, whatever it had (CR 608.2b, 120.3).
+pub(super) fn of_dealer(n: &Value, s: u8, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let Value::Expr(e) = n else {
+        return Ok(None);
+    };
+    match &**e {
+        Expr::CountersOn(Some(k), ObjRef::Target(i))
+            if *i == s && !t.lines.iter().any(|l| counter_test::moves(l)) =>
+        {
+            let (id, d) = (counter::of(*k)?, t.reg()?);
+            t.lines.push(format!("COUNT_COUNTERS r{d}, r{s}, #{id}"));
+            Ok(Some(format!("r{d}")))
+        }
+        _ => Ok(None),
+    }
 }
 
 /// `Expr::CountersOn(k, o)` as an operand.

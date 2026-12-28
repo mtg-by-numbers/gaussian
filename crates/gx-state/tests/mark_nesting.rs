@@ -172,3 +172,25 @@ fn an_open_inner_marks_keeps_come_back_from_the_outer_rollback() {
     assert_eq!((n, keeps[0]), (1, reveal));
     assert_eq!(armed.disarm(), 0);
 }
+
+/// A keep of an older mark comes back from that mark's rollback, never from one of a mark above it.
+#[test]
+fn a_keep_of_an_older_mark_stays_out_of_the_newer_marks_rollback() {
+    let armed = gx_alloc::check::arm();
+    let leave = Event::new(EventKind::SeatLeaves, 0).with_b(2);
+    let mut buf = MarkBuffer::<LEN>::ZERO;
+    let mut reg = region_bytes();
+    let cast = buf.open(state(10)).unwrap();
+    let above = buf.open(state(20)).unwrap();
+    assert!(buf.push_keep_of(cast, 0, &[leave]).unwrap());
+    let (_, n) = buf.rollback(above, &mut flat(&mut reg), &mut []).unwrap();
+    assert_eq!(n, 0);
+    assert!(!buf.push_keep_of(above, 0, &[leave]).unwrap(), "a closed mark");
+    let above = buf.open(state(20)).unwrap();
+    buf.push_keep_of(cast, 0, &[leave]).unwrap();
+    buf.close(above).unwrap();
+    let mut keeps = [Event::ZERO; 1];
+    let (_, n) = buf.rollback(cast, &mut flat(&mut reg), &mut keeps).unwrap();
+    assert_eq!((n, keeps[0]), (1, leave));
+    assert_eq!(armed.disarm(), 0);
+}

@@ -14,7 +14,7 @@ use gx_compile::routine::compile;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, KeywordFamily, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
@@ -22,11 +22,15 @@ use gx_prog::spell::this;
 
 /// "If that land is a land, you gain 2 life, otherwise 1."
 fn body() -> Body {
+    body_if(Filter::Type(CardType::Land))
+}
+
+fn body_if(f: Filter) -> Body {
     let gain = |n| Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(n));
     Body {
         targets: Vec::new(),
         effects: vec![Effect::If {
-            cond: Cond::EventSubjectIs(Filter::Type(CardType::Land)),
+            cond: Cond::EventSubjectIs(f),
             then: vec![gain(2)],
             otherwise: vec![gain(1)],
         }],
@@ -74,4 +78,20 @@ fn a_trigger_tests_the_event_object_through_the_event_group() {
 fn outside_a_trigger_body_it_refuses() {
     let e = compile(&body(), &Subtypes::default()).err();
     assert_eq!(e.as_deref(), Some("engine:event subject outside a trigger"));
+}
+
+/// CR 608.2h: the held copy of a permanent that left keeps that an effect had given it abilities
+/// and not which, so a body asks no kind of ability of the event's object.
+#[test]
+fn a_kind_of_ability_of_the_event_object_refuses() {
+    let kinds = [KeywordFamily::ManaAbility, KeywordFamily::Activated, KeywordFamily::ActivatedNotMana];
+    for k in kinds {
+        let mut card = landfall();
+        let Ability::Triggered { body, .. } = &mut card.abilities[0] else {
+            panic!("a trigger");
+        };
+        *body = body_if(Filter::AllOf(vec![Filter::Type(CardType::Land), Filter::HasFamily(k)]));
+        let e = layout::compile(&card, &Subtypes::default()).err();
+        assert_eq!(e.as_deref(), Some("engine:kind of ability of a gone object"), "{k:?}");
+    }
 }

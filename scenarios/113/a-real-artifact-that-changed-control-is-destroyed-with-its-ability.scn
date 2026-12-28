@@ -1,0 +1,55 @@
+# Four seats. A real creature (Oracle id 7bee3848-24e2-4e12-a341-a759214308c0) is sacrificed for its
+# ability, which counters the ability of an artifact that p3 took in response. It is the same object
+# under another controller, still the source (CR 113.7): it is destroyed and goes to the graveyard
+# of its owner p2.
+scenario a-real-artifact-that-changed-control-is-destroyed-with-its-ability
+cites 113.7
+source cr-rule 113.7
+seats 4
+format commander
+tag counter destroy source control oracle multiplayer
+def "Sly Ouphe" oracle 7bee3848-24e2-4e12-a341-a759214308c0
+def "Zap Rod" oracle 0c978da4-9caa-4b4b-be52-889677962ec9
+def "Quick Thief" oracle 9a410f83-ed92-4b55-834a-c7cec8f5d1e2
+
+[setup]
+card p1 battlefield "Sly Ouphe" as @o
+mana p1 {G}
+card p2 battlefield "Zap Rod" as @r
+mana p2 {2}
+await-ability @zap @r
+card p3 battlefield "Quick Thief" as @t
+mana p3 {1}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @r target p4
+p2 pass
+p3 activate @t target @r
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @r p3
+
+[actions]
+p1 activate @o target @zap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r graveyard
+count p2 graveyard 1
+count p3 graveyard 0
+life p4 40
+decision p1 priority main1

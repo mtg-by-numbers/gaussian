@@ -1,0 +1,48 @@
+# CR 603.2, 611.2c. The Aura with Oracle id 969b81d2 gives the planeswalker it enchants an ability that makes three
+# tokens. As that ability is activated each creature of its controller's gets +2/+2 and vigilance until end of turn: the
+# trigger resolves first, so the tokens are not among them.
+scenario a-real-aura-pumps-creatures-for-the-loyalty-ability-it-gives
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate loyalty oracle multiplayer
+def "Card A" oracle 969b81d2-e95b-4a3f-9548-9394e3a6727e
+def "Card W" oracle 882619f7-69b4-4ce0-be4e-1e34e608f925
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card W" as @w counter loyalty 5
+card p1 battlefield "Card A" attached @w as @a
+card p1 battlefield "Stand-in Bear" as @b
+await @t "Soldier"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @w ability 3
+[expect]
+events TriggerPend 1
+counter @w loyalty 6
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+power @b 4
+has-keyword @b vigilance
+power @t 1
+count p1 battlefield 6
+stack 0

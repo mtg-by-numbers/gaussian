@@ -120,7 +120,7 @@ pub(crate) fn fits<B: ?Sized>(
     } else {
         chars::chosen::Marks::EMPTY
     };
-    gx_view::sba_cand::attach::host_fits(prog, e, &he, chosen)
+    gx_view::sba_cand::attach::host_fits((prog, v.chars_spill), e, &he, chosen)
 }
 
 /// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` puts an Aura card onto

@@ -16,6 +16,8 @@ const RIG: &str = "28b22709-3e69-4eb7-8a3d-b75b6e65f30e";
 const TUTOR: &str = "14589b6b-1814-46f9-a364-83cc15dacac2";
 /// An instant that shuffles creature cards from target player's graveyard into their library (the 701.24d scenario's).
 const SHUFFLE_TARGET: &str = "3a225d39-c1f8-4ab0-98ec-dad63bf268db";
+/// A sorcery that puts the top cards of a library back in any order, then may shuffle it.
+const REORDER: &str = "57f90b30-bcb0-447e-8788-5c5ded187207";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -234,6 +236,22 @@ fn putting_looked_at_cards_back_in_random_order_is_not_a_shuffle() {
     );
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["A.library.identity_epoch = 0"]);
+}
+
+#[test]
+fn the_only_card_of_a_library_put_back_in_any_order_is_ordered() {
+    if !have_release() {
+        return;
+    }
+    // CR 608.2c, 701.24a: the one possible order is applied, then the library is shuffled.
+    let state = format!(
+        "mana A = {{ green: 1 }};\n\
+         zone B.library bottom_to_top {{ card oracle \"{BEAR}\" as $e; }}"
+    );
+    let cast = format!("A cast oracle \"{REORDER}\" as $s targeting B;\ncheckpoint;\nA choose for $s choice 0 = $s;");
+    let (code, out) = run(&state, &cast);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.library.identity_epoch = 2"]);
 }
 
 #[test]

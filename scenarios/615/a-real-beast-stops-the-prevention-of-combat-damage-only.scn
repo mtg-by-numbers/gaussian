@@ -1,0 +1,92 @@
+# 6a4ef075, a 3/2 with trample and haste, is countered by nothing and attacks the turn it is cast. A burn on
+# a 3/3 that all damage is prevented to is prevented, since only combat damage is named. Another such 3/3
+# blocks, and the combat damage kills it.
+scenario a-real-beast-stops-the-prevention-of-combat-damage-only
+cites 615.12
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage combat oracle multiplayer
+def "Card A" oracle 6a4ef075-9254-4d36-9572-622833fae54e
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card D" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card E" oracle 307421ed-aa59-4518-a0eb-689c60d7b709
+def "Card F" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 hand "Card A" as @beast
+card p1 hand "Card B" as @bear
+card p1 battlefield "Card C" as @m
+card p1 hand "Card D" as @burn
+card p2 battlefield "Card E" as @s1
+card p2 battlefield "Card E" as @s2
+card p2 hand "Card F" as @c1
+card p2 hand "Card F" as @c2
+mana p1 {G}{G}{G}{G}
+mana p2 {U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 cast @c1 target @beast
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @beast battlefield
+zone @c1 graveyard
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 cast @c2 target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @burn target @s2 pay @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+zone @s2 battlefield
+damage @s2 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @beast p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @s1 @beast
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+zone @s1 graveyard
+life p2 40
