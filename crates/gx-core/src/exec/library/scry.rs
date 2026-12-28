@@ -6,7 +6,7 @@
 //! pc after every answer, and the op's state is the word it keeps across a
 //! suspension (`Exec::aux`, [`State`]):
 //!
-//! 1. First run (`aux` 0): `n` is the amount, at most the library's size;
+//! 1. First run (`aux` 0): `n` is the amount, at most the library's size and [`MOST`];
 //!    one `LookAt` row per card of the top `n` for the chooser (CR 701.22a:
 //!    the chooser looks), then the `LIBRARY` choice of any number of them
 //!    (min 0, max `n`): for scry the cards to put on the bottom, for surveil
@@ -52,9 +52,9 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, Routine};
 use crate::control::choose::kind;
 
-/// The most cards one scry or surveil looks at: a choice counts its picks in a byte, and
-/// [`State::keep`] needs a value that is no number.
-const MOST: usize = 254;
+/// The most cards one scry or surveil looks at; more are refused. The op itself could take 254: a
+/// choice counts its picks in a byte, and [`State::keep`] needs a value that is no number.
+const MOST: usize = 6;
 
 /// [`State::keep`] while the first answer is not in.
 const ASKED: u8 = u8::MAX;
