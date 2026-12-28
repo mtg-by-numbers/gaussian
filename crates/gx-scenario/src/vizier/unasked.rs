@@ -32,7 +32,7 @@ pub(super) struct Offers {
     resolved: u32,
     declined: u32,
     /// Counter kinds named since then that the engine asked no question for.
-    kinds: u32,
+    pub(super) kinds: u32,
     /// The counter kinds something held then: one that came with the resolution is not a kind
     /// the player was asked to choose among (CR 608.2d).
     held: Vec<String>,

@@ -311,6 +311,8 @@ impl Driver<'_> {
                 .filter(|(_, a)| matches!(a, Act::ChooseWord { .. }));
             let at: Vec<usize> = words.take(taken).map(|(i, _)| i).collect();
             self.said.extend(at);
+            // They are the kinds this spell or ability may be told of; one more is no answer.
+            self.auto_choice.offers.kinds += 1;
         }
         Ok(())
     }
