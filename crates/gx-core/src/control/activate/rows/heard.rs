@@ -10,8 +10,6 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
-use gx_prog::filter::Filter;
-use gx_prog::op::spec::chars_field as cf;
 use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
 use gx_prog::spell::{Ability, this};
 use gx_state::event::mana as unit;
@@ -21,7 +19,6 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
-use super::super::super::question::steady::{by, of_filter};
 use super::super::costs::removes_self;
 use super::super::mana_trigger::{MAX_FOR_MANA, hears};
 use super::super::potential::manatrig::{ForMana, in_play_rows, unit_word};
@@ -51,14 +48,9 @@ impl Triggers {
     ) -> Result<Self, StepError> {
         let (rows, n) = in_play_rows(cx)?;
         let prog = cx.env.derive.prog;
-        let reads = |f: &Filter| {
-            !f.is_any()
-                && (f.chars_reads & cf::CHARS_PT != 0
-                    || of_filter(f) & !by::MOVE & (can.does | by::OTHER) != 0)
-        };
         let loose = |r: &ForMana| {
             prog.trigger_by_routine(r.entry.ability)
-                .is_none_or(|t| reads(&t.filter))
+                .is_none_or(|t| t.filter.moved_by(can.does))
         };
         let there = rows.get(..n).unwrap_or(&[]);
         Ok(Self {

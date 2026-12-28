@@ -107,6 +107,9 @@ group! {
     /// object reads, so a spell that no payment pays for is offered (wrong, CR 122.1, 601.2h, 611.3a;
     /// #7049).
     JudgeCounterFeltElsewhere,
+    /// An effect of a permanent on that permanent alone could change another one as it leaves, so a creature
+    /// is offered for a cost though the payment is lost with it (wrong, CR 601.2g, 611.3b; #7780).
+    JudgeOwnEffectFeltByOthers,
     /// A counter that a cost removes from one object could change the count of those on another (wrong,
     /// CR 122.1, 601.2h; #7049).
     JudgeCountFeelsAnyCounter,
@@ -152,6 +155,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeMostOfACountIsNow, "judge-most-of-a-count-is-now"),
     (M::JudgeCounterHidesTheMana, "judge-counter-hides-the-mana"),
     (M::JudgeCounterFeltElsewhere, "judge-counter-felt-elsewhere"),
+    (M::JudgeOwnEffectFeltByOthers, "judge-own-effect-felt-by-others"),
     (M::JudgeCountFeelsAnyCounter, "judge-count-feels-any-counter"),
     (M::JudgeLandsFeelEverything, "judge-lands-feel-everything"),
     (M::JudgeWhatLeavesFeltElsewhere, "judge-what-leaves-felt-elsewhere"),
@@ -282,7 +286,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::JudgeDiscardFirstCard,
         &["601.2g"],
-        &["a-card-discarded-for-mana-is-counted-though-another-one-has-an-effect-from-the-graveyard"],
+        &["a-card-discarded-for-mana-is-counted-though-the-first-in-the-hand-counts-for-one-source-less"],
     ),
     (
         M::JudgeDiscardUncounted,
@@ -377,6 +381,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-is-not-castable-when-a-counter-moves-on-a-source-that-no-condition-reads"],
     ),
     (
+        M::JudgeOwnEffectFeltByOthers,
+        &["601.2g"],
+        &["a-real-creature-is-not-given-up-beside-one-whose-effect-is-about-itself-alone"],
+    ),
+    (
         M::JudgeCountFeelsAnyCounter,
         &["601.2f"],
         &["a-real-spell-is-not-castable-when-a-counter-is-counted-beside-a-source-that-has-none-to-remove"],
@@ -427,6 +436,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeMostOfACountIsNow, "gx-core::control::activate::question::fall"),
     (M::JudgeCounterHidesTheMana, "gx-core::control::activate::question::after"),
     (M::JudgeCounterFeltElsewhere, "gx-core::control::question::steady::apart"),
+    (M::JudgeOwnEffectFeltByOthers, "gx-core::control::question"),
     (M::JudgeCountFeelsAnyCounter, "gx-core::control::activate::question::counted"),
     (M::JudgeLandsFeelEverything, "gx-core::control::question::steady::apart"),
     (M::JudgeWhatLeavesFeltElsewhere, "gx-core::control::question::steady::apart"),

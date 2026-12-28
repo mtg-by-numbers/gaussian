@@ -9,10 +9,13 @@
 
 use super::{Op, PartRow, StaticCond, cond, cond_arg, cond_gate, gate};
 use crate::filter::{Refusal, Subtypes};
+use crate::rule;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 use gx_prog::cond_tree::{Group, Node, Tree};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
-use gx_prog::static_cond::{Compound, Leaf, When};
+use gx_prog::op::spec::facet;
+use gx_prog::static_cond::{Compound, Leaf, When, zone_bit};
+use gx_prog::touch::Touch;
 
 /// The tree of a `COMPOUND` row and its conditions, by number.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,9 +48,10 @@ pub(super) struct Gate {
     pub tree: Option<Box<CondTree>>,
 }
 
-/// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`.
-/// One whose code the payment check does not know refuses: beside such a permanent it refuses
-/// plays that are right (CR 601.2g; #7770, `tools/spike/test_condition_codes.py`).
+/// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`. A tree that
+/// a payment can change refuses ([`PAID`]), and so does a tree or a designation beside a part about other
+/// objects than its source: the search holds the end of that part for a change that a cost could feel, and
+/// offers a creature for a sacrifice that loses the payment (CR 601.2g, 611.3b).
 pub(super) fn gate_of(
     c: Option<&StaticCond>,
     parts: &[PartRow],
@@ -55,8 +59,13 @@ pub(super) fn gate_of(
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
     let gate = any_gate(c, parts, flags, st)?;
-    if matches!(gate.cond, cond::COMPOUND | cond::HAS_DESIGNATION) {
-        return Err("engine:static condition beside a payment".to_owned());
+    let paid = |t: &CondTree| t.compound().touch(false).meets(PAID);
+    if !parts.iter().all(unpaid) && gate.tree.as_deref().is_some_and(paid) {
+        return Err("engine:static tree changed by a payment (#7780)".to_owned());
+    }
+    let others = parts.iter().any(|p| !p.scope.self_only);
+    if others && matches!(gate.cond, cond::COMPOUND | cond::HAS_DESIGNATION) {
+        return Err("engine:static for others ends in a payment (#7780)".to_owned());
     }
     // CR 614.12: what a permanent is as it enters asks its own statics of layers 2 to 5.
     if !cond::gate(gate.cond).enters
@@ -69,35 +78,32 @@ pub(super) fn gate_of(
     Ok(gate)
 }
 
-/// The tree of condition `c` beside layer parts `parts`, without the payment refusal of [`gate_of`]:
-/// for the tests of the walk that decides a tree (#7770). No card is compiled through it.
+/// The tree of condition `c` beside layer parts `parts`, without the refusal of [`gate_of`]: for the tests of
+/// the walk that decides a tree. No card is compiled through it.
 pub fn cond_tree(c: &StaticCond, parts: &[PartRow], st: &Subtypes) -> Result<CondTree, Refusal> {
     let tree = any_gate(Some(c), parts, 0, st)?.tree;
-    tree.map(|t| *t)
-        .ok_or_else(|| "engine:static tree one row".to_owned())
+    tree.map(|t| *t).ok_or_else(|| "one row".to_owned())
 }
 
-/// [`gate_of`] with every code: a tree, or the one row of `c`.
+/// [`gate_of`] with every tree: a tree, or the one row of `c`.
 fn any_gate(
     c: Option<&StaticCond>,
     parts: &[PartRow],
     flags: u8,
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
-    if let Some(t) = tree(c, parts, st)? {
-        // The payment check knows no tree (#7770): one row that says the same is taken instead.
-        let one = c.and_then(one_row).and_then(|c| {
-            // A filter past the row's room or reads leaves the tree.
-            row(Some(&c), parts, flags, st).ok()
-        });
-        return Ok(one.unwrap_or(Gate {
-            cond: cond::COMPOUND,
-            arg: (0, 0),
-            filter: None,
-            tree: Some(Box::new(t)),
-        }));
-    }
-    row(c, parts, flags, st)
+    let Some(t) = tree(c, parts, st)? else {
+        return row(c, parts, flags, st);
+    };
+    // One row that says the same is less to decide; a filter past its room or reads leaves the tree.
+    let one = c.and_then(one_row);
+    let one = one.and_then(|c| row(Some(&c), parts, flags, st).ok());
+    Ok(one.unwrap_or(Gate {
+        cond: cond::COMPOUND,
+        arg: (0, 0),
+        filter: None,
+        tree: Some(Box::new(t)),
+    }))
 }
 
 /// The one row of `c`, which is no tree.
@@ -108,6 +114,10 @@ fn row(
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
     let (cond, arg) = cond_arg(c, parts.is_empty(), flags, st)?;
+    // What nothing says the reads of would be in doubt beside every payment (CR 601.2g).
+    if unknown(cond) {
+        return Err("engine:static condition reads unknown state".to_owned());
+    }
     // No card counts these two under a designation, so no board shows it.
     if cond == self::cond::HAS_DESIGNATION && counts(parts, kw::EXALTED | kw::FLANKING) {
         return Err("engine:static designation part".to_owned());
@@ -118,6 +128,11 @@ fn row(
         filter: cond_gate(c, parts, st)?,
         tree: None,
     })
+}
+
+/// Whether condition code `code` has no row that says what it reads.
+fn unknown(code: u8) -> bool {
+    cond::gate(code).wake & cond::wake::OTHER != 0
 }
 
 /// The condition of one row that holds exactly when the tree `c` does, if there is one: "the host
@@ -235,6 +250,18 @@ fn tree(
     }))
 }
 
+/// What a payment gives up or takes (CR 601.2g, 601.2h). A tree that reads any of it is refused where a cost
+/// could read what the tree gives: the search makes real steps for it and has too few of them, and it is not
+/// told whose life a tree reads (#7638, #7780).
+const PAID: Touch = Touch::leaves(zone_bit::HAND | zone_bit::BATTLEFIELD | zone_bit::GRAVEYARD)
+    .and(Touch::of(facet::LIFE));
+
+/// Whether `p` says only how its object attacks, blocks or untaps, which no cost reads (CR 502.3, 506.1).
+fn unpaid(p: &PartRow) -> bool {
+    let fights = rule::FLAG_BITS | rule::CANT_UNTAP | rule::IGNORE_DEFENDER;
+    matches!(p.op, Op::Rule(bits) if bits & !fights == 0)
+}
+
 /// Whether `c` needs a tree: more than one condition, another player's, or the negation of one
 /// whose row has no place for the flag.
 fn is_tree(c: &StaticCond, st: &Subtypes) -> bool {
@@ -311,10 +338,7 @@ impl Builder<'_> {
         // A row the walk does not decide, or one nothing says what wakes, is no leaf; and a
         // count that reaches the flag of a negation would read as one.
         // The link of an exiled card is numbered over the rows alone (`routine::linked`).
-        if g.when != When::Walk
-            || g.wake & cond::wake::OTHER != 0
-            || code == cond::LINKED_CREATURE_CARD
-        {
+        if g.when != When::Walk || unknown(code) || code == cond::LINKED_CREATURE_CARD {
             return Err(format!("engine:static tree leaf {}", name(c)));
         }
         if arg.1 & cond::NOT != 0 && !matches!(c, StaticCond::Not(_)) {

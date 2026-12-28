@@ -1,0 +1,42 @@
+# Four seats. While its controller has an enduring story, creatures can't attack them unless the
+# attacker pays {1} for each (Oracle id 5b79b68a-db71-4638-824e-ab89b1716c86; CR 702.195b).
+# Players 1 and 3 each control one. Player 1 has a story, by two artifacts beside it; player 3 has
+# none, with a single artifact. Player 2 has no mana: their creature may attack players 3 and 4,
+# not player 1.
+scenario a-real-attack-cost-is-owed-only-with-an-enduring-story
+cites 702.195b
+source cr-rule 702.195b
+seats 4
+format commander
+tag oracle multiplayer combat status continuous
+def "Hill Lord" oracle 5b79b68a-db71-4638-824e-ab89b1716c86
+def "Old Relic" oracle 3c756eda-4fc1-4766-99be-32d8c9f35262
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Plain Beast" oracle 5a73d439-bd78-42e1-90ae-eedd30536881
+
+[setup]
+card p1 battlefield "Hill Lord"
+card p1 battlefield "Old Relic"
+card p1 battlefield "Tin Walker"
+card p2 battlefield "Plain Beast" as @r
+card p3 battlefield "Hill Lord"
+card p3 battlefield "Old Relic"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+designated p1 enduring-story
+not-designated p3 enduring-story
+decision p2 attackers attackers
+not-offered attack @r p1
+offered attack @r p3
+offered attack @r p4

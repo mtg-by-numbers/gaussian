@@ -95,10 +95,15 @@ pub(super) fn changed(p: &Part) -> What {
     }
 }
 
+/// Whether `p` is about its own source and no other object (CR 604.3, 611.3a).
+pub(in crate::control) fn own(e: &CeEntry, p: &Part) -> bool {
+    let own = p.cda || p.filter.self_only && !p.filter.attached;
+    own && e.scope == ce_scope::NONE && e.record == NO_RECORD
+}
+
 /// Whether `p` changes no more than the size of its own source (CR 604.3, 611.3a).
 pub(in crate::control) fn own_size(e: &CeEntry, p: &Part) -> bool {
-    let own = p.cda || p.filter.self_only && !p.filter.attached;
-    own && p.op.is_pt_op() && e.scope == ce_scope::NONE && e.record == NO_RECORD
+    own(e, p) && p.op.is_pt_op()
 }
 
 /// What of a creature the count of `p`, one of power or toughness, asks for beside whether it is

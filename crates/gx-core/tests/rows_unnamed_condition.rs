@@ -1,6 +1,6 @@
 // card-data: none (hand-built cards)
 //! The packed rows of a payment beside a condition that reads a power (CR 611.3a, 613.4c, 602.5b):
-//! what a step does to it is not named by the walk over the board, so such a step stays open.
+//! a step can change it by whatever an effect counts for a size, so such a step stays open.
 //!
 //! Invented cards: "As long as you control a creature with power 3 or greater, activated abilities of
 //! artifacts you control can't be activated"; a creature 2/2 with "{T}: Put a +1/+1 counter on this
@@ -251,7 +251,7 @@ fn a_step_that_a_power_condition_feels_is_open() {
     assert_eq!(open(w.with(|cx| row(cx, ember))), Some(true));
     // A builder that takes the condition for one that nothing changes says the wrong thing.
     if LIVE {
-        forget(Some(Forgets::Unnamed));
+        forget(Some(Forgets::Sizes));
         let wrong = open(w.with(|cx| row(cx, ember)));
         forget(None);
         assert_eq!(wrong, Some(false));

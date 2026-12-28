@@ -28,6 +28,7 @@ use super::{
     Work, closure, dependents, refresh_closure, sealed, set_view_generation, stamp, takeable_fresh,
 };
 use crate::ce::head::dyn_code;
+use gx_prog::static_cond::{Reads, TALLIES};
 use gx_state::event::DerivedRegions;
 use gx_state::event::facet::{self, FacetSet};
 
@@ -129,101 +130,30 @@ where
     super::run::<true, _, _, _, _>(g, d, prog, w, (need, mask))
 }
 
-/// The store facets the recorded dynamic condition codes read (CR 611.3a).
-pub(super) struct Reads {
-    /// Slot facets read on any slot.
-    pub slot: FacetSet,
-    /// Slot facets read on the condition's own source only
-    /// (`ce::own_status_reads`).
-    pub own: FacetSet,
-    /// Seat facets.
-    pub seat: FacetSet,
-    /// The active player.
-    pub active: bool,
-    /// The rows that link a card to the source that exiled it, or mark the counters put on
-    /// an object this turn ([`link_read`]).
-    pub link: bool,
-    /// An unclassified code is recorded: nothing is known of its reads.
-    pub always: bool,
-}
-
 /// Maps `ce`'s recorded dynamic condition codes ([`dyn_code`]) to the facets
-/// a pull tests (CR 611.3a). [`dyn_code::HOST_MONARCH`] adds none: all it
-/// reads is in `ce`'s stamp (the module doc). [`dyn_code::OTHER`] is the
-/// conservative fallback for a code with no class.
+/// a pull tests (CR 611.3a), by the rows of `gx_prog::static_cond::gate`.
+/// [`dyn_code::HOST_MONARCH`] adds none: all it reads is in `ce`'s stamp (the module doc).
+/// [`dyn_code::OTHER`] is the conservative fallback for a code with no class.
 pub(super) const fn reads(codes: u16) -> Reads {
-    let mut r = Reads {
-        slot: 0,
-        own: crate::ce::own_status_reads(codes),
-        seat: 0,
-        active: codes & dyn_code::DURING_YOUR_TURN != 0,
-        link: false,
-        always: codes & dyn_code::OTHER != 0,
-    };
-    if codes & dyn_code::CONTROLS_COMMANDER != 0 {
-        r.slot |= facet::CONTROLLER | facet::DESIGNATION | facet::ZONE | facet::PHASING;
-    }
-    if codes & dyn_code::CONTROLS_AT_LEAST != 0 {
-        r.slot |= facet::ZONE | facet::CONTROLLER | facet::PHASING | facet::CHARS_BASE | facet::CE;
-    }
-    if codes & dyn_code::YARD_AT_LEAST != 0 {
-        r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::CONTROLLER;
-    }
-    if codes & dyn_code::HOST_CHARS != 0 {
-        r.slot |= facet::ATTACH
-            | facet::ZONE
-            | facet::CONTROLLER
-            | facet::PHASING
-            | facet::CHARS_BASE
-            | facet::CE;
-    }
-    if codes & dyn_code::LINKED_CREATURE_CARD != 0 {
-        r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE;
-        r.link = true;
-    }
-    if codes & dyn_code::SEAT_LIFE != 0 {
-        r.seat |= facet::LIFE | facet::DESIGNATION;
-    }
-    if codes & dyn_code::TURN_HISTORY != 0 {
-        r.seat |= TALLIES;
-        r.link = true;
-    }
-    if codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0 {
-        r.seat |= facet::SEAT_COUNTERS | facet::SEAT_STATUS;
-    }
-    r
+    dyn_code::reads(codes & !dyn_code::HOST_MONARCH)
 }
 
 /// The zones the recorded conditions read cards in (CR 611.3a;
 /// `chars::seed::unread`): those of their codes ([`dyn_code::zones`]) and
 /// `chars::seed::ALWAYS`. A hand gate and a graveyard gate share a bit, so where it
-/// is recorded the entries tell them apart: the walk decides both, and the entry of
-/// such a gate stays while it is false.
-pub(crate) fn zones(ce_orders: &[u8], ents: &[u8]) -> u8 {
-    use crate::ce::part::static_cond;
+/// is recorded the entries tell them apart (`ce::cond::entry_zones`): the walk decides
+/// both, and the entry of such a gate stays while it is false.
+pub(crate) fn zones(f: &Facts<'_>, prog: &dyn Program, ce_orders: &[u8], ents: &[u8]) -> u8 {
     let codes = crate::ce::dyn_codes(ce_orders);
     let z = crate::chars::seed::ALWAYS | dyn_code::zones(codes & !dyn_code::YARD_AT_LEAST);
     if codes & dyn_code::YARD_AT_LEAST == 0 {
         return z;
     }
+    let both = dyn_code::zones(dyn_code::YARD_AT_LEAST);
     let of = (0..crate::ce::count_raw(ce_orders))
-        .map(|i| crate::ce::cond_at(ents, i))
-        .filter(|&c| {
-            // A tree's leaves are not in its entry: it may read either zone.
-            dyn_code::bit(c) == dyn_code::YARD_AT_LEAST || c == static_cond::COMPOUND
-        })
-        .fold(0, |z, c| z | static_cond::zones(c));
-    if of == 0 {
-        z | dyn_code::zones(dyn_code::YARD_AT_LEAST)
-    } else {
-        z | of
-    }
+        .fold(0, |z, i| z | crate::ce::cond::entry_zones(f, prog, ents, i));
+    z | if of & both == 0 { both } else { of & both }
 }
-
-/// The seat facets the tally ids of a seat's `history` row belong to
-/// (`gx_state::event::tally::facet_of`).
-const TALLIES: FacetSet =
-    facet::TALLY | facet::LIFE_TALLY | facet::DRAW_TALLY | facet::CAST_TALLY | facet::HISTORY;
 
 /// The seats whose dirty bits say a condition's reads moved: the game's. No
 /// refresh takes a bit of a seat past the game's count, and the setup of a
@@ -366,7 +296,7 @@ pub(crate) fn dirty(
         return true;
     }
     if r.slot != 0 {
-        let zones = zones(ce_orders, ents);
+        let zones = zones(f, prog, ce_orders, ents);
         if super::any_dirty(dr, r.slot, |si| {
             !crate::chars::seed::unread(f, chars, zones, si)
         }) {

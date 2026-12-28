@@ -13,7 +13,6 @@ use gx_prog::spell::Leg;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::Program;
 
@@ -87,10 +86,9 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied();
     let s = s.ok_or(Skip::NoPlay)?;
-    let (card, n) = (s.card, usize::from(seat));
-    let place = (s.zone == zone::hand(n), s.zone == zone::graveyard(n));
+    let (card, (hand, yard, _)) = (s.card, super::cast_from(cx.g, seat, slot, a));
     let from = (face, mode);
-    let (rec, face, printed) = by(prog, card, from, place)?;
+    let (rec, face, printed) = by(prog, card, from, (hand, yard))?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     if printed {
         a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;
@@ -154,8 +152,7 @@ pub(in crate::control) fn alternative<
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied();
     let s = s.ok_or(Skip::NoPlay)?;
-    let (card, command) = (s.card, commander::from_command(cx.g, seat, slot));
-    let hand = s.zone == zone::hand(usize::from(seat));
+    let (card, (hand, _, command)) = (s.card, super::cast_from(cx.g, seat, slot, a));
     let rec = origin::alt_record(prog, card, face).filter(|_| hand || command);
     let (_, rec) = rec.ok_or(Skip::NoPlay)?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;

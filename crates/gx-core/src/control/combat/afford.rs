@@ -39,7 +39,7 @@ mod offers;
 mod tapped;
 mod unpaid;
 pub(super) use asked::payable;
-pub(in crate::control) use heeds::own_size;
+pub(in crate::control) use heeds::{own, own_size};
 pub(super) use offers::{Offers, finish, offer};
 pub(super) use tapped::Taps;
 pub(in crate::control) use tapped::{counted, turns_off};
@@ -454,7 +454,7 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return None;
     }
     let admit = admit::combat_tax(cx);
-    question::mana_alone(cx, seat, ([0; 8], admit), Yield::default()).ok()
+    question::mana_alone(cx, seat, ([0; 8], admit), Yield::default(), None).ok()
 }
 
 /// Whether `need` can be paid once the permanents in `taps` are tapped, without what is in

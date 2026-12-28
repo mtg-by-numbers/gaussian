@@ -17,9 +17,24 @@ pub(in crate::control) use modes::{alternative, named, other};
 
 use super::super::question::{Asked, Skip, Without, how, keyed, measures, mixed, passive};
 use super::super::resolve::splice;
-use super::super::{Ctx, FrameRef, GameStore};
+use super::super::{Ctx, FrameRef, GameStore, commander};
 use super::{convoke, costs, delve, flex};
 use crate::judge::{How, Take, Use, Yield};
+
+/// Whether `seat` casts the card in `slot` from its hand, from its graveyard, or as its commander from the
+/// command zone: where the card is, or was before it went on the stack ([`Asked::from`], CR 601.2a, 903.8).
+fn cast_from<G: GameStore>(g: &mut G, seat: u8, slot: u16, a: &Asked) -> (bool, bool, bool) {
+    let command = commander::from_command(g, seat, slot);
+    let (r, n) = (g.regions(), usize::from(seat));
+    let here = r.slots.get(usize::from(slot)).map(|s| s.zone);
+    let from = a.from.or(here);
+    let was = a.from == Some(zone::command(r.n));
+    (
+        from == Some(zone::hand(n)),
+        from == Some(zone::graveyard(n)),
+        command || was,
+    )
+}
 
 /// The cast in frame `f`, at its mana window: what its cost still takes, and what still helps.
 pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

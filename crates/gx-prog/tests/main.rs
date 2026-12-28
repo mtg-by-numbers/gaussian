@@ -50,6 +50,7 @@ files! {
     shares_sig_atom = "shares_sig_atom.rs",
     smoke = "smoke.rs",
     table_names = "table_names.rs",
+    touch = "touch.rs",
     turn_history_atom = "turn_history_atom.rs",
     worn_atom = "worn_atom.rs",
     x_mask = "x_mask.rs",

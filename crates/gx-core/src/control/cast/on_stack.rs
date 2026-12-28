@@ -71,13 +71,18 @@ pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     use gx_state::event::chars_field::CHARS_PT;
     const SOURCES: usize = 4;
     let (mut own, mut n, mut wide) = ([0u16; SOURCES], 0, false);
-    let w = gx_view::chars::hand_stack_writes(cx.env.derive.prog, &cx.d.view(), &mut |s| {
-        match own.get_mut(n) {
-            Some(at) if s != gx_view::chars::WIDE => *at = s,
-            _ => wide = true,
-        }
-        n += 1;
-    });
+    let w = gx_view::chars::hand_stack_writes(
+        &cx.g.facts(),
+        cx.env.derive.prog,
+        &cx.d.view(),
+        &mut |s| {
+            match own.get_mut(n) {
+                Some(at) if s != gx_view::chars::WIDE => *at = s,
+                _ => wide = true,
+            }
+            n += 1;
+        },
+    );
     if w == 0 {
         return false;
     }
@@ -156,13 +161,18 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Option<(MarkHandle, Result<bool, StepError>)> {
     cx.env.listing_memo.1 = 0;
     let h = open_mark::<J, L, G>(cx.g, cx.log).ok()?;
-    let inc =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .map(|s| s.incarnation);
-    let Some(incarnation) = inc else {
-        return Some((h, Ok(false)));
+    Some((h, push(cx, (slot, seat), (routine, face))))
+}
+
+/// Puts the card in `slot` on the stack as [`put`] does, under a mark that the caller has.
+fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
+    (routine, face): (u16, u8),
+) -> Result<bool, StepError> {
+    let card = cx.g.regions().slots.get(usize::from(slot));
+    let Some(incarnation) = card.map(|s| s.incarnation) else {
+        return Ok(false);
     };
     let o = gx_state::store::ObjRef { slot, incarnation };
     let ev = Event::new(K::PushSpell, 0)
@@ -170,7 +180,27 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         .with_b(u32::from(routine))
         .with_c(u32::from(face))
         .with_seat(seat);
-    Some((h, cx.emit_with(&ev, &[]).map(|_| true)))
+    cx.emit_with(&ev, &[]).map(|_| true)
+}
+
+/// The routine of face `face` of the card in `slot`.
+fn routine<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, face): (u16, u8),
+) -> u16 {
+    let card = cx.g.regions().slots.get(usize::from(slot));
+    let spell = cx.env.derive.prog.spell(card.map_or(0, |s| s.card), face);
+    spell.map_or(0, |s| s.routine)
+}
+
+/// Puts face `face` of the card in `slot` on the stack as `seat`'s spell and leaves it there, under a mark
+/// that the caller has (CR 601.2a); false when there is no such card.
+pub(in crate::control) fn stay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat, face): (u16, u8, u8),
+) -> Result<bool, StepError> {
+    let routine = routine(cx, (slot, face));
+    push(cx, (slot, seat), (routine, face))
 }
 
 /// What `read` says with face `face` of the card in `slot` on the stack as `seat`'s spell, taken
@@ -188,10 +218,7 @@ pub(in crate::control) fn with<
     (slot, seat, face): (u16, u8, u8),
     read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> R,
 ) -> Result<Option<R>, StepError> {
-    let card = cx.g.regions().slots.get(usize::from(slot));
-    let card = card.map_or(0, |s| s.card);
-    let routine = cx.env.derive.prog.spell(card, face);
-    let routine = routine.map_or(0, |s| s.routine);
+    let routine = routine(cx, (slot, face));
     let Some((h, moved)) = put(cx, (slot, seat), (routine, face)) else {
         return Ok(None);
     };

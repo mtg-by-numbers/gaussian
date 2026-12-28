@@ -7,7 +7,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::statics::{StaticRow, cond, row};
-use gx_ir::change::Change;
+use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -106,13 +106,18 @@ fn the_threshold_gates_have_their_own_codes() {
 
 /// The row of `c` as it is, on the host of its source with `attached`.
 fn whole(c: StaticCond, attached: bool) -> Result<StaticRow, String> {
+    says(Change::Rule(Box::new(Rule::CantAttack)), c, attached)
+}
+
+/// The row of `change` while `c`.
+fn says(change: Change, c: StaticCond, attached: bool) -> Result<StaticRow, String> {
     let s = StaticAbility {
         scope: if attached {
             Scope::Attached
         } else {
             Scope::This
         },
-        changes: vec![Change::Rule(Box::new(Rule::CantAttack))],
+        changes: vec![change],
         cond: Some(c),
     };
     row(&s, &Subtypes::default(), &mut Vec::new())
@@ -129,7 +134,7 @@ fn some_opponent(c: StaticCond) -> StaticCond {
 
 /// "An opponent controls an [X]", "you control an [X] or a [Y]" and their negations are one count
 /// of at least one, and "the host is not [X]" one test of the host (CR 611.3a, 109.4, 303.4m):
-/// the payment check knows no tree (#7770).
+/// one row is less to decide than a tree.
 #[test]
 fn a_tree_that_one_row_can_say_is_that_row() {
     let creature = || StaticCond::ControlsAtLeast(CardType::Creature, 1);
@@ -155,22 +160,33 @@ fn a_tree_that_one_row_can_say_is_that_row() {
     assert_ne!(is_not.cond_filter, is.cond_filter);
 }
 
-/// One count would say something else: two that may be of two opponents or of two kinds, both
-/// conditions at once, and a number for which no count of permanents stands. It refuses by name for
-/// as long as the payment check knows no tree (#7770), and so does a player's designation.
+/// One count would say something else: two that may be of two opponents or of two kinds, both conditions at
+/// once, and a number for which no count of permanents stands. It is a tree. A payment can change what each of
+/// these reads, so it refuses by name where a cost could read what the static gives (#7780), as a size
+/// (CR 601.2g, 611.3a), and stands where none does, as a ban on attacking (CR 506.1).
 #[test]
-fn a_condition_the_payment_check_does_not_know_refuses() {
+fn a_tree_that_a_payment_changes_refuses_where_a_cost_could_read_it() {
     let two = || StaticCond::ControlsAtLeast(CardType::Creature, 2);
     let one = || StaticCond::ControlsAtLeast(CardType::Artifact, 1);
+    let pump = || Change::Pump { power: Amount::Fixed(1), toughness: Amount::Fixed(1) };
     for c in [
         some_opponent(two()),
         some_opponent(StaticCond::HandAtLeast(1)),
         StaticCond::Any(vec![one(), two()]),
         StaticCond::All(vec![one(), StaticCond::LifeAtLeast(5)]),
-        StaticCond::EnduringStory,
-        StaticCond::YouAreMonarch,
     ] {
-        let r = whole(c.clone(), false).err();
-        assert_eq!(r.as_deref(), Some("engine:static condition beside a payment"), "{c:?}");
+        let r = says(pump(), c.clone(), false).err();
+        let name = "engine:static tree changed by a payment (#7780)";
+        assert_eq!(r.as_deref(), Some(name), "{c:?}");
+        let r = whole(c.clone(), false).expect("compiles");
+        assert!(r.cond == cond::COMPOUND && r.cond_tree.is_some(), "{c:?}");
+    }
+    // No payment changes a player's designation (CR 726.1).
+    for c in [StaticCond::EnduringStory, StaticCond::YouAreMonarch] {
+        assert!(says(pump(), c.clone(), false).is_ok(), "{c:?}");
+        // What it gives another object ends as its source is given up (CR 611.3b), which the search does
+        // not tell from a change that a cost could feel (#7780).
+        let r = says(pump(), c.clone(), true).err();
+        assert_eq!(r.as_deref(), Some("engine:static for others ends in a payment (#7780)"), "{c:?}");
     }
 }

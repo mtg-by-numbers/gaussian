@@ -53,7 +53,7 @@ pub use defended::defended_of;
 pub(crate) use defended::{defender_code, departed_code};
 
 mod afford;
-pub(super) use afford::{counted, own_size, turns_off};
+pub(super) use afford::{counted, own, own_size, turns_off};
 pub mod assign;
 pub mod attack;
 mod attack_count;

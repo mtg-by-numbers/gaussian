@@ -21,11 +21,14 @@ use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, Rest, told};
+use gx_prog::op::spec::facet;
 use gx_prog::op::{Instr, Opcode};
 use gx_prog::part::Does;
 use gx_prog::spell::{Ability, FlexPip};
+use gx_prog::static_cond::zone_bit;
+use gx_prog::touch::{PRODUCES, Touch};
 use gx_view::ce::part::Op;
-use steady::by;
+use steady::{ANYTHING, CASTS, PAYS};
 
 #[cfg(debug_assertions)]
 pub mod held;
@@ -148,13 +151,15 @@ impl From<StepError> for Left {
 }
 
 /// The play alone: its total, what that admits and what it takes, with no mana ability read; and the
-/// slot and the face of the card that leaves its zone when it is cast (CR 601.2a).
+/// slot and the face of the card that leaves its zone when it is cast (CR 601.2a). `from` is that zone where
+/// the card is on the stack already.
 fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    of: Of,
+    (of, from): (Of, Option<u8>),
 ) -> Result<(Asked, Option<(u16, u8)>), Skip> {
     let mut a = Asked::new();
+    (a.from, a.in_hand) = (from, from.is_none());
     // Its own source may be what a part taps, and be given up by another after that: the search
     // knows the difference.
     a.beside = true;
@@ -187,7 +192,7 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             let total = super::super::combat::owed(cx, f).1;
             let admit = super::super::admit::combat_tax(cx);
-            return play(cx, seat, Of::Mana { total, admit });
+            return play(cx, seat, (Of::Mana { total, admit }, None));
         }
         Of::Window(f) | Of::Rest(f, _) => {
             a.in_hand = false;
@@ -217,7 +222,7 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             face,
             mode: 0,
         } => {
-            let id = ((slot, face), way, (true, false));
+            let id = ((slot, face), way, (from.is_none(), false));
             cast::question::listed(cx, seat, id, None, &mut a)?;
             Some((slot, face))
         }
@@ -232,7 +237,7 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         _ => return Err(Skip::NoPlay),
     };
-    Ok((a, card))
+    Ok((a, card.filter(|_| from.is_none())))
 }
 
 /// Reads the payment `of` of `seat` into `b`; `at`: at that price, not at the one it has now.
@@ -243,18 +248,19 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
-    fill_under(cx, seat, of, (at, None), b)
+    fill_under(cx, seat, (of, None), (at, None), b)
 }
 
-/// [`fill`] with rows for what is left of the mana ability `rest` too ([`Board::rest`]).
+/// [`fill`] with rows for what is left of the mana ability `rest` too ([`Board::rest`]); `from` as [`play`]
+/// has it.
 fn fill_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    of: Of,
+    (of, from): (Of, Option<u8>),
     (at, rest): (Option<Price>, Option<Rest>),
     b: &mut Board,
 ) -> Result<(), Left> {
-    let (mut a, card) = play(cx, seat, of)?;
+    let (mut a, card) = play(cx, seat, (of, from))?;
     if let Some(at) = at {
         a.q.total = at.total;
         a.owes_life(at.life);
@@ -264,13 +270,11 @@ fn fill_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g), where that can make
     // a difference.
-    if seat_of(cx, seat, (&a, Some(slot), rest), b)? {
-        gone(b, slot);
-        return Ok(());
+    if !seat_of(cx, seat, (&a, Some(slot), rest), b)? {
+        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None, rest), b);
+        cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     }
-    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None, rest), b);
-    cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
-    b.moved = true;
+    b.card = card;
     gone(b, slot);
     Ok(())
 }
@@ -305,36 +309,36 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     objects(cx, seat, a, b)?;
     let of = read(cx, &b.seat)?;
     let all = ((1u64 << b.seat.objs) - 1) as Set;
-    if of & !by::TAP != 0 {
+    if of.but(PAYS.facets).meets(ANYTHING) {
         b.seat.go_open = all;
     }
-    if of & !(by::MOVE | by::LAND) != 0 {
+    if of.meets(CASTS) || of.but(facet::ZONE | PRODUCES).meets(ANYTHING) {
         b.seat.tap_open = all;
     }
     fees(cx, seat, b).map(|()| true)
 }
 
-/// What can change what the open rows do ([`by`]): their conditions, as the power of the creatures one
+/// What can change what the open rows do: their conditions, as the power of the creatures one
 /// has (CR 602.5b), and an amount that is not told, which may count anything, as the cards of a
 /// graveyard (CR 608.2h). No step that can change it is made ahead then.
 fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Seat,
-) -> Result<u8, Left> {
-    let mut of = 0;
+) -> Result<Touch, Left> {
+    let mut of = Touch::NONE;
     for r in t.rows().iter().filter(|r| r.has(flag::OPEN)) {
         let slot = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
         let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
         let told = ab.is_some_and(|ab| fixed(&ab))
             || activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_some();
         if !told {
-            of |= by::MOVE;
+            of = of.and(Touch::at(zone_bit::BATTLEFIELD | zone_bit::GRAVEYARD));
         }
         for l in ab.map_or(&[][..], |ab| ab.costs) {
             if l.kind == gx_prog::spell_legs::REQUIRES_POWER_SUM {
-                of |= activate::rows::total::reads(cx, l);
+                of = of.and(activate::rows::total::reads(cx, l));
             } else if l.part().does == Does::Test {
-                of |= steady::of_own_leg(cx, (t.seat, slot), l)?;
+                of = of.and(steady::of_own_leg(cx, (t.seat, slot), l)?);
             }
         }
     }

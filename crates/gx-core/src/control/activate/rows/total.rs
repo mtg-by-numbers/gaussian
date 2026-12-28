@@ -9,7 +9,10 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+use gx_prog::op::spec::facet;
 use gx_prog::spell::{Leg, leg};
+use gx_prog::static_cond::zone_bit;
+use gx_prog::touch::Touch;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
@@ -18,23 +21,25 @@ use gx_view::derive::Buffer;
 use gx_view::{ce, chars};
 
 use super::super::super::question::hand::{has, mark};
-use super::super::super::question::steady::{by, of_filter};
 use super::super::costs::pick;
 use super::super::{Ctx, GameStore, SLOT_WORDS};
 use super::closed::Board;
 
-/// What could change the total of `l`, a `REQUIRES_POWER_SUM` ([`by`]).
+/// What could change the total of `l`, a `REQUIRES_POWER_SUM`.
 pub(in crate::control) fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-) -> u8 {
+) -> Touch {
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
     let counted = ce::entries(&v).any(|e| {
         let part = prog.part(e.routine, e.part);
         part.is_none_or(|p| p.op.is_pt_count() || p.op == Op::GrantStatic)
     });
-    let sizes = if counted { by::OTHER } else { 0 };
-    sizes | by::MOVE | by::COUNTER | of_filter(&l.filter)
+    if counted {
+        return Touch::ALL;
+    }
+    let each = l.filter.touch(zone_bit::BATTLEFIELD);
+    each.and(Touch::of(facet::COUNTERS))
 }
 
 /// Whether a step of this payment could change condition `l`, a `REQUIRES_POWER_SUM` of the object at
@@ -45,7 +50,7 @@ pub(super) fn changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (l, now): (&Leg, bool),
     b: &Board,
 ) -> bool {
-    if reads(cx, l) & !by::MOVE & b.does != 0 {
+    if reads(cx, l).but(facet::ZONE).meets(b.does) {
         return true;
     }
     if !b.leaves || trial::forgets(Forgets::Leaving) {

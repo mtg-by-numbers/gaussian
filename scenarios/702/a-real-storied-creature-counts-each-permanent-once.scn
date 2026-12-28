@@ -1,0 +1,58 @@
+# Four seats. A real legendary 3/3 has storied and gets +1/+0 and vigilance as long as its
+# controller has an enduring story (Oracle id 69cc089a-abd3-4edb-bc79-f02daac70837). With it
+# and a legendary artifact player 1 controls two permanents that count: the artifact is also
+# legendary and counts once (CR 702.195a). A Saga resolves as the third and the creature is a
+# 4/3 with vigilance. Player 2, with three artifacts and no storied, has no story.
+# Player 3, with a storied creature and one plain artifact, has two that count and no story.
+scenario a-real-storied-creature-counts-each-permanent-once
+cites 702.195a
+source cr-rule 702.195a
+seats 4
+format commander
+tag oracle multiplayer keyword status continuous
+def "Song Keeper" oracle 69cc089a-abd3-4edb-bc79-f02daac70837
+def "Old Relic" oracle 3c756eda-4fc1-4766-99be-32d8c9f35262
+def "Grim Tale" oracle 3c18113f-8d1e-4c63-a759-8cfc94e90876
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Plain Beast" oracle 5a73d439-bd78-42e1-90ae-eedd30536881
+
+[setup]
+card p1 battlefield "Song Keeper" as @x
+card p1 battlefield "Old Relic"
+card p1 battlefield "Plain Beast"
+card p1 hand "Grim Tale" as @saga
+card p2 battlefield "Old Relic"
+card p2 battlefield "Tin Walker" x 2
+card p3 battlefield "Song Keeper"
+card p3 battlefield "Tin Walker"
+mana p1 {3}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+
+[expect]
+not-designated p3 enduring-story
+not-designated p1 enduring-story
+power @x 3
+not-keyword @x vigilance
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+designated p1 enduring-story
+not-designated p2 enduring-story
+not-designated p1 citys-blessing
+power @x 4
+toughness @x 3
+has-keyword @x vigilance

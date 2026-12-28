@@ -15,7 +15,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
 
 use super::super::pay::can_pay_life;
-use super::super::question::steady::by;
+use super::super::question::steady::{self, CASTS, PAYS};
 use super::potential::each::{different, one_of_each};
 use super::question::comes::gained;
 use super::question::exact::Gives;
@@ -123,7 +123,7 @@ fn build_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     *b = Built::NONE;
     b.t.seat = seat;
     let mut can = Can {
-        does: by::TAP | by::OTHER | by::HAND,
+        does: PAYS.and(CASTS),
         far: false,
         taken: [0; super::SLOT_WORDS],
         gone: [0; super::SLOT_WORDS],
@@ -137,6 +137,7 @@ fn build_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if found.none() {
         return position(cx, b);
     }
+    can.does = can.does.and(steady::goes(cx.g, &can.gone));
     let board = closed::board(cx, seat, &can)?;
     b.near = board.hand;
     // What a tap adds depends on whether a hearer that can leave is still there.

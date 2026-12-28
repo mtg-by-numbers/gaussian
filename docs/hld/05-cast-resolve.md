@@ -1360,34 +1360,49 @@ unknown then. After any activation: a mana ability whose condition fails now (CR
 permanent with a conditional static ability or prohibition (CR 611.3a), an effect that reads what
 is tapped, an untap cost, a counter put on as a cost. When something can leave its zone for mana:
 an effect or a prohibition whose source is among it (CR 611.3b, 614.17; "can't be activated", a
-loss of abilities, a change of types), or one that is worked out anew from other objects. It asks
+loss of abilities, a change of types), or one that is worked out anew from other objects. Of one that is
+worked out anew for its condition alone, only what that condition looks at counts (`steady::anew`). It asks
 what could change, not whether that helps, so some colours stay listed for nothing.
 
 Some conditions stay as they are while a player only taps permanents, gains or loses life, spends
-counters and adds mana. Each condition of a static ability (CR 611.3a), and of a mana ability that is off (CR
-602.5b), is told by what could change it, and the question by what paying could do
-(`question::steady`). A no stands where the two do not meet:
+counters and adds mana. What a condition looks at and what a step changes are said in the same words
+(`gx_prog::touch::Touch`): store facets, and the zones of the objects they are of. Each kind says its own in
+its own row: the condition of a static ability in `static_cond::gate` (CR 611.3a), a test of a filter in
+`filter::atom::ROWS`, a count of this turn in `tally::ALL`, a condition or a part of a cost in
+`gx_prog::part`. A tree of conditions looks at what any of its conditions looks at. The payment names
+no kind: it asks whether the two sets meet (`question::steady`), and a no stands where they do not. A
+condition of a static ability without a row does not compile (`engine:static condition reads unknown
+state`).
 
 <details>
-<summary>Full numbers: what can change a condition, 9 rows</summary>
+<summary>Full numbers: what a payment changes, 7 rows</summary>
 
-| Read by the condition | Changed by |
+| Step | What it changes |
 |---|---|
-| types, subtypes, colors, names, abilities, controllers of permanents; what is attached; what attacks or blocks (CR 506.4); the monarch; the cards in a graveyard; what entered, left or died this turn | an object that leaves its zone |
-| what a land could produce (CR 106.7) | a land that leaves its zone, or on which a counter is put or removed; any object that leaves, and any counter, where the amount of some land is counted or depends on a condition |
-| whether the source, or what a filter reads, is tapped | a tap, but not for the source of another player |
-| a number of counters on a permanent | a cost or an effect that puts one on or removes one; one on the source of the condition, where the condition reads that source alone (`steady::apart`) |
-| poison of a player | such a cost or effect, and damage (CR 120.3b) |
-| a life total, life gained or lost this turn, max speed | life paid, lost or gained |
-| the cards in a hand | the payer's own spell as it goes to the stack (CR 601.2a): once it is there, or where the listing asks again with it there, nothing; nor for another player |
-| whose turn it is, the city's blessing (CR 702.131c) | nothing |
-| power, mana value, and every kind not named here | taken to change |
+| every mana ability | what is tapped; the uses of abilities this turn; the mana pool, and what the stack keeps of it |
+| the payer's own spell as it goes to the stack (CR 601.2a) | the cards in the hand and on the stack: once it is there, or where the listing asks again with it there, nothing |
+| life paid, lost or gained | the life total, life gained or lost this turn |
+| damage to a player (CR 120.3a, 120.3b) | the same, damage dealt this turn, and the counters of a player |
+| a counter put on something or removed | the counters of permanents and what a land could produce (CR 106.7); only of the source, where a condition reads that source alone (`steady::apart`) |
+| energy paid (CR 107.14) | the counters of a player |
+| an object that leaves | which objects are in the zone it leaves, and in the graveyards, hands, libraries, exile and the command zone; a size that counts any of them; what a land could produce, where a land leaves or the amount of some land is counted or depends on a condition |
 
 </details>
 
-Where something could leave its zone for mana, what the first row reads is in doubt, but for a condition
+A power or a toughness is read as everything that an effect may count for it. Nothing in a payment
+changes whose turn it is, a designation (CR 702.131c, 726.2), what attacks or blocks (CR 506.4), what is
+attached, or a count of spells cast: an ability that triggers waits (CR 603.3). Of another player a
+payment taps nothing, and changes the hand and the graveyard only by a permanent that goes there
+(CR 400.3).
+
+Where something could leave its zone for mana, a condition on that zone is in doubt, but for one
 that reads its own source alone, where that source stays. A mana ability that has a condition is not
-counted on then. All but the turn and the blessing are in doubt while a mana ability is under way, for a card cast from a graveyard (CR 601.2a), and where an effect
+counted on then.
+
+What is begun already goes on (`Asked::begun`). A mana ability under way changes what the parts of its cost
+change, those that are paid already too, until the whole cost is paid (`Ability::changes`), and what its
+effect does, read from the events that its ops may emit (`Ability::does`). A card that is cast from a graveyard leaves it (CR 601.2a). All that a payment
+can change is in doubt where an ability under way does more than a question holds, and where an effect
 replaces the damage, the loss or the gain of life of a mana ability (CR 614.1a).
 
 An ability that adds no mana as it is printed (the one that stands for a color no land could
@@ -1396,7 +1411,8 @@ produce, CR 106.5, 106.7) is left out without a note.
 A mana ability whose own cost is being paid is not in the question: its source is tapped or it is
 off. What that cost can still take is named beside the question (`question::hand`), and counts as
 able to leave. An object offered for that cost whose going could itself turn something on is never
-hidden (`question::holding`). While it is being paid no amount that counts the board is read if it moves
+hidden (`question::holding`); an effect on its own source alone is no reason, for nothing that is left
+feels it end. While it is being paid no amount that counts the board is read if it moves
 something (`Hand::moves`), and there is no certain no if a mana ability's damage or loss of life gives
 life or could once an effect on it is gone (CR 120.3f, 119.4).
 
@@ -1759,9 +1775,8 @@ ability) and `payment::table::State` (120 bytes, the position).
   only sets or changes its own source's power and toughness gives nothing to others
   (`closed::own_size`; CR 604.3, 613.4). A condition or an amount that reads such a size makes its own row
   open (`rows::total`, `rows::reads`).
-- A condition that reads something this page has no name for leaves every step open that
-  the walk asks about, and a tap only where it reads what is tapped. Not so a count of the spells
-  cast this turn: no payment changes it (CR 601.2g, 605.3b).
+- A condition leaves the steps open that change what its row says it looks at, and no others
+  (`gx_prog::touch`).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
 
 The abilities are walked once and the board once (`question::steady::felt`), and only for what some
@@ -1855,10 +1870,10 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   plain mana made before it, or the answer is `Limit(Uses)` where a plan has no room for that. The same
   board after it, whichever mana is made already, needs no second search. Else a way that makes only a
   part of it before is left out, so the answer is no more than `Limit(Open)`.
-- **The card of a cast not begun.** Where its way to the stack could change what the seat has
-  (`Board::moved`: a count of the hand or of a graveyard, or what reads one), the rows are read with the
-  card there. No real step is made then: it would be made with the card where it is and count it. So an
-  answer that needs one is `Limit(Open)`.
+- **The card of a cast not begun** (`Board::card`). It is on the stack before any mana ability is activated
+  (CR 601.2a, 601.2g). The real steps of a question begin with it put there (`on_stack::stay`), and the play
+  is read from the zone it came from (`Asked::from`). The rows are read with the card there too where its
+  way to the stack could change what the seat has: a count of the hand or of a graveyard, or what reads one.
 - **Delve and a cost that fills the graveyard.** The costs are paid in any order (CR 601.2h), so a card
   that the play's own cost puts into the graveyard can be exiled for delve after it. The search pays both
   at once and is not asked (`Left::Delved`).

@@ -198,8 +198,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::JudgeLostConditionCouldReturn,
-        &["601.2g", "605.3a"],
-        &["each-mana-of-any-colour-lists-only-blue-beside-a-source-that-needs-an-artifact"],
+        &["601.2f"],
+        &["a-land-that-asks-for-five-lands-adds-nothing-beside-a-creature-given-up-for-mana"],
     ),
 ];
 

@@ -296,6 +296,10 @@ impl Program for Book {
         a.effect.routine = 100 + 4 * c + u16::from(i);
         Some(a)
     }
+    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+        let r = r.checked_sub(100)?;
+        self.ability(r / 4, 0, (r % 4) as u8)
+    }
     fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         let name = c.checked_sub(FIRST).and_then(|k| CARDS.get(usize::from(k)))?.name;
         (name == "EAR" && i == 0).then_some(())?;
