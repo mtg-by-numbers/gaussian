@@ -166,6 +166,12 @@ fn halves(l: &Lowered) -> Option<(&str, &str)> {
     }
 }
 
+/// The names past those of the program's cards ([`EXTRA_NAME_BASE`]), with their ids.
+pub(super) fn other_names(st: &Subtypes) -> Vec<(String, u16)> {
+    let all = st.card_names().into_iter();
+    all.filter(|&(_, id)| id >= EXTRA_NAME_BASE).collect()
+}
+
 /// The names of each row (`gx_prog::table::name::both`), as [`name_cards`] gave them to `st`: the
 /// cards', the `tokens`' and those of the cards' other faces, whose rows come in that order. Cards
 /// with one name have one id (CR 201.2a), also when a program holds the same card twice. A split

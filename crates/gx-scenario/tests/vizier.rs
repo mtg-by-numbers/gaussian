@@ -242,9 +242,11 @@ fn completion_mana_supplies_exact_unique_normal_cost() {
         &["B.life = 18", "$b.zone = battlefield", "A.spells_cast = 2"],
     );
 
-    // Hybrid cost ({G/W}) has no unique mana payment, so completion supplies nothing.
+    // A hybrid symbol ({G/W}) is paid with its first colour (CR 107.4e) and leaves nothing.
     let (code, out) = run("", &format!("A cast oracle \"{HYBRID}\" as $h;"));
-    assert_eq!(code, Code::Illegal, "hybrid cost is not unique: {out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$h.zone = battlefield", "A.spells_cast = 1"]);
+    assert!(!out.contains("A.mana["), "{out}");
 
     // Mana floating from an earlier mana ability that cannot pay is topped up by what
     // is missing only (CR 601.2h): the green unit stays, the red one is supplied.

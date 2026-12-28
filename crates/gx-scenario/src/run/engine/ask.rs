@@ -385,6 +385,11 @@ fn asked_options(ops: &[Option<gx_prog::op::Opcode>]) -> Options {
             // The two piles trade registers unless the first is taken.
             Options::PileOf
         }
+        (Some(O::ChooseValue), Some(O::RemoveCounters | O::MoveCounters)) => Options::Counters,
+        // The number is added to those of the other kinds first.
+        (Some(O::ChooseValue), Some(O::Add)) if after == Some(O::RemoveCounters) => {
+            Options::Counters
+        }
         (Some(O::ChooseValue), Some(O::Eq | O::JumpIf)) => Options::OneOf,
         (Some(O::ChooseMay), Some(O::JumpIf))
             if two == Some(O::SetOp) && after == Some(O::SetOp) =>

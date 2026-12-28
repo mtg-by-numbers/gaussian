@@ -139,6 +139,14 @@ impl Driver<'_> {
         };
         let slots = self.object_slots(named);
         let here = slots.iter().any(|&s| super::ordinals::offers(p, s));
+        // One card for an instruction that asks kind by kind declines this kind (CR 608.2d).
+        if asked && !here && p.done && matches!(a, Act::ChooseMany { .. }) {
+            let (at, by) = (self.at, usize::from(seat));
+            let kinds = self.probe().map(|mut q| q.pick_by_kinds(at, by, named));
+            if matches!(kinds, Some(Ok(true))) {
+                return Ok(None);
+            }
+        }
         Ok((asked && !here).then(|| Arg::Int(i64::from(code))))
     }
 

@@ -142,18 +142,19 @@ impl Driver<'_> {
     /// The `N`th way (from 0) of a payment offered in several, asked one after
     /// the other: no to those before it; past the last, no to all (CR 118.12a).
     pub(super) fn choose_leg(&mut self, by: usize, n: usize) -> Result<(), Refusal> {
-        let lives = |d: &mut Self| -> Result<Vec<i32>, Refusal> {
-            Ok(d.read()?.seats.iter().map(|s| s.life).collect())
+        let table = |d: &mut Self| -> Result<String, Refusal> {
+            let r = d.read()?;
+            Ok(format!("{:?} {:?}", r.seats, r.zones))
         };
-        let before = lives(self)?;
+        let before = table(self)?;
         for _ in 0..n {
             if !self.pay_ask_for(by)? {
                 return Err(Refusal::illegal("no such way to pay"));
             }
             self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
         }
-        // Once the refusal has cost its life, the next question is a new offer ("repeat this process").
-        if lives(self)? != before {
+        // Once the refusal has cost something, the next question is a new offer ("repeat this process").
+        if table(self)? != before {
             return Ok(());
         }
         if self.pay_ask_for(by)? {

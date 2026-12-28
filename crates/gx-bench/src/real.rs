@@ -82,6 +82,8 @@ pub struct RealBook {
     tokens: usize,
     /// The names each token row's faces print, in row order ([`RealBook::token_names`]).
     printed: Vec<Vec<String>>,
+    /// Names no card of the program has, with their ids ([`RealBook::other_names`]).
+    other_names: Vec<(String, u16)>,
     /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
     dfc: faces::Faces,
     /// The names a player may choose ([`faces::choosable`]).
@@ -758,6 +760,7 @@ impl RealBook {
             tokens: token_names.len(),
             choosable,
             printed: linked.printed,
+            other_names: faces::other_names(&st),
             dfc,
             faces,
             rows,
@@ -792,6 +795,11 @@ impl RealBook {
     pub fn token_names(&self) -> impl Iterator<Item = (u16, &[String])> {
         let first = self.len() as u16 + 1;
         (first..).zip(self.printed.iter().map(Vec::as_slice))
+    }
+
+    /// The names of other faces and those an effect gives (CR 201.2, 613.1c), with their ids.
+    pub fn other_names(&self) -> &[(String, u16)] {
+        &self.other_names
     }
 
     /// Whether the program has no card.

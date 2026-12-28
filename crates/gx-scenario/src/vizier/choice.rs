@@ -56,6 +56,8 @@ fn numbering(p: &PendingChoice) -> Numbering {
         Numbering::OneBased
     } else if p.options == Some(Options::Payment) {
         Numbering::Paid
+    } else if p.options == Some(Options::Counters) {
+        Numbering::Place(0)
     } else if let (Some(Options::Amount), false, &[first, _, _, ..]) =
         (p.options, p.offers, p.choices.as_slice())
     {
@@ -212,6 +214,9 @@ impl Driver<'_> {
             let answer = answer.ok_or_else(|| Refusal::illegal(format!("no option {n}")))?;
             return self.apply(by, Verb::Choose, vec![answer]);
         }
+        if p.options == Some(Options::Counters) {
+            return self.choose_counters(by, n);
+        }
         if let Some(code) = self.colour_of_option(&p, n)? {
             return self.apply(by, Verb::Choose, vec![Arg::Int(code)]);
         }
@@ -277,6 +282,51 @@ impl Driver<'_> {
             }
             _ => self.choose_number(by, n),
         }
+    }
+
+    /// `n` counts the counters to remove or move from 1 for none (CR 122.1, 107.1b). A case then
+    /// names the kind of each of them; where one kind alone was there, the engine asks nothing, and
+    /// the next answers are those names when that many of the kind are gone (CR 608.2d).
+    fn choose_counters(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
+        let taken = usize::try_from(n - 1);
+        let taken = taken.map_err(|_| super::never_asked("a number below the first"))?;
+        let kinds: Vec<String> = (self.later(self.at))
+            .take(taken)
+            .map_while(|a| match a {
+                Act::ChooseWord { by: b, word, .. } if *b == by => {
+                    Some(word.trim_start_matches('"').to_string())
+                }
+                _ => None,
+            })
+            .collect();
+        let same = kinds.windows(2).all(|w| w[0] == w[1]);
+        let kind = (kinds.first())
+            .filter(|_| same && kinds.len() == taken)
+            .cloned();
+        let before = self.counters_of(kind.as_deref())?;
+        self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)])?;
+        if kind.is_some() && self.counters_of(kind.as_deref())? + taken == before {
+            let from = self.at + 1;
+            let words = (self.case.actions.iter().enumerate().skip(from))
+                .filter(|(_, a)| matches!(a, Act::ChooseWord { .. }));
+            let at: Vec<usize> = words.take(taken).map(|(i, _)| i).collect();
+            self.said.extend(at);
+        }
+        Ok(())
+    }
+
+    /// How many counters of `kind` the permanents have.
+    fn counters_of(&mut self, kind: Option<&str>) -> Result<usize, Refusal> {
+        let Some(kind) = kind else {
+            return Ok(0);
+        };
+        let read = self.read()?;
+        let of = |o: &crate::run::engine::ObjectRead| -> usize {
+            let mine = o.counters.iter().filter(|c| c.0.eq_ignore_ascii_case(kind));
+            mine.map(|c| c.1 as usize).sum()
+        };
+        let there = read.zones.iter().filter(|z| z.0 == Zone::Battlefield);
+        Ok(there.flat_map(|z| &z.2).map(of).sum())
     }
 
     /// Answers each pending riot choice in turn: the first `n` take the
@@ -455,6 +505,14 @@ impl Driver<'_> {
             && !self.next_picks(at, by)
         {
             return self.say(by, Arg::Int(i64::from(only)));
+        }
+        // "You may move any number of counters": no is none, and after a yes the case says how many.
+        if p.options == Some(Options::Counters) && (no || (yes && self.next_chooses(by))) {
+            return if yes {
+                Ok(true)
+            } else {
+                self.say(by, Arg::Int(0))
+            };
         }
         // No to an instruction that asks kind by kind is no to every kind.
         if no && self.pick_by_kinds(at, by, &[])? {
@@ -890,6 +948,16 @@ impl Driver<'_> {
         given: &[u32],
         ordered: bool,
     ) -> Result<(), Refusal> {
+        if given == [1] {
+            // One list with 1 for "nothing", at the question or where none is asked (CR 614.12a).
+            match self.pending_choice()? {
+                Some(p) if super::ordinals::priced(&p) => {
+                    return self.apply(by, Verb::Choose, vec![Arg::Word("done".into())]);
+                }
+                None if self.showed_no_card(by, 1)? => return Ok(()),
+                _ => {}
+            }
+        }
         let ordinals = &self.offered_ordinals(given)?;
         let hand_slots: Vec<usize> = match self.pending_choice()? {
             Some(p) if p.topic == "hand" => ordinals
@@ -1112,15 +1180,16 @@ impl Driver<'_> {
     /// One list of cards where one instruction asks kind by kind ("a creature card and/or a
     /// land card", CR 608.2d): each card is named where it is offered, and a kind with none
     /// of the list is declined, or, where one must be named ("a Cleric, a Rogue"), it is one that an earlier
-    /// kind has. A list whose order does not fit the kinds is tried in the others. One card is the open pick's own answer, never a later kind's; an
-    /// empty list with nothing after it declines every kind.
+    /// kind has. A list whose order does not fit the kinds is tried in the others. One card is the open pick's own answer, never a later kind's,
+    /// unless a yes to the whole instruction stands before it and no other choice after it; an empty list with nothing after it declines every kind.
     pub(super) fn pick_by_kinds(
         &mut self,
         at: usize,
         by: usize,
         targets: &[Target],
     ) -> Result<bool, Refusal> {
-        if targets.len() == 1 || (targets.is_empty() && self.next_chooses(by)) {
+        let whole = targets.len() == 1 && !self.next_chooses(by) && self.said_yes_before(at, by);
+        if (targets.len() == 1 && !whole) || (targets.is_empty() && self.next_chooses(by)) {
             return Ok(false);
         }
         if !self.pending_choice()?.is_some_and(|p| is_kind_pick(&p)) {
@@ -1137,7 +1206,7 @@ impl Driver<'_> {
         let Some(mut probe) = self.probe() else {
             return Ok(false);
         };
-        if !targets.is_empty() && probe.choose_targets(by, targets, false).is_ok() {
+        if !whole && !targets.is_empty() && probe.choose_targets(by, targets, false).is_ok() {
             return Ok(false);
         }
         let picked: Vec<usize> = rest.iter().map(|r| r.1).collect();
@@ -1154,6 +1223,14 @@ impl Driver<'_> {
             }
         }
         Ok(false)
+    }
+
+    /// Whether the case's action before `at` (directives aside) is a yes of `by`'s.
+    fn said_yes_before(&self, at: usize, by: usize) -> bool {
+        let mut before = self.case.actions[..at].iter().rev();
+        let last = before.find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        matches!(last, Some(Act::ChooseWord { by: b, word, .. })
+            if *b == by && word.eq_ignore_ascii_case("true"))
     }
 
     /// Answers each kind's pick with a card of `rest` it offers, else declines it; whether
@@ -1301,8 +1378,21 @@ impl Driver<'_> {
         let mut args = Vec::with_capacity(items.len() + 1);
         args.push(Arg::Word(word.into()));
         args.extend(items.iter().cloned());
+        let before = self.pending_choice()?;
         self.apply(by, Verb::Choose, args)
             .map_err(|e| self.classify_choose_skew(by, &items, e))?;
+        // The targets are chosen at once: a list that leaves the same question open has too few
+        // (CR 601.2c, 603.3d).
+        if word == "list"
+            && let (Some(before), Some(p)) = (before, self.pending_choice()?)
+            && p.topic == "target"
+            && !p.done
+            && before.topic == "target"
+            && p.choices.len() + items.len() == before.choices.len()
+            && p.choices.iter().all(|c| before.choices.contains(c))
+        {
+            return Err(Refusal::illegal("too few targets"));
+        }
         self.note_explicit_slots(picked);
         Ok(())
     }

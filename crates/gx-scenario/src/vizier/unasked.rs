@@ -147,9 +147,9 @@ impl Driver<'_> {
         true
     }
 
-    /// The permanent `by` played or cast last and the subtypes of the cards it may be shown,
-    /// when it is one that a card may be revealed for as it enters (CR 614.12).
-    fn shown_as_it_enters(&mut self, by: usize) -> Option<Vec<String>> {
+    /// The permanent `by` played or cast last, when nothing was answered since: whether something
+    /// may be paid as it enters, and the subtypes of the cards it may be shown (CR 614.12).
+    fn asks_as_it_enters(&mut self, by: usize) -> Option<(bool, Vec<String>)> {
         let before = self.case.actions[..self.at]
             .iter()
             .rfind(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }));
@@ -158,20 +158,24 @@ impl Driver<'_> {
         };
         let handle = self.handles.get(card)?.clone();
         let shown = self.eng.shown_to_enter(&handle);
-        (*p == by && !shown.is_empty()).then_some(shown)
+        let priced = self.eng.priced_entry(&handle);
+        (*p == by && (priced || !shown.is_empty())).then_some((priced, shown))
     }
 
     /// Whether answer 1, "none", to the "you may reveal a card" of a permanent just played or
-    /// cast is what happened: the hand holds no card it may be shown, so the engine asks
-    /// nothing (CR 614.12). Another choice that entry asks may be open already; the case then
+    /// cast, or to what else may be paid as it enters, is what happened: there is nothing to
+    /// pay with, so the engine asks nothing (CR 614.12). Another choice that entry asks may be open already; the case then
     /// answers it next.
     pub(super) fn showed_no_card(&mut self, by: usize, n: i64) -> Result<bool, Refusal> {
         if n != 1 || !(self.at_priority()? || self.next_chooses(by)) {
             return Ok(false);
         }
-        let Some(shown) = self.shown_as_it_enters(by) else {
+        let Some((priced, shown)) = self.asks_as_it_enters(by) else {
             return Ok(false);
         };
+        if priced {
+            return Ok(true);
+        }
         let read = self.read()?;
         Ok((read.zones.iter())
             .filter(|z| z.0 == Zone::Hand && z.1.map(usize::from) == Some(by))

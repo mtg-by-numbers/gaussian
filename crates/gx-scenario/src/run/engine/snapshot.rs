@@ -286,6 +286,7 @@ impl<G: Layout> Game<G> {
         (face, modes): (u8, usize),
         x: Option<u32>,
     ) -> Result<(), Refusal> {
+        use gx_prog::spell::FlexKind;
         use gx_view::ce::part::Program;
         let floating = self.pool_units(usize::from(seat)) > 0;
         let Ok(slot) = self.slot_of(handle) else {
@@ -304,7 +305,10 @@ impl<G: Layout> Game<G> {
         let Some(spell) = self.prog.spell(card, face) else {
             return Ok(());
         };
-        if !self.prog.flex_pips(card, face).is_empty() {
+        // A two-colour hybrid symbol is paid with its first colour (CR 107.4e); the other symbols
+        // have no one normal cost.
+        let flex: Vec<_> = self.prog.flex_pips(card, face).to_vec();
+        if flex.iter().any(|p| p.kind != FlexKind::Hybrid) {
             return Ok(());
         }
         let extra_modes = modes.saturating_sub(1);
@@ -313,11 +317,21 @@ impl<G: Layout> Game<G> {
         } else {
             None
         };
-        let Some((units, pips)) = unique_normal_pips(&spell, extra_modes, surcharge, x) else {
+        let Some((mut units, mut pips)) = unique_normal_pips(&spell, extra_modes, surcharge, x)
+        else {
             return Ok(());
         };
+        for p in &flex {
+            units[usize::from(p.a)] += 1;
+            pips[usize::from(p.a)] += 1;
+        }
         if units.iter().all(|&n| n == 0) || self.potential_pays(seat, &pips)? {
             return Ok(());
+        }
+        if !flex.is_empty() && self.prog.has_mana_spent() {
+            return Err(not_impl(
+                "which colour pays a hybrid symbol, where a card asks what was spent",
+            ));
         }
         let units = if floating {
             let Some(missing) = self.missing_units(seat, units) else {
