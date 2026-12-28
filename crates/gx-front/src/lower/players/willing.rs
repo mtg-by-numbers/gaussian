@@ -35,7 +35,7 @@ fn steps(v: Vec<Value>) -> Value {
 /// with the payment's result id.
 fn asked(x: &Value) -> Option<(&Value, i64)> {
     let op = field(args(x), "operation");
-    (kind(op) == Some(OFFER)).then_some(())?;
+    (kind(x) == Some("Effect") && kind(op) == Some(OFFER)).then_some(())?;
     let (a, times) = (args(op), field(args(op), "opportunities"));
     let once = kind(times) == Some("Constant") && args(times).int() == Some(1);
     (once && field(a, "declined") == &Value::Null).then_some(())?;

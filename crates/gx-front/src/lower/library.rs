@@ -18,8 +18,7 @@
 //! | `Reveal` of `Selected(i)` after a `Search` (`look`) | `Library::RevealFound(i)` |
 //!
 //! Look-take, reveal-until and post-search reveal chains are matched as whole
-//! chains by [`look`]; their 16 kinds stay out of [`KINDS`] so any other
-//! arrangement keeps its refusal kinds.
+//! chains by [`look`]; any other arrangement refuses by its part.
 //!
 //! A `Scry` or `Surveil` of anything but a constant amount of 0 to 6 (the most
 //! the engine's state word holds, `gx-core::exec::library`) for the ability's
@@ -61,32 +60,6 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value as Amount;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::Search",
-    "Operation::Shuffle",
-    "Operation::Scry",
-    "Operation::Surveil",
-    "MovementDestination::Battlefield",
-    "EntryController::Player",
-    "EntryController::Owner",
-    "ObjectSet::Selected",
-    // Inside a search only: a target's "up to" stays refused
-    // (`ability::count_one`, `shape:cost count`).
-    "Count::UpTo",
-    // Inside a search of up to two basic land cards only ([`pair`]): any other
-    // choice that has a constraint keeps `shape:search constraint`.
-    "SelectionConstraint::CommonProperty",
-    // Inside a search of one choice only (`search_up_to`).
-    "SelectionConstraint::DifferentNames",
-    // "If you search your library this way" ([`zones::searched`]).
-    "Condition::Searched",
-    "DistinctProperty::LandTypes",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/16";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
@@ -112,23 +85,26 @@ fn selected(a: &Value) -> Option<Option<u8>> {
 /// Whether `a` is a `Move` of `Take { from: Top, objects: Library }` to
 /// face-up plain `Exile` (CR 401.1, 406.1, 406.2).
 pub(crate) fn is_exile_top(a: &Value) -> bool {
-    exiles_top(a) == Some("FaceUp")
+    exiles_top(a) == Some(false)
 }
 
-/// The visibility of a plain `Move` of the top cards of a library to `Exile`; `None` for
-/// every other move.
-fn exiles_top(a: &Value) -> Option<&str> {
+/// Whether a plain `Move` of the top cards of a library to `Exile` puts them there face down
+/// (CR 406.3); `None` for every other move.
+fn exiles_top(a: &Value) -> Option<bool> {
     let ex = field(a, "destination")
         .get("Exile")
         .filter(|ex| plain(ex))?;
     let top = empty(a.get("qualifiers")) && top_of(field(a, "objects")).is_some();
-    top.then(|| ex.get("visibility").and_then(Value::str))
-        .flatten()
+    match top.then(|| ex.get("visibility").and_then(Value::str))?? {
+        "FaceUp" => Some(false),
+        "FaceDown" => Some(true),
+        _ => None,
+    }
 }
 
 /// The library's owner (a `PlayerSet`) and the count of `Take { from: Top, objects: Zone }`,
 /// the zone being every card of a library (CR 401.1); `None` for every other set.
-fn top_of(v: &Value) -> Option<(&Value, &Value)> {
+pub(super) fn top_of(v: &Value) -> Option<(&Value, &Value)> {
     let t = args(v);
     let z = field(t, "objects");
     let za = args(z);
@@ -790,7 +766,7 @@ fn put(a: &Value) -> Option<Result<Effect, Refusal>> {
     if let Some(b) = d.get("Battlefield") {
         return Some(put_battlefield(a, b));
     }
-    exiles_top(a).map(|how| exile_top(a, how == "FaceDown"))
+    exiles_top(a).map(|face_down| exile_top(a, face_down))
 }
 
 fn plain_zone(a: &Value, z: Destination) -> Result<(Dest, bool, PlayerRef), Refusal> {

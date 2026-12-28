@@ -24,7 +24,6 @@ impl<P: Program> Session<P> {
         self.log.base += rows.len() as u64;
         self.chain = self.log.hash;
         let rolled = core::mem::take(&mut self.log.rolled_back);
-        self.seq += 1;
         for s in 0..N as u8 {
             if self.quiet(s) {
                 continue;
@@ -50,11 +49,12 @@ impl<P: Program> Session<P> {
                 }
             }
             State::Over | State::Halt(_) => {
-                let line = self.over_line();
                 for s in 0..N as u8 {
-                    self.push(s, line.clone());
+                    let line = self.over_line(s);
+                    self.push(s, line);
                 }
                 if self.watch != 0 {
+                    let line = self.over_line(self.watch);
                     self.watch_out.push(line);
                 }
             }
@@ -67,11 +67,21 @@ impl<P: Program> Session<P> {
         }
     }
 
-    pub(super) fn header(&self, o: &mut Out, t: &str) {
+    /// Begins the message `t` to `seat`, or to a viewer that is no seat: `seq` is its number among those
+    /// written to this recipient ([`Self::told`] counts it once it is written).
+    fn header(&self, o: &mut Out, t: &str, seat: u8) {
         o.obj();
         o.str("t", t);
         o.int("v", VERSION);
-        o.int("seq", self.seq as i64);
+        let n = self.told.get(usize::from(seat).min(N)).copied();
+        o.int("seq", n.map_or(1, |n| n + 1) as i64);
+    }
+
+    /// Counts one message as written to `seat`.
+    fn told(&mut self, seat: u8) {
+        if let Some(n) = self.told.get_mut(usize::from(seat).min(N)) {
+            *n += 1;
+        }
     }
 
     /// `seat`'s `update`: the events it may see and the definitions `defs`
@@ -86,7 +96,7 @@ impl<P: Program> Session<P> {
         rolled: bool,
     ) -> Option<String> {
         let mut o = Out::new();
-        self.header(&mut o, "update");
+        self.header(&mut o, "update", seat);
         if rolled {
             o.bool("rollback", true);
         }
@@ -105,7 +115,11 @@ impl<P: Program> Session<P> {
         o.end_arr();
         view::write_defs(&mut o, defs, &self.prog, &self.names);
         o.end_obj();
-        (sent > 0 || rolled).then(|| o.finish())
+        let some = sent > 0 || rolled;
+        if some {
+            self.told(seat);
+        }
+        some.then(|| o.finish())
     }
 
     /// The `decision` message for the answering seat.
@@ -113,8 +127,8 @@ impl<P: Program> Session<P> {
         let d = p.decision;
         let seat = d.answerer;
         let mut o = Out::new();
-        self.header(&mut o, "decision");
-        o.int("tag", i64::from(d.tag));
+        self.header(&mut o, "decision", seat);
+        o.int("tag", i64::from(self.tag().unwrap_or(0)));
         o.int("seat", i64::from(d.seat));
         o.int("answerer", i64::from(seat));
         o.str("kind", kind_name(d.kind));
@@ -143,6 +157,7 @@ impl<P: Program> Session<P> {
         }
         view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
         self.defs[usize::from(seat) % N] = defs;
+        self.told(seat);
         o.end_obj();
         o.finish()
     }
@@ -154,18 +169,18 @@ impl<P: Program> Session<P> {
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.x).is_ok()
     }
 
-    /// The `over` message: winners, life, turns, decisions, and why a halt.
-    pub(super) fn over_line(&mut self) -> String {
+    /// The `over` message to `seat`: winners, life, turns, and why a halt.
+    pub(super) fn over_line(&mut self, seat: u8) -> String {
         let mut o = Out::new();
-        self.header(&mut o, "over");
+        self.header(&mut o, "over", seat);
         o.int("winners", i64::from(self.winners()));
         o.ints("life", self.life().iter().map(|&l| i64::from(l)));
         let turns = self.turns();
         o.int("turns", i64::from(turns));
-        o.int("decisions", self.decisions as i64);
         if let State::Halt(why) = &self.state {
             o.str("halt", why);
         }
+        self.told(seat);
         o.end_obj();
         o.finish()
     }
@@ -176,7 +191,7 @@ impl<P: Program> Session<P> {
     pub(super) fn view_line(&mut self, seat: u8, defs: &mut Defs) -> String {
         *defs = Defs::default();
         let mut o = Out::new();
-        self.header(&mut o, "view");
+        self.header(&mut o, "view", seat);
         let pulled = self.pull_chars();
         {
             let ch = self.d.view();
@@ -188,6 +203,7 @@ impl<P: Program> Session<P> {
             view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));
         }
         view::write_defs(&mut o, defs, &self.prog, &self.names);
+        self.told(seat);
         o.end_obj();
         o.finish()
     }
@@ -205,7 +221,7 @@ impl<P: Program> Session<P> {
         match self.state.clone() {
             State::Posed(p) if p.decision.answerer == seat => lines.push(self.decision_line(&p)),
             State::Posed(_) => {}
-            _ => lines.push(self.over_line()),
+            _ => lines.push(self.over_line(seat)),
         }
         lines
     }

@@ -421,16 +421,24 @@ impl<B: MarkOps> Regions<'_, B> {
             c.1 = self.pile_put(&mut c.0, at, l);
         }
     }
+    /// Who knows a component of seat `own` once the pile went to zone `to`: in a library its owner,
+    /// who arranges the cards out of sight (CR 401.4).
+    fn pile_known(&self, to: u8, own: u8) -> u8 {
+        match zone::kind(to, self.n) {
+            ZoneKind::Library => zone::widen_seat(own, self.seat_facts),
+            k => zone::known_after_widened(k, own, self.n, self.seat_facts),
+        }
+    }
     #[cold]
     #[inline(never)]
     fn pile_put(&mut self, pool: &mut PilePool<'_>, at: (usize, u8), l: PileLeave) -> ExtraSlots {
         let ((si, to), bf, turn) = (at, zone::battlefield(self.n), self.turn_plan.turn_no);
+        let own = comp_owner(l.1);
+        let known = self.pile_known(to, own);
         if let Some(sl) = self.slots.get_mut(si).filter(|_| to != zone::NONE) {
-            let own = comp_owner(l.1);
             set_comp(sl, l.1);
             sl.set_controller(own);
-            sl.known =
-                zone::known_after_widened(zone::kind(to, self.n), own, self.n, self.seat_facts);
+            sl.known = known;
         }
         let mut slots = [0; MAX_EXTRA];
         for (j, &(slot, comp, to_j, _, pt)) in l.3.iter().take(usize::from(l.2)).enumerate() {
@@ -445,6 +453,12 @@ impl<B: MarkOps> Regions<'_, B> {
                 .parts()
                 .move_slot(slot, zone::NONE, to_j, Pos::FromTop(pt));
             let sick = to_j == bf && turn != 0;
+            if zone::kind(to_j, self.n) == ZoneKind::Library {
+                let known = self.pile_known(to_j, comp_owner(comp));
+                if let Some(sl) = self.slots.get_mut(s) {
+                    sl.known = known;
+                }
+            }
             if let Some(sl) = self.slots.get_mut(s).filter(|_| sick) {
                 sl.status |= status::SICK;
             }

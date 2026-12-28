@@ -8,7 +8,7 @@ use super::{
 use crate::act::lki::LeftRows;
 use gx_prog::spell::cond;
 use gx_state::event::emit::{
-    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, act_kind, bytes_to_words, pend as pbit, pending_to_bytes,
 };
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
@@ -36,8 +36,80 @@ pub(super) const SPELL_SOURCE: u8 = 0x20;
 /// (`gx_prog::spell::this::SPELL_X`, CR 107.3e), not the turn's count of casts.
 pub(super) const SPELL_X: u8 = 0x10;
 
+/// Bit 3 of `Match.ctl`: the ability names the other object of its event, which its pending row
+/// keeps ([`event_other`]).
+pub(super) const KEEPS_OTHER: u8 = 0x08;
+
 /// The bits of `Match.ctl` that are not the controller's seat.
-pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X;
+pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X | KEEPS_OTHER;
+
+/// The other object of event `ev`, beside the one its trigger is about (CR 603.2), 0 for an event
+/// that has none: the spell or ability a permanent became the target of. The one place that says
+/// which event carries one, and where.
+pub(super) fn event_other(ev: &Event) -> u32 {
+    let targeted = ev.kind == K::Act as u8 && ev.cause == act_kind::BECOMES_TARGET;
+    if targeted { ev.b } else { 0 }
+}
+
+/// Marks with [`KEEPS_OTHER`] each match in `m` of an ability that names the other object of its
+/// event (CR 603.2). A batch whose events have none pays one look at each row.
+#[inline]
+pub(super) fn mark_others<D: Buffer + ?Sized>(
+    d: &D,
+    prog: &dyn Program,
+    rows: &[Event],
+    m: &mut Matches,
+) -> Result<(), TrigError> {
+    if rows.iter().all(|ev| event_other(ev) == 0) {
+        return Ok(());
+    }
+    mark(d, prog, rows, m)
+}
+
+#[cold]
+#[inline(never)]
+fn mark<D: Buffer + ?Sized>(
+    d: &D,
+    prog: &dyn Program,
+    rows: &[Event],
+    m: &mut Matches,
+) -> Result<(), TrigError> {
+    let idx = trig_index::read(d).map_err(TrigError::Derive)?;
+    for x in m.as_mut_slice() {
+        let ev = rows.get(usize::from(x.row));
+        if ev.is_none_or(|ev| event_other(ev) == 0) {
+            continue;
+        }
+        let e = idx.entry(usize::from(x.entry));
+        let row = prog.trigger_by_routine(e.ability & !ABILITY_RECORD);
+        if row.is_some_and(|t| gx_prog::spell::names_other(t.effect.ops)) {
+            x.ctl |= KEEPS_OTHER;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the pending row of match `x` of entry `e` keeps its event's other object and no group: a
+/// group's row keeps it itself ([`emit_group`]).
+#[inline]
+pub(super) fn other_alone(e: &TrigEntry, x: &Match) -> bool {
+    x.ctl & KEEPS_OTHER != 0 && !is_grouped(e, x)
+}
+
+/// Whether the pending row of match `x` of entry `e` names a group ([`emit_group`]).
+#[inline]
+pub(super) fn is_grouped(e: &TrigEntry, x: &Match) -> bool {
+    e.flags & flags::GROUP != 0 && x.subject != 0
+}
+
+/// The other object of `ev` that the pending row of a match with the marks `ctl` keeps, 0 for none.
+pub(super) fn kept_other(ctl: u8, ev: &Event) -> u32 {
+    if ctl & KEEPS_OTHER != 0 {
+        event_other(ev)
+    } else {
+        0
+    }
+}
 
 /// Maximum staged words for a `TriggerPend` of `n` group members: record +
 /// subject/source LKI and their facts words + count + `n` member `ObjRef`s +
@@ -204,7 +276,8 @@ pub(super) fn keeps_32(count: usize) -> bool {
 pub(super) type Member = (u32, u8, bool);
 
 /// No other object.
-pub(super) const NO_OTHER: Member = (0, gx_state::zone::NONE, false);
+#[cfg(test)]
+const NO_OTHER: Member = (0, gx_state::zone::NONE, false);
 
 /// Collects up to `N` distinct members for `leader` and
 /// its continuations in `m`: every `BATCH_CONT` match of the leader's ability,
@@ -647,6 +720,14 @@ pub(super) enum EntryMatch {
 /// creature became the target of), if its event has one (CR 603.2, 608.2h): the full reference, of
 /// the object as it was at the event when it is gone since. The group's members are never it.
 pub fn other_object<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<ObjRef> {
+    // Engine point (CR 603.2, 608.2h): wrong, it is whatever is next on the stack by then.
+    if gx_state::mutant::on("event-other-is-next-on-the-stack") {
+        let r = g.regions();
+        let stack = gx_state::zone::segment(r.order, r.zones, r.index, gx_state::zone::stack(r.n));
+        let slot = *stack.iter().find(|&&s| usize::from(s) != si)?;
+        let incarnation = r.slots.get(usize::from(slot))?.incarnation;
+        return Some(ObjRef { slot, incarnation });
+    }
     let at = {
         let r = g.regions();
         gx_state::event::emit::ability_other(r.slots, r.choices, si)?
@@ -654,11 +735,21 @@ pub fn other_object<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<ObjRe
     crate::exec::Exec::group_member_at(g, at)
 }
 
+/// What the ability on the stack `on` names beside its event's members, as an operand: the `GET`
+/// property `p` is its giver ([`giver`]) or the event's other object ([`other_object`]).
+pub(crate) fn beside<G: EmitStore + ?Sized>(g: &mut G, on: u32, p: u8) -> Option<u32> {
+    if p == gx_prog::filter::prop::GIVEN_BY {
+        return giver(g, on);
+    }
+    let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(on))?;
+    other_object(g, usize::from(si)).map(ObjRef::to_u32)
+}
+
 /// The object that gave the ability on the stack `on` to its source (CR 113.10, 201.5a): a full
 /// reference, which may be gone (CR 400.7). An activated ability keeps it in choice word 0
 /// (`control::activate::costs::grant`), a triggered one behind its event group. `None` for an
 /// ability that names no giver.
-pub(crate) fn giver<G: EmitStore + ?Sized>(g: &mut G, on: u32) -> Option<u32> {
+fn giver<G: EmitStore + ?Sized>(g: &mut G, on: u32) -> Option<u32> {
     use gx_state::event::push_ability::ACTIVATED;
     let r = g.regions();
     let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(on))?;

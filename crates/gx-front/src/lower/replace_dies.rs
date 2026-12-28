@@ -54,7 +54,7 @@ pub(super) fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
     let reflexive =
         super::replace::change(dest).and_then(|c| c.get("SetDestination")?.str()) != Some("Exile");
     let made = if !reflexive {
-        if kind(make) != Some("Effect") {
+        if kind(make) != Some("Effect") || kind(op) != Some("CreateTokens") {
             return None;
         }
         super::tokens::effects(args(op)).ok()?
@@ -111,10 +111,11 @@ fn reflexive_made(dest: &Value, make: &Value, op: &Value) -> Option<Vec<Effect>>
     if kind(inner) != Some("Effect") {
         return None;
     }
-    super::tokens::effects(args(args(inner).get("operation")?)).ok()
+    let made = args(inner).get("operation")?;
+    (kind(made) == Some("CreateTokens")).then(|| super::tokens::effects(args(made)).ok())?
 }
 
-/// An exile with nothing it arrives with (no counters, no states).
+/// A face-up exile with nothing it arrives with (no counters, no states).
 fn plain_exile(dest: &Value) -> bool {
     let Some(x) = dest.get("Exile") else {
         return false;
@@ -124,4 +125,5 @@ fn plain_exile(dest: &Value) -> bool {
         .arr()
         .is_some_and(<[_]>::is_empty)
         && field(arrival, "states").arr().is_some_and(<[_]>::is_empty)
+        && field(x, "visibility").str() == Some("FaceUp")
 }

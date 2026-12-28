@@ -749,6 +749,18 @@ pub trait Program {
     fn name_count(&self) -> u32 {
         0
     }
+    /// The printed face of the card with name `id`, one of [`Program::choosable_names`] or
+    /// `1..=name_count`: what "a nonland card name" is read against (CR 201.4a). `None` for an id
+    /// that is no card's name; by default the face of card `id`.
+    fn named_face(&self, id: u32) -> Option<Face> {
+        u16::try_from(id).ok().map(|card| self.face(card, 0))
+    }
+    /// The name entry `number` of `1..=name_count` stands for (CR 201.2a, 201.4): the number itself, but
+    /// for a card whose name an earlier card of the program has too it is that one's id, the only id an
+    /// object of the name has.
+    fn numbered_name(&self, number: u32) -> u32 {
+        number
+    }
     /// Whether some card has mutate (CR 702.140a). False by default.
     fn has_mutate(&self) -> bool {
         false

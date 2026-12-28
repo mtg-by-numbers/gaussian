@@ -388,7 +388,6 @@ fn sacrifice_x_lowers_to_a_sacrifice_x_part() {
 /// while any other per-target part refuses `shape:per-target cost parts`.
 #[test]
 fn release_mana_per_target_costs_lower() {
-    assert!(gx_front::lower::casting::KINDS.contains(&"CostRepetition::TargetsBeyond"));
     let mana_js = r#"{"AdditionalCost":{"cost":{"parts":[{"Mana":[{"Generic":2},{"Color":"White"}]}]},"optional":false,"repetition":{"TargetsBeyond":1}}}"#;
     let Casting::PerTarget { cost, beyond } = lowered(mana_js) else { panic!("PerTarget") };
     assert_eq!(beyond, 1);

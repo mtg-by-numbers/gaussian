@@ -1,0 +1,55 @@
+# p1's real sorcery (Oracle id 6f053f0d-c9c7-4fcd-b218-a29d1d080104) has p1 choose a card name, then exiles up to four
+# cards with that name from the hand, graveyard and library of the opponent it targets. p1 names the
+# card p2 has one of in each zone; the card with another name is not offered (CR 201.2a).
+scenario a-real-chosen-card-name-is-exiled-from-hand-library-and-graveyard
+cites 201.2a
+source cr-rule 201.2a
+seats 2
+format duel
+tag names decision oracle
+def "Card A" oracle 6f053f0d-c9c7-4fcd-b218-a29d1d080104
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card A" as @v
+card p2 hand "Card B" as @h
+card p2 graveyard "Card B" as @g
+card p2 library "Card B" as @l
+card p2 hand "Card C" as @o
+card p1 library "Filler Card" x 8
+mana p1 {B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose "Card B"
+offered choose "Card C"
+not-offered choose done
+
+[actions]
+p1 choose "Card B"
+
+[expect]
+offered choose @h
+offered choose @g
+offered choose @l
+not-offered choose @o
+
+[actions]
+p1 choose @h
+p1 choose @g
+p1 choose @l
+
+[expect]
+zone @h exile
+zone @g exile
+zone @l exile
+zone @o hand
+decision p1 priority main1

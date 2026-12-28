@@ -473,6 +473,26 @@ fn phased_out_permanent_is_untouched_by_non_phasing_opcodes() {
     assert_eq!(w.g.slots[0].status & status::PHASED_OUT, 0);
 }
 
+/// CR 611.2b, 614.17: "for as long as it has a counter on it" never begins on an object that did not get
+/// the counter; it does with one there, or with one put on it in the same batch.
+#[test]
+fn an_effect_while_it_has_a_counter_never_begins_without_one() {
+    let mut w = World::new();
+    let bare = w.create_in(0, CARD_ALPHA, 0, zone::battlefield(4));
+    let with = w.create_in(1, CARD_ALPHA, 0, zone::battlefield(4));
+    let both = w.create_in(2, CARD_ALPHA, 0, zone::battlefield(4));
+    let id = u16::from(counter::PLUS_ONE);
+    let put = format!("ADD_COUNTERS r0, #{id}, #1\n");
+    let eff = format!("ADD_EFFECT #0, r0, #{}\nRET", dur::WHILE_COUNTER as u16 | id << 8);
+    w.run(&eff, &[bare]).unwrap();
+    assert_eq!(w.live_ce_count(), 0, "no counter");
+    w.run(&format!("{put}RET"), &[with]).unwrap();
+    w.run(&eff, &[with]).unwrap();
+    assert_eq!(w.live_ce_count(), 1, "a counter is there");
+    w.run(&format!("{put}{eff}"), &[both]).unwrap();
+    assert_eq!(w.live_ce_count(), 2, "a counter in the same batch");
+}
+
 // =========================================================================
 // Item 2 (#1398 item 15): Departed-seat guards (CR 800.4a)
 // =========================================================================

@@ -62,6 +62,9 @@ pub enum Duration {
     /// Until the source, a card that the cost of its ability put into exile, is cast from there: it ends
     /// as that spell becomes cast (CR 611.2a, 601.2i), and never if the card leaves exile another way.
     UntilSourceCast,
+    /// For as long as the source, which this body put into exile, stays there: it ends as the card
+    /// leaves exile, and is not made when the card did not get there (CR 702.99c, 400.7, 611.2b).
+    WhileSourceInExile,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

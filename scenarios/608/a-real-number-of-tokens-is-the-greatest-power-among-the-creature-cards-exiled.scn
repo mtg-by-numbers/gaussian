@@ -1,0 +1,63 @@
+# An instant (Oracle id f0d8bde1-76db-4bd2-ae90-3e3a3418de0b) cast by a player who controls a commander, with
+# both modes chosen: each opponent sacrifices a creature with the greatest power among theirs, then
+# those cards are exiled with their graveyards, and as many Thrull tokens are made as the greatest
+# power among the creature cards exiled, 5 (CR 608.2h, 700.2).
+scenario a-real-number-of-tokens-is-the-greatest-power-among-the-creature-cards-exiled
+cites 608.2h
+source cr-rule 608.2h
+seats 3
+format commander
+tag modal exile sacrifice token oracle multiplayer
+def "Card A" oracle f0d8bde1-76db-4bd2-ae90-3e3a3418de0b
+def "Two Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Three Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Five Bear" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+def "Nine Bear" oracle 745be03c-69dc-4239-a5e7-38587b56eac0
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 hand "Card A" as @t
+card p1 battlefield "Two Bear" commander as @c
+card p1 graveyard "Nine Bear" as @o
+card p2 battlefield "Three Bear" as @a
+card p2 battlefield "Two Bear" as @b
+card p3 battlefield "Two Bear" as @d
+card p3 graveyard "Five Bear" as @g
+mana p1 {B}{C}{C}{C}{C}{B}{C}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 0 mode 1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+not-offered choose @b
+
+[actions]
+p2 choose @a
+p3 choose @d
+
+[expect]
+zone @a exile
+zone @b battlefield
+zone @d exile
+zone @g exile
+zone @o graveyard
+count p1 battlefield 6
+
+[actions]
+p1 cast @t mode 1 mode done
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 battlefield 6
+zone @b battlefield

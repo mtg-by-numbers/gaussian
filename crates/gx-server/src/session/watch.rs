@@ -60,7 +60,7 @@ impl<P: Program> Session<P> {
         self.watch_defs = defs;
         let mut lines = vec![line];
         if !matches!(self.state, State::Posed(_)) {
-            lines.push(self.over_line());
+            lines.push(self.over_line(self.watch));
         }
         lines
     }

@@ -3,12 +3,6 @@
 //! replacement and the face's definitions so far; each of the three IR shapes
 //! compiles to one `ZoneMove` row:
 //!
-//! - [`Repl::EntersTapped`] of exactly "a creature an opponent controls": the
-//!   entering move ([`ENTER`]) with affected filter
-//!   [`filter::ENTERING_OPPONENT_CREATURE`] and the routine
-//!   [`routine::ZONE_REPL`] argument [`TAPPED`]; over any other filter that reads
-//!   only types, colours, subtypes, controller and owner, the row is a program
-//!   filter tested on the object as it would enter (issue 2726, CR 614.12);
 //! - [`Repl::ToGraveyardInstead`] of exactly "an instant or sorcery card, not a
 //!   token" to exile: every move to a graveyard ([`GRAVEYARD`]) of an object
 //!   passing [`filter::SPELL_CARD`], by `REDIRECT` to exile;
@@ -47,29 +41,8 @@ pub const TO_GRAVEYARD: u16 = 1 << 7;
 /// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`).
 pub const GRAVEYARD: u16 = 1 << 1 | TO_GRAVEYARD;
 
-/// Refuses a filter that reads what an object about to enter does not have yet
-/// (a token's status, counters, tapped or combat state, history); the engine
-/// builds only its types, colours, subtypes, controller and owner (CR 614.12).
-fn entering_reads(f: &Filter) -> Result<(), Refusal> {
-    match f {
-        Filter::Any
-        | Filter::Type(_)
-        | Filter::Subtype(_)
-        | Filter::Supertype(_)
-        | Filter::Colour(_)
-        | Filter::Colourless
-        | Filter::Multicoloured
-        | Filter::Controller(_)
-        | Filter::Owner(_)
-        | Filter::SameObject(_) => Ok(()),
-        Filter::AllOf(ps) | Filter::AnyOf(ps) => ps.iter().try_for_each(entering_reads),
-        Filter::Not(p) => entering_reads(p),
-        _ => Err("engine:zonerepl entering filter reads".into()),
-    }
-}
-
 /// "A creature an opponent controls", as the front lowers it.
-fn opponent_creature(f: &Filter) -> bool {
+pub(crate) fn opponent_creature(f: &Filter) -> bool {
     *f == Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::Opponent),
@@ -146,36 +119,6 @@ fn dies_instead(
 /// The row of `r`: one `ZoneMove` definition.
 fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     let (zq, routine, affected) = match r {
-        Repl::EntersTapped(f) if opponent_creature(f) => (
-            ENTER,
-            routine::code(routine::ZONE_REPL, routine::TAPPED),
-            filter::ENTERING_OPPONENT_CREATURE,
-        ),
-        Repl::EntersTapped(Filter::Any) => (
-            ENTER,
-            routine::code(routine::ZONE_REPL, routine::TAPPED),
-            filter::ANY,
-        ),
-        // Any other filter is a row of the card's filters, tested on the object
-        // as it would exist on the battlefield (CR 614.12).
-        Repl::EntersTapped(f) => {
-            entering_reads(f)?;
-            (
-                ENTER,
-                routine::code(routine::ZONE_REPL, routine::TAPPED),
-                pf.code(f)?,
-            )
-        }
-        // "Lands you control enter untapped": a row of the card's filters, as
-        // for the tapped rows over a filter (CR 614.12).
-        Repl::EntersUntapped(f) => {
-            entering_reads(f)?;
-            (
-                ENTER,
-                routine::code(routine::ZONE_REPL, routine::UNTAPPED),
-                pf.code(f)?,
-            )
-        }
         Repl::ToGraveyardInstead { objects, to } => {
             // sb-run16: every card or token (CR 614.1a).
             let (zq, affected) = match objects {
@@ -259,7 +202,7 @@ fn cant_enter(
     let affected = if *cards == Filter::Any {
         filter::ANY
     } else {
-        entering_reads(cards)?;
+        crate::replace::entering::reads(cards)?;
         pf.code(cards)?
     };
     Ok(ReplDef {
@@ -351,49 +294,5 @@ mod tests {
             row(&r, &mut out, &mut pf).is_err(),
             "a hand is no named source"
         );
-    }
-
-    #[test]
-    fn enters_tapped_any_compiles() {
-        let (mut out, mut rows) = (Vec::new(), Vec::new());
-        let st = crate::filter::Subtypes::default();
-        let mut pf = ProgFilters::new(&st, &mut rows);
-        row(&Repl::EntersTapped(Filter::Any), &mut out, &mut pf).expect("compiles");
-        let [d] = out.as_slice() else {
-            panic!("one row")
-        };
-        assert_eq!(
-            (d.kind, d.zq, d.affected, d.source),
-            (kind::ZONE_MOVE, ENTER, filter::ANY, filter::ANY)
-        );
-        assert_eq!(
-            d.routine,
-            routine::code(routine::ZONE_REPL, routine::TAPPED)
-        );
-    }
-
-    #[test]
-    fn enters_untapped_over_a_filter_is_a_program_row() {
-        let (mut out, mut rows) = (Vec::new(), Vec::new());
-        let st = crate::filter::Subtypes::default();
-        let mut pf = ProgFilters::new(&st, &mut rows);
-        let lands = Filter::AllOf(vec![
-            Filter::Type(CardType::Land),
-            Filter::Controller(Relation::You),
-        ]);
-        row(&Repl::EntersUntapped(lands), &mut out, &mut pf).expect("compiles");
-        let [d] = out.as_slice() else {
-            panic!("one row")
-        };
-        assert_eq!(
-            d.routine,
-            routine::code(routine::ZONE_REPL, routine::UNTAPPED)
-        );
-        assert_ne!(
-            d.routine,
-            routine::code(routine::ZONE_REPL, routine::TAPPED)
-        );
-        // A row of the card's filters (bit 15 of the code), never a fixed relation.
-        assert_ne!(d.affected & 0x8000, 0);
     }
 }

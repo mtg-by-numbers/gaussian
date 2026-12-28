@@ -116,7 +116,7 @@ fn exile_then_move_in_zone_exile_to_other_zones_lowers() {
             Destination::Graveyard,
         ),
         (
-            r#"{"Library":{"order":"Any","position":"Bottom"}}"#,
+            r#"{"Library":{"order":"DestinationDefault","position":"Bottom"}}"#,
             Destination::LibraryBottom,
         ),
     ];

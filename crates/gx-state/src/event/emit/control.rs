@@ -16,6 +16,7 @@
 //! (40 B) before each write under a mark.
 
 use super::*;
+use crate::event::plan_entry;
 use crate::facts::TURN_HISTORY;
 use crate::zone::{pick, put};
 
@@ -734,24 +735,17 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// `AddStep` (CR 500.8 to 500.10): `c` is the step id (bits 0 to 7) and
-    /// the step it follows (bits 8 to 15). A ninth is a capacity stall.
+    /// `AddStep` (CR 500.8 to 500.10): adds, splits or drops entries of the
+    /// plan ([`plan_entry`]). A ninth entry is a capacity stall.
     pub(super) fn fold_add_step(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
-        let c = ev.c();
-        if c > 0xffff {
-            return Err(EmitError::BadOperand(K::AddStep));
-        }
-        let n = self.turn_plan.n_ins();
-        if n >= 8 {
-            return Err(plan_full(n));
-        }
+        let edit =
+            plan_entry::edit(ev.flags(), ev.c(), ev.b).ok_or(EmitError::BadOperand(K::AddStep))?;
+        let mut inserted = self.turn_plan.inserted;
+        let n = plan_entry::apply(&mut inserted, self.turn_plan.n_ins(), edit)
+            .map_err(|need| plan_full(need - 1))?;
         self.save_plan(ev.batch)?;
-        let p = &mut *self.turn_plan;
-        if let Some([lo, hi]) = p.inserted.get_mut(2 * n as usize..2 * n as usize + 2) {
-            *lo = c as u8;
-            *hi = (c >> 8) as u8;
-        }
-        p.set_n_ins(n + 1);
+        self.turn_plan.inserted = inserted;
+        self.turn_plan.set_n_ins(n);
         Ok((ObjRef::NONE, Touched::default()))
     }
 

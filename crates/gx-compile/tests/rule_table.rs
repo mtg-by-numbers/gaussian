@@ -9,8 +9,9 @@ use gx_compile::statics::{Op, Scope};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::rule::{Happening, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
-use gx_ir::{ability::Ability, card::Card, change::Change, cost::ManaCost, rule::Rule};
+use gx_ir::{ability::Ability, card::Card, change::Change, cost::ManaCost};
 
 fn eff(r: &Rule, on: Recipient) -> String {
     let c = Continuous {
@@ -81,7 +82,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     use Rule::*;
     let c = Filter::Type(CardType::Creature);
     let l = Filter::Type(CardType::Land);
-    let (you, z) = (CantAttackYou { walkers: false }, ManaCost::default());
+    let (you, z) = (CantAttackYou { walkers: false, owner: false }, ManaCost::default());
     let set = ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
@@ -99,7 +100,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let au = AssignAsUnblocked { may: true };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 43] = [
+    let table: [Row; 47] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -115,7 +116,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(mbm, "lure", "LureRequire/0"),
         rr(mah, "combat req", "AttackHostController/0"),
         rr(you, "attack where", "CantAttackYou/0"),
-        rr(CantAttackIf(l.clone()), "attack where", "CantAttackUnless/0"),
+        rr(
+            CantAttackIf(l.clone()),
+            "attack where",
+            "CantAttackUnless/0",
+        ),
         rr(CantAttackUnless(l), "attack where", "CantAttackUnless/0"),
         eo(Goad, GOAD, "goad", "goad:GoadedBySource"),
         plain(IgnoreDefender, IGNORE_DEFENDER),
@@ -126,15 +131,23 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         plain(CrewBonus(2), CREW_BONUS),
         rr(UntapEachOtherStep, "player rule", pr),
         rr(MayStayTapped, "player rule", pr),
+        rr(CantBeCountered, "player rule", pr),
+        rr(NoLegendRule, "player rule", pr),
+        rr(CantPlayLands, "player rule", pr),
+        rr(HandSizeBy(-1), "player rule", pr),
+        rr(CantBeTargeted(Filter::Spell), "player rule", pr),
+        rr(DamageFloor(1), "player rule", pr),
+        rr(UntapLimit(1, Filter::Any), "player rule", pr),
         rr(
             CantBeRegenerated,
             "regeneration ban",
             "engine:regeneration ban part",
         ),
-        rr(CantBeCountered, "player rule", pr),
-        rr(NoLegendRule, "player rule", pr),
-        rr(CantPlayLands, "player rule", pr),
-        rr(HandSizeBy(-1), "player rule", pr),
+        rr(
+            CantHappen(Happening::Untap),
+            "event ban",
+            "engine:event ban part",
+        ),
         rr(FlashSpells(Filter::Any), "combat tax", tp),
         rr(CastFromGraveyard(Filter::Any), "combat tax", tp),
         bs(bb, "CantBeBlockedBy/0", "blocked by effect"),
@@ -178,11 +191,17 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MayEnlist => {}
             IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | Hexproof => {}
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
-            MayStayTapped | CantBeRegenerated => {}
-            CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_) => {}
+            MayStayTapped | CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_)
+            | CantBeRegenerated
+            | CantHappen(_) => {}
+            CantBeTargeted(_) | DamageFloor(_) | UntapLimit(..) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
             MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
-            CantAttackYou { .. } | CantAttackUnless(_) | CantAttackIf(_) | BlockedBy(_) | MaxBlockers(_) => {}
+            CantAttackYou { .. }
+            | CantAttackUnless(_)
+            | CantAttackIf(_)
+            | BlockedBy(_)
+            | MaxBlockers(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
             AssignAsUnblocked { .. } => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
@@ -200,7 +219,10 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     assert_eq!(st(&tax, IrScope::Objects(set), None), "AttackCost/0");
     assert_eq!(eff(&CantAttack, live.clone()), "Rule(1)");
     assert_eq!(eff(&MustBlock, live), "BlockRequire/0");
-    assert_eq!(eff(&MustBlockObject(ObjRef::Target(1)), one.clone()), "LureRequire/1");
+    assert_eq!(
+        eff(&MustBlockObject(ObjRef::Target(1)), one.clone()),
+        "LureRequire/1"
+    );
     let pair = || (eff(&be, one.clone()), st(&be, IrScope::This, None));
     assert_eq!(pair(), ("BlockExtra/2".into(), "BlockExtra/2".into()));
     gx_compile::toggle::with(Some("block-extra-effect-dropped"), || {

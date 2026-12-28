@@ -98,6 +98,7 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
             hold,
             player: None,
             number: None,
+            first: false,
         })));
     }
     Ok(Ability::Triggered {

@@ -5,10 +5,10 @@
 
 use super::{field, tapcost};
 use crate::json::Value;
-use crate::lower::filter::{filter, number, set};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::filter::{filter, number, set, subtype};
+use crate::lower::{Refusal, args, empty, kind, shape};
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
-use gx_ir::effect::Mana;
+use gx_ir::effect::{Destination, Mana};
 use gx_ir::filter::{Colour, Filter, ObjRef};
 
 /// A mana type name, colourless included.
@@ -268,10 +268,6 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if let Some(r) = crate::lower::counter::cost_part(k, a) {
         return r;
     }
-    // An M1 lane's cost part (SEAM-M1), else today's arms.
-    if let Some(r) = crate::lower::lanes::cost_part(k, a) {
-        return r;
-    }
     Ok(match k.as_str() {
         "Mana" => CostPart::Mana(mana_cost(a)?),
         // CR 107.6, 302.6: `{Q}` untaps the source, and as a symbol it holds a
@@ -305,14 +301,9 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
             gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => CostPart::PayEnergy(n as u8),
             _ => return Err(shape("energy cost amount")),
         },
-        // CR 701.59a: "collect evidence N", a fixed count of one to 255.
+        // CR 701.59a: a cost of its own kind, not built as one.
         "Keyword" if field(a, "action").str() == Some("CollectEvidence") => {
-            match number(field(a, "amount"))? {
-                gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
-                    CostPart::CollectEvidence(n as u8)
-                }
-                _ => return Err(shape("collect evidence amount")),
-            }
+            return Err("CostKeyword::CollectEvidence".to_owned());
         }
         // CR 701.68a, 701.61a: blight and forage as parts of a cost.
         "Keyword" => crate::lower::keyword_act::cost_part(a)?,
@@ -336,8 +327,138 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
             CostPart::ManaCostOf(gx_ir::filter::ObjRef::Source)
         }
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
+        "Move" => moved(a)?,
+        "Behold" => behold(a)?,
+        // CR 107.1c: "pay any amount of {R}", the symbols paid once per unit.
+        "ManaAnyNumberOfTimes" => CostPart::ManaAnyNumberOfTimes(mana_cost(a)?),
+        "Choice" => one_of(a)?,
+        "Loyalty" => loyalty(a)?,
         other => return Err(format!("CostPart::{other}")),
     })
+}
+
+/// The options of a `Choice`, each a `Cost`; fewer than two refuse.
+pub(in crate::lower) fn one_of(a: &Value) -> Result<CostPart, Refusal> {
+    let opts = a
+        .arr()
+        .filter(|o| o.len() >= 2)
+        .ok_or_else(|| shape("cost choice"))?;
+    let opts = opts.iter().map(cost).collect::<Result<Vec<Cost>, _>>()?;
+    Ok(CostPart::OneOf(opts))
+}
+
+/// The loyalty cost amount `a`: a constant `+N`, `0` or `-N`, or `-X`.
+fn loyalty(a: &Value) -> Result<CostPart, Refusal> {
+    match kind(a) {
+        Some("Constant") => args(a)
+            .int()
+            .and_then(|n| i8::try_from(n).ok())
+            .map(CostPart::Loyalty)
+            .ok_or_else(|| shape("loyalty cost")),
+        Some("Multiply") => match args(a).arr() {
+            Some([l, r])
+                if kind(l) == Some("Constant")
+                    && args(l).int() == Some(-1)
+                    && kind(r) == Some("AnnouncedX") =>
+            {
+                Ok(CostPart::LoyaltyX)
+            }
+            _ => Err(shape("loyalty cost")),
+        },
+        _ => Err(shape("loyalty cost")),
+    }
+}
+
+/// A `Move` as a cost part (CR 118.3, 602.2b): a move of the objects of one set to their owners'
+/// hands (CR 400.3) or to exile (CR 406.2), the payer choosing which. Any other destination, an
+/// arrival that carries counters or states, a number that is not a constant and a second
+/// selection are refused.
+fn moved(a: &Value) -> Result<CostPart, Refusal> {
+    let [sel] = field(a, "selections").arr().unwrap_or(&[]) else {
+        return Err(shape("cost move selections"));
+    };
+    let (objects, choose) = (field(sel, "objects"), field(sel, "choose"));
+    // CR 118.3: with no number chosen the cost moves every object of the set. A cost part
+    // holds one number, so only a set that is one object is read.
+    if choose.is_null() && !one_object(objects) {
+        return Err(shape("cost move all"));
+    }
+    Ok(CostPart::Move {
+        set: set(objects)?,
+        count: moved_count(choose)?,
+        to: moved_to(field(a, "destination"))?,
+    })
+}
+
+/// Whether `set` is one object by its form: a reference to one, or one card taken off a
+/// zone's top.
+fn one_object(set: &Value) -> bool {
+    match kind(set) {
+        Some("One") => true,
+        Some("Take") => {
+            let n = field(args(set), "count");
+            kind(n) == Some("Constant") && args(n).int() == Some(1)
+        }
+        _ => false,
+    }
+}
+
+/// The number of objects: one when nothing is chosen, else an exact constant
+/// of 1 to 255.
+fn moved_count(c: &Value) -> Result<u8, Refusal> {
+    if c.is_null() {
+        return Ok(1);
+    }
+    let n = c.get("Exactly").and_then(|e| {
+        (kind(e) == Some("Constant"))
+            .then(|| args(e).int())
+            .flatten()
+    });
+    n.and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| shape("cost move count"))
+}
+
+/// An owner's hand or face-up exile, arriving plain.
+fn moved_to(d: &Value) -> Result<Destination, Refusal> {
+    let Some([(k, a)]) = d.obj() else {
+        return Err(format!("MovementDestination::{}", d.str().unwrap_or("?")));
+    };
+    crate::fields::read(a);
+    let arrival = a.get("arrival").unwrap_or(a);
+    if !(empty(arrival.get("counters")) && empty(arrival.get("states"))) {
+        return Err(shape("cost move arrival"));
+    }
+    match k.as_str() {
+        "OwnersHand" => Ok(Destination::Hand),
+        "Exile" if field(a, "visibility").str() == Some("FaceUp") => Ok(Destination::Exile),
+        other => Err(format!("MovementDestination::{other}")),
+    }
+}
+
+/// `Behold { count 1, what: Term CardsInHand/IsCreatureType [CreatureType
+/// T] }` to `CostPart::Behold(Subtype T)` (CR 701.4a, 205.3m).
+fn behold(a: &Value) -> Result<CostPart, Refusal> {
+    let count = a.get("count").unwrap_or(&Value::Null);
+    if kind(count) != Some("Constant") || args(count).int() != Some(1) {
+        return Err(shape("behold count"));
+    }
+    let what = a.get("what").unwrap_or(&Value::Null);
+    let t = args(what);
+    let term = kind(what) == Some("Term")
+        && t.get("family").and_then(Value::str) == Some("CardsInHand")
+        && t.get("form").and_then(Value::str) == Some("IsCreatureType");
+    let [op] = t.get("operands").and_then(Value::arr).unwrap_or(&[]) else {
+        return Err(shape("behold quality"));
+    };
+    let o = args(op);
+    let name = (term
+        && kind(op) == Some("Vocabulary")
+        && o.get("family").and_then(Value::str) == Some("CreatureType"))
+    .then(|| o.get("form").and_then(Value::str))
+    .flatten()
+    .ok_or_else(|| shape("behold quality"))?;
+    Ok(CostPart::Behold(Filter::Subtype(subtype(name).to_owned())))
 }
 
 /// A `Cost`.
@@ -346,4 +467,31 @@ pub fn cost(c: &Value) -> Result<Cost, Refusal> {
     Ok(Cost {
         parts: parts.iter().map(cost_part).collect::<Result<_, _>>()?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(s: &str) -> Value {
+        crate::json::parse(s.as_bytes()).expect("json")
+    }
+
+    #[test]
+    fn constant_costs_lower_with_their_sign() {
+        for (s, n) in [("1", 1), ("0", 0), ("-7", -7)] {
+            let v = parse(&format!(r#"{{"args":{s},"kind":"Constant"}}"#));
+            assert_eq!(loyalty(&v), Ok(CostPart::Loyalty(n)));
+        }
+    }
+
+    #[test]
+    fn minus_x_lowers_and_other_shapes_refuse() {
+        let x = parse(
+            r#"{"args":[{"args":-1,"kind":"Constant"},{"kind":"AnnouncedX"}],"kind":"Multiply"}"#,
+        );
+        assert_eq!(loyalty(&x), Ok(CostPart::LoyaltyX));
+        let big = parse(r#"{"args":300,"kind":"Constant"}"#);
+        assert_eq!(loyalty(&big), Err("shape:loyalty cost".into()));
+    }
 }

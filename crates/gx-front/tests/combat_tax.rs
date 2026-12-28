@@ -9,7 +9,7 @@ use gx_front::ir::change::Change;
 use gx_front::ir::cost::ManaCost;
 use gx_front::ir::rule::Rule;
 use gx_front::json;
-use gx_front::lower::{families, rule};
+use gx_front::lower::{rule};
 
 fn change(text: &str) -> Option<Result<Change, String>> {
     let v = json::parse(text.as_bytes()).expect("valid json");
@@ -146,25 +146,4 @@ fn the_rest_refuses_by_shape() {
         )),
         "shape:combat key"
     );
-}
-
-/// The family registers `RuleChange::CombatCost` and the three kinds a tax's
-/// action reads at its new version: the card gate refuses a card by any schema
-/// kind `KINDS` lacks, so a tax's own kinds are named here even though a
-/// `Prohibit` of them still refuses by shape.
-#[test]
-fn the_family_registers_the_combat_cost_kinds() {
-    for k in [
-        "RuleChange::CombatCost",
-        "AttackDefenders::Players",
-        "AttackDefenders::PlayersAndPlaneswalkers",
-        "PlayerRef::DeclaringPlayer",
-    ] {
-        assert!(rule::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "rule")
-        .expect("the family is registered");
-    assert_eq!(f.version, rule::VERSION);
 }

@@ -30,6 +30,8 @@ pub(crate) enum Kind {
     NoCombatDamage,
     /// An instruction of its own (`Effect::CantBeRegenerated`), never a part.
     NoRegen,
+    /// Rows of the can't class, not a part (`crate::replace::cant`).
+    CantHappen,
 }
 
 /// Whether `x` is a rule for players or for no combat damage, which no static of objects holds.
@@ -59,6 +61,9 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::CantBeCountered
         | Rule::NoLegendRule
         | Rule::CantPlayLands
+        | Rule::CantBeTargeted(_)
+        | Rule::DamageFloor(_)
+        | Rule::UntapLimit(..)
         | Rule::HandSizeBy(_) => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
@@ -81,6 +86,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
         Rule::NoCombatDamage => Kind::NoCombatDamage,
         Rule::CantBeRegenerated => Kind::NoRegen,
+        Rule::CantHappen(_) => Kind::CantHappen,
     }
 }
 
@@ -178,7 +184,8 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         | Kind::AttackWhere
         | Kind::Blocker
         | Kind::NoCombatDamage
-        | Kind::NoRegen => None,
+        | Kind::NoRegen
+        | Kind::CantHappen => None,
     }
 }
 
@@ -232,6 +239,7 @@ pub(crate) fn refusal(x: &Rule, site: &str) -> Refusal {
         Kind::AttackWhere => "attack where",
         Kind::Goad => "goad",
         Kind::NoRegen => "regeneration ban",
+        Kind::CantHappen => "event ban",
         Kind::Flag(_) | Kind::TurnSeat | Kind::Tax | Kind::Blocker | Kind::NoCombatDamage => {
             "combat tax"
         }

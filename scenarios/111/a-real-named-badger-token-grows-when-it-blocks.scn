@@ -1,0 +1,78 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# 20b90808, a4109138).
+scenario a-real-named-badger-token-grows-when-it-blocks
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Walker" oracle 20b90808-0279-46eb-ae51-6990ac679a83
+def "Badger" oracle a4109138-5d69-4510-a228-7c1f88c0c8c0
+def "Weird" oracle 550811ca-0995-4886-aa8c-5cee118aa54f
+
+[setup]
+card p1 battlefield "Walker" as @w counter loyalty 5
+card p2 battlefield "Weird" as @a
+await @t "Badger"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @t 2 2
+colour @t G
+mana-value @t 3
+loyalty @w 7
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+
+[actions]
+p2 attack @a p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @t @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @t 4 4

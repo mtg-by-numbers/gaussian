@@ -19,8 +19,8 @@
 //!   play, CR 305.2; else a cast during resolution, CR 608.2g,
 //!   so timing is ignored and the cast is the alternative cost of CR 118.9,
 //!   702.62d); a declined or impossible cast leaves the card in exile. The
-//!   haste is the suspend mark `control::resolve` stages as the creature
-//!   spell enters (`marks::link::SUSPEND_HASTE`, `gx_view::ce::riot`).
+//!   haste is an effect written as the creature spell enters
+//!   (`control::cast::suspend::entering`).
 //!
 //! Cost: a program with no suspend card ([`Program::has_suspend`] false) pays
 //! one flag test per upkeep and per batch that is not quiet; otherwise one

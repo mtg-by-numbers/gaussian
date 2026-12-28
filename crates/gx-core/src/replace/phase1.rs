@@ -9,8 +9,8 @@
 
 use super::{
     Chosen, Contest, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance,
-    advance_plain, alike, apnap, apply_entry, creation, drawn, each_token, narrow, noted, owner_of,
-    probe, protection, result, rider, shield_answer_ok,
+    advance_plain, alike, apnap, apply_entry, creation, drawn, each_token, floor, narrow, noted,
+    owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use crate::act::entering::late::{self, Late};
 use crate::act::entering::{changed, chosen};
@@ -167,6 +167,9 @@ where
             Pass::Choose(choose) => return Ok(choose),
             Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
             Pass::Creation(at, answer) => {
+                if answer.is_none() && apnap::waits_for_earlier(g, rows, at) {
+                    return Ok(Stop::ask(at));
+                }
                 (cursor, chosen) = (at, answer);
                 if let Some(ask) =
                     creation::settle((g, d, pcx), rows, (at, &mut chosen), shuf, &mut entries)?
@@ -232,10 +235,10 @@ fn phase1_pass<const STOPS: bool, G: EmitStore + Source + ?Sized>(
         }
         let cand = alike::still(&idx, &ev, cand);
         if repl_index::is_empty(&cand) {
-            if ev.kind == K::DamageDealt as u8 {
+            if ev.kind == K::DamageDealt as u8 || floor::may_hold(g, pcx.prog, &ev) {
                 return Ok(Pass::Damage(cursor));
             }
-            cursor = advance_plain(g, rows, cursor, &ev);
+            cursor = advance_plain(g, (pcx.prog, &ch), rows, cursor, &ev);
             continue;
         }
         let (sub, cant) = narrow(&idx, &cand);

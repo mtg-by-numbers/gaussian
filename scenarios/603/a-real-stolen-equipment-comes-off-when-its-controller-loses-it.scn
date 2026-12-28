@@ -1,0 +1,69 @@
+# As it attacks, a creature (Oracle id a483b1fd-751a-447e-8e4f-a54b1c194d2c) takes an Equipment and is
+# equipped with it for the turn. A delayed trigger follows that Equipment: when control of it ends at the
+# cleanup, it comes off (CR 603.7c, 701.3d).
+scenario a-real-stolen-equipment-comes-off-when-its-controller-loses-it
+cites 603.7c
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed equipment control oracle multiplayer
+def "Card A" oracle a483b1fd-751a-447e-8e4f-a54b1c194d2c
+def "Long Stick" oracle 12a8adc4-927f-4314-b2ef-9c647ace68d5
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card A" as @t
+card p2 battlefield "Long Stick" as @e
+card p3 battlefield "Long Stick" as @f
+card p1 battlefield "Long Stick" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @s p2
+p1 attack @t p2
+p1 choose ordered-ordinals 1 2
+p1 choose target @e
+p1 choose target @f
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+controller @e p1
+controller @f p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+controller @e p2
+controller @f p3
+unattached @e
+unattached @f
+zone @s battlefield

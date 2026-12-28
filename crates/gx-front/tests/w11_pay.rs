@@ -9,7 +9,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, families, flow, pay};
+use gx_front::lower::{ability, flow};
 use gx_ir::cost::{CostPart, ManaCost};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, PlayerRef};
@@ -27,19 +27,6 @@ fn op(player: &str, optional: bool, parts: &str) -> Value {
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
 const TWO: &str = r#"[{"Mana":[{"Generic":2}]}]"#;
-
-#[test]
-fn pay_registers_its_kinds() {
-    for k in ["Operation::PayCost", "Condition::PaymentChosen"] {
-        assert!(pay::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "pay")
-        .expect("the family is registered");
-    assert_eq!(f.version, pay::VERSION);
-    assert!(f.kinds.contains(&"Operation::PayCost"));
-}
 
 /// CR 118.12: "you may pay {2}" lowers to a payment of the cost.
 #[test]

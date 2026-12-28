@@ -30,7 +30,9 @@ pub(in crate::routine::flow) fn counted(
 ) -> Result<u8, Refusal> {
     let before = t.reg()?;
     let after = t.reg()?;
-    if before == PICK_REG || after == PICK_REG {
+    // With more registers `fit` keeps this one free.
+    let few = t.limit != crate::routine::fit::WIDE;
+    if few && (before == PICK_REG || after == PICK_REG) {
         return Err("compile:registers".into());
     }
     let tally = |r| format!("GET_TALLY r{r}, ctx.controller, #{}", tally::CASTS);

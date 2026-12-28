@@ -140,8 +140,9 @@ type Walked = (BTreeMap<String, Entry>, Vec<(String, Vec<String>)>);
 fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, Error> {
     let mut by_card: BTreeMap<String, Entry> = BTreeMap::new();
     let mut token_faces = Vec::new();
-    // Every card of a meld pair by name: its Oracle id and its partner's name.
-    let mut halves: BTreeMap<String, (String, String)> = BTreeMap::new();
+    // Every card of a meld pair by name, and the Oracle id of every card a pair makes.
+    let mut halves: BTreeMap<String, Half> = BTreeMap::new();
+    let mut made: BTreeMap<String, String> = BTreeMap::new();
     // The release lists a card's faces consecutively, in face order; a group
     // closes when the Oracle id changes.
     let mut group: Option<Group> = None;
@@ -153,8 +154,20 @@ fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, 
         if !f.pool {
             return;
         }
-        if let Some((partner, _)) = &f.meld {
-            halves.insert(f.name.clone(), (f.oracle_id.clone(), partner.clone()));
+        if let Some((partner, result)) = &f.meld {
+            let (id, partner, result) = (f.oracle_id.clone(), partner.clone(), result.clone());
+            let melds = super::meld::instructs(&f.card);
+            halves.insert(
+                f.name.clone(),
+                Half {
+                    id,
+                    partner,
+                    result,
+                    melds,
+                },
+            );
+        } else if f.layout == "meld" {
+            made.insert(f.name.clone(), f.oracle_id.clone());
         }
         if collect_tokens {
             let profs = tokens::face_profiles(&f.card);
@@ -179,27 +192,44 @@ fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, 
     if let Some(done) = group.take() {
         close(done, &mut by_card);
     }
-    refuse_lone_halves(&halves, &mut by_card);
+    refuse_unmeldable(&halves, &made, &mut by_card);
     Ok((by_card, token_faces))
 }
 
-/// Refuses a card of a meld pair whose partner does not lower: the pair could never be melded,
-/// with nothing said (CR 701.42a).
-fn refuse_lone_halves(
-    halves: &BTreeMap<String, (String, String)>,
+/// One card of a meld pair (CR 701.42b).
+struct Half {
+    id: String,
+    /// The names of the other card and of the card the two make.
+    partner: String,
+    result: String,
+    /// Whether its text has the instruction that melds the two.
+    melds: bool,
+}
+
+/// Refuses a card of a meld pair that could never be melded, with nothing said (CR 701.42a): one
+/// whose partner does not lower, and the one with the meld instruction when the card the two make
+/// does not lower: its cost would be paid for nothing. The other card has no such text, so it plays
+/// right without it: both tests read the verdicts as they were.
+fn refuse_unmeldable(
+    halves: &BTreeMap<String, Half>,
+    made: &BTreeMap<String, String>,
     by_card: &mut BTreeMap<String, Entry>,
 ) {
-    let lone: Vec<&String> = halves
-        .values()
-        .filter(|(_, partner)| {
-            let other = halves.get(partner).and_then(|(id, _)| by_card.get(id));
-            other.is_none_or(|(r, _)| r.is_err())
-        })
-        .map(|(id, _)| id)
-        .collect();
-    for id in lone {
+    let lowers = |id: Option<&String>| {
+        id.and_then(|id| by_card.get(id))
+            .is_some_and(|(r, _)| r.is_ok())
+    };
+    let mut refused: Vec<(&String, &str)> = Vec::new();
+    for h in halves.values() {
+        if !lowers(halves.get(&h.partner).map(|p| &p.id)) {
+            refused.push((&h.id, "meld partner"));
+        } else if h.melds && !lowers(made.get(&h.result)) {
+            refused.push((&h.id, "meld result"));
+        }
+    }
+    for (id, why) in refused {
         if let Some((r @ Ok(_), _)) = by_card.get_mut(id) {
-            *r = Err(vec![super::shape("meld partner")]);
+            *r = Err(vec![super::shape(why)]);
         }
     }
 }

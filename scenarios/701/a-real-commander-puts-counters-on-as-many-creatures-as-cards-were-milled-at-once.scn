@@ -1,0 +1,66 @@
+# CR 603.2c, 603.3d. Each player mills two cards at once, three of them nonland. The ability of the creature with Oracle
+# id 7656f93b triggers once and takes up to three targets: a fourth creature cannot be one.
+scenario a-real-commander-puts-counters-on-as-many-creatures-as-cards-were-milled-at-once
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle 7656f93b-336f-49cb-b8fe-c2b5c014258f
+def "Card W" oracle 940e461c-b205-4075-bd1f-a1534c33db6c
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Forest" as @a2
+card p2 library "Stand-in Bear" as @b1
+card p2 library "Stand-in Forest" as @b2
+card p3 library "Stand-in Forest" as @c1
+card p3 library "Stand-in Bear" as @c2
+card p4 library "Stand-in Forest" as @d1
+card p4 library "Stand-in Forest" as @d2
+
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card W" as @w
+card p1 battlefield "Stand-in Bear" as @x1
+card p1 battlefield "Stand-in Bear" as @x2
+card p2 battlefield "Stand-in Bear" as @x3
+mana p1 {3}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 choose @a
+p1 choose @x1
+p1 choose @x3
+[expect]
+events TriggerPend 1
+decision p1 priority
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a +1/+1 1
+counter @x1 +1/+1 1
+counter @x2 +1/+1 0
+counter @x3 +1/+1 1

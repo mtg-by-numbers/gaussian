@@ -34,9 +34,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::{Players, Target, TargetKind};
 use gx_ir::filter::{Filter, Zone};
 
-/// Kinds lowered in every ability: an implied mode this lane does not lower refuses by shape.
-pub const KINDS: &[&str] = &["ModeMechanism::Implied"];
-
 /// No hook: the readers of a holder ask [`flat`].
 pub const HOOKS: Hooks = Hooks::NONE;
 

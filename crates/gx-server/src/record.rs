@@ -123,13 +123,11 @@ pub fn replay<P: Program>(
     for (k, e) in entries.iter().enumerate() {
         match *e {
             Entry::Answer(id) => {
+                let tag = s.tag().unwrap_or(0);
                 let p = s
                     .posed()
                     .ok_or_else(|| format!("entry {k}: no decision posed"))?;
-                let a = crate::session::Answer {
-                    tag: p.decision.tag,
-                    ids: vec![id],
-                };
+                let a = crate::session::Answer { tag, ids: vec![id] };
                 let seat = p.decision.answerer;
                 s.answer(seat, &a)
             }

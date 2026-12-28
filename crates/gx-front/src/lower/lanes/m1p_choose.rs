@@ -36,10 +36,6 @@ use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ChosenUpTo, Filter, ObjSet, PlayerRef, Relation, Zone};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none here; a
-/// lone `ChooseObjects` is for its reader to refuse.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {

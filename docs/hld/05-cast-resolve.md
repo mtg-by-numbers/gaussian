@@ -141,6 +141,8 @@ frame header, then its payload inline. `Activate` uses the same layout.
 the linked-ability records: S/2 rows, shared with the engine's own marks
 (exert, Ring level, unearth, echo, chosen type and colour, and the per-turn
 class), whose ids come from `gx-core::marks` and never from a grep (D-ARCH1).
+One of them keeps, for a word whose two targets must share a creature type, the
+types the first last had when it left: `gx-core::act::left_types` (608.2h).
 
 ![Mana pool, 64 bytes](img/05-mana-pool.svg)
 

@@ -22,6 +22,7 @@
 //! (CR 702.6a "creature you control").
 
 mod ability_source;
+mod ban;
 pub(crate) mod quality;
 mod source_face;
 
@@ -336,6 +337,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     {
         return Ok(0);
     }
+    // CR 115.1, 101.2: "can't be the target of ..." of some permanent, a graveyard's cards included.
+    if cx.env.derive.prog.rare() & gx_prog::rare::TARGET_BAN != 0
+        && ban::bars(cx, (si, z), (by, q), fx.proposed_spell)?
+    {
+        return Ok(0);
+    }
     // CR 702.6a, 115.1: "you control" names the source's controller, the
     // layer-2 one (613.1b).
     if spec.zones & Target::YOURS != 0 && lc != by {
@@ -363,6 +370,10 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         ability_source::bits(cx, spec, (v, si, aims), (fx, MASK.then_some(base)))?
     } else {
         0
+    };
+    let shared = {
+        let at = (&cx.d.view(), prog);
+        crate::filter_cx::shared::bit(&spec.filter, cx.g, at, (si, fx)) // CR 109.3
     };
     let regions = cx.g.regions();
     let slot = regions.slots.get(si);
@@ -394,7 +405,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         crate::facts::fill_object_facts(&mut c, &regions, si);
     }
     crate::facts::fill_damage_pair(&mut c, fl, &regions, fx, v);
-    c.worn |= aims;
+    c.worn |= aims | shared;
     Ok(if MASK {
         filter::x_mask_from(&spec.filter, &c, fx, base) | of_source
     } else if of_source != 0 || filter::test(&spec.filter, &c, fx) {

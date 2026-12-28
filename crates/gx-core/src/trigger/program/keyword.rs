@@ -20,6 +20,14 @@ pub(super) fn monstrous_ok(on: On, ev: &Event) -> bool {
 /// trigger row `t`: its cause, the seat relation to `ctl`, and an expend
 /// trigger's threshold.
 pub(super) fn seat_act_ok(t: &gx_prog::spell::Trigger<'_>, ev: &Event, seat: u8, ctl: u8) -> bool {
+    // CR 115.1: who is targeted, not who targets (an engine point swaps them).
+    let seat = if t.on == On::PlayerBecomesTarget
+        && !gx_state::mutant::on("player-target-asks-the-caster")
+    {
+        u8::try_from(ev.c()).unwrap_or(SEAT_NONE)
+    } else {
+        seat
+    };
     seat_act_cause(t.on).is_some_and(|want| {
         ev.cause == want && super::seat_ok(t.seat, seat, ctl) && crosses(t.on, ev)
     })
@@ -38,6 +46,7 @@ fn seat_act_cause(on: On) -> Option<u8> {
         On::Surveils => Some(act_kind::SURVEILED),
         On::Amasses => Some(act_kind::AMASSED),
         On::DamagePrevented => Some(act_kind::DAMAGE_PREVENTED),
+        On::PlayerBecomesTarget => Some(act_kind::PLAYER_TARGETED),
         _ => None,
     }
 }

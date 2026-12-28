@@ -437,12 +437,7 @@ impl Exec<'_> {
             if every {
                 held = super::counters::seat_kinds_on(g, usize::from(s), &mut kinds);
             }
-            // Provenance (CR 122.6): the object that puts or removes them rides
-            // in `b`; `seat` is the seat that holds them.
-            Event::new(kind, 0)
-                .with_seat(s)
-                .with_b(self.ctx_of(Ctx::Source))
-                .with_c(cw)
+            self.on_seat(Event::new(kind, 0).with_c(cw), s)
         } else {
             match live_existing(g, o) {
                 Some(si) => {
@@ -475,6 +470,21 @@ impl Exec<'_> {
         };
         let each = every.then_some((kinds.get(..held).unwrap_or(&[]), count, scaled));
         self.stage_kinds(g, (ev, o), each, pc)
+    }
+
+    /// `ev`, a counter row on player `s`: the object that puts or removes them rides in `b` (CR 122.6), and
+    /// `seat` is the seat that holds them.
+    fn on_seat(&self, ev: Event, s: u8) -> Event {
+        ev.with_seat(s).with_b(self.ctx_of(Ctx::Source))
+    }
+
+    /// The event of putting the counters `cw` on `to`, a seat or an object.
+    pub(super) fn put_event(&self, to: u32, cw: u32) -> Event {
+        let ev = Event::new(K::AddCounters, 0).with_c(cw);
+        match to < SEAT_LIMIT {
+            true => self.on_seat(ev, to as u8),
+            false => self.by_controller(ev.with_a(to)),
+        }
     }
 
     /// `ev`, a counter row on an object, with the source that puts or removes

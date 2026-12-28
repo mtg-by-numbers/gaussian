@@ -1,0 +1,69 @@
+# The ability of a creature (Oracle id 2494daad-c81d-4a80-ba5d-e7011af8de46) goads a creature twice, so two
+# delayed triggers wait at once. In the turn of its making the creature attacks an opponent of p1, and each
+# trigger draws a card. A creature that was not the target attacks beside it and draws none (CR 603.7c,
+# 701.15b).
+scenario a-real-goaded-creature-draws-a-card-when-it-attacks-another-opponent
+cites 603.7c 701.15b
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed goad attack draw oracle multiplayer
+def "Card A" oracle 2494daad-c81d-4a80-ba5d-e7011af8de46
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Bear" as @b
+mana p1 {U}{U}{C}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p1 activate @s target @a
+p1 pass
+p2 pass
+p3 pass
+p2 pass
+p3 pass
+p1 activate @s target @a
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 hand 0
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+not-offered attack @a p1
+
+[actions]
+p2 attack @a p3
+p2 attack @b p3
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 choose ordered-ordinals 1 2
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+count p1 hand 2
+stack 0

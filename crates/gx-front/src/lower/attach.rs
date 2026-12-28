@@ -22,7 +22,7 @@
 
 use super::filter::{obj_ref, player_ref, player_set, set};
 use super::lanes::m1_thisway::with;
-use super::{Refusal, args, empty, kind, shape};
+use super::{Refusal, args, constant, empty, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::{AttachHost, Effect, KeywordAct};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerSet, Zone};
@@ -147,7 +147,7 @@ fn paid_choice(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusa
     };
     let hosts = field(aa, "hosts");
     let to = args(args(hosts));
-    let one = field(ch, "count").get("AsManyAsCan").map(|c| args(c).int());
+    let one = field(ch, "count").get("AsManyAsCan").map(constant);
     let you = |v: &Value| kind(v) == Some("AbilityController");
     (matches!(field(pay, "optional"), Value::Bool(false))
         && you(field(pay, "player"))
@@ -161,6 +161,7 @@ fn paid_choice(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusa
         && kind(hosts) == Some("One")
         && kind(args(hosts)) == Some("Result")
         && field(to, "result").int() == Some(chosen)
+        && super::before(to) == Some(false)
         && field(to, "index").int() == Some(0))
     .then(|| {
         let among = set(field(ch, "objects")).and_then(permanents);
@@ -183,7 +184,7 @@ fn host_choice(ins: &[Value], at: usize) -> Option<(&Value, &Value)> {
     let host = field(aa, "host");
     let what = field(aa, "attachments");
     let objects = field(ca, "objects");
-    let one = field(ca, "count").get("AsManyAsCan").map(|c| args(c).int());
+    let one = field(ca, "count").get("AsManyAsCan").map(constant);
     (field(ca, "constraints")
         .arr()
         .is_some_and(<[Value]>::is_empty)
@@ -197,6 +198,7 @@ fn host_choice(ins: &[Value], at: usize) -> Option<(&Value, &Value)> {
         && matches!(kind(args(what)), Some("Source" | "Target"))
         && kind(host) == Some("Result")
         && field(args(host), "result").int() == Some(res)
+        && super::before(args(host)) == Some(false)
         && field(args(host), "index").int() == Some(0))
     .then_some((ca, what))
 }

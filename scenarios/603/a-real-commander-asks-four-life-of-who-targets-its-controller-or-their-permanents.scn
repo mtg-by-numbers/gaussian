@@ -1,0 +1,62 @@
+# CR 603.2. The creature with Oracle id c6040e8d counters a spell or ability of an opponent that targets
+# its controller or a permanent they control, unless that player pays 4 life.
+scenario a-real-commander-asks-four-life-of-who-targets-its-controller-or-their-permanents
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle c6040e8d-dac3-4bed-8d1d-d7d44aa10c86
+
+def "Card C" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+def "Card P" oracle 0d058991-3751-4afe-80c9-79f0c6e10282
+
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @x
+card p2 hand "Card C" as @c
+card p2 battlefield "Card P" as @p
+mana p2 {G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 cast @c target @x
+[expect]
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose no
+[expect]
+events TriggerPend 1
+zone @c graveyard
+power @x 2
+life p2 40
+stack 0
+
+[actions]
+p1 pass
+p2 activate @p target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+[expect]
+events TriggerPend 2
+life p2 36
+count p2 stack 1

@@ -22,9 +22,6 @@ use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, Zone};
 
-/// The parser kinds this lane lowers: none, the pick is matched in [`pair`].
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none; [`pair`] and [`is_pick`] are asked directly.
 pub const HOOKS: Hooks = Hooks::NONE;
 

@@ -52,60 +52,6 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Expr::Multiply",
-    "Expr::Add",
-    "Expr::Subtract",
-    "Expr::Divide",
-    "Rounding::Down",
-    "Rounding::Up",
-    "Expr::Aggregate",
-    "Expr::AmongPlayers",
-    "Aggregation::Maximum",
-    "Aggregation::Sum",
-    "Aggregation::Minimum",
-    "Expr::CountPlayers",
-    "PlayerSet::OpponentsAttackedBy",
-    "Expr::PlayerNumber",
-    "PlayerNumber::Life",
-    "PlayerNumber::CommanderColorIdentity",
-    "Operation::BindValue",
-    "Expr::BoundValue",
-    "Expr::ObjectProperty",
-    "Information::CurrentOrLastKnown",
-    // CR 400.7j: "the creature this cost sacrificed" is a query over the
-    // activation's own cost parts, read as `ObjRef::Paid`.
-    "ObjectSet::CostObjects",
-    "CostObjectView::Inputs",
-    "PaymentRef::Activation",
-    "PaymentRef::Casting",
-    "ObjectPhase::Before",
-    "Expr::TimesKicked",
-    "Expr::ConvokeCount",
-    "Expr::TimesResolvedThisTurn",
-    "Expr::ManaSpent",
-    "SpentManaAggregation::Count",
-    "SpentManaAggregation::DistinctColors",
-    "SpentManaAggregation::MaximumPerColor",
-    "Expr::CountDistinct",
-    "Expr::PartySize",
-    "Expr::StartingLife",
-    "Expr::LargestSharedGroup",
-    "DistinctProperty::Names",
-    "DistinctProperty::Powers",
-    "DistinctProperty::BasicLandTypes",
-    "DistinctProperty::CardTypes",
-    "DistinctProperty::Colors",
-    "DistinctProperty::ManaValues",
-    "DistinctProperty::CreatureTypes",
-    "DistinctProperty::ColorPairs",
-    "DistinctProperty::CounterTypes",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/32";
-
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
 
@@ -465,6 +411,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::HostOfTarget(_)
         | ObjRef::HostOfSourceHost
         | ObjRef::GrantingObject
+        | ObjRef::EventOther
         | ObjRef::HostOfBound(_) => return None,
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
         ObjRef::SourceBecame | ObjRef::EventDestination => return None,

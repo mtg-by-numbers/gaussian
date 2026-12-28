@@ -180,10 +180,11 @@ impl Exec<'_> {
             } else {
                 // CR 122.1d: a stun counter is removed instead of untapping.
                 let r = g.regions();
-                r.slots.get(si).map_or_else(
+                let ev = r.slots.get(si).map_or_else(
                     || Event::untap(0, si as u32),
                     |s| crate::stun::untap_or_unstun(si as u16, r.counter_spill, s),
-                )
+                );
+                self.tie(ev)
             };
             self.stage(ev, pc)?;
         }

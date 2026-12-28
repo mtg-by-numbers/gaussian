@@ -54,6 +54,8 @@ pub(super) struct Seen {
     event_amount: bool,
     /// The properties it reads as `Expr::Sum(p, Moved(CARRIED))`, once each.
     carries: Vec<Prop>,
+    /// The other numbers it reads of a set at `CARRIED` (`reflexive::of_the_moved`), once each.
+    taken: Vec<Value>,
     /// The body reads `Expr::TimesResolved` (`resolved`).
     resolved: bool,
     returned: u8,
@@ -239,10 +241,23 @@ pub(super) fn reads_carried(b: &Body) -> bool {
 /// body reads (CR 603.12, 608.2h); one number goes with the trigger, so a second refuses.
 pub(super) fn carried_prop(b: &Body) -> Result<Option<Prop>, Refusal> {
     let seen = outside(b);
-    let other = u8::from(reads_carried(b)) + u8::from(seen.event_amount);
+    let other =
+        u8::from(reads_carried(b)) + u8::from(seen.event_amount) + u8::from(!seen.taken.is_empty());
     match seen.carries[..] {
         [] if other < 2 => Ok(None),
         [p] if other == 0 => Ok(Some(p)),
+        _ => Err("engine:reflexive two numbers".into()),
+    }
+}
+
+/// The number of the set the instruction before a reflexive trigger moved that its body reads (CR
+/// 603.12, 608.2h), one alone as in [`carried_prop`].
+pub(super) fn carried_number(b: &Body) -> Result<Option<Value>, Refusal> {
+    let mut seen = outside(b);
+    let other = reads_carried(b) || seen.event_amount || !seen.carries.is_empty();
+    match (seen.taken.pop(), seen.taken.is_empty() && !other) {
+        (None, _) => Ok(None),
+        (v, true) => Ok(v),
         _ => Err("engine:reflexive two numbers".into()),
     }
 }
@@ -389,9 +404,10 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
                 seen.became_early |= 1 << i;
             }
         }
-        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSpellSoleTarget => {
-            seen.outer = true
-        }
+        ObjRef::SourceBecame
+        | ObjRef::EventDestination
+        | ObjRef::EventOther
+        | ObjRef::EventSpellSoleTarget => seen.outer = true,
         ObjRef::EventSubject => {
             seen.outer = true;
             seen.event_object = true;
@@ -408,6 +424,7 @@ fn relation(r: Relation, seen: &mut Seen) {
         | Relation::Opponent
         | Relation::DefendingPlayerOfSource
         | Relation::EnchantedPlayer
+        | Relation::ChosenPlayer
         | Relation::NamedOpponent
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
@@ -441,7 +458,11 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
         }
         PlayerRef::DefendingPlayerOf(o) | PlayerRef::EnchantedBy(o) => obj_ref(o, seen),
         PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
-        PlayerRef::You | PlayerRef::GiftedPlayer | PlayerRef::ActivePlayer | PlayerRef::Held => {}
+        PlayerRef::You
+        | PlayerRef::GiftedPlayer
+        | PlayerRef::ActivePlayer
+        | PlayerRef::Held
+        | PlayerRef::Chosen => {}
     }
 }
 
@@ -589,10 +610,12 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Named(_)
         | Filter::ChosenType
         | Filter::ChosenColour
+        | Filter::ChosenName
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
+        | Filter::SharesWithSet(..)
         | Filter::Transformed
         | Filter::FaceDown
         | Filter::Unblocked
@@ -627,6 +650,15 @@ fn quality(q: &gx_ir::players::Quality, seen: &mut Seen) {
 }
 
 fn value(v: &Value, seen: &mut Seen) {
+    if !super::reflexive::of_the_moved(v) {
+        parts(v, seen);
+    } else if !seen.taken.contains(v) {
+        seen.taken.push(v.clone());
+    }
+}
+
+/// [`value`] of a number that is none of the set at `CARRIED`.
+fn parts(v: &Value, seen: &mut Seen) {
     super::look_back::read(v, seen);
     match v {
         Value::Bound(_) => seen.outer = true,
@@ -968,6 +1000,7 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         | KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
         KeywordAct::BecomeDayNight(_)
         | KeywordAct::TimeTravel
+        | KeywordAct::CastKeptCard
         | KeywordAct::Exploit
         | KeywordAct::EndTurn
         | KeywordAct::EndCombat

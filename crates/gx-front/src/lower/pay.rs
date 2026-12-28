@@ -35,20 +35,6 @@ use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::pay::{Pay, PayBy};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::PayCost",
-    "Operation::PayAnyAmount",
-    "PaidResource::Energy",
-    "CostPart::EnergyOneOrMore",
-    "CostPart::ManaWithX",
-    "CostPart::Repeated",
-    "Condition::PaymentChosen",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/12";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }

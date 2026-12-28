@@ -7,7 +7,10 @@
 //! | `ChooseObjects { player, objects, count, constraints: AtRandom, CanMoveTo or none }`, result `r` | `Effect::Pick`, one pick list or random draws; the picks are kept as the set `KEPT + r` | 608.2c, 608.2d |
 //! | the same with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
 //! | the constraint `DifferentProperty`, `DifferentNames` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
+//! | `ForEachPlayer` of every player or opponent around one `ChooseObjects`, read after it | the one `Pick`, `each` the loop: all the picks are one set | 101.4, 608.2d |
+//! | `Zone { filter: InSet(Selected(r) or Unselected(r)) and more }`, of the zone offered | the members of that set that pass the rest | 608.2c |
 //! | `WithSelections { steps, action }`, a step's chooser `Chance` or one player | one `Effect::Pick` for each step, then the action | 608.2c, 608.2d |
+//! | `PutCounters` of one placement with a `selection`, not one permanent its controller picks (`ability::unions`) | the same `Pick`, then the counters on it | 608.2d, 122.1 |
 //! | `Selected(r)`, `Prepared(k)`, `One(Result r)` after it | `ObjSet::Moved(id)` | 608.2c |
 //! | `Unselected(r)`, or the offered set "other than" `Result r` | `ObjSet::Moved(id + 64)`: what was offered and not picked | 608.2c |
 //! | `InZone { Exile, one of those }` | `ObjSet::MovedWhere(id, Zone(Exile))` | 400.7, 608.2c |
@@ -30,24 +33,12 @@ use crate::json::Value;
 use crate::lower::ability::instructions_at;
 use crate::lower::arith::named;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
+use crate::lower::players::plain_loop;
 use crate::lower::result_set::{CARDS, player_cards};
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, constant, kind, null, shape};
 use gx_ir::effect::{Effect, KEPT, Pick, PickRule};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::ChooseObjects",
-    "Operation::WithSelections",
-    "ObjectSet::Selected",
-    "ObjectSet::Unselected",
-    "ObjectSet::Prepared",
-    "SelectionConstraint::AtRandom",
-    "SelectionConstraint::DifferentProperty",
-    "SelectionChooser::Chance",
-    "SelectionChooser::Players",
-    "Count::AnyNumber",
-];
+use gx_ir::players::Seats;
 
 /// This lane's hooks; [`run`] is asked by `ability::instructions`.
 pub const HOOKS: Hooks = Hooks {
@@ -59,12 +50,15 @@ pub const HOOKS: Hooks = Hooks {
 /// The nodes a rewritten read becomes: a kept set, and the members of one that
 /// match. No parser kind has these names.
 pub(crate) const KEPT_SET: &str = "KeptSet";
-const KEPT_WHERE: &str = "KeptWhere";
+pub(crate) const KEPT_WHERE: &str = "KeptWhere";
 
 /// Result ids a pick may have, so that the ids of the rest fit above them.
 const IDS: i64 = 64;
 /// The first id of a step of a `WithSelections`, which has no result of its own.
 const STEPS: i64 = 48;
+/// The first step number of a pick that is part of an instruction, which its place in the list
+/// is added to; the last number, 15, is a counted sacrifice's (`lower::sacrifice`).
+const PLACED: i64 = 8;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -174,6 +168,8 @@ struct Reads<'a> {
     enters: bool,
     /// The hand the instruction right before revealed, which every player sees.
     shown: Option<PlayerSet>,
+    /// The loop over players the pick is made in.
+    each: Option<(Seats, u8)>,
 }
 
 impl Reads<'_> {
@@ -239,6 +235,28 @@ impl Reads<'_> {
             }
     }
 
+    /// The members of the kept set the filter of the zone `v` names ("the creatures chosen this way")
+    /// that pass the rest of the filter.
+    fn in_kept(&self, v: &Value) -> Option<Value> {
+        let (a, b) = (args(v), args(self.from));
+        let same = |k: &str| field(a, k) == field(b, k);
+        if kind(v) != Some("Zone") || kind(self.from) != Some("Zone") || !same("kind") || !same("scope") {
+            return None;
+        }
+        crate::fields::consume(field(field(a, "scope"), "Shared"), "CR 608.2c: the zone the picks were made in, compared above");
+        let f = field(a, "filter");
+        let parts = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten()?;
+        let named = |x: &Value| {
+            let of = args(x);
+            let one = kind(x) == Some("InSet") && matches!(kind(of), Some("Selected" | "Unselected"));
+            one.then(|| self.names(of)).flatten()
+        };
+        let at = parts.iter().position(|x| named(x).is_some())?;
+        let mut left = parts.to_vec();
+        let set = named(&left.remove(at))?;
+        Some(kept_where(args(&set).clone(), &with(f, "args", Value::Arr(left))))
+    }
+
     /// `v` with every read marked; `None` when it holds none.
     fn mark(&self, v: &Value) -> Option<Value> {
         let a = args(v);
@@ -257,7 +275,7 @@ impl Reads<'_> {
             Some("ObjectMatches") if self.result(field(a, "object")) => {
                 Some(any_of(kept_where(Value::Int(self.id), field(a, "filter"))))
             }
-            _ => self.names(v),
+            _ => self.names(v).or_else(|| self.in_kept(v)),
         };
         if new.is_some() {
             crate::fields::read(v);
@@ -350,16 +368,36 @@ pub(crate) fn run(
     at: usize,
     base: usize,
 ) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    let all = ins.len() - at;
     let inst = ins.get(at)?;
+    let (inst, each) = match kind(inst)? {
+        "ForEachPlayer" => {
+            let [one] = field(field(args(inst), "body"), "instructions").arr()? else {
+                return None;
+            };
+            (one, Some(plain_loop(args(inst))?))
+        }
+        _ => (inst, None),
+    };
     let a = (kind(inst) == Some("Effect")).then(|| args(inst))?;
     let op = field(a, "operation");
-    let all = ins.len() - at;
     let r = field(a, "result").int();
     match kind(op)? {
         "ChooseObjects" => {
             let x = args(op);
-            let Some((id, hand)) = at.checked_sub(1).and_then(|i| shown_hand(&ins[i])) else {
-                return Some((all, chosen(x, r, &ins[at + 1..], (base, None))));
+            let before = at.checked_sub(1).filter(|_| each.is_none());
+            let Some((id, hand)) = before.and_then(|i| shown_hand(&ins[i])) else {
+                let mut rest = ins[at + 1..].to_vec();
+                let after = each.and_then(|e| rest.first().and_then(|v| each_moves(v, e, r)).cloned());
+                if let (Some(one), Some(first)) = (&after, rest.first_mut()) {
+                    *first = one.clone();
+                }
+                let since = crate::fields::mark();
+                let out = chosen(x, r, &rest, (base, None, each));
+                if let (Ok(_), Some(one), Some(first)) = (&out, &after, rest.first()) {
+                    crate::fields::read_rewritten(since, one, first);
+                }
+                return Some((all, out));
             };
             // CR 701.20a, 608.2c: "from it": the cards shown are the hand itself.
             let from = field(x, "objects");
@@ -370,13 +408,14 @@ pub(crate) fn run(
                 ObjSet::Zone { players, .. } => players,
                 _ => None,
             });
-            let out = chosen(&y, r, &ins[at + 1..], (base, whose));
+            let out = chosen(&y, r, &ins[at + 1..], (base, whose, None));
             if out.is_ok() {
                 crate::fields::read_rewritten(since, from, &offered);
             }
             Some((all, out))
         }
-        "WithSelections" => Some((1, prepared(args(op), a, base))),
+        "WithSelections" if each.is_none() => Some((1, prepared(args(op), a, base))),
+        "PutCounters" if each.is_none() => Some((1, picked_counters(op, a, base + at)?)),
         _ => None,
     }
 }
@@ -411,12 +450,55 @@ fn in_hand(v: &Value, r: i64, hand: &Value) -> Value {
     }
 }
 
-/// A `ChooseObjects` with result `r`, then `rest`; `shown`: whose hand was revealed right before.
+/// Whether `there` is a place a pick may be asked to be able to go to: the one an instruction of
+/// `rest` moves something to, or one a move knows (CR 608.2d, 400.6).
+fn known_place(rest: &[Value], there: &Value) -> bool {
+    rest.iter().any(|y| goes_to(y, there))
+        || super::m1_t15::plain_arrival(there).is_some()
+        || crate::lower::ability::destination(there).is_ok()
+}
+
+/// Whether an instruction in `v` moves something to the very place `there`.
+fn goes_to(v: &Value, there: &Value) -> bool {
+    (kind(v) == Some("Move") && field(args(v), "destination") == there)
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| goes_to(x, there)),
+            Value::Arr(xs) => xs.iter().any(|x| goes_to(x, there)),
+            _ => false,
+        }
+}
+
+/// The move in the second loop `v` over the players `each` who picked `r`, when each moves what they
+/// picked or left: "each chooses two cards and exiles the rest". All of it moves at one time (CR 101.4),
+/// so it is one move of the whole set.
+fn each_moves(v: &Value, each: (Seats, u8), r: Option<i64>) -> Option<&Value> {
+    let a = (kind(v) == Some("ForEachPlayer")).then(|| args(v))?;
+    let [one] = field(field(a, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let op = (kind(one) == Some("Effect")).then(|| field(args(one), "operation"))?;
+    let what = (kind(op) == Some("Move")).then(|| field(args(op), "objects"))?;
+    let set = matches!(kind(what), Some("Selected" | "Unselected")) && args(what).int() == r;
+    (set && plain_loop(a)? == each && !binds(op)).then_some(one)
+}
+
+/// Whether `v` names the player a loop is at.
+fn binds(v: &Value) -> bool {
+    kind(v) == Some("Bound")
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| binds(x)),
+            Value::Arr(xs) => xs.iter().any(binds),
+            _ => false,
+        }
+}
+
+/// A `ChooseObjects` with result `r`, then `rest`; `shown`: whose hand was revealed right before;
+/// `each`: the loop it stands in alone.
 fn chosen(
     x: &Value,
     r: Option<i64>,
     rest: &[Value],
-    (base, shown): (usize, Option<PlayerSet>),
+    (base, shown, each): (usize, Option<PlayerSet>, Option<(Seats, u8)>),
 ) -> Result<Vec<Effect>, Refusal> {
     let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
     let (mut at_random, mut enters, mut kinds, mut rule) = (false, false, None, None);
@@ -427,7 +509,11 @@ fn chosen(
             (_, Some(to)) if (field(field(to, "destination"), "OwnersHand").get("counters"))
                 .and_then(Value::arr).is_some_and(|n| !n.is_empty()) => return Err(constraint(c)),
             (_, Some(to)) => {
-                enters |= field(to, "destination").get("Battlefield").is_some();
+                let there = field(to, "destination");
+                if !known_place(rest, there) {
+                    return Err(constraint(c));
+                }
+                enters |= there.get("Battlefield").is_some();
                 crate::fields::consume(to, "CR 608.2d, 400.6: a pick has to be able to go there");
             }
             _ if c.get("OneForEach").is_some() => kinds = field(c, "OneForEach").arr(),
@@ -436,7 +522,7 @@ fn chosen(
         }
     }
     let from = field(x, "objects");
-    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown };
+    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown, each };
     if let Some(kinds) = kinds {
         let sets = of_each(x, kinds).filter(|_| !at_random && rule.is_none()).ok_or_else(|| shape("pick for each"))?;
         return picked(field(x, "player"), (&one_or_none(), false, None), (reads, sets), rest, base);
@@ -455,11 +541,6 @@ fn chosen(
         }
     }
     out
-}
-
-/// The number `v` is, when it is written.
-fn constant(v: Option<&Value>) -> Option<i64> {
-    v.filter(|n| kind(n) == Some("Constant")).and_then(|n| args(n).int())
 }
 
 /// "Up to one".
@@ -485,7 +566,7 @@ fn selections(v: &Value) -> Option<Vec<i64>> {
 /// "A creature card and/or a land card" of the choice `x`: the offered objects of each of `kinds`,
 /// when up to one of each is chosen.
 fn of_each(x: &Value, kinds: &[Value]) -> Option<Vec<ObjSet>> {
-    let n = constant(field(x, "count").get("UpTo"))?;
+    let n = field(x, "count").get("UpTo").and_then(constant)?;
     if i64::try_from(kinds.len()) != Ok(n) || kinds.iter().any(by_name) {
         return None;
     }
@@ -497,7 +578,7 @@ fn of_each(x: &Value, kinds: &[Value]) -> Option<Vec<ObjSet>> {
 /// objects chosen before: their results and what each is out of.
 fn then_picks(x: &Value, r: i64, rest: &[Value]) -> (Vec<i64>, Vec<ObjSet>) {
     let (mut results, mut sets) = (vec![r], Vec::new());
-    if constant(field(x, "count").get("UpTo")) != Some(1) {
+    if field(x, "count").get("UpTo").and_then(constant) != Some(1) {
         return (Vec::new(), sets);
     }
     let next = |inst: &Value, before: &[i64]| {
@@ -508,7 +589,8 @@ fn then_picks(x: &Value, r: i64, rest: &[Value]) -> (Vec<i64>, Vec<ObjSet>) {
         let set = field(y, "objects");
         let left = field(args(set), "objects");
         let goes = |c: &Value| {
-            c.get("CanMoveTo").is_some_and(|to| field(to, "destination").get("Battlefield").is_none())
+            let there = c.get("CanMoveTo").map(|to| field(to, "destination"));
+            there.is_some_and(|d| d.get("Battlefield").is_none() && known_place(rest, d))
         };
         let same = field(y, "player") == field(x, "player")
             && field(y, "count") == field(x, "count")
@@ -553,8 +635,65 @@ fn constraint(c: &Value) -> Refusal {
     format!("SelectionConstraint::{}", k.unwrap_or("?"))
 }
 
+/// A counter put on one of several objects, or by an opponent on a creature of theirs (CR 608.2d):
+/// the objects the counters may go on are the one step of a selection, and the counters go on what it
+/// picked. `None` for counters nobody picks an object for, and for the one permanent the ability's
+/// controller picks (`ability::unions`). That every player picks a permanent for a counter stays
+/// refused: the picks of all players are kept as one set, and a permanent that two of them chose
+/// would get one counter in place of two (CR 101.4).
+fn picked_counters(
+    op: &Value,
+    inst: &Value,
+    at: usize,
+) -> Option<Result<Vec<Effect>, Refusal>> {
+    use crate::lower::ability::one_of_yours;
+    let x = args(op);
+    let Some([p]) = field(x, "placements").arr() else {
+        return None;
+    };
+    let (sel, on) = (field(p, "selection"), field(p, "recipients"));
+    if null(Some(sel)) || kind(on) != Some("Objects") {
+        return None;
+    }
+    match one_of_yours(p) {
+        Ok(None) => {}
+        Ok(Some(_)) => return None,
+        Err(e) => return Some(Err(e)),
+    }
+    let to = with(on, "args", node("Prepared", Value::Int(0)));
+    let put = with(&with(p, "recipients", to), "selection", Value::Null);
+    let put = with(op, "args", with(x, "placements", Value::Arr(vec![put])));
+    let after = [node("Effect", with(inst, "operation", put))];
+    let n = i64::try_from(at).ok()?;
+    if n >= IDS - STEPS - PLACED - 1 {
+        return Some(Err(shape("pick read")));
+    }
+    let count = field(sel, "count");
+    let reads = Reads {
+        r: 0,
+        prepared: true,
+        id: i64::from(KEPT) + STEPS + PLACED + n,
+        from: args(on),
+        many: many(count),
+        also: &[],
+        enters: false,
+        shown: None,
+        each: None,
+    };
+    let since = crate::fields::mark();
+    let out = picked(field(sel, "player"), (count, false, None), (reads, Vec::new()), &after, at);
+    if out.is_ok() {
+        crate::fields::read_rewritten(since, op, field(args(&after[0]), "operation"));
+    }
+    Some(out)
+}
+
 /// A `WithSelections`: each step's pick in order, then the action.
-fn prepared(x: &Value, inst: &Value, base: usize) -> Result<Vec<Effect>, Refusal> {
+fn prepared(
+    x: &Value,
+    inst: &Value,
+    base: usize,
+) -> Result<Vec<Effect>, Refusal> {
     let steps = field(x, "steps").arr().unwrap_or(&[]);
     let action = node(
         "Effect",
@@ -603,6 +742,7 @@ fn steps_from(
         also: &[],
         enters: false,
         shown: None,
+        each: None,
     };
     if later.is_empty() {
         return picked(by, (field(step, "count"), at_random, rule), (reads, Vec::new()), rest, base);
@@ -664,6 +804,7 @@ fn picked(
         rule,
         keep: id(reads.id)?,
         rest: holds(&marked, reads.id + IDS).then(|| id(reads.id + IDS)).transpose()?,
+        each: reads.each,
     }))];
     let since = crate::fields::mark();
     let list = marked.arr().unwrap_or(&[]);

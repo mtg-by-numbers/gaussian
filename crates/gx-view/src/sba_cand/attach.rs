@@ -76,7 +76,7 @@ pub(super) fn bits(
     // The face its copiable values name (CR 707.2, 613.2a; a face-down
     // profile has no attachment kind, 708.2a): the entry in hand.
     let mut face = chars::face_of(prog, e.copy);
-    face.attach = effective_attach(prog, e, face.attach);
+    face.attach = effective_attach(prog, e, &face);
     let kind = face.attach;
     if unattached {
         return lone_aura(prog, e, kind);
@@ -341,20 +341,30 @@ fn host_filter_fits(
     gx_prog::filter::test(f, &chars::candidate(prog, he, 0, f, None), &cx)
 }
 
-/// Effective attachment kind of `e`: `printed`, or `attach::EQUIPMENT` when
-/// layer 4 added the Equipment subtype (CR 301.5, 205.3g, 704.5n, 704.5p).
+/// Effective attachment kind of `e` with face `face`: the printed one; else,
+/// when layer 4 added the subtype, `attach::EQUIPMENT` (CR 301.5, 205.3g,
+/// 704.5n, 704.5p) or, for a face that says what it enchants once it is one,
+/// `attach::AURA` (CR 303.4, 702.5a).
 fn effective_attach(
     prog: &dyn Program,
     e: &gx_state::store::d06_layers::ChEntry,
-    printed: u8,
+    face: &Face,
 ) -> u8 {
-    if printed == attach::NONE && e.flags & ch_flag::SUBTYPES != 0 {
-        let [equip, _] = prog.attachment_subtypes();
+    if face.attach == attach::NONE && e.flags & ch_flag::SUBTYPES != 0 {
+        let [equip, aura] = prog.attachment_subtypes();
         if equip != 0 && chars::has_subtype(prog, e, equip) {
             return attach::EQUIPMENT;
         }
+        // Engine point (CR 303.4): wrong, only a printed Aura is one.
+        if face.enchant != 0
+            && aura != 0
+            && chars::has_subtype(prog, e, aura)
+            && !gx_state::mutant::on("made-aura-is-no-aura")
+        {
+            return attach::AURA;
+        }
     }
-    printed
+    face.attach
 }
 
 /// Whether the attachment with `chars` entry `e` (its face is the one its
@@ -371,7 +381,7 @@ pub fn host_fits(
     chosen: chars::chosen::Marks,
 ) -> bool {
     let mut face = chars::face_of(prog, e.copy);
-    face.attach = effective_attach(prog, e, face.attach);
+    face.attach = effective_attach(prog, e, &face);
     host_fits_face((prog, &[]), &face, e, he, chosen)
 }
 

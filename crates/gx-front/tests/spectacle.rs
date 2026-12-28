@@ -71,8 +71,6 @@ fn spectacle_mechanic_with_extra_fields_or_missing_cost_refuses() {
 
 #[test]
 fn spectacle_cost_paid_condition_lowers_to_alt_cost_paid() {
-    assert!(flow::KINDS.contains(&"ObjectState::CostPaid"));
-    assert!(flow::KINDS.contains(&"CastCost::Spectacle"));
     let paid = json(
         r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":{"CostPaid":"Spectacle"}}}}"#,
     );

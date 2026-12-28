@@ -17,7 +17,7 @@ use gx_ir::card::Card;
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::Body;
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, SetProp, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::flag;
@@ -59,6 +59,32 @@ fn compiled(cond: Cond, rule: Casting) -> Result<layout::Row, String> {
 
 fn one_less() -> Casting {
     Casting::ReduceSelf(vec![(None, 1)])
+}
+
+/// CR 601.2f: a condition of a cost does not read a set to share a colour with, whoever's
+/// permanents it counts, and refuses by that name.
+#[test]
+fn a_cost_condition_that_shares_a_colour_with_a_set_refuses_by_name() {
+    let set = || ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let shares = || Filter::SharesWithSet(SetProp::Colours, Box::new(set()));
+    let theirs = Filter::AllOf(vec![
+        shares(),
+        Filter::Zone(Zone::Battlefield),
+        Filter::Controller(Relation::You),
+    ]);
+    for cond in [
+        at_least(count(yours(shares())), 1),
+        Cond::OpponentCount(theirs, Cmp::Ge, Value::Fixed(1)),
+    ] {
+        assert_eq!(
+            compiled(cond, one_less()).err().as_deref(),
+            Some("engine:filter shares with a set")
+        );
+    }
 }
 
 #[test]

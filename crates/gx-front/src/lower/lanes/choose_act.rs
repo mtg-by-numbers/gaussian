@@ -150,9 +150,6 @@ use gx_ir::effect::{
 };
 use gx_ir::filter::ObjSet;
 
-/// None: the pair's kinds are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
 pub const HOOKS: Hooks = Hooks::NONE;
 
 /// The result of an instruction nobody reads.
@@ -481,7 +478,11 @@ fn leaves_out(x: &Value, res: i64) -> bool {
     match kind(inner) {
         Some("InSet") => kind(args(inner)) == Some("Selected") && args(args(inner)).int() == Some(res),
         Some("SameObject") => {
-            kind(args(inner)) == Some("Result") && field(args(args(inner)), "result").int() == Some(res)
+            let a = args(args(inner));
+            kind(args(inner)) == Some("Result")
+                && field(a, "result").int() == Some(res)
+                && field(a, "index").int() == Some(0)
+                && crate::lower::before(a) == Some(false)
         }
         _ => false,
     }

@@ -56,7 +56,7 @@ const KEPT: usize = 12;
 
 /// A step into a tree.
 #[derive(Clone, Copy)]
-enum Step {
+pub(crate) enum Step {
     Member(usize),
     Item(usize),
 }
@@ -254,7 +254,7 @@ fn keep(seen: &mut Seen, path: &str, v: &Value) {
 
 /// What tells two values of one path apart: the word of a string or the tag of a tagged value, so
 /// that the values kept are of different meanings and not one meaning with different operands.
-fn kind(v: &Value) -> String {
+pub(crate) fn kind(v: &Value) -> String {
     if let Some(tag) = v.get("kind").and_then(Value::str) {
         return tag.to_owned();
     }
@@ -270,7 +270,7 @@ fn kind(v: &Value) -> String {
     }
 }
 
-fn at_mut<'a>(mut v: &'a mut Value, way: &[Step]) -> &'a mut Value {
+pub(crate) fn at_mut<'a>(mut v: &'a mut Value, way: &[Step]) -> &'a mut Value {
     for s in way {
         v = match (v, s) {
             (Value::Obj(ms), Step::Member(i)) => &mut ms[*i].1,
@@ -317,7 +317,7 @@ fn word(v: &Value) -> bool {
 }
 
 /// The program of the card whose faces are `recs`, or `None` when it is refused.
-fn program(schema: &Schema, recs: &[FaceRec], st: &Subtypes) -> Option<String> {
+pub(crate) fn program(schema: &Schema, recs: &[FaceRec], st: &Subtypes) -> Option<String> {
     let run = || {
         let l = judge_card(schema, &recs.iter().collect::<Vec<_>>()).ok()?;
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();

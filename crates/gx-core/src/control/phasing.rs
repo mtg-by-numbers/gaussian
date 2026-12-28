@@ -265,6 +265,16 @@ fn come_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !returns_for(a, s) || waits(s.indirect) || phased_until(cx.g, s.slot) {
         return Ok(());
     }
+    // CR 101.2, 614.17: it can't phase in now, and neither does what waits for it (702.26g).
+    let inc = (cx.g.regions().slots.get(usize::from(s.slot))).map_or(0, |x| x.incarnation);
+    let come = ObjRef {
+        slot: s.slot,
+        incarnation: inc,
+    };
+    let come = Event::new(K::PhaseIn, 0).with_a(come.to_u32());
+    if super::activate::costs::forbidden(cx, &come)? {
+        return Ok(());
+    }
     put(cx, n, K::PhaseIn, s.slot)?;
     put_unattach(cx, n, s.slot, false)?;
     put_indirect(cx, n, s.slot, false)?;

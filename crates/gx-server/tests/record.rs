@@ -39,8 +39,9 @@ fn drive<P: gx_view::ce::part::Program>(s: &mut Session<P>, bots: &mut [Policy; 
                 let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
                 // A decision a concession made stale is skipped, as a
                 // client's answer to it would be refused.
-                let now = s.posed().map(|p| p.decision.tag);
-                if wire::kind(&v) == "decision" && wire::int(&v, "tag") == now.map(i64::from) {
+                let now = s.posed().map(|p| p.decision.answerer) == Some(seat)
+                    && wire::int(&v, "tag") == s.tag().map(i64::from);
+                if wire::kind(&v) == "decision" && now {
                     ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
                 }
             }
@@ -176,8 +177,8 @@ fn a_game_resumed_from_its_record_equals_the_live_game() {
     assert_eq!((r.chain(), r.entries()), (s.chain(), s.entries()));
     assert!(r.entries().contains(&Entry::Leave(2)));
     assert_eq!(
-        r.posed().map(|p| p.decision.tag),
-        s.posed().map(|p| p.decision.tag)
+        r.tag(),
+        s.tag()
     );
     for seat in 0..N as u8 {
         assert_eq!(r.resync(seat), s.resync(seat), "seat {seat}'s view");
@@ -534,8 +535,8 @@ fn concessions_at_many_points(part: u64) {
         .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(r.chain(), s.chain());
         assert_eq!(
-            r.posed().map(|p| p.decision.tag),
-            s.posed().map(|p| p.decision.tag)
+            r.tag(),
+            s.tag()
         );
     }
     println!("record: part {part}: {leaves} concessions at decision kinds {kinds:?}");
@@ -581,18 +582,18 @@ fn a_failed_append_undoes_the_answer() {
         s.take_out(q);
     }
     s.set_sink(Box::new(Failing));
-    let before = (s.chain(), s.entries(), s.posed().map(|p| p.decision.tag));
+    let before = (s.chain(), s.entries(), s.tag());
     let p = s.posed().cloned().unwrap_or_else(|| panic!("posed"));
     let id = p.codes.first().copied().unwrap_or(0);
     let a = gx_server::session::Answer {
-        tag: p.decision.tag,
+        tag: s.tag().unwrap_or(0),
         ids: vec![id],
     };
     let e = s.answer(p.decision.answerer, &a);
     assert_eq!(e, Err(Refusal::Record("disk full".into())));
     assert_eq!(s.concede(1), Err(Refusal::Record("disk full".into())));
     assert_eq!(
-        (s.chain(), s.entries(), s.posed().map(|p| p.decision.tag)),
+        (s.chain(), s.entries(), s.tag()),
         before
     );
     assert!((0..N as u8).all(|q| s.waiting(q) == 0), "nothing was sent");

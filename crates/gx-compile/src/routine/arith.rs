@@ -65,8 +65,21 @@ fn moved_fold(
             super::mill_this_way::read_before(Some((op, p)), r.k, r.filter_or_any(), c, t)
         }
         Some(r) if r.filter.is_none() => moved_after(sum, op, p, r.k, c, t),
+        // CR 608.2h: "the greatest power among creature cards exiled this way": each is read where it is.
+        Some(r) if r.filter.is_some_and(names_card_zone) => {
+            super::mill_this_way::fold_where(op, p, (r.k, r.filter_or_any()), c, t)
+        }
         _ if sum => super::target_sum::total(p, s, c, t),
         _ => fold("MAX", p, s, c, t),
+    }
+}
+
+/// Whether `f` holds only for cards of a graveyard, exile or hand.
+fn names_card_zone(f: &Filter) -> bool {
+    match f {
+        Filter::Zone(z) => matches!(z, Zone::Graveyard | Zone::Exile | Zone::Hand),
+        Filter::AllOf(v) => v.iter().any(names_card_zone),
+        _ => false,
     }
 }
 
@@ -137,6 +150,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // the discover found it (`routine::m1p::reveal`).
         Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
+        // CR 603.12: the number `REFLEX` took along.
+        Expr::Most(_, ObjSet::Moved(super::reflexive::CARRIED))
+        | Expr::Distinct(ObjSet::Moved(super::reflexive::CARRIED), _) => Ok("ctx.event_n".into()),
         // CR 608.2c, 400.7j, 608.2h: total or greatest characteristic of moved cards.
         Expr::Most(p, s) => moved_fold(false, *p, s, c, t),
         // CR 603.12, 608.2h: the number `REFLEX` took along ([`super::reflexive`]).
@@ -303,6 +319,9 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
         ObjRef::AttachedToSourceLki => super::guards::host_lki(t)?,
         ObjRef::GrantingObject => return Err("engine:granting object as a property operand".into()),
+        ObjRef::EventOther => {
+            return Err("engine:event's other object as a property operand".into());
+        }
         ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             return Err("engine:host as a property operand".into());
         }

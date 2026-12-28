@@ -8,6 +8,10 @@
 //! | `InZone { zone: z, objects: One(Target(i)) }`, read by the first instruction of a body whose target `i` is chosen in `z` | `ObjSet::One(Target(i))`: a target that left `z` is illegal | 608.2b |
 //! | `Selected(r)`, or a `Matching` over it, counted by an `If` after the `Search` `r` | `ObjSet::Moved(i)`, `MovedWhere(i, filter)`, `i` the search's index, or that of the one move of the found cards since | 701.23a, 608.2c, 400.7j |
 //! | `Affected(r)`, `r` an earlier `CreateContinuousEffect` or `SetTapped` of the same body that lowers to one effect | `ObjSet::Affected(i)`, `i` that effect's index: the group fixed as the effect began | 608.2c, 611.2c |
+//! | `Affected(r)`, or `CountObjects(Recorded(r))`, `r` an earlier `KeywordEach` of `Goad` | `ObjSet::Affected(i)`, its count | 608.2c, 701.15a |
+//! | a moved set narrowed by the zone its mover took the objects `from` | the same set | 608.2c |
+//! | `CountObjects` of permanents tested in the `Before` phase, the zone they went to named | `ObjSet::MovedWhere(i, ..)`: the compile tests each before it moves | 109.2, 608.2h |
+//! | `Aggregate` over the cards a mover put in a named zone | the number over `MovedWhere(i, ..)` | 608.2h |
 //! | `Transition { Before, r }`, `r` an earlier `SetTapped` of a zone set, read by a `PutCounters` or a "don't untap" for the next untap step | `ObjSet::Affected(i)` | 608.2c, 611.2c |
 //! | `Performed(r)`, `r` the one step before it in the same arm that has an amount | `Expr::Performed(i)`, `i` the index of the `If` or `Optional` the arm is in, or of the loop whose body it is (what that player did) | 608.2c, 608.2d |
 //! | `T` the cards of an earlier `Draw` of a fixed count by one player, named with no zone, by a filter or in the hand; revealed (`Reveal`) or discarded (`DiscardObjects`) | `ObjSet::Moved(i)`, `MovedWhere(i, ..)`; `Effect::Reveal`, `Discard::Objects` of it | 121.6c, 614.11b, 701.20a, 701.9a |
@@ -46,6 +50,9 @@ use gx_ir::filter::{Filter, ObjSet, Zone};
 /// The member a moved set [`resolve`] marked carries beside [`EFFECT`]: whether a token may be
 /// in it.
 const FAM: &str = "read_where";
+
+/// In place of a zone in a [`Read`]: the text says where the objects came from.
+const FROM: &str = "from";
 
 /// The member of a set of picks that says that all of them are cards, none a permanent.
 pub(in crate::lower) const CARDS: &str = "all_cards";
@@ -138,7 +145,7 @@ fn parse(v: &Value) -> Option<Read<'_>> {
             zones.extend(a.get("to").and_then(Value::str));
             // A set narrowed by where its objects came from is not read.
             if a.get("from").is_some_and(|f| !matches!(f, Value::Null)) {
-                zones.push("from");
+                zones.push(FROM);
             }
             Read {
                 of: v,
@@ -202,6 +209,7 @@ fn zone(z: &str) -> Result<Zone, Refusal> {
 pub(in crate::lower) fn is_read(v: &Value) -> bool {
     (kind(v) == Some("TransitionWhere") && is_moved(v) && v.get(EFFECT).is_none())
         || is_affected(v)
+        || recorded_count(v).is_some()
         || of_selected(v).is_some()
 }
 
@@ -287,13 +295,31 @@ fn is_affected(v: &Value) -> bool {
     kind(v) == Some("Affected") && args(v).int().is_some() && v.get(EFFECT).is_none()
 }
 
-/// The marked copy of the `Affected` set `n`, read by instruction `j` of `ins`.
+/// The result `r` of `CountObjects(Recorded(r))`, all that an instruction acted on.
+fn recorded_count(v: &Value) -> Option<i64> {
+    let of =
+        Some(args(v)).filter(|o| kind(v) == Some("CountObjects") && o.get(EFFECT).is_none())?;
+    args(of).int().filter(|_| kind(of) == Some("Recorded"))
+}
+
+/// The marked copy of the `Affected` set `n`, or of the count `n` of those goaded, read by
+/// instruction `j` of `ins`.
 pub(in crate::lower) fn affected(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let goads = |a: &Value| a.get("action").is_some_and(|x| x.get("Goad").is_some());
+    if let Some(r) = recorded_count(n) {
+        // CR 701.15d: a creature you had goaded is goaded again, to no effect, and counts.
+        let by = mover(ins, j, r, &["KeywordEach"])?.filter(|(_, op)| goads(op));
+        return Ok(by.map(|(at, _)| {
+            let set = with(args(n), "kind", Value::Str("Affected".into()));
+            with(n, "args", with(&set, EFFECT, Value::Int(at)))
+        }));
+    }
     let Some(r) = args(n).int().filter(|_| is_affected(n)) else {
         return Ok(None);
     };
-    let acts = &["CreateContinuousEffect", "SetTapped"];
-    Ok(mover(ins, j, r, acts)?.map(|(at, _)| with(n, EFFECT, Value::Int(at))))
+    let acts = &["CreateContinuousEffect", "SetTapped", "KeywordEach"];
+    let by = mover(ins, j, r, acts)?.filter(|(_, op)| op.get("action").is_none() || goads(op));
+    Ok(by.map(|(at, _)| with(n, EFFECT, Value::Int(at))))
 }
 
 /// The instruction of result `r`, one of `kinds`, in the arm of `x` that node `n` is read in, when
@@ -623,7 +649,7 @@ pub(in crate::lower) fn player_cards(v: &Value) -> bool {
 fn cards_only(op: &Value) -> bool {
     let from = args(op).get("objects").unwrap_or(&Value::Null);
     match kind(op) {
-        Some("Mill" | "Discard" | "Draw") => true,
+        Some("Mill" | "Discard" | "DiscardObjects" | "Draw") => true,
         Some("Move") => {
             kind(from) == Some("Take") || player_cards(from) || from.get(CARDS).is_some()
         }
@@ -671,6 +697,38 @@ fn acted_on(n: &Value) -> Option<&Value> {
     }
 }
 
+/// The set node `n` reads, and whether it acts on the objects or counts them. The number an
+/// `Aggregate` takes of each is a property of them.
+fn names(n: &Value) -> (&Value, bool) {
+    match acted_on(n) {
+        Some(v) => (v, true),
+        None if kind(n) == Some("Aggregate") => (args(n).get("objects").unwrap_or(n), false),
+        None => (n, false),
+    }
+}
+
+/// The zone every object that mover `op` of `ins` moved was in, when the text says it.
+fn came_from<'a>(ins: &'a [Value], op: &'a Value) -> Option<&'a str> {
+    if matches!(kind(op), Some("Destroy" | "Sacrifice")) {
+        return Some("Battlefield");
+    }
+    let by = picked(op).and_then(|s| ins.iter().find_map(|x| find(x, s)));
+    let mut of = args(by.unwrap_or(op)).get("objects")?;
+    loop {
+        let a = args(of);
+        match kind(of)? {
+            "InZone" => return a.get("zone").and_then(Value::str),
+            "Zone" => {
+                let scope = a.get("scope")?;
+                let own = || scope.get("Players")?.get("zone").and_then(Value::str);
+                return scope.get("Shared").and_then(Value::str).or_else(own);
+            }
+            "Take" | "Matching" => of = a.get("objects")?,
+            _ => return None,
+        }
+    }
+}
+
 /// Whether read `r` is of the moved set itself: no zone, no test.
 fn whole(r: &Read<'_>) -> bool {
     r.tests.is_empty() && r.zones.is_empty()
@@ -679,7 +737,9 @@ fn whole(r: &Read<'_>) -> bool {
 /// Whether read `r` of what mover `op` moved, in node `n`, names those objects. `act`: `n` acts on
 /// them and reads no property of them. `cards`: no permanent was among them.
 fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
-    let before = args(r.of).get("phase").and_then(Value::str) == Some("Before");
+    let Some(before) = super::before(args(r.of)) else {
+        return false;
+    };
     let to = sent_to(op);
     let whole = whole(r);
     // An object is looked for only where the move sent it: anywhere else it is no longer the
@@ -702,7 +762,13 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
         // was (CR 608.2h).
         kind(n) == Some("CountObjects") || kind(n) == Some("Matching")
     } else {
-        r.zones.iter().all(|z| Some(*z) == to) && (cards || (act && !before && !r.zones.is_empty()))
+        // "The greatest power among creature cards put into your graveyard this way": each is read
+        // where the move put it (CR 608.2h).
+        let there = act || kind(n) == Some("Aggregate");
+        // How many permanents of a kind it moved there: the compile tests each as it last was on
+        // the battlefield (CR 109.2, 608.2h), whichever phase the text says.
+        let there = there && (!before || kind(n) == Some("CountObjects"));
+        r.zones.iter().all(|z| Some(*z) == to) && (cards || (there && !r.zones.is_empty()))
     }
 }
 
@@ -722,11 +788,10 @@ pub(in crate::lower) fn resolve(
     // CR 608.2h, 400.7j: a characteristic of a permanent that moved is its last known one in
     // the "before" phase and the new object's in the "after" phase. The set form does not
     // say which, so a read that is no act on the objects takes only cards that have one.
-    let (v, act) = match acted_on(n) {
-        Some(v) => (v, true),
-        None => (n, false),
+    let (v, act) = names(n);
+    let Some(mut r) = parse(v) else {
+        return Ok(None);
     };
-    let Some(r) = parse(v) else { return Ok(None) };
     if r.of.get(EFFECT).is_some() {
         return Ok(None);
     }
@@ -739,14 +804,23 @@ pub(in crate::lower) fn resolve(
     let cards = cards_only(op)
         || picked(op).is_some_and(|s| picks_cards(ins, s))
         || super::thisway_lki::moves_target_cards(op);
+    if came_from(ins, op).is_some_and(|z| args(r.of).get("from").and_then(Value::str) == Some(z)) {
+        r.zones.retain(|z| *z != FROM);
+    }
     let whole = whole(&r);
-    if !fits(n, &r, op, act, cards) || (act && map_node(v, &mut |x| by_place(ins, j, x))?.is_some())
+    if !fits(n, &r, op, act, cards)
+        || (!std::ptr::eq(v, n) && map_node(v, &mut |x| by_place(ins, j, x))?.is_some())
     {
         return Ok(None);
     }
     // The arrivals counters are put on are collected as they enter (CR 400.7).
     let arrivals = whole && sent_to(op) == Some("Battlefield") && kind(n) == Some("Objects");
-    let of = with(r.of, EFFECT, Value::Int(at));
+    // Where they came from is no test any more: the mover took them from there.
+    let of = match args(r.of).get("from") {
+        Some(_) => with(r.of, "args", with(args(r.of), "from", Value::Null)),
+        None => r.of.clone(),
+    };
+    let of = with(&of, EFFECT, Value::Int(at));
     let marked = if arrivals {
         with(&of, ENTERED, Value::Bool(true))
     } else {

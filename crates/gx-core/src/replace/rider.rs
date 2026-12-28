@@ -266,7 +266,8 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
 
 /// Puts `make`, the creation of a token in place of a death or of damage, into the batch at row
 /// `from` or later: behind the last move and the last damage, whose own effects may still make
-/// tokens, and in turn order of the players who create the tokens.
+/// tokens, and in turn order of the players who create the tokens. A permanent that enters for a player
+/// behind them makes none by itself, so the token comes before it.
 ///
 /// Objects that die, or are dealt damage, at the same time are replaced one after the other. An
 /// effect on "one or more tokens" that would be created looks for one event, the creation of all of
@@ -285,14 +286,25 @@ pub(super) fn join<G: EmitStore + ?Sized>(
         return crate::act::entering::insert(rows, from, make);
     }
     let open = |r: &Event| matches!(r.event_kind(), Some(K::ZoneMove | K::DamageDealt));
-    let last = rows.rows().iter().rposition(|r| open(r) && !creates(r));
-    let mut place = last.map_or(from, |i| from.max(i + 1));
-    // Engine point (CR 101.4, wrong): the tokens keep the order of what they were made for.
-    let unsorted = gx_state::mutant::on("tokens-not-in-turn-order");
     let rank = |g: &mut G, r: &Event| {
         creator(r).map(|seat| crate::act::entering::stamps::rank_of(g, seat))
     };
     let mine = rank(g, &make);
+    // Engine point (CR 101.4, wrong): the players behind choose for what enters for them first.
+    let behind = !gx_state::mutant::on("token-after-every-entry");
+    let later = |g: &mut G, r: &Event| {
+        let seat = behind
+            .then(|| crate::act::entering::stamps::enters_seat(g, r))
+            .flatten();
+        seat.map(|s| crate::act::entering::stamps::rank_of(g, s)) > mine
+    };
+    let last = (0..rows.n).rev().find(|&i| {
+        let r = rows.ev.get(i).copied().unwrap_or(Event::ZERO);
+        open(&r) && !creates(&r) && !later(g, &r)
+    });
+    let mut place = last.map_or(from, |i| from.max(i + 1));
+    // Engine point (CR 101.4, wrong): the tokens keep the order of what they were made for.
+    let unsorted = gx_state::mutant::on("tokens-not-in-turn-order");
     while let Some(r) = rows.rows().get(place).filter(|r| creates(r)) {
         if !unsorted && rank(g, r) > mine {
             break;

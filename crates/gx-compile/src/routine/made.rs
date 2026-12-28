@@ -152,6 +152,10 @@ fn described(
     players: Option<&PlayerSet>,
     pf: &mut ProgFilters<'_>,
 ) -> Result<u16, Refusal> {
+    // CR 607.2d: a made effect's row names its recipient, not the permanent that chose.
+    if players == Some(&PlayerSet::One(PlayerRef::Chosen)) {
+        return Err(crate::filter::CHOSEN_SITE.into());
+    }
     let codes = dmgrepl_any::recipients(objects, players, |f| pf.made_affected(f))?;
     match codes[..] {
         [one] => Ok(one),

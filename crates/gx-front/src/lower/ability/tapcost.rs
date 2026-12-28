@@ -49,10 +49,7 @@ fn taps(a: &Value) -> bool {
 
 /// A `Constant` count of at most 255 objects (CR 107.1).
 fn constant(v: &Value) -> Option<u8> {
-    (kind(v) == Some("Constant"))
-        .then(|| args(v).int())
-        .flatten()
-        .and_then(|n| u8::try_from(n).ok())
+    crate::lower::constant(v).and_then(|n| u8::try_from(n).ok())
 }
 
 /// The one selection of a tap, after every presentation field that could

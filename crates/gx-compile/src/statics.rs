@@ -412,10 +412,8 @@ fn blocker_check(
     s: &StaticAbility,
     st: &Subtypes,
 ) -> Result<gx_prog::combat::Check, Refusal> {
-    if s.cond.is_some() {
-        return Err("engine:blocked by condition".to_owned());
-    }
-    match r {
+    let flags = check_flags(s, |x| x == r, "engine:blocked by condition")?;
+    let check = match r {
         Rule::CantBlockMatching(f) => crate::combat::cant_block(f, &s.scope, st),
         Rule::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
         Rule::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
@@ -423,7 +421,8 @@ fn blocker_check(
         Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
         Rule::AssignAsUnblocked { may } => crate::combat::as_unblocked(*may, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
-    }
+    }?;
+    Ok(gx_prog::combat::Check { flags, ..check })
 }
 
 /// Whether every change of the static is a blocker rule (CR 509.1b) or combat
@@ -554,12 +553,6 @@ fn combat_req_flags(s: &StaticAbility) -> Result<u8, Refusal> {
 pub(crate) const STORY: u16 = 3;
 /// The static's controller, as a set of players.
 const YOU: PlayerSet = PlayerSet::One(PlayerRef::You);
-/// The code of a condition a combat check holds (CR 506.2,
-/// `crate::combat::while_defender_controls`): a static with layer parts refuses it.
-fn combat_gate(no_parts: bool) -> Result<u8, Refusal> {
-    let no = "engine:defending player condition";
-    no_parts.then_some(cond::NONE).ok_or_else(|| no.to_owned())
-}
 
 /// Rule `x` of static `s`: its layer part, or `None` once its checks are pushed on `combat`.
 /// The flags are those of a combat tax and of a requirement.
@@ -571,10 +564,6 @@ fn rule_part(
     st: &Subtypes,
     combat: &mut Vec<gx_prog::combat::Check>,
 ) -> Result<Option<PartRow>, Refusal> {
-    if let Some(k) = crate::combat::while_defender_controls(x, s, st)? {
-        combat.push(k);
-        return Ok(None);
-    }
     let alone = || s.cond.as_ref().is_some_and(crate::combat::alone_cond);
     let check = match crate::rule::kind(x) {
         RuleKind::Tax => crate::combat::check(x, sc, tax_flags)?,
@@ -589,6 +578,7 @@ fn rule_part(
         RuleKind::Seat
         | RuleKind::NoCombatDamage
         | RuleKind::NoRegen
+        | RuleKind::CantHappen
         | RuleKind::Flag(_)
         | RuleKind::Goad
         | RuleKind::TurnSeat => {
@@ -631,7 +621,10 @@ fn cond_arg(
         Some(StaticCond::SourceUntapped | StaticCond::SourceAttacking) if by_flags => FREE,
         Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
         Some(StaticCond::SourceAttacking) => (cond::SOURCE_ATTACKING, (0, 0)),
-        Some(StaticCond::DefenderControls { .. }) => (combat_gate(no_parts)?, (0, 0)),
+        // CR 506.2: only a combat check asks it (`crate::combat::gated`), never a layer part.
+        Some(StaticCond::DefenderControls { .. }) => {
+            return Err("engine:defending player condition".to_owned());
+        }
         Some(StaticCond::YouAreMonarch) => (cond::HAS_DESIGNATION, (0, 0)),
         Some(&StaticCond::ControlsAtLeast(t, n)) => {
             (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n))

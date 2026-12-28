@@ -1,0 +1,35 @@
+# A real card (Oracle id d360ce89) in the graveyard rolls a d20 for {3}{G}: 10 to 19 returns it to the hand.
+# On the battlefield it has nothing to activate.
+scenario a-real-card-in-the-graveyard-rolls-a-die-to-return
+cites 113.3b
+source cr-rule 113.3b
+seats 4
+format commander
+tag activate die graveyard zone-change oracle
+def "Stand-in Source" oracle d360ce89-d80d-4be6-be8c-7e7758cd5840
+
+[setup]
+card p1 graveyard "Stand-in Source" as @x
+card p1 battlefield "Stand-in Source" as @y
+mana p1 {G}{C}{C}{C}
+tape die 20 15
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+not-offered activate @y
+
+[actions]
+p1 activate @x ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x hand

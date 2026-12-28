@@ -1,0 +1,59 @@
+# Four seats. A real instant (Oracle id 11ed8209-2184-4416-a8f0-72de00599574) counters all spells
+# and all abilities of its caster's opponents. An ability of p2 and a spell of p3 are countered, so
+# two tokens are made (CR 701.6a); the creature spell of its caster is not, and resolves after it.
+scenario a-real-counter-of-opponents-spells-and-abilities-makes-a-token-for-each
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag counter count token oracle multiplayer
+def "Fae Reply" oracle 11ed8209-2184-4416-a8f0-72de00599574
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Second Look" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 hand "Fae Reply" as @x
+card p1 hand "Plain Bear" as @bear
+card p2 battlefield "Stand-in Pinger" as @mage
+card p3 hand "Second Look" as @look
+mana p1 {3}{G}{G}{U}{U}{B}{B}
+mana p3 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 activate @mage target p1
+p2 pass
+p3 cast @look
+p3 pass
+p4 pass
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @look graveyard
+count p1 battlefield 2
+count p3 hand 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+count p1 battlefield 3
+life p1 40
+decision p1 priority main1

@@ -40,6 +40,7 @@ fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
         _ if r.what() == kind::CANT_CAST => true,
         kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA => true,
+        kind::DAMAGE_FLOOR => gx_prog::player_rule::gate::index(r.n).is_none(),
         kind::EXTRA_LANDS | kind::PLAY_FROM_TOP | kind::PLAY_LANDS_FROM_GRAVE => true,
         kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,
         _ => false,
@@ -61,10 +62,20 @@ fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
 /// The one part of the effect's record: the row it names, appended to the statics the card gives.
 pub(super) fn part(
     x: &SeatAbility,
+    chooses: bool,
     st: &Subtypes,
     granted: &mut Vec<Granted>,
 ) -> Result<EffectPart, Refusal> {
-    let k = push_static(row(&x.ability, st)?, granted)?;
+    let r = row(&x.ability, st)?;
+    // The effect would have to keep the choice of this resolution, which goes with its object
+    // (CR 608.2c, 611.2a).
+    if chooses
+        && (r.cost_mods.iter().any(|m| m.filter.reads_chosen())
+            || r.player_rules.iter().any(|p| p.filter.reads_chosen()))
+    {
+        return Err(crate::filter::CHOSEN_SITE.into());
+    }
+    let k = push_static(r, granted)?;
     Ok(EffectPart::new(Op::SeatStatic(k), false))
 }
 

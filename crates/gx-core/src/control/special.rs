@@ -35,6 +35,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing};
 use gx_state::event::emit::open_mark_logged;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -304,6 +305,18 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(None);
     };
     if entry.controller() != seat {
+        return Ok(None);
+    }
+    // CR 101.2, 116.2b, 708.7: what can't be turned face up offers no action to do so.
+    let up = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    };
+    let up = Event::new(EventKind::TurnFaceUp, 0).with_a(up.to_u32());
+    // Engine point (CR 101.2): wrong, the action is offered and its cost paid for nothing.
+    if !gx_state::mutant::on("barred-turn-up-offered")
+        && super::activate::costs::forbidden(cx, &up)?
+    {
         return Ok(None);
     }
     let f = gx_view::ce::part::copy_val::face(entry.copy);

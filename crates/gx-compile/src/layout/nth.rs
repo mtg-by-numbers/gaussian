@@ -222,6 +222,11 @@ pub(super) fn cond(
             }
             (both(spell::first_tapped(), plain()?.0)?, 0)
         }
+        // CR 603.2, 122.6: the first time counters are put on the permanent, whoever puts them.
+        Some(1) if super::counters::first(ev, nth, once) => {
+            let bit = super::counters::first_bit(ev)?;
+            (both(spell::first_time(bit), plain()?.0)?, 0)
+        }
         // CR 603.2h: the once-each-turn mark is on the row, not a tally.
         Some(_) if counters => (alone(spell::Cond::NONE), 0),
         // CR 603.2h: once each turn is the row's own mark, never the tally.

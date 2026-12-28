@@ -59,12 +59,24 @@ fn discard_any_number_then_draw_that_many_lowers() {
     );
 }
 
-/// Another chooser is not the pair, nor is a count read from the game: the refusal stays.
+/// Another chooser is not the pair, and its refusal stays.
 #[test]
 fn other_choices_keep_their_refusal() {
     assert!(ability(&chapter(r#""AnyNumber""#, "EachOpponent")).is_err());
+}
+
+/// X cards are a pick of X cards that is kept, and the kept cards are discarded (`lanes::pick_set`;
+/// CR 107.3a, 608.2d).
+#[test]
+fn x_cards_are_a_kept_pick_of_x() {
     let x = r#"{"AsManyAsCan":{"kind":"AnnouncedX"}}"#;
-    assert!(ability(&chapter(x, "AbilityController")).is_err());
+    let a = ability(&chapter(x, "AbilityController")).expect("the chapter lowers");
+    let [Effect::Pick(p), Effect::Kept(_, put), Effect::Draw(..)] = effects(&a) else {
+        panic!("a pick, a discard and a draw, got {:?}", effects(&a));
+    };
+    assert_eq!((&p.n, p.up_to, p.at_random), (&Some(Num::X), false, false));
+    let kept = Discard::Objects(ObjSet::Moved(p.keep));
+    assert_eq!(&**put, &Effect::Discard(Box::new(kept)));
 }
 
 /// A fixed count is a pick of that many cards, compulsory or up to it (`lanes::picked_discard`;

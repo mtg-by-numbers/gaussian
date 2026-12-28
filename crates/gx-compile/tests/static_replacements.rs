@@ -8,9 +8,10 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
 use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow, FromThen};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
@@ -111,7 +112,10 @@ fn token_change_compiles_with_rider_indices() {
     let code = |mode: u16, rider: u16| routine::code(routine::REPEAT, mode | rider);
     assert_eq!(defs[0].routine, code(routine::TOKEN_PLUS, 0));
     assert_eq!(defs[1].routine, code(routine::TOKEN_SWAP, 1));
-    assert!(defs.iter().all(|d| d.qualifier == qual::CREATED && d.affected == filter::YOU));
+    assert!(
+        defs.iter()
+            .all(|d| d.qualifier == qual::CREATED && d.affected == filter::YOU)
+    );
 }
 
 /// CR 614.1a, 111.1: a kind-limited token replacement keeps its rider row but
@@ -137,10 +141,16 @@ fn token_change_of_a_kind_compiles() {
         })
     };
     let defs = row(vec![
-        of(gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature), false),
+        of(
+            gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature),
+            false,
+        ),
         of(gx_ir::filter::Filter::Any, true),
     ]);
-    assert_eq!(defs[0].routine, routine::code(routine::REPEAT, routine::TOKEN_PLUS));
+    assert_eq!(
+        defs[0].routine,
+        routine::code(routine::REPEAT, routine::TOKEN_PLUS)
+    );
     assert!(defs[0].affected & filter::PROGRAM != 0);
     let many = routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY | 1;
     assert_eq!(defs[1].routine, routine::code(routine::REPEAT, many));
@@ -169,7 +179,11 @@ fn optional_token_replacement_compiles_one_optional_row_for_each_face() {
     let swap = |rider: u16| routine::code(routine::REPEAT, routine::TOKEN_SWAP | rider);
     assert_eq!((defs[1].routine, defs[2].routine), (swap(1), swap(2)));
     assert_eq!(defs[0].flags, 0);
-    assert!(defs[1..].iter().all(|d| d.flags == 1 && d.affected == filter::YOU));
+    assert!(
+        defs[1..]
+            .iter()
+            .all(|d| d.flags == 1 && d.affected == filter::YOU)
+    );
 }
 
 /// CR 614.1a, 614.5, 111.2: a "one of each" replacement is one row, which names its first face
@@ -224,8 +238,14 @@ fn a_program_filter_takes_the_next_row() {
     let mut rows = Vec::new();
     let mut pf = ProgFilters::new(&st, &mut rows);
     assert_eq!(pf.code(&Filter::Any), Ok(filter::ANY));
-    assert_eq!(pf.code(&Filter::SameObject(ObjRef::Source)), Ok(filter::SELF));
-    assert_eq!(pf.code(&Filter::SameObject(ObjRef::AttachedToSource)), Ok(filter::HOST));
+    assert_eq!(
+        pf.code(&Filter::SameObject(ObjRef::Source)),
+        Ok(filter::SELF)
+    );
+    assert_eq!(
+        pf.code(&Filter::SameObject(ObjRef::AttachedToSource)),
+        Ok(filter::HOST)
+    );
     let artifact = Filter::Type(CardType::Artifact);
     let yours = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
@@ -280,7 +300,10 @@ fn a_damage_plus_over_objects_and_players_is_one_row_holding_both() {
     let players = filter::PLAYER_OPPONENT - filter::PLAYER_YOU;
     let both = filter::UNION_BASE | players << 10 | 1 << 9 | 1;
     assert_eq!(codes, [(both, filter::PROGRAM)]);
-    assert!(rows.iter().all(|d| d.routine == routine::code(routine::ADD, 1)));
+    assert!(
+        rows.iter()
+            .all(|d| d.routine == routine::code(routine::ADD, 1))
+    );
 }
 
 /// CR 113.7a, 608.2h, 609.7: a damage source that has left is read from its
@@ -299,7 +322,11 @@ fn a_source_filter_that_reads_state_a_departed_source_lacks_refuses() {
     let me = Filter::SameObject(ObjRef::Source);
     for f in [Filter::Tapped, Filter::EnteredThisTurn, Filter::Enchanted] {
         let want = Err("engine:damage source reads state of a source that has left".to_string());
-        assert_eq!(prevent(Filter::Not(Box::new(f.clone())), me.clone()), want, "{f:?}");
+        assert_eq!(
+            prevent(Filter::Not(Box::new(f.clone())), me.clone()),
+            want,
+            "{f:?}"
+        );
     }
     assert!(prevent(Filter::Any, Filter::Tapped).is_ok());
 }
@@ -391,9 +418,9 @@ fn damage_edits_and_a_filtered_entering_row_compile() {
     };
     assert_eq!(b.flags, flags::PREVENTION);
     assert_eq!(routine::all_but(b.routine), Some(1));
-    let tapped = row(vec![Ability::Replacement(Repl::EntersTapped(Filter::Type(
+    let tapped = row(vec![Ability::Replacement(Changed::plain(Filter::Type(
         CardType::Creature,
-    )))]);
+    ), Entering::Tapped))]);
     let [e] = tapped.as_slice() else {
         panic!("one row")
     };
@@ -402,7 +429,7 @@ fn damage_edits_and_a_filtered_entering_row_compile() {
     let refused = compile(
         &Card {
             types: vec![CardType::Artifact],
-            abilities: vec![Ability::Replacement(Repl::EntersTapped(Filter::Token))],
+            abilities: vec![Ability::Replacement(Changed::plain(Filter::Token, Entering::Tapped))],
             ..Card::default()
         },
         &Subtypes::default(),
@@ -431,7 +458,10 @@ fn prevention_while_it_has_a_counter_names_a_program_row() {
     let [r] = rows.as_slice() else {
         panic!("one row: {rows:?}")
     };
-    assert_eq!(r.routine, routine::code(routine::PREVENT, routine::ALL_REMOVE_THAT_MANY));
+    assert_eq!(
+        r.routine,
+        routine::code(routine::PREVENT, routine::ALL_REMOVE_THAT_MANY)
+    );
     assert_eq!(r.affected, filter::PROGRAM);
     // A counter test on another object is not a recipient shape.
     let other = Filter::AllOf(vec![Filter::Type(CardType::Creature)]);
@@ -486,7 +516,10 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
     let none = Filter::Not(Box::new(Filter::Any));
     let you = Some(PlayerSet::One(PlayerRef::You));
     for (r, want) in [
-        (inner(none, you), gx_compile::replace::turn::PLAYER_YOU_ACTIVE),
+        (
+            inner(none, you),
+            gx_compile::replace::turn::PLAYER_YOU_ACTIVE,
+        ),
         (
             inner(Filter::SameObject(ObjRef::Source), None),
             gx_compile::replace::turn::SELF_ACTIVE,
@@ -496,7 +529,10 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
         let [d] = rows.as_slice() else {
             panic!("one row")
         };
-        assert_eq!((d.affected, d.source, d.flags), (want, filter::ANY, flags::PREVENTION));
+        assert_eq!(
+            (d.affected, d.source, d.flags),
+            (want, filter::ANY, flags::PREVENTION)
+        );
     }
     let host = inner(Filter::SameObject(ObjRef::AttachedToSource), None);
     assert!(compile_repl(Repl::OnYourTurn(Box::new(host))).is_err());
@@ -605,8 +641,14 @@ fn damage_that_becomes_less_compiles() {
             .routine
     };
     let less = gx_compile::replace::less::LESS;
-    assert_eq!(of(DamageHow::Minus(1)), routine::code(routine::ADD, less | 1));
-    assert_eq!(of(DamageHow::HalfDown), routine::code(routine::MULTIPLY, less | 2));
+    assert_eq!(
+        of(DamageHow::Minus(1)),
+        routine::code(routine::ADD, less | 1)
+    );
+    assert_eq!(
+        of(DamageHow::HalfDown),
+        routine::code(routine::MULTIPLY, less | 2)
+    );
 }
 
 /// CR 104.2b, 121.6, 614.11: each thing a draw becomes is one row on the draw, and a
@@ -628,9 +670,15 @@ fn a_draw_that_becomes_something_else_compiles() {
     let row = |form, arg| Ok((kind::DRAW, filter::YOU, routine::code(form, arg)));
     assert_eq!(of(DrawnInstead::Nothing), row(routine::DROP, 0));
     assert_eq!(of(DrawnInstead::Draw(2)), row(routine::REPEAT, 2));
-    assert_eq!(of(DrawnInstead::Win), row(routine::GAIN_INSTEAD, drawn::WIN));
+    assert_eq!(
+        of(DrawnInstead::Win),
+        row(routine::GAIN_INSTEAD, drawn::WIN)
+    );
     let both = drawn::AND_LOSE | 2 << 4 | 1;
-    assert_eq!(of(DrawnInstead::DrawAndLose(2, 1)), row(routine::GAIN_INSTEAD, both));
+    assert_eq!(
+        of(DrawnInstead::DrawAndLose(2, 1)),
+        row(routine::GAIN_INSTEAD, both)
+    );
     let refused = Err("engine:replaced draw count".to_string());
     assert_eq!(of(DrawnInstead::Draw(8)), refused);
     assert_eq!(of(DrawnInstead::DrawAndLose(2, 16)), refused);
@@ -746,7 +794,10 @@ fn damage_that_is_replaced_names_a_body_row() {
     assert_eq!(names, [name(BODY), name(BODY | 1)]);
     assert_eq!((row.repl[0].affected, row.repl[0].flags), (filter::SELF, 0));
     let first = row.repl_bodies[0].steps[0];
-    assert_eq!((first.act, first.on, first.times), (act::PUT, on::SOURCE, 1));
+    assert_eq!(
+        (first.act, first.on, first.times),
+        (act::PUT, on::SOURCE, 1)
+    );
     assert_eq!(row.repl_bodies[1].steps[1], Step::NONE);
     assert_eq!(routine::riders(name(BODY)), 0);
     assert_eq!(routine::riders(name(BODY_TOKENS | 2)), 1);
@@ -759,20 +810,35 @@ fn a_number_the_board_gives_is_named_in_the_body_row() {
     use gx_ir::shield::{BodyAct, BodyNumber, BodyStep, DamageBody};
     use gx_prog::repl::body::{act, number};
     for (step, prevents, want) in [
-        (BodyAct::More(BodyNumber::Power), false, (act::MORE, number::POWER)),
-        (BodyAct::PreventSome(BodyNumber::Creatures), true, (act::PREVENT, number::CREATURES)),
+        (
+            BodyAct::More(BodyNumber::Power),
+            false,
+            (act::MORE, number::POWER),
+        ),
+        (
+            BodyAct::PreventSome(BodyNumber::Creatures),
+            true,
+            (act::PREVENT, number::CREATURES),
+        ),
     ] {
         let card = Card {
             types: vec![CardType::Creature],
             pt: Some((2, 2)),
-            abilities: vec![Ability::Replacement(Repl::DamageBody(Box::new(DamageBody {
-                sources: Filter::Any,
-                objects: Some(Filter::SameObject(ObjRef::Source)),
-                players: None,
-                kind: DamageClass::Any,
-                prevents,
-                steps: vec![BodyStep { act: step, times: 1, fixed: 0, prevented: false }],
-            })))],
+            abilities: vec![Ability::Replacement(Repl::DamageBody(Box::new(
+                DamageBody {
+                    sources: Filter::Any,
+                    objects: Some(Filter::SameObject(ObjRef::Source)),
+                    players: None,
+                    kind: DamageClass::Any,
+                    prevents,
+                    steps: vec![BodyStep {
+                        act: step,
+                        times: 1,
+                        fixed: 0,
+                        prevented: false,
+                    }],
+                },
+            )))],
             ..Card::default()
         };
         let row = compile(&card, &Subtypes::default()).expect("compiles");
@@ -781,4 +847,98 @@ fn a_number_the_board_gives_is_named_in_the_body_row() {
         assert_eq!(row.repl_bodies[0].prevents, prevents);
         assert_eq!(row.repl[0].flags != 0, prevents);
     }
+}
+
+/// "Can't become untapped and can't have counters put on it" (CR 614.17, 122.1): one row of the can't
+/// class for each event, and what else the static says stays a layer part. One on counters that named
+/// every object would pass a player too: it refuses by name.
+#[test]
+fn an_event_that_cant_happen_to_a_permanent_is_a_row() {
+    use gx_ir::change::Change;
+    use gx_ir::effect::Counter;
+    use gx_ir::rule::{Happening, Rule};
+    use gx_ir::statics::{Scope, StaticAbility};
+    use gx_prog::repl::put_counters as pack;
+    let card = |scope: Scope, changes: Vec<Change>| Card {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        abilities: vec![Ability::Static(StaticAbility {
+            scope,
+            changes,
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    let cant = |h| Change::Rule(Box::new(Rule::CantHappen(h)));
+    let of = |c: &Card| compile(c, &Subtypes::default());
+    let row = |kind, qualifier, arg| ReplDef {
+        kind,
+        zq: 0,
+        qualifier,
+        class: class::CANT,
+        flags: 0,
+        routine: routine::code(routine::DROP, arg),
+        affected: filter::HOST,
+        source: filter::ANY,
+    };
+    let plus = Happening::ReceiveCounters(Some(Counter::PlusOne));
+    let all = card(
+        Scope::Attached,
+        vec![
+            cant(Happening::Untap),
+            cant(plus),
+            Change::Rule(Box::new(Rule::CantAttack)),
+        ],
+    );
+    let got = of(&all).expect("the card compiles");
+    let want = [
+        row(kind::UNTAP, qual::ANY, 0),
+        row(kind::ADD_COUNTERS, qual::PUT_COUNTERS, pack::arg(1, 0)),
+    ];
+    assert_eq!(got.repl, want);
+    assert_eq!(got.statics.len(), 1);
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Any,
+    };
+    let every = card(Scope::Objects(set.clone()), vec![cant(plus)]);
+    assert_eq!(
+        of(&every).map(|r| r.repl),
+        Err("engine:ban on counters on every permanent".to_owned())
+    );
+    // CR 701.60a, 708.7: the one designation; CR 702.26b: of what is phased out no filter tells.
+    let acts = vec![cant(Happening::TurnFaceUp), cant(Happening::BecomeSuspected)];
+    let got = of(&card(Scope::Attached, acts)).expect("the card compiles");
+    let want = [
+        row(kind::TURN_FACE_UP, qual::ANY, 0),
+        row(kind::DESIGNATE, qual::SUSPECTED, 0),
+    ];
+    assert_eq!(got.repl, want);
+    let phase = |s: Scope| of(&card(s, vec![cant(Happening::PhaseIn)])).map(|r| r.repl);
+    let all = phase(Scope::Objects(set)).expect("the card compiles");
+    assert_eq!((all[0].kind, all[0].affected), (kind::PHASE_IN, filter::ANY));
+    assert_eq!(phase(Scope::Attached), Err("engine:phase-in ban scope".to_owned()));
+}
+
+/// CR 611.3a: a ban with a condition is a row under that condition, which holds what the ban affects.
+#[test]
+fn an_event_ban_stands_under_its_condition() {
+    use gx_ir::change::Change;
+    use gx_ir::rule::{Happening, Rule};
+    use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+    let ban = StaticAbility {
+        scope: Scope::Attached,
+        changes: vec![Change::Rule(Box::new(Rule::CantHappen(Happening::TurnFaceUp)))],
+        cond: Some(StaticCond::DuringYourTurn),
+    };
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Static(ban)],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("the card compiles");
+    assert_eq!((row.repl.len(), row.repl_conds.len()), (1, 1));
+    assert_eq!(row.repl[0].affected, gx_prog::repl::program::COND_BASE);
+    assert_eq!(row.repl_conds[0].1, filter::HOST);
 }

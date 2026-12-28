@@ -1,0 +1,38 @@
+# Four seats. An enchantment (Oracle id 2b9384a0-db2d-49e2-b121-6b81a0d77722) that becomes an Aura
+# as it enters and is put on the card its controller manifests (CR 303.4,
+# 701.40a).
+scenario a-real-made-aura-token-copy-becomes-one-on-the-card-it-manifests
+cites 701.40a
+source cr-rule 701.40a
+seats 4
+format commander
+tag token oracle multiplayer
+engine-only "the token copy is an op: a card that makes the copy would only add its own cast"
+def "Made Aura" oracle 2b9384a0-db2d-49e2-b121-6b81a0d77722
+def "Hidden Card" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Made Aura" as @a
+card p1 library "Hidden Card" as @top
+mana p1 {R}{R}{U}{U}{W}{W}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @a p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+tokens p1 1 enchantment
+face-down @top
+stats @top 2 2
+has-keyword @top flying
+has-keyword @top hexproof

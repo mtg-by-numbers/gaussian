@@ -6,6 +6,7 @@
 //! | effect `k` over a set that a later `ObjSet::Affected(k)` reads | `SET_OP sN, sN, #0`; the set's `FOR_EACH_OBJ` loop of `SET_ADD sN, r, #0`; then the effect itself over `sN` | 608.2c, 611.2c |
 //! | the same read inside effect `k` itself: the group of the one earlier step of the same arm that acts on a set | as above, around that step | 608.2c |
 //! | `Untap(Affected(k))` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, sN, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c, 608.2f |
+//! | `Count(Affected(k))` | `COUNT_SET r, sN` | 608.2c |
 //! | `Continuous { on: Objects(Affected(k)) }` | `ADD_EFFECT #part` scoped to `sN` | 611.2c |
 //!
 //! The group is fixed once, before the effect acts, so an effect that changes
@@ -153,6 +154,14 @@ pub(crate) fn reg(k: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refus
         fill(&set, reg, c, t)?;
     }
     Ok(reg)
+}
+
+/// How many are in effect `k`'s group (CR 608.2c).
+pub(super) fn count(k: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let set = reg(k, c, t)?;
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{set}, #0"));
+    Ok(format!("r{n}"))
 }
 
 /// The ops `emit` makes for each member of effect `k`'s group, in one batch.

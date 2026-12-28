@@ -164,7 +164,7 @@ fn another_rider_refuses_by_name() {
     assert!(!got.is_empty(), "a changed duration must not lower");
     assert!(
         got.iter()
-            .any(|k| k.contains("Duration") || k.contains("AddAbilityUntil")),
+            .any(|k| k == "shape:play permission rider"),
         "{got:?}"
     );
 }
@@ -398,6 +398,23 @@ fn cards_played_with_revealed_lower_for_each_subject() {
     for (players, hand) in [(MINE, true), (all, false), (foes, false)] {
         assert!(judge(&revealed(players, hand, "AffectedPlayer")).is_none_or(|r| r.is_err()));
     }
+}
+
+/// CR 118.8, 601.2f: a permission to cast from the graveyard "by paying 1 life in addition" is not one
+/// at the cards' own costs. The reader refuses it itself, whatever the lists of kinds hold.
+#[test]
+fn an_additional_cost_of_a_permission_refuses_by_its_name() {
+    let lower = |card: &str| {
+        let card = json::parse(card.as_bytes()).expect("sample JSON parses");
+        let all = card.get("abilities").and_then(json::Value::arr).expect("abilities");
+        lower::ability::ability(&all[0])
+    };
+    let plain = each_turn("Graveyard", "Normal", "null", "null");
+    assert!(lower(&plain).is_ok(), "the cards' own costs are read");
+    let life = r#"{"Additional":{"args":{"parts":[{"Life":{"args":1,"kind":"Constant"}}]},"kind":"Cost"}}"#;
+    let more = plain.replacen(r#""cost":"Normal""#, &format!(r#""cost":{life}"#), 1);
+    assert_ne!(plain, more);
+    assert_eq!(lower(&more).err().as_deref(), Some("PlayCost::Additional"));
 }
 
 /// A spell: look at the top two cards of a target opponent's library and exile them face down; the

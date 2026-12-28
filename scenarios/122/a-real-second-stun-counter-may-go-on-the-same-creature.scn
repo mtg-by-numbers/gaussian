@@ -1,0 +1,48 @@
+# A real instant (Oracle id 5b27b794-580c-472d-b63e-99b271eb115d) taps two target creatures, then puts
+# a stun counter on either of them, twice: each is a pick of its own as it resolves (CR 608.2d).
+# Both go on the same creature.
+scenario a-real-second-stun-counter-may-go-on-the-same-creature
+cites 122.1d
+source cr-rule 122.1d
+seats 2
+format duel
+tag counter target oracle
+def "Stand-in Frost" oracle 5b27b794-580c-472d-b63e-99b271eb115d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Frost" as @s
+turn p1 main1 number 3
+priority p1
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @s target @a target @b
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+tapped @a
+tapped @b
+untapped @c
+counter @a stun 2
+counter @b stun 0
+counter @c stun 0
+decision p1 priority main1

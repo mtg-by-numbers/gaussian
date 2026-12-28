@@ -1584,7 +1584,8 @@ verify it ends at cleanup (CR 514.2, 502.3). A keyword counts as shown only if t
 another case for the same card without it; ward, hexproof and landwalk also have a case in which
 they must not matter.
 
-`proof::counts` reports three totals: cards with >=1 ability proved by passing non-blind cases,
+What these counts call proved is a board that passes and claims the ability; no ability is switched
+off, so they do not say a board would notice it missing (**What stays shown** does). `proof::counts` reports three totals: cards with >=1 ability proved by passing non-blind cases,
 cards with every printed ability proved (every clause claimed by a check that can fail), and
 (apart) those with every ability proved where an `if`, `may` or `any of` ran on one side only,
 plus each unclaimed clause's card count. Pull requests run a shape sample (`//crates/gx-scenario:proof`,
@@ -1598,6 +1599,18 @@ writes its scenario to `DIR`. A difference is the engine's, the front end's or t
 mistake: settle it with the rule and the card's text before any of them is changed.
 `GX_ACTED=FILE` makes any run append one line per scenario with what each card in it did
 (`run::engine::acted`), from which coverage is counted.
+
+**What stays shown.** `tests/proof_shown/` holds a file per template with a line per card that
+has a passing board: the first eight characters of its Oracle id and a mask of abilities. Bit `k`
+says that a board claiming the whole of ability `k` also fails an expectation when `k` is taken
+out of the card's program (`run::engine::without`, for tests only). Where the board's action is
+refused without the ability, the refusal counts for nothing: the board is played on without that
+action and the questions it asked, an expectation must fail then, and the board must also fail when
+the effect does nothing. A mask can be 0. The targets `proof_h` to `_n` fail
+when a listed card has no passing board or loses a bit; a line goes only by hand. To add what is
+new, run them through Cargo with `GX_SHOWN_WRITE` naming the directory:
+`GX_SHOWN_WRITE=$PWD/crates/gx-scenario/tests/proof_shown cargo test -p gx-scenario --test tests --
+--ignored still_shown --test-threads=1`.
 
 ### The payment check
 

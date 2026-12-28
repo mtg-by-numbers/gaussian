@@ -15,6 +15,7 @@ include!(env!("GX_GEN_EVENTS"));
 
 pub mod bytes;
 pub mod emit;
+pub mod plan_entry;
 pub mod verify;
 
 pub use emit::{

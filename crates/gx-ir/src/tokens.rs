@@ -41,6 +41,27 @@ pub struct TokenFace {
 }
 
 impl TokenFace {
+    /// The recipe of a token made by name alone (CR 111.11): it defines nothing,
+    /// and the token has the characteristics of the card of that name. It is a
+    /// reference to that card, not a face of its own.
+    #[must_use]
+    pub fn of_card(name: &str) -> Self {
+        Self {
+            name: Some(name.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    /// The card a recipe names and takes every characteristic from (CR 111.11);
+    /// `None` for one that defines its own (CR 111.3), which always has a type.
+    #[must_use]
+    pub fn card_named(&self) -> Option<&str> {
+        self.types
+            .is_empty()
+            .then_some(self.name.as_deref())
+            .flatten()
+    }
+
     /// Its name (CR 111.4): the name the effect gives it, else its subtypes
     /// in printed order, then "Token".
     pub fn name(&self) -> String {

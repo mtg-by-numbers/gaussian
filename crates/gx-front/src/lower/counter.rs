@@ -62,59 +62,6 @@ mod put;
 pub(in crate::lower) use cost::part as cost_part;
 pub(in crate::lower) use put::placed;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::Counter",
-    "Operation::DoubleCounters",
-    "ObjectKind::Spell",
-    "Operation::RemoveCounters",
-    "CounterAmount::All",
-    "Operation::PutCountersEach",
-    "Operation::MoveCounters",
-    "MovedCounters::One",
-    "MovedCounters::All",
-    "MovedCounters::Exactly",
-    "Operation::DuplicateCounters",
-    "Change::EntersWithCounters",
-    "CounterCopies::All",
-    "CounterCopies::One",
-    "CounterCopies::OneOfEachKind",
-    "CounterSource::On",
-    "CounterKind::Named",
-    "CounterName::StunCounter",
-    "CounterName::ShieldCounter",
-    "CounterName::FinalityCounter",
-    "CounterName::PageCounter",
-    "CounterName::GoldCounter",
-    "CounterName::SoulCounter",
-    "CounterName::IncubationCounter",
-    "CounterName::FellowshipCounter",
-    "CounterName::DivinityCounter",
-    "CounterName::RevivalCounter",
-    "CounterName::WishCounter",
-    "CounterName::BaitCounter",
-    "CounterName::StashCounter",
-    "CounterName::TimeCounter",
-    "CounterName::ChargeCounter",
-    "CounterName::PoisonCounter",
-    "CounterName::RadCounter",
-    "CounterName::HoneCounter",
-    "CounterName::ExperienceCounter",
-    "CostPart::PutCounters",
-    "CostPart::RemoveCounters",
-    "CounterAmount::Count",
-    "KeywordAction::Proliferate",
-    "EventSpec::Counters",
-    "EventSpec::NthCounter",
-    "BatchPer::Subject",
-    "CounterChange::Put",
-    "CounterChange::Removed",
-    "CounterKind::PowerToughness",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/12";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
@@ -211,7 +158,10 @@ pub fn pt_kind(k: &Value) -> Option<Result<Counter, Refusal>> {
     let [p, t] = pair.arr()? else {
         return None;
     };
-    let int = |v: &Value| v.int().or_else(|| args(v).int());
+    let int = |v: &Value| {
+        v.int()
+            .or_else(|| (node_kind(v) == Some("Integer")).then(|| args(v).int())?)
+    };
     Some(match (int(p), int(t)) {
         (Some(1), Some(1)) => Ok(Counter::PlusOne),
         (Some(-1), Some(-1)) => Ok(Counter::MinusOne),
@@ -537,18 +487,6 @@ fn copied(a: &Value) -> Result<Effect, Refusal> {
         counter: k,
         count,
     })
-}
-
-/// Whether parser kind `k` is the name of a counter with no rules meaning of its own (CR 122.1;
-/// `gx_ir::effect::PLAIN_COUNTERS`) or of a keyword counter (CR 122.1b), which [`kind`] reads
-/// wherever a counter is named, also as an [`operand`].
-pub(super) fn named(k: &str) -> bool {
-    let operand =
-        || (k.strip_prefix("Operand::Vocabulary[CounterType/")).and_then(|n| n.strip_suffix(']'));
-    k == "Operand::Term[CounterType/PTCounter]"
-        || (k.strip_prefix("CounterName::"))
-            .or_else(operand)
-            .is_some_and(|n| plain(n).or_else(|| keyword(n)).is_some())
 }
 
 /// `ChangeSpell` of one spell to enter with more counters (CR 614.1c, 614.12), or to gain

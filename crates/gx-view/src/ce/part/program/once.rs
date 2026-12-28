@@ -82,6 +82,11 @@ macro_rules! items {
         fn has_first_tap(&self) -> bool {
             false
         }
+        /// Whether some trigger asks for the first time counters were put on a permanent this turn
+        /// (`gx_prog::spell::first_time`; CR 603.2, 122.6). False by default.
+        fn has_first_counter(&self) -> bool {
+            false
+        }
         /// Whether some card has miracle (CR 702.94a): the first card drawn in a turn is looked at
         /// only then. False by default.
         fn has_miracle(&self) -> bool {

@@ -19,6 +19,15 @@ impl Row {
             || (self.abilities.iter()).any(|a| a.legs.iter().any(|l| put(&l.filter)))
     }
 
+    /// Whether two targets of this face must share a creature type (`Program::shares_target_types`,
+    /// CR 205.3m, 608.2h).
+    pub fn shares_target_types(&self) -> bool {
+        let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.shares_creature_type());
+        ts(&self.targets)
+            || self.abilities.iter().any(|a| ts(&a.targets))
+            || self.triggers.iter().any(|t| ts(&t.targets))
+    }
+
     /// Whether any filter of this face reads the graveyard arrival code
     /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4), or the face has mayhem, whose
     /// discard is recorded beside it (CR 702.187b).
@@ -29,7 +38,16 @@ impl Row {
     /// Whether a trigger of this face, its own or one it gives, compares the per-turn count under
     /// `link` on its event's object (`cond::OBJ_TURN_NTH`; CR 603.2).
     pub fn asks_turn_link(&self, link: u16) -> bool {
-        let asks = |c: &spell::Cond| c.link_id() == Some(link);
+        self.asks_cond(|c| c.link_id() == Some(link))
+    }
+
+    /// Whether a trigger of this face asks for the first time this turn of one of `bits`
+    /// ([`spell::first_time`]; CR 603.2).
+    pub fn asks_first(&self, bits: u16) -> bool {
+        self.asks_cond(|c| c.link_id() == Some(spell::DONE_THIS_TURN) && c.value as u16 & bits != 0)
+    }
+
+    fn asks_cond(&self, asks: impl Fn(&spell::Cond) -> bool + Copy) -> bool {
         (self.triggers.iter()).any(|t| asks(&t.cond) || t.members.iter().any(asks))
     }
 

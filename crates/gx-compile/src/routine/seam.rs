@@ -61,6 +61,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),
         // SB-CTYPE (CR 608.2d, 205.3m): cards chunk 13.
         Effect::ChooseCreatureType => super::choose_type::line(t),
+        Effect::ChooseCardName(of) => super::choose_type::name(*of, t),
         // RS-701-44 (CR 701.44a, 701.44c): rules sub-orch run 37.
         Effect::Explore(o) => explore::line(*o, c, t),
         // RS-701-47 (CR 701.47a): rules sub-orch run 37.
@@ -73,16 +74,4 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::KeywordAct(a) => super::keyword_act::line(a, c, t),
         _ => Err("engine:not a planned effect".into()),
     }
-}
-
-/// The refusal for an effect whose seam has landed but whose lane has not built
-/// it yet, refused by name.
-pub(super) fn unbuilt(e: &Effect) -> crate::filter::Refusal {
-    match e {
-        Effect::Prepare(_) | Effect::Unprepare(_) => "engine:prepare",
-        // CR 701.21a (seam M1L-21b): built by M1L-21b.
-        Effect::SacrificeN { .. } => "engine:sacrifice n not built",
-        _ => "compile:unbuilt",
-    }
-    .into()
 }

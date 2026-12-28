@@ -27,6 +27,11 @@ group! {
     EarlyTurnAtTheMark,
     /// A player's other choices as their permanents enter are asked after a later player's orders (wrong, CR 101.4).
     PlainChoiceAfterLaterOrders,
+    /// A token made in place of a death stands behind everything that enters, whoever it enters for (wrong, CR
+    /// 101.4, 101.4d).
+    TokenAfterEveryEntry,
+    /// A token made in place of a death asks its player before the open choice of an earlier one (wrong, CR 101.4).
+    TokenBeforeAnEarlierChoice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +45,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EarlyChoiceBeforeAnyOrder, "early-choice-before-any-order"),
     (M::EarlyTurnAtTheMark, "early-turn-at-the-mark"),
     (M::PlainChoiceAfterLaterOrders, "plain-choice-after-later-orders"),
+    (M::TokenAfterEveryEntry, "token-after-every-entry"),
+    (M::TokenBeforeAnEarlierChoice, "token-before-an-earlier-choice"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -94,7 +101,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["101.4"],
         &[
             "a-land-asks-before-the-riot-of-a-later-player",
-            "a-creature-type-is-chosen-before-the-riot-of-a-later-player",
             "a-land-of-the-active-player-asks-before-the-devour-of-another",
             "three-players-answer-as-their-permanents-enter-in-turn-order",
         ],
@@ -113,7 +119,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-devour-after-two-players-orders-comes-before-the-token-it-stands-behind",
             "a-devour-behind-a-token-is-asked-before-the-orders-of-its-player",
-            "a-later-players-copy-behind-a-token-is-chosen-before-its-other-effects",
+            "a-later-players-copy-behind-a-token-of-the-last-player-is-chosen-before-its-other-effects",
         ],
     ),
     (
@@ -122,8 +128,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-plain-choice-an-order-and-a-copy-are-asked-in-turn-order",
             "a-plain-choice-of-the-first-player-is-asked-before-the-order-of-a-later-one",
-            "a-type-chosen-before-a-later-players-order-brings-its-counter",
         ],
+    ),
+    (
+        M::TokenAfterEveryEntry,
+        &["101.4"],
+        &[
+            "a-token-for-the-first-player-is-ordered-before-the-later-player-goes-on",
+            "a-players-choices-for-a-token-come-before-the-order-of-the-next-player",
+        ],
+    ),
+    (
+        M::TokenBeforeAnEarlierChoice,
+        &["101.4"],
+        &["a-choice-of-the-first-player-comes-before-the-order-for-a-later-players-token"],
     ),
 ];
 
@@ -138,4 +156,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EarlyChoiceBeforeAnyOrder, "gx-core::replace::apnap"),
     (M::EarlyTurnAtTheMark, "gx-core::replace::apnap"),
     (M::PlainChoiceAfterLaterOrders, "gx-core::replace::apnap"),
+    (M::TokenAfterEveryEntry, "gx-core::replace::rider"),
+    (M::TokenBeforeAnEarlierChoice, "gx-core::replace::apnap"),
 ];

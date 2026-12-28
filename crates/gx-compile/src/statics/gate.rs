@@ -70,6 +70,7 @@ fn names_controller(f: &Filter) -> bool {
 fn no_common_colour(f: &Filter, what: &str) -> Result<(), Refusal> {
     match f {
         Filter::SharesColourAmong(_) => Err(format!("engine:static {what} common colour")),
+        Filter::SharesWithSet(..) => Err(format!("engine:static {what} shares with a set")),
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().try_for_each(|x| no_common_colour(x, what)),
         Filter::Not(x) => no_common_colour(x, what),
         _ => Ok(()),

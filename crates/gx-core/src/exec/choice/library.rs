@@ -84,7 +84,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     };
     let names = head & crate::exec::library::HEAD_NAMES != 0;
     // CR 701.23a: a search of several zones names them in its header.
-    let area = zones::Area::of(head, seat);
+    let area = zones::Area::of(head, (seat, owner));
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: if pair.is_some() || names {
@@ -217,12 +217,9 @@ fn filter_cx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // CR 702.124j, 701.42b, 201.5: the name of the source or its pair.
     crate::filter_cx::fill_names(cx.g, &cx.d.view(), cx.env.derive.prog, filter, &mut fcx, 0);
-    // CR 607.2: the ability's source's own choice, read only for an atom
-    // that asks for it.
-    if filter.reads_chosen() {
-        let q = cx.read(usize::from(f.at) + crate::control::resolve::OBJ, 4) as u32;
-        crate::chosen::fill_ability(cx.g, &mut fcx, q);
-    }
+    // CR 607.2, 608.2d: what was chosen as this resolves, or the source's own choice.
+    let q = cx.read(usize::from(f.at) + crate::control::resolve::OBJ, 4) as u32;
+    crate::chosen::fill_resolving(cx.g, filter, &mut fcx, q);
     fcx
 }
 

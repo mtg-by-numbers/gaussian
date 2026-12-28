@@ -1,15 +1,20 @@
 //! The proof templates (docs/hld/16-scenarios.md, "Proof templates"): every card a template reads
 //! is played, and what the engine did is held against what the rules say it does. A template must
-//! prove at least as many cards as it did, differ only on the cards listed here, and fail on
+//! have passing boards for at least as many cards as it did, differ only on the cards listed here, and fail on
 //! nearly every case when the effect is taken out of the engine.
+//!
+//! A card counted here has boards that pass. No ability is switched off, so this is not proof that
+//! a board would notice a missing ability; `tests/proof_shown/` holds that.
 
 gx_alloc::install!();
 
 use gx_scenario::ledger;
+use gx_scenario::proof::shown::shown;
 use gx_scenario::proof::{self, PROOFS, Proof, board::Stock};
 use gx_scenario::run::engine::Mutation;
 use gx_scenario::template::Verdict;
 use gx_scenario::template::face::Corpus;
+use std::collections::BTreeMap;
 use std::io::Write;
 
 type Known = &'static [(&'static str, &'static str)];
@@ -83,9 +88,9 @@ fn check(
     if let Some(min) = floor
         && proved.len() < min
     {
-        bad.push(format!("{name}: {} cards proved, {min} before", proved.len()));
+        bad.push(format!("{name}: {} cards whose boards pass, {min} before", proved.len()));
     }
-    say(&format!("{name}: {} cards proved; {} cases", proved.len(), cases.len()));
+    say(&format!("{name}: {} cards whose boards pass; {} cases", proved.len(), cases.len()));
     let ids = blind.iter().copied().collect::<Vec<_>>().join(" ");
     say(&format!(
         "{name}: not counted, a wrong number or player would pass: {}: {ids}",
@@ -147,6 +152,102 @@ fn a_sample_of_every_ability_shape_does_what_its_text_says() {
     }
     assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// Per template, a line per card with a passing board: the first eight characters of its Oracle
+/// id and, in hex, the bits of the abilities such a board shows (it fails without them; 0 = the
+/// card has a board and no bit). A line only goes, or loses a bit, by hand.
+const SHOWN: &[&str] = &[
+    include_str!("proof_shown/proof-spell.ids"),
+    include_str!("proof_shown/proof-enters.ids"),
+    include_str!("proof_shown/proof-activated.ids"),
+    include_str!("proof_shown/proof-mana.ids"),
+    include_str!("proof_shown/proof-triggers.ids"),
+    include_str!("proof_shown/proof-stands.ids"),
+    include_str!("proof_shown/proof-keywords.ids"),
+];
+
+/// With `GX_SHOWN_WRITE` naming `tests/proof_shown`, tries every ability and adds what is new.
+fn still_shown(k: usize) {
+    let (at, of) = process();
+    let p = &PROOFS[k];
+    let write = std::env::var_os("GX_SHOWN_WRITE");
+    let Some(corpus) = Corpus::open().expect("release opens") else {
+        say(&format!("{}: no .cards/oracle-grammar; skipped (no card played)", p.name));
+        return;
+    };
+    let stock = Stock::new(&corpus).expect("the board's cards are in the release");
+    let mut listed: BTreeMap<&str, u64> = SHOWN[k]
+        .lines()
+        .map(|l| {
+            let (id, mask) = l.split_once(' ').expect("id mask");
+            (id, u64::from_str_radix(mask, 16).expect("hex"))
+        })
+        .collect();
+    let mine: BTreeMap<&str, u64> = listed
+        .iter()
+        .enumerate()
+        .filter(|x| x.0 % of == at)
+        .map(|(_, (id, m))| (*id, *m))
+        .collect();
+    let cases = proof::cases_of(p, &corpus, &stock, |id| {
+        write.is_some() || mine.contains_key(&id[..8])
+    });
+    let got = shown(&cases, &pin(), p.wrong.first().copied(), |id| match write {
+        Some(_) => u64::MAX,
+        None => mine[&id[..8]],
+    });
+    let mut short = BTreeMap::new();
+    for (id, m) in &got {
+        let twice = short.insert(&id[..8], *m);
+        assert!(twice.is_none(), "two cards begin {}: lengthen the ids", &id[..8]);
+    }
+    say(&format!(
+        "{}: {} cards, {} abilities shown",
+        p.name,
+        short.len(),
+        short.values().map(|m| m.count_ones()).sum::<u32>()
+    ));
+    if let Some(dir) = write {
+        for (id, m) in &short {
+            *listed.entry(id).or_default() |= m;
+        }
+        let text: String = listed.iter().map(|(id, m)| format!("{id} {m:x}\n")).collect();
+        let file = std::path::Path::new(&dir).join(format!("{}.ids", p.name));
+        std::fs::write(file, text).expect("write ids");
+        return;
+    }
+    let lost: Vec<_> = mine
+        .iter()
+        .filter_map(|(id, m)| match short.get(id) {
+            None => Some(format!("{}: {id}: no board of it passes now", p.name)),
+            Some(now) if m & !now != 0 => Some(format!(
+                "{}: {id}: abilities {:x} were shown by a board and are not now",
+                p.name,
+                m & !now
+            )),
+            Some(_) => None,
+        })
+        .collect();
+    assert!(lost.is_empty(), "{} problems:\n{}", lost.len(), lost.join("\n"));
+}
+
+macro_rules! shown_test {
+    ($($fn:ident => $k:expr),+ $(,)?) => {$(
+        #[test]
+        #[ignore = "full proof run: manual, not in CI"]
+        fn $fn() { still_shown($k); }
+    )+};
+}
+
+shown_test!(
+    every_ability_a_spell_board_showed_is_still_shown_shard_h => 0,
+    every_ability_an_enters_board_showed_is_still_shown_shard_i => 1,
+    every_ability_an_activated_board_showed_is_still_shown_shard_j => 2,
+    every_ability_a_mana_board_showed_is_still_shown_shard_k => 3,
+    every_ability_a_triggered_board_showed_is_still_shown_shard_l => 4,
+    every_ability_a_standing_board_showed_is_still_shown_shard_m => 5,
+    every_ability_a_keyword_board_showed_is_still_shown_shard_n => 6,
+);
 
 macro_rules! shard_test {
     ($($fn:ident => $k:expr),+ $(,)?) => {$(

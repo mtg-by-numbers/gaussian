@@ -1,0 +1,45 @@
+# CR 603.2c, 122.6. A +1/+1 counter and a lifelink counter are put on a creature at once: "one or more counters" for the
+# first time, so the ability of the creature with Oracle id 45392882 triggers once. Its own counter on that creature is
+# not the first any more.
+scenario a-real-creature-hears-two-kinds-of-counters-put-at-once-one-time
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger counters oracle multiplayer
+def "Card A" oracle 45392882-e4b9-4c74-a10f-985c2b4e2be9
+def "Card B" oracle dfa8415d-2474-46ca-b92f-6e12e3268cf5
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Card B" as @c
+mana p1 {1}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @b +1/+1 1
+has-keyword @b lifelink
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @b +1/+1 2
+stack 0

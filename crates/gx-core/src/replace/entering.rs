@@ -7,7 +7,59 @@ use gx_state::event::{EmitStore, Event};
 
 use super::{Rows, controller_of, filter, slot_of};
 use gx_state::event::EventKind as K;
+use gx_view::ce::part::Program;
 use gx_view::derive::View;
+use gx_view::repl_index::{class, put_counters, routine};
+
+/// Whether row `at` of `rows`, `ev`, can be emitted: what it names is there ([`attach_holds`]), and
+/// it puts no counters on a permanent that can't have them ([`own_ban`]).
+#[cold]
+#[inline(never)]
+pub(super) fn holds<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (prog, ch): (&dyn Program, &View<'_>),
+    rows: &Rows<'_>,
+    at: usize,
+    ev: &Event,
+) -> bool {
+    attach_holds(g, rows, at, ev) && !own_ban(g, (prog, ch), rows, at, ev)
+}
+
+/// Whether `ev` puts counters on the permanent that a move of `staged` makes, and a static ability of
+/// that permanent itself says it can't have them put on it: it enters without them (CR 614.17d, 122.6).
+/// Once it is on the battlefield its row of the index says so.
+fn own_ban<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (prog, ch): (&dyn Program, &View<'_>),
+    rows: &Rows<'_>,
+    at: usize,
+    ev: &Event,
+) -> bool {
+    // Engine point (CR 614.17d): wrong, it enters with the counters.
+    if !prog.has_cant_move()
+        || rows.strips
+        || ev.event_kind() != Some(K::AddCounters)
+        || slot_of(g, ev.a).is_some()
+        || gx_state::mutant::on("own-counter-ban-unread-as-it-enters")
+    {
+        return false;
+    }
+    let staged = rows.rows().get(..at).unwrap_or(&[]);
+    let slot = gx_state::store::ObjRef::from_u32(ev.a).slot;
+    let mv = staged.iter().rev().find(|m| {
+        m.event_kind() == Some(K::ZoneMove) && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+    });
+    let face = mv.and_then(|mv| crate::act::entering::grant::own_face(g, prog, ch, staged, mv));
+    face.is_some_and(|(card, face)| {
+        prog.repl_defs(card, face).iter().any(|d| {
+            let kind = put_counters::kind(routine::arg(d.routine));
+            d.class == class::CANT
+                && d.kind == K::AddCounters
+                && d.affected == filter::SELF
+                && (kind == 0 || kind == (ev.c() & 0xff) as u8)
+        })
+    })
+}
 
 /// Whether `Attach` (or object `AddCounters`) row `at` can be emitted (CR
 /// 608.3c, 614.1c): its object is live now, or it
@@ -16,14 +68,7 @@ use gx_view::derive::View;
 /// counters). A move that was replaced elsewhere or dropped leaves nothing
 /// to name: the row goes. Cost: a slot lookup per such row, nothing for
 /// others.
-#[cold]
-#[inline(never)]
-pub(super) fn attach_holds<G: EmitStore + ?Sized>(
-    g: &mut G,
-    rows: &Rows<'_>,
-    at: usize,
-    ev: &Event,
-) -> bool {
+fn attach_holds<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, at: usize, ev: &Event) -> bool {
     if crate::act::entering::meld::is_meld_cease(ev) {
         return crate::act::entering::made(g, rows.rows(), at, ev.b);
     }

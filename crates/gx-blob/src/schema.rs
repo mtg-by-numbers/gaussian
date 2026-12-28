@@ -49,8 +49,9 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// another thing (3: the permission to play a card is a row of the program; 4: a
 /// name word holds two name ids, and a permanent keeps the excess damage of the turn;
 /// 5: no mark on a card says that it may be cast this turn, and an entry's questions, the first tap
-/// of a turn and who put counters on an object have marks).
-pub const HISTORY_REV: u16 = 5;
+/// of a turn and who put counters on an object have marks; 6: no mark gives a suspended card's spell haste, a
+/// waiting phase counts its equals, and a chosen card name and the seat an object enters under are links).
+pub const HISTORY_REV: u16 = 6;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

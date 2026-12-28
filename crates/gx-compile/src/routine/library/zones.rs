@@ -12,11 +12,11 @@
 //!
 //! `rL` stays: `Cond::LibrarySearched` reads it ([`library_searched`]).
 
-use super::super::{Compiled, Text, filter_ref, player};
+use super::super::{Compiled, Text, each_obj, filter_ref};
 use super::pair::{PAIR_HEAD, row};
-use super::{guards, looked};
+use super::{guards, looked, whose};
 use crate::filter::Refusal;
-use gx_ir::filter::{Filter, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::SearchZones;
 
 /// The library is searched (`gx-core::exec::library::zones_head::LIBRARY`).
@@ -90,42 +90,66 @@ fn op(
     Ok(())
 }
 
-/// Compiles a `Library::SearchZones` instruction into `t` (CR 701.23a, 701.23b). A player who
-/// searches another's zones, and "all cards", refuse by name.
-pub(super) fn search(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    guards((&z.searcher, &z.owner), false, z.into, c, t)?;
-    // CR 400.2, 701.23b: "all cards" would find each of the graveyard's matches first.
-    if z.every {
-        return Err("engine:search for every card".into());
+/// Refuses by name a search this module does not compile.
+fn check(z: &SearchZones, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
+    let you = z.searcher == PlayerRef::You;
+    guards((&z.searcher, &z.owner), you, z.into, c, t)?;
+    let n = z.filters.len();
+    if z.asked && (z.owner != z.searcher || z.every) || z.every && n != 1 {
+        return Err("engine:search of zones asked".into());
     }
     if t.batched || looked(t) {
         return Err("engine:search in a batch".into());
     }
-    let n = z.filters.len();
     if !(1..=5).contains(&n) || z.max == 0 || !(z.graveyard || z.hand) {
         return Err("compile:search zones".into());
     }
-    let who = player(&z.searcher, t)?;
+    Ok(())
+}
+
+/// The header bits of `z`: the zones beside the library, whether a public match has to be found,
+/// and the library.
+fn bits(z: &SearchZones) -> [u32; 3] {
+    let on = |yes: bool, bit: u32| if yes { bit } else { 0 };
+    // Wrong compile (scenario mutant, CR 701.23a): the hand is left out.
+    let hand = z.hand && !crate::toggle::on("search-zones-without-hand");
+    // "A card" of one kind: a public match is found (CR 400.2, 701.23b).
+    let one = z.filters.len() == 1 && z.max == 1;
+    let public = one && !crate::toggle::on("search-graveyard-may-fail");
+    // Wrong compile (scenario mutant, CR 701.23a): the graveyard alone is searched.
+    let library = !crate::toggle::on("search-graveyard-only");
+    let theirs = on(z.owner != z.searcher, OTHER);
+    let others = on(z.graveyard && !z.every, GRAVEYARD) | on(hand, HAND) | theirs;
+    [others, on(public, PUBLIC), on(library, LIBRARY)]
+}
+
+/// "All cards": a graveyard is public, so each of its matches is found with no choice
+/// (CR 400.2, 701.23b).
+fn public(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant): they are left unfound.
+    let left = crate::toggle::on("search-graveyard-may-fail");
+    let Some(f) = (z.filters.first()).filter(|_| z.every && z.graveyard && !left) else {
+        return Ok(());
+    };
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(z.owner)),
+        filter: f.clone(),
+    };
+    each_obj(&yard, true, false, t, c, |o| format!("SET_ADD s0, {o}, #0"))
+}
+
+/// Compiles a `Library::SearchZones` instruction into `t` (CR 701.23a, 701.23b). You may search
+/// another player's zones: the op's header says so and names their seat. For "all cards" the hidden
+/// zones alone are asked about ([`public`]).
+pub(super) fn search(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    check(z, c, t)?;
+    let n = z.filters.len();
+    let who = whose(&z.owner, z.owner != z.searcher, t)?;
     c.library = true;
     let k = t.reg()?;
     let most = if n > 1 { n as u8 } else { z.max };
-    let grave = if z.graveyard { GRAVEYARD } else { 0 };
-    // Wrong compile (scenario mutant, CR 701.23a): the hand is left out.
-    let hand = if z.hand && !crate::toggle::on("search-zones-without-hand") {
-        HAND
-    } else {
-        0
-    };
-    let others = grave | hand;
-    // "A card" of one kind: a public match is found (CR 400.2, 701.23b).
-    let one = n == 1 && z.max == 1 && !crate::toggle::on("search-graveyard-may-fail");
-    let public = if one { PUBLIC } else { 0 };
-    // Wrong compile (scenario mutant, CR 701.23a): the graveyard alone is searched.
-    let library = if crate::toggle::on("search-graveyard-only") {
-        0
-    } else {
-        LIBRARY
-    };
+    let [others, least, library] = bits(z);
     // Wrong compile (rule-wide scenario mutant `SearchMustFind`, CR 701.23b): a match has to be found.
     let min = if crate::toggle::on("search-must-find") {
         1u16 << 8
@@ -142,11 +166,12 @@ pub(super) fn search(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Res
         t.lines.push("SET_OP s0, s0, #0".into());
         t.library_asked = Some(None);
     } else if z.asked {
-        ask(z, (k, &who), [others, public, library], c, t)?;
+        ask(z, (k, &who), [others, least, library], c, t)?;
     } else {
-        op(z, others | public | library, (k, &who), c, t)?;
+        op(z, others | least | library, (k, &who), c, t)?;
         t.library_asked = Some(None);
     }
+    public(z, c, t)?;
     t.found_live = true;
     t.last_search = Some((most, z.searcher));
     super::super::results::found(t);

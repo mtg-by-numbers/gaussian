@@ -10,7 +10,7 @@
 //!
 //! A chain is found in an ability's instruction lists at any depth by rewriting a copy:
 //! the four become one operation of this lane's own, `GxPiles`, which the
-//! `effect` hook lowers. The kinds of the chain are in `lower::kinds::LOWERED`.
+//! `effect` hook lowers.
 //! Any other shape keeps its refusals.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
@@ -23,9 +23,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::{Library, Rest};
-
-/// The parser kinds this lane lowers everywhere: none (the chain lowers only whole).
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -79,6 +76,7 @@ fn revealed(inst: &Value) -> Option<(i64, i64)> {
         && field(args(take), "from").str() == Some("Top")
         && kind(field(args(take), "count")) == Some("Constant")
         && kind(zone) == Some("Zone")
+        && field(args(zone), "kind").str() == Some("Card")
         && kind(field(args(zone), "filter")) == Some("Any")
         && field(scope, "zone").str() == Some("Library")
         && kind(field(scope, "players")) == Some("One")

@@ -9,6 +9,7 @@ gx_alloc::install!();
 
 use gx_front::ir::effect::{ChooseAct, ChooseActKind, Destination, Effect};
 use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, Prop, Zone};
+use gx_front::ir::players::Seats;
 use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
@@ -480,8 +481,21 @@ fn the_controller_chooses_among_each_opponents() {
     assert_eq!((x.seats, x.chooser), (EachSeats::Opponents, EachChooser::Controller));
 }
 
-/// The controller over every player, another count, another controller's set and
-/// a later read of the picks keep their refusal.
+/// Two picks each are one pick set of `lanes::pick_set`, made by each opponent, and what all of them
+/// picked is destroyed together (CR 101.4).
+#[test]
+fn two_picks_of_each_opponent_are_one_kept_set() {
+    let two = each_opponent(BOUND, &creature_of(BOUND), OPPONENTS).replace("\"Constant\",\"args\":1", "\"Constant\",\"args\":2");
+    let got = body(&[two, destroy()]).expect("lowers");
+    let [Effect::Pick(x), Effect::Destroy(set)] = got.as_slice() else {
+        panic!("a pick and what is destroyed, got {got:?}");
+    };
+    assert_eq!((x.n.clone(), x.each), (Some(Num::Fixed(2)), Some((Seats::Opponents, 0))));
+    assert_eq!(set, &ObjSet::Moved(x.keep));
+}
+
+/// The controller over every player, another controller's set and a later read of the picks keep
+/// their refusal.
 #[test]
 fn other_each_choices_keep_their_refusal() {
     let all = r#"{"kind":"All"}"#;
@@ -489,7 +503,6 @@ fn other_each_choices_keep_their_refusal() {
     for (label, got) in [
         ("controller over all", body(&[each_opponent(YOU, &theirs, all), destroy()])),
         ("a set of the controller's", body(&[each_opponent(BOUND, &creature_of(YOU), OPPONENTS), destroy()])),
-        ("two picks", body(&[each_opponent(BOUND, &theirs, OPPONENTS).replace("\"Constant\",\"args\":1", "\"Constant\",\"args\":2"), destroy()])),
         ("a read of the picks", body(&[each_opponent(BOUND, &theirs, OPPONENTS), destroy(), destroy()])),
     ] {
         assert!(got.is_err(), "{label}: {got:?}");

@@ -1,0 +1,49 @@
+# CR 603.2. The creature with Oracle id bc5a7015 may untap as its controller becomes the target of a spell, their own as
+# well. An ability that targets them is no spell.
+scenario a-real-creature-untaps-as-its-controller-becomes-the-target-of-a-spell
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle bc5a7015-c13b-4d92-8afe-50b7956c14dd
+
+def "Card C" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Card P" oracle 0d058991-3751-4afe-80c9-79f0c6e10282
+
+
+[setup]
+card p1 battlefield "Card A" as @a tapped
+card p2 battlefield "Card P" as @p
+card p1 hand "Card C" as @c
+mana p1 {U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 activate @p target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 0
+tapped @a
+stack 0
+
+[actions]
+p1 cast @c target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+events TriggerPend 1
+untapped @a
+count p1 stack 1

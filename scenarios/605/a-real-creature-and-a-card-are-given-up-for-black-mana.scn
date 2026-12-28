@@ -1,0 +1,53 @@
+# A real creature (Oracle id 3ea71eed) is sacrificed with a discarded card for three black mana, without the
+# stack: they pay a black spell. Without a card in hand it cannot be done.
+scenario a-real-creature-and-a-card-are-given-up-for-black-mana
+cites 605.3b 602.2b
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana cost discard activate color oracle
+def "Stand-in Source" oracle 3ea71eed-e1ae-4e28-a4f5-44ff115949f4
+def "Stand-in Murder" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p2 battlefield "Stand-in Source" as @y
+card p1 hand "Stand-in Murder" as @k
+card p1 hand "Stand-in Bear" as @h
+card p2 battlefield "Stand-in Giant" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0 discard @h
+
+[expect]
+zone @x graveyard
+zone @h graveyard
+pool p1 3
+stack 0
+
+[actions]
+p1 cast @k target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g graveyard
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @y

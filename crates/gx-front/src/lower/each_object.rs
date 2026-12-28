@@ -19,16 +19,6 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet};
 use std::cell::RefCell;
 
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "each_object/4";
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Instruction::ForEachObject",
-    "ObjectRef::Bound",
-    "Operation::DealDamageFromEach",
-];
-
 thread_local! {
     /// The object each binding in scope names, innermost last.
     static BOUND: RefCell<Vec<(u8, ObjRef)>> = const { RefCell::new(Vec::new()) };

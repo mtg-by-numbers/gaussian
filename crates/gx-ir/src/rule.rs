@@ -13,6 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::cost::ManaCost;
+use crate::effect::Counter;
 use crate::filter::{Filter, ObjRef, PlayerRef};
 use crate::keyword::Keyword;
 
@@ -58,11 +59,13 @@ pub enum Rule {
     /// The objects attack the controller of the permanent the source is
     /// attached to each combat if able (CR 508.1d).
     MustAttackHostController,
-    /// Creatures can't attack the source's controller, nor with `walkers` a
-    /// planeswalker that player controls (CR 508.1c, 802.3a).
+    /// Creatures can't attack the source's controller, or with `owner` its owner, nor with
+    /// `walkers` a planeswalker that player controls (CR 508.1c, 802.3a).
     CantAttackYou {
         /// Whether the planeswalkers that player controls are covered too.
         walkers: bool,
+        /// Whether that player is the source's owner and not its controller (CR 108.3).
+        owner: bool,
     },
     /// Creatures can't attack a defending player who controls no permanent
     /// that passes the filter, read with that player as "you" (CR 508.1c,
@@ -145,8 +148,32 @@ pub enum Rule {
     CantPlayLands,
     /// The seat's maximum hand size is this much larger, or smaller when negative (CR 402.2).
     HandSizeBy(i8),
+    /// The object can't be the target of the spells and abilities the filter passes (CR 115.1, 101.2).
+    CantBeTargeted(Filter),
+    /// Damage that would leave the seat with less life than this leaves it with this much instead (CR
+    /// 614.1, 120.3a). Loss and payment of life are not damage.
+    DamageFloor(u8),
+    /// The seat can't untap more than this many of the permanents during its untap step (CR 502.3).
+    UntapLimit(u8, Filter),
     /// The objects can't be regenerated (CR 701.19c).
     CantBeRegenerated,
+    /// The event can't happen to the objects, or to the players a static of players names (CR 614.17).
+    CantHappen(Happening),
+}
+
+/// An event that a [`Rule::CantHappen`] forbids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Happening {
+    /// Counters of the kind are put on it, or of any kind (CR 122.6).
+    ReceiveCounters(Option<Counter>),
+    /// It becomes untapped (CR 701.26b).
+    Untap,
+    /// It is turned face up (CR 708.7).
+    TurnFaceUp,
+    /// It phases in (CR 702.26c).
+    PhaseIn,
+    /// It becomes suspected (CR 701.60a).
+    BecomeSuspected,
 }
 
 /// Deterministic FNV-1a fold of `x`'s derived [`core::hash::Hash`] into `i32`.
@@ -204,7 +231,9 @@ impl Rule {
             Self::MustBeBlocked => (11, 0),
             Self::MustBeBlockedByAllMatching(f) => (12, hash_of(f)),
             Self::MustAttackHostController => (13, 0),
-            Self::CantAttackYou { walkers } => (14, i32::from(*walkers)),
+            Self::CantAttackYou { walkers, owner } => {
+                (14, i32::from(*walkers) | i32::from(*owner) << 1)
+            }
             Self::CantAttackUnless(f) => (15, hash_of(f)),
             Self::Goad => (16, 0),
             Self::IgnoreDefender => (17, 0),
@@ -226,7 +255,11 @@ impl Rule {
             Self::NoLegendRule => (33, 0),
             Self::CantPlayLands => (34, 0),
             Self::HandSizeBy(n) => (35, i32::from(*n)),
+            Self::CantBeTargeted(_) => (36, 0),
+            Self::DamageFloor(n) => (37, i32::from(*n)),
+            Self::UntapLimit(..) => (38, 0),
             Self::CantBeRegenerated => (39, 0),
+            Self::CantHappen(h) => (40, hash_of(h)),
         };
         (4, a, b, None)
     }

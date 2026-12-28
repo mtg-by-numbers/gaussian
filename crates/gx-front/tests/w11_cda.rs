@@ -5,7 +5,7 @@
 gx_alloc::install!();
 
 use gx_front::json;
-use gx_front::lower::{cda, families};
+use gx_front::lower::{cda};
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Colour};
@@ -27,26 +27,6 @@ fn k(kind: &str, args: &str) -> String {
 
 fn konst(n: i64) -> String {
     format!(r#"{{"kind":"Constant","args":{n}}}"#)
-}
-
-#[test]
-fn registered_with_its_kinds() {
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "cda")
-        .expect("registered");
-    assert_eq!(f.kinds, cda::KINDS);
-    assert!(families::lowered("Change::Colors"));
-    assert!(families::lowered("Change::ReplaceCardTypes"));
-    assert!(families::lowered("Change::AllCreatureTypes"));
-    assert!(families::lowered("SubtypeReplacement::Creature"));
-    assert!(families::lowered("SubtypeReplacement::Land"));
-    assert!(families::lowered("SubtypeEdit::Add[NonCreature]"));
-    assert!(families::lowered("SubtypeEdit::Remove"));
-    assert!(families::lowered("SubtypeReplacement::Artifact"));
-    assert!(!families::lowered("SubtypeReplacement::Enchantment"));
-    assert!(!families::lowered("SubtypeEdit::Clear"));
-    assert!(families::lowered("StaticKind::CharacteristicDefining"));
 }
 
 /// CR 205.1a, 205.1b, 205.4b, 613.4d: what is taken away, the subtypes that are not

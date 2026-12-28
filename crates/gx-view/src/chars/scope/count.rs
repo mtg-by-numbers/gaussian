@@ -24,7 +24,7 @@ use crate::sba_cand::counter;
 use gx_prog::count::{
     AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, COUNT_DISTINCT_SHIFT, COUNT_TYPES_NOT_SHIFT,
     DISTINCT_COLOURS, DISTINCT_LAND_TYPES, DISTINCT_NAMES, EXT_COUNTERS, EXT_DISTINCT_TYPES,
-    EXT_FLAGS, EXT_FORM, amount_each, amount_of,
+    EXT_FLAGS, EXT_FORM, REL_YOU, amount_each, amount_of,
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
@@ -447,6 +447,9 @@ impl Walk<'_, '_> {
     /// would leave (CR 613.8a): only the card-type count changes.
     #[cold]
     fn pt_count(&self, p: &Part, ctl: u8, e: &CeEntry) -> i32 {
+        if gx_prog::count::of_chosen_player(p.arg, p.ext) {
+            return self.chosen_players_count(p, ctl, e);
+        }
         if p.arg & COUNT_CMDR_MV != 0 {
             if amount_of(p.arg) != 0 {
                 return self.amount(p.arg, ctl, e);
@@ -496,6 +499,29 @@ impl Walk<'_, '_> {
             };
         }
         n
+    }
+
+    /// The count of [`COUNT_CHOSEN_PLAYER`]: the rest of the word as the chosen player would count
+    /// it (CR 607.2d, 604.3). No player chosen, or one who left, has nothing (CR 800.4a).
+    #[cold]
+    #[inline(never)]
+    fn chosen_players_count(&self, p: &Part, ctl: u8, e: &CeEntry) -> i32 {
+        let seat = if crate::chars::chosen::wrong_seat() {
+            Some(ctl)
+        } else {
+            crate::chars::chosen::seat_of(self.f, e.src)
+        };
+        let Some(seat) = seat.filter(|&s| self.f.left & derive::seat_bit(usize::from(s)) == 0)
+        else {
+            return 0;
+        };
+        let theirs = if p.arg & COUNT_HAND == 0 { REL_YOU } else { 0 };
+        let rest = Part {
+            arg: p.arg & !(0x3F << COUNT_DISTINCT_SHIFT) | theirs,
+            ext: p.ext & !EXT_DISTINCT_TYPES,
+            ..*p
+        };
+        self.pt_count(&rest, seat, e)
     }
 
     /// The count of a part that counts different values, mana symbols or a

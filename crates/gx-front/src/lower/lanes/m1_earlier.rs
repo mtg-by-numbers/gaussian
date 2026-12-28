@@ -37,21 +37,6 @@ use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation, Zone};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "ObjectSet::Recorded",
-    "ObjectSet::MovedBy",
-    "ObjectSet::Earlier",
-    "Expr::Earlier",
-    "EarlierObjects::Exiled",
-    "EarlierObjects::Milled",
-    "EarlierObjects::PutInGraveyard",
-    "EarlierObjects::Returned",
-    "ObjectMeasure::Count",
-    "ObjectMeasure::Of",
-    "ObjectMeasure::Total",
-];
-
 /// This lane's hooks: they read the marks [`resolve`] leaves.
 pub const HOOKS: Hooks = Hooks {
     number: Some(number),
@@ -249,7 +234,7 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
         Some("MovedBy") => {
             let who = by(a.get("player"))?;
             // A discarded card is the same card before the move and after it (CR 701.9a).
-            let _ = a.get("phase");
+            crate::lower::before(a).ok_or_else(|| shape("earlier read"))?;
             Ok((producer(ins, j, r, None)?, who))
         }
         Some("Earlier") if a.get("measure").is_none() => {
@@ -375,7 +360,7 @@ fn any_of_theirs(ins: &[Value], j: usize, e: &Value) -> Result<Option<i64>, Refu
         return Ok(None);
     };
     // The card is the same before the discard and after it (CR 701.9a).
-    let _ = a.get("phase");
+    crate::lower::before(a).ok_or_else(|| shape("earlier read"))?;
     crate::lower::results::index(&ins[..i], &ins[..=i])
 }
 
@@ -489,7 +474,7 @@ fn takers(ins: &[Value], j: usize, set: &Value) -> Swap<Value> {
 /// How a count for the loop's player reads what `p` moved: a discard or a move of cards
 /// from a hand or a graveyard by their owner, a sacrifice by who controlled the permanent.
 fn looped(p: &Producer<'_>, read: &Value) -> Result<&'static str, Refusal> {
-    let before = args(read).get("phase").and_then(Value::str) == Some("Before");
+    let before = crate::lower::before(args(read)).ok_or_else(|| shape("earlier per player"))?;
     match p.kind {
         "Discard" => Ok(THEIRS),
         "Move" if p.of_own_cards() && !p.to("Battlefield") => Ok(THEIRS),
@@ -515,8 +500,10 @@ fn exiled_of(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if !(matches!(who, By::Bound) && p.kind == "Move" && p.to("Exile") && p.of_own_cards()) {
         return Err(shape("earlier per player"));
     }
+    if a.get("kind").and_then(Value::str) != Some("Card") {
+        return Err(shape("earlier per player"));
+    }
     crate::fields::read(f);
-    let _ = a.get("kind");
     let inner = with(f, "args", mark(args(f), p.at, THEIRS));
     Ok(Some(mark(
         &with(n, "args", with(a, "filter", inner)),
@@ -641,7 +628,7 @@ fn exiled_card(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         return Ok(None);
     }
     // A card in exile has its own characteristics, as it had in the library.
-    let _ = args(o).get("phase");
+    crate::lower::before(args(o)).ok_or_else(|| shape("earlier read"))?;
     crate::fields::read(o);
     Ok(Some(mark(n, at, ALL)))
 }

@@ -1,6 +1,7 @@
 # A library is one pile in its own order (CR 401.2): a card put on top sits
 # above the rest, a card put on the bottom sits below them, and the cards
-# between keep the order they had. Nobody may change that order.
+# between keep the order they had. Nobody may change that order. Every player saw
+# the card that went on top alone, so it stays known (CR 400.2); the rest are not.
 scenario a-card-put-into-a-library-leaves-the-rest-in-their-order
 cites 401.2
 source cr-rule 401.2
@@ -24,7 +25,8 @@ p1 op MOVE @top library
 
 [expect]
 library p1 @top @a @b @c
-hidden-from @top p2
+known @top p2
+not-known @a p2
 
 [actions]
 p1 cast @burial target @low

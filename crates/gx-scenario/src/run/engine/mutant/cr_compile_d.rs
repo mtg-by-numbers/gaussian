@@ -402,7 +402,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::HeldMovedEmpty,
         &["603.7c"],
-        &["a-real-gift-blink-returns-with-a-counter-at-the-next-end-step"],
+        &[
+            "a-real-gift-blink-returns-with-a-counter-at-the-next-end-step",
+            "a-real-creature-put-from-a-shown-hand-is-sacrificed-at-the-end-step",
+            "a-real-creature-card-exiled-from-the-library-is-returned-to-hand-at-the-end-step",
+            "a-real-creature-card-exiled-with-a-permanent-is-sacrificed-at-the-end-step-and-exiled",
+            "a-real-pair-of-lands-put-from-the-library-is-sacrificed-at-your-next-end-step",
+            "a-real-pair-of-land-reveals-waits-for-two-end-step-sacrifices",
+            "a-real-pair-of-creatures-put-attacking-waits-for-two-returns-at-end-of-combat",
+            "a-real-coin-flip-exiles-a-permanent-that-returns-at-the-end-step",
+            "a-real-pair-of-creatures-from-the-library-waits-for-two-end-step-returns",
+            "a-real-pair-of-exiled-creatures-put-back-waits-for-two-end-step-sacrifices",
+            "a-real-creature-put-attacking-from-the-top-cards-returns-to-hand-at-end-of-combat",
+            "a-real-pair-of-face-down-cards-comes-to-hand-at-your-end-step",
+            "a-real-pair-of-target-cards-of-one-graveyard-is-sacrificed-at-the-end-step",
+            "a-real-reanimation-of-x-cards-is-undone-at-the-end-step-for-those-still-there",
+        ],
     ),
     (
         M::HeldSearchPutEmpty,

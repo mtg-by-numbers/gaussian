@@ -1,0 +1,63 @@
+# Four seats. The land stays with p1 until the end step. The opponent is picked as the ability
+# resolves; the land stays tapped. A turn in which it is not tapped moves it nowhere.
+scenario a-real-land-tapped-for-mana-goes-to-an-opponent-at-the-end-step
+cites 102.3 613.1b
+source cr-rule 102.3
+seats 4
+format commander
+tag mana delayed control choice oracle
+def "Stand-in Vale" oracle 76695b15-d0ba-41eb-85f1-52ba5d14b8ba
+
+[setup]
+card p1 battlefield "Stand-in Vale" as @v
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v
+
+[expect]
+controller @v p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+controller @v p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+controller @v p3
+tapped @v
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+
+[expect]
+untapped @v
+
+[actions]
+p3 pass-to p4 main1
+
+[expect]
+controller @v p3

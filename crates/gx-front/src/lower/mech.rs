@@ -43,37 +43,6 @@ mod unit;
 use arms::{affinity, afterlife, enchant_player, hideaway, living_weapon, ninjutsu, reinforce};
 use unit::{unit_casting, unit_keyword, unit_repl};
 
-/// The kinds this module lowers (added to the lowering's own list).
-pub const LOWERED: &[&str] = &[
-    "Ability::Enchant",
-    "Ability::Mechanic",
-    "ActivationOrigin::Equip",
-    "Operation::Attach",
-    "Operation::AttachChosen",
-    // `super::attach`: a test of the chosen host; in any other filter it still refuses.
-    "ObjectFilter::CouldBeEnchantedBy",
-    "Operation::AttachEach",
-    // `super::chosen`: one of the abilities the text lists, or one or more colours, chosen as the
-    // ability resolves; any other use refuses where it is read.
-    "ValueKind::Ability",
-    "Change::ChosenAbility",
-    "Operand::Term[CheckHasable/TheChosenAbility]",
-    "ChoiceCount::AtLeast",
-    "KeywordAction::ChooseProtection",
-    "EnchantHosts::Permanents",
-    "EnchantHosts::Players",
-    "Keyword::Protection",
-    "Keyword::Landwalk",
-    "Keyword::Devoid",
-    "Keyword::Prowess",
-    "Protection::Objects",
-    "Protection::Each",
-    // `history::object`: what an object did this turn.
-    "HistoryWindow::ThisCombat",
-    "ObjectFilter::Condition",
-    "ObjectRef::Candidate",
-];
-
 /// The `Ability::Mechanic` names that lower.
 pub const MECHANICS: &[&str] = &[
     renown::NAME,

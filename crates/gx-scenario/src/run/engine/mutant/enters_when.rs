@@ -22,6 +22,20 @@ group! {
     DashHasteIsNoAbility,
     /// A permanent enters with a counter of every kind its controller could choose (wrong, CR 614.12a).
     CounterChoiceKeepsAll,
+    /// "That wasn't cast" is not looked at: what was cast is exiled too (wrong, CR 614.1a).
+    UncastUnread,
+    /// A token is one of the cards that weren't cast (wrong, CR 608.3f).
+    UncastCardAnyObject,
+    /// What is said of a creature's entering for a turn brings it no counter (wrong, CR 614.1c).
+    EntersWithMoreDropped,
+    /// A permanent that enters under an opponent's control stays with the player who chose (wrong, CR 616.1b).
+    EntersUnderChooser,
+    /// What else replaces the entry still reads the player who chose (wrong, CR 614.12).
+    EntersUnderReadLate,
+    /// The player who chooses an opponent may name themselves (wrong, CR 102.3).
+    EntersUnderAnyone,
+    /// A permanent enters with a counter for each object, not for each counter on them (wrong, CR 122.1).
+    EntersCountsTheObjects,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -33,6 +47,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DashHasteOutlivesTheCopy, "dash-haste-outlives-the-copy"),
     (M::DashHasteIsNoAbility, "dash-haste-is-no-ability"),
     (M::CounterChoiceKeepsAll, "counter-choice-keeps-all"),
+    (M::UncastUnread, "uncast-unread"),
+    (M::UncastCardAnyObject, "uncast-card-any-object"),
+    (M::EntersWithMoreDropped, "enters-with-more-dropped"),
+    (M::EntersUnderChooser, "enters-under-chooser"),
+    (M::EntersUnderReadLate, "enters-under-read-late"),
+    (M::EntersUnderAnyone, "enters-under-anyone"),
+    (M::EntersCountsTheObjects, "enter-counted-counters-is-count"),
 ];
 
 /// No engine point here is rule-wide: each is claim-scoped to its scenarios.
@@ -108,6 +129,55 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.109a"],
         &["a-dashed-creature-that-loses-all-abilities-has-no-haste"],
     ),
+    (
+        M::UncastUnread,
+        &["614.1a", "614.6"],
+        &[
+            "a-creature-that-was-not-cast-is-exiled-instead-of-entering",
+            "creature-tokens-that-would-enter-are-not-created-where-what-was-not-cast-is-exiled",
+            "a-sacrificed-creature-says-what-was-not-cast-is-exiled-this-turn",
+        ],
+    ),
+    (
+        M::UncastCardAnyObject,
+        &["608.3f"],
+        &["a-token-enters-where-cards-that-were-not-cast-are-exiled"],
+    ),
+    (
+        M::EntersWithMoreDropped,
+        &["614.1c"],
+        &[
+            "creatures-enter-with-one-more-counter-for-each-time-an-effect-said-so-this-turn",
+            "a-counter-doubler-doubles-the-counter-a-creature-enters-with-this-turn",
+        ],
+    ),
+    (
+        M::EntersUnderChooser,
+        &["616.1b"],
+        &[
+            "a-creature-enters-under-the-control-of-the-opponent-its-caster-chose",
+            "a-token-copy-enters-under-the-control-of-the-opponent-its-maker-chose",
+            "a-copy-of-a-creature-that-enters-under-an-opponent-asks-after-the-copy",
+        ],
+    ),
+    (
+        M::EntersUnderReadLate,
+        &["614.12"],
+        &[
+            "a-creature-that-enters-under-an-opponent-meets-the-effects-on-that-players-creatures",
+            "a-creature-that-enters-under-an-opponent-is-no-creature-of-its-casters-to-that-player",
+        ],
+    ),
+    (
+        M::EntersUnderAnyone,
+        &["616.1b"],
+        &["a-creature-enters-under-the-control-of-the-opponent-its-caster-chose"],
+    ),
+    (
+        M::EntersCountsTheObjects,
+        &["122.6"],
+        &["a-creature-enters-with-a-counter-for-each-counter-on-its-controllers-others"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -119,4 +189,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DashHasteOutlivesTheCopy, "gx-view::ce::riot"),
     (M::DashHasteIsNoAbility, "gx-view::chars::scope"),
     (M::CounterChoiceKeepsAll, "gx-core::control::replace::entry::counters"),
+    (M::UncastUnread, "gx-core::replace::qual"),
+    (M::UncastCardAnyObject, "gx-core::replace::qual"),
+    (M::EntersWithMoreDropped, "gx-core::replace::zone_redirect"),
+    (M::EntersUnderChooser, "gx-core::act::entering::under"),
+    (M::EntersUnderReadLate, "gx-core::act::entering::grant"),
+    (M::EntersUnderAnyone, "gx-core::act::entering::under"),
+    (M::EntersCountsTheObjects, "gx-core::act::entering"),
 ];

@@ -531,9 +531,7 @@ fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusa
         t.release(mark, c);
     }
     let r = t.reg()?;
-    if r > 7 {
-        return Err(reason.into());
-    }
+    let scale = scale_by(r).map_err(|_| reason)?;
     if mana {
         // CR 107.1b: a value below 0 (a creature's power) is an X of 0.
         t.lines
@@ -547,6 +545,15 @@ fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusa
         t.lines.push(format!("ADD r{r}, r{r}, #1"));
     } else {
         t.lines.push(format!("MAX r{r}, {amount}, {amount}"));
+    }
+    Ok(scale)
+}
+
+/// The bits of a payment made once for each unit of register `r`. The index has room for a register
+/// of the engine only: of a body lowered with more (`fit`), a higher one is refused.
+pub(super) fn scale_by(r: u8) -> Result<u16, Refusal> {
+    if u16::from(r) >= gx_prog::op::REGS {
+        return Err(super::regs::FULL.into());
     }
     Ok(PAY_SCALE | u16::from(r) << PAYER_SHIFT)
 }
@@ -661,7 +668,7 @@ pub(super) fn line_per(
     let r = t.reg()?;
     t.lines
         .push(format!("COUNT_COUNTERS r{r}, ctx.self, #{id}"));
-    pair(x, c, t, PAY_SCALE | u16::from(r) << PAYER_SHIFT, None)
+    pair(x, c, t, scale_by(r)?, None)
 }
 
 /// The pair of ops one payment is: the ask op whose `index` carries `bit`

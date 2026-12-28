@@ -92,6 +92,9 @@ pub mod dur {
     /// as the spell becomes cast (CR 601.2i), no check does. A stale `until` proves nothing: a card that
     /// left exile another way was not cast, and the effect goes on.
     pub const UNTIL_CAST: u8 = 11;
+    /// For as long as the card in exile whose ObjRef is `until` stays there, on the one object in
+    /// `scope` (CR 702.99c): "encoded". It ends with either object, whoever controls the other.
+    pub const WHILE_IN_EXILE: u8 = 12;
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain

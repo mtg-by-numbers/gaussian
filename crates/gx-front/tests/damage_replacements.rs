@@ -12,10 +12,11 @@ gx_alloc::install!();
 mod named_faces;
 
 use gx_front::census::Schema;
-use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability};
 use gx_front::ogram;
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, CounterRider, DamageClass, RedirectTo, Repl};
 use gx_ir::shield::{DamageEdit, DamageHow};
 
@@ -106,8 +107,11 @@ fn the_creature_doubler_lowers() {
         got,
         Repl::DamageMultiply {
             sources: Filter::AllOf(vec![
-                Filter::Type(CardType::Creature),
-                Filter::Controller(Relation::You),
+                Filter::AllOf(vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::Controller(Relation::You),
+                ]),
+                Filter::Zone(Zone::Battlefield),
             ]),
             objects: Filter::Any,
             players: PlayerSet::All,
@@ -280,7 +284,7 @@ fn damage_edits_and_entering_tapped_lower_over_any_filter() {
         ("0afcc646", edit(DamageHow::Times(2), DamageClass::Combat, host)),
         (
             "f6828a87",
-            Ability::Replacement(Repl::EntersTapped(Filter::Type(CardType::Creature))),
+            Ability::Replacement(Changed::plain(Filter::Type(CardType::Creature), Entering::Tapped)),
         ),
     ];
     for (prefix, want) in cases {
@@ -467,7 +471,7 @@ fn the_to_and_by_creatures_you_control_prevention_lowers() {
                     kind: DamageClass::Combat,
                 },
                 &Repl::PreventDamage {
-                    sources: creature_you.clone(),
+                    sources: Filter::AllOf(vec![creature_you.clone(), Filter::Zone(Zone::Battlefield)]),
                     objects: Filter::Any,
                     players: Some(PlayerSet::All),
                     kind: DamageClass::Combat,
@@ -499,26 +503,26 @@ fn the_either_red_spell_or_planeswalker_plus_two_lowers() {
             repls,
             vec![
                 &Repl::DamagePlus {
-                    sources: Filter::AllOf(vec![
+                    sources: Filter::AllOf(vec![Filter::AllOf(vec![
                         Filter::Colour(Colour::R),
                         Filter::AnyOf(vec![
                             Filter::Type(CardType::Instant),
                             Filter::Type(CardType::Sorcery),
                         ]),
                         Filter::Controller(Relation::You),
-                    ]),
-                    objects: Filter::Any,
+                    ]), Filter::Zone(Zone::Stack)]),
+objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
                     amount: 2,
                 },
                 &Repl::DamagePlus {
-                    sources: Filter::AllOf(vec![
+                    sources: Filter::AllOf(vec![Filter::AllOf(vec![
                         Filter::Type(CardType::Planeswalker),
                         Filter::Colour(Colour::R),
                         Filter::Controller(Relation::You),
-                    ]),
-                    objects: Filter::Any,
+                    ]), Filter::Zone(Zone::Battlefield)]),
+objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
                     amount: 2,

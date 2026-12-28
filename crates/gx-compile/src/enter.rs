@@ -128,6 +128,7 @@ impl Rows {
             (x0, flags::X0),
             (x1, flags::X1),
             (self.echo, flags::ECHO),
+            (self.choose == Some(Choose::Under), flags::UNDER),
         ] {
             if on {
                 f |= bit;
@@ -167,6 +168,10 @@ impl Rows {
                 }
                 // CR 102.3: the chooser is no opponent of themselves.
                 Some(Choose::Opponent) => 1,
+                // CR 201.4a: its rule's number plus 1 ([`row`] refuses one with none).
+                Some(Choose::CardName(of)) => {
+                    crate::routine::choose_type::name_rule(of).map_or(0, |r| r + 1)
+                }
                 _ => 0,
             },
         }
@@ -181,6 +186,7 @@ const fn kept_kind(c: Choose) -> u8 {
         Choose::Colour | Choose::ColourExcept(_) => kind::COLOUR,
         Choose::Word(_) => kind::WORD,
         Choose::Player | Choose::Opponent => kind::PLAYER,
+        Choose::CardName(_) => kind::NAME,
         _ => kind::NONE,
     }
 }
@@ -262,16 +268,7 @@ pub fn row_with_filters(
         None => {}
     }
     if let Some(c) = e.choose {
-        // CR 702.136b: one mark holds one choice, so a second riot refuses.
-        if c == Choose::Riot && rows.choose == Some(Choose::Riot) {
-            return Err("engine:enter riot twice".into());
-        }
-        // CR 702.38b: one list holds one instance, so a second refuses.
-        let pick = pick_counters(Some(c)) != (0, 0, 0);
-        if rows.choose.is_some_and(|x| x != c || pick) {
-            return Err("engine:enter choices".into());
-        }
-        rows.choose = Some(c);
+        choice(c, e, rows)?;
     }
     if let Some(c) = &e.copy {
         copy_row(c, st, rows)?;
@@ -300,6 +297,31 @@ pub fn row_with_filters(
         }
         rows.grants.push(compile_grant(g, st, filters)?);
     }
+    Ok(())
+}
+
+/// The choice `c` entry `e` has its controller make (CR 614.1c), one for a card.
+fn choice(c: Choose, e: &Entry, rows: &mut Rows) -> Result<(), Refusal> {
+    // CR 702.136b: one mark holds one choice, so a second riot refuses.
+    if c == Choose::Riot && rows.choose == Some(Choose::Riot) {
+        return Err("engine:enter riot twice".into());
+    }
+    // Neither ability of one card is asked again once the other is answered (CR 616.1b, 616.1c).
+    if c == Choose::Under && e.copy.is_some() {
+        return Err("engine:enter under a copy".into());
+    }
+    // CR 702.38b: one list holds one instance, so a second refuses.
+    let pick = pick_counters(Some(c)) != (0, 0, 0);
+    if rows.choose.is_some_and(|x| x != c || pick) {
+        return Err("engine:enter choices".into());
+    }
+    // CR 201.4a: the engine has a number for each rule a text gives.
+    if let Choose::CardName(of) = c
+        && crate::routine::choose_type::name_rule(of).is_none()
+    {
+        return Err("engine:card name rule".into());
+    }
+    rows.choose = Some(c);
     Ok(())
 }
 
@@ -373,6 +395,16 @@ fn counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(),
     }
     if let Some((of, set)) = over_set(n) {
         return counted(rows, id, set, st, kind(of)?);
+    }
+    // CR 122.1, 614.1c: the counters of a kind on the objects of a set.
+    if let Value::Expr(x) = n
+        && let gx_ir::arith::Expr::CountersIn(Some(of), set) = &**x
+    {
+        counted(rows, id, set, st, kind(counts::COUNTERS)?)?;
+        if let Some(c) = &mut rows.counted {
+            c.value = counter_id(*of)?.into();
+        }
+        return Ok(());
     }
     if let Some((mode, arg)) = spell_fact(n) {
         return counted_mode(rows, id, kind(mode)?, arg);

@@ -38,7 +38,7 @@ use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live, seats};
 use super::At;
 use crate::control::combat::ty;
 use crate::control::step::{PHASE, id};
-use crate::control::turn::skip;
+use crate::control::turn::{join_newest, skip};
 use crate::control::turn_end;
 
 /// Rows one flush stages at most: the trigger phase after it holds this many
@@ -299,7 +299,8 @@ impl Exec<'_> {
         if g.regions().turn_plan.active != s {
             return Ok(());
         }
-        self.stage(Event::new(K::AddStep, 0).with_c(step | after << 8), pc)
+        let row = Event::new(K::AddStep, 0).with_c(step | after << 8);
+        self.stage(row.with_b(join_newest(g)), pc)
     }
 
     /// `SKIP_NEXT seat, #bit` (CR 500.11).

@@ -35,7 +35,11 @@ pub const AMOUNTS: [(Opcode, usize); 19] = [
 ];
 
 /// Ops with a `val` operand that is not an amount, each with the reason.
-pub const NOT_AMOUNTS: [(Opcode, &str); 28] = [
+pub const NOT_AMOUNTS: [(Opcode, &str); 29] = [
+    (
+        Opcode::CopyOfCard,
+        "the number of a card, which a record kept",
+    ),
     (
         Opcode::Reselect,
         "a seat plus one, 0 for every defender, and a bit for who chooses",

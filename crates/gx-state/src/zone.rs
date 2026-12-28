@@ -605,6 +605,37 @@ pub fn known_after_widened(to: ZoneKind, owner: u8, n: usize, facts: &[SeatFacts
     }
 }
 
+/// The seats that know a card of seat `owner`, which the seats `known` knew in zone `from`, once it is put
+/// into a library (CR 400.2): whoever sees the card and the place it goes to knows it there, until the
+/// library is shuffled (CR 701.24a). So a card from a public zone stays known to who saw its face, to every
+/// seat when a permanent or a spell is shown as it leaves (CR 708.9), and a card from a hand to its owner.
+/// What moves inside a library is known to nobody by the move alone: whoever picks it out of sight says who
+/// saw it. When every player sees which card is moved (`shown`: the top card, one named out of a revealed
+/// hand), who knew it still does, wherever it was (CR 401.2, 701.20a).
+pub fn known_in_library(
+    (known, owner): (u8, u8),
+    (from, shown): (u8, bool),
+    n: usize,
+    facts: &[SeatFacts],
+) -> u8 {
+    // Engine point `public-card-lost-in-library` (CR 400.2): wrong, nobody knows a card once it is in a library.
+    if crate::mutant::on("public-card-lost-in-library") {
+        return 0;
+    }
+    // Engine points (CR 401.2): wrong, a card that all saw moved is lost to who knew it; and a card its owner
+    // picks out of sight is followed by who knew it.
+    let shown = (shown && !crate::mutant::on("shown-card-lost-in-library"))
+        || crate::mutant::on("unseen-pick-followed-into-library");
+    match kind(from, n) {
+        ZoneKind::Battlefield | ZoneKind::Stack => ((1u32 << n) - 1) as u8,
+        ZoneKind::Hand if shown => known | widen_seat(owner, facts),
+        ZoneKind::Library if shown => known,
+        ZoneKind::Hand => widen_seat(owner, facts),
+        ZoneKind::Library | ZoneKind::None => 0,
+        _ => known,
+    }
+}
+
 /// `known` with the controller of every seat in it added (CR 724.4: a
 /// player who controls another player's turn may see what that player may
 /// see). `ctl_by` is the seat facts' `ctl_by` byte, seat + 1, 0 none; with no
@@ -676,6 +707,21 @@ pub const fn unpack_dest(c: u32) -> (u8, Pos) {
         k => Pos::FromTop(k),
     };
     (to, pos)
+}
+
+/// The player that a move onto the battlefield, with destination `c`, names over every other rule of who
+/// controls what enters (CR 110.2, 616.1b), written by [`with_under`] where the position would be: a
+/// permanent has none, and [`POS_BOTTOM`] or a place in a library names nobody.
+pub const fn under(c: u32) -> Option<u8> {
+    match (c >> 8) & 0xFFFF {
+        p @ 1..=8 => Some((p - 1) as u8),
+        _ => None,
+    }
+}
+
+/// The destination `c`, the battlefield, with `seat` as the player it enters under ([`under`]).
+pub const fn with_under(c: u32, seat: u8) -> u32 {
+    c & 0xff | (seat as u32 + 1) << 8
 }
 
 mod class;

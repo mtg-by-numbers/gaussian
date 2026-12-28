@@ -282,7 +282,7 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
 /// its controller (CR 608.3), otherwise it is the seat the move names ([`named_seat`]) or else the owner's.
 /// Every test of the entering object as it would exist there reads it (CR 614.12).
 pub(super) fn enters_under(n: usize, slot: &Slot, ev: &Event) -> u8 {
-    if slot.zone == zone::stack(n) {
+    if slot.zone == zone::stack(n) && zone::under(ev.c()).is_none() {
         slot.controller()
     } else {
         named_seat(n, ev).unwrap_or(slot.owner())
@@ -291,7 +291,14 @@ pub(super) fn enters_under(n: usize, slot: &Slot, ev: &Event) -> u8 {
 
 /// The seat of `n` that the move `ev` names for what it puts onto the battlefield: the player an effect
 /// puts it under (CR 110.2a, 400.6), or the one who plays the land, whoever owns it (CR 305.1).
+/// What replaces who it enters under goes before both (CR 616.1b).
 pub(super) fn named_seat(n: usize, ev: &Event) -> Option<u8> {
+    if let Some(seat) = zone::under(ev.c()) {
+        // Engine point (CR 614.12, wrong): the rest reads the player it would have entered under.
+        if !gx_state::mutant::on("enters-under-read-late") {
+            return (usize::from(seat) < n).then_some(seat);
+        }
+    }
     let names = [Cause::Effect as u8, Cause::Play as u8].contains(&ev.cause);
     (names && usize::from(ev.seat()) < n).then(|| ev.seat())
 }
@@ -305,7 +312,7 @@ fn printed_info<G: EmitStore + ?Sized>(
     down: Option<u8>,
 ) -> Option<Entering> {
     if ev.cause == Cause::Create as u8 {
-        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
+        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::own::create_ctl(ev));
         return Some(
             Entering::face((g, prog), (card, face), (Exceptions::of(rows, ev), ctl)).made(),
         );
@@ -340,7 +347,26 @@ pub(crate) fn entering_read<G: EmitStore + ?Sized>(
     {
         ent.project(p);
     }
+    if let Some(ty) = super::retype::named(g, prog, staged, (si, ev)) {
+        ent.with_subtype(ty);
+    }
     Some(ent)
+}
+
+/// The card and face whose printed abilities the object `ev` puts onto the battlefield has there
+/// (CR 614.12): none face down (CR 708.2a) or when an effect takes them all (CR 613.1f).
+pub(crate) fn own_face<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    staged: &[Event],
+    ev: &Event,
+) -> Option<(u16, u8)> {
+    let si = gx_state::store::ObjRef::from_u32(ev.a).slot as usize;
+    let down = super::face_down_profile(staged, ev);
+    let ent = entering_info(g, prog, staged, si, ev, down)?;
+    let lost = super::remove_all::project_in(g, prog, ch, ent.target(si), (ev, staged));
+    (!ent.is_profile() && !lost.is_some_and(|(_, all)| all)).then_some(ent.face)
 }
 
 /// How many granters one batch keeps ([`Granters`]): a battlefield with more

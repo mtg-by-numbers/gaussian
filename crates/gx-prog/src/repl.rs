@@ -86,6 +86,13 @@ pub mod qual {
     pub const STEP_LAST: u8 = STEP_BASE + 11;
     /// A draw that is not the first of its player in that player's own draw step (CR 121.1, 504.1).
     pub const LATER_DRAW: u8 = STEP_LAST + 1;
+    /// A move to the battlefield of an object that wasn't cast (CR 601.2): from another zone than the
+    /// stack, as a new token, or as the copy of a spell (CR 707.10).
+    pub const UNCAST: u8 = LATER_DRAW + 1;
+    /// [`UNCAST`] of a card: no token, nor the copy of a spell, which becomes one (CR 608.3f).
+    pub const UNCAST_CARD: u8 = UNCAST + 1;
+    /// A `Designate` of a permanent as suspected (CR 701.60a), no other designation.
+    pub const SUSPECTED: u8 = UNCAST_CARD + 1;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).
@@ -202,6 +209,32 @@ pub mod routine {
     pub const SPELL_TO_HAND: u16 = 4;
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
     pub const DREDGE: u16 = 0x100;
+
+    /// A [`ZONE_REPL`] argument flag: the entering object enters with more counters (CR 614.1c, 122.6),
+    /// the kind in the low byte and their number, less 1, from bit [`MORE_SHIFT`].
+    pub const ENTERS_WITH: u16 = 0x200;
+    const MORE_SHIFT: u16 = 10;
+
+    /// The routine id of "enters with `n` more counters of `kind`", 1 to 4 of them.
+    #[must_use]
+    pub const fn enters_with(kind: u8, n: u8) -> Option<u16> {
+        if n < 1 || n > 4 {
+            return None;
+        }
+        let more = (n as u16 - 1) << MORE_SHIFT;
+        Some(code(ZONE_REPL, ENTERS_WITH | more | kind as u16))
+    }
+
+    /// The kind and number of counters of a [`ZONE_REPL`] id that says so ([`enters_with`]).
+    #[must_use]
+    pub const fn more_counters(id: u16) -> Option<(u8, u16)> {
+        let a = arg(id);
+        if form(id) == ZONE_REPL && a & (ENTERS_WITH | DREDGE) == ENTERS_WITH {
+            Some((a as u8, (a >> MORE_SHIFT) + 1))
+        } else {
+            None
+        }
+    }
 
     /// The exec zone code of the battlefield (`gx-core::exec::zone_code::BATTLEFIELD`),
     /// for [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
@@ -421,6 +454,8 @@ pub mod program {
     pub const PLAYER_YOU_ACTIVE: u16 = 0xC003;
     /// The source object itself, while it is its controller's turn (CR 102.1, 500.1).
     pub const SELF_ACTIVE: u16 = 0xC004;
+    /// The player the source chose as it entered (CR 607.2d), as a player only.
+    pub const PLAYER_CHOSEN: u16 = 0xC005;
 
     /// Whether `f` is a program or player code.
     #[inline(always)]
@@ -448,14 +483,15 @@ pub mod program {
         }
     }
 
-    /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`SELF_ACTIVE`]).
+    /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`PLAYER_CHOSEN`]).
     #[inline(always)]
     pub const fn is_player(f: u16) -> bool {
         f & 0xF000 == PROGRAM | PLAYER_BIT
     }
 
     /// The player code and the object code of a union code: [`UNION_BASE`], the
-    /// player relation's offset from [`PLAYER_YOU`] in bits 10 and 11, the object
+    /// player relation's offset from [`PLAYER_YOU`] in bits 10 and 11, 3 for
+    /// [`PLAYER_CHOSEN`] (no union is only for a turn), the object
     /// code in bits 0 to 9 (bit 9 set: a compiled filter row).
     #[inline]
     pub const fn union_parts(f: u16) -> Option<(u16, u16)> {
@@ -468,7 +504,11 @@ pub mod program {
         } else {
             object
         };
-        Some((PLAYER_YOU + ((f >> 10) & 3), object))
+        let player = match (f >> 10) & 3 {
+            3 => PLAYER_CHOSEN,
+            n => PLAYER_YOU + n,
+        };
+        Some((player, object))
     }
 }
 

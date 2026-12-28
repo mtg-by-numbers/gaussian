@@ -137,7 +137,7 @@ fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
 }
 
 /// Calls `visit` with each slot and committed entry the set `(arg, ext)` names.
-fn each(
+pub(super) fn each(
     prog: &dyn Program,
     f: &Facts<'_>,
     v: &View<'_>,

@@ -159,13 +159,25 @@ pub fn marks(facts: &Facts<'_>, obj: u32) -> Marks {
     Choices::from(facts).marks(obj)
 }
 
+/// Engine point (CR 607.2d) of every reader of the chosen player: wrong, it is the source's controller.
+#[inline]
+pub fn wrong_seat() -> bool {
+    gx_state::mutant::on("chosen-player-is-controller")
+}
+
 /// Fills `cx`'s chosen marks from `m`, so a filter with a
 /// [`CHOSEN_TYPE`](gx_prog::filter::atom::CHOSEN_TYPE) or
 /// [`CHOSEN_COLOUR`](gx_prog::filter::atom::CHOSEN_COLOUR) atom answers from
 /// the choice the ability is linked to (CR 607.2).
 pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
     cx.chosen_type = m.ty();
+    cx.chosen_name = m.name();
     cx.chosen_colour = m.col().unwrap_or(gx_prog::filter::NO_CHOSEN_COLOUR);
+    cx.chosen_player = if wrong_seat() {
+        cx.controller
+    } else {
+        m.seat().unwrap_or(gx_prog::filter::NO_CHOSEN_PLAYER)
+    };
 }
 
 /// The creature type the source object `src` chose as it entered, `None` when
@@ -174,6 +186,14 @@ pub fn subtype_of(facts: &Facts<'_>, src: u32) -> Option<u16> {
     Choices::from(facts)
         .linked(src, table::one(kind::TYPE))
         .get(kind::TYPE)
+}
+
+/// The seat of the player the source object `src` chose as it entered, `None` when it chose none
+/// (CR 607.2d, 614.12). Whether that player is still in the game is the reader's to ask.
+pub fn seat_of(facts: &Facts<'_>, src: u32) -> Option<u8> {
+    Choices::from(facts)
+        .linked(src, table::one(kind::PLAYER))
+        .seat()
 }
 
 /// The colour the source object `src` chose as it entered, `None` when it

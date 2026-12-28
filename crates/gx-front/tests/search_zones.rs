@@ -128,9 +128,21 @@ fn the_forms_it_leaves_refuse_by_name() {
     assert_eq!(no(search(yard, true, &[exact])), "shape:search count");
     let outside = search(yard, true, &one).replace(r#""outside":false"#, r#""outside":true"#);
     assert_eq!(no(outside), "shape:search outside");
-    let owner = search(yard, false, &one).replace(
-        &format!(r#""library_owner":{YOU}"#),
-        &format!(r#""library_owner":{TARGET}"#),
-    );
-    assert_eq!(no(owner), "engine:search another library");
+    let all = [choice(r#""All""#, "Forest"), choice(ONE, "Plains")];
+    assert_eq!(no(search(yard, true, &all)), "shape:search count");
+}
+
+/// "All cards" is not "any number of cards", and the zones may be another player's (CR 701.23b).
+#[test]
+fn every_card_of_another_players_zones() {
+    let read = |count: &str| {
+        let s = search(r#"["Graveyard","Hand"]"#, false, &[choice(count, "Forest")]).replace(
+            &format!(r#""library_owner":{YOU}"#),
+            &format!(r#""library_owner":{TARGET}"#),
+        );
+        zones(s).expect("lowers")
+    };
+    let (all, any) = (read(r#""All""#), read(r#""AnyNumber""#));
+    assert_eq!((all.owner, all.max, all.every), (PlayerRef::Target(0), u8::MAX, true));
+    assert_eq!((any.owner, any.max, any.every), (PlayerRef::Target(0), u8::MAX, false));
 }

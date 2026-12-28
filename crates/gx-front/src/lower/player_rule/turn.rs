@@ -24,6 +24,8 @@
 //! 500.1) to [`Effect::TurnRuleUntilYourNextTurn`]; a land-play rule with that
 //! duration keeps the refusal, and so does another player's turn.
 //!
+//! A permission to play cards that the effect names is [`permits`]'.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{ban, subject};
@@ -33,7 +35,8 @@ use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::Ability;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, SeatAbility};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
+use gx_ir::library::{Library, PlayUntil};
 use gx_ir::rule::Rule;
 
 /// Whether `affected` is the ability's controller alone (CR 109.5).
@@ -84,9 +87,10 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
     // reader makes; the cards that it reads keep their program.
     if until == Duration::EndOfTurn
         && let [one] = list
+        && kind(one) == Some("PlayerRule")
         && let Some(("PlayPermission", p)) = super::only(args(one))
         && affected.get("Players").and_then(subject) == Some(PlayerSet::One(PlayerRef::You))
-        && let Some(rule @ Ok(_)) = crate::lower::lanes::m1_t7::graveyard_set(a, p)
+        && let Some(rule @ Ok(_)) = graveyard_set(a, p)
     {
         return Some(rule);
     }
@@ -168,7 +172,7 @@ fn names(v: &Value, k: &str) -> bool {
 }
 
 /// One `Operation` by kind: `CreateContinuousEffect` over the controller with
-/// one land-play rule for the turn is this module's, else today's lowering.
+/// one rule or one permission to play cards is this module's, else today's lowering.
 pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     let own = k == "CreateContinuousEffect"
         && kind(a.get("source").unwrap_or(&Value::Null)) == Some("Source")
@@ -179,7 +183,156 @@ pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     own.then(|| super::named::effect(a))
         .flatten()
         .or_else(|| controllers(k, a))
-        .or_else(|| own.then(|| seat_ability(a)).flatten())
+        .or_else(|| {
+            own.then(|| seat_ability(a).or_else(|| permits(a).map(Ok)))
+                .flatten()
+        })
+}
+
+/// The permission `p` over the controller's graveyard as a `Zone` object set:
+/// `cards` is `Zone(Card, Players(One(Affected | AbilityController), Graveyard))`,
+/// `action` is `CastSpell`, and `origins` is `["Graveyard"]` (CR 601.3, 611.2a,
+/// 611.2c). Lowers to [`Effect::TurnRule`] with [`Rule::CastFromGraveyard`],
+/// combining the card-set filter and the permission filter.
+fn graveyard_set(a: &Value, p: &Value) -> Option<Result<Effect, Refusal>> {
+    if p.get("action").and_then(Value::str) != Some("CastSpell")
+        || !matches!(
+            p.get("origins").and_then(Value::arr),
+            Some([Value::Str(z)]) if z == "Graveyard"
+        )
+    {
+        return None;
+    }
+    let cards = p.get("cards")?;
+    if kind(cards) != Some("Zone") {
+        return None;
+    }
+    if let Err(e) = crate::lower::statics::check_keys(
+        a,
+        &[
+            "kind",
+            "affected",
+            "changes",
+            "duration",
+            "evaluation",
+            "source",
+        ],
+    ) {
+        return Some(Err(e));
+    }
+    if crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins"]).is_err() {
+        return None;
+    }
+    let z = args(cards);
+    if kind(z) != Some("Card")
+        || crate::lower::statics::check_keys(z, &["kind", "scope", "filter"]).is_err()
+    {
+        return None;
+    }
+    let [(sk, sv)] = z.get("scope")?.obj()? else {
+        return None;
+    };
+    if sk != "Players"
+        || crate::lower::statics::check_keys(sv, &["players", "zone"]).is_err()
+        || sv.get("zone").and_then(Value::str) != Some("Graveyard")
+    {
+        return None;
+    }
+    let players = sv.get("players")?;
+    if kind(players) != Some("One")
+        || !matches!(kind(args(players)), Some("Affected" | "AbilityController"))
+    {
+        return None;
+    }
+    let cf = crate::lower::filter::filter(z.get("filter").unwrap_or(&Value::Null));
+    let pf = crate::lower::filter::filter(p.get("filter").unwrap_or(&Value::Null));
+    let filter = match (cf, pf) {
+        (Ok(Filter::Any), Ok(f)) | (Ok(f), Ok(Filter::Any)) => f,
+        (Ok(l), Ok(r)) => Filter::AllOf(vec![l, r]),
+        (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
+    };
+    Some(Ok(Effect::TurnRule(Rule::CastFromGraveyard(filter))))
+}
+
+/// The duration of a play permission this lane lowers: end of this turn, or
+/// end of the controller's next turn (CR 611.2a).
+fn play_until(d: &Value) -> Option<PlayUntil> {
+    if d.str() == Some("EndOfTurn") {
+        return Some(PlayUntil::ThisTurn);
+    }
+    if let Some(who) = d.get("UntilEndOfNextTurn")
+        && kind(who) == Some("AbilityController")
+        && who.get("args").is_none_or(Value::is_null)
+    {
+        return Some(PlayUntil::EndOfYourNextTurn);
+    }
+    None
+}
+
+/// A permission of the controller to play cards in exile (CR 601.3, 611.2a): one card exiled from
+/// the top of a library ([`Library::MayPlayUntil`], CR 406.1), or the cards exiled with the source
+/// as this resolves ([`Library::MayPlayLinked`], CR 607.2a). A live reading and a snapshot name the
+/// same cards (CR 611.2c). Any other permission is `None`: [`super::named`]'s, or refused.
+fn permits(a: &Value) -> Option<Effect> {
+    let until = play_until(a.get("duration")?)?;
+    let [change] = a.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    if kind(change) != Some("PlayerRule") || !controller(a.get("affected")?) {
+        return None;
+    }
+    let ("PlayPermission", p) = super::only(args(change))? else {
+        return None;
+    };
+    if !crate::lower::play::bare(p) {
+        return None;
+    }
+    permitted(p, until)
+}
+
+/// What the permission `p` lets its player do until `until` ([`permits`]).
+fn permitted(p: &Value, until: PlayUntil) -> Option<Effect> {
+    // A key that is not read would lower a broader permission.
+    crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins"]).ok()?;
+    let cast_only = match p.get("action").and_then(Value::str)? {
+        "CastSpell" => true,
+        "Either" => false,
+        _ => return None,
+    };
+    let [Value::Str(origin)] = p.get("origins").and_then(Value::arr)? else {
+        return None;
+    };
+    if kind(p.get("filter")?) != Some("Any") {
+        return None;
+    }
+    let cards = p.get("cards")?;
+    if &**origin != "Exile" {
+        return None;
+    }
+    if kind(cards) == Some("One")
+        && let Ok(ObjSet::One(card @ ObjRef::Exiled(_))) = crate::lower::filter::set(cards)
+    {
+        return Some(Effect::Library(Box::new(Library::MayPlayUntil {
+            card,
+            until,
+            cast_only,
+        })));
+    }
+    let Ok(ObjSet::Zone { filter, .. }) = crate::lower::filter::linked_set(cards)? else {
+        return None;
+    };
+    let linked = Filter::ExiledWith { link: 0 };
+    let owned = match filter {
+        Filter::AllOf(v) if v == [Filter::Owner(Relation::You), linked.clone()] => true,
+        f if f == linked => false,
+        _ => return None,
+    };
+    Some(Effect::Library(Box::new(Library::MayPlayLinked {
+        link: 0,
+        until,
+        cast_only,
+        owned,
+    })))
 }
 
 /// A rule of the controller that a row of its own holds ([`Effect::TurnRule`]).

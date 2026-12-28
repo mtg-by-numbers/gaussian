@@ -1,0 +1,58 @@
+# Four seats. The real instant (Oracle id 75325029-e6f1-44af-88b2-53cc2b7233c0) with its second
+# mode, for which no spell is needed: its controller alone sees the top four cards, takes one and
+# puts the others on the bottom in the order they pick (CR 700.2a, 401.4).
+scenario a-real-charm-looks-at-four-cards-and-orders-the-rest-on-the-bottom
+cites 700.2a 401.4
+source cr-rule 700.2a
+seats 4
+format commander
+tag modes look library oracle multiplayer
+def "Clever Out" oracle 75325029-e6f1-44af-88b2-53cc2b7233c0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Clever Out" as @x
+card p1 library "Moss Bear" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Moss Bear" as @c
+card p1 library "Moss Bear" as @d
+card p1 library "Moss Bear" as @e
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+
+[expect]
+offered mode 1
+not-offered mode 0
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @a p1
+known @d p1
+not-known @e p1
+not-known @a p2
+offered choose @a
+offered choose @d
+not-offered choose @e
+
+[actions]
+p1 choose @b
+p1 choose @d
+p1 choose @a
+
+[expect]
+zone @b hand
+library p1 @e @d @a @c
+count p1 library 4
+not-known @a p2
+decision p1 priority main1

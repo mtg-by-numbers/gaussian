@@ -65,6 +65,11 @@ group! {
     /// legendary tokens with different names and the same subtypes share a
     /// name (wrong, CR 111.4, 704.5j).
     TokenNameFromSubtypes,
+    /// A token made by a card's name alone has that name and nothing else
+    /// (wrong, CR 111.11).
+    NamedTokenIsANameAlone,
+    /// Such a token made tapped enters untapped (wrong, CR 111.11, 614.1d).
+    NamedTokenUntapped,
     /// "The life you gained (lost) this turn" reads every seat's tally
     /// summed, not the controller's own (wrong, CR 119.3).
     OwnLifeHistoryEverySeat,
@@ -191,6 +196,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-named-legendary-token-keeps-its-own-name"],
     ),
     (
+        M::NamedTokenIsANameAlone,
+        &["111.11"],
+        &[
+            "a-real-named-food-golem-token-has-its-card-abilities",
+            "a-real-named-artifact-token-sacrifices-for-three-mana",
+            "a-real-named-artifact-token-taxes-creature-spells",
+            "a-real-named-badger-token-grows-when-it-blocks",
+            "a-real-named-demon-token-takes-a-creature-or-seven-life",
+            "a-real-named-faerie-token-is-made-ten-times",
+            "a-real-named-land-token-enters-tapped-with-both-abilities",
+            "a-real-named-legendary-angel-token-meets-the-legend-rule-with-its-copy",
+            "a-real-named-weird-token-grows-with-a-noncreature-spell",
+        ],
+    ),
+    (
+        M::NamedTokenUntapped,
+        &["111.11"],
+        &["a-real-named-land-token-enters-tapped-with-both-abilities"],
+    ),
+    (
         M::OwnLifeHistoryEverySeat,
         &["119.3"],
         &[
@@ -223,6 +248,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReflexiveUnguarded, "gx-compile::routine::reflexive"),
     (M::ReflexiveDropped, "gx-compile::routine::reflexive"),
     (M::TokenNameFromSubtypes, "gx-front::lower::tokens"),
+    (M::NamedTokenIsANameAlone, "gx-bench::real::tokens"),
+    (M::NamedTokenUntapped, "gx-bench::real::tokens"),
     (M::OwnLifeHistoryEverySeat, "gx-front::lower::history"),
     (M::SplitFoundTakesAll, "gx-compile::routine::library"),
     (M::SplitFoundRestToGraveyard, "gx-compile::routine::library"),
@@ -251,6 +278,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReflexiveUnguarded => "reflexive-unguarded",
         M::ReflexiveDropped => "reflexive-dropped",
         M::TokenNameFromSubtypes => "token-name-from-subtypes",
+        M::NamedTokenIsANameAlone => "named-token-is-a-name-alone",
+        M::NamedTokenUntapped => "named-token-untapped",
         M::OwnLifeHistoryEverySeat => "own-life-history-every-seat",
         M::SplitFoundTakesAll => "split-found-takes-all",
         M::SplitFoundRestToGraveyard => "split-found-rest-to-graveyard",

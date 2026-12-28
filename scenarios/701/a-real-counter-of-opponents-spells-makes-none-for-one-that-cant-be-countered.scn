@@ -1,0 +1,51 @@
+# Four seats. The same real instant (Oracle id 11ed8209-2184-4416-a8f0-72de00599574) with one spell
+# of p3 on the stack that can't be countered: it is not countered (CR 701.6a), no token is made, and
+# it resolves.
+scenario a-real-counter-of-opponents-spells-makes-none-for-one-that-cant-be-countered
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag counter count token oracle multiplayer
+def "Fae Reply" oracle 11ed8209-2184-4416-a8f0-72de00599574
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sure Cut" oracle 1c747fe2-289e-492a-a846-aa77707e2dc3
+
+[setup]
+card p1 hand "Fae Reply" as @x
+card p3 hand "Sure Cut" as @cut
+card p4 battlefield "Plain Bear" as @prey
+mana p1 {2}{U}{U}{B}{B}
+mana p3 {B}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @cut target @prey
+p3 pass
+p4 pass
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @prey graveyard
+decision p1 priority main1

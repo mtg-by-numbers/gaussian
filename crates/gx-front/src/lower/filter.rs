@@ -87,7 +87,7 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
 mod aliases;
 mod paid;
 pub use aliases::{SUBTYPE_ALIASES, subtype};
-pub(crate) use paid::{cost_objects, paid_performed_exempt};
+pub(crate) use paid::cost_objects;
 
 /// A colour name; colourless is not a colour (CR 105.1).
 pub fn colour(n: &str) -> Option<Colour> {
@@ -167,6 +167,10 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
         // CR 113.10, 201.5a: the object that gives the ability, never the one that has it.
         Some("GrantingObject") => Ok(ObjRef::GrantingObject),
+        // CR 603.2, 115.1: the spell or ability that a player became the target of.
+        Some("EventStackObject") if super::evsubj::in_stack_body() => Ok(ObjRef::EventSubject),
+        // CR 603.2, 608.2h: the spell or ability that a permanent became the target of.
+        Some("EventStackObject") if super::evsubj::in_target_body() => Ok(ObjRef::EventOther),
         Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
         // CR 301.5, 303.4, 608.2h: the host of a target (live, else last known),
         // or of the source's host ("the creature enchanted Equipment is attached to").
@@ -280,6 +284,8 @@ pub fn target_index(a: &Value) -> Result<u8, Refusal> {
 pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
     match kind(v) {
         Some("AbilityController") => Ok(PlayerRef::You),
+        // CR 607.2d: a player chosen inside a resolution was named by `players::chosen` before.
+        Some("Chosen") if super::statics::is_inert(args(v)) => Ok(PlayerRef::Chosen),
         // CR 603.7c: the player a delayed trigger keeps, marked by the
         // `m1p_delayed` lane (never in parsed card data).
         Some(super::lanes::m1p_delayed::HELD_PLAYER) => Ok(PlayerRef::Held),
@@ -486,6 +492,7 @@ pub(crate) fn relation_of(p: PlayerSet) -> Option<Relation> {
             Relation::DefendingPlayerOfSource
         }
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Relation::EnchantedPlayer,
+        PlayerSet::One(PlayerRef::Chosen) => Relation::ChosenPlayer,
         PlayerSet::One(PlayerRef::Bound(k)) => Relation::Bound(k),
         PlayerSet::One(PlayerRef::ControllerOf(o)) => Relation::ControllerOf(o),
         PlayerSet::One(PlayerRef::DefendingPlayerOf(o)) => Relation::DefendingPlayerOf(o),
@@ -722,7 +729,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
                 return Err(format!("SubType::{tag}"));
             }
         },
-        Some("Color") => colour(s()).map_or(Filter::Colourless, Filter::Colour),
+        Some("Color") => Filter::Colour(colour(s()).ok_or_else(|| format!("Color::{}", s()))?),
         Some("Name") => super::meld::named(a)?,
         Some("Colorless") => Filter::Colourless,
         Some("HasKeyword") => kind(a)
@@ -744,7 +751,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 509.1g: a creature blocking the named object.
         Some("BlockingObject") => Filter::BlockingObject(obj_ref(a)?),
         // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a type with a target or a set.
-        Some(k) if super::shares::KINDS.contains(&k) => super::shares::filter(k, a)?,
+        Some(k) if super::shares::reads(k) => super::shares::filter(k, a)?,
         Some(super::shares::ALIKE) => super::shares::alike(a)?,
         Some("Property") => property(a)?,
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
@@ -766,6 +773,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Chosen") => match a.str() {
             Some("CreatureType") => Filter::ChosenType,
             Some("Color") => Filter::ChosenColour,
+            Some("CardName") => Filter::ChosenName,
             _ => return refuse("ObjectFilter", v),
         },
         // CR 702.185a: a spell cast for its warp cost.

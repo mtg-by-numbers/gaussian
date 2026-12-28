@@ -32,6 +32,11 @@ group! {
     /// "Tap any number. When you do" makes no trigger for a tap of none (wrong, CR 107.1c,
     /// 603.12).
     TapOfNoneIsNotDone,
+    /// "Each player mills" is an event for each player, not one (wrong, CR 101.4, 701.17a).
+    EachPlayerMillsInTurn,
+    /// "Mill four cards. When you do" makes its trigger for a mill of fewer (wrong, CR 603.12,
+    /// 701.17b).
+    ReflexiveAfterAPart,
 }
 
 const NOT_ASKED: &str = "an-optional-mill-the-library-cannot-meet-is-not-asked";
@@ -50,9 +55,18 @@ const HOST_GONE: &str = "a-real-artifact-creature-that-has-left-asks-about-no-eq
 const DECLINED: &str = "a-real-artifact-whose-cast-is-turned-down-offers-one-again-in-the-turn";
 const NONCREATURE: &str = "a-real-free-cast-of-a-noncreature-spell-is-of-the-adventure";
 const SORCERY: &str = "a-real-free-cast-of-sorceries-is-of-the-adventure-of-a-creature";
-const INSTANT: &str = "a-real-free-cast-from-an-opponents-library-is-of-the-adventure";
 const NONE_TAPPED: &str = "a-real-saga-taps-no-artifact-and-its-trigger-is-still-made";
 const NONE_THERE: &str = "a-real-saga-with-no-artifact-to-tap-still-makes-its-trigger";
+const SHORT_MILL: &str = "a-real-when-you-do-waits-for-the-whole-mill";
+const SHORT_DRAW: &str = "a-real-when-you-do-waits-for-the-whole-draw";
+
+const ONE_CARD: &str =
+    "a-real-choice-to-discard-two-is-not-offered-to-a-player-with-one-card";
+
+const TARGETS: &str = "a-real-mill-by-any-number-of-target-players-is-one-event";
+const HALF: &str = "a-real-mill-of-half-a-library-by-each-opponent-is-one-event";
+const TOGETHER: &str =
+    "a-real-commander-puts-counters-on-as-many-creatures-as-cards-were-milled-at-once";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -61,14 +75,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::MayMillAskedShort, &["608.2d"], &[NOT_ASKED]),
     (M::DestroyIndestructibleAsks, &["608.2d"], &[DESTROY]),
     (M::MayPutNothingAsks, &["608.2d"], &[PUT]),
-    (M::ImpossibleOptionOffered, &["608.2d", "101.3", "701.26a"], &[REMOVE, FACE_UP, COPY, TAPPED]),
+    (M::ImpossibleOptionOffered, &["608.2d", "101.3", "701.26a"], &[REMOVE, FACE_UP, COPY, TAPPED, ONE_CARD]),
     (M::ImpossibleOptionOffered, &["702.123a"], &[FABRICATE]),
     (M::ImpossibleOptionOffered, &["701.63a"], &[ENDURE]),
     (M::AllOfNoneImpossible, &["701.26b"], &[EVERY]),
     (M::MayAttachNothingAsks, &["608.2d"], &[NO_EQUIPMENT, HOST_GONE]),
     (M::OnceMarkWithoutTheCast, &["608.2g"], &[DECLINED]),
-    (M::CastTypeAskedOfTheCard, &["601.3e"], &[NONCREATURE, SORCERY, INSTANT]),
+    (M::CastTypeAskedOfTheCard, &["601.3e"], &[NONCREATURE, SORCERY]),
     (M::TapOfNoneIsNotDone, &["107.1c"], &[NONE_TAPPED, NONE_THERE]),
+    (M::EachPlayerMillsInTurn, &["701.17a"], &[TOGETHER, TARGETS, HALF]),
+    (M::ReflexiveAfterAPart, &["603.3d"], &[SHORT_MILL, SHORT_DRAW]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -81,6 +97,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OnceMarkWithoutTheCast, "gx-compile::routine::flow"),
     (M::CastTypeAskedOfTheCard, "gx-compile::effects"),
     (M::TapOfNoneIsNotDone, "gx-compile::routine::reflexive"),
+    (M::EachPlayerMillsInTurn, "gx-compile::routine::mill_this_way"),
+    (M::ReflexiveAfterAPart, "gx-compile::routine::reflexive_counter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -95,5 +113,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OnceMarkWithoutTheCast => "once-mark-without-the-cast",
         M::CastTypeAskedOfTheCard => "cast-type-asked-of-the-card",
         M::TapOfNoneIsNotDone => "tap-of-none-is-not-done",
+        M::EachPlayerMillsInTurn => "each-player-mills-in-turn",
+        M::ReflexiveAfterAPart => "reflexive-after-a-part",
     }
 }

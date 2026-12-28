@@ -1,0 +1,55 @@
+# Whenever a permanent is dealt damage it deals that much to the player chosen as it entered. It leaves the battlefield
+# with that ability on the stack: the chosen player is still dealt the damage (CR 607.2d, 113.7a, 608.2h).
+scenario damage-to-the-source-is-dealt-to-the-chosen-player-after-it-left
+cites 607.2d 608.2h
+source cr-rule 607.2d
+seats 4
+format commander
+tag entry choice multiplayer oracle
+def "Idol" oracle 499dceab-1890-49c8-b35d-b059a1dc950f
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Idol" as @i
+card p2 battlefield "Bear" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @i battlefield
+p1 choose p3
+p1 op DEAL_DAMAGE @b @i 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @i battlefield
+life p1 40
+life p2 40
+life p3 38
+life p4 40
+
+[actions]
+p1 op DEAL_DAMAGE @b @i 3
+p1 op EXILE @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @i exile
+life p1 40
+life p2 40
+life p3 35
+life p4 40

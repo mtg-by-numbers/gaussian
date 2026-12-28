@@ -1,8 +1,10 @@
 //! Empty-batch and quiet-batch commit paths of `gx-core::act` (D4).
 
-use gx_state::event::emit::kind_of;
+use gx_state::event::emit::{kind_of, seen};
 use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, Cause, ZoneKind};
 
 use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
@@ -98,7 +100,32 @@ fn turn_marks<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     }
 }
 
-/// Phase 3: takes the batch id, then emits every row in order.
+/// `b` of row `i`, which may put a card into a library: with who knows it there ([`seen`]). Another row of
+/// the batch that puts one at the same place hides which of them lies where from all but their owner
+/// (CR 401.4); a token does not, as it is gone before anyone looks (111.7). [`quiet`] writes a lone row
+/// without asking this: `listen::unheard` never lets a `ZoneMove` through there.
+#[cold]
+#[inline(never)]
+fn into_library<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, row: &Event) -> u32 {
+    let joins = |r: &Event| r.kind == K::ZoneMove as u8 && r.cause != Cause::Create as u8;
+    let to = zone::unpack_dest(row.c()).0;
+    let r = g.regions();
+    if !joins(row) || zone::kind(to, r.n) != ZoneKind::Library {
+        return row.b;
+    }
+    // Engine point `token-hides-the-card-beside-it` (CR 401.4, 111.7): wrong, a token takes a place too.
+    let token = |ev: &Event| {
+        let sl = r.slots.get(usize::from(ObjRef::from_u32(ev.a).slot));
+        sl.is_some_and(|s| s.status & zone::status::TOKEN != 0)
+            && !gx_state::mutant::on("token-hides-the-card-beside-it")
+    };
+    let mut others = rows.iter().enumerate().filter(|&(j, _)| j != i);
+    // Engine point `cards-put-together-seen-by-all` (CR 401.4): wrong, everyone sees the order.
+    let beside = !gx_state::mutant::on("cards-put-together-seen-by-all")
+        && others.any(|(_, o)| joins(o) && o.c() == row.c() && !token(o));
+    seen::of(&r, row, beside)
+}
+
 pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -140,6 +167,10 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         let mut row = Event { batch, ..*ev };
         if kind_of(row.kind) == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0, &[]);
+        }
+        // Library numbers are multiples of 3; the battlefield's is one too, so `into_library` looks again.
+        if row.kind == K::ZoneMove as u8 && (row.c() as u8).is_multiple_of(3) {
+            row.b = into_library(g, rows, i, &row);
         }
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;

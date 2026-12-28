@@ -12,8 +12,23 @@ group! {
     EntryCountersMissed,
     /// The replacement applies twice to one event (wrong, CR 614.5).
     CounterChangeTwice,
+    /// The counters a permanent enters with by its own text are an event of their own beside those that
+    /// what put it there gives it (wrong, CR 614.5).
+    EntryCountersTwoEvents,
     /// The experience counters a player has are read of the next player (wrong, CR 122.1).
     ExperienceOfTheNextPlayer,
+    /// A permanent that can't have counters enters with the ones it is given (wrong, CR 614.17d).
+    OwnBanUnreadAsItEnters,
+    /// A stun counter goes though its permanent can't become untapped (wrong, CR 122.1d, 614.17c).
+    StunCounterGoesUnasked,
+    /// A counter that can't be put on the second object is taken from the first (wrong, CR 122.5).
+    MovedCounterGoesUnasked,
+    /// Riot and tribute ask about a counter that can't be put (wrong, CR 614.17b).
+    BarredEntryCounterOffered,
+    /// An instruction asks about counters that can't be put (wrong, CR 608.2d, 614.17b).
+    BarredCountersOffered,
+    /// A kind of counter that can't be put where it goes can be picked (wrong, CR 608.2d, 614.17b).
+    BarredKindsOffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -21,7 +36,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyCounterKindReplaced, "put-counters-any-kind"),
     (M::EntryCountersMissed, "put-counters-not-on-entry"),
     (M::CounterChangeTwice, "put-counters-applied-twice"),
+    (M::EntryCountersTwoEvents, "entry-counters-two-events"),
     (M::ExperienceOfTheNextPlayer, "experience-of-the-next-player"),
+    (M::OwnBanUnreadAsItEnters, "own-counter-ban-unread-as-it-enters"),
+    (M::StunCounterGoesUnasked, "stun-counter-goes-for-a-barred-untap"),
+    (M::MovedCounterGoesUnasked, "moved-counter-goes-for-a-barred-put"),
+    (M::BarredEntryCounterOffered, "barred-entry-counter-offered"),
+    (M::BarredCountersOffered, "barred-counters-offered"),
+    (M::BarredKindsOffered, "barred-kinds-offered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -49,12 +71,62 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-doubler-doubles-the-counters-of-one-event-once"],
     ),
     (
+        M::EntryCountersTwoEvents,
+        &["614.5", "616.1f"],
+        &[
+            "a-real-returned-creature-with-its-own-counter-gets-one-more-once",
+            "a-real-returned-creature-gets-one-more-from-each-of-two-adders",
+            "a-real-returned-creature-with-a-counter-from-three-places-gets-one-more-once",
+            "a-real-returned-creature-with-its-own-counter-adds-before-it-doubles",
+            "a-real-returned-creature-with-its-own-counter-doubles-before-it-adds",
+            "a-real-returned-copy-with-the-counter-of-its-original-gets-one-more-once",
+            "a-real-creature-back-by-undying-with-its-own-counter-gets-one-more-once",
+            "a-real-returned-card-with-a-counter-if-it-is-a-creature-gets-one-more-once",
+            "a-real-planeswalker-returned-with-one-more-loyalty-gets-one-more-once",
+            "a-real-returned-creature-with-riot-gets-one-more-once",
+        ],
+    ),
+    (
         M::ExperienceOfTheNextPlayer,
         &["601.2f", "604.1"],
         &[
             "a-real-creature-grows-with-the-experience-counters-of-its-controller",
             "a-real-spell-costs-less-for-each-experience-counter",
         ],
+    ),
+    (
+        M::OwnBanUnreadAsItEnters,
+        &["614.17d"],
+        &["a-real-creature-that-cant-have-counters-enters-without-them"],
+    ),
+    (
+        M::StunCounterGoesUnasked,
+        &["614.17c"],
+        &["a-real-stun-counter-stays-where-its-creature-cant-become-untapped"],
+    ),
+    (
+        M::MovedCounterGoesUnasked,
+        &["122.5"],
+        &["a-real-counter-that-cant-be-put-is-not-moved"],
+    ),
+    (
+        M::BarredEntryCounterOffered,
+        &["614.17b"],
+        &["a-real-riot-creature-that-cant-have-a-counter-has-haste", "a-real-tribute-that-cant-be-put-is-not-paid"],
+    ),
+    (
+        M::BarredCountersOffered,
+        &["614.17b"],
+        &[
+            "a-real-fabricate-creature-that-cant-have-counters-makes-tokens",
+            "a-real-counter-that-cant-be-put-again-changes-nothing",
+            "a-real-counter-that-no-creature-can-take-is-not-offered-that-turn",
+        ],
+    ),
+    (
+        M::BarredKindsOffered,
+        &["614.17b"],
+        &["a-real-kind-of-counter-that-cant-be-put-is-not-picked"],
     ),
 ];
 
@@ -63,5 +135,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyCounterKindReplaced, "gx-core::replace::put_counters"),
     (M::EntryCountersMissed, "gx-core::replace::put_counters"),
     (M::CounterChangeTwice, "gx-core::replace::put_counters"),
+    (M::EntryCountersTwoEvents, "gx-core::act::entering"),
     (M::ExperienceOfTheNextPlayer, "gx-state::event"),
+    (M::OwnBanUnreadAsItEnters, "gx-core::replace::entering"),
+    (M::StunCounterGoesUnasked, "gx-core::stun"),
+    (M::MovedCounterGoesUnasked, "gx-core::exec::counters"),
+    (M::BarredEntryCounterOffered, "gx-core::control::replace"),
+    (M::BarredCountersOffered, "gx-core::exec::choice"),
+    (M::BarredKindsOffered, "gx-core::exec::choice"),
 ];

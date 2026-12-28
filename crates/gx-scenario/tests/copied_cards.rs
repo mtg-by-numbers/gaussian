@@ -28,6 +28,9 @@ const CARD: u16 = 3;
 /// `CAST` for free (1), any number with none on the list (2, 8).
 const TEXT: &str = "LOAD r1, k0\nSET_ADD s0, r1, #0\nCOPY_CARD s0, #3, ctx.controller\n\
     SET_OP s1, s1, #0\nCAST s0, #11, #65535\nRET";
+/// The same of one copy of a card by its number alone (CR 702.192a).
+const BY_NUMBER: &str = "LOAD r1, #3\nSET_OP s0, s0, #0\nCOPY_OF_CARD s0, r1, ctx.controller\n\
+    SET_OP s1, s1, #0\nCAST s0, #11, #65535\nRET";
 
 struct Cards {
     ops: Vec<Op>,
@@ -36,14 +39,14 @@ struct Cards {
 }
 
 impl Cards {
-    fn new() -> Self {
+    fn new(copier: &str) -> Self {
         let text = |s: &str| {
             let mut ops = [Op::ZERO; 8];
             let n = assemble(s, &mut ops).expect("the text");
             ops[..n + 1].to_vec()
         };
         Self {
-            ops: text(TEXT),
+            ops: text(copier),
             ret: text("RET"),
             consts: [0],
         }
@@ -90,13 +93,14 @@ struct Table {
 }
 
 impl Table {
-    /// Four players; the card is in exile, and the copier has resolved up to its pick list.
-    fn new() -> (Self, Decision) {
+    /// Four players; the card is in exile, and the copier, whose text is `copier`, has resolved up to
+    /// its pick list.
+    fn new(copier: &str) -> (Self, Decision) {
         let mut t = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(n4::Derived::ZERO),
             x: Box::new(Scratch::ZERO),
-            prog: Cards::new(),
+            prog: Cards::new(copier),
             card: ObjRef::NONE,
         };
         t.g.set_rng(&Xoshiro256::from_seed(7));
@@ -201,7 +205,7 @@ impl Table {
 
 #[test]
 fn three_copies_are_offered_and_the_card_is_not() {
-    let (t, dec) = Table::new();
+    let (t, dec) = Table::new(TEXT);
     let copies = t.copies();
     assert_eq!(copies.len(), 3);
     assert!(copies.iter().all(|&(_, z, own)| z == zone::exile(n4::N) && own == 0));
@@ -217,7 +221,7 @@ fn three_copies_are_offered_and_the_card_is_not() {
 /// CR 707.12a, 704.5e: one copy is cast, the others cease to exist once the player is done.
 #[test]
 fn copies_that_are_not_cast_cease_to_exist() {
-    let (mut t, dec) = Table::new();
+    let (mut t, dec) = Table::new(TEXT);
     let first = t.copies()[1].0;
     let Outcome::Decision(next) = t.pick(&dec, code(class::CHOOSE, u32::from(first))) else {
         panic!("no second question")
@@ -228,9 +232,29 @@ fn copies_that_are_not_cast_cease_to_exist() {
     assert_eq!(t.g.slots[usize::from(t.card.slot)].zone, zone::exile(n4::N));
 }
 
+/// CR 702.192a: the copy is made in exile from the number, and the card itself is not read.
+#[test]
+fn a_card_number_makes_one_copy_in_exile() {
+    let (t, dec) = Table::new(BY_NUMBER);
+    let copies = t.copies();
+    assert_eq!((copies.len(), copies[0].1, copies[0].2), (1, zone::exile(n4::N), 0));
+    assert_eq!(t.g.slots[usize::from(copies[0].0)].card, CARD);
+    let want = [code(class::CHOOSE, u32::from(copies[0].0)), code(class::DONE, 0)];
+    assert_eq!(t.offered(&dec), want);
+}
+
 #[test]
 fn a_pick_means_the_same_copy_after_an_undo_a_fork_and_a_save() {
-    let (mut t, dec) = Table::new();
+    a_pick_stays(TEXT);
+}
+
+#[test]
+fn a_copy_by_number_stays_after_an_undo_a_fork_and_a_save() {
+    a_pick_stays(BY_NUMBER);
+}
+
+fn a_pick_stays(copier: &str) {
+    let (mut t, dec) = Table::new(copier);
     let options = t.offered(&dec);
     let posed = t.g.clone();
     for &want in &options {

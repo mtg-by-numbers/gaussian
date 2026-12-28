@@ -28,11 +28,6 @@ fn option(body: &str) -> String {
     format!(r#"{{"instructions":[{body}]}}"#)
 }
 
-#[test]
-fn choose_one_registers_its_kind() {
-    assert!(flow::KINDS.contains(&"Instruction::ChooseOne"));
-}
-
 /// CR 608.2d: the controller's choice between two lists lowers to one effect.
 #[test]
 fn a_two_option_choice_by_the_controller_lowers() {

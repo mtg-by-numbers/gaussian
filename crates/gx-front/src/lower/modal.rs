@@ -46,7 +46,7 @@
 use super::ability::{announcement, body, mana_cost};
 use super::filter::number;
 use super::lanes;
-use super::{Refusal, args, empty, kind, null, shape};
+use super::{Refusal, constant, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -55,22 +55,6 @@ use gx_ir::effect::{Body, Effect, TargetCount, TargetTotal};
 use gx_ir::flow::Cond;
 use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted, PickWhen};
 use gx_ir::value::Value as Num;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "ModeChooser::Controller",
-    "ModeChooser::OneOf",
-    "ModeMechanism::Announced",
-    "ModeAvailability::Any",
-    "ModePicking::PlayerChoice",
-    "ModeRepetition::OnceEach",
-    "ModeRepetition::MayRepeat",
-    "ModeAcceptance::Required",
-    "ModeTargetPolicy::MayShare",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/19";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -93,15 +77,6 @@ pub fn trigger(x: &Value) -> Option<Result<Body, Refusal>> {
         return None;
     }
     Some(lower(x, modes, false))
-}
-
-/// The constant `v` names, if it is one.
-fn constant(v: Option<&Value>) -> Option<i64> {
-    let v = v?;
-    if kind(v) != Some("Constant") {
-        return None;
-    }
-    args(v).int()
 }
 
 /// The fewest and most modes `count` names (CR 700.2), with the counts a condition decides
@@ -153,7 +128,7 @@ fn budget(v: Option<&Value>) -> Result<u8, Refusal> {
     if null(v) {
         return Ok(0);
     }
-    constant(v)
+    v.and_then(constant)
         .and_then(|n| u8::try_from(n).ok())
         .filter(|&n| n > 0)
         .ok_or_else(|| shape("modes budget"))

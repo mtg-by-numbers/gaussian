@@ -17,9 +17,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 /// `v` as a constant from 1.
 fn constant(v: &Value) -> Option<u8> {
-    (kind(v) == Some("Constant"))
-        .then(|| args(v).int())
-        .flatten()
+    super::constant(v)
         .and_then(|n| u8::try_from(n).ok())
         .filter(|n| *n > 0)
 }

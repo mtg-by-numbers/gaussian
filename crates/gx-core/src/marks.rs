@@ -74,6 +74,9 @@ pub mod link {
     /// Id on a permanent holding the player its controller chose as it entered
     /// (a seat; CR 607.2, 614.12).
     pub const CHOSEN_PLAYER: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::PLAYER);
+    /// Id on a permanent, or on a spell or ability on the stack, holding the card name chosen for
+    /// it (a name id; CR 201.4, 607.2d, 608.2d, 614.12).
+    pub const CHOSEN_NAME: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::NAME);
     /// Id on a spell on the stack holding how many +1/+1 counters effects had it enter with, over
     /// all of them (CR 614.1c, 614.12); read as it enters. An object-lifetime mark (CR 400.7).
     pub const ENTERS_WITH_PLUS: u16 = gx_prog::enter::ENTERS_WITH[0].link;
@@ -291,6 +294,11 @@ pub mod link {
     /// permanent, the same for a trigger of it that waits to be put there. Per-turn (the stack is empty
     /// as a turn begins); written and read by `act::while_over` alone.
     pub const WHILE_OVER: u16 = 0x7E95;
+    /// Id on an object that was one of two targets that must share a creature type, as it left: a
+    /// creature type it last had, one row for each (`LINK_BY_VALUE`), `u16::MAX` for every type and 0
+    /// for none (CR 205.3m, 608.2h). Per-turn (the stack is empty as a turn begins); written and read
+    /// by `act::left_types` alone.
+    pub const LEFT_TYPES: u16 = 0x7E97;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
@@ -314,11 +322,6 @@ pub mod link {
     /// (`trigger::madness`). An object-lifetime mark, so CR 400.7 ends it
     /// when the card leaves exile. Rules sub-orch run 27's.
     pub const MADNESS: u16 = 0x7F5E;
-    /// Id on a permanent its controller cast as a creature spell by suspend
-    /// (CR 702.62a): value 1 while it has haste. Staged with the entering
-    /// move; a control change sets it to 0 ("until you lose control of the
-    /// spell or the permanent it becomes"). An object-lifetime mark.
-    pub const SUSPEND_HASTE: u16 = 0x7F5F;
     /// Id on a card in exile that an effect gave suspend (CR 702.62a): value 1. Read only by
     /// `trigger::suspend`; an object-lifetime mark, so CR 400.7 ends it when the card leaves.
     pub const GIVEN_SUSPEND: u16 = 0x7FB1;
@@ -333,6 +336,10 @@ pub mod link {
     /// (CR 614.1c, 614.12a): its row operand the counter kinds, one in each byte, and
     /// `chosen::ALL_BUT` in its flags. Staged only: the entry stage of a `Replace` frame takes it out.
     pub const COUNTER_CHOICE: u16 = 0x7FB8;
+    /// Id of a staged "it enters under the control of an opponent of your choice" (CR 614.1c, 616.1b):
+    /// value the seat. Staged only: the entry stage of a `Replace` frame takes it out and names the
+    /// player in the move itself.
+    pub const ENTERS_UNDER: u16 = 0x7FB9;
     /// Id on a card its owner foretold (CR 702.143a, 702.143c): value
     /// `seat | turn << 3`, the seat that may cast it and the low 13 bits of
     /// the turn it was foretold in (`control::cast::origin::foretell`). Staged
@@ -355,7 +362,8 @@ pub mod link {
     pub const ACT_ONCE: u16 = 0x7F65;
     /// Id on a spell paid with rider mana whose creature filter it passed
     /// (CR 106.6, 601.2h): bit 0 for haste until end of turn, bit 1 for
-    /// indefinite haste while on the battlefield. Read as the permanent enters
+    /// indefinite haste while on the battlefield. A permission that gives the spell haste writes bit 0
+    /// too (CR 611.2c, `origin::top_permit::grant`). Read as the permanent enters
     /// (`mana::rider::entering`). An object-lifetime mark (CR 400.7).
     pub const MANA_RIDER: u16 = 0x7F68;
     /// Id on an object held by a delayed trigger record (CR 603.7c, 400.7):
@@ -495,6 +503,7 @@ pub mod link {
         (CHOSEN_WORD, "CHOSEN_WORD"),
         (CHOSEN_SIZE, "CHOSEN_SIZE"),
         (CHOSEN_PLAYER, "CHOSEN_PLAYER"),
+        (CHOSEN_NAME, "CHOSEN_NAME"),
         (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
@@ -625,6 +634,7 @@ pub mod link {
         (DONE_THIS_TURN, "DONE_THIS_TURN"),
         (EXCESS_DAMAGE, "EXCESS_DAMAGE"),
         (WHILE_OVER, "WHILE_OVER"),
+        (LEFT_TYPES, "LEFT_TYPES"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
         (ENTER_PRICE, "ENTER_PRICE"),
@@ -645,11 +655,11 @@ pub mod link {
         (LATER_OBJECT.0 + 5, "LATER_OBJECT_5"),
         (LATER_OBJECT.0 + 6, "LATER_OBJECT_6"),
         (LATER_OBJECT.1, "LATER_OBJECT_7"),
-        (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (GIVEN_SUSPEND, "GIVEN_SUSPEND"),
         (ENTERS_WHEN, "ENTERS_WHEN"),
         (ENTERED_KEYWORD, "ENTERED_KEYWORD"),
         (COUNTER_CHOICE, "COUNTER_CHOICE"),
+        (ENTERS_UNDER, "ENTERS_UNDER"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),

@@ -40,26 +40,6 @@ fn creatures_you_control() -> Num {
     }))
 }
 
-#[test]
-fn flow_registers_its_kinds() {
-    for k in [
-        "Instruction::If",
-        "Instruction::Optional",
-        "Condition::Compare",
-        "Condition::ObjectMatches",
-        "Condition::Not",
-        "Condition::AllOf",
-        "Condition::AnyOf",
-        "Condition::GiftPromised",
-        "EventSpec::Filtered",
-        "ObjectFilter::State",
-        "ObjectState::Kicked",
-        "ObjectFilter::KickedWith",
-    ] {
-        assert!(flow::KINDS.contains(&k), "{k}");
-    }
-}
-
 /// CR 608.2c: "if you control two or more creatures, draw a card" with no
 /// `otherwise`.
 #[test]

@@ -23,41 +23,6 @@ use gx_ir::flow::{Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
 use std::cell::RefCell;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Instruction::If",
-    "Instruction::Optional",
-    "Instruction::ChooseOne",
-    "Operation::ChooseAction",
-    "Condition::Compare",
-    "Condition::ObjectMatches",
-    "Condition::Not",
-    "Condition::AllOf",
-    "Condition::AnyOf",
-    "Condition::GiftPromised",
-    "Condition::ItsNeitherDayNorNight",
-    "Condition::ItsNight",
-    "EventSpec::Filtered",
-    "ObjectFilter::State",
-    "ObjectState::Kicked",
-    "ObjectState::Bargained",
-    "ObjectState::CostPaid",
-    "ObjectState::TributeNotPaid",
-    "ObjectState::CastDuringOwnMainPhase",
-    "CastCost::Spectacle",
-    "CastCost::Surge",
-    "CastCost::Sneak",
-    "CastCost::WebSlinging",
-    "ObjectFilter::KickedWith",
-    "ObjectFilter::Cast",
-    // CR 702.105a, 508.1: the attacked player has the most life (`mostlife`).
-    "ObjectFilter::AttackingDefender",
-    "Expr::AmongPlayers",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/25";
-
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
 fn paid_state(f: &Value) -> Option<Cond> {
@@ -247,6 +212,9 @@ pub(super) fn choose_action(a: &Value) -> Result<Effect, Refusal> {
         };
         let mut steps = Vec::new();
         for p in programs {
+            if kind(p) != Some("Program") {
+                return Err(shape("choose action option"));
+            }
             let ins = field(args(p), "instructions").arr().unwrap_or(&[]);
             steps.extend(super::ability::instructions_at(ins, steps.len())?);
         }
@@ -305,18 +273,22 @@ fn always_possible(e: &Effect) -> bool {
 
 /// An `If` instruction's arguments `a` (CR 608.2c).
 fn if_effect(a: &Value) -> Result<Effect, Refusal> {
+    let cond = condition(field(a, "condition"))?;
+    // Wrong compile: the "instead" branch is dropped for the base effect (CR 616.1a).
+    let then = effects(field(
+        a,
+        if toggle::on("instead-branch-dropped") {
+            "otherwise"
+        } else {
+            "then"
+        },
+    ))?;
+    let otherwise = effects(field(a, "otherwise"))?;
+    super::lanes::pay_by_cast::told_apart(&then, &otherwise)?;
     Ok(Effect::If {
-        cond: condition(field(a, "condition"))?,
-        // Wrong compile: the "instead" branch is dropped for the base effect (CR 616.1a).
-        then: effects(field(
-            a,
-            if toggle::on("instead-branch-dropped") {
-                "otherwise"
-            } else {
-                "then"
-            },
-        ))?,
-        otherwise: effects(field(a, "otherwise"))?,
+        cond,
+        then,
+        otherwise,
     })
 }
 

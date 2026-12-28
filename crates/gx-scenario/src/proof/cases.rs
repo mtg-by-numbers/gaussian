@@ -106,6 +106,7 @@ pub(super) struct Play<'a> {
     pub(super) one_sided: bool,
 }
 
+#[derive(Clone)]
 pub struct Shown {
     pub case: Case,
     /// Alternative legal prompt or shuffle-tape sequences (CR 608.2d, 609.3, 701.24b).

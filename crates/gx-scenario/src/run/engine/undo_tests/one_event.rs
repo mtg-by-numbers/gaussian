@@ -45,3 +45,14 @@ fn life_lost_beside_a_sacrifice_is_undone_saved_and_loaded() {
         "101/life-lost-is-not-seen-by-a-permanent-sacrificed-in-the-same-event",
     );
 }
+
+/// CR 903.9b: the owner's answer as their commander would be returned to their hand decides whether it was.
+#[test]
+fn a_commander_returned_to_hand_or_not_is_undone_saved_and_loaded() {
+    for name in [
+        "903/a-real-commander-that-goes-to-the-command-zone-instead-was-not-returned-to-hand",
+        "903/a-real-commander-its-owner-lets-return-to-hand-was-returned",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

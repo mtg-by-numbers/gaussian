@@ -3,6 +3,7 @@
 //! picks are kept for the instructions after it.
 
 use crate::filter::{ObjSet, PlayerRef, Prop};
+use crate::players::Seats;
 use crate::value::Value;
 
 /// The first id of a set a [`Pick`] keeps. [`ObjSet::Moved`] and its relatives
@@ -32,6 +33,10 @@ pub struct Pick {
     pub keep: u8,
     /// The id the objects offered and not picked are read by.
     pub rest: Option<u8>,
+    /// "Each player chooses": the whole pick is made once for each of these seats in turn, before
+    /// anything is done with a pick, and all the picks are one set (CR 101.4, 608.2d). The number is
+    /// the [`PlayerRef::Bound`] that names the seat in `by` and `from`.
+    pub each: Option<(Seats, u8)>,
 }
 
 /// What the objects of one [`Pick`] must have in common or add up to (CR 608.2d).

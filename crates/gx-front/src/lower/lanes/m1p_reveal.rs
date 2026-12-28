@@ -34,9 +34,6 @@ use gx_ir::filter::{CardType, Filter, ObjSet, Prop};
 use gx_ir::library::{Dest, Library, Rest};
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["KeywordAction::Discover"];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {

@@ -95,3 +95,6 @@ pub const STATE: u16 = counters::AT_STATE | needs::MARK;
 /// A trigger row's intervening condition on its own source (CR 603.4): [`STATE`]
 /// and the player and object the event names (`trigger::cond::holds`).
 pub const INTERVENING: u16 = STATE | needs::EVENT_PLAYER;
+/// The objects a permanent says can't be the targets of something (CR 115.1, 301.5, 303.4):
+/// `gx_core::control::player_rules` fills what the permanent is attached to.
+pub const GUARD: u16 = needs::ATTACHED;

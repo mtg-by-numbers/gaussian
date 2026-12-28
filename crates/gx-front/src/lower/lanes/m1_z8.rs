@@ -11,12 +11,6 @@ use crate::json::Value;
 use gx_ir::effect::Effect;
 use gx_ir::filter::ObjRef;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::ChangeCombat",
-    "CombatChange::Reselect",
-];
-
 /// This lane's hook: the reselect operation.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(change_combat),

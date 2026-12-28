@@ -5,7 +5,7 @@
 //! main phase (`PHASE | 3`) in the high byte: "after this main phase, there is an additional combat phase
 //! followed by an additional main phase". That adds a pair, whose second entry waits for the first
 //! (`control::turn`), and nothing when the turn is in no main phase.
-//! The op stages one `AddStep` of that phase following the phase the turn is
+//! The op stages one `AddStep` of that phase (or pair) following the phase the turn is
 //! in now (`PHASE | phase_of(cursor)`), so the plan walk runs it directly
 //! after this phase, newest first (`control::turn`, CR 500.8). When `seat` is
 //! not the active seat nothing is added (CR 500.10a, as `ADD_STEP`).
@@ -20,6 +20,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use super::super::{Exec, ExecError};
 use super::At;
 use crate::control::step::{PHASE, id, phase, phase_of};
+use crate::control::turn::join_newest;
 
 impl Exec<'_> {
     /// `ADD_COMBAT #phase, seat`.
@@ -54,14 +55,16 @@ impl Exec<'_> {
         {
             return Ok(());
         }
-        let row = |id: u8, after: u8| {
-            Event::new(K::AddStep, 0).with_c(u32::from(id) | u32::from(after) << 8)
-        };
-        self.stage(row(add, PHASE | now), pc)?;
         // Engine point (CR 500.8, wrong): no main phase follows the added combat.
-        if then_main && !gx_state::mutant::on("added-combat-without-its-main") {
-            self.stage(row(main, add), pc)?;
-        }
-        Ok(())
+        let main = if then_main && !gx_state::mutant::on("added-combat-without-its-main") {
+            main
+        } else {
+            0
+        };
+        let c = u32::from_le_bytes([add, PHASE | now, main, 0]);
+        self.stage(
+            Event::new(K::AddStep, 0).with_c(c).with_b(join_newest(g)),
+            pc,
+        )
     }
 }

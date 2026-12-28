@@ -297,6 +297,9 @@ the battlefield (`WHILE_ON_BATTLEFIELD`, 611.2a) or that and its phasing out
 already gone makes no record. "Until this card is cast from exile" (`UNTIL_CAST`, 611.2a) names
 the card its ability's cost exiled; `gx-core::control::cast::until_cast` ends it as that spell
 becomes cast (601.2i), and no check does: a card that leaves exile another way was not cast.
+"For as long as this card is encoded on that creature" (`WHILE_IN_EXILE`, 702.99c) names the card the
+resolving spell became in exile. The `Check` watch ends it as the card is there no more or its one creature has
+left the battlefield, whoever controls either; a card that did not get to exile makes no record.
 A clock kind `NEXT_TURN_OF` (7) holds a player-control
 effect (CR 724.1) until the turn of the seat in its `regs[0]` begins; it is a
 clock kind, so a record of it costs the turn-start sweep and nothing else. The priority loop runs the `Check` watch

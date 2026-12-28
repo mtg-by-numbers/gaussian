@@ -140,7 +140,7 @@ pub(super) fn of_copies(a: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// Whether instruction `x` makes copies of cards.
 fn copies_cards(x: &Value) -> bool {
-    kind(field(args(x), "operation")) == Some("CopyCards")
+    kind(x) == Some("Effect") && kind(field(args(x), "operation")) == Some("CopyCards")
 }
 
 /// `v` with the first instruction list in it that copies cards joined ([`join`]).

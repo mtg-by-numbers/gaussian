@@ -179,6 +179,10 @@ pub enum ObjRef {
     /// "this Equipment" inside "equipped creature has '...'". It is that very object as it was
     /// when the ability was activated or triggered (CR 400.7), last known once it left (608.2h).
     GrantingObject,
+    /// The other object of the trigger's event, beside the one it is about (CR 603.2): "that spell
+    /// or ability" of "whenever this creature becomes the target of a spell or ability". It is that
+    /// very object as it was then (CR 400.7), last known once it left the stack (608.2h).
+    EventOther,
 }
 
 /// One player the ability names.
@@ -218,6 +222,9 @@ pub enum PlayerRef {
     /// (CR 303.4, 701.3a): the player host of `ObjRef`, which is the ability's
     /// source in a Curse's own text. Nobody when it is attached to no player.
     EnchantedBy(ObjRef),
+    /// The player the ability's source chose as it entered, "the chosen player" (CR 607.2d,
+    /// 614.12). Nobody when none was chosen or that player left the game (CR 607.5a, 800.4a).
+    Chosen,
 }
 
 /// A set of players (CR 102.1, 102.3).
@@ -281,6 +288,8 @@ pub enum Relation {
     /// Controlled by the opponent whom the controller named to choose this target (CR 601.2c):
     /// "target creature of an opponent's choice they control". Any opponent, till one is named.
     NamedOpponent,
+    /// Controlled by the player the ability's source chose as it entered (CR 607.2d, 109.4).
+    ChosenPlayer,
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).
@@ -354,6 +363,9 @@ pub enum Filter {
     /// The object is the colour its source's controller chose as it entered
     /// (CR 607.2, 105.1).
     ChosenColour,
+    /// The object has the card name chosen for its source as it entered, or by the resolving
+    /// ability (CR 201.2a, 201.4, 607.2).
+    ChosenName,
     /// Attacking that player (CR 508.1b).
     AttackingPlayer(Relation),
     // M1L-25 (seam M1-IR2)
@@ -522,6 +534,10 @@ pub enum Filter {
     /// (CR 105.1, 105.2): read from the battlefield as the filter is tested.
     /// Colourless is no colour, so a set with no colour is shared with by none.
     SharesColourAmong(ColourAmong),
+    /// The object has the property in common with some object of the set (CR 109.3): "with the same
+    /// name as a card in your graveyard". The set is read as the filter is tested; it names no
+    /// object of the resolution.
+    SharesWithSet(SetProp, Box<ObjSet>),
     // #5152 spell with a target that matches (D-LABEL append)
     /// The spell has an object target that matches the filter (CR 115.1, 601.2c,
     /// 115.9b): read where a cost is set, after targets are chosen (CR 601.2f).
@@ -626,6 +642,21 @@ pub enum ColourAmong {
     MostCommonPermanents,
     /// Any colour of a creature the ability's controller controls (CR 109.4).
     YourCreatures,
+}
+
+/// How an object compares with the objects of a set ([`Filter::SharesWithSet`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SetProp {
+    /// It has a name in common with one of them (CR 201.2a).
+    Name,
+    /// It shares a colour with one of them (CR 105.2).
+    Colours,
+    /// It shares a card type with one of them (CR 205.2a).
+    CardTypes,
+    /// It shares a creature type with one of them (CR 205.3m).
+    CreatureTypes,
+    /// It shares a land type with one of them (CR 205.3i).
+    LandTypes,
 }
 
 /// A characteristic two objects can share ([`Filter::SharesWith`]).

@@ -113,7 +113,7 @@ fn a_milled_choice_to_battlefield_lowers() {
 /// CR 608.2d, 701.17a: a chosen milled card put on top of its owner's library lowers.
 #[test]
 fn a_milled_choice_to_library_lowers() {
-    let to_lib = r#"{"args":{"operation":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"Default","owner":{"kind":"Owner"},"position":"Top"}},"objects":{"args":1,"kind":"Selected"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}"#;
+    let to_lib = r#"{"args":{"operation":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","owner":{"kind":"Owner"},"position":"Top"}},"objects":{"args":1,"kind":"Selected"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}"#;
     let Some(r) = judge(&[MILL, &choose(0, "AbilityController", ONE), to_lib]) else {
         return;
     };

@@ -156,6 +156,18 @@ fn token_lowering_normalizes_subtypes_and_amass() {
     ));
 }
 
+/// CR 701.47a: the player who is told to amass does it. Only the ability's controller can so far;
+/// another player refuses by name.
+#[test]
+fn an_amass_of_another_player_is_refused() {
+    let r = effects_of(&json(
+        r#"{"kind":"Keyword","args":{"actor":{"kind":"One","args":{"kind":"ControllerOf",
+                "args":{"kind":"Target","args":{"index":0,"slot":0}}}},
+            "action":{"Amass":{"amount":{"kind":"Constant","args":2},"creature_type":"Zombie"}}}}"#,
+    ));
+    assert!(format!("{r:?}").contains("amass actor"), "{r:?}");
+}
+
 #[test]
 fn card_characteristics_and_other_subtype_sites_normalize() {
     let creature = lower(&face(

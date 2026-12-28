@@ -1,6 +1,6 @@
 //! The M1P-8b lane's lowering (`gx_front::lower::lanes::m1p_zonerepl`; CR 614.1a,
 //! 614.1c, 614.12, 113.6, 401.3): "creatures your opponents control enter
-//! tapped" lowers to `Repl::EntersTapped`, "an instant or sorcery card, not a
+//! tapped" lowers to `Repl::Entering`, "an instant or sorcery card, not a
 //! token, that would be put into a graveyard from anywhere is exiled instead"
 //! to `Repl::ToGraveyardInstead` and "if this would be put into a graveyard
 //! from anywhere, reveal it and shuffle it into its owner's library instead"
@@ -19,6 +19,7 @@ use gx_front::ir::filter::{CardType, Filter, Relation, Zone};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability, replace};
 use gx_front::ogram;
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, Repl};
 
 fn json(s: &str) -> Value {
@@ -74,7 +75,7 @@ fn replacement(schema: &Schema, f: &ogram::FaceRec, id: &str) -> Repl {
 fn your_lands_enter_untapped() {
     visit("e8d20361", |schema, f| {
         let got = replacement(schema, f, "e8d20361");
-        assert!(matches!(&got, Repl::EntersUntapped(Filter::AllOf(_))), "{got:?}");
+        assert!(matches!(&got, Repl::Entering(c) if c.to == Entering::Untapped && !c.uncast), "{got:?}");
     });
     let untapped = effect(r#"{"SetTapped":false}"#);
     let own = replacement_ability("Battlefield", &enter(SELF), &[untapped]);
@@ -87,10 +88,10 @@ fn opponents_creatures_enter_tapped() {
     visit("55f3c721", |schema, f| {
         assert_eq!(
             replacement(schema, f, "55f3c721"),
-            Repl::EntersTapped(Filter::AllOf(vec![
+            Changed::plain(Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),
                 Filter::Controller(Relation::Opponent),
-            ]))
+            ]), Entering::Tapped)
         );
     });
 }
@@ -169,16 +170,16 @@ fn the_control_shapes_lower() {
     );
     assert_eq!(
         ability::ability(&a).expect("lowers"),
-        Ability::Replacement(Repl::EntersTapped(Filter::AllOf(vec![
+        Ability::Replacement(Changed::plain(Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
             Filter::Controller(Relation::Opponent),
-        ])))
+        ]), Entering::Tapped))
     );
     // CR 614.1c, 614.12: "permanents enter tapped" (`Any`).
     let a = replacement_ability("Battlefield", &enter(r#"{"kind":"Any"}"#), &[tapped]);
     assert_eq!(
         ability::ability(&a).expect("lowers"),
-        Ability::Replacement(Repl::EntersTapped(Filter::Any))
+        Ability::Replacement(Changed::plain(Filter::Any, Entering::Tapped))
     );
     let shuffle = effect(r#"{"SetDestination":"OwnersLibraryShuffled"}"#);
     let a = replacement_ability(

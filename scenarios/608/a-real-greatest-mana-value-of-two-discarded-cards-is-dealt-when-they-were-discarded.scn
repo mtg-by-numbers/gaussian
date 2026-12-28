@@ -1,0 +1,66 @@
+# A sorcery (Oracle id 6e3b3a3f-e32f-4c72-a9fb-dd1e877876b6) draws two cards. Its controller then discards
+# two cards and a trigger deals damage to each creature: the greatest mana value among those two cards, 4, and
+# not their number or their sum (CR 603.12, 608.2h). The second time they do not discard and no trigger is made.
+scenario a-real-greatest-mana-value-of-two-discarded-cards-is-dealt-when-they-were-discarded
+cites 608.2h
+source cr-rule 603.12
+seats 3
+format commander
+tag discard damage trigger oracle multiplayer
+def "Card A" oracle 6e3b3a3f-e32f-4c72-a9fb-dd1e877876b6
+def "Card Two" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Card Four" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Four Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Five Bear" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 hand "Card A" as @t
+card p1 hand "Card Two" as @a
+card p1 hand "Card Four" as @b
+card p2 battlefield "Four Bear" as @x
+card p2 battlefield "Five Bear" as @y
+card p1 battlefield "Five Bear" as @z
+mana p1 {U}{R}{U}{R}{C}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 choose 1
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+stack 1
+damage @y 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @x graveyard
+damage @y 4
+damage @z 4
+stack 0
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p1 choose 0
+
+[expect]
+stack 0
+damage @y 4

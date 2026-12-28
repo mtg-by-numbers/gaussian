@@ -470,7 +470,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         t.lines.push(format!("COLLECT_NEXT s{s}"));
         s
     };
-    let mark = t.next;
+    let (mark, start) = (t.next, t.lines.len());
     let counters = counters
         .as_ref()
         .filter(|_| !crate::toggle::on("put-attacking-drops-counters"));
@@ -484,6 +484,9 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         _ => return Err("engine:put attacking shape".into()),
     }
     t.release(mark, c);
+    if t.this_way.read() {
+        super::results::arrived(Some((set_reg, start)), c, t)?;
+    }
     if !crate::toggle::on("put-card-attacking-not-attacking") {
         super::tokens::enter_attacking_in(set_reg, at.as_ref(), false, c, t)?;
     }

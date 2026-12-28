@@ -285,6 +285,10 @@ fn line_fixed(
         PlayerSet::One(PlayerRef::You) if !requires_you(set) => {
             Err("engine:sacrifice players".into())
         }
+        // CR 608.2c: what everybody picked, or left, at one time.
+        PlayerSet::All if matches!(set, ObjSet::Moved(gx_ir::effect::KEPT..)) && !t.batched => {
+            sacrifice_all_this_way(set, c, t)
+        }
         PlayerSet::All | PlayerSet::One(PlayerRef::You) => {
             let ObjSet::Zone {
                 zone: Zone::Battlefield,
@@ -519,12 +523,13 @@ fn choose_move_with(
         t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     }
     capture(set_reg, false, t)?;
+    let tested = super::look_back::picked(set_reg, c, t)?;
     t.lines.push(format!(
         "MOVE_SET s{set_reg}, #1, #{}",
         t.this_way.lki_flag()
     ));
     record_this_way(t);
-    Ok(())
+    super::look_back::arrived(tested, set_reg, t)
 }
 
 // "For each creature sacrificed (destroyed) this way" (CR 608.2c, 400.7j).

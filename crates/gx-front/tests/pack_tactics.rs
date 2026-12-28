@@ -183,7 +183,7 @@ fn another_history_beside_this_shape_keeps_its_refusal() {
     );
     let refused = lower::judge(&schema, &face(&both)).expect_err("mixed PlayerDid refuses");
     assert!(
-        refused.iter().any(|r| r == "PlayerHistory::PlayedLandNotFromHand"),
+        refused.iter().any(|r| r == "Condition::PlayerDid"),
         "{refused:?}"
     );
 }

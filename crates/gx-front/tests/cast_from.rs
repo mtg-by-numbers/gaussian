@@ -48,7 +48,6 @@ fn players(who: &str, zone: &str) -> String {
 
 #[test]
 fn a_cast_test_of_the_source_lowers_to_source_cast() {
-    assert!(flow::KINDS.contains(&"ObjectFilter::Cast"));
     fn lower(by: &str, from: &str) -> Result<Cond, String> {
         flow::condition(&test("Source", &cast(by, from)))
     }
@@ -358,7 +357,6 @@ fn real_caster_of_cost_and_source_faces_lower() {
 /// player's spells is not the hand of the one who asks, and is refused.
 #[test]
 fn a_count_of_the_spells_cast_may_ask_for_the_casters_hand() {
-    use gx_front::lower::cast_filter::exempt;
     use gx_front::lower::filter::number;
     use gx_ir::arith::{Expr, WatchEdge};
     use gx_ir::filter::{Filter, PlayerSet, Relation};
@@ -371,12 +369,6 @@ fn a_count_of_the_spells_cast_may_ask_for_the_casters_hand() {
         );
         parse(s.as_bytes()).expect("sample JSON parses")
     };
-    for k in ["PlayerRef::CasterOf", "ObjectRef::Candidate"] {
-        assert!(exempt(&history(YOU, "Cast", &of), k));
-        let not = format!(r#"{{"kind":"Not","args":{of}}}"#);
-        assert!(exempt(&history(YOU, "Cast", &not), k));
-        assert!(exempt(&history(ALL, "Cast", &of), k));
-    }
     let hand = Filter::AllOf(vec![
         Filter::CastFrom(Zone::Hand),
         Filter::Owner(Relation::You),

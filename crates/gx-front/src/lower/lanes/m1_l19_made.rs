@@ -8,9 +8,6 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::{args, kind};
 
-/// The parser kinds this lane lowers: none.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none; the functions are asked by `m1_l19`.
 pub const HOOKS: Hooks = Hooks::NONE;
 

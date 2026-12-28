@@ -126,7 +126,7 @@ pub(super) type Target = (usize, Option<(u16, u8)>, Exceptions);
 
 fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
-        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
+        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::own::create_ctl(ev));
         return Some(EnterInfo {
             card,
             face,

@@ -50,8 +50,9 @@ pub use gx_state::scratch::n4::Scratch;
 /// Seats of the layout.
 pub const N: usize = lay::N;
 
-/// Wire protocol version (17).
-pub const VERSION: i64 = 1;
+/// Wire protocol version (17). 2: a decision's `tag` counts the seat's own decisions, `over` has no
+/// count of all seats' decisions, and `seq` counts the messages to one recipient.
+pub const VERSION: i64 = 2;
 
 /// What a session is created from: the host's decks and table settings.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -79,7 +80,7 @@ pub struct Setup {
 /// A seat's answer: one option id, or several for a declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answer {
-    /// The decision's tag, as sent.
+    /// The decision's tag, as sent: [`Session::tag`].
     pub tag: u32,
     /// Option ids; a declaration's are applied in option-list order.
     pub ids: Vec<u32>,
@@ -187,8 +188,14 @@ pub struct Session<P: Program> {
     chain: u64,
     defs: [Defs; N],
     out: [Vec<String>; N],
-    seq: u64,
+    /// How many messages each seat was written, and last the viewer that is no seat. One count for
+    /// all would tell a seat by its gaps that another one was asked something (CR 400.2, 103.6).
+    told: [u64; N + 1],
     decisions: u64,
+    /// How many decisions each seat was posed: the last is the `tag` its answer names. The engine's own
+    /// tag counts over all seats, so it would tell a seat that another one was asked something
+    /// (CR 400.2, 103.6).
+    asked: [u32; N],
     /// Each seat's decisions answered (a native seat's `Ctx::ordinal`).
     ordinals: [u32; N],
     /// The decision answered just before the posed one, if any: what tells a
@@ -263,8 +270,9 @@ impl<P: Program> Session<P> {
             chain: gx_log::log::SEED,
             defs: Default::default(),
             out: Default::default(),
-            seq: 0,
+            told: [0; N + 1],
             decisions: 0,
+            asked: [0; N],
             ordinals: [0; N],
             prev: None,
             dealt,
@@ -349,6 +357,11 @@ impl<P: Program> Session<P> {
 
     /// Records outcome `o` as the session's state, listing a decision once.
     fn settle(&mut self, o: Outcome) {
+        if let Outcome::Decision(d) = &o
+            && let Some(n) = self.asked.get_mut(usize::from(d.answerer))
+        {
+            *n += 1;
+        }
         self.state = match o {
             Outcome::Decision(d) => State::Posed(posed::pose(
                 &mut self.g,
@@ -368,6 +381,13 @@ impl<P: Program> Session<P> {
             State::Posed(p) => Some(p),
             _ => None,
         }
+    }
+
+    /// The tag of the posed decision, as its answerer is told it: the number of the decision among those
+    /// posed to that seat.
+    pub fn tag(&self) -> Option<u32> {
+        let seat = self.posed()?.decision.answerer;
+        self.asked.get(usize::from(seat)).copied()
     }
 
     /// Where the game is.
@@ -673,8 +693,9 @@ impl<P: Program> Session<P> {
         if d.answerer != seat {
             return Err(Refusal::NotYours { seat });
         }
-        if d.tag != tag {
-            return Err(Refusal::Stale { want: d.tag });
+        let want = self.tag().unwrap_or(0);
+        if tag != want {
+            return Err(Refusal::Stale { want });
         }
         Ok(d)
     }

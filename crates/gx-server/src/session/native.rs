@@ -45,6 +45,7 @@ impl<P: Program> Session<P> {
         policy: &mut Baseline,
         facts: Option<&CardFacts>,
     ) -> Option<Answer> {
+        let tag = self.tag()?;
         let State::Posed(p) = &mut self.state else {
             return None;
         };
@@ -76,7 +77,7 @@ impl<P: Program> Session<P> {
             p.codes = codes;
         }
         Some(Answer {
-            tag: d.tag,
+            tag,
             ids: vec![id?],
         })
     }

@@ -1,0 +1,36 @@
+# A sorcery (Oracle id 800cfd70-6a97-40eb-8dc0-40b762e4db76) returns a creature card and then an Aura card
+# and an Equipment card, both attached to that creature (CR 303.4i, 608.2f).
+scenario a-real-return-of-two-cards-attached-to-the-creature-returned-before-them
+cites 110.1
+source cr-rule 110.1
+seats 3
+format commander
+tag aura equipment attach target oracle multiplayer
+def "Card A" oracle 800cfd70-6a97-40eb-8dc0-40b762e4db76
+def "Thorn Ward" oracle 06548af1-4fda-435c-ac32-bbf7afafb34e
+def "Iron Spur" oracle 190cdc23-fa05-475f-b853-471ca0f21b71
+def "Four Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 graveyard "Four Bear" as @a
+card p1 graveyard "Thorn Ward" as @w
+card p1 graveyard "Iron Spur" as @e
+card p1 battlefield "Four Bear" as @o
+mana p1 {W}{W}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @a target @w target @e
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a battlefield
+attached @w @a
+attached @e @a

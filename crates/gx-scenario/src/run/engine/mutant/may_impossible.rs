@@ -12,6 +12,8 @@ group! {
     MayHiddenUncastableAsked,
     /// "You may gain life" is asked of a player who can't gain life, and "if you do" follows (wrong, CR 118.12, 119.7).
     StoppedGainOffered,
+    /// A creature that can't be turned face up offers the action to do so (wrong, CR 101.2, 116.2b).
+    BarredTurnUpOffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -19,6 +21,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MayTapOfGoneAsked, "may-tap-of-gone-asked"),
     (M::MayHiddenUncastableAsked, "may-hidden-uncastable-asked"),
     (M::StoppedGainOffered, "stopped-gain-offered"),
+    (M::BarredTurnUpOffered, "barred-turn-up-offered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -42,6 +45,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12"],
         &["a-real-may-gain-life-is-no-choice-for-a-player-who-cannot-gain"],
     ),
+    (
+        M::BarredTurnUpOffered,
+        &["116.2b"],
+        &["a-real-aura-keeps-a-face-down-creature-face-down-until-it-leaves"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -49,4 +57,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MayTapOfGoneAsked, "gx-core::exec::choice"),
     (M::MayHiddenUncastableAsked, "gx-core::exec::choice"),
     (M::StoppedGainOffered, "gx-core::exec::choice"),
+    (M::BarredTurnUpOffered, "gx-core::control::special"),
 ];

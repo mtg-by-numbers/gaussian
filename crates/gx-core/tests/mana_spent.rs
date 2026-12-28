@@ -502,10 +502,10 @@ fn leave(w: &mut W, sl: usize, dest: u8) {
     });
 }
 
-/// The six marks of a permanent or its copy that no reader finds again once
+/// The five marks of a permanent or its copy that no reader finds again once
 /// the object is gone: the chosen size (read by `chars` for a permanent), the
-/// madness mark (read when it is set, from the batch), suspend's and an
-/// alternative cost's haste (`ce::riot` needs the incarnation to match), the
+/// madness mark (read when it is set, from the batch), an alternative cost's
+/// haste (`ce::riot` needs the incarnation to match), the
 /// mana rider (read as the spell enters) and the prepared copy's tag (read for
 /// a copy in exile).
 #[test]
@@ -514,7 +514,6 @@ fn the_sweep_frees_an_object_mark_of_a_gone_object_and_keeps_a_live_ones() {
     let marks = [
         link::CHOSEN_SIZE,
         link::MADNESS,
-        link::SUSPEND_HASTE,
         link::ALT_HASTE,
         link::MANA_RIDER,
         link::PREPARED_COPY,

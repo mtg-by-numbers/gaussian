@@ -11,7 +11,7 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::filter::and;
-use gx_front::lower::{ability, families};
+use gx_front::lower::{ability};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
@@ -299,29 +299,10 @@ fn a_plain_tap_cost_is_still_the_sources_own() {
     );
 }
 
-/// The kinds the lowering now has a case for. `Count::AnyNumber` is not on
-/// the shared list: it stands on the pick lane's (`lanes::pick_set`), and each
-/// reader of a count refuses the positions it does not read.
-#[test]
-fn the_new_kinds_are_fully_lowered() {
-    for k in [
-        "CostPart::Constrained",
-        "SelectionConstraint::TotalProperty",
-        "ActivationOrigin::Crew",
-    ] {
-        assert!(
-            families::lowered(k) || gx_front::lower::LOWERED.contains(&k),
-            "{k}"
-        );
-    }
-    assert!(!gx_front::lower::LOWERED.contains(&"Count::AnyNumber"));
-}
-
 /// A count of "any number" outside a tap cost keeps its own refusal
 /// (CR 602.2b).
 #[test]
 fn any_number_outside_the_cost_position_is_still_refused() {
-    assert!(!gx_front::lower::LOWERED.contains(&"Count::AnyNumber"));
     let sacrifice = r#"{"Sacrifice":{"choose":"AnyNumber",
         "objects":{"args":{"kind":"Source"},"kind":"One"}}}"#;
     assert_eq!(refused(ordinary(sacrifice)), "shape:cost count");

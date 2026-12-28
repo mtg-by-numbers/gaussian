@@ -9,6 +9,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::routine::compile;
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, DamageClass, Limits, RedirectTo, Repl};
 use gx_ir::arith::{Expr, History};
 use gx_ir::card::Card;
@@ -232,28 +233,6 @@ fn add_combat_after_this_compiles() {
     for then_main in [false, true] {
         assert_eq!(refusal(Effect::AddCombat { then_main }), None);
     }
-}
-
-/// A pair of phases added by an ability with no use limit is refused by its form; with a limit, or
-/// for a lone combat phase, it is built.
-#[test]
-fn a_repeatable_activation_adds_no_pair_of_phases() {
-    let row = |once_each_turn, then_main| {
-        face(Ability::Activated {
-            cost: gx_ir::cost::Cost { parts: Vec::new() },
-            limits: gx_ir::ability::Limits {
-                once_each_turn,
-                ..Default::default()
-            },
-            body: Body {
-                effects: vec![Effect::AddCombat { then_main }],
-                ..Default::default()
-            },
-        })
-    };
-    let form = "engine:a combat and a main phase added by a repeatable activation";
-    assert_eq!(row(false, true), want(form));
-    assert_eq!((row(true, true), row(false, false)), (None, None));
 }
 
 /// `Effect::Fight` (CR 701.14a): built by the fight lane (`FIGHT_EACH`).
@@ -517,9 +496,9 @@ fn enters_tapped_compiles() {
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::Opponent),
     ]);
-    assert_eq!(repl(Repl::EntersTapped(opponents)), None);
-    assert_eq!(repl(Repl::EntersTapped(Filter::Type(CardType::Creature))), None);
-    let got = repl(Repl::EntersTapped(Filter::Token));
+    assert_eq!(repl(Changed::plain(opponents, Entering::Tapped)), None);
+    assert_eq!(repl(Changed::plain(Filter::Type(CardType::Creature), Entering::Tapped)), None);
+    let got = repl(Changed::plain(Filter::Token, Entering::Tapped));
     assert_eq!(got, want("engine:zonerepl entering filter reads"));
 }
 

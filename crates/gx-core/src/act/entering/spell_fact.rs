@@ -135,6 +135,11 @@ pub(super) fn read<G: EmitStore + ?Sized>(
             let n = crate::control::commander::casts(g, ctl);
             Some(u16::try_from(n).unwrap_or(u16::MAX))
         }
+        counted::LIFE => {
+            let ctl = usize::from(super::own::counted_ctl(g, si, ev));
+            let life = g.regions().seats.get(ctl).map_or(0, |s| s.life);
+            Some(u16::try_from(life.max(0)).unwrap_or(u16::MAX))
+        }
         _ => None,
     }
 }

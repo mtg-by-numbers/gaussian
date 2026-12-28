@@ -42,25 +42,6 @@ use gx_ir::filter::PlayerSet;
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CopyEach, CopyExcept, CopyTokens};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): a card
-/// whose copy carries an exception refuses by the exception's kind.
-pub const KINDS: &[&str] = &[
-    "TokenRecipe::Copy",
-    "TokenRecipe::CopyEach",
-    "CopyException::SetPowerToughness",
-    "CopyException::Colors",
-    "CopyException::Subtypes",
-    "CopyException::SetTypes",
-    "CopyException::AddCardTypes",
-    "CopyException::SetCardTypes",
-    "CopyException::AddSupertypes",
-    "CopyException::RemoveSupertypes",
-    "CopyException::AddAbilities",
-    "CopyException::AddCurrentAbility",
-    "CopyException::SetName",
-    "CopyColors::Listed",
-];
-
 /// The names of an exception's list argument.
 fn names(v: &Value) -> Option<Vec<&str>> {
     v.arr()?.iter().map(Value::str).collect()
@@ -198,89 +179,8 @@ pub(crate) fn except(list: &Value) -> Result<CopyExcept, Refusal> {
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether `sel` chooses `Exactly(Constant(1))` object.
-fn exactly_one(sel: &Value) -> bool {
-    sel.get("choose")
-        .and_then(|c| c.get("Exactly"))
-        .filter(|x| kind(x) == Some("Constant"))
-        .and_then(|x| args(x).int())
-        == Some(1)
-}
-
-/// Whether activation cost part `part` moves exactly one object (CR 400.7j).
-fn moves_one(part: &Value) -> bool {
-    if let Some(m) = part.get("Move")
-        && let Some([sel]) = m.get("selections").and_then(Value::arr)
-    {
-        return exactly_one(sel);
-    }
-    part.get("Sacrifice").is_some_and(exactly_one)
-}
-
-/// Whether `v` is a single-recipe `CreateTokens` copy of the one object cost
-/// part `k` of `parts` moved (`CostObjects { Activation, After, Performed }`).
-fn copy_performed(v: &Value, parts: &[Value]) -> bool {
-    if kind(v) != Some("CreateTokens") {
-        return false;
-    }
-    let Some([tok]) = args(v).get("tokens").and_then(Value::arr) else {
-        return false;
-    };
-    let Some(obj) = tok.get("recipe").and_then(|r| r.get("Copy")).and_then(|c| c.get("object"))
-    else {
-        return false;
-    };
-    let Some(idx) = crate::lower::filter::paid_object(obj, ("After", "Performed")) else {
-        return false;
-    };
-    let payment = args(obj)
-        .get("objects")
-        .and_then(|o| args(o).get("payment"))
-        .and_then(Value::str);
-    payment == Some("Activation") && parts.get(usize::from(idx)).is_some_and(moves_one)
-}
-
-/// Counts `(total, matched)` `CostObjectView::Performed` nodes inside `v`.
-fn tally_performed(v: &Value, parts: &[Value], n: &mut [u32; 2]) {
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally_performed(x, parts, n));
-    }
-    let Some(members) = v.obj() else { return };
-    if kind(v) == Some("CostObjects")
-        && args(v).get("view").and_then(Value::str) == Some("Performed")
-    {
-        n[0] += 1;
-    }
-    if copy_performed(v, parts) {
-        n[1] += 1;
-    }
-    members
-        .iter()
-        .for_each(|(_, x)| tally_performed(x, parts, n));
-}
-
-/// Exempts `CostObjectView::Performed` strictly inside an `Activated` ability
-/// whose every `Performed` node is a token copy of one object moved by a cost
-/// part (CR 400.7j, 707.2).
-fn exempt(a: &Value, k: &str) -> bool {
-    if k != "CostObjectView::Performed" || kind(a) != Some("Activated") {
-        return false;
-    }
-    let Some(parts) = args(a)
-        .get("cost")
-        .and_then(|c| c.get("parts"))
-        .and_then(Value::arr)
-    else {
-        return false;
-    };
-    let mut n = [0; 2];
-    tally_performed(a, parts, &mut n);
-    n[0] > 0 && n[0] == n[1]
-}
 
 /// `CreateTokens` whose one recipe is a `Copy`; `None` for every other
 /// operation and recipe.

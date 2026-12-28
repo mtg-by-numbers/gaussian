@@ -20,6 +20,9 @@ group! {
     /// A characteristic of the moved card is read of the ability's source (wrong,
     /// CR 608.2h).
     SourceRead,
+    /// "Returned to your hand this way" holds of a card put into the command zone instead
+    /// (wrong, CR 614.6, 903.9b).
+    TargetAsked,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -30,6 +33,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::FilterIgnored => "earlier-filter-ignored",
         M::AssumedDone => "earlier-assumed-done",
         M::SourceRead => "earlier-source-read",
+        M::TargetAsked => "returned-this-way-anywhere",
     }
 }
 
@@ -73,6 +77,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-dying-creature-costs-life-for-the-mana-value-of-the-card-it-exiled"],
     ),
+    (
+        M::TargetAsked,
+        &["903.9b"],
+        &[
+            "a-real-commander-that-goes-to-the-command-zone-instead-was-not-returned-to-hand",
+            "a-real-commander-that-goes-to-the-command-zone-instead-deals-no-damage-by-its-power",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -82,4 +94,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FilterIgnored, "gx-front::lower::lanes::m1_earlier"),
     (M::AssumedDone, "gx-front::lower::found_read"),
     (M::SourceRead, "gx-front::lower::lanes::m1_earlier"),
+    (M::TargetAsked, "gx-front::lower::misread"),
 ];

@@ -17,10 +17,26 @@ group! {
     ObjectRuleIsItsObjects,
     /// "Can't play lands" is not read (CR 101.2, 305.2).
     LandPlayBanUnread,
+    /// A land that can't enter the battlefield is offered as a land play (CR 101.2).
+    LandThatCantEnterOffered,
+    /// "Creature cards in graveyards can't enter" reads the permanent the card would be, not the card (CR 712.6a).
+    ZoneBanReadsThePermanent,
     /// A maximum hand size that is changed is no maximum (CR 402.2).
     ChangedHandSizeIsNone,
     /// A legend that is spared still counts as one of its name (CR 704.5j).
     ExemptLegendStillCounted,
+    /// "Can't be the target of" is not read (CR 115.1).
+    TargetBanUnread,
+    /// "Your opponents control" is asked of an ability's source, not of the ability (CR 113.8).
+    TargetBanReadsTheSourcesController,
+    /// The least life damage leaves holds against any loss of life (CR 119.3, 614.1).
+    LifeFloorStopsAnyLoss,
+    /// Each of the sources that deal damage at once is held against the whole life total (CR 510.2).
+    LifeFloorForEachSource,
+    /// "Can't untap more than" is not read (CR 502.3).
+    UntapLimitUnread,
+    /// Such a limit is on every permanent, whatever it names (CR 502.3).
+    UntapLimitOnAnything,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,8 +47,19 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ObjectRuleUnread, "object-rule-unread"),
     (M::ObjectRuleIsItsObjects, "object-rule-is-its-objects"),
     (M::LandPlayBanUnread, "land-play-ban-unread"),
+    (M::LandThatCantEnterOffered, "land-that-cant-enter-offered"),
+    (M::ZoneBanReadsThePermanent, "zone-ban-reads-the-permanent"),
     (M::ChangedHandSizeIsNone, "changed-hand-size-is-none"),
     (M::ExemptLegendStillCounted, "exempt-legend-still-counted"),
+    (M::TargetBanUnread, "target-ban-unread"),
+    (
+        M::TargetBanReadsTheSourcesController,
+        "target-ban-reads-the-sources-controller",
+    ),
+    (M::LifeFloorStopsAnyLoss, "life-floor-stops-any-loss"),
+    (M::LifeFloorForEachSource, "life-floor-for-each-source"),
+    (M::UntapLimitUnread, "untap-limit-unread"),
+    (M::UntapLimitOnAnything, "untap-limit-on-anything"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -83,8 +110,69 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::ObjectRuleIsItsObjects, &["101.2", "704.5j"], &[SPELL, LEGENDS]),
     (M::LandPlayBanUnread, &["101.2", "305.2"], &[LANDS, TURN]),
+    (
+        M::LandThatCantEnterOffered,
+        &["101.2"],
+        &[
+            "a-land-that-cant-enter-from-the-graveyard-is-not-offered-as-a-land-play",
+            "a-land-that-cant-enter-from-the-library-is-not-offered-as-a-land-play",
+            "no-land-is-played-from-a-graveyard-whose-permanent-cards-cant-enter",
+        ],
+    ),
+    (
+        M::ZoneBanReadsThePermanent,
+        &["101.2"],
+        &[
+            "a-creature-card-with-a-land-on-its-back-cant-enter-from-a-graveyard-as-that-land",
+            "a-sorcery-card-with-a-land-on-its-back-is-no-permanent-card-in-a-graveyard",
+            "a-land-card-in-a-graveyard-is-no-creature-card-though-lands-on-the-battlefield-are",
+            "a-card-returned-from-a-graveyard-is-read-as-it-lies-there",
+        ],
+    ),
     (M::ChangedHandSizeIsNone, &["402.2"], &[HAND]),
     (M::ExemptLegendStillCounted, &["704.5j"], &[TOKENS]),
+    (
+        M::TargetBanUnread,
+        &["101.2"],
+        &[
+            "a-real-creature-that-red-sources-cant-target-is-open-to-other-ones",
+            "a-real-spell-whose-target-cant-be-its-target-any-more-does-nothing",
+            "a-real-card-in-any-graveyard-cant-be-a-target-while-the-rule-lasts",
+            "a-real-aura-names-the-opponents-of-its-controller-not-of-the-creatures",
+        ],
+    ),
+    (
+        M::TargetBanReadsTheSourcesController,
+        &["113.8"],
+        &["a-real-ability-of-a-creature-that-changed-hands-is-still-its-controllers"],
+    ),
+    (
+        M::LifeFloorStopsAnyLoss,
+        &["616.1f"],
+        &["a-real-life-floor-stops-damage-and-no-other-loss-of-life"],
+    ),
+    (
+        M::LifeFloorForEachSource,
+        &["120.3f"],
+        &["real-damage-dealt-at-once-stops-at-the-life-floor-and-stays-whole"],
+    ),
+    (
+        M::UntapLimitUnread,
+        &["502.3"],
+        &[
+            "a-real-limit-on-what-untaps-lets-the-active-player-choose-which",
+            "two-real-limits-on-what-untaps-hold-together",
+            "a-real-limit-on-what-untaps-binds-whom-it-names-while-it-holds",
+        ],
+    ),
+    (
+        M::UntapLimitOnAnything,
+        &["502.3"],
+        &[
+            "a-real-limit-on-what-untaps-lets-the-active-player-choose-which",
+            "two-real-limits-on-what-untaps-hold-together",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -98,6 +186,17 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ObjectRuleUnread, "gx-core::control::player_rules"),
     (M::ObjectRuleIsItsObjects, "gx-core::control::player_rules"),
     (M::LandPlayBanUnread, "gx-core::control::land"),
+    (M::LandThatCantEnterOffered, "gx-core::control::land"),
+    (
+        M::ZoneBanReadsThePermanent,
+        "gx-core::replace::program_filter",
+    ),
     (M::ChangedHandSizeIsNone, "gx-core::control::player_rules"),
     (M::ExemptLegendStillCounted, "gx-core::control::sba"),
+    (M::TargetBanUnread, "gx-core::target"),
+    (M::TargetBanReadsTheSourcesController, "gx-core::target"),
+    (M::LifeFloorStopsAnyLoss, "gx-core::replace"),
+    (M::LifeFloorForEachSource, "gx-core::replace"),
+    (M::UntapLimitUnread, "gx-core::control::step"),
+    (M::UntapLimitOnAnything, "gx-core::control::step"),
 ];

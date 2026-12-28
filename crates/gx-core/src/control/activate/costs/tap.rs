@@ -243,25 +243,15 @@ pub(super) fn cant_event<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 
 /// Whether a `class::CANT` replacement drops `ev` (CR 614.17c); the error of a view that cannot be
 /// read.
-pub(super) fn forbidden<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn forbidden<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ev: &Event,
 ) -> Result<bool, StepError> {
-    cx.pull(ViewId::Chars)?;
-    cx.pull(ViewId::ReplIndex)?;
-    let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
-    if ev.event_kind().is_some_and(|k| !idx.has_cant(k)) {
-        return Ok(false);
-    }
-    let ch = cx.d.view();
-    let cand = crate::replace::probe(
-        cx.g,
-        cx.env.derive.prog,
-        &idx,
-        &ch,
-        ev,
-        &repl_index::EMPTY,
-        &[],
-    );
-    Ok(!repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1)
+    crate::replace::barred(cx.g, cx.d, &mut cx.env.derive, (ev, &[]))
+        .map_err(|e| crate::control::act_error(e.into(), StepError::Derive))
 }

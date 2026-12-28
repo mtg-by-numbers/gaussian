@@ -1,0 +1,124 @@
+# Four seats. The spell is exiled as it resolves. As p1's next precombat main phase begins a
+# copy is made in exile, which p1 casts free; no other player's main phase makes one. Declined
+# the turn after, the copy ceases to exist, and the trigger comes again all the same.
+scenario a-real-paradigm-spell-is-exiled-and-its-copy-cast-each-turn
+cites 702.192a
+source cr-rule 702.192a
+seats 4
+format commander
+tag keyword delayed copy cast counter oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle c8d22139-7b25-4bb1-b0d9-d4c622401edf
+
+[setup]
+card p1 hand "Stand-in Growth" as @g
+card p1 battlefield "Stand-in Bear" as @b
+await-copy @y @g
+mana p1 {3}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g exile
+counter @b +1/+1 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+stack 0
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 2
+
+[actions]
+p1 choose @y
+
+[expect]
+stack 1
+zone @g exile
+count p1 exile 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 4
+count p1 exile 1
+count p1 graveyard 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+stack 0
+count p1 exile 1
+counter @b +1/+1 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+stack 1

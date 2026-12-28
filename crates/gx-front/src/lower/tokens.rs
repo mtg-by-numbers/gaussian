@@ -32,18 +32,6 @@ use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value as Num;
 use std::collections::BTreeMap;
 
-/// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 8] = [
-    "Operation::CreateTokens",
-    "Operation::FightEach",
-    "ObjectSet::Created",
-    "TokenRecipe::Defined",
-    "TokenName::FromSubtypes",
-    "TokenName::Explicit",
-    "TokenWords::CreatingEffect",
-    "TokenWords::Rules",
-];
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
@@ -176,15 +164,21 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     let mut out = Vec::with_capacity(list.len());
     for t in list {
-        let Some(d) = field(t, "recipe").get("Defined") else {
-            let k = field(t, "recipe")
-                .obj()
-                .and_then(|m| m.first())
-                .map_or("?", |(k, _)| k.as_str());
-            return Err(format!("TokenRecipe::{k}"));
+        let (made_face, size) = match field(t, "recipe").get("Named") {
+            Some(n) => (named(n, field(t, "words"))?, None),
+            None => {
+                let Some(d) = field(t, "recipe").get("Defined") else {
+                    let k = field(t, "recipe")
+                        .obj()
+                        .and_then(|m| m.first())
+                        .map_or("?", |(k, _)| k.as_str());
+                    return Err(format!("TokenRecipe::{k}"));
+                };
+                let (mut f, size) = size::face(d, !tapped && seats.is_none())?;
+                super::predefined::complete(&mut f, t)?;
+                (f, size)
+            }
         };
-        let (mut made_face, size) = size::face(d, !tapped && seats.is_none())?;
-        super::predefined::complete(&mut made_face, field(t, "words"));
         let made = Box::new(CreateTokens {
             count: number(field(t, "amount"))?,
             who,
@@ -207,6 +201,16 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         Ok(out)
     }
+}
+
+/// A recipe that is a card's name alone (CR 111.11). `words` says where the
+/// data took the face from: only the rules give one by name.
+fn named(n: &Value, words: &Value) -> Result<TokenFace, Refusal> {
+    let name = n.str().filter(|n| !n.is_empty());
+    let Some(name) = name.filter(|_| words.str() == Some("Rules")) else {
+        return Err("TokenRecipe::Named".into());
+    };
+    Ok(TokenFace::of_card(name))
 }
 
 /// The arguments of one single-effect `CreateTokens` operation.
@@ -345,9 +349,13 @@ fn explore(a: &Value, x: &Value) -> Result<Effect, Refusal> {
 
 /// Lowers `KeywordAction::Amass` (CR 701.47a) into its two halves: a 0/0 black
 /// Army token of the subtype when you control no Army, then [`Effect::Amass`]
-/// (choose an Army, counters, the subtype).
-fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
+/// (choose an Army, counters, the subtype). Both halves are the ability's
+/// controller's, so another actor refuses by shape.
+fn amass(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     use gx_ir::filter::{Colour, Filter, Relation, Zone};
+    if player_set(field(a, "actor"))? != PlayerSet::One(PlayerRef::You) {
+        return Err(super::shape("amass actor"));
+    }
     let sub = match field(x, "creature_type").str() {
         Some(s) if super::statics::check_keys(x, &["amount", "creature_type"]).is_ok() => {
             subtype(s)
@@ -466,7 +474,7 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         return r;
     }
     if let Some(x) = act.get("Amass") {
-        return amass(x);
+        return amass(a, x);
     }
     if let Some(x) = act.get("Incubate") {
         return incubate(a, x);

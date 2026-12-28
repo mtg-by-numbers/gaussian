@@ -51,6 +51,9 @@
 //! of a permanent that passes the filter (CR 614.1c, 614.12, 707.2, 707.9a). Another exception
 //! refuses by its kind, another zone or duration `shape:enter copy zone`, `shape:enter copy until`.
 //!
+//! The change `SetController` to one of the opponents of its controller lowers to
+//! [`Choose::Under`](gx_ir::enter::Choose::Under) (CR 616.1b); any other player refuses `shape:enter controller`.
+//!
 //! An entry change `CountersOfChoice` lowers to [`Entry::either`] (CR 614.1c, 614.12a); a number that is
 //! no constant, or several counters of one chosen kind, refuses `shape:enter counter choice`.
 //!
@@ -78,42 +81,6 @@ use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Ability::Replacement",
-    "ReplacementActive::SourceEntering",
-    "ReplacementEvent::Enter",
-    "Operation::ModifyEvent",
-    "EventChange::SetTapped",
-    "EventChange::AddCounters",
-    // "Enters prepared" (CR 723.3a, 614.1c).
-    "EventChange::Entry",
-    "BattlefieldState::Prepared",
-    // "Escapes with counters" (CR 702.138c): the event's escaped state.
-    "ObjectState::Escaped",
-    // The optional enter-as-a-copy choice (CR 614.1c, 707.2).
-    "BattlefieldState::CopyOf",
-    // Counters of kinds its controller chooses (CR 614.1c, 614.12a).
-    "BattlefieldState::CountersOfChoice",
-    "Instruction::Optional",
-    // The X of the spell the permanent was (CR 107.3m); lowered to `Num::X`
-    // by `filter::number` and checked at compile time per site.
-    "Expr::CastX",
-    // The entry choice (CR 614.1c) and the filter leaf that reads it (CR 607.2).
-    "Operation::ChooseValue",
-    "ValueKind::CreatureType",
-    "ValueKind::Color",
-    "ChoiceCount::Exactly",
-    "ObjectFilter::Chosen",
-    // "Choose a colour": the option of any colour.
-    "Operand::Term[ChoosableColor/AnyColor]",
-    // The reveal-land payment (CR 701.20a, 118.12).
-    "CostPart::Reveal",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/21";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -625,55 +592,36 @@ fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The entry choice of a `ChooseValue` operation's arguments `a` into `e`:
-/// its controller chooses one creature type or one colour, with no exceptions
-/// (CR 614.1c, 205.3m, 105.1). Anything else is `shape:enter choice`.
+/// The entry choice of a `ChooseValue` operation's arguments `a` into `e` (CR 614.1c), one at most;
+/// `lower::choose_value` reads it.
 fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
-    let refuse = || shape("enter choice");
-    let by_you = a
-        .get("choosers")
-        .is_some_and(|c| kind(c) == Some("One") && kind(args(c)) == Some("AbilityController"));
-    let t = a.get("terms").ok_or_else(refuse)?;
-    let one = t
-        .get("count")
-        .and_then(|c| c.get("Exactly"))
-        .is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
-    let none = |k: &str| t.get(k).is_none_or(super::statics::is_inert);
-    let options = t.get("options").and_then(Value::arr).unwrap_or(&[]);
-    let any_colour = |o: &Value| {
-        o.get("args").is_some_and(|x| {
-            x.get("family").and_then(Value::str) == Some("ChoosableColor")
-                && x.get("form").and_then(Value::str) == Some("AnyColor")
-                && x.get("operands").is_none_or(super::statics::is_inert)
-        })
-    };
-    let chosen = match a.get("kind").and_then(Value::str) {
-        Some("CreatureType") if options.is_empty() => Choose::CreatureType,
-        Some("Color") if options.is_empty() || matches!(options, [o] if any_colour(o)) => {
-            Choose::Colour
-        }
-        // CR 105.1, 614.1c: "choose a colour other than black".
-        Some("Color") if matches!(options, [o] if other_colour(o).is_some()) => options
-            .first()
-            .and_then(other_colour)
-            .map(Choose::ColourExcept)
-            .ok_or_else(refuse)?,
-        _ => return Err(refuse()),
-    };
-    let plain = ["except", "ordered", "random", "secret", "unchosen"]
-        .iter()
-        .all(|k| none(k));
-    if !by_you || !one || !plain || e.choose.is_some() {
-        return Err(refuse());
+    let chosen = super::choose_value::one(a).map_err(|r| match &r[..] {
+        "shape:choice of a value" => shape("enter choice"),
+        _ => r,
+    })?;
+    if e.choose.is_some() {
+        return Err(shape("enter choice"));
     }
     e.choose = Some(chosen);
     Ok(())
 }
 
+/// "Choose a player" or "choose an opponent" (CR 614.1c, 102.3); `None` for any other set.
+pub(super) fn player_choice(options: &[Value]) -> Option<Choose> {
+    let [o] = options else { return None };
+    if kind(o) != Some("Players") {
+        return None;
+    }
+    match super::filter::player_set(args(o)).ok()? {
+        PlayerSet::All => Some(Choose::Player),
+        PlayerSet::Opponents(PlayerRef::You) => Some(Choose::Opponent),
+        _ => None,
+    }
+}
+
 /// The colour a "colour other than X" option names: one `Other` term of
 /// `ChoosableColor` whose one operand is the colour word X (CR 105.1).
-/// `None` for any other option. The kinds of this shape are in
-/// `kinds::LOWERED`.
+/// `None` for any other option.
 pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
     if kind(o) != Some("Term") {
         return None;
@@ -713,6 +661,16 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
             return Err(shape("enter untapped"));
         }
         e.tapped = true;
+        return Ok(());
+    }
+    // CR 616.1b, 102.3: `OneOf(OpponentsOf(AbilityController))`, chosen by the one it would enter under.
+    if let Some(p) = c.get("SetController") {
+        let of = (kind(p) == Some("OneOf")).then(|| args(p));
+        let of = of.filter(|s| kind(s) == Some("OpponentsOf")).map(args);
+        if of.and_then(kind) != Some("AbilityController") || e.choose.is_some() {
+            return Err(shape("enter controller"));
+        }
+        e.choose = Some(Choose::Under);
         return Ok(());
     }
     if let Some(a) = c.get("AddCounters") {
@@ -800,7 +758,7 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
         // Each alone or times a constant ("two counters for each ...").
         Some(
             "CountObjects" | "Aggregate" | "TimesKicked" | "ManaSpent" | "ConvokeCount"
-            | "Multiply" | "EventHistory",
+            | "Multiply" | "EventHistory" | "CountCounters" | "PlayerNumber",
         ) => entering(v),
         _ => Err(shape("enter counter amount")),
     }

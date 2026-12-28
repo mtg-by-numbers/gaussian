@@ -73,7 +73,7 @@ fn a_discard_is_measured_before_the_guard() {
         random: false,
     })));
     let ops_two = ops(&body).expect("a multi-card discard before a reflexive trigger compiles");
-    let want = [Opcode::Count, Opcode::Discard, Opcode::Count, Opcode::Sub];
+    let want = [Opcode::Count, Opcode::Discard, Opcode::Count, Opcode::Sub, Opcode::Le];
     assert!(in_order(&ops_two, &want), "{ops_two:?}");
     assert!(in_order(&ops_two, &GUARDED), "{ops_two:?}");
 
@@ -113,26 +113,26 @@ fn sacrificing_this_is_counted_before_the_guard() {
 
 #[test]
 fn a_mill_is_counted_before_the_guard() {
-    // CR 701.17a, 603.12: the cards that reached the graveyard say it was done.
+    // CR 701.17b, 603.12: as many cards as named reached the graveyard.
     let body = after(Effect::Mill(
         PlayerSet::One(PlayerRef::You),
         Value::Fixed(2),
     ));
     let ops = ops(&body).expect("a mill before a reflexive trigger compiles");
-    let want = [Opcode::TakeTop, Opcode::MoveSet, Opcode::CountSet];
+    let want = [Opcode::TakeTop, Opcode::CountSet, Opcode::MoveSet, Opcode::Le];
     assert!(in_order(&ops, &want), "{ops:?}");
     assert!(in_order(&ops, &GUARDED), "{ops:?}");
 }
 
 #[test]
 fn a_draw_is_measured_before_the_guard() {
-    // CR 121.1, 603.12: the cards that reached the hand say it was done.
+    // CR 121.2, 603.12: the draws of the turn say how many of them were made.
     let body = after(Effect::Draw(
         PlayerSet::One(PlayerRef::You),
-        Value::Fixed(1),
+        Value::Fixed(4),
     ));
     let ops = ops(&body).expect("a draw before a reflexive trigger compiles");
-    let want = [Opcode::Count, Opcode::Draw, Opcode::Count, Opcode::Sub];
+    let want = [Opcode::Draw, Opcode::Sub, Opcode::Le];
     assert!(in_order(&ops, &want), "{ops:?}");
     assert!(in_order(&ops, &GUARDED), "{ops:?}");
 }

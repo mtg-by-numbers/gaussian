@@ -2,7 +2,8 @@
 //! `gx-scenario::run::engine::mutant::compile_type_edits`: wrong compiles of an effect that
 //! takes a card type, a supertype or a subtype away, that adds or sets artifact types, and
 //! that switches power and toughness (CR 205.1a, 205.1b, 205.4b, 613.4d), each a branch behind
-//! `toggle::on("name")` in `gx-compile` ([`toggle`] names it), and two engine points ([`POINTS`]):
+//! `toggle::on("name")` in `gx-compile` ([`toggle`] names it), and three engine points ([`POINTS`]):
+//! what an effect makes an Aura is none (CR 303.4),
 //! what is no Equipment any more stays attached (CR 301.5c, 704.5p), and what is no Aura any more
 //! is put into the graveyard as one (CR 704.5m).
 
@@ -25,18 +26,29 @@ group! {
     /// An Aura that an effect made something else is put into the graveyard once it is an
     /// enchantment again (wrong, CR 205.1a, 704.5m).
     FormerAuraIsAnAura,
+    /// What an effect made an Aura with "enchant creature" is no Aura (wrong, CR 303.4).
+    MadeAuraIsNoAura,
 }
 
 /// The `gx_state::mutant::on` name of the engine point.
 pub const POINTS: &[(M, &str)] = &[
     (M::FormerEquipmentStays, "former-equipment-stays-attached"),
     (M::FormerAuraIsAnAura, "former-aura-is-an-aura"),
+    (M::MadeAuraIsNoAura, "made-aura-is-no-aura"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MadeAuraIsNoAura,
+        &["701.40a"],
+        &[
+            "a-real-enchantment-becomes-an-aura-on-the-card-it-manifests",
+            "a-real-made-aura-goes-to-the-graveyard-when-its-creature-leaves",
+        ],
+    ),
     (
         M::RemovalTakesEveryType,
         &["205.2b"],
@@ -91,6 +103,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NothingSwitched, "gx-compile::cda"),
     (M::FormerEquipmentStays, "gx-view::sba_cand"),
     (M::FormerAuraIsAnAura, "gx-view::sba_cand"),
+    (M::MadeAuraIsNoAura, "gx-view::sba_cand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -102,6 +115,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AddedSubtypeReplaces => Some("other-kind-add-replaces"),
         M::SetSubtypeAdds => Some("other-kind-set-adds"),
         M::NothingSwitched => Some("switch-dropped"),
-        M::FormerEquipmentStays | M::FormerAuraIsAnAura => None,
+        M::FormerEquipmentStays | M::FormerAuraIsAnAura | M::MadeAuraIsNoAura => None,
     }
 }

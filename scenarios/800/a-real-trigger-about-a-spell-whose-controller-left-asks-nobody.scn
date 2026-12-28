@@ -1,0 +1,48 @@
+# A player aims a spell at a creature that counters it unless its controller pays, then leaves the game with the
+# trigger on the stack. The spell left with them, and what they controlled of another player's is exiled
+# (CR 800.4a): nothing is countered and nobody is asked.
+scenario a-real-trigger-about-a-spell-whose-controller-left-asks-nobody
+cites 800.4a
+source cr-rule 800.4a
+seats 3
+format commander
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 4c5a2443-a038-44d3-83a4-5e9a6db7b1a7
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p3 battlefield "Stand-in Bear" controller p2 as @lent
+card p2 hand "Stand-in Growth" as @g
+mana p2 {G}{2}
+turn p3 main1
+priority p3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+
+[actions]
+p3 pass
+p1 pass
+p2 cast @g target @w
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 concede
+
+[expect]
+stack 1
+count p1 stack 1
+zone @lent exile
+
+[actions]
+p3 pass
+p1 pass
+
+[expect]
+stack 0
+decision p3 priority main1
+zone @w battlefield

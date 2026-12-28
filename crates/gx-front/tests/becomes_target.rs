@@ -152,3 +152,18 @@ fn becomes_target_announcement_reads_stack_controller_and_unwraps_presentation()
     let [Ability::Triggered { body, .. }] = c.abilities.as_slice() else { panic!() };
     assert!(format!("{:?}", body.targets[0].filter).contains("EventSubject"));
 }
+
+/// CR 603.2, 115.1: "whenever you become the target of a spell or ability an opponent controls": the player
+/// and what targets them are lowered apart.
+#[test]
+fn a_player_who_becomes_the_target_lowers_with_what_targets_them() {
+    let event = r#"{"Player":{"event":"BecomesTarget","objects":{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}},"players":{"kind":"One","args":{"kind":"AbilityController"}}}}"#;
+    let Ok(Ability::Triggered { event, .. }) = lowered(event, CONTROLLER_OF_STACK) else {
+        panic!("the trigger lowers");
+    };
+    let TriggerEvent::PlayerBecomesTarget { players, of } = event else {
+        panic!("a player becomes the target, got {event:?}");
+    };
+    assert_eq!(players, PlayerSet::One(PlayerRef::You));
+    assert!(format!("{of:?}").contains("Opponent"), "{of:?}");
+}

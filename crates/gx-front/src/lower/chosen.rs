@@ -21,7 +21,7 @@
 //! the instructions, a nested choice, or any other `Chosen` read in the range, but for the creature
 //! type the source chose as it entered. Mana of the chosen colour, and mana symbols counted of it,
 //! name it too (CR 106.1, 700.5).
-//! Each kind is lowered here (`mech::LOWERED`), and what is no such choice is refused where it is read.
+//! Each kind is lowered here, and what is no such choice is refused where it is read.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
@@ -147,7 +147,9 @@ fn ability_change(v: &Value) -> bool {
 
 /// Whether `v` is the term "the chosen ability", which an effect takes away (CR 113.10).
 fn ability_term(v: &Value) -> bool {
-    kind(v) == Some("Term") && at(args(v), "form").str() == Some("TheChosenAbility")
+    kind(v) == Some("Term")
+        && at(args(v), "family").str() == Some("CheckHasable")
+        && at(args(v), "form").str() == Some("TheChosenAbility")
 }
 
 /// Whether `v` names the chosen ability, given or taken away.

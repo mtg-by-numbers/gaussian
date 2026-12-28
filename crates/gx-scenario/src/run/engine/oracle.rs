@@ -71,6 +71,8 @@ pub struct OracleBook {
     shown: Vec<Vec<String>>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
     stub_cant_move: bool,
+    /// A stub card in the game says that something can't enter (`Program::has_cant_enter`).
+    stub_cant_enter: bool,
     /// A stub card in the game replaces coin flips or die rolls (`Program::has_chance_rows`).
     stub_chance: bool,
 }
@@ -159,6 +161,14 @@ impl OracleBook {
             .flatten()
     }
 
+    /// The token row that is card `card` where a token of it needs a row of
+    /// its own, as one that enters tapped does (CR 111.11, 614.1d).
+    fn token_of_card(&self, card: u16) -> Option<u16> {
+        let first = u16::try_from(self.printed.len()).ok()? + 1;
+        let name = self.book.face(card, 0).name;
+        (first..=self.rows).find(|&id| self.book.face(id, 0).name == name)
+    }
+
     /// The card id of the one token face of printed size `"P/T"` the real
     /// cards make (a real table has no def for a token to name; `await`
     /// names it by its size), or of `"P/T Subtype"` when two faces share a
@@ -221,6 +231,7 @@ impl Prog {
             Prog::Real(b) => {
                 let defs = gx_view::repl_index::stub::defs(card);
                 b.stub_cant_move |= defs.iter().any(gx_view::repl_index::ReplDef::cant_move);
+                b.stub_cant_enter |= defs.iter().any(gx_view::repl_index::ReplDef::cant_enter);
                 b.stub_chance |= gx_view::repl_index::chance::is_chance_card(card);
             }
         }
@@ -286,6 +297,7 @@ impl Prog {
                 .names
                 .get(name)
                 .and_then(|&row| u16::try_from(row + 1).ok())
+                .map(|id| b.token_of_card(id).unwrap_or(id))
                 .or_else(|| b.token_by_size(name)),
         }
     }
@@ -421,7 +433,9 @@ impl Opened {
             .enumerate()
             .map(|(fi, c)| {
                 let st = gx_compile::filter::Subtypes::default();
-                st.set_card_names([(l.name.as_str(), 1)]);
+                // CR 111.11: and the cards its tokens are, which must be named to compile.
+                let named = gx_compile::tokens::named_cards(c).zip(2..);
+                st.set_card_names(std::iter::once((l.name.as_str(), 1)).chain(named));
                 let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
                 let groups = self.keyword_groups(l, fi, c);
                 let bars = if fi == 0 { bars.as_slice() } else { &[] };
@@ -520,6 +534,33 @@ fn toggled<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
     gx_front::toggle::with(name, || gx_compile::toggle::with(name, f))
 }
 
+thread_local! {
+    static DROPPED: std::cell::RefCell<Option<(String, usize)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// For tests: runs `f` with ability `k` taken out of the card `oracle` in every program built on
+/// this thread, so that a board which still passes does not show that ability.
+pub fn without<R>(oracle: &str, k: usize, f: impl FnOnce() -> R) -> R {
+    DROPPED.set(Some((oracle.into(), k)));
+    let r = f();
+    DROPPED.set(None);
+    r
+}
+
+fn drop_ability(id: &str, l: &mut Lowered) {
+    DROPPED.with_borrow(|d| {
+        if let Some((o, k)) = d
+            && o == id
+            && *k < l.card.abilities.len()
+        {
+            l.card.abilities.remove(*k);
+            if *k < l.card.paragraphs.len() {
+                l.card.paragraphs.remove(*k);
+            }
+        }
+    });
+}
+
 /// The row of each def by its name, and of each dungeon by its Oracle id: it comes from
 /// outside the game (CR 309.2) and has no def.
 fn row_names(defs: &[Lined<crate::dsl::Def>], dungeons: &[Lowered]) -> BTreeMap<String, usize> {
@@ -553,7 +594,10 @@ pub(super) fn build(
         for (i, d) in defs.iter().enumerate() {
             let id = d.item.oracle.as_deref().unwrap_or_default();
             match opened.index.lower_one(id) {
-                Ok(Some(l)) => cards.push(l),
+                Ok(Some(mut l)) => {
+                    drop_ability(id, &mut l);
+                    cards.push(l);
+                }
                 Ok(None) => return Err(at(i, refused(opened.missing_reason(id)))),
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
@@ -563,6 +607,7 @@ pub(super) fn build(
             .map_err(|e| at(0, refused(e)))?;
         cards.extend(dungeons.cards.iter().cloned());
         facts::append_meld_results(&opened.index, &mut cards);
+        facts::append_named_tokens(&opened.index, &mut cards);
         forget(&mut cards, mutation);
         let refs: Vec<&Lowered> = cards.iter().collect();
         let book = RealBook::of(&refs).map_err(|e| at(0, refused(format!("oracle: {e}"))))?;
@@ -588,6 +633,7 @@ pub(super) fn build(
             printed_loyalty,
             shown: opened.shown(&cards),
             stub_cant_move: false,
+            stub_cant_enter: false,
             stub_chance: false,
         })
     })

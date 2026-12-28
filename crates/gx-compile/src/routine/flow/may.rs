@@ -12,6 +12,7 @@ pub(super) mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::arith::Expr;
+use gx_ir::discard::Discard;
 use gx_ir::effect::{
     Counter, CounterAct, CounterHolder, Effect, KeywordAct, PickedCounter, Recipient, TargetBase,
     TargetKind,
@@ -71,9 +72,9 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
     match x.set {
         ObjSet::Zone { .. } => Some(crate::effects::play_cards(x, true, c, t)),
         ObjSet::Top(_) if x.count != u8::MAX => Some(crate::effects::play_cards(x, true, c, t)),
-        ObjSet::One(ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source)
-            if x.count == 1 || x.copies.is_some() =>
-        {
+        ObjSet::One(
+            ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source | ObjRef::GrantingObject,
+        ) if x.count == 1 || x.copies.is_some() => {
             Some(crate::routine::reveal_top::may_cast(x, true, c, t))
         }
         ObjSet::One(ObjRef::TargetBecame(_)) if x.copies.is_some() => {
@@ -426,6 +427,27 @@ pub(in crate::routine) fn can_be_impossible(e: &Effect) -> bool {
     }
 }
 
+/// "Discard two cards" by one player: "their hand holds that many" (CR 701.9a). `None` for a discard
+/// of one card or of a number the game gives, which is asked about whatever the hand holds.
+fn several_from_hand(x: &Discard) -> Option<C> {
+    match x {
+        Discard::Cards {
+            players: players @ PlayerSet::One(_),
+            count: Value::Fixed(n @ 2..),
+            ..
+        } => {
+            let hand = ObjSet::Zone {
+                zone: Zone::Hand,
+                players: Some(*players),
+                filter: Filter::Any,
+            };
+            let have = Value::Count(Box::new(hand));
+            Some(C::Compare(have, Cmp::Ge, Value::Fixed(*n)))
+        }
+        _ => None,
+    }
+}
+
 /// The object of a "this becomes a copy of it", `None` for any other effect.
 fn source_copies(e: &Effect) -> Option<ObjRef> {
     match e {
@@ -573,6 +595,30 @@ pub(super) fn possible(
         {
             n
         }
+        _ => match first_can(steps, read, c, t)? {
+            Some(can) => can,
+            None => return Ok(None),
+        },
+    };
+    Ok(Some((can, mark)))
+}
+
+/// [`possible`] of a first step whose own act the game can make impossible ([`can_be_impossible`], and
+/// the discard of more cards than the hand holds), when something hangs on the answer.
+fn first_can(
+    steps: &[Effect],
+    read: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    match steps {
+        [Effect::Discard(x), rest @ ..]
+            if (read || !rest.is_empty())
+                && !crate::toggle::on("impossible-option-offered")
+                && let Some(held) = several_from_hand(x) =>
+        {
+            super::test(&held, c, t).map(Some)
+        }
         // "If you do", "when you do" and "if you don't" ask whether it was done: CR 118.12.
         [e, rest @ ..]
             if can_be_impossible(e)
@@ -582,11 +628,10 @@ pub(super) fn possible(
                     || source_copies(e).is_some())
                 && !crate::toggle::on("impossible-option-offered") =>
         {
-            self::can(e, c, t)?
+            self::can(e, c, t).map(Some)
         }
-        _ => return Ok(None),
-    };
-    Ok(Some((can, mark)))
+        _ => Ok(None),
+    }
 }
 
 /// [`possible`] of a "you may attach": there is something to attach and something to attach it
@@ -680,7 +725,7 @@ fn may_targets(steps: &[Effect], t: &Text<'_>) -> Option<Vec<u8>> {
 }
 
 /// Whether target `i` is an "up to" object target.
-fn up_to(i: u8, t: &Text<'_>) -> bool {
+pub(in crate::routine) fn up_to(i: u8, t: &Text<'_>) -> bool {
     let kind = t.targets.get(usize::from(i)).map(|x| x.kind);
     matches!(kind, Some(TargetKind::UpTo(TargetBase::Object(_), _)))
 }

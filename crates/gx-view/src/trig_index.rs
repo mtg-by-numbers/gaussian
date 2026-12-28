@@ -289,6 +289,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Sacrifice
             | On::LeaveGraveyard
             | On::Unattached
+            | On::Mills
             | On::Discard => (EventKind::ZoneMove, 0), // CR 702.29c-d, `zone_classes`
             On::Step(s) => (EventKind::StepBegin, step_begin(s)),
             On::Attacks | On::EntersAttacking => (EventKind::DeclareAttacker, 0),
@@ -343,6 +344,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Unblocked
             | On::BlockersDeclared
             | On::BecomesTarget
+            | On::PlayerBecomesTarget
             | On::Connives
             | On::ExertAttack
             | On::Exerts

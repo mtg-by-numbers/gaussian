@@ -495,13 +495,23 @@ impl Row {
     /// (`Program::has_cant_move`, CR 614.17): a printed one, or one its spell, an activated or a triggered ability
     /// creates as it resolves.
     pub fn cant_move(&self) -> bool {
+        self.some_replacement(crate::replace::ReplDef::cant_move)
+    }
+
+    /// Whether some replacement of this face says that an object can't enter the battlefield
+    /// (`Program::has_cant_enter`, CR 614.17d), counted like [`Self::cant_move`].
+    pub fn cant_enter(&self) -> bool {
+        self.some_replacement(crate::replace::ReplDef::cant_enter)
+    }
+
+    fn some_replacement(&self, is: fn(&crate::replace::ReplDef) -> bool) -> bool {
         let abilities = self.abilities.iter().map(|a| &a.created);
         [&self.repl, &self.created]
             .into_iter()
             .chain(abilities)
             .chain(self.triggers.iter().map(|t| &t.created))
             .flatten()
-            .any(crate::replace::ReplDef::cant_move)
+            .any(is)
     }
 
     /// What the loop fingerprint keeps of each this-turn tally for this card:
@@ -805,6 +815,12 @@ fn compile_rows(
         proto: crate::proto::from_card(c)?,
         mech: crate::mech::Mech {
             attach: crate::mech::attach_kind(c),
+            // CR 303.4: an Aura only once an effect has made it one.
+            enchant: if crate::effects::self_aura(c) {
+                types::CREATURE
+            } else {
+                0
+            },
             ..Default::default()
         },
         ..Row::default()

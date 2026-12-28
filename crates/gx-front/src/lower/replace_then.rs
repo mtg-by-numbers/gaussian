@@ -84,18 +84,9 @@ fn then(op: &Value, result: Option<i64>) -> Option<DamageThen> {
         }
         "Move" => {
             let take = field(a, "objects");
-            let from = field(args(take), "objects");
-            let ok = kind(take) == Some("Take")
-                && field(args(take), "from").str() == Some("Top")
+            let ok = super::library::is_exile_top(a)
                 && kind(field(args(take), "count")) == Some("EventAmount")
-                && kind(from) == Some("Zone")
-                && field(args(from), "scope").get("Players").is_some_and(|p| {
-                    you(field(p, "players")) && field(p, "zone").str() == Some("Library")
-                })
-                && field(a, "destination").get("Exile").is_some()
-                && field(a, "qualifiers")
-                    .arr()
-                    .is_some_and(<[Value]>::is_empty);
+                && super::library::top_of(take).is_some_and(|(who, _)| you(who));
             ok.then_some(DamageThen::ExileTop)
         }
         _ => None,

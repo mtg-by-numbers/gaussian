@@ -1,0 +1,42 @@
+# An enchantment enters under the control of an opponent of its caster's choice. "Your upkeep" is that player's, who chooses
+# the mode and whose life total becomes 4 (CR 616.1b, 109.5).
+scenario an-enchantment-that-enters-under-an-opponent-asks-that-player-at-their-upkeep
+cites 616.1b
+source cr-rule 616.1b
+seats 2
+format duel
+tag replace entry counter oracle
+def "Audience" oracle fc25ca51-f351-4877-a092-525fb48524a1
+
+[setup]
+card p1 hand "Audience" as @e
+mana p1 {B}{R}{5}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+
+[expect]
+controller @e p2
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+p2 pass
+p1 pass
+
+[expect]
+life p2 4
+life p1 20

@@ -73,6 +73,8 @@ fn code(d: Duration) -> u16 {
         Duration::EndOfCombat => 6,
         // `ce::dur::UNTIL_CAST` (CR 611.2a).
         Duration::UntilSourceCast => 11,
+        // `ce::dur::WHILE_IN_EXILE` (CR 702.99c).
+        Duration::WhileSourceInExile => 12,
     }
 }
 

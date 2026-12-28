@@ -1,0 +1,77 @@
+# A real creature (Oracle id a1602bd0-f346-43cf-86ec-1dd300a7f2ed) lets p1 cast creature spells with
+# power 4 or greater from the top of the library, and a spell cast that way gains haste. The top card
+# (Oracle id f376f4c6-4526-4ae3-a84a-e8ea50fe78b6) is cast prototyped, a 6/6 spell. An artifact (Oracle
+# id 0bf299da-1854-4153-baea-3cee2eb01ee8) copies that spell: the token, which was not cast, has no
+# haste, and the permanent has it until the turn ends. The same card cast prototyped from the hand has
+# none.
+scenario a-prototyped-spell-cast-from-the-top-gains-haste-and-its-copy-none
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format duel
+tag cast faces permission keyword prototype copy oracle multiplayer
+def "Sky Guide" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Iron Dread" oracle f376f4c6-4526-4ae3-a84a-e8ea50fe78b6
+def "Echo Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+
+[setup]
+card p1 battlefield "Sky Guide" as @guide
+card p1 library "Iron Dread" as @card
+card p1 hand "Iron Dread" as @hand
+card p1 battlefield "Echo Engine" as @engine
+await-copy @tok @card
+mana p1 {U}{U}{4}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @card top
+not-castable-as @card top-other
+castable-as @card top-granted-other
+
+[actions]
+p1 cast @card as top-granted-other
+p1 activate @engine ability 2 target @card
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @tok 6 6
+not-keyword @tok haste
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+stats @card 6 6
+has-keyword @card haste
+not-keyword @tok haste
+
+[actions]
+p1 op ADD_MANA p1 139520
+p1 op ADD_MANA p1 271616
+p1 cast @hand face 1 as prototype
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @hand 6 6
+not-keyword @hand haste
+has-keyword @card haste

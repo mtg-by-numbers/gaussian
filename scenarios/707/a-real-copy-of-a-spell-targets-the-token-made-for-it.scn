@@ -1,0 +1,60 @@
+# A spell that targets one creature of its caster has an enchantment (Oracle id
+# 4c340b82-22e1-445a-b236-82471b442031) make a Soldier token and copy the spell. The copy targets the token: it
+# destroys that token, and the first spell then destroys the creature (CR 707.10d).
+scenario a-real-copy-of-a-spell-targets-the-token-made-for-it
+cites 707.10d
+source cr-rule 707.10d
+seats 3
+format commander
+tag copy token trigger oracle multiplayer
+def "Card A" oracle 4c340b82-22e1-445a-b236-82471b442031
+def "Card Three" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Four Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Four Bear" as @a
+card p2 battlefield "Four Bear" as @x
+card p1 hand "Card Three" as @f
+card p1 hand "Card Three" as @g
+mana p1 {B}{B}{C}{B}{B}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f target @a
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 battlefield 3
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 battlefield 2
+zone @a battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a graveyard
+count p1 battlefield 1
+
+[actions]
+p1 cast @g target @x
+
+[expect]
+stack 1

@@ -1,0 +1,53 @@
+# CR 614.17, 122.1, 102.3. A creature of p1 (Oracle id b4cd7e4e) says that creatures of p1's opponents can't have +1/+1
+# counters put on them, and one of p2 (Oracle id d0259f7d) that p2's creatures can't have -1/-1 counters put on them.
+# Every other kind and every other player's creature gets its counters. With the first one gone p3's creature gets them too.
+scenario a-real-creature-stops-one-kind-of-counter-on-the-creatures-it-names
+cites 614.17 102.3
+source cr-rule 614.17
+seats 4
+format commander
+tag replace counter multiplayer oracle
+engine-only "the counters are ops beside two real statics: a cast would only add the cast to what the counter event meets"
+def "Stand-in Pest" oracle b4cd7e4e-4b63-41a1-bfad-2840a96f84bb
+def "Stand-in Angel" oracle d0259f7d-9bd7-4722-8fb9-439768308516
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pest" as @pest
+card p2 battlefield "Stand-in Angel" as @angel
+card p1 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @b3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @b1 +1/+1 1
+p1 op ADD_COUNTERS @b2 +1/+1 1
+p1 op ADD_COUNTERS @b3 +1/+1 1
+p1 op ADD_COUNTERS @b1 -1/-1 1
+p1 op ADD_COUNTERS @b2 -1/-1 1
+p1 op ADD_COUNTERS @b3 -1/-1 1
+p1 op ADD_COUNTERS @b2 shield 1
+p1 op ADD_COUNTERS @b3 shield 1
+
+[expect]
+counter @b1 +1/+1 1
+counter @b2 +1/+1 0
+counter @b3 +1/+1 0
+counter @b1 -1/-1 1
+counter @b2 -1/-1 0
+counter @b3 -1/-1 1
+counter @b2 shield 1
+counter @b3 shield 1
+
+[actions]
+p1 op EXILE @pest
+p1 op ADD_COUNTERS @b3 +1/+1 1
+
+[expect]
+counter @b3 +1/+1 1

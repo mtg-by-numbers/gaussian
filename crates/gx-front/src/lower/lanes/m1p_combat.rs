@@ -1,7 +1,4 @@
-//! `gx-front::lower::lanes::m1p_combat`: the M1P-10 lane's lowering. Seam stub
-//! (M1P-0a): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1p_combat`: the M1P-10 lane's lowering.
 //!
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
 //! One(AbilityController) }` (an additional combat phase after this phase)
@@ -37,17 +34,6 @@ use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "KeywordAction::AdditionalPhase",
-    "ObjectRef::BlockPair",
-    "BlockRole::Attacker",
-    "BlockRole::Blocker",
-    "BlockRole::Other",
-    "AddedPhases::Combat",
-    "AddedPhases::CombatAndMain",
-];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.

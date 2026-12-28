@@ -4,7 +4,7 @@
 //! reading fail (CR 110.4a, 603.2c, 608.2k). With the toggle off nothing is
 //! touched: the data reads both right.
 //!
-//! Three more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
+//! Six more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
 //! data tells them from a card that says what the data says.
 //!
 //! | Text | Old reading |
@@ -18,6 +18,7 @@
 
 use crate::json::{Value, parse};
 use crate::lower::kind;
+use crate::lower::lanes::m1_thisway::{EFFECT, with};
 use crate::ogram::FaceRec;
 
 /// The card that lost "permanent" from its graveyard trigger.
@@ -69,18 +70,66 @@ fn other_than_host(v: &mut Value) -> Option<()> {
     Some(())
 }
 
-/// The face with its misread text put right, for one of [`OTHER_CREATURE`] or
+/// The cards that act on a card only when it was returned to its owner's hand "this way". A commander its
+/// owner puts into the command zone instead was not (CR 614.6, 903.9b); the data says what another text
+/// means by "that card", which is found there too (400.7j).
+pub const RETURNED_THIS_WAY: [&str; 3] = [
+    "522297b1-493a-4c62-a82a-3017c44183e8",
+    "6beaf310-c623-4ab6-a0d3-f4c8221f255b",
+    "ee3b72ac-35b6-45d0-bb50-5a5899b291b1",
+];
+
+/// Asks of what the return to hand (the first effect) moved there, in what follows it: in the test there is,
+/// else around the effect that reads the card (CR 608.2c, 614.6). `found_read::cond` reads the mark.
+fn returned_this_way(v: &mut Value) -> Option<()> {
+    let Value::Arr(ins) = at(v, "instructions")? else {
+        return None;
+    };
+    let next = ins.get_mut(1)?;
+    if kind(next) == Some("If") {
+        let c = at(at(next, "args")?, "condition")?;
+        // Only a test of what the return moved: any other object is not this text.
+        let o = at(at(c, "args")?, "object")?;
+        let moved = parse(br#"{"index":0,"phase":"After","result":0}"#).ok()?;
+        if kind(o) != Some("Result") || o.get("args") != Some(&moved) {
+            return None;
+        }
+        *c = with(c, EFFECT, Value::Int(0));
+        return Some(());
+    }
+    let any = parse(br#"{"kind":"ObjectMatches","args":{"filter":{"kind":"Any"}}}"#).ok()?;
+    let does = Value::Obj(vec![(
+        "instructions".into(),
+        Value::Arr(vec![next.clone()]),
+    )]);
+    let not = Value::Obj(vec![("instructions".into(), Value::Arr(Vec::new()))]);
+    let args = Value::Obj(vec![
+        ("condition".into(), with(&any, EFFECT, Value::Int(0))),
+        ("then".into(), does),
+        ("otherwise".into(), not),
+    ]);
+    *next = Value::Obj(vec![
+        ("kind".into(), Value::Str("If".into())),
+        ("args".into(), args),
+    ]);
+    Some(())
+}
+
+/// The face with its misread text put right, for one of [`OTHER_CREATURE`], [`RETURNED_THIS_WAY`] or
 /// [`DRAW_STEP_THIS_TURN`]; `None` for any other face.
 pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
     let id = f.oracle_id.as_str();
-    let fix: fn(&mut Value) -> Option<()> =
-        if OTHER_CREATURE.contains(&id) && !crate::toggle::on("other-creature-as-that") {
-            other_than_host
-        } else if id == DRAW_STEP_THIS_TURN && !crate::toggle::on("draw-step-this-turn-as-next") {
-            draw_step_this_turn
-        } else {
-            return None;
-        };
+    let fix: fn(&mut Value) -> Option<()> = if OTHER_CREATURE.contains(&id)
+        && !crate::toggle::on("other-creature-as-that")
+    {
+        other_than_host
+    } else if id == DRAW_STEP_THIS_TURN && !crate::toggle::on("draw-step-this-turn-as-next") {
+        draw_step_this_turn
+    } else if RETURNED_THIS_WAY.contains(&id) && !crate::toggle::on("returned-this-way-anywhere") {
+        returned_this_way
+    } else {
+        return None;
+    };
     let mut card = f.card.clone();
     let n = walk(at(&mut card, "abilities")?, fix);
     (n > 0).then(|| FaceRec { card, ..f.clone() })

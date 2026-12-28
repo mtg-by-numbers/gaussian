@@ -31,15 +31,6 @@ use gx_ir::ability::Ability;
 use gx_ir::enter::{Choose, Entry};
 use std::cell::RefCell;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    // The entry choice of two words, and the words themselves (CR 607.2f).
-    "ValueKind::Word",
-    "Operand::Text",
-    // The abilities preceded by one of the words (CR 607.2m).
-    "Condition::ChosenWord",
-];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {

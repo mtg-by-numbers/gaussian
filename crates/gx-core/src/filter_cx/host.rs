@@ -52,5 +52,6 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
         obj: host,
         creature_types: types,
         name: 0,
+        sig: 0,
     }
 }

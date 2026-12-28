@@ -13,9 +13,6 @@ use crate::lower::{args, filter, kind};
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::filter::Zone;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Ability::CantEnter"];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

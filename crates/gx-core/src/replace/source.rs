@@ -68,10 +68,6 @@ pub(super) fn departed_chars<G: EmitStore + ?Sized>(
             return None;
         }
     }
-    // Wrong engine `left-source-has-no-zone`: the held entry is not read.
-    if gx_state::mutant::on("left-source-has-no-zone") {
-        return None;
-    }
     source_lki(g, obj)
 }
 

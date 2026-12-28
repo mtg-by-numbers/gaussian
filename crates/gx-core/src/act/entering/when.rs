@@ -21,7 +21,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, Source};
 
 use super::{asks, changed, made_ref_in};
-use crate::chosen::{ENTERS_WHEN_LINK, ENTRY_COPY_LINK};
+use crate::chosen::{ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK};
 use crate::replace::{ReplError, Rows};
 
 /// The bit of a gate's `c` above the filter constant: it also enters tapped (CR 614.1d).
@@ -91,6 +91,7 @@ where
         // Engine point (CR 616.1c, wrong): the test is made before the copy is chosen.
         if !gx_state::mutant::on("enters-when-before-the-copy")
             && (asks::marked(rows.rows(), gate.a, ENTRY_COPY_LINK)
+                || asks::marked(rows.rows(), gate.a, ENTERS_UNDER_LINK)
                 || before && mi.is_some_and(|mi| may_copy(g, pcx.prog, rows.rows(), mi)))
         {
             i += 1;
@@ -130,7 +131,7 @@ fn may_copy<G: EmitStore + ?Sized>(
 ) -> bool {
     rows.get(mi).is_some_and(|mv| {
         let own = super::own::entering_move(g, prog, rows, mv, true, false);
-        super::own::asks_copy(own.and_then(|(_, e)| e), mv)
+        super::own::asks_first(own.and_then(|(_, e)| e), mv)
     })
 }
 

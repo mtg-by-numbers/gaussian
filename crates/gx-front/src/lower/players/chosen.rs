@@ -7,19 +7,20 @@
 //! | `ChooseAtRandom { kind: Player, options: [the same] }` | the same with `at_random`: nobody chooses |
 //! | `ChooseObjects`, `CreateContinuousEffect` or `Move` with one `OneOf(All or OpponentsOf(p))` ("an opponent chooses", "an opponent gains control") | the same choice by the controller, then the instruction with that player |
 //! | the same with `OneOf(One(p))` | the instruction with `p` |
+//! | `GiveControl { players: OpponentsOf(p) or All, objects: One(the source or a target) }` | the same choice, then [`Effect::GainControlThen`] to that player; `players: One(p)` is no choice (CR 613.1b, 611.2a) |
 //!
 //! `Chosen` outside those instructions (a static, another ability, an
-//! instruction before the choice) is the player a permanent keeps and is refused
-//! here. A secret choice, two players at once, any other set and a text
+//! instruction before the choice) is the player a permanent chose as it entered
+//! ([`PlayerRef::Chosen`]), and a face with no such choice refuses ([`check_face`]). A secret choice, two players at once, any other set and a text
 //! with two `OneOf`s (one player or two, it does not say) refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use crate::json::Value;
-use crate::lower::filter::{player_ref, player_set};
-use crate::lower::{Refusal, args, kind, statics::is_inert};
+use crate::lower::filter::{obj_ref, player_ref, player_set};
+use crate::lower::{Refusal, args, kind, shape, statics::is_inert};
 use gx_ir::effect::{Effect, KeywordAct};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 
 /// The first binding number of a chosen player: past every loop's.
 const FIRST: usize = 128;
@@ -88,6 +89,42 @@ fn named(v: &Value, to: &Value) -> Value {
     }
 }
 
+/// Whether `v` names the chosen player outside the instructions that follow a choice of one: the
+/// player its permanent keeps.
+fn names_kept(v: &Value) -> bool {
+    match v {
+        _ if kind(v) == Some("Chosen") && is_inert(args(v)) => true,
+        Value::Arr(xs) => xs.iter().take_while(|x| !chooses_player(x)).any(names_kept),
+        Value::Obj(kv) => kv.iter().any(|(_, x)| names_kept(x)),
+        _ => false,
+    }
+}
+
+/// Whether `v` holds "as this enters, choose a player" (CR 614.1c, 614.12).
+fn keeps_one(v: &Value) -> bool {
+    match v {
+        _ if kind(v) == Some("Replacement") => {
+            let body = args(v).get("body").and_then(|b| b.get("instructions"));
+            at(args(v), "active").str() == Some("SourceEntering")
+                && body
+                    .and_then(Value::arr)
+                    .is_some_and(|b| b.iter().any(chooses_player))
+        }
+        Value::Arr(xs) => xs.iter().any(keeps_one),
+        Value::Obj(kv) => kv.iter().any(|(_, x)| keeps_one(x)),
+        _ => false,
+    }
+}
+
+/// Refuses a face of abilities `abs` that names the player it keeps and chooses none as it enters
+/// (CR 607.2d): nobody would ever be that player.
+pub(crate) fn check_face(abs: &[Value]) -> Result<(), Refusal> {
+    if abs.iter().any(names_kept) && !abs.iter().any(keeps_one) {
+        return Err("shape:chosen player kept".into());
+    }
+    Ok(())
+}
+
 /// The operations whose acting player [`rest`] lets the controller pick.
 const BY_ONE_OF: [&str; 3] = ["ChooseObjects", "CreateContinuousEffect", "Move"];
 
@@ -125,6 +162,33 @@ fn pick(chooser: Option<PlayerRef>, from: &Value, binding: u8) -> Result<Effect,
     })))
 }
 
+/// The effects of a `GiveControl` with arguments `a`: control of the source or of one target goes to
+/// one player for good (CR 613.1b, 611.2a), picked by the controller from a set (CR 608.2d).
+fn given(a: &Value, binding: u8) -> Result<Vec<Effect>, Refusal> {
+    crate::lower::statics::check_keys(a, &["objects", "players", "until"])
+        .map_err(|_| shape("give control"))?;
+    if !at(a, "until").is_null() {
+        return Err(shape("give control until"));
+    }
+    let (objects, players) = (at(a, "objects"), at(a, "players"));
+    let object = match kind(objects) {
+        Some("One") => obj_ref(args(objects))?,
+        _ => return Err(shape("give control of a set")),
+    };
+    if !matches!(object, ObjRef::Source | ObjRef::Target(_)) {
+        return Err(shape("give control object"));
+    }
+    let (first, to) = match kind(players) {
+        Some("One") => (None, player_ref(args(players))?),
+        _ => (
+            Some(pick(Some(PlayerRef::You), players, binding)?),
+            PlayerRef::Bound(binding),
+        ),
+    };
+    let gain = Effect::GainControlThen(to, object, Vec::new());
+    Ok(first.into_iter().chain([gain]).collect())
+}
+
 /// What `f` finds, with nothing it read credited: a look at the text, not its lowering.
 fn look<R>(f: impl FnOnce() -> R) -> Option<R> {
     let mut out = None;
@@ -143,8 +207,8 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
     let bound = crate::json::parse(format!(r#"{{"kind":"Bound","args":{binding}}}"#).as_bytes());
     let bound = bound.ok()?;
     // Lowers `copy`, the instructions from `ins[from]` with the player named.
-    let go = |first: Option<Result<Effect, Refusal>>, from: usize, copy: Value| {
-        let mut out: Vec<Effect> = first.into_iter().collect::<Result<_, _>>()?;
+    let go = |first: Result<Vec<Effect>, Refusal>, from: usize, copy: Value| {
+        let mut out = first?;
         let since = crate::fields::mark();
         let list = copy.arr().unwrap_or(&[]);
         out.extend(crate::lower::ability::instructions_at(
@@ -167,8 +231,12 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
             let who = who.map(player_ref).transpose();
             let first = who.and_then(|w| pick(w, from, binding));
             let copy = look(|| named(&Value::Arr(ins[i + 1..].to_vec()), &bound))?;
-            Some(go(Some(first), i + 1, copy))
+            Some(go(first.map(|e| vec![e]), i + 1, copy))
         });
+    }
+    if look(|| op(inst, "GiveControl").is_some())? {
+        let first = given(op(inst, "GiveControl")?, binding);
+        return Some(go(first, i + 1, Value::Arr(ins[i + 1..].to_vec())));
     }
     let set = look(|| {
         let mut sets = Vec::new();
@@ -177,9 +245,12 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
         <[&Value; 1]>::try_from(sets).ok().map(|[s]| s)
     })??;
     let (first, by) = if look(|| kind(set) == Some("One"))? {
-        (None, args(set).clone())
+        (Ok(Vec::new()), args(set).clone())
     } else {
-        (Some(pick(Some(PlayerRef::You), set, binding)), bound)
+        (
+            pick(Some(PlayerRef::You), set, binding).map(|e| vec![e]),
+            bound,
+        )
     };
     let mut list = ins[i..].to_vec();
     list[0] = look(|| one_as(inst, &by))?;

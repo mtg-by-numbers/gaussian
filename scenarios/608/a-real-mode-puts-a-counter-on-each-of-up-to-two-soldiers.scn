@@ -1,0 +1,56 @@
+# The second mode of a real enchantment (Oracle id 3e2034ee-adc5-4a24-9605-c9722bf813c1): as it resolves, its
+# controller picks up to two Soldiers they control (CR 608.2d). One pick is enough, and neither the
+# creature that is no Soldier nor an opponent's Soldier is offered.
+scenario a-real-mode-puts-a-counter-on-each-of-up-to-two-soldiers
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag counter modal trigger combat oracle
+def "Stand-in Oath" oracle 3e2034ee-adc5-4a24-9605-c9722bf813c1
+def "Stand-in Trooper" oracle 0e7405e3-e9e6-4213-a73f-e0c01a7d6721
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Oath"
+card p1 battlefield "Stand-in Trooper" as @a
+card p1 battlefield "Stand-in Trooper" as @b
+card p1 battlefield "Stand-in Trooper" as @c
+card p2 battlefield "Stand-in Trooper" as @f
+card p1 battlefield "Stand-in Bear" as @n
+turn p1 main1 number 3
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @f
+not-offered choose @n
+offered choose done
+
+[actions]
+p1 choose @a
+p1 choose @c
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 0
+counter @c +1/+1 1
+decision p1 priority begin-combat

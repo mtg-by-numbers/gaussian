@@ -12,8 +12,8 @@
 //! damages its own source by that spelling refuses `shape:attacked by`, as
 //! does `AttackedBy` of any object but the source.
 //!
-//! The `Recipients::AttackedBy` kind is in `lower::kinds::LOWERED`; in a spell
-//! or an activated ability it is for the damage reader to refuse.
+//! The `Recipients::AttackedBy` kind in a spell
+//! or an activated ability is for the damage reader to refuse.
 
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
@@ -22,9 +22,6 @@ use crate::lower::ability::triggered as shared_triggered;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: a triggered ability that damages what its source
 /// attacks.

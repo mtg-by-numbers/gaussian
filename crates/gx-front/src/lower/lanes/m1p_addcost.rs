@@ -1,49 +1,25 @@
 //! `gx-front::lower::lanes::m1p_addcost`: the M1P-13a lane's lowering: a
 //! cost the payer pays one way of several (CR 118.8, 601.2b).
 //!
-//! A `Choice` cost part lowers to `CostPart::OneOf`, each option by the shared
-//! cost lowering (`ability::cost`), so an option with a part that does not
-//! lower keeps that part's refusal. A spell's required additional cost whose
+//! A spell's required additional cost whose
 //! one part is such a choice (an additional cost of a sacrifice or a mana
 //! payment) lowers to `Casting::AdditionalCost`
 //! with that one part; what the engine takes of it is the compile path's
 //! (`gx-compile::routine::m1p_addcost`), which refuses the rest by name.
 
-use super::super::{Refusal, args, kind, shape};
+use super::super::ability::one_of;
+use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
-use gx_ir::cost::{Cost, CostPart};
+use gx_ir::cost::Cost;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["CostPart::Choice"];
-
-/// This lane's hooks: a choice of costs, and a spell's additional cost that
-/// is one.
+/// This lane's hook: a spell's additional cost that is a choice of costs.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    cost_part: Some(cost_part),
     ..Hooks::NONE
 };
-
-/// `Choice [cost, ..]` to `CostPart::OneOf` (CR 118.8), else `None`.
-fn cost_part(k: &str, a: &Value) -> Answer<CostPart> {
-    (k == "Choice").then(|| one_of(a))
-}
-
-/// The options of a `Choice`, each a `Cost`; fewer than two refuse.
-fn one_of(a: &Value) -> Result<CostPart, Refusal> {
-    let opts = a
-        .arr()
-        .filter(|o| o.len() >= 2)
-        .ok_or_else(|| shape("cost choice"))?;
-    let opts = opts
-        .iter()
-        .map(super::super::ability::cost)
-        .collect::<Result<Vec<Cost>, _>>()?;
-    Ok(CostPart::OneOf(opts))
-}
 
 /// A `Casting` ability whose rule is a required additional cost, once, whose
 /// one part is a `Choice`, else `None`.

@@ -119,8 +119,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::KeywordCountersPlain,
-        &["601.2c"],
-        &["a-real-spell-puts-a-flying-counter-on-its-target"],
+        &["601.2c", "122.1b"],
+        &[
+            "a-real-spell-puts-a-flying-counter-on-its-target",
+            "a-real-token-gets-the-keyword-counter-its-controller-picks",
+        ],
     ),
     (M::CreatureLeftAnyPermanent, &["701.8a"], &["a-real-lesson-counts-only-a-creature-you-controlled-leaving"]),
     (

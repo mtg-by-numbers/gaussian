@@ -254,14 +254,27 @@ pub(super) fn tokens_for_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// One counter put on a permanent the ability's controller picks as it
 /// resolves: no target (CR 608.2d), one pick of one battlefield set, then the
 /// counters on it. `Picked(u8::MAX)` is the pick just made, which the compiler
-/// forgets after the counters, so later picks keep their numbers. Another
-/// player choosing, "up to one" and targets keep the refusal.
+/// forgets after the counters, so later picks keep their numbers. Every other
+/// pick is `lanes::pick_set`'s ([`one_of_yours`]).
 fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::filter::{PlayerRef, Zone};
     let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
         return Err(shape("placements"));
     };
-    let refused = || shape("counter selection");
+    let set = one_of_yours(p)?.ok_or_else(|| shape("counter selection"))?;
+    Ok(vec![
+        Effect::ChoosePermanent(gx_ir::filter::PlayerRef::You, set),
+        Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Picked(u8::MAX)),
+            counter: super::super::counter::object_kind(field(p, "kind"))?,
+            count: number(field(p, "amount"))?,
+        },
+    ])
+}
+
+/// The battlefield set the ability's controller picks exactly one permanent of for the placement
+/// `p`; `None` for another chooser, another number or another set.
+pub(in crate::lower) fn one_of_yours(p: &Value) -> Result<Option<ObjSet>, Refusal> {
+    use gx_ir::filter::Zone;
     let sel = field(p, "selection");
     let count = field(sel, "count");
     let n = count.get("AsManyAsCan").or_else(|| count.get("Exactly"));
@@ -271,27 +284,18 @@ fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
         || kind(field(sel, "player")) != Some("AbilityController")
         || kind(rec) != Some("Objects")
     {
-        return Err(refused());
+        return Ok(None);
     }
     let set = super::super::filter::set(args(rec))?;
-    if !matches!(
+    let whole = matches!(
         set,
         ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
             ..
         }
-    ) {
-        return Err(refused());
-    }
-    Ok(vec![
-        Effect::ChoosePermanent(PlayerRef::You, set),
-        Effect::AddCounters {
-            on: ObjSet::One(ObjRef::Picked(u8::MAX)),
-            counter: super::super::counter::object_kind(field(p, "kind"))?,
-            count: number(field(p, "amount"))?,
-        },
-    ])
+    );
+    Ok(whole.then_some(set))
 }
 
 /// Whether `v` is an object/player union to batch (excluding a 5+-target word

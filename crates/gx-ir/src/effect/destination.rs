@@ -49,6 +49,6 @@ pub enum Destination {
     /// gives the order to them, where [`Destination::LibraryTop`] leaves it to the owner (CR 401.4, 101.1).
     LibraryTopYourOrder,
     /// Exile, face down: the player who looked at the card before may look at it as long as it stays
-    /// there, and no other player (CR 406.3). Only the take of a look names it.
+    /// there, and no other player (CR 406.3). The take of a look and the move of a whole hand name it.
     ExileFaceDown,
 }

@@ -1,0 +1,89 @@
+# Four seats, p1's turn. A creature returns to p1, p2 and p3. The one of p1 devours a creature, which p2's permanent
+# exiles instead, with a token for p2; the one of p2 has "as this creature enters, choose a color". Two effects of p4
+# change how each of them enters. p2 makes all choices for both permanents before p3 (CR 101.4, 616.1).
+scenario a-players-choices-for-a-token-come-before-the-order-of-the-next-player
+cites 101.4 614.12a 616.1
+source cr-rule 101.4
+seats 4
+format commander
+tag replace choose oracle multiplayer
+def "Card Return" oracle ae0a1d9c-19cb-42ee-97c3-464e38e84615
+def "Card Plain" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Devour" oracle f2126eb9-892c-4788-95cc-6f3e59f0375d
+def "Card Colour" oracle 410b7faf-365c-4b73-a64d-bddbe49cfded
+def "Card Token" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+def "Card Taps" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Card Untaps" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+
+[setup]
+card p1 hand "Card Return" as @r
+card p1 graveyard "Card Devour" as @d
+card p1 battlefield "Card Plain" as @c
+card p2 graveyard "Card Colour" as @a
+card p2 battlefield "Card Token" as @k
+card p3 graveyard "Card Plain" as @e
+card p4 battlefield "Card Taps" as @t
+card p4 battlefield "Card Untaps" as @u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @u
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @t
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @u
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose G
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @t
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @u
+
+[expect]
+decision p1 priority main1
+tapped @d
+untapped @a
+tapped @e
+zone @c exile

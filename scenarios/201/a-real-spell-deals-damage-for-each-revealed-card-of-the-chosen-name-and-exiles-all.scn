@@ -1,0 +1,52 @@
+# Oracle id 5cc4ee18-675e-4707-b658-ec746a1c03d8: two cards of the name in the hand, one in the graveyard, one in the library: six
+# damage, for the hand alone was revealed. The one in the graveyard is exiled without a choice; of the hidden ones all
+# chosen are exiled.
+scenario a-real-spell-deals-damage-for-each-revealed-card-of-the-chosen-name-and-exiles-all
+cites 201.4a
+source cr-rule 201.4a
+seats 4
+format commander
+tag names decision oracle
+def "Bleed" oracle 5cc4ee18-675e-4707-b658-ec746a1c03d8
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Bleed" as @s
+card p2 hand "Card B" as @h1
+card p2 hand "Card B" as @h2
+card p2 hand "Card D" as @h3
+card p2 graveyard "Card B" as @g
+card p2 library "Card B" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}{R}{R}
+tape shuffle p2 1 2 3 4 5 6 7 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Card B"
+
+[expect]
+life p2 34
+not-offered choose @h3
+
+[actions]
+p1 choose @h1
+p1 choose @h2
+p1 choose @l
+
+[expect]
+zone @g exile
+zone @h1 exile
+zone @h2 exile
+zone @l exile
+zone @h3 hand

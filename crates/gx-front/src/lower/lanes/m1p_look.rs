@@ -34,10 +34,6 @@ use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, PlayerRef};
 use gx_ir::library::{Dest, Library, Rest, Take};
 
-/// The parser kinds this lane lowers: none here, the ones it reads are in
-/// `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
@@ -488,6 +484,13 @@ fn match_may_look_bottom(ins: &[Value], at: usize) -> Option<(usize, Value)> {
 ///
 /// A chain `look_read` refuses becomes its refusal, or is left for `shown_set` when `general` is set.
 fn rewrite(ins: &[Value], general: bool) -> Option<Vec<Value>> {
+    match super::shown_set::in_full(ins) {
+        Some(full) => Some(folds(&full, general).unwrap_or(full)),
+        None => folds(ins, general),
+    }
+}
+
+fn folds(ins: &[Value], general: bool) -> Option<Vec<Value>> {
     let mut out = Vec::with_capacity(ins.len());
     let mut same = 0;
     let mut searched: Vec<i64> = Vec::new();
@@ -692,6 +695,7 @@ fn places(a: &Value) -> (Dest, Rest) {
         Some("Stay") => Rest::Stay,
         Some("MayGraveyard") => Rest::MayGraveyard,
         Some("MayBottom") => Rest::MayBottom,
+        Some(super::super::library::look_read::BOTTOM_THEN_EXILE) => Rest::BottomThenExile,
         _ => Rest::Top,
     };
     (to, rest)

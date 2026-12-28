@@ -121,7 +121,11 @@ fn filter_ref_regs_in(
         };
         regs.push((v, r));
     }
-    let pf = filter::compile_regs(f, t.st, &regs)?;
+    let held = match filter::held(f)? {
+        Some(o) => Some((o, register(&super::resolve_obj(o, t)?)?)),
+        None => None,
+    };
+    let pf = filter::compile_regs(f, t.st, &regs, held)?;
     Ok(super::place_filter(c, &pf))
 }
 

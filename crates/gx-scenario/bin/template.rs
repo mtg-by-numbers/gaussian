@@ -254,7 +254,7 @@ fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) 
             }
         }
         println!(
-            "{}: {} cards proved, {} left out as blind; {passed} of {} cases passed, {misfits} misfits, {findings} findings",
+            "{}: {} cards whose boards pass, {} left out as blind; {passed} of {} cases passed, {misfits} misfits, {findings} findings",
             p.name,
             cards.len(),
             blind.len(),
@@ -286,7 +286,7 @@ fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) 
         .collect();
     let total = proof::counts(corpus, &slices);
     println!(
-        "proof-total: {} cards with >=1 ability proved; {} with every ability proved; {} apart with every ability proved (one-sided if/may/any-of)",
+        "proof-total: {} cards with a passing board for >=1 ability; {} for every ability; {} apart for every ability (one-sided if/may/any-of)",
         total.some, total.every, total.every_one_sided
     );
     for (w, n) in &total.unclaimed {

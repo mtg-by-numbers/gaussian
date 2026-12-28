@@ -22,6 +22,7 @@ pub(super) struct Snap {
     log: Collect,
     state: State,
     decisions: u64,
+    asked: [u32; N],
     ordinals: [u32; N],
     prev: Option<Decision>,
     dealt: Option<Dealt>,
@@ -43,6 +44,7 @@ impl<P: Program> Session<P> {
             log: self.log.clone(),
             state: self.state.clone(),
             decisions: self.decisions,
+            asked: self.asked,
             ordinals: self.ordinals,
             prev: self.prev,
             dealt: self.dealt.clone(),
@@ -60,6 +62,7 @@ impl<P: Program> Session<P> {
         self.log = s.log;
         self.state = s.state;
         self.decisions = s.decisions;
+        self.asked = s.asked;
         self.ordinals = s.ordinals;
         self.prev = s.prev;
         self.dealt = s.dealt;

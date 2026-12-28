@@ -20,11 +20,14 @@ const ONE: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
 const BOUND0: &str = r#"{"args":0,"kind":"Bound"}"#;
 
 fn op(state: &str, tapped: bool, players: &str, tokens: &str) -> Value {
-    let s = format!(
+    parse(text(state, tapped, players, tokens).as_bytes()).expect("sample JSON parses")
+}
+
+fn text(state: &str, tapped: bool, players: &str, tokens: &str) -> String {
+    format!(
         r#"{{"kind":"CreateTokens","args":{{"entry":{{"controller":null,"counters":[],
         "states":[{state}],"tapped":{tapped}}},"players":{players},"tokens":[{tokens}]}}}}"#
-    );
-    parse(s.as_bytes()).expect("sample JSON parses")
+    )
 }
 
 fn attacking(player: &str, walker: bool) -> String {
@@ -124,4 +127,37 @@ fn token_copy_and_card_put_attacking_lower() {
     let plus = r#"[{"PowerToughness":[1,1]},{"args":1,"kind":"Constant"}]"#;
     let ctr = move_bf(true, plus, &attacking("null", false));
     assert!(matches!(effects_of(&ctr).as_deref(), Ok([Effect::Library(l)]) if matches!(&**l, PutAttacking { tapped: true, counters: Some((Counter::PlusOne, _)), at: None, .. })));
+}
+
+/// The one instruction `op`, with these counters in its entry.
+fn with_counters(op: &str, counters: &str) -> Result<Vec<Effect>, String> {
+    let op = op.replace(r#""counters":[]"#, &format!(r#""counters":[{counters}]"#));
+    let body = format!(
+        r#"{{"instructions":[{{"kind":"Effect","args":{{"operation":{op},"result":4294967295}}}}]}}"#
+    );
+    let body = parse(body.as_bytes()).expect("sample JSON parses");
+    gx_front::lower::ability::body(Some(&body), Vec::new()).map(|b| b.effects)
+}
+
+/// CR 122.6, 614.1c: the counters are on what the creation makes as it enters, one effect a kind.
+#[test]
+fn a_token_that_enters_with_counters_is_the_creation_and_then_its_counters() {
+    use gx_front::ir::{effect::Counter, filter::ObjSet};
+    const PLUS: &str = r#"[{"PowerToughness":[1,1]},{"args":2,"kind":"Constant"}]"#;
+    let made = with_counters(&text("", false, ONE, RECIPE), PLUS).expect("lowers");
+    assert!(
+        matches!(&made[..], [Effect::CreateTokens(_), Effect::AddCounters { on: ObjSet::Entering(0), counter: Counter::PlusOne, .. }]),
+        "{made:?}"
+    );
+    let made = with_counters(&text("", false, ONE, COPY_RECIPE), PLUS).expect("lowers");
+    assert!(matches!(&made[..], [Effect::CreateTokenCopies(_), Effect::AddCounters { .. }]), "{made:?}");
+    // In combat, for each player, or of several kinds: no reader yet.
+    let several = format!("{RECIPE},{RECIPE}");
+    for v in [
+        text(&attacking("null", false), true, ONE, RECIPE),
+        text("", false, r#"{"kind":"All"}"#, RECIPE),
+        text("", false, ONE, &several),
+    ] {
+        assert_eq!(with_counters(&v, PLUS), Err("engine:token entry".to_owned()));
+    }
 }

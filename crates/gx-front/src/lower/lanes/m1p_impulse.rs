@@ -75,15 +75,6 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`). Each is
-/// read only by the shared effects that refuse an unknown shape by name.
-pub const KINDS: &[&str] = &[
-    "Duration::UntilEndOfNextTurn",
-    "Duration::UntilNext",
-    "Duration::WhileExiled",
-    "Duration::WhileAnyExiled",
-];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {

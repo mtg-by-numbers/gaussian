@@ -5,15 +5,7 @@
 use super::filter::obj_ref;
 use super::{Refusal, evsubj, shape};
 use crate::json::Value;
-use gx_ir::filter::{CardType, ColourAmong, Filter, ObjRef, Relation, SharedProp};
-
-/// The release kinds [`filter`] lowers.
-pub(super) const KINDS: [&str; 4] = [
-    "SharesNameWith",
-    "Shares",
-    "SharesMostCommonColor",
-    "SharesColorWithAny",
-];
+use gx_ir::filter::{CardType, ColourAmong, Filter, ObjRef, ObjSet, Relation, SetProp, SharedProp};
 
 /// The node kind `total_word::share` writes for the later of two targets of one word that have a
 /// property in common, or none; never in parsed card data.
@@ -39,7 +31,15 @@ pub(super) fn alike(a: &Value) -> Result<Filter, Refusal> {
     Ok(Filter::Alike { prop, first, none })
 }
 
-/// The filter of release kind `k` (`SharesNameWith` or `Shares`) with arguments `a`.
+/// Whether [`filter`] reads the kind `k`.
+pub(super) fn reads(k: &str) -> bool {
+    matches!(
+        k,
+        "SharesNameWith" | "Shares" | "SharesNameWithAny" | "SharesWithAny"
+    ) || matches!(k, "SharesMostCommonColor" | "SharesColorWithAny")
+}
+
+/// The filter of release kind `k` ([`reads`]) with arguments `a`.
 pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     if k == "SharesNameWith" {
         // CR 201.2a, 603.2: "with the same name as that spell", in a cast trigger's body.
@@ -47,6 +47,19 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
             return Ok(Filter::SharesNameWith(ObjRef::EventSubject));
         }
         return Ok(Filter::SharesNameWith(obj_ref(a)?));
+    }
+    if k == "SharesNameWithAny" {
+        return with_set(SetProp::Name, a);
+    }
+    if k == "SharesWithAny" {
+        let p = match a.get("property").and_then(Value::str) {
+            Some("LandTypes") => SetProp::LandTypes,
+            Some("CreatureTypes") => SetProp::CreatureTypes,
+            Some("CardTypes") => SetProp::CardTypes,
+            Some("Colors") => SetProp::Colours,
+            _ => return Err(shape("shared property")),
+        };
+        return with_set(p, a.get("with").unwrap_or(&Value::Null));
     }
     if k != "Shares" {
         return colour_among(k, a);
@@ -58,10 +71,10 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         r @ ObjRef::AttachedToSourceLki if prop == SharedProp::CreatureTypes => {
             Ok(Filter::SharesWith(prop, r))
         }
-        // CR 205.3m, 603.2, 608.2h: a creature type shared with the object a trigger's event is about.
-        r @ ObjRef::EventSubject if prop == SharedProp::CreatureTypes => {
-            Ok(Filter::SharesWith(prop, r))
-        }
+        // CR 205.3m, 603.2, 608.2h: something shared with the object a trigger's event is about.
+        r @ ObjRef::EventSubject => Ok(Filter::SharesWith(prop, r)),
+        // CR 608.2c, 608.2h: with the object an instruction before this one chose or moved.
+        r @ (ObjRef::Picked(_) | ObjRef::TargetBecame(_)) => Ok(Filter::SharesWith(prop, r)),
         // CR 205.3m, 613.4c: a creature type shared with the object a static changes.
         r @ ObjRef::Bound(_) if prop == SharedProp::CreatureTypes => {
             Ok(Filter::SharesWith(prop, r))
@@ -69,6 +82,15 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         // CR 205.3m, 608.2h: a creature type shared with the source itself, now or last known.
         r @ ObjRef::Source if prop == SharedProp::CreatureTypes => Ok(Filter::SharesWith(prop, r)),
         _ => Err(shape("shares with a reference")),
+    }
+}
+
+/// "Shares `p` with an object of the set `v`" (CR 109.3, 201.2a). The set is one of objects in the
+/// game, not of the ones an instruction chose, moved or showed.
+fn with_set(p: SetProp, v: &Value) -> Result<Filter, Refusal> {
+    match super::filter::set(v)? {
+        set @ ObjSet::Zone { .. } => Ok(Filter::SharesWithSet(p, Box::new(set))),
+        _ => Err(shape("shares with a set")),
     }
 }
 

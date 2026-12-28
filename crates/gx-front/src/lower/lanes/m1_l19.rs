@@ -69,13 +69,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "ObjectRef::Result",
-    "ObjectPhase::After",
-    "ObjectRef::AuraAfterEnchantedLeft",
-];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
@@ -380,11 +373,14 @@ fn moved_to(ev: &Value) -> Leaves {
     }
     let z = ev.get("ZoneChange")?;
     let who = z.get("objects").unwrap_or(&Value::Null);
-    let key = match z.get("from").and_then(Value::str) {
+    // From anywhere is a null; an origin of another form is not read.
+    let from = z.get("from").filter(|f| !f.is_null());
+    let key = match from.map(Value::str) {
+        Some(None) => return None,
         _ if is_self_object(who) => OF_SOURCE,
-        Some("Battlefield") => OF_EVENT,
-        None | Some("Library") => ARRIVED,
-        Some(_) => return None,
+        Some(Some("Battlefield")) => OF_EVENT,
+        None | Some(Some("Library")) => ARRIVED,
+        Some(Some(_)) => return None,
     };
     let zone = match z.get("to").and_then(Value::str)? {
         "Graveyard" => "Graveyard",

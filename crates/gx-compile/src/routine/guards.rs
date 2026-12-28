@@ -63,6 +63,18 @@ pub(crate) fn giver(t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{r}"))
 }
 
+/// The register holding the other object of the trigger's event (CR 603.2), which may be gone by
+/// now, as a [`giver`]. Only a triggered ability has an event.
+pub(crate) fn event_other(t: &mut Text<'_>) -> Result<String, Refusal> {
+    if !t.trigger {
+        return Err("engine:event's other object outside a trigger".into());
+    }
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::EVENT_OTHER));
+    Ok(format!("r{r}"))
+}
+
 /// The host of target `i`, or of the source's host (CR 301.5, 303.4, 608.2h):
 /// the `ATTACHED` read of a register a departed target left holds its
 /// last-known host. `None` for any other reference.
@@ -112,6 +124,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
         ObjRef::AttachedToSourceLki => host_lki(t),
         ObjRef::GrantingObject => giver(t),
+        ObjRef::EventOther => event_other(t),
         // CR 400.7: the register the move of target `i` left holds the object
         // it made (`exec::moved`), so the read takes it as it is.
         ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
@@ -149,6 +162,7 @@ fn skippable(o: &ObjRef) -> bool {
             | ObjRef::HostOfTarget(_)
             | ObjRef::HostOfSourceHost
             | ObjRef::GrantingObject
+            | ObjRef::EventOther
             | ObjRef::EventDestination
             | ObjRef::EventSpellSoleTarget
             | ObjRef::Picked(_)
@@ -219,7 +233,9 @@ pub(crate) fn emit_skips(
                 return Err("engine:object after a move not built: skip source".into());
             }
             // CR 400.7, 603.6c: the object the event's move made.
-            ObjRef::EventDestination | ObjRef::GrantingObject => resolve_obj(ex, t)?,
+            ObjRef::EventDestination | ObjRef::GrantingObject | ObjRef::EventOther => {
+                resolve_obj(ex, t)?
+            }
             ObjRef::EventSubject => return Err("engine:event subject".into()),
             ObjRef::Manifested(k) => t.made_operand(k)?,
             ObjRef::Exiled(k) => t.exiled_operand(k)?,
@@ -237,7 +253,7 @@ pub(crate) fn emit_skips(
             },
         };
         t.lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
-        skips.push(skip_hole(&mut t.lines, k, true));
+        skips.push(left_out_hole(t, k, ex));
     }
     Ok(skips)
 }
@@ -247,9 +263,28 @@ pub(crate) fn emit_skips(
 pub(crate) fn patch_skips(lines: &mut [String], skips: &[usize], next: usize) {
     for &at in skips {
         if let Some(l) = lines.get_mut(at) {
-            *l = format!("JUMP #{next}");
+            fill_hole(l, next);
         }
     }
+}
+
+/// The hole of an object `ex` a set leaves out by identity (CR 109.2), taken when register `k` is 1.
+/// Unlike [`skip_hole`] an "up to" target that was not chosen lets every object through: its register
+/// is dead, and it leaves nobody out (CR 601.2c, 608.2c). Every other loop keeps the one shape that the
+/// forecast of mana reads ahead.
+fn left_out_hole(t: &mut Text<'_>, k: u8, ex: ObjRef) -> usize {
+    // Scoped wrong compile (CR 608.2c): with no target chosen every object is left out.
+    let all_out = crate::toggle::on("unchosen-target-leaves-all-out");
+    if !matches!(ex, ObjRef::Target(i) if super::flow::up_to(i, t)) || all_out {
+        return skip_hole(&mut t.lines, k, true);
+    }
+    t.lines.push(format!("JUMP_IF r{k},"));
+    t.lines.len() - 1
+}
+
+/// Writes the jump to `next` into the hole `l` of [`skip_hole`] or [`left_out_hole`].
+fn fill_hole(l: &mut String, next: usize) {
+    *l = format!("{} #{next}", if l.is_empty() { "JUMP" } else { l.as_str() });
 }
 
 /// The two ops a skip needs: a jump over it when the object passes
@@ -602,7 +637,7 @@ pub(crate) fn emit_guards(
                 t.lines.push(format!("LOAD r{k}, #0"));
             }
             t.lines.push(format!("EQ r{k}, r{o}, {ex_op}"));
-            skips.push(skip_hole(&mut t.lines, k, true));
+            skips.push(left_out_hole(t, k, ex));
         }
     }
     if let Some((who, want_eq)) = owner {
@@ -649,7 +684,7 @@ pub(crate) fn emit_guards(
 pub(crate) fn patch_guards(skips: &[usize], next: usize, t: &mut Text<'_>) {
     for &at in skips {
         if let Some(l) = t.lines.get_mut(at) {
-            *l = format!("JUMP #{next}");
+            fill_hole(l, next);
         }
     }
 }

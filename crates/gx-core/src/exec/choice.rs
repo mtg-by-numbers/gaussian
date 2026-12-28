@@ -39,7 +39,7 @@ use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
 use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
-mod counter_kind;
+pub(crate) mod counter_kind;
 mod library;
 pub(in crate::exec) use library::posed_instr;
 pub(crate) use library::posed_source;
@@ -132,7 +132,8 @@ impl Exec<'_> {
                 }
                 // CR 118.12, 119.7, 121.3, 122.5, 608.2d, 701.14b, 701.26a, 702.58a: skip posing
                 // a `may` choice when its guarded action cannot happen.
-                if self.skip_impossible_move_counters(g, routine, a, pc)
+                if self.skip_impossible_move_counters(g, d, routine, a, pc)
+                    || self.skip_barred_put(g, d, routine, a, pc)
                     || self.skip_impossible_fight(g, d, routine, a, pc)
                     || self.skip_tap_of_gone(g, routine, a, pc)
                     || self.skip_stopped(g, d, routine, a, pc)
@@ -148,7 +149,7 @@ impl Exec<'_> {
                     reg,
                 });
             }
-            Opcode::ChooseValue => self.choose_value_step(g, routine, ins, pc)?,
+            Opcode::ChooseValue => self.choose_value_step(g, d, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(())
@@ -341,11 +342,8 @@ impl Exec<'_> {
         // CR 608.2b, 115.3: the targets the resolving object holds.
         crate::filter_cx::targets::fill_resolving(g, d, f, &mut cx, self.stack_obj);
         if let Some(si) = live(g, o) {
-            if g.regions()
-                .slots
-                .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
-            {
+            let slot = g.regions().slots.get(si);
+            if slot.is_none_or(|s| s.status & status::PHASED_OUT != 0) {
                 return Ok(false);
             }
             self.work
@@ -373,6 +371,7 @@ impl Exec<'_> {
                 gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
                 gx_view::chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
                 crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
+                crate::filter_cx::shared::fill(&mut c, f, g, (&v, prog), (si, &cx)); // CR 109.3
                 pf::test(f, &c, &cx)
             }));
         }
@@ -395,6 +394,7 @@ impl Exec<'_> {
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, o);
         // CR 702.51a: a departed member has the face it had.
         gx_view::chars::fill_family(&mut c, f, &[], prog, &e);
+        crate::filter_cx::shared::fill_departed(&mut c, f, g, (&d.view(), prog), (&e, &cx)); // CR 109.3
         Ok(pf::test(f, &c, &cx))
     }
 

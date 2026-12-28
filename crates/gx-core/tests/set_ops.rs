@@ -273,6 +273,8 @@ fn the_seat_blob_redacts_choose_frames_by_the_kind_tables() {
     assert_eq!(GAME_KIND, gx_core::control::FrameKind::Game as u8);
     assert_eq!(TURN_KIND, gx_core::control::FrameKind::Turn as u8);
     assert_eq!(choose_pick::DRAWN_KIND, kind::MIRACLE);
+    assert_eq!(choose_pick::OPENING_PC, gx_core::control::game::pc::OPENING);
+    assert_eq!(choose_pick::TURNS_PC, gx_core::control::game::pc::PLAYING);
     assert_eq!(CHOOSE_KIND, gx_core::control::FrameKind::Choose as u8);
     // `PILE` is past the nibble: a frame of it is redacted as its host kind.
     assert_eq!(kind::host(kind::PILE), kind::SET);

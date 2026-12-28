@@ -1,0 +1,57 @@
+# Four seats. The copy is cast as a spell: it has a target of its own.
+scenario a-real-paradigm-draw-spell-copy-takes-a-target
+cites 702.192a
+source cr-rule 702.192a
+seats 4
+format commander
+tag keyword delayed copy target draw oracle
+def "Stand-in Paper" oracle f4c57454-d36f-4f38-b7ac-76477a516c3e
+
+[setup]
+card p1 hand "Stand-in Paper" as @g
+await-copy @y @g
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+count p2 hand 2
+zone @g exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @y
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p2 38
+count p1 exile 1

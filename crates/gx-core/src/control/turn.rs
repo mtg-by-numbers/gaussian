@@ -37,7 +37,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, plan_entry};
 use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -111,7 +111,7 @@ pub struct Plan {
     pub skips: u16,
     /// Inserted entries in use.
     pub n_ins: u8,
-    /// Inserted entries: step or phase id, then the id it follows.
+    /// Inserted entries ([`plan_entry`]): step or phase id, then the id it follows.
     pub inserted: [u8; 16],
     /// CR 103.8a: this turn skips its draw step.
     pub no_first_draw: bool,
@@ -126,16 +126,50 @@ pub enum Next {
     Push(u8),
     /// A skip bit was used: clear it, then walk on.
     Skip(u8),
+    /// The inserted entry to run next waits more than once: `Edit::Split` it
+    /// ([`Pos::split`]), then walk on.
+    Split(plan_entry::Edit),
     /// The turn is over.
     End,
 }
 
 fn ins(p: &Plan, e: u8) -> (u8, u8) {
-    let i = 2 * e as usize;
-    (
-        p.inserted.get(i).copied().unwrap_or(0),
-        p.inserted.get(i + 1).copied().unwrap_or(0),
-    )
+    let (id, after, _) = plan_entry::get(&p.inserted, e);
+    (id, after)
+}
+
+impl Pos {
+    /// The position with entry `e` numbered `to(e)`: the entry in progress and
+    /// the last completed node; `done` is the caller's.
+    fn renumbered(self, done: u8, to: impl Fn(u8) -> u8) -> Self {
+        let mut pos = Self { done, ..self };
+        if let Some(j) = (self.prog >> 4).checked_sub(1) {
+            pos.prog = (to(j) + 1) << 4 | self.prog & 0x0f;
+        }
+        if self.last == LAST_NONE {
+        } else if self.last & PSTEP != 0 {
+            pos.last = PSTEP | to(self.last >> 4 & 7) << 4 | self.last & 0x0f;
+        } else if self.last & ENTRY != 0 {
+            pos.last = ENTRY | to(self.last & 7);
+        }
+        pos
+    }
+
+    /// The position once the entries of `mask` are out of the plan.
+    #[must_use]
+    pub fn without(self, mask: u8) -> Self {
+        let to = |e: u8| e - (mask & ((1 << e) - 1)).count_ones() as u8;
+        let left = (0..8).filter(|&e| self.done & !mask & (1 << e) != 0);
+        self.renumbered(left.fold(0, |m, e| m | 1 << to(e)), to)
+    }
+
+    /// The position once `k` entries stand on their own after entry `e + k - 1`.
+    #[must_use]
+    pub fn split(self, e: u8, k: u8) -> Self {
+        let to = |x: u8| if x >= e + k { (x + k) & 7 } else { x };
+        let low = (1u8 << e) - 1;
+        self.renumbered(self.done & low | (self.done & !low) << k, to)
+    }
 }
 
 fn n_ins(p: &Plan) -> u8 {
@@ -227,15 +261,60 @@ fn waiting_child(pos: &Pos, p: &Plan) -> Option<u8> {
     None
 }
 
+/// Whether an entry added after `k` still waits to follow it.
+fn awaited(pos: &Pos, p: &Plan, k: u8) -> bool {
+    let id = ins(p, k).0;
+    let waits = |w: u8| pos.done & (1 << w) == 0 && ins(p, w).1 == id;
+    (k + 1..n_ins(p)).any(|w| waits(w) && mate(p, w).is_none_or(|m| m == k))
+}
+
+/// The entries that are over, a bit each: run or passed over, not in progress,
+/// and with nothing that waits for them. An entry whose place decides what the
+/// next one waits for ([`mate`]) stays until that one runs. Of equal ones that
+/// ran before an entry that waits for such a phase, it follows the newest: the
+/// others are over.
+#[cold]
+#[inline(never)]
+pub fn over(pos: &Pos, p: &Plan) -> u8 {
+    let used = |e: u8| pos.done & (1 << e) != 0;
+    let here = |e: u8| {
+        (pos.prog >> 4).checked_sub(1) == Some(e)
+            || pos.last != LAST_NONE
+                && (pos.last & PSTEP != 0 && pos.last >> 4 & 7 == e
+                    || pos.last & (PSTEP | ENTRY) == ENTRY && pos.last & 7 == e)
+    };
+    let follows = |w: u8, e: u8| {
+        let ran = |k: u8| used(k) && ins(p, k).0 == ins(p, e).0;
+        !used(w)
+            && ins(p, w).1 == ins(p, e).0
+            && match mate(p, w) {
+                Some(m) => m == e,
+                None => !(e + 1..w).any(ran),
+            }
+    };
+    let awaited = |e: u8| (e + 1..n_ins(p)).any(|w| follows(w, e));
+    // Engine point (CR 500.8): wrong, an added phase is forgotten while another waits to follow it.
+    let kept = |e: u8| awaited(e) && !gx_state::mutant::on("awaited-phase-is-forgotten");
+    (0..n_ins(p))
+        .filter(|&e| used(e) && !here(e) && !kept(e))
+        .filter(|&e| e + 1 >= n_ins(p) || used(e + 1))
+        .fold(0, |m, e| m | 1 << e)
+}
+
 /// The node to return to once entry `e` and everything after it has run: the
-/// step the turn stands at (of the phase entry in progress, or the last base
-/// step run) when it completes the id `e` follows, else the newest older
-/// entry of that id that ran.
+/// newest entry that ran and that another one still waits to follow
+/// ([`awaited`]; what follows an entry is newer than it), else the step the
+/// turn stands at (of the phase entry in progress, or the last base step run).
+/// An entry nothing waits for is no node to return to, so it may be gone.
 #[cold]
 #[inline(never)]
 fn up(pos: &Pos, p: &Plan, e: u8) -> u8 {
-    let after = ins(p, e).1;
-    let at = match (pos.prog >> 4).checked_sub(1) {
+    let in_progress = pos.prog >> 4;
+    let ran = |k: u8| k != e && pos.done & (1 << k) != 0 && awaited(pos, p, k);
+    if let Some(k) = (in_progress..n_ins(p)).rev().find(|&k| ran(k)) {
+        return ENTRY | k;
+    }
+    match (pos.prog >> 4).checked_sub(1) {
         Some(j) => {
             let first = steps_of(ins(p, j).0 & !PHASE).0;
             let off = (pos.prog & 0x0f).saturating_sub(1);
@@ -246,14 +325,22 @@ fn up(pos: &Pos, p: &Plan, e: u8) -> u8 {
             .checked_sub(1)
             .and_then(|i| BASE.get(i as usize).copied())
             .unwrap_or(LAST_NONE),
-    };
-    if node(at, p).contains(&after) {
-        return at;
     }
-    (0..e)
-        .rev()
-        .find(|&k| pos.done & (1 << k) != 0 && ins(p, k).0 == after)
-        .map_or(at, |k| ENTRY | k)
+}
+
+/// The split of entry `e` when it waits more than once: with the main phase
+/// that waits for it, when that one waits as often.
+fn repeated(p: &Plan, e: u8) -> Option<plan_entry::Edit> {
+    let more = |e: u8| plan_entry::get(&p.inserted, e).2;
+    // Engine point (CR 500.8): wrong, equal added phases come once.
+    if more(e) == 0 || gx_state::mutant::on("repeated-added-phase-comes-once") {
+        return None;
+    }
+    let pair = e + 1 < n_ins(p) && mate(p, e + 1).is_some() && more(e + 1) == more(e);
+    Some(plan_entry::Edit::Split {
+        e,
+        k: 1 + u8::from(pair),
+    })
 }
 
 /// Whether step `s` is dropped without a skip bit: 508.8 (no attackers) and
@@ -424,7 +511,10 @@ fn plan_next_prev(pos: &mut Pos, p: &Plan) -> (Next, u8) {
     for _ in 0..64 {
         let prev = pos.last;
         let next = if let Some(e) = child(pos, p) {
-            take(pos, p, e)
+            match repeated(p, e) {
+                Some(edit) => Some(Next::Split(edit)),
+                None => take(pos, p, e),
+            }
         } else if pos.last & PSTEP != 0 && pos.last != LAST_NONE {
             phase_step(pos, p)
         } else if pos.last & ENTRY != 0 && pos.last != LAST_NONE {
@@ -716,6 +806,73 @@ fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     ended(cx, f, fl)
 }
 
+/// The number of entries from which the walk first takes out what is over
+/// ([`tidy`]): a turn with fewer pays one test.
+const TIDY_AT: u8 = 4;
+
+/// Changes the plan's entries by `edit` and gives the position in the new
+/// numbers.
+#[cold]
+#[inline(never)]
+fn edit_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    edit: plan_entry::Edit,
+    pos: Pos,
+) -> Result<Pos, StepError> {
+    let (flags, c, pos) = match edit {
+        plan_entry::Edit::Split { e, k } => (
+            plan_entry::SPLIT,
+            u32::from(e) | u32::from(k) << 8,
+            pos.split(e, k),
+        ),
+        plan_entry::Edit::Drop(m) => (plan_entry::DROP, u32::from(m), pos.without(m)),
+        plan_entry::Edit::Add { .. } => return Ok(pos),
+    };
+    let b = cx.batch()?;
+    cx.emit_with(&Event::new(K::AddStep, b).with_c(c).with_flags(flags), &[])?;
+    Ok(pos)
+}
+
+/// Takes the entries that are over out of the plan (CR 500.8 sets no limit to
+/// the phases of a turn; the plan holds eight that run or wait).
+#[cold]
+#[inline(never)]
+fn tidy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    old: Pos,
+) -> Result<Pos, StepError> {
+    let p = read_plan(cx, f);
+    let m = over(&old, &p);
+    if m == 0 {
+        return Ok(old);
+    }
+    let pos = edit_plan(cx, plan_entry::Edit::Drop(m), old)?;
+    write_pos(cx, f, old, pos)?;
+    Ok(pos)
+}
+
+/// The operand `b` of an `AddStep` that adds an entry now
+/// (`plan_entry::joined`): the newest entry that waits, so that an equal one is
+/// that entry once more. The `Turn` frame, which knows what has begun, lies on
+/// the `Game` frame; without one it is 0.
+#[must_use]
+pub fn join_newest<G: EmitStore>(g: &mut G) -> u32 {
+    let r = g.regions();
+    let at = size_of::<FrameGame>();
+    let kind = |at: usize| r.frames.get(at + emit::frame::KIND).copied();
+    let there = usize::from(r.control.used) >= at + size_of::<FrameTurn>()
+        && kind(0) == Some(super::FrameKind::Game as u8)
+        && kind(at) == Some(super::FrameKind::Turn as u8);
+    let done = r.frames.get(at + RESERVE).copied().unwrap_or(0);
+    let n = r.turn_plan.n_ins().min(8);
+    let newest = (0..n).rev().find(|&e| done & (1 << e) == 0);
+    match newest.filter(|_| there) {
+        Some(e) => u32::from(plan_entry::joined(e, n)),
+        None => 0,
+    }
+}
+
 /// The `Turn` frame's handler.
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -728,14 +885,18 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if fl & flag::PROPOSED != 0 {
         return after_proposed(cx, f, fl);
     }
-    let old = read_pos(cx, f);
-    let mut pos = old;
+    let mut old = read_pos(cx, f);
     let seat = cx.read(f.at as usize + ACTIVE, 1) as u8;
     if super::turn_end::ending(cx) {
         return super::turn_end::advance_turn(cx, f, old, seat);
     }
+    if cx.g.regions().turn_plan.n_ins() >= TIDY_AT {
+        old = tidy(cx, f, old)?;
+    }
+    let mut pos = old;
     let mut skip_mask = 0u16;
-    for _ in 0..8 {
+    // At most seven skips of a combat phase, each of a use split off before it.
+    for _ in 0..16 {
         let mut p = read_plan(cx, f);
         p.skips &= !skip_mask;
         let before = pos;
@@ -758,6 +919,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     super::follow::while_out::untap_skipped(cx, seat)?;
                 }
                 clear_skip(cx, seat, bit)?;
+            }
+            (Next::Split(edit), _) => {
+                pos = edit_plan(cx, edit, pos)?;
             }
             (Next::End, _) => {
                 cx.pop()?;

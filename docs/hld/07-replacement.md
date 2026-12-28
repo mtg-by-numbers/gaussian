@@ -292,6 +292,15 @@ together, each a state of its own, so they are not asked either. Equal
 plain damage shields are not asked when each applies for all it can
 ("Shields" below).
 
+What another effect changes about an object that enters has one form, `gx_ir::enter::Changed`: what enters, whether
+only an object that wasn't cast, and the change (tapped, untapped, more counters, exiled instead; CR 614.1a, 614.1c,
+614.1d). `gx-front` `lower/replace.rs` reads it, `gx-compile` `replace/entering.rs` makes the row, for a permanent that
+says so and, as a shield row, for a spell or ability that says so for a time. The filter reads the object as it would
+exist on the battlefield (CR 614.12); "wasn't cast" is a fact of the move, so it is the row's qualifier (`UNCAST`,
+`UNCAST_CARD`). A token that would be exiled instead of entering is not created (CR 701.7a). More counters are added
+to those the object enters with, so what changes the number of counters sees them; several such effects are never
+ordered.
+
 "Enters tapped" about a permanent that enters tapped already changes nothing, so it is
 left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It stays while an
 "enters untapped" effect applies, since the last of them decides.
@@ -317,6 +326,12 @@ the entry reads it, and the gate goes, with what it guards when the test fails. 
 as a copy the gate waits in the `Replace` frame until that is answered (CR 616.1c). "If that card is a
 creature card" asks the card instead and has no reader here.
 
+"Under the control of an opponent of your choice" (CR 616.1b) is asked before everything else the entry does but
+the copy (CR 616.1c), for what is left is read of the permanent as that player would control it (CR 614.12;
+`gx-core::act::entering::under`). A lone opponent is not asked about. The answer stands in the position bits of the
+move, which a battlefield has no other use for (`gx_state::zone::with_under`), so every reader of who controls what
+enters sees it. A permanent that enters as a copy is asked once it is known what it copies.
+
 "It enters with your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a) stages one
 counter of each kind behind the entry and the question `COUNTER_CHOICE` before them. The answer comes ahead of
 what else replaces the entry, in turn order with the other players' questions, and takes away the counters
@@ -328,8 +343,12 @@ creation row of the event it meets, not only the one at the cursor, and is spent
 for all rows that player creates (CR 614.5).
 
 **The creation of tokens** (`gx-core::replace::creation`; CR 111.1, 614.1a,
-616.1, 616.1g). The tokens one player creates at once are one event over several
-rows. At the first of them, phase 1 finds the effects on the creation over all of
+616.1, 616.1g). The tokens one creation makes for one player are one event over
+several rows. An instruction that names several kinds of token is one creation
+for each kind: an effect that changes the number or kind of the tokens applies to
+each of them (published ruling on 885d68de, 2021-06-18), so "plus an additional"
+adds one token for each kind.
+At the first row of the event, phase 1 finds the effects on the creation over all of
 them ("twice that many", "plus an additional", "instead create"), has that player
 order them, and applies each once, to every token it meets. The tokens of another
 player are an event of their own. Only when none is left does phase 1 look at how
@@ -356,9 +375,10 @@ too, before the early ones. When no early choice comes sooner, phase 1 stops for
 well, at the first row after its player's, so nobody behind orders anything before it is answered. The player's rows begin at the first of their moves: a
 token made for another player can stand between a move and its question (`rider::join`). Phase 1 reads the
 state before the batch (CR 614.12), so an answer gives the rows before no new effect, and
-they are not looked at again. It can make a token for an earlier player (a devoured creature whose death is
-replaced); that player orders the token's effects when phase 1 comes to it, after what is left of the
-later player's own orders, where CR 101.4d would ask them first: not built. A batch about one player never stops there.
+they are not looked at again. It can make a token, when the death of a devoured creature is
+replaced. The token stands in turn order: before what enters for the players behind the one who creates it
+(`rider::join`), so an earlier player orders its effects before the later player goes on (CR 101.4d), and
+phase 1 stops at it while a choice of a player before that one is open (`apnap::waits_for_earlier`). A batch about one player never stops there.
 
 A token made in place of a death, a sacrifice or another move goes with that move
 (`gx-core::replace::rider`; CR 614.6, 800.4a). While the batch is staged, the
@@ -491,11 +511,20 @@ resolves, while a live permanent keeps its mark. One batch making several
 such entries asks its choices in APNAP order (CR 101.4), each move grouped
 with its own mark row.
 
+A chosen player (CR 607.2d) is one more kind, read by five things and never by a relation to "you": an effect
+(`GET` of the kept value), a filter ("the chosen player controls", atom `CHOSEN_PLAYER`), a counted size (count
+word code `COUNT_CHOSEN_PLAYER`: the count that player would make as "you"), a damage replacement
+(`PLAYER_CHOSEN`, alone or beside that player's permanents) and a step's trigger row (seat byte
+`CHOSEN_PLAYER`). With no choice, or once that player left the game, each finds nobody (CR 800.4a), and a copy
+made after the entry has no choice (CR 607.5a). A face that names the chosen player and chooses none as it
+enters is refused.
+
 A type chosen that way can switch on another permanent's "enters with an additional counter" (CR 616.1f;
-`gx-core::act::entering::retype`). The new counters join the object's row of that kind when phase 1 has
-settled one. Otherwise they are a row at the first place phase 1 has not settled, and it goes on from there:
-at the entry stage, where all is settled, the frame goes back to the early stage with that row last. So one
-effect applies unasked, and for several that differ the player gets the ordinary question (616.1).
+`gx-core::act::entering::retype`). Such a type is asked before phase 1, like read ahead (operand `c` of its
+mark is 1), after the other early choices of its player: the counters are an event inside the entering, so what applies to them comes after the choice
+(616.1g). The new counters join the object's row of that kind, and every effect on counters reads the object
+with the type it named (`act::entering::grant::entering_read`, CR 614.12). One effect applies unasked, and
+for several that differ the player gets the ordinary question (616.1).
 
 An effect that exiles an object instead of letting it leave the battlefield in any other way
 (`Effect::ExileIfLeaves`, CR 614.1a) writes that same unearthed fact by `DESIGNATE obj,

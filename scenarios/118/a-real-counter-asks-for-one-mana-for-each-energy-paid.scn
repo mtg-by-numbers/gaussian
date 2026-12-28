@@ -1,0 +1,46 @@
+# Four seats. The real instant (Oracle id e4a85647-0b8c-40b2-a5d5-43c78877ce36) gives its controller
+# two energy, of which they pay two. The spell's controller is then asked for {2} and says no: the
+# spell is countered, though the first payment was made (CR 118.12a, 107.14).
+scenario a-real-counter-asks-for-one-mana-for-each-energy-paid
+cites 118.12a 107.14
+source cr-rule 118.12a
+seats 4
+format commander
+tag counterspell energy decision oracle multiplayer
+def "Thin Shield" oracle e4a85647-0b8c-40b2-a5d5-43c78877ce36
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Moss Bear" as @bear
+card p2 hand "Thin Shield" as @x
+mana p1 {G}{G}{G}{G}{G}
+mana p2 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 cast @x target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered amount 0..2
+
+[actions]
+p2 choose 2
+
+[expect]
+decision p1 choose
+energy p2 0
+
+[actions]
+p1 choose no
+
+[expect]
+zone @bear graveyard
+pool p1 3

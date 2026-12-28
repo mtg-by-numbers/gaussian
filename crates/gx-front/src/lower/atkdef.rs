@@ -28,9 +28,6 @@ use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "atkdef/6";
-
 /// The keys an `Attack` event reads; any other non-inert key refuses
 /// (`shape:attack key`).
 const KEYS: [&str; 3] = ["attackers", "by", "defenders"];

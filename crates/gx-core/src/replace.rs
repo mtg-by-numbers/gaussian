@@ -15,7 +15,7 @@
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, unpack_dest};
-use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkParts};
+use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, ViewId, WorkParts};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
 mod alike;
@@ -32,6 +32,7 @@ mod each_token;
 mod entering;
 pub(crate) mod excess;
 mod filters;
+mod floor;
 mod less;
 pub(crate) mod lifelink;
 pub mod matching;
@@ -42,7 +43,6 @@ mod phase1;
 mod program_filter;
 pub(crate) mod protection;
 mod put_counters;
-pub(crate) use put_counters::later as later_counters;
 mod qual;
 mod regen;
 pub(crate) mod rider;
@@ -140,11 +140,6 @@ pub enum ReplError {
     Derive(DeriveError),
     /// A chosen entry is not a candidate.
     NotCandidate(u16),
-    /// An entry choice switched on a counter grant while a replacement of
-    /// entering counters is in play. The second pass puts those counters in
-    /// after the stage that applies it, so it refuses the pair by name rather
-    /// than leave the counters unmodified (CR 614.12, 616.1f).
-    EntryCounterReplaced,
 }
 
 impl From<DeriveError> for ReplError {
@@ -169,6 +164,9 @@ pub struct Rows<'a> {
     pub(crate) entered: u32,
     /// Whether some card may hear a prevention ([`noted::listen`]). Not saved.
     hears: bool,
+    /// Whether an effect staged with the batch takes the abilities of what enters (CR 613.1f), when
+    /// some card may say what can't happen to it ([`Rows::read_effects`]). Read back with a frame.
+    strips: bool,
 }
 
 impl<'a> Rows<'a> {
@@ -188,6 +186,7 @@ impl<'a> Rows<'a> {
             result: 0,
             entered: Self::NONE,
             hears: false,
+            strips: false,
         }
     }
 
@@ -196,6 +195,15 @@ impl<'a> Rows<'a> {
         ReplBuf {
             ev: self.ev,
             applied: self.applied,
+        }
+    }
+
+    /// Notes what the effects staged in `payload` with the rows take from what enters.
+    #[inline]
+    pub(crate) fn read_effects(&mut self, prog: &dyn gx_view::ce::part::Program, payload: &[u16]) {
+        if prog.has_cant_move() {
+            self.strips =
+                crate::act::entering::own::staged_remove_all(prog, self.rows(), payload, None);
         }
     }
 
@@ -370,6 +378,28 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
     qual::settled(idx, kind, ev, out)
 }
 
+/// Whether a `class::CANT` replacement drops `ev` as things are now (CR 614.17c), so that nobody may choose it
+/// and nothing else happens in its place. `staged` is the batch it is in, if it is in one.
+pub(crate) fn barred<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (ev, staged): (&Event, &[Event]),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    for v in [ViewId::Chars, ViewId::ReplIndex] {
+        pcx.pull(&*g, d, v).map_err(ReplError::Derive)?;
+    }
+    let idx = repl_index::read(&*d).map_err(ReplError::Derive)?;
+    if ev.event_kind().is_some_and(|k| !idx.has_cant(k)) {
+        return Ok(false);
+    }
+    let cand = probe(g, pcx.prog, &idx, &d.view(), ev, &EMPTY, staged);
+    Ok(!repl_index::is_empty(&cand) && narrow(&idx, &cand).1)
+}
+
 /// Whether an engine point drops candidate `e` for `ev` (never in release).
 #[inline(always)]
 fn point_drops(kind: K, ev: &Event, e: &ReplEntry) -> bool {
@@ -447,6 +477,10 @@ fn redirect_row<G: EmitStore + ?Sized>(
     arg: u16,
     exile: bool,
 ) -> u8 {
+    // CR 111.1, 701.7a: a token that would enter goes nowhere else, there is none.
+    if each_token::creates(ev) && arg != routine::ZONE_BATTLEFIELD {
+        return drop_row(rows, at, ev);
+    }
     if let Some(to) = redirect_zone(g, ev, arg) {
         let next = if exile {
             ev.with_c(pack_dest(to, Pos::Top))
@@ -685,11 +719,12 @@ pub fn own_first<G: EmitStore + ?Sized>(
 #[inline(always)]
 fn advance_plain<G: EmitStore + ?Sized>(
     g: &mut G,
+    read: (&dyn gx_view::ce::part::Program, &View<'_>),
     rows: &mut Rows<'_>,
     cursor: usize,
     ev: &Event,
 ) -> usize {
-    if crate::act::entering::names_moved(ev) && !entering::attach_holds(g, rows, cursor, ev) {
+    if crate::act::entering::names_moved(ev) && !entering::holds(g, read, rows, cursor, ev) {
         rows.remove(cursor);
         return cursor;
     }
@@ -719,8 +754,11 @@ where
     // elsewhere is dropped (CR 614.12, 122.6, 701.40f, and the chosen-type
     // and chosen-colour marks of `act::entering::chosen`, CR 614.1c).
     let names_made = crate::act::entering::names_moved(&ev);
-    if names_made && !entering::attach_holds(g, rows, cursor, &ev) {
+    if names_made && !entering::holds(g, (pcx.prog, &d.view()), rows, cursor, &ev) {
         rows.remove(cursor);
+        return Ok(cursor);
+    }
+    if floor::may_hold(g, pcx.prog, &ev) && !floor::settle(g, d, pcx, rows, cursor)? {
         return Ok(cursor);
     }
     if ev.event_kind() != Some(K::DamageDealt) {

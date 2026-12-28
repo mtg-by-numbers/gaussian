@@ -108,11 +108,16 @@ pub(super) fn when_cond(
         let name = cond::name(c.kind);
         return Err(format!("engine:condition {name} on a replaced draw"));
     }
+    gate(c, out.get_mut(n..).unwrap_or_default(), pf)
+}
+
+/// Puts `rows` under the condition `c`: each names a row of `Program::repl_cond`, which holds what it affects.
+pub(super) fn gate(c: Cond, rows: &mut [ReplDef], pf: &mut ProgFilters<'_>) -> Result<(), Refusal> {
     let conds = pf
         .conds
         .as_deref_mut()
         .ok_or("engine:conditional replacement rows")?;
-    for d in out.get_mut(n..).unwrap_or_default() {
+    for d in rows {
         if d.affected >= COND_BASE
             || matches!(d.affected, filter::SELF_ANYWHERE | filter::GRAVEYARD_OWNER)
             || matches!(d.qualifier, qual::WON | qual::LOST)

@@ -1,0 +1,41 @@
+# Four seats. The same real instant (Oracle id e4a85647-0b8c-40b2-a5d5-43c78877ce36): one energy is
+# paid of the two and one that was there, and the spell's controller pays {1}, so the spell stays
+# (CR 118.12a).
+scenario a-real-counter-is-stopped-by-paying-for-each-energy-paid
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag counterspell energy decision oracle multiplayer
+def "Thin Shield" oracle e4a85647-0b8c-40b2-a5d5-43c78877ce36
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Moss Bear" as @bear
+card p2 hand "Thin Shield" as @x
+energy p2 1
+mana p1 {G}{G}{G}{G}{G}
+mana p2 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 cast @x target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered amount 0..3
+
+[actions]
+p2 choose 1
+p1 choose yes
+
+[expect]
+zone @bear stack
+energy p2 2
+pool p1 2

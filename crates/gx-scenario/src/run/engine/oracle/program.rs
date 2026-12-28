@@ -92,9 +92,22 @@ impl OracleBook {
         if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
             t.on = gx_prog::spell::On::Blocks;
         }
-        // CR 603.2: a real "becomes untapped" row hears the tap.
-        if self.mutation == Mutation::TriggerEventMisread && t.on == gx_prog::spell::On::Untapped {
-            t.on = gx_prog::spell::On::Tapped;
+        // CR 603.2: a real "becomes untapped" row hears the tap, a becomes-a-target row the attack.
+        if self.mutation == Mutation::TriggerEventMisread {
+            t.on = match t.on {
+                gx_prog::spell::On::Untapped => gx_prog::spell::On::Tapped,
+                gx_prog::spell::On::BecomesTarget => gx_prog::spell::On::Attacks,
+                on => on,
+            };
+        }
+        // CR 603.2: a real "becomes the target" row hears a permanent become crewed.
+        if self.mutation == Mutation::TriggerEventMisread
+            && matches!(
+                t.on,
+                gx_prog::spell::On::BecomesTarget | gx_prog::spell::On::PlayerBecomesTarget
+            )
+        {
+            t.on = gx_prog::spell::On::Crewed;
         }
         // CR 605.4a: a real "tapped for mana" row loses its marker, so its tap is a
         // plain tap trigger that waits on the stack.
@@ -306,6 +319,9 @@ impl Program for OracleBook {
     fn has_cant_move(&self) -> bool {
         self.stub_cant_move || self.book.has_cant_move()
     }
+    fn has_cant_enter(&self) -> bool {
+        self.stub_cant_enter || self.book.has_cant_enter()
+    }
 
     fn has_chance_rows(&self) -> bool {
         self.stub_chance || self.book.has_chance_rows()
@@ -446,6 +462,7 @@ impl Program for OracleBook {
         fn has_damage_pairs(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
         fn reads_counters_put(&self) -> bool;
+        fn shares_target_types(&self) -> bool;
         fn has_prevented_trigger(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
@@ -528,6 +545,7 @@ impl Program for OracleBook {
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
         fn madness_x(&self, card: u16, face: u8) -> u8;
         fn has_first_tap(&self) -> bool;
+        fn has_first_counter(&self) -> bool;
         fn has_miracle(&self) -> bool;
         fn miracle(&self, card: u16, face: u8) -> bool;
         fn has_rebound(&self) -> bool;
@@ -586,6 +604,8 @@ impl Program for OracleBook {
         fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again>;
         fn choosable_names(&self) -> &[u32];
         fn name_count(&self) -> u32;
+        fn named_face(&self, id: u32) -> Option<Face>;
+        fn numbered_name(&self, number: u32) -> u32;
         fn has_repl_defs(&self) -> bool;
         fn repl_token(&self, card: u16, rider: u16) -> u16;
         fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;

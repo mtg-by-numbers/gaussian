@@ -56,30 +56,6 @@ use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Destination, Mana};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Ability::Casting",
-    "Ability::CostBranch",
-    "CastingOrigin::Flashback",
-    "CastingRule::Permission",
-    "CastingRule::AlternativeCost",
-    "CastingRule::ReduceCost",
-    "CastingRule::AdditionalCost",
-    "CastingRule::If",
-    "CastingRule::Require",
-    "PlayerNumber::TurnsBegun",
-    // Its other shapes keep the refusal by this kind (`when`).
-    "Condition::TargetsMatch",
-    "CastingRule::Flash",
-    "CostRepetition::Once",
-    "CostRepetition::TargetsBeyond",
-    // The permission's `leave_stack`, checked to be exile (CR 702.34a).
-    "Destination::Exile",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/17";
-
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
     match v.obj()? {

@@ -16,11 +16,221 @@ use gx_view::repl_index;
 use super::super::obj_ops::live_existing;
 use super::super::{Exec, Routine, amount};
 
+/// The one op of the kind `does` that a yes to the `CHOOSE_MAY reg, seat` at `pc` does, by its place: beside it are
+/// only what reads whether it happened, the tests and the `REFLEX` of "when you do" (`gx-compile::routine::reflexive`).
+/// `None` when a yes does anything else, so that the question stands.
+fn guarded(
+    routine: &Routine<'_>,
+    reg: Arg,
+    pc: u16,
+    does: impl Fn(Opcode) -> bool,
+) -> Option<(u16, Instr)> {
+    let op = |at: u16| Instr::decode(*routine.ops.get(usize::from(at))?).ok();
+    let body = pc.saturating_add(1);
+    let [r, Arg::Imm(end), _] = op(body).filter(|i| i.op == Opcode::JumpIfNot)?.args else {
+        return None;
+    };
+    let mut done = None;
+    for at in (body.saturating_add(1)..end).take_while(|_| r == reg) {
+        let ins = op(at)?;
+        match ins.op {
+            x if does(x) && done.is_none() => done = Some((at, ins)),
+            Opcode::Test => {}
+            Opcode::Mul | Opcode::JumpIf | Opcode::Jump | Opcode::Reflex if done.is_some() => {}
+            _ => return None,
+        }
+    }
+    done
+}
+
 impl Exec<'_> {
+    /// The kinds of counter in `kinds` that the pick of a kind into `reg` at `pc` can't take, a bit for each of the
+    /// first eight: the instruction that reads the pick would put one where it can't be put (CR 608.2d, 614.17b). No
+    /// card bans a kind of a higher id alone, and the kinds stand in the order of their ids.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn barred_kinds<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (pc, reg): (u16, u8),
+        kinds: &[u8],
+    ) -> u8
+    where
+        G::Derived: Buffer,
+    {
+        let picked =
+            |w: Arg| matches!(w, Arg::Imm(i) if gx_prog::op::counter_in(i & 0xff) == Some(reg));
+        let next = routine.ops.get(usize::from(pc) + 1);
+        let onto = match next.and_then(|&w| Instr::decode(w).ok()) {
+            Some(i) if i.op == Opcode::MoveCounters && picked(i.args[2]) => Some((i.args[1], i.op)),
+            Some(i) if i.op == Opcode::AddCounters && picked(i.args[1]) => Some((i.args[0], i.op)),
+            _ => None,
+        };
+        // Engine point (CR 608.2d): wrong, counters that can't be put are offered.
+        let wrong = gx_state::mutant::on("barred-kinds-offered");
+        let Some((onto, op)) = onto.filter(|_| !wrong) else {
+            return 0;
+        };
+        let Ok(Some(to)) = self.val(routine, onto, pc, op) else {
+            return 0;
+        };
+        (kinds.iter().take(8).enumerate()).fold(0, |out, (i, &k)| {
+            let ev = self.put_event(to, u32::from(k) | 1 << 8);
+            out | u8::from(self.barred(g, d, &ev)) << i
+        })
+    }
+
+    /// Whether a yes to the `CHOOSE_MAY reg, seat` at `pc` could only put counters where they can't be put (CR 608.2d,
+    /// 614.17b): nobody is asked, and the register reads no.
+    pub(super) fn skip_barred_put<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        reg: Arg,
+        pc: u16,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        if !self.work.derive.prog.has_cant_move() {
+            return false;
+        }
+        let body = pc.saturating_add(1);
+        let jump = routine.ops.get(usize::from(body));
+        match jump.and_then(|&w| Instr::decode(w).ok()) {
+            Some(i) if i.op == Opcode::JumpIfNot && i.args[0] == reg => {
+                let (regs, back) = (self.regs, self.pc);
+                self.pc = body.saturating_add(1);
+                let barred = self.only_barred_puts(g, d, routine, Self::imm(i.args[1]));
+                (self.regs, self.pc) = (regs, back);
+                barred.is_some()
+            }
+            _ => false,
+        }
+    }
+
+    /// `Some` when the ops from the `pc` on, up to `end`, come to counters that can't be put before anything else: on one
+    /// object, or in one batch on each of a set, of which no member can take one. What stands behind them is done "if
+    /// you do"; only more counters on the same object are a part of the one instruction. It writes the registers.
+    /// So one yes to counters on two targets has to put them in one batch.
+    #[cold]
+    #[inline(never)]
+    fn only_barred_puts<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        end: u16,
+    ) -> Option<()>
+    where
+        G::Derived: Buffer,
+    {
+        let op = |at: u16| Instr::decode(*routine.ops.get(usize::from(at))?).ok();
+        let (mut batch, mut barred) = (false, false);
+        // Every loop over objects ends; the bound is for a routine that jumps back for another reason.
+        for _ in 0..u16::MAX {
+            let at = self.pc;
+            let ins = op(at).filter(|_| at < end)?;
+            self.pc = at.wrapping_add(1);
+            match ins.op {
+                Opcode::AddCounters => {
+                    if !self.barred_put(g, d, routine, &ins, at) {
+                        return None;
+                    }
+                    let same = |i: Instr| i.op == ins.op && i.args[0] == ins.args[0];
+                    if !batch {
+                        let more = (at.saturating_add(1)..end).filter_map(op).any(same);
+                        return (!more).then_some(());
+                    }
+                    barred = true;
+                }
+                Opcode::BatchOpen if !batch => batch = true,
+                Opcode::BatchClose => return barred.then_some(()),
+                _ => self.read_op(g, d, routine, &ins, at)?,
+            }
+        }
+        None
+    }
+
+    /// The options of the `CHOOSE_VALUE` at `pc` among `n` lists that begin with counters that can't be put, a bit for
+    /// each (CR 608.2d, 614.17b). The lists stand below the op as `gx-compile::routine::choose_among` writes them: each
+    /// but the last behind the jump over it.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn barred_options<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (pc, n): (u16, u8),
+    ) -> u32
+    where
+        G::Derived: Buffer,
+    {
+        let op = |at: u16| Instr::decode(*routine.ops.get(usize::from(at))?).ok();
+        let (mut at, mut out) = (pc.saturating_add(1), 0);
+        for i in 0..n {
+            let mut next = at;
+            if i + 1 < n {
+                at = at.saturating_add(u16::from(i > 0));
+                let jump = op(at).filter(|j| matches!(j.op, Opcode::JumpIf | Opcode::JumpIfNot));
+                let Some(Arg::Imm(over)) = jump.map(|j| j.args[1]) else {
+                    break;
+                };
+                (at, next) = (at.saturating_add(1), over);
+            }
+            if op(at).is_some_and(|ins| self.barred_put(g, d, routine, &ins, pc)) {
+                out |= 1 << i;
+            }
+            at = next;
+        }
+        out
+    }
+
+    /// Whether `ins` puts counters of one kind on one object or player that can't have them now (CR 614.17c).
+    fn barred_put<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        // Engine point (CR 608.2d): wrong, counters that can't be put are offered.
+        if ins.op != Opcode::AddCounters || gx_state::mutant::on("barred-counters-offered") {
+            return false;
+        }
+        let Arg::Imm(id @ 1..=0xff) = ins.args[1] else {
+            return false;
+        };
+        let Ok(Some(to)) = self.val(routine, ins.args[0], pc, ins.op) else {
+            return false;
+        };
+        let ev = self.put_event(to, u32::from(id) | 1 << 8);
+        self.barred(g, d, &ev)
+    }
+
+    /// Whether `ev` can't happen now (CR 614.17c); an index that can't be read says no.
+    pub(in crate::exec) fn barred<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        ev: &Event,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        crate::replace::barred(g, d, &mut self.work.derive, (ev, &[])).unwrap_or(false)
+    }
+
     /// Whether a yes to the `CHOOSE_MAY reg, seat` at `pc` could only tap or untap one object, and that object is not on
-    /// the battlefield. The guarded ops are the one `TAP` or `UNTAP`, and what reads whether it happened: the tests and
-    /// the `REFLEX` of "when you do" (`gx-compile::routine::reflexive`). Any other op is something a yes does, so the
-    /// question stands.
+    /// the battlefield ([`guarded`]).
     pub(super) fn skip_tap_of_gone<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
@@ -32,31 +242,10 @@ impl Exec<'_> {
         if gx_state::mutant::on("may-tap-of-gone-asked") {
             return false;
         }
-        let op = |at: u16| {
-            let w = *routine.ops.get(usize::from(at))?;
-            Instr::decode(w).ok()
-        };
-        let body = pc.saturating_add(1);
-        let Some([r, Arg::Imm(end), _]) = op(body)
-            .filter(|i| i.op == Opcode::JumpIfNot)
-            .map(|i| i.args)
-        else {
+        let taps = |op| matches!(op, Opcode::Tap | Opcode::Untap);
+        let Some((at, ins)) = guarded(routine, reg, pc, taps) else {
             return false;
         };
-        if r != reg {
-            return false;
-        }
-        let mut tap = None;
-        for at in body.saturating_add(1)..end {
-            let Some(ins) = op(at) else { return false };
-            match ins.op {
-                Opcode::Tap | Opcode::Untap if tap.is_none() => tap = Some((at, ins)),
-                Opcode::Test => {}
-                Opcode::Mul | Opcode::JumpIf | Opcode::Jump | Opcode::Reflex if tap.is_some() => {}
-                _ => return false,
-            }
-        }
-        let Some((at, ins)) = tap else { return false };
         let Ok(object) = self.val(routine, ins.args[0], at, ins.op) else {
             return false;
         };
@@ -133,18 +322,7 @@ impl Exec<'_> {
         self.pc = at;
         let first = self.first_event(g, d, routine, end);
         (self.regs, self.pc) = (regs, back);
-        let Some(ev) = first else { return false };
-        let pcx = &mut self.work.derive;
-        // The reads may have refreshed a view.
-        if repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).is_err() {
-            return false;
-        }
-        let Ok(idx) = repl_index::read(&*d) else {
-            return false;
-        };
-        let cand =
-            crate::replace::probe(g, pcx.prog, &idx, &d.view(), &ev, &repl_index::EMPTY, &[]);
-        !repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1
+        first.is_some_and(|ev| self.barred(g, d, &ev))
     }
 
     /// The `DRAW` or `GAIN_LIFE` that the ops from the `pc` on come to before `end`, as its event; `None` when they do

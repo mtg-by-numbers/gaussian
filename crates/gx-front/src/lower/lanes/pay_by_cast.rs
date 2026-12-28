@@ -16,7 +16,8 @@
 //! The cards cast are the hideaway card, the card an earlier exile moved, or
 //! any set `filter::set` lowers: one card, free or paid for. Another actor, a
 //! count over one, a cast into exile, another term and a second payment keep
-//! the refusal.
+//! the refusal. So do the steps of a card not cast that stand only under the
+//! condition of the cast ([`told_apart`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -27,9 +28,6 @@ use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::play::PlayCards;
-
-/// None: this lane lowers a pair, no kind of its own.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none; [`pair`] is called from `ability::instructions`.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -145,6 +143,18 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         count: 1,
         into_exile,
     })))
+}
+
+/// Refuses the arms of an `If` whose condition let a card be cast when the steps for "if you don't
+/// cast it" stand in that arm alone: they hold for a card that never could be cast as well (CR
+/// 608.2c), and a step of the condition only ("... unless you cast it") is nested the same way.
+/// With the steps in the other arm too, both are told and nothing refuses.
+pub(in crate::lower) fn told_apart(then: &[Effect], otherwise: &[Effect]) -> Result<(), Refusal> {
+    let left = |e: &Effect| matches!(e, Effect::MayCast(arms) if !arms[1].is_empty());
+    if otherwise.is_empty() && then.iter().any(left) {
+        return Err(shape("step for a card not cast"));
+    }
+    Ok(())
 }
 
 /// The effects of the pair at `at` in `ins` and the instructions it took, or

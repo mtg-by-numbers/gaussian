@@ -19,11 +19,14 @@ use gx_ir::filter::ObjSet;
 /// An action's name in the data and what it does to a set of objects.
 type Row = (&'static str, fn(ObjSet) -> Effect);
 
-const TABLE: [Row; 7] = [
+const TABLE: [Row; 9] = [
     ("Suspect", |s| act(KeywordAct::Suspect(s))),
     ("Unsuspect", |s| act(KeywordAct::Unsuspect(s))),
     ("Transform", Effect::Transform),
     ("Convert", Effect::Convert),
+    // CR 723.3a, 723.3b.
+    ("Prepare", Effect::Prepare),
+    ("Unprepare", Effect::Unprepare),
     ("TurnFaceUp", |s| act(KeywordAct::TurnFaceUp(s))),
     ("Unattach", |s| act(KeywordAct::Unattach(s))),
     ("BecomeBlocked", |s| match s {
@@ -40,6 +43,10 @@ fn act(a: KeywordAct) -> Effect {
 /// `None` for another action.
 pub(in crate::lower) fn lower(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let action = field(a, "action");
+    // CR 702.99a: more than one instruction, and only of the spell itself.
+    if action.str() == Some("Cipher") {
+        return Some(sets(a, None).and_then(|s| super::cipher::lower(&s)));
+    }
     let (name, make) = TABLE
         .iter()
         .find(|(name, _)| action.str() == Some(*name) || action.get(name).is_some())?;

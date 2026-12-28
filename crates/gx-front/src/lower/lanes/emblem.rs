@@ -24,9 +24,6 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::CreateEmblem"];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {

@@ -12,10 +12,14 @@ const CASTS: [&str; 2] = [
     "12cc800c-c7be-4811-8207-fd01a99cc892",
     "e19e1e83-75e5-4cfa-8d50-8ed0b027a202",
 ];
-/// Faces whose cast pair is read but which stop at a filter of their own.
+/// Faces whose cast pair is read but which stop at a filter of their own, or at steps for a card not
+/// cast that stand only under the condition of the cast (CR 608.2c).
 const NEXT: [(&str, &str); 2] = [
-    ("ba13cbdb-8043-4c1b-8a85-084c86886ac8", "ObjectFilter::SharesWithAny"),
     ("4eec6838-3565-407f-8941-ce9421402f0b", "Comparison::SameParity"),
+    (
+        "ba13cbdb-8043-4c1b-8a85-084c86886ac8",
+        "shape:step for a card not cast",
+    ),
 ];
 
 fn faces(ids: &[&str]) -> Option<Vec<FaceRec>> {
@@ -40,7 +44,7 @@ fn judged(f: &FaceRec) -> Result<lower::Lowered, Vec<String>> {
     lower::judge(&Schema::new(&rel.schema).expect("schema"), f)
 }
 
-/// Two real faces lower to a `MayCast`; the other two refuse only their own filter.
+/// Two real faces lower to a `MayCast`; the others refuse only what is named beside them.
 #[test]
 fn real_faces_lower_or_refuse_only_their_own_filter() {
     let ids: Vec<&str> = CASTS.iter().chain(NEXT.iter().map(|(id, _)| id)).copied().collect();

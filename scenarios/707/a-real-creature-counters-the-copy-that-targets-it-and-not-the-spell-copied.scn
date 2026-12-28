@@ -1,0 +1,51 @@
+# A copy of a spell is put on the stack with a new target (CR 707.10, 707.10c): a creature that counters what
+# makes it a target for the first time each turn. The copy is countered; the spell it was made from resolves.
+scenario a-real-creature-counters-the-copy-that-targets-it-and-not-the-spell-copied
+cites 707.10 707.10c
+source cr-rule 707.10
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle d22b7d4a-0ac7-4221-80fd-a47edad03b84
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Echo" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Growth" as @g
+card p2 hand "Stand-in Echo" as @e
+mana p2 {G}{U}{U}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @g target @bear
+p2 cast @e target @g
+p2 pass
+p1 pass
+p2 choose target @w
+
+[expect]
+count p1 stack 1
+count p2 stack 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+count p2 stack 1
+zone @g stack
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+power @bear 5
+power @w 5

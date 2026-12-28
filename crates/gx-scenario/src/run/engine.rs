@@ -35,6 +35,8 @@ mod flags;
 mod flex;
 mod follow;
 #[cfg(debug_assertions)]
+mod idle;
+#[cfg(debug_assertions)]
 mod leaves;
 #[cfg(debug_assertions)]
 mod lists;
@@ -68,7 +70,7 @@ pub use counts::Counts;
 pub use flex::rank_flex_options;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
-pub use oracle::{Printed, Prog, Special};
+pub use oracle::{Printed, Prog, Special, without};
 pub use payment::PaymentPending;
 pub use pending::{ActionProbe, EntryAsk, Options, PendingChoice, ckind, forced};
 pub use program::ScenarioProgram;

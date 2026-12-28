@@ -7,7 +7,9 @@
 //! | `Result { After, r }` of such a mover, as `One` of it, in `ObjectMatches` or in `ObjectProperty` | the kept set, a count of its members that pass, the sum over it | 608.2c, 608.2h |
 //! | `Result { Before, r }`, or `Recorded { r }` as one object, `r` a mover of one target | the target itself, as it last was; after a destroy no test of it, which asks whether it was destroyed | 608.2h |
 //! | the same, `r` a sacrifice of one permanent its player picks | the kept set, as for `After` | 608.2h, 701.21a |
+//! | `CountObjects(Recorded(r))`, `r` a `Counter` | `Count(Moved(KEPT + r))`: those it countered | 701.6a |
 //! | `Search` of result `r`, its cards revealed and then offered to a player by `ChooseObjects { objects: Selected(r) }` | the same, the offered set `Moved(KEPT + r)` | 701.23a, 701.20a, 608.2d |
+//! | `CreateDelayedTrigger` whose body names one `Result { After, r }` of such a mover, or it still in exile | the delayed trigger holds the kept set (`m1p_delayed::held_kept`) | 603.7c, 400.7 |
 //!
 //! Asked last, for the reads that `m1_thisway` could not name by the index of an effect; the
 //! reads of a `Result` once the body refused `shape:result after` ([`results`]). The
@@ -15,7 +17,7 @@
 //! players keeps one set, what all its passes moved; a trigger's own body reads its own results.
 
 use super::{
-    ARMS, FAM, Read, acted_on, cards_only, fits, leaves, moved_one_choice, parse, result, sent_to,
+    ARMS, FAM, Read, cards_only, fits, leaves, moved_one_choice, names, parse, result, sent_to,
     whole,
 };
 use crate::json::Value;
@@ -23,6 +25,7 @@ use crate::lower::ability::instructions_at;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::entered_ref::ENTERED;
 use crate::lower::lanes::m1_thisway::{EFFECT, with};
+use crate::lower::lanes::m1p_delayed::held_kept;
 use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
 use crate::lower::lanes::shown_set::one_found;
 use crate::lower::{Refusal, args, kind, null, shape};
@@ -149,7 +152,7 @@ fn movers<'a>(x: &'a Value, out: &mut Vec<(i64, &'a Value)>) {
         Some("Effect") => {
             let r = a.get("result").and_then(Value::int);
             if let (Some(r), Some(op)) = (r.filter(|r| IDS.contains(r)), a.get("operation"))
-                && (leaves(op) || kind(op) == Some("Search"))
+                && (leaves(op) || matches!(kind(op), Some("Search" | "Counter" | "DiscardObjects")))
             {
                 out.push((r, op));
             }
@@ -199,9 +202,14 @@ fn keep(x: &Value, r: i64) -> Value {
 /// Whether `r` refuses a body for a `Result` with no reader of its own ([`results`] is asked next).
 pub(in crate::lower) fn unnamed<T>(r: &Result<T, Refusal>) -> bool {
     r.as_ref().is_err_and(|e| {
-        ["result after", "result before", "this way source"]
-            .map(shape)
-            .contains(e)
+        [
+            "result after",
+            "result before",
+            "this way source",
+            "delayed return",
+        ]
+        .map(shape)
+        .contains(e)
     })
 }
 
@@ -236,7 +244,8 @@ fn targets_named(ins: &[Value], places: usize) -> Vec<Value> {
             movers(&first, &mut found);
         }
         for (r, op) in found {
-            let Some(target) = one_target(op, places) else {
+            // CR 701.6a: whether it was countered is asked, so the target alone is no answer.
+            let Some(target) = one_target(op, places).filter(|_| leaves(op)) else {
                 continue;
             };
             let tests = kind(op) == Some("Move");
@@ -300,6 +309,9 @@ fn marked_list(ins: &[Value]) -> Option<Vec<Value>> {
         for (r, op) in found {
             let single = moves_one(&list, at, op);
             let new = |n: &Value| {
+                if let Some(new) = held_kept(n, r, i64::from(KEPT) + r, single) {
+                    return Some(new);
+                }
                 let of_one = single.then(|| one(n, r, op)).flatten();
                 (of_one.or_else(|| read(n, r, op, cards_only(op))))
                     .inspect(|_| crate::fields::read(n))
@@ -347,7 +359,9 @@ fn moves_one(list: &[Value], at: usize, op: &Value) -> bool {
     }
     let objects = args(op).get("objects").filter(|_| kind(op) == Some("Move"));
     objects.is_some_and(|o| {
-        kind(o) == Some("One") || moved_one_choice(list, at, op) || one_found(&list[..at], o)
+        let n = args(o).get("count").filter(|_| kind(o) == Some("Take"));
+        let top = n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
+        kind(o) == Some("One") || top || moved_one_choice(list, at, op) || one_found(&list[..at], o)
     })
 }
 
@@ -402,10 +416,7 @@ fn map(v: &Value, new: &dyn Fn(&Value) -> Option<Value>) -> Option<Value> {
 /// The marked copy of node `n` when it, or what it acts on, is a read of the moved set. `cards`: no
 /// permanent was among what moved.
 fn read(n: &Value, r: i64, op: &Value, cards: bool) -> Option<Value> {
-    let (v, act) = match acted_on(n) {
-        Some(v) => (v, true),
-        None => (n, false),
-    };
+    let (v, act) = names(n);
     let set: Read<'_> = parse(v)?;
     if set.of.get(EFFECT).is_some() || result(set.of) != Some(r) || !fits(n, &set, op, act, cards) {
         return None;

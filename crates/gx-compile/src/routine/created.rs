@@ -19,7 +19,7 @@
 //! and only when nothing between wrote `s0`; any other shape keeps the
 //! refusal `compile:one object as a set`.
 
-use gx_ir::effect::{AttachHost, Effect, KeywordAct, Recipient};
+use gx_ir::effect::{AttachHost, CopyTo, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 use super::{Compiled, Text};
@@ -59,6 +59,10 @@ fn reads(e: &Effect) -> bool {
         Effect::If {
             then, otherwise, ..
         } => arm_reads(then) || arm_reads(otherwise),
+        // CR 608.2d: "put your choice of a flying or a reach counter on it".
+        Effect::ChooseAmong(lists) => lists.iter().any(|l| arm_reads(l)),
+        // CR 707.10d: "copy that spell. The copy targets that token".
+        Effect::CopySpellTo(x) => matches!(&x.to, CopyTo::Each(ObjSet::Created(_))),
         Effect::KeywordAct(a) => match &**a {
             KeywordAct::Suspect(s)
             | KeywordAct::AttachChosen {

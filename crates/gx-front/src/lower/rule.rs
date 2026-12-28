@@ -24,12 +24,8 @@
 //! on another player set (`shape:combat players`) and an unread key
 //! (`shape:combat key`).
 //!
-//! The kinds of a `CombatCost` (`RuleChange::CombatCost`, the two
-//! `AttackDefenders` it reads and `PlayerRef::DeclaringPlayer`) are in
-//! [`KINDS`] for that position alone: the card gate refuses a card by any
-//! schema kind [`KINDS`] lacks, so a tax's own kinds must be named there even
-//! though a `Prohibit` of them still refuses by shape (`shape:rule attack
-//! where`) and another `RuleChange` still refuses by name.
+//! A `Prohibit` of a `CombatCost`'s own kinds refuses by shape (`shape:rule attack
+//! where`) and another `RuleChange` refuses by name.
 //!
 //! A `RuleChange::RequireCombat` with `action: {"Attack":"Any"}` and
 //! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
@@ -50,18 +46,13 @@
 //! shape (per-blocker requirements, other attack targets, other amounts,
 //! unlowered blocker filters or unread keys) keeps its
 //! `RuleChange::RequireCombat` refusal.
-//! `RuleChange::RequireCombat`, `RequirementAmount::AtLeast` and
-//! `RequirementAmount::Each` are in [`KINDS`] for this position alone
-//! (`RequirementAmount` appears only in `RuleChange::RequireCombat` in the
-//! schema).
 //!
 //! A `RuleChange::UntapStep` with `behavior: "Skip"` and
 //! `players: One(ControllerOf(Affected))` lowers to [`Rule::CantUntap`]
 //! ("does not untap during its controller's untap step", CR 502.3). Every
 //! other behavior or player set refuses by shape (`shape:untap step
 //! behavior`, `shape:untap step who`), and any other key refuses
-//! `RuleChange::UntapStep`. `RuleChange::UntapStep` and
-//! `UntapBehavior::Skip` are in [`KINDS`] for this position alone.
+//! `RuleChange::UntapStep`.
 //!
 //! A `RuleChange::AttackException` of `{"defenders": "Any", "ignore":
 //! "Defender"}` lowers to [`Rule::IgnoreDefender`] (CR 702.3b: "may attack as
@@ -79,11 +70,8 @@
 //! [`Rule::CantActivate`] ("its activated abilities can't be activated", CR
 //! 602.5); one with a filter keeps its `ObjectAction::Activate` refusal.
 //!
-//! Not in [`KINDS`], so refused by kind name: `ObjectAction::Counter` (no
+//! Refused by kind name: `ObjectAction::Counter` (no
 //! counterspell is built) and the other `RuleChange`s.
-//!
-//! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
-//! `super::families::key`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -92,49 +80,7 @@ use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-use gx_ir::rule::Rule;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Change::Rule",
-    "RuleChange::Prohibit",
-    "RuleChange::CombatCost",
-    "RuleChange::RequireCombat",
-    "RuleChange::GoadedBy",
-    "RuleChange::UntapStep",
-    "RuleChange::AttackException",
-    "RuleChange::CombatDamage",
-    "RuleChange::TapPowerBonus",
-    "RuleChange::BlockCapacity",
-    "BlockCapacity::Additional",
-    "BlockCapacity::Unlimited",
-    "RuleChange::CantAttackDefenderIf",
-    "RuleChange::LegendRuleExempt",
-    "TapPowerCost::Crew",
-    "AttackCheck::Defender",
-    "CombatDamageRule::UseToughness",
-    "CombatDamageRule::NoAssignment",
-    "CombatDamageRule::AsUnblocked",
-    "UntapBehavior::Skip",
-    "UntapBehavior::Additional",
-    "UntapBehavior::Optional",
-    "RequirementAmount::AtLeast",
-    "RequirementAmount::Each",
-    "ObjectAction::Attack",
-    "AttackDefenders::Any",
-    "AttackDefenders::Players",
-    "AttackDefenders::PlayersAndPlaneswalkers",
-    "AttackDefenders::DefendingPlayers",
-    "PlayerRef::DeclaringPlayer",
-    "ObjectAction::Block",
-    "ObjectAction::BeBlocked",
-    "ObjectAction::Activate",
-    "ObjectAction::Regenerate",
-    "ActivationFilter::Any",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/22";
+use gx_ir::rule::{Happening, Rule};
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -185,10 +131,39 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantBeCountered
         | Rule::NoLegendRule
         | Rule::CantPlayLands
+        | Rule::CantBeTargeted(_)
+        | Rule::DamageFloor(_)
+        | Rule::UntapLimit(..)
         | Rule::HandSizeBy(_)
         | Rule::CantBeRegenerated
+        | Rule::CantHappen(_)
         | Rule::MayEnlist => false,
     }
+}
+
+/// The rule of an action `a` that is an event which can't happen to an object, or with `player` to a player
+/// (CR 614.17, 122.1); `None` for any other action. A kind of counter the subject never has refuses.
+pub(super) fn cant_happen(a: &Value, player: bool) -> Option<Result<Rule, Refusal>> {
+    if let Some([(k, v)]) = a.obj() {
+        let kind = || match v {
+            Value::Null => Ok(None),
+            v if !player => super::counter::object_kind(v).map(Some),
+            v => match super::counter::kind(v)? {
+                k if k.on_player() => Ok(Some(k)),
+                _ => Err(shape("object counter on player")),
+            },
+        };
+        return (k == "ReceiveCounters")
+            .then(|| kind().map(|k| Rule::CantHappen(Happening::ReceiveCounters(k))));
+    }
+    let on = match a.str().filter(|_| !player)? {
+        "Untap" => Happening::Untap,
+        "TurnFaceUp" => Happening::TurnFaceUp,
+        "PhaseIn" => Happening::PhaseIn,
+        "BecomeSuspected" => Happening::BecomeSuspected,
+        _ => return None,
+    };
+    Some(Ok(Rule::CantHappen(on)))
 }
 
 /// The rule a `Prohibit` of action `a` lowers to (CR 508.1c, 509.1b).
@@ -196,6 +171,9 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
     // CR 701.19c: said of one permanent or of a set.
     if a.str() == Some("Regenerate") {
         return Ok(Rule::CantBeRegenerated);
+    }
+    if let Some(r) = cant_happen(a, false) {
+        return r;
     }
     let Some([(k, v)]) = a.obj() else {
         return match a.str() {
@@ -229,6 +207,8 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
         ("BeBlocked", false) => super::filter::filter(v)
             .map(Rule::BlockedBy)
             .map_err(|_| shape("blocked except")),
+        // CR 115.1, 101.2: the filter is of the spell or ability that would target.
+        ("BeTargeted", _) => super::filter::filter(v).map(Rule::CantBeTargeted),
         _ => Err(format!("ObjectAction::{k}")),
     }
 }
@@ -241,14 +221,16 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
 /// condition on that player. Any other set refuses (`shape:rule attack who`).
 fn attack_where(v: &Value) -> Result<Rule, Refusal> {
     match single(v) {
-        Some(("Players", set)) => you(set)
-            .map(|()| Rule::CantAttackYou { walkers: false })
-            .map_err(|_| shape("rule attack who")),
-        Some(("PlayersAndPlaneswalkers", set)) => you(set)
-            .map(|()| Rule::CantAttackYou {
+        Some(("Players", set)) => barred_owner(set).map(|owner| Rule::CantAttackYou {
+            walkers: false,
+            owner,
+        }),
+        Some(("PlayersAndPlaneswalkers", set)) => {
+            barred_owner(set).map(|owner| Rule::CantAttackYou {
                 walkers: !crate::toggle::on("attack-walkers-as-players"),
+                owner,
             })
-            .map_err(|_| shape("rule attack who")),
+        }
         Some(("DefendingPlayers", m)) => defender_controls(m).map(Rule::CantAttackUnless),
         _ => Err(shape("rule attack who")),
     }
@@ -334,6 +316,16 @@ fn you(set: &Value) -> Result<(), Refusal> {
     match super::filter::player_set(set)? {
         PlayerSet::One(PlayerRef::You) => Ok(()),
         _ => Err(shape("combat players")),
+    }
+}
+
+/// Whether the player `set` an attack is barred from is the source's owner (`true`) or its
+/// controller (`false`); any other set refuses (CR 108.3, 508.1c).
+fn barred_owner(set: &Value) -> Result<bool, Refusal> {
+    match super::filter::player_set(set) {
+        Ok(PlayerSet::One(PlayerRef::You)) => Ok(false),
+        Ok(PlayerSet::One(PlayerRef::OwnerOf(gx_ir::filter::ObjRef::Source))) => Ok(true),
+        _ => Err(shape("rule attack who")),
     }
 }
 

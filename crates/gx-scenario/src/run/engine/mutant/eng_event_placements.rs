@@ -48,6 +48,10 @@ group! {
     EnteredAttackerUnheard,
     /// "Enters attacking" hears a declared attacker too (CR 508.3a broken).
     DeclaredAttackerEnters,
+    /// "Mills a card" hears any card put into a graveyard (CR 701.17a broken).
+    MillHearsAnyCause,
+    /// "Mills a card" does not hear a card a replacement sends elsewhere (CR 701.17c broken).
+    MillReplacedNotHeard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -84,6 +88,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlottedNotHeard, "plotted-not-heard"),
     (M::EnteredAttackerUnheard, "entered-attacker-unheard"),
     (M::DeclaredAttackerEnters, "declared-attacker-enters"),
+    (M::MillHearsAnyCause, "mill-hears-any-cause"),
+    (M::MillReplacedNotHeard, "mill-replaced-not-heard"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -114,6 +120,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DeclaredAttackerEnters,
         &["508.3a"],
         &["a-real-commander-that-hears-attacks-and-entries-hears-a-declared-attacker-once"],
+    ),
+    (
+        M::MillHearsAnyCause,
+        &["701.17a"],
+        &["a-real-card-put-into-a-graveyard-while-surveilling-is-not-milled"],
+    ),
+    (
+        M::MillReplacedNotHeard,
+        &["701.17c"],
+        &["a-real-card-that-is-exiled-instead-is-milled-all-the-same"],
     ),
     (
         M::PlottedNotHeard,
@@ -194,6 +210,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExileHeardFromAnyZone, "gx-core::trigger::program"),
     (M::PlottedNotHeard, "gx-core::trigger::subject"),
     (M::EnteredAttackerUnheard, "gx-core::trigger::program"),
+    (M::MillHearsAnyCause, "gx-core::trigger::program"),
+    (M::MillReplacedNotHeard, "gx-view::trig_index::classes"),
     (M::DeclaredAttackerEnters, "gx-core::trigger::program"),
     (M::CastSubjectReadsSource, "gx-core::trigger::observe"),
     (M::SecondPlacementDropped, "gx-core::exec::seat_ops"),

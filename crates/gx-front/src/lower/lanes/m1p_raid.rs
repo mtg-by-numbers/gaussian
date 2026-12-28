@@ -12,9 +12,7 @@
 //! `Occurrences`, window `ThisTurn`; it lowers to the number
 //! [`Expr::TurnHistory`] of [`History::Attacked`] for the controller, which
 //! the condition compares ("at least one"). Another player, measure or
-//! window refuses by shape. The kind `PlayerEvent::Attacks` is exempted only
-//! inside an ability in which every use of it is that trigger event or that
-//! history ([`exempt`]).
+//! window refuses by shape.
 //!
 //! "The creatures you attacked with this turn" is `attacked_count`'s.
 
@@ -31,17 +29,12 @@ use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
-/// one it needs is [`exempt`]ed inside the trigger shape.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks: the player's attack as a trigger event, its history as
-/// a number, and the census exemption.
+/// This lane's hooks: the player's attack as a trigger event, and its history as
+/// a number.
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(event),
     number: Some(number),
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -196,59 +189,6 @@ fn raid(h: &Value) -> Result<Num, Refusal> {
         return Err(shape("attack history players"));
     }
     Ok(your_attackers())
-}
-
-/// Whether `v` is a triggered ability, or a delayed trigger an ability creates
-/// (CR 603.7), whose event is the player's attack, bare or with a condition on
-/// the event ("whenever you attack while ...", CR 603.2, 603.4).
-fn event_use(v: &Value) -> bool {
-    if !matches!(kind(v), Some("Triggered" | "CreateTrigger")) {
-        return false;
-    }
-    let ev = at(args(v), "event");
-    let ev = ev.get("Filtered").map_or(ev, |f| at(f, "event"));
-    player_attacks(ev).is_some()
-}
-
-/// Counts in `v`: `[uses of the player's attack event, uses that are a
-/// triggered ability's own event or an attack history]`.
-fn tally(v: &Value, n: &mut [u32; 2]) {
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally(x, n));
-    }
-    let Some(members) = v.obj() else {
-        return;
-    };
-    if event_use(v) {
-        n[1] += 1;
-    }
-    if attack_history(v).is_some() {
-        n[1] += 1;
-    }
-    for (k, x) in members {
-        if k == "Player" && at(x, "event").str() == Some("Attacks") {
-            n[0] += 1;
-        }
-        tally(x, n);
-    }
-}
-
-/// Whether `k` is the player's attack event and every use of it in ability
-/// `a` is a triggered ability's event (CR 508.3d) or an attack history
-/// (CR 508.1): [`number`] refuses a history of another shape by name.
-fn exempt(a: &Value, k: &str) -> bool {
-    // The window of the one history `triggered` lowers (CR 506.4, 508.1b).
-    if k == "HistoryWindow::ThisCombat" {
-        return kind(a) == Some("Triggered")
-            && player_attacks(at(args(a), "event")).is_some()
-            && attacked_you(at(args(a), "intervening_if"));
-    }
-    if k != "PlayerEvent::Attacks" {
-        return false;
-    }
-    let mut n = [0; 2];
-    tally(a, &mut n);
-    n[0] > 0 && n[0] == n[1]
 }
 
 /// How many creatures you declared as attackers this turn.

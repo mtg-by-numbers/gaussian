@@ -3,9 +3,12 @@
 
 mod adapt;
 mod ascend;
+pub(super) mod assimilate;
+mod cipher;
 pub(super) mod each;
 pub(super) mod empower;
 mod learn;
+mod paradigm;
 mod skip;
 mod time_travel;
 
@@ -157,6 +160,9 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// dungeon" (CR 701.49a; naming a dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     // CR 701.66a, 701.63a, 701.70a: earthbend, endure and recruit.
+    if let Some(x) = act.get("Paradigm") {
+        return Some(paradigm::lower(a, x));
+    }
     if let Some(x) = act.get("Awaken") {
         return Some(awaken(a, x));
     }
@@ -417,9 +423,23 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = each::lower(a) {
         return r;
     }
-    let airbend = field(a, "action").str() == Some("Airbend");
-    let detain = field(a, "action").str() == Some("Detain");
-    let phase = field(field(a, "action"), "PhaseOut");
+    let action = field(a, "action");
+    let name = action.str().or_else(|| match action.obj() {
+        Some([(k, _)]) => Some(k.as_str()),
+        _ => None,
+    });
+    // What each set of the objects gets; an action not named here refuses by its own name.
+    let made: fn(gx_ir::filter::ObjSet) -> Result<Vec<Effect>, Refusal> = match name {
+        Some("PhaseOut") => |s| Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))]),
+        Some("Airbend") => |s| {
+            Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::AirbendEach(
+                s,
+            )))])
+        },
+        Some("Detain") => detain_set,
+        _ => return Err(format!("ObjectKeywordAction::{}", name.unwrap_or("?"))),
+    };
+    let phase = field(action, "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
         return Err(shape("phase out each"));
     }
@@ -434,21 +454,11 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         set_list(objects, &mut sets)?;
     }
-    if detain {
-        let mut out = Vec::new();
-        for s in sets {
-            out.extend(detain_set(s)?);
-        }
-        return Ok(out);
+    let mut out = Vec::new();
+    for s in sets {
+        out.extend(made(s)?);
     }
-    let act = |s| {
-        Effect::KeywordAct(Box::new(if airbend {
-            KeywordAct::AirbendEach(s)
-        } else {
-            KeywordAct::PhaseOut(s)
-        }))
-    };
-    Ok(sets.into_iter().map(act).collect())
+    Ok(out)
 }
 
 /// `Operation::Manifest` from the top of the actor's own library, and
@@ -645,6 +655,7 @@ pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
             hold: None,
             player: None,
             number: None,
+            first: false,
         })));
     }
     Ok(out)

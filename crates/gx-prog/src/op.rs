@@ -11,7 +11,7 @@
 //! Nothing here allocates (`tests/op_alloc.rs`).
 
 mod amount;
-mod choose;
+pub mod choose;
 mod code;
 mod enc;
 mod text;
@@ -46,6 +46,10 @@ pub const TAPPED_BY_ITS_CONTROLLER: u16 = 1;
 /// The second operand of `REGENERATE` that makes no shield: the permanent can't be regenerated this turn
 /// (CR 701.19c). A shield's duration code is far below.
 pub const CANT_REGENERATE: u16 = 0x100;
+/// Bit of the cause operand of `MOVE` and `MOVE_SET`: every player sees which card it is that moves (one
+/// named out of a revealed hand, the top card), so in a library who knew it still does (CR 401.2, 701.20a).
+pub const SHOWN_MOVE: u16 = 1 << 10;
+
 /// The choice-slot immediate of `CHOOSE_VALUE` that offers `n` options is
 /// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);
 /// immediate 0 chooses a card name.
@@ -63,8 +67,16 @@ pub const CHOICE_COUNTER: u16 = 0x10;
 /// `MOVE_COUNTERS` (there the low byte): the kind is the one register `r` holds, and with none
 /// there nothing happens. Past every counter id and below the filters' "any kind".
 pub const COUNTER_IN: u16 = 0xF0;
-const _: () =
-    assert!(COUNTER_IN + enc::REGS <= filter_any() && CHOICE_COUNTER + enc::REGS <= OPTION_BASE);
+/// The choice-slot immediates `CHOICE_NAME + r` of `CHOOSE_VALUE` choose a card name rule `r` of
+/// `chosen::NAME_RULES` allows (CR 201.4a; `choose::name_choice`). Rule 0, any name, is immediate 0.
+pub const CHOICE_NAME: u16 = 0x80;
+// Each block of choice-slot immediates ends before the next begins.
+const _: () = assert!(
+    CHOICE_TYPE < CHOICE_COUNTER
+        && CHOICE_COUNTER + enc::REGS <= CHOICE_NAME
+        && CHOICE_NAME + crate::chosen::NAME_RULES.len() as u16 <= OPTION_BASE
+        && COUNTER_IN + enc::REGS <= filter_any()
+);
 /// The filters' "any kind", as a counter operand.
 const fn filter_any() -> u16 {
     crate::filter::atom::ANY_COUNTER as u16

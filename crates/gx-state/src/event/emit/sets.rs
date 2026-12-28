@@ -47,6 +47,13 @@ pub mod choose_pick {
     /// The kind (`FrameChoose::kindx`) of the question about a card its player just drew: that it
     /// is asked tells which card it is, so another seat sees no such frame (CR 402.3, 702.94a).
     pub const DRAWN_KIND: u8 = 17;
+
+    /// The stage (`pc`) of the `Game` frame at which players act with the cards of their opening hands: only one who
+    /// holds such a card is asked, so another seat sees no such question (CR 103.6, 400.2). Pinned equal to
+    /// gx-core's by a test of it, like [`TURNS_PC`].
+    pub const OPENING_PC: u16 = 5;
+    /// The stage after it: the turns are taken.
+    pub const TURNS_PC: u16 = 2;
 }
 
 /// The `Resolve` frame's `obj` field byte offset (04-frame-resolve.toml):

@@ -10,7 +10,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::change::{Amount, Change};
 use gx_front::ir::statics::Scope;
 use gx_front::json::{self, Value};
-use gx_front::lower::{self, filter, statics};
+use gx_front::lower::{self, filter};
 use gx_front::ogram::FaceRec;
 
 /// Minimal schema covering the types these tests walk.
@@ -216,14 +216,6 @@ fn face(card_json: &str) -> FaceRec {
         meld: None,
         card: json::parse(card_json.as_bytes()).expect("card json"),
     }
-}
-
-#[test]
-fn statics_kinds_does_not_claim_lki_attached_reading() {
-    assert!(
-        !statics::KINDS.contains(&"ObjectRef::AttachedToCurrentOrLastKnown"),
-        "ObjectRef::AttachedToCurrentOrLastKnown must not be in statics::KINDS"
-    );
 }
 
 #[test]

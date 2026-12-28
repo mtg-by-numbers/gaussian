@@ -40,6 +40,27 @@ fn cards_a_scry_hides_from_who_had_seen_them_are_undone_saved_and_loaded() {
     each_action_undone_and_forked("401/a-real-scry-of-two-hides-the-cards-from-who-had-seen-them");
 }
 
+/// CR 400.2, 401.4: a card seen to go into a library stays known there; of two that go together the order is
+/// their owner's.
+#[test]
+fn cards_put_into_a_library_from_a_public_zone_are_undone_saved_and_loaded() {
+    for name in [
+        "400/a-real-card-put-from-a-graveyard-on-top-of-a-library-is-known-to-all",
+        "400/a-real-creature-put-under-its-owners-library-is-known-to-all",
+        "400/one-real-exiled-card-put-under-a-library-is-known-to-all",
+        "401/a-real-sweep-under-the-libraries-hides-the-order-of-two-and-not-a-card-alone",
+        "401/two-real-exiled-cards-put-under-a-library-at-random-are-known-to-nobody",
+        "401/a-real-find-that-could-be-three-is-one-card-and-known-to-all",
+        "401/a-real-look-at-a-top-card-put-on-the-bottom-stays-known-to-who-looked",
+        "401/a-real-top-card-all-know-is-followed-to-the-bottom-until-a-shuffle",
+        "401/a-real-card-picked-from-a-revealed-hand-is-known-third-from-the-top",
+        "401/a-real-token-put-under-a-library-beside-a-card-hides-nothing",
+        "401/a-real-card-shown-in-a-hand-is-lost-when-its-owner-puts-one-on-top",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
 /// CR 401.2, 701.22a: the copy of the game a seat gets names no card a scry of two has put out of its
 /// sight, whichever way they went, and still names the third one it had seen.
 #[test]

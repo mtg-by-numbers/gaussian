@@ -16,6 +16,9 @@ group! {
     /// The number a delayed trigger keeps is lost with the spell it was read from
     /// (wrong, CR 603.7c).
     KeptNumberForgotten,
+    /// The card name a delayed trigger was made with is lost with the ability that chose it
+    /// (wrong, CR 603.7c, 201.4).
+    KeptNameForgotten,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -23,6 +26,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TheCasterDrawsForBoth, "delayed-player-is-controller"),
     (M::NextMainIsPrecombat, "next-main-is-precombat"),
     (M::KeptNumberForgotten, "delayed-number-forgotten"),
+    (M::KeptNameForgotten, "delayed-name-forgotten"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -36,7 +40,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TheCasterDrawsForBoth,
         &["603.7c"],
-        &["a-countered-spells-controller-draws-up-to-two-at-the-next-upkeep"],
+        &[
+            "a-countered-spells-controller-draws-up-to-two-at-the-next-upkeep",
+            "a-real-pair-of-target-players-each-draw-at-the-next-turns-upkeep",
+            "a-real-dead-creature-comes-back-under-a-chosen-opponent-at-the-end-step",
+        ],
     ),
     (
         M::NextMainIsPrecombat,
@@ -55,6 +63,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent",
         ],
     ),
+    (
+        M::KeptNameForgotten,
+        &["603.7c"],
+        &["a-real-delayed-trigger-hears-only-creatures-of-the-name-chosen-as-it-was-made"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -62,4 +75,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TheCasterDrawsForBoth, "gx-core::trigger"),
     (M::NextMainIsPrecombat, "gx-core::trigger::observe"),
     (M::KeptNumberForgotten, "gx-core::trigger"),
+    (M::KeptNameForgotten, "gx-core::trigger::dmgtrig"),
 ];

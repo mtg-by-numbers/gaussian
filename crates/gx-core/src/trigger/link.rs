@@ -167,15 +167,18 @@ pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
     named
 }
 
-/// `TriggerPend` of a delayed record that names `named` (CR 610.3, 610.4):
-/// the words `stage` lays out, then `named` as a one-member live event group
+/// `TriggerPend` of a delayed record that names `named` (CR 610.3, 610.4), of a given ability that
+/// names its giver, or of an ability that names its event's `other` object (0 for none; CR 603.2):
+/// the words `stage` lays out, then those objects as a live event group
 /// (`pend::GROUP`, as `group::emit_group` lays it out), so the stack object
 /// holds it through `TriggerPut` and frees it at `PopStack`.
+#[cold]
+#[inline(never)]
 pub(super) fn pend_named<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (p, named, batch): (&Pending, u32, u16),
+    (p, (named, other), batch): (&Pending, (u32, u32), u16),
     (from, event_subject, live_unattach, before): (u8, u32, bool, Before<'_>),
 ) -> Result<(), TrigError>
 where
@@ -195,12 +198,33 @@ where
     if let (Some(dst), Some(src)) = (w.get_mut(..at), s.w.get(..at)) {
         dst.copy_from_slice(src);
     }
-    if let Some(dst) = w.get_mut(at..at + 3) {
-        dst.copy_from_slice(&[1, named as u16, (named >> 16) as u16]);
+    // The run's order: a member, the event's other object, the giver ([`Pending::has_giver`]).
+    let mut p = *p;
+    let run = match p.has_giver() {
+        true => [0, other, named],
+        false => [named, other, 0],
+    };
+    if other != 0 {
+        p.set_other();
+        let mut rec = [0u16; TRIG_RECORD_WORDS];
+        bytes_to_words(&pending_to_bytes(&p), &mut rec);
+        if let Some(dst) = w.get_mut(..TRIG_RECORD_WORDS) {
+            dst.copy_from_slice(&rec);
+        }
+    }
+    let mut end = at + 1;
+    for o in run.into_iter().filter(|&o| o != 0) {
+        if let Some(dst) = w.get_mut(end..end + 2) {
+            dst.copy_from_slice(&[o as u16, (o >> 16) as u16]);
+        }
+        end += 2;
+    }
+    if let Some(n) = w.get_mut(at) {
+        *n = ((end - at) / 2) as u16;
     }
     let ev = s.event(batch).with_cause(s.cause | pbit::GROUP);
-    let used = w.get(..at + 3).ok_or(TrigError::Full)?;
-    kept::emit_pend::<J, L, G>(g, d, log, (ev, used), before.2, kept::own(p))
+    let used = w.get(..end).ok_or(TrigError::Full)?;
+    kept::emit_pend::<J, L, G>(g, d, log, (ev, used), before.2, kept::own(&p))
 }
 
 /// A reflexive trigger (CR 603.12): the resolving routine pends routine

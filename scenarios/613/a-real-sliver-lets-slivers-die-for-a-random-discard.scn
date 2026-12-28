@@ -1,0 +1,55 @@
+# A real creature (Oracle id e9e43839) gives every Sliver an ability, only when a sorcery could be cast: {2}
+# and itself, and a target player discards a card at random. In another's turn it is not there.
+scenario a-real-sliver-lets-slivers-die-for-a-random-discard
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag activate cost discard target random grant multiplayer oracle
+def "Stand-in Source" oracle e9e43839-7cc1-40ff-a8ec-a47316de6440
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p3 hand "Stand-in Bear" as @h1
+card p3 hand "Stand-in Bolt" as @h2
+mana p1 {C}{C}
+card p2 battlefield "Blue Isle" x 2
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0 target p3
+
+[expect]
+zone @s graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h2 graveyard
+zone @h1 hand
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @o

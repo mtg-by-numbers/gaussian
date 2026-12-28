@@ -1,0 +1,61 @@
+# As a creature enters, damage leaves its controller p1 with at least 1 life for the rest of the turn (CR 611.2a, 611.2c,
+# 614.1). The effect is p1's, so it stays when the creature is gone, and ends with the turn.
+scenario a-real-life-floor-for-the-turn-outlives-the-creature-that-gave-it
+cites 611.1 119.2
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger replacement life multiplayer oracle
+def "Stand-in Angel" oracle fcfcac6b-6d26-4ffe-ae9e-b0ee7fa49787
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Angel" as @angel
+mana p1 {W}{W}{3}
+life p1 2
+card p2 hand "Stand-in Spark" as @one
+card p2 battlefield "Stand-in Bear" as @theirs
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @angel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @angel
+p1 pass
+p2 cast @one
+p2 choose target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 1
+alive p1
+
+[actions]
+p1 pass-to p2 main1
+p2 op DEAL_DAMAGE @theirs p1 3
+
+[expect]
+life p1 -2
+
+[actions]
+p2 pass
+
+[expect]
+lost p1

@@ -280,6 +280,7 @@ impl Exec<'_> {
                 crate::facts::fill_object_facts(&mut c, &r, si);
             }
             crate::facts::fill_damage_pair(&mut c, f, &r, &cx, raw);
+            crate::filter_cx::shared::fill(&mut c, f, g, (&v, prog), (si, &cx)); // CR 109.3
             return pf::test(f, &c, &cx);
         }
         let Some(e) = crate::act::held_lki(g, self.group, raw) else {
@@ -291,6 +292,7 @@ impl Exec<'_> {
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, raw);
         gx_view::chars::fill_family(&mut c, f, &[], prog, &e); // CR 702.51a: the face it had
+        crate::filter_cx::shared::fill_departed(&mut c, f, g, (&d.view(), prog), (&e, &cx)); // CR 109.3
         pf::test(f, &c, &cx)
     }
 
@@ -705,8 +707,8 @@ impl Exec<'_> {
         if p == prop::CHOSEN {
             return Ok(crate::chosen::value(g, self.stack_obj, v, arg).map(u32::from));
         }
-        if p == prop::GIVEN_BY {
-            return Ok(crate::trigger::giver(g, self.stack_obj));
+        if matches!(p, prop::GIVEN_BY | prop::EVENT_OTHER) {
+            return Ok(crate::trigger::beside(g, self.stack_obj, p));
         }
         if p == prop::PARTY {
             return self.party_of(g, d, v, pc);

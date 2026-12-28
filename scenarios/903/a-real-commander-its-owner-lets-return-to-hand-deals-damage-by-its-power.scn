@@ -1,0 +1,34 @@
+# CR 903.9b, 608.2h: the owner of a commander lets a sorcery (ee3b72ac) return it to their hand, so p2 is dealt
+# damage equal to its power in the graveyard, 2.
+scenario a-real-commander-its-owner-lets-return-to-hand-deals-damage-by-its-power
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag replacement damage commander oracle multiplayer
+def "Stand-in Burst" oracle ee3b72ac-35b6-45d0-bb50-5a5899b291b1
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 hand "Stand-in Burst" as @spell
+commander p1 "Stand-in Hound" graveyard as @hound
+mana p1 {4}{B}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @hound target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 32768
+
+[expect]
+zone @hound hand
+life p2 38
+stack 0

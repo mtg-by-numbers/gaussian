@@ -2,7 +2,7 @@
 //! the pool census that refuses every other card by kind name.
 //!
 //! A pool card lowers when it is one face, every kind its abilities use is
-//! in [`LOWERED`] (or is vocabulary), its characteristics are in range
+//! read by the reader that meets it, its characteristics are in range
 //! (card types, supertypes, mana symbols, printed power and toughness), and
 //! every node lowers ([`filter`] for references, sets, filters and numbers;
 //! [`ability`] for abilities, costs, targets and effects). Every refusal is
@@ -20,6 +20,7 @@ pub mod cache;
 pub mod case;
 mod census;
 pub mod census_out;
+mod choose_value;
 pub(crate) mod clash;
 pub mod class;
 pub mod dedup;
@@ -27,13 +28,11 @@ pub mod dungeon;
 pub mod effects;
 pub mod evict;
 pub mod faces;
-pub mod families;
 mod family_filter;
 pub mod filter;
 mod host_filter;
 pub mod index;
 mod keyword_act;
-mod kinds;
 pub mod mech;
 pub mod meld;
 pub mod misread;
@@ -53,8 +52,7 @@ pub mod statics;
 pub mod tokens;
 pub mod transform;
 
-// The lowering families (`families`): each owns its kinds, version and
-// hooks; with every hook `None` the lowering is today's.
+// The lowering families: each owns its hooks; with every hook `None` the lowering is today's.
 pub mod again;
 pub mod anyof;
 pub mod arith;
@@ -139,8 +137,6 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
 pub use index::cached_shared;
-pub use kinds::LOWERED;
-use kinds::{LOWERED_PREFIX, lowered};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
@@ -153,6 +149,25 @@ pub(crate) fn kind(v: &Value) -> Option<&str> {
 
 pub(crate) fn args(v: &Value) -> &Value {
     v.get("args").unwrap_or(&Value::Null)
+}
+
+/// The number `v` is, when it is a plain one (`Constant`, CR 107.1).
+pub(crate) fn constant(v: &Value) -> Option<i64> {
+    (kind(v) == Some("Constant")).then(|| args(v).int())?
+}
+
+/// Whether the arguments `a` of a read of a result name the objects as they were `Before` the
+/// instruction or `After` it (CR 608.2h), `None` for any other word. A read with no such word is of
+/// what the instruction left.
+pub(crate) fn before(a: &Value) -> Option<bool> {
+    match a.get("phase") {
+        None => Some(false),
+        Some(p) => match p.str()? {
+            "Before" => Some(true),
+            "After" => Some(false),
+            _ => None,
+        },
+    }
 }
 
 pub(crate) fn is_false(v: Option<&Value>) -> bool {
@@ -290,7 +305,7 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     if let Some(old) = misread::fix(f) {
         return lower_face(&old);
     }
-    // Two cards whose text the data misreads, read back from the original (#3536).
+    // The cards whose text the data misreads, read back from the original (#3536).
     if let Some(right) = misread::corrected(f) {
         let since = crate::fields::mark();
         let out = lower_face_as(&right)?;
@@ -363,6 +378,7 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
             }
         });
     let (layout, levels, case) = lowered?;
+    players::chosen::check_face(abs)?;
     if one_shot
         && !card
             .abilities
@@ -625,31 +641,10 @@ pub(crate) fn judge_as(
 ) -> Result<Lowered, Vec<Refusal>> {
     face_gate(f, dfc_face)?;
     let mut kinds = BTreeSet::new();
-    let mut missing_set = BTreeSet::new();
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
-        let mut akinds = BTreeSet::new();
-        schema.ability(a, &mut akinds);
-        for k in &akinds {
-            if !lowered(k)
-                && !schema.is_vocabulary(k)
-                && !counter::named(k)
-                && !lanes::exempt(a, k)
-                && !cast_filter::exempt(a, k)
-                && !mech::kw3::cascade_given::exempt(a, k)
-                && !filter::paid_performed_exempt(a, k)
-            {
-                match lanes::m1_t4_range::refuse(a, k) {
-                    Some(names) => missing_set.extend(names),
-                    None => {
-                        missing_set.insert(k.clone());
-                    }
-                }
-            }
-        }
-        kinds.extend(akinds);
+        schema.ability(a, &mut kinds);
     }
-    let mut missing: Vec<Refusal> = missing_set.into_iter().collect();
-    missing.extend(mech::missing(&kinds));
+    let mut missing: Vec<Refusal> = mech::missing(&kinds).collect();
     // Characteristics refuse by their own kind names, beside the abilities'.
     if let Err(r) = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))
         && !r.starts_with("shape:")

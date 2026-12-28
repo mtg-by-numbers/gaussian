@@ -24,9 +24,6 @@ use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none, [`again`] is asked from `lanes::m1_t15::pair`.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none.
 pub const HOOKS: Hooks = Hooks::NONE;
 

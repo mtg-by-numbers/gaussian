@@ -507,6 +507,7 @@ impl Program for NonDefault {
     fn madness_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> { Some([8, 7, 6, 5, 4, 3, 2, 1]) }
     fn madness_x(&self, _: u16, _: u8) -> u8 { 1 }
     fn has_first_tap(&self) -> bool { true }
+    fn has_first_counter(&self) -> bool { true }
     fn has_miracle(&self) -> bool { true }
     fn miracle(&self, _: u16, _: u8) -> bool { true }
     fn has_restricted_mana(&self) -> bool {
@@ -610,6 +611,8 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn name_count(&self) -> u32 { 11 }
+    #[rustfmt::skip]
+    fn numbered_name(&self, number: u32) -> u32 { number + 7 }
     fn ward_life(&self, _: u16, _: u8) -> u8 {
         2
     }
@@ -720,7 +723,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);
     assert!(p.has_madness() && p.madness_x(0, 0) == 1);
     assert!(p.has_miracle() && p.miracle(0, 0));
-    assert!(p.has_first_tap());
+    assert!(p.has_first_tap() && p.has_first_counter());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     assert!(p.has_restricted_mana());
     assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
@@ -757,6 +760,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
     assert_eq!(p.choosable_names(), &[3, 7]);
     assert_eq!(p.name_count(), 11);
+    assert_eq!(p.numbered_name(4), 11);
     assert_eq!(p.ward_life(1, 0), 2);
     assert!(p.has_sagas() && p.read_ahead(1, 0) && p.has_rooms() && p.has_bands());
     assert_eq!(p.saga_subtype(), 44);

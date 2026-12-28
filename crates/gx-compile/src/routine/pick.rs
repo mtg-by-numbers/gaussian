@@ -9,25 +9,27 @@
 //! | `rule` | `CHOOSE_HAND`'s second operand (`choose_hand::rule`), a limit the game gives in a register | 608.2d |
 //! | `also` | for each: its objects into `sN` without the picks (`#3`), the same pick over `sN`, and `SET_OP sP, sN, #2` | 608.2d |
 //! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
+//! | `each` | `SET_OP` empties `sK` (and `sR`); `FOR_EACH_SEAT rS`: the offered set for the seat in `rS` (`bound_count::set`), its pick, `SET_OP sK, sP, #2`; `NEXT` | 101.4, 608.2d |
 //! | a later read of `Moved(keep)` | the ops of a move's set (`mill_this_way::each_moved`): `FOR_EACH_IN`, `COUNT_SET` | 608.2c |
 //!
 //! `rK` is `CHOOSE_HAND`'s word: the seat, the least and the most, computed when the count is
 //! (`discard::picked::counted`). Refused: a pick in a mana ability (`engine:pick in a mana
-//! ability`) or in a batch, where a choice cannot wait, one in a loop over players
-//! (`engine:each player picks`, CR 101.4), and one whose number two branches share
+//! ability`) or in a batch, where a choice cannot wait, one in the body of a loop over
+//! players (`engine:each player picks`, CR 101.4), and one whose number two branches share
 //! ([`shared`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
 use super::results::{self, Place, fact};
 use super::{
-    Compiled, Text, amount, discard, emit_choose_hand_word, mill_this_way, pick_together, player,
-    sacrifice,
+    Compiled, Text, amount, bound_count, discard, emit_choose_hand_word, mill_this_way,
+    pick_together, player, players, sacrifice, seats,
 };
 use crate::filter::Refusal;
 use crate::toggle::on;
-use gx_ir::effect::{Effect, KEPT, Pick, PickRule};
+use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation};
+use gx_ir::players::Seats;
 use gx_ir::value::Value;
 use gx_prog::op::choose_hand::{self, rule};
 
@@ -68,6 +70,27 @@ pub(super) fn tapper(s: &ObjSet, t: &Text<'_>) -> Result<String, Refusal> {
     }
 }
 
+/// Bits for the cause operand of the move of `Moved(k)` into a library: every player sees which card it is
+/// when it was picked out of cards revealed to them (CR 701.20a, 401.2).
+pub(super) fn shown(k: u8, d: Destination, t: &Text<'_>) -> u16 {
+    // Scoped wrong compile (CR 401.2): only its owner knows where it went.
+    let ordered = matches!(
+        d,
+        Destination::LibraryTop | Destination::LibraryBottom | Destination::LibraryFromTop(_)
+    );
+    if !ordered || crate::toggle::on("card-picked-from-a-revealed-hand-hidden") {
+        return 0;
+    }
+    let picks = crate::walk::all(t.effects);
+    let from = picks.iter().find_map(|e| match e {
+        Effect::Pick(x) if x.keep == k && x.also.is_empty() => Some(&x.from),
+        _ => None,
+    });
+    let open = matches!(from, Some(ObjSet::Moved(i) | ObjSet::MovedWhere(i, _))
+        if matches!(t.effects.get(usize::from(*i)), Some(Effect::Reveal(_))));
+    u16::from(open) * gx_prog::op::SHOWN_MOVE
+}
+
 /// Whether each object `f` passes passes `one` as well: `one` is `f` or a part of it.
 fn asks(f: &Filter, one: &Filter) -> bool {
     f == one || matches!(f, Filter::AllOf(v) if v.iter().any(|f| asks(f, one)))
@@ -95,7 +118,7 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     }
     // CR 101.4, 608.2e: the picks of every player are made before anything is done with them, and
     // the body of a loop over players would use one player's before the next has picked.
-    if !t.bound.is_empty() {
+    if !t.bound.is_empty() || x.each.is_some() && !x.also.is_empty() {
         return Err("engine:each player picks".into());
     }
     if t.batched {
@@ -105,18 +128,97 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         return Err("engine:pick in two branches".into());
     }
     c.picks_group |= matches!(x.from, ObjSet::EventGroup);
+    let (set, rest) = match x.each {
+        Some(seats) => by_each(x, seats, c, t)?,
+        None => {
+            let set = empty(t)?;
+            let rest = offered(x, &x.from, set, c, t)?;
+            (set, rest)
+        }
+    };
+    results::capture_at(usize::from(x.keep), set, true, t)?;
+    results::leave(t, usize::from(x.keep), Place::Set(set));
+    if let Some((id, r)) = x.rest.zip(rest) {
+        results::leave(t, usize::from(id), Place::Set(r));
+    }
+    Ok(())
+}
+
+/// A set register no line names yet, emptied.
+fn empty(t: &mut Text<'_>) -> Result<u8, Refusal> {
     let set = sacrifice::free_set(t, "pick")?;
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    Ok(set)
+}
+
+/// The pick `x` made once for each seat (CR 101.4, 608.2d): the register of everybody's picks, and of
+/// what was offered to anybody and picked by nobody when a later instruction reads it.
+fn by_each(
+    x: &Pick,
+    (loops, k): (Seats, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(u8, Option<u8>), Refusal> {
+    let all = empty(t)?;
+    let rest = x.rest.map(|_| empty(t)).transpose()?;
+    let set = empty(t)?;
     let mark = t.next;
-    mill_this_way::collect_into(&x.from, set, c, t)?;
+    let s = t.reg()?;
+    let head = players::open(t);
+    t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    let one = Pick {
+        rest: None,
+        ..x.clone()
+    };
+    t.bound.push((k, s));
+    let from = bound_count::set(&x.from, k, s);
+    if let Some(r) = rest {
+        // Wrong compile (scenario mutant `EachPickRestOfTheLast`): what the players before left stays.
+        if on("each-pick-rest-of-the-last") {
+            t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
+        }
+        mill_this_way::collect_into(&from, r, c, t)?;
+        c.regs = c.regs.max(t.next);
+    }
+    let done = offered(&one, &from, set, c, t);
+    t.bound.pop();
+    done?;
+    // Wrong compile (scenario mutant `EachPickKeepsTheLast`): only the last player's pick is kept.
+    if on("each-pick-keeps-the-last") {
+        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    }
+    t.lines.push(format!("SET_OP s{all}, s{set}, #{UNION}"));
+    let code = seats::code(loops);
+    players::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    t.release(mark, c);
+    if let Some(r) = rest {
+        left_over(r, all, t);
+    }
+    Ok((all, rest))
+}
+
+/// The objects of `from` in the empty register `set`, replaced by the picks of `x` among them; the
+/// register of what was not picked, when `x` keeps it.
+fn offered(
+    x: &Pick,
+    from: &ObjSet,
+    set: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<u8>, Refusal> {
+    let mark = t.next;
+    mill_this_way::collect_into(from, set, c, t)?;
     c.regs = c.regs.max(t.next);
     t.next = mark;
     let rest = match x.rest {
-        Some(id) => {
-            let r = sacrifice::free_set(t, "pick")?;
-            t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
+        Some(_) => {
+            let r = empty(t)?;
             t.lines.push(format!("SET_OP s{r}, s{set}, #{UNION}"));
-            Some((id, r))
+            Some(r)
         }
         None => None,
     };
@@ -144,15 +246,10 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     }
     c.regs = c.regs.max(t.next);
     t.next = mark;
-    if let Some((_, r)) = rest {
+    if let Some(r) = rest {
         left_over(r, set, t);
     }
-    results::capture_at(usize::from(x.keep), set, true, t)?;
-    results::leave(t, usize::from(x.keep), Place::Set(set));
-    if let Some((id, r)) = rest {
-        results::leave(t, usize::from(id), Place::Set(r));
-    }
-    Ok(())
+    Ok(rest)
 }
 
 /// Whether the set offered, or the set kept, has the number of a set already recorded: the

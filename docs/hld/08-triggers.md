@@ -276,7 +276,7 @@ apart.
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
 | `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off), or the count of a watch over batches (`Watch::batches`, CR 603.2c, read in the controller's row: "whenever you discard one or more cards for the first time each turn"); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1); "the Nth time each turn", built by `spell::tally_nth` |
-| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth`. `spell::first_tapped` asks for no mark `TAPPED_TURN` (`0x7E93`) on it: the first time that permanent became tapped this turn. `trigger::tapped::mark` writes the mark once the batch that taps it is heard, only in a program with `rare::FIRST_TAP` |
+| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth`. `spell::first_time` asks that a bit of `DONE_THIS_TURN` (`0x7E93`) is not noted on it: the first time that permanent became tapped (bit 0), or that a counter of any kind, a +1/+1 counter or a charge counter was put on it (bits 2 to 4, CR 122.6), this turn. `trigger::tapped::mark` notes them once the batch is heard, only in a program with `rare::FIRST_TAP` or `rare::FIRST_COUNTER`. Bit 1 is "can't be regenerated" (CR 701.19c) |
 | `COUNTER_NTH` | the put takes the counters of the event's kind on the event's object from below its value to its value or more (CR 122.7): "when the fourth plan counter is put on this" |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 | `TESTED` | the condition the trigger's own routine starts with: the row runs those ops (`gx-core::trigger::cond::tested`) on the state right after the event, writing nothing. The general one, for a condition no other kind asks |
@@ -505,8 +505,19 @@ reads as `ctx.event_a`. A kept player who has left is not asked: CR 800.4g would
 A delayed trigger with `gx_prog::delayed::NUMBER` keeps a number (CR 603.7c, 608.2h), such as the mana
 value of a spell that is gone by the time the trigger resolves. The creating routine reads it into a register,
 `DELAY` writes `Delayed.number`, and the pending row has it as its amount, which the body reads as
-`ctx.event_n`. Only a trigger on a step keeps one, since another event has an amount of its own. A number
+`ctx.event_n`. But for a chosen card name (below), only a trigger on a step keeps one, since another event has an amount of its own. A number
 above 65,535 fails by name with `ExecError::Staging`.
+
+A card name chosen in the resolution that makes a delayed trigger is gone with the resolving object, so a trigger on
+damage by a source of "the chosen name" (CR 201.4, 603.7c) keeps the name's id as this number, and its filter reads it
+there (`trigger::dmgtrig`). Its body may not read the amount of the damage. Any other delayed trigger or player effect
+that reads a name or creature type chosen in its own resolution is refused by name (`engine:chosen value site`).
+
+A delayed trigger with `gx_prog::delayed::FIRST` is made for the first spell of a name only ("if this is the
+first time a spell you control with this spell's name has resolved this game", CR 702.192a). `Delayed.number`
+holds the card number of its source, and `DELAY` makes no record while its controller has one with the same routine and
+card number. The record has no end, so it is the memory of that first time: the source, a copy or a card, may be long gone.
+The body reads the card number as `ctx.event_n`, and `COPY_OF_CARD` copies the card by it.
 
 The step qualifier `gx_prog::delayed::EITHER_MAIN` is "the next main phase" (CR 505.1): the record hears the
 beginning of whichever main phase comes first, so a phase that is skipped or added needs no rule of its own.
@@ -677,6 +688,8 @@ a spell or activated ability.
 | `Transforms`, `TurnedFaceUp` | `SetFace`, `TurnFaceUp` | the permanent's controller; the row's own seat test reads who turned it face up, the event's `seat` (CR 708.7) |
 | `Plotted` (CR 702.170a, listed from exile) | `LinkSet` of the plot mark | the card's owner |
 | `EntersAttacking` (CR 508.4) | `DeclareAttacker` marked entered; `Attacks` never hears that row (CR 508.3a), and a creature that attacks nothing writes none (CR 508.4a) | the object's controller at the event |
+| `Mills` (CR 701.17a) | `ZoneMove` with cause `Mill`, one per card, to any zone a replacement sends it (CR 701.17c); a card put into a graveyard from a library in another way (a surveil, "the rest into your graveyard") is not heard | the card's owner, whose library it was |
+| `PlayerBecomesTarget` (CR 115.1) | an `Act` of action `PLAYER_TARGETED` (never written, as `BECOMES_TARGET` is not), one per player a spell or ability targets or is changed to target; the filter of its other object is over that spell or ability, which is also the group ("counter that spell") | the targeted player |
 | `Cast` | `CastCommitted` | the spell's controller, which is its caster (CR 601.2a) |
 | `Damage` | `DamageDealt` | a player recipient's seat; an object recipient's controller (CR 120.3) |
 | `Draw`, `GainLife`, `LoseLife` | the same kind | the row's `seat` |

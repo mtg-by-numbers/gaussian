@@ -23,7 +23,9 @@
 //!   object names it instead (`Delayed.named`). With "keep" (`gx_prog::delayed::KEEP`)
 //!   an object that is gone already is kept as its last-known row, in `Delayed.named_lki` (CR 608.2h). "number"
 //!   (`gx_prog::delayed::NUMBER`) keeps the number in the register the key names, in `Delayed.number`,
-//!   which is the amount of the trigger's pending row.
+//!   which is the amount of the trigger's pending row. "first" (`gx_prog::delayed::FIRST`) keeps the
+//!   source's card number there, and makes no record when the controller has one of that routine and
+//!   card (CR 702.192a): the record never ends, so it is the memory of the first time.
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
@@ -357,6 +359,56 @@ impl Exec<'_> {
         (usize::from(seat) < g.regions().n).then_some(seat + 1)
     }
 
+    /// The seat and the card number the record keeps ([`Self::kept_player`], [`Self::kept_card`]).
+    #[inline]
+    fn kept_with<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, key, named_key, routine): (bool, u32, bool, u16),
+        by: (u32, u8),
+    ) -> Option<(u8, u16)> {
+        let player = self.kept_player(g, (program, key, named_key))?;
+        Self::kept_card(g, (program, key, routine), by).map(|card| (player, card))
+    }
+
+    /// The card number a [`delayed::FIRST`] key keeps, `Some(0)` for another key; `None` when
+    /// `controller` has a record of the same routine and card already: a spell with this name has
+    /// resolved before (CR 702.192a).
+    #[inline]
+    fn kept_card<G: EmitStore + ?Sized>(
+        g: &mut G,
+        (program, key, routine): (bool, u32, u16),
+        (source, controller): (u32, u8),
+    ) -> Option<u16> {
+        if !program || !delayed::is_first(key as u16) {
+            return Some(0);
+        }
+        Self::first_card(g, routine, (source, controller))
+    }
+
+    /// [`Self::kept_card`] of a key that has the bit.
+    #[cold]
+    #[inline(never)]
+    fn first_card<G: EmitStore + ?Sized>(
+        g: &mut G,
+        routine: u16,
+        (source, controller): (u32, u8),
+    ) -> Option<u16> {
+        let r = g.regions();
+        let slot = usize::from(ObjRef::from_u32(source).slot);
+        let card = r.slots.get(slot).map(|s| s.card).filter(|&c| c != 0)?;
+        let live = |i: usize| {
+            r.delayed_free
+                .get(i / 32)
+                .is_some_and(|w| w >> (i % 32) & 1 == 0)
+        };
+        let again = r.delayed.iter().enumerate().any(|(i, x)| {
+            live(i) && x.routine == routine && x.controller == controller && x.number == card
+        });
+        // Engine point (CR 702.192a): wrong, every spell of the name makes one more trigger.
+        (!again || gx_state::mutant::on("paradigm-every-time")).then_some(card)
+    }
+
     /// The number a [`delayed::NUMBER`] key keeps (CR 603.7c, 608.2h); one below 0 is 0
     /// (CR 107.1b). One the record has no room for fails by name, and is never cut off.
     fn kept_number(&self, program: bool, key: u32, pc: u16) -> Result<u16, ExecError> {
@@ -480,8 +532,10 @@ impl Exec<'_> {
         if named_key && named == 0 {
             return Ok(());
         }
-        // CR 603.7c: the seat kept; none in the register (CR 608.2b) makes no record.
-        let Some(player) = self.kept_player(g, (program, key, named_key)) else {
+        // CR 603.7c: the seat kept; none in the register (CR 608.2b) makes no record. CR 702.192a: nor
+        // does a time that is not the first.
+        let keys = (program, key, named_key, routine);
+        let Some((player, card)) = self.kept_with(g, keys, (source, controller)) else {
             return Ok(());
         };
         let mut flags = ((key >> 7) & 1) as u8;
@@ -503,21 +557,20 @@ impl Exec<'_> {
         if phase_until {
             flags |= link::PHASE_UNTIL;
         }
-        let expires = Self::expiry(g, program, key);
         let rec = Delayed {
             source,
             named,
             routine,
             subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
             named_lki: self.kept_row(g, program && delayed::keeps(key as u16)),
-            expires,
+            expires: Self::expiry(g, program, key),
             kind,
             qualifier,
             controller,
             flags,
             player,
             reserve: 0,
-            number: self.kept_number(program, key, pc)?,
+            number: self.kept_number(program, key, pc)?.max(card),
         };
         Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)?;
         // Engine points: the one-shot effect also does what the delayed trigger says,

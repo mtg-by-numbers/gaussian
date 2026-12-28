@@ -28,8 +28,8 @@ use gx_view::ce::part::layout;
 use gx_view::derive::Program;
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Permits, Spend, TOP, TOP_GRANT, TYPES_OF, any_type, castable, each_turn,
-    generic, header_byte, open_types, passes_face, spent, unpaid,
+    FREE_HAND, GRAVE_TYPE, Permits, Spend, TOP, TYPES_OF, any_type, castable, each_turn, generic,
+    grant, header_byte, open_types, passes_face, spent, unpaid,
 };
 use crate::control::cast::faces::options;
 use crate::control::cast::{Listing, operand};
@@ -38,8 +38,8 @@ use crate::legal::{Sink, class, code};
 
 /// The operand's face nibble of option 0 under [`TOP`] or [`FREE_HAND`]; the next two follow.
 const OPTION: u8 = 4;
-/// The same under [`TOP`] of the back face of a modal card, cast by a permission that grants a
-/// keyword ([`super::grant`]): its option.
+/// The same under [`TOP`] of the back face of a modal card or the prototyped spell, cast by a
+/// permission that grants a keyword ([`super::grant`]): its option.
 const GRANTED: u8 = 2;
 const GRANTED_OPTION: u8 = 1;
 /// The operand's face nibbles under [`GRAVE_TYPE`] of the permanent types of a card's other faces,
@@ -141,10 +141,12 @@ pub(in crate::control::cast) fn begin<G: EmitStore + ?Sized>(
                 (f, t + 1, 0, if own == cast_as::NORMAL { mode } else { own })
             });
         }
-        // CR 611.2c: the grant is the mode.
+        // CR 611.2c: as the card's other face, by a permission that grants a keyword.
         TOP if face == GRANTED => {
-            let back = card.and_then(|c| option(prog, c, GRANTED_OPTION));
-            return (back.map_or(0, |(f, _)| f), 0, 0, TOP_GRANT);
+            let other = card.and_then(|c| option(prog, c, GRANTED_OPTION));
+            let (f, own) = other.unwrap_or((0, cast_as::NORMAL));
+            let mode = if own == cast_as::NORMAL { mode } else { own };
+            return (f, grant::GIVES, 0, mode);
         }
         TOP | FREE_HAND if (OPTION..OPTION + 3).contains(&face) => (0, face - OPTION),
         TOP | FREE_HAND | GRAVE_TYPE if face >= LIMITED => {
@@ -211,9 +213,8 @@ fn hand_only(own: u8) -> bool {
 }
 
 /// The operand's face nibbles of `card` cast as its option `i`, the face `face` in the mode `own`, by
-/// the permissions of kind `k` among `p`: one for those that grant a keyword, which are cast in their
-/// own mode (CR 611.2c), and one for the others. A prototyped spell has a mode already, and is not
-/// offered by one that grants (#7823).
+/// the permissions of kind `k` among `p`: one for those that grant a keyword (CR 611.2c), and one for
+/// the others.
 fn nibbles<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
@@ -221,9 +222,10 @@ fn nibbles<G: EmitStore + ?Sized>(
     (card, (i, face, own)): (u16, (u8, u8, u8)),
     by: (&Permits, u8),
 ) -> [Option<u8>; 2] {
-    let grants = i == GRANTED_OPTION
-        && own == cast_as::NORMAL
-        && covers(prog, g, seat, (card, face), by, true);
+    // Engine point (CR 601.3e, 719.3): a prototyped spell is not offered by a permission that grants.
+    let left_out =
+        own == cast_as::PROTOTYPE && gx_state::mutant::on("granting-permit-skips-the-prototype");
+    let grants = i == GRANTED_OPTION && !left_out && covers(prog, g, seat, (card, face), by, true);
     let covered = covers(prog, g, seat, (card, face), by, false);
     [grants.then_some(GRANTED), covered.then_some(OPTION + i)]
 }

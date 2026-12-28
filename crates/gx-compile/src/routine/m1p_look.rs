@@ -14,6 +14,7 @@
 //! | `to` the battlefield, and a rest that moves | after the put, over the picks: `TEST rY, #library, rO`; `JUMP_IF_NOT rY` past `SET_ADD s1, rO, #0`; `NEXT`: a card that could not enter goes with the rest | 303.4g, 608.2c |
 //! | rest `Bottom` | `MOVE_SET s1, #1024, #0` (the library at position 4, random) | 401.4 |
 //! | rest `Graveyard` | `MOVE_SET s1, #3, #0`, its set kept for a later `Count(Moved(k))` of the look (the rest, never the cards taken) | 701.20a, 608.2c, 614.6 |
+//! | rest `BottomThenExile` | `SEARCH` with the look-choice bit (exactly one), `SET_OP s1, s0, #3`, `MOVE_SET s0` to the bottom, `MOVE_SET s1` to exile, its set kept for a later permission | 608.2c, 608.2d |
 //! | rest `Top`, `n` is 1 | none: the one card not taken is still on top | 401.4 |
 //! | rest `Top` of more cards, or `BottomChosen` | the order loop over `s1`: `COUNT_SET`, `SEARCH` with the look-choice bit (one card, unseen by the others), `SET_OP s1, s0, #3`, `MOVE_SET s0` to the top or bottom, until one is left, then `MOVE_SET s1` | 401.4 |
 //! | `PutFoundOnTop(0)` after a search of one card | `MOVE_SET s0, #0, #0` (the library, position 0: top) | 701.23a, 401.4 |
@@ -32,9 +33,9 @@ use super::super::{Compiled, Text, filter_ref, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask};
 use crate::routine::library::{put_found, searched};
-use crate::routine::put_from_hand;
+use crate::routine::{flow, put_from_hand};
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, PlayerRef, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
 use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::Value;
 
@@ -384,8 +385,29 @@ fn leave_rest(
         Rest::Stay => {}
         Rest::MayGraveyard => may_put(GRAVEYARD, seat, c, t)?,
         Rest::MayBottom => may_put(LIBRARY_BOTTOM, seat, c, t)?,
+        Rest::BottomThenExile => bottom_then_exile(seat, c, t)?,
     }
     Ok(())
+}
+
+/// One card of `s1` that `seat` picks goes to the bottom of the library, and what is left of `s1` to
+/// exile (CR 608.2c): with one card in `s1` none is exiled. The cards exiled are the look's moved set.
+fn bottom_then_exile(seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let f = filter_ref(c, &Filter::Any, t)?;
+    let (k, r) = (t.reg()?, t.reg()?);
+    // Wrong compile (scenario mutant, CR 608.2c): the player may put no card on the bottom, so more are exiled.
+    let least = u16::from(!crate::toggle::on("look-bottom-may-be-skipped"));
+    t.lines
+        .push(format!("LOAD r{k}, #{}", 1 | least << 8 | LOOK));
+    t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
+    t.lines.push("SET_OP s1, s0, #3".into());
+    t.lines.push(format!("MOVE_SET s0, #{LIBRARY_BOTTOM}, #0"));
+    // CR 401.4: who put it there knows the card.
+    still_known(0, r, false, seat, t);
+    t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0"));
+    crate::routine::results::record_this_way(t);
+    crate::routine::results::note(t, crate::routine::results::fact::EXILED);
+    crate::routine::linked::moved(1, EXILE, t)
 }
 
 /// The one card not taken, if there is one, goes to `zone` when `seat` picks it: one pick list
@@ -487,6 +509,59 @@ pub(in crate::routine) fn still_known(s: u8, r: u8, shown: bool, seat: &str, t: 
     each_in(s, r, &line, t);
 }
 
+/// Puts the cards of `s1`, revealed to every player, at `zone` when there is one at most: it is in no
+/// order, so all of them know where it lies (CR 401.4, 701.20a). Returns the hole of its jump past the
+/// lines for two or more, which come next.
+fn shown_alone(zone: u16, seat: &str, t: &mut Text<'_>) -> Result<usize, Refusal> {
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s1, #0"));
+    t.lines.push(format!("LE r{n}, r{n}, #1"));
+    let many = flow::hole(t);
+    t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
+    still_known(1, n, true, seat, t);
+    let done = flow::hole(t);
+    let next = t.pc();
+    flow::fill(t, many, format!("JUMP_IF_NOT r{n}, #{next}"));
+    Ok(done)
+}
+
+/// Compiles the move of the top card of `player`'s library to its bottom right after you looked at that
+/// card, with your "you may" at most between: you know where it lies (CR 701.20e, 401.2). `None` for
+/// every other move.
+pub(in crate::routine) fn looked_to_bottom(
+    s: &ObjSet,
+    d: Destination,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<()>, Refusal> {
+    let (ObjSet::Top(x), Destination::LibraryBottom, Some((whose, at))) = (s, d, &t.top_seen)
+    else {
+        return Ok(None);
+    };
+    let asked =
+        |l: &String| l.is_empty() || l.starts_with("CHOOSE_MAY") || l.starts_with("JUMP_IF");
+    if x.n != Value::Fixed(1)
+        || x.player != *whose
+        || !t.lines.iter().skip(*at).all(asked)
+        || t.batched
+    {
+        return Ok(None);
+    }
+    c.library = true;
+    let set = crate::routine::sacrifice::free_set(t, "gathered set")?;
+    let mark = t.next;
+    let seat = player(&x.player, t)?;
+    t.lines.push(format!("TAKE_TOP s{set}, {seat}, #1"));
+    // Every player sees that it is the top card that moves: who knew it still does.
+    // Wrong compile (scenario mutant, CR 401.2): it is lost to them.
+    let shown =
+        u16::from(!crate::toggle::on("found-card-lost-in-shuffle")) * gx_prog::op::SHOWN_MOVE;
+    t.lines
+        .push(format!("MOVE_SET s{set}, #{LIBRARY_BOTTOM}, #{shown}"));
+    t.release(mark, c);
+    Ok(Some(()))
+}
+
 /// Compiles a `Library::PutFoundOnTop(n)` (CR 701.23a, 401.4): the search's
 /// finds, in `s0`, to the top of their owner's library, ordered by the searcher
 /// when several cards may have been found.
@@ -512,7 +587,16 @@ pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         let mark = t.next;
         let seat = player(&who, t)?;
         t.lines.push("SET_OP s1, s0, #1".into());
+        let one = if t.found_shown {
+            Some(shown_alone(LIBRARY_TOP, &seat, t)?)
+        } else {
+            None
+        };
         order_rest(LIBRARY_TOP, &seat, c, t)?;
+        if let Some(at) = one {
+            let end = t.pc();
+            flow::fill(t, at, format!("JUMP #{end}"));
+        }
         t.release(mark, c);
     }
     t.clear_found();
@@ -598,6 +682,7 @@ pub(in crate::routine) fn look_top(
     }
     t.lines.push(format!("TAKE_TOP s1, {seat}, {count}"));
     each_in(1, r, &format!("LOOK_AT {{o}}, {}", viewer(whose, &seat)), t);
+    t.top_seen = (*n == Value::Fixed(1)).then(|| (*whose, t.pc()));
     Ok(())
 }
 

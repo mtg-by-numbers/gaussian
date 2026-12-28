@@ -181,6 +181,10 @@ pub enum KeywordAct {
     /// with a time counter and the suspended cards they own they choose any number, and put one
     /// time counter on each chosen or take one off it.
     TimeTravel,
+    /// A copy of the card the delayed trigger keeps ([`crate::ability::DelayedTrigger::first`]) is
+    /// made in exile, owned by the controller, who may cast it without paying its mana cost
+    /// (CR 702.192a, 707.12).
+    CastKeptCard,
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

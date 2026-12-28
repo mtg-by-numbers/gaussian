@@ -57,29 +57,6 @@ mod prop;
 
 pub use could::{CouldGuard, could_scope};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "ManaProduction::Repeat",
-    "ManaChoiceTiming::Once",
-    "ManaChoiceTiming::EachUnit",
-    "ManaUse::CastSpell",
-    "ManaUse::ActivateAbility",
-    "ManaUse::Either",
-    "ManaUse::WhenSpent",
-    "ManaUse::SpentOn",
-    "ManaUse::Not",
-    "ObjectFilter::SharesWithAny",
-    "ObjectSet::AnyZone",
-    "DistinctProperty::CreatureTypes",
-    "Operand::Program",
-    "ManaProduction::CouldProduce",
-    "ManaUse::Persists",
-    "ManaProduction::DifferentColors",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/25";
-
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
@@ -491,7 +468,9 @@ fn when_spent(a: &Value, w: &Value) -> Result<Effect, Refusal> {
     if flag("abilities")? || flag("this_turn")? {
         return Err(shape("mana when spent"));
     }
-    let body = super::ability::body(w.get("body").map(args), Vec::new())?;
+    let program = w.get("body").filter(|b| kind(b) == Some("Program"));
+    let program = program.ok_or_else(|| shape("mana when spent"))?;
+    let body = super::ability::body(Some(args(program)), Vec::new())?;
     if !body.targets.is_empty() || !body.effects.iter().all(controller_only) {
         return Err(shape("mana when spent"));
     }

@@ -154,6 +154,29 @@ pub mod choose_option {
     }
 }
 
+/// The choice-slot immediate of `CHOOSE_VALUE` that chooses a card name of rule `rule`, a row of
+/// [`NAME_RULES`](crate::chosen::NAME_RULES) (CR 201.4, 201.4a): 0 for any name.
+pub const fn name_choice(rule: u8) -> u16 {
+    match rule {
+        0 => 0,
+        r => super::CHOICE_NAME + r as u16,
+    }
+}
+
+/// The rule of the choice immediate `imm`, `None` when it chooses no card name.
+pub const fn name_rule(imm: u16) -> Option<u8> {
+    let rule = match imm {
+        0 => return Some(0),
+        i if i > super::CHOICE_NAME => i - super::CHOICE_NAME,
+        _ => return None,
+    };
+    if (rule as usize) < crate::chosen::NAME_RULES.len() {
+        Some(rule as u8)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::OPTION_LIVE;

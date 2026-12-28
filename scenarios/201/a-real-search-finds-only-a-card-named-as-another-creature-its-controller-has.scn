@@ -1,0 +1,52 @@
+# Four seats. A real artifact creature (Oracle id d5b33c1a-6e15-4a08-b834-38b0465b0cfb) enters and its controller searches for a
+# card with the name of another creature they control. The card of that name is offered; one named as the creature that
+# entered and one named as another player's creature are not (CR 201.2a).
+scenario a-real-search-finds-only-a-card-named-as-another-creature-its-controller-has
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer set search name
+def "Stand-in Copier" oracle d5b33c1a-6e15-4a08-b834-38b0465b0cfb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Red" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+card p1 hand "Stand-in Copier" as @s
+card p1 battlefield "Stand-in Bear" as @p
+card p2 battlefield "Stand-in Red" as @pr
+card p1 library "Stand-in Bear" as @b
+card p1 library "Stand-in Copier" as @self
+card p1 library "Stand-in Red" as @r
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @b
+not-offered choose @self
+not-offered choose @r
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b hand
+stack 0

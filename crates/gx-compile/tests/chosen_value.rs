@@ -414,3 +414,100 @@ fn static_chosen_colour_compiles_and_pool_cards_compile() {
     assert_eq!(seen, 2);
     assert!(saw_aura);
 }
+
+/// CR 607.2d, 603.2: a step's row names the chosen player with a seat byte of its own, and the
+/// filter "the chosen player controls" is one atom.
+#[test]
+fn the_chosen_player_is_a_seat_byte_and_an_atom() {
+    use gx_ir::ability::{Step, TriggerEvent};
+    use gx_ir::filter::{PlayerRef, PlayerSet, Relation};
+    let upkeep = |p| Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::Step { step: Step::Upkeep, players: PlayerSet::One(p) },
+            body: Body::default(),
+        }],
+        ..Card::default()
+    };
+    let st = Subtypes::default();
+    let seat = |p| compile(&upkeep(p), &st).expect("compiles").triggers[0].seat;
+    assert_eq!(seat(PlayerRef::Chosen), gx_prog::spell::seat::CHOSEN_PLAYER);
+    assert_ne!(seat(PlayerRef::You), seat(PlayerRef::Chosen));
+    let theirs = Filter::Controller(Relation::ChosenPlayer);
+    let f = filter::compile_with(&theirs, Site::Static, &st, filter::fills::SCOPE).expect("compiles");
+    assert_eq!(atoms_of(&f), [(atom::CHOSEN_PLAYER, cmp::EQ, 1)]);
+    let owned = Filter::Owner(Relation::ChosenPlayer);
+    assert!(filter::compile_with(&owned, Site::Static, &st, filter::fills::SCOPE).is_err());
+}
+
+/// CR 608.2c, 603.7c, 611.2a: a choice made as something resolves is gone with it. A delayed trigger on damage
+/// keeps the card name as its number; any other lasting reader of the choice is refused by name.
+#[test]
+fn a_name_chosen_in_a_resolution_is_kept_or_refused() {
+    use gx_ir::ability::{DelayedTrigger, TriggerEvent};
+    use gx_ir::continuous::Duration;
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::effect::SeatAbility;
+    use gx_ir::enter::CardNames;
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    use gx_ir::value::Value;
+    let spell = |choice: Effect, then: Effect| {
+        compile(
+            &Card {
+                types: vec![CardType::Sorcery],
+                abilities: vec![Ability::Spell(Body {
+                    effects: vec![choice, then],
+                    ..Body::default()
+                })],
+                ..Card::default()
+            },
+            &Subtypes::default(),
+        )
+    };
+    let cheaper = |f: Filter| {
+        Effect::SeatAbility(Box::new(SeatAbility {
+            seat: PlayerRef::You,
+            ability: Ability::CostMod(Box::new(CostMod {
+                who: Who::All,
+                spells: f,
+                pips: vec![(None, 1)],
+                increase: false,
+                scale: Scale::Fixed,
+                coloured_only: false,
+            })),
+            until: Duration::EndOfTurn,
+        }))
+    };
+    let on_cast = |f: Filter| {
+        Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event: TriggerEvent::Cast {
+                players: PlayerSet::One(PlayerRef::You),
+                spells: f,
+            },
+            body: Body {
+                effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+                ..Body::default()
+            },
+            subject: None,
+            once: false,
+            next: false,
+            hold: None,
+            player: None,
+            number: None,
+            first: false,
+        }))
+    };
+    let name = || Effect::ChooseCardName(CardNames::default());
+    for (choice, f) in [
+        (name(), Filter::ChosenName),
+        (Effect::ChooseCreatureType, Filter::ChosenType),
+    ] {
+        for then in [cheaper(f.clone()), on_cast(f)] {
+            let got = spell(choice.clone(), then);
+            assert_eq!(got.err().as_deref(), Some(filter::CHOSEN_SITE));
+        }
+    }
+    let creature = Filter::Type(CardType::Creature);
+    assert!(spell(name(), cheaper(creature.clone())).is_ok());
+    assert!(spell(name(), on_cast(creature)).is_ok());
+}

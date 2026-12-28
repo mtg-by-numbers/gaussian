@@ -149,6 +149,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-enters-from-a-graveyard-trigger-ignores-a-cast-creature"],
     ),
     (
+        M::EnterFromAnyZone,
+        &["603.1"],
+        &["a-real-card-hears-what-is-cast-or-enters-from-anywhere-but-a-hand"],
+    ),
+    (
         M::TriggerDuringPutJoinsOrder,
         &["603.3b"],
         &["a-trigger-set-off-while-triggers-are-put-waits-for-all-of-them"],

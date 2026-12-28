@@ -36,7 +36,7 @@ use gx_front::{lower, ogram};
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, Format, FormatId, Legality};
 
-use crate::real::{Missing, RealBook, compile_lowered, deck_facts, legality_of};
+use crate::real::{Missing, RealBook, compile_lowered, deck_facts, faces, legality_of};
 
 /// The most distinct cards one program holds (its routine id space).
 pub const ID_SPACE: usize = 1_023;
@@ -61,6 +61,8 @@ pub const OVERSIZE: &str = "link:deck size";
 pub const PAST_ID_SPACE: &str = "link:id space";
 /// The parser kind of a card name in a filter (`gx_front::lower::kinds`, CR 201.2).
 const NAMED: &str = "ObjectFilter::Name";
+/// The kind of a token made by a card's name alone (CR 111.11).
+const NAMED_TOKEN: &str = "TokenRecipe::Named";
 /// The reason when the chosen cards compile one by one but not as one
 /// program (the program's own error follows in [`Refused::cards`]).
 pub const PROGRAM: &str = "link:program";
@@ -167,6 +169,25 @@ impl Pool {
             .collect()
     }
 
+    /// The cards the tokens of `cards` are (CR 111.11), and theirs in turn,
+    /// once each. One the front end or the compiler refuses is left out, and its
+    /// maker then refuses with the program.
+    fn named_tokens<'a>(&'a self, cards: &[&'a lower::Lowered]) -> Vec<&'a lower::Lowered> {
+        let mut all = cards.to_vec();
+        loop {
+            let more: Vec<&lower::Lowered> = faces::named_elsewhere(&all)
+                .into_iter()
+                .filter_map(|n| self.position(self.index.id_by_name(n)?))
+                .filter_map(|i| self.lowered(i))
+                .filter(|l| self.census_refusal(l).is_none())
+                .collect();
+            if more.is_empty() {
+                return all.split_off(cards.len());
+            }
+            all.extend(more);
+        }
+    }
+
     /// Every lowered card, in Oracle-id order (lowers them all: for the
     /// stand-in stock only).
     pub fn all(&self) -> impl Iterator<Item = &lower::Lowered> {
@@ -201,7 +222,7 @@ impl Pool {
     fn census_refusal(&self, l: &lower::Lowered) -> Option<String> {
         let st = gx_compile::filter::Subtypes::default();
         match compile_lowered(l, &st) {
-            Err(_) if l.kinds.contains(NAMED) => {
+            Err(_) if l.kinds.contains(NAMED) || l.kinds.contains(NAMED_TOKEN) => {
                 let st = gx_compile::filter::Subtypes::default();
                 st.set_card_names(
                     (0..self.index.len())
@@ -395,6 +416,13 @@ fn assemble(
         return Err(Refused::one(PAST_ID_SPACE, n, Vec::new()));
     }
     cards.extend(melded);
+    // The cards tokens are made of by name, last too.
+    let named = pool.named_tokens(&cards);
+    if !named.is_empty() && cards.len() + named.len() > ID_SPACE {
+        let n = cards.len() + named.len();
+        return Err(Refused::one(PAST_ID_SPACE, n, Vec::new()));
+    }
+    cards.extend(named);
     let book = RealBook::of(&cards).map_err(broken)?;
     let facts = deck_facts(&cards, &book.rows, &pool.legal);
     // A line's card id: its lowered index's place in `chosen`, plus one.

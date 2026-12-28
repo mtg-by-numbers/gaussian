@@ -62,7 +62,8 @@ pub(super) fn repl(event: &Value, x: &Value) -> Option<Repl> {
 
 /// The one `ModifyEvent` change of a `Program` option.
 fn one_change(option: &Value) -> Option<&Value> {
-    let [i] = args(option).get("instructions")?.arr()? else {
+    let program = (kind(option) == Some("Program")).then(|| args(option))?;
+    let [i] = program.get("instructions")?.arr()? else {
         return None;
     };
     change(i)

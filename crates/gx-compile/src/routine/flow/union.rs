@@ -130,20 +130,37 @@ pub(super) fn union_draw_or_mill(
             ops.push(super::super::player(p, t)?);
         }
     }
+    if is_draw {
+        return walk("DRAW", &ops, &amt, true, t);
+    }
+    super::super::mill_this_way::at_once(&amt, c, t, |split, t| walk("MILL", &ops, &amt, split, t))
+}
+
+/// The seat loop of [`union_draw_or_mill`]: `name` of `amt` for each seat among `ops`, in one batch unless
+/// `split`.
+fn walk(
+    name: &str,
+    ops: &[String],
+    amt: &str,
+    split: bool,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let r_s = t.reg()?;
     let r_eq = t.reg()?;
+    if !split {
+        t.lines.push("BATCH_OPEN".into());
+    }
     let head = hole(t);
     if ops.first().is_none_or(|op| op != "ctx.controller") {
         t.lines.push(format!("LOAD r{r_eq}, #0"));
     }
     let mut jumps = Vec::with_capacity(ops.len());
-    for p_op in &ops {
+    for p_op in ops {
         t.lines.push(format!("EQ r{r_eq}, r{r_s}, {p_op}"));
         jumps.push(hole(t));
     }
     let skip = hole(t);
     let do_op = t.pc();
-    let name = if is_draw { "DRAW" } else { "MILL" };
     t.lines.push(format!("{name} r{r_s}, {amt}"));
     let next_pc = t.pc();
     t.lines.push(format!("NEXT #{head}"));
@@ -157,5 +174,8 @@ pub(super) fn union_draw_or_mill(
         fill(t, at, format!("JUMP_IF r{r_eq}, #{do_op}"));
     }
     fill(t, skip, format!("JUMP #{next_pc}"));
+    if !split {
+        t.lines.push("BATCH_CLOSE".into());
+    }
     Ok(())
 }

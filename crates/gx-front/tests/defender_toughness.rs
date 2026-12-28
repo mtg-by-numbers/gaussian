@@ -9,7 +9,7 @@ use gx_front::ir::change::Change;
 use gx_front::ir::rule::Rule;
 use gx_front::json::{Value, parse};
 use gx_front::lower::rule::change;
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::{self, Release};
 
 fn rule(body: &str) -> Value {

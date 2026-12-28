@@ -43,19 +43,6 @@ use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::scoped::{ScopeZone, Scoped};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Ability::Scoped",
-    "ActivationOrigin::Cycling",
-    "DiscardKind::Cycling",
-    // "This spell can't be countered": the `Prohibit` of the stack scope
-    // (CR 101.2), whose action is the schema's `ObjectAction::Counter`.
-    "ObjectAction::Counter",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/8";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }

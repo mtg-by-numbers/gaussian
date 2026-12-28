@@ -15,12 +15,31 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::filter::{Filter, Relation, Zone};
+use gx_ir::filter::{Designation, Filter, Relation, Zone};
 use gx_ir::flow::Cond;
 use std::cell::Cell;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
+}
+
+/// The filter `spells` of a cast trigger's spell, refused where it asks for a "prepared spell", one
+/// cast as a prepare spell (CR 723.3d). The filter of that state is the designation of a permanent
+/// (CR 723.3a), which no spell has, so it would never pass.
+pub(super) fn cast(spells: &Value) -> Result<Filter, Refusal> {
+    fn asks(f: &Filter) -> bool {
+        match f {
+            Filter::Designated(d) => *d == Designation::Prepared,
+            Filter::Not(x) => asks(x),
+            Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(asks),
+            _ => false,
+        }
+    }
+    let spells = super::filter::filter(spells)?;
+    match asks(&spells) {
+        true => Err(shape("prepared spell")),
+        false => Ok(spells),
+    }
 }
 
 /// The zone a `Cast` filter's `from` member names (CR 601.2a): none for null,
@@ -135,157 +154,4 @@ pub fn filter(a: &Value) -> Result<Filter, Refusal> {
     } else {
         at
     })
-}
-
-/// Whether `cast` is `ObjectFilter::Cast` with `from` naming the caster's hand,
-/// graveyard, or (when `allow_library`) library and `by` permitted
-/// (`allow_you_by`: null or `One(AbilityController)`, else null only).
-fn is_supported_caster_of_cast(v: &Value, allow_you_by: bool, allow_library: bool) -> bool {
-    if kind(v) != Some("Cast") {
-        return false;
-    }
-    let a = args(v);
-    let by = a.get("by").unwrap_or(&Value::Null);
-    let by_ok = matches!(by, Value::Null) || (allow_you_by && is_you_players(by));
-    if !by_ok {
-        return false;
-    }
-    let Some(p) = a.get("from").and_then(|f| f.get("Players")) else {
-        return false;
-    };
-    let zone_ok = match p.get("zone").and_then(Value::str) {
-        Some("Hand" | "Graveyard") => true,
-        Some("Library") => allow_library,
-        _ => false,
-    };
-    zone_ok && p.get("players").is_some_and(is_caster_of_candidate)
-}
-
-/// Counts `CasterOf(Candidate)` casts supported inside a cost-modifier spell filter.
-fn count_cost_filter_casts(v: &Value) -> u32 {
-    match kind(v) {
-        Some("Cast") => u32::from(is_supported_caster_of_cast(v, true, false)),
-        Some("Not") => count_cost_filter_casts(args(v)),
-        Some("AllOf" | "AnyOf") => args(v)
-            .arr()
-            .unwrap_or(&[])
-            .iter()
-            .map(count_cost_filter_casts)
-            .sum(),
-        _ => 0,
-    }
-}
-
-/// Unwraps `Cast` or `Not(Cast)` inside a cast trigger's spell filter.
-fn trigger_cast_inner(v: &Value) -> Option<&Value> {
-    match kind(v) {
-        Some("Cast") => Some(v),
-        Some("Not") if kind(args(v)) == Some("Cast") => Some(args(v)),
-        _ => None,
-    }
-}
-
-/// Counts `CasterOf(Candidate)` casts supported in a trigger event `ev` (bare
-/// `Spell`, `Filtered`, or `AnyOf` arms of a `Triggered` ability; never `EventHistory`).
-fn count_trigger_event_casts(ev: &Value) -> u32 {
-    if let Some(arms) = ev.get("AnyOf").and_then(Value::arr) {
-        return arms.iter().map(count_trigger_event_casts).sum();
-    }
-    if let Some(f) = ev.get("Filtered") {
-        return count_trigger_event_casts(f.get("event").unwrap_or(&Value::Null));
-    }
-    let Some(p) = ev.get("Spell") else {
-        return 0;
-    };
-    if p.get("event").and_then(Value::str) != Some("Cast") {
-        return 0;
-    }
-    let spells = p.get("spells").unwrap_or(&Value::Null);
-    if let Some(inner) = trigger_cast_inner(spells) {
-        return u32::from(is_supported_caster_of_cast(inner, false, true));
-    }
-    if kind(spells) == Some("AllOf") {
-        let arms = args(spells).arr().unwrap_or(&[]);
-        let casts: Vec<&Value> = arms.iter().filter_map(trigger_cast_inner).collect();
-        if let [one] = casts.as_slice() {
-            return u32::from(is_supported_caster_of_cast(one, false, true));
-        }
-    }
-    0
-}
-
-/// Counts `CasterOf(Candidate)` casts supported on a source `ObjectMatches`
-/// condition (`Cast`, `Not(Cast)`, or `AllOf` with `Cast`).
-fn count_source_matches_casts(a: &Value) -> u32 {
-    if kind(a.get("object").unwrap_or(&Value::Null)) != Some("Source") {
-        return 0;
-    }
-    let f = a.get("filter").unwrap_or(&Value::Null);
-    match kind(f) {
-        Some("Cast") => u32::from(is_supported_caster_of_cast(f, true, false)),
-        Some("Not") => u32::from(is_supported_caster_of_cast(args(f), true, false)),
-        Some("AllOf") => args(f)
-            .arr()
-            .unwrap_or(&[])
-            .iter()
-            .filter(|x| is_supported_caster_of_cast(x, true, false))
-            .count() as u32,
-        _ => 0,
-    }
-}
-
-/// Exempts `PlayerRef::CasterOf` and `ObjectRef::Candidate` inside an ability
-/// `a` when every `CasterOf` and every `Candidate` in `a` sits at one of the
-/// lowered caster-zone sites: a cast trigger event (positive or negated, any
-/// caster set, hand/graveyard/library), a controller-only spell-cost modifier, a count of the
-/// spells cast this turn or a source cast condition (CR 601.2a, 601.2f, 401.1, 402.1, 404.1, 112.2).
-pub fn exempt(a: &Value, k: &str) -> bool {
-    if !matches!(k, "PlayerRef::CasterOf" | "ObjectRef::Candidate") {
-        return false;
-    }
-    fn walk(v: &Value, n: &mut [u32; 3]) {
-        if let Some(items) = v.arr() {
-            items.iter().for_each(|x| walk(x, n));
-            return;
-        }
-        let Some(members) = v.obj() else { return };
-        match kind(v) {
-            Some("CasterOf") => n[0] += 1,
-            Some("Candidate") => n[1] += 1,
-            Some("Triggered") => {
-                n[2] += count_trigger_event_casts(args(v).get("event").unwrap_or(&Value::Null));
-            }
-            Some("Static") => {
-                let s = args(v);
-                let you = kind(s) == Some("Ordinary")
-                    && s.get("affected")
-                        .and_then(|af| af.get("Players"))
-                        .is_some_and(is_you_players);
-                if you {
-                    for c in s.get("changes").and_then(Value::arr).unwrap_or(&[]) {
-                        if kind(c) == Some("PlayerRule")
-                            && let Some(sp) = args(c).get("SpellCost").and_then(|r| r.get("spells"))
-                        {
-                            n[2] += count_cost_filter_casts(sp);
-                        }
-                    }
-                }
-            }
-            // A watch reads each spell as its caster would (`super::history`).
-            Some("EventHistory") => {
-                let of = args(v)
-                    .get("event")
-                    .and_then(|e| e.get("Spell")?.get("spells"));
-                n[2] += of.map_or(0, count_cost_filter_casts);
-            }
-            Some("ObjectMatches") => {
-                n[2] += count_source_matches_casts(args(v));
-            }
-            _ => {}
-        }
-        members.iter().for_each(|(_, x)| walk(x, n));
-    }
-    let mut n = [0; 3];
-    walk(a, &mut n);
-    n[0] > 0 && n[2] == n[0] && n[1] == n[0]
 }

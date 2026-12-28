@@ -9,7 +9,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::effect::Counter;
-use crate::filter::{Colour, Filter};
+use crate::filter::{CardType, Colour, Filter};
 use crate::flow::{Cond, DayNight};
 use crate::keyword::Keyword;
 use crate::value::Value;
@@ -102,6 +102,24 @@ pub enum Choose {
     Player,
     /// An opponent of its controller (CR 102.3), kept like [`Choose::Player`].
     Opponent,
+    /// A card name (CR 201.4), one of these, kept on the permanent for the abilities that read
+    /// "the chosen name".
+    CardName(CardNames),
+    /// An opponent of the player it would enter under, who controls it from the moment it is on the
+    /// battlefield (CR 614.1c, 616.1b, 110.2). Settled before the rest of its entry; nothing is kept.
+    Under,
+}
+
+/// The names a player may choose from, by what the card with the name is ("a nonland card name"),
+/// not by what an object with it is in play (CR 201.4a). The default is any card name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CardNames {
+    /// The card has this type.
+    pub is: Option<CardType>,
+    /// The card has none of these types.
+    pub is_not: [Option<CardType>; 2],
+    /// The card is no basic land.
+    pub no_basic_land: bool,
 }
 
 /// "As this enters, you may have it enter as a copy of a permanent on the battlefield that
@@ -119,6 +137,43 @@ pub struct CopyEntry {
     pub except: crate::tokens::CopyExcept,
     /// It is a copy only until end of turn; then it is the printed card again (CR 611.2a, 707.2).
     pub until_end_of_turn: bool,
+}
+
+/// What a replacement effect of something else changes about an object that enters (CR 614.1c, 614.1d,
+/// 614.12): said by a permanent, or by a spell or ability for a time.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Changed {
+    /// What enters, read as it would exist on the battlefield (CR 614.12).
+    pub objects: Filter,
+    /// Only an object that wasn't cast (CR 601.2, 707.10).
+    pub uncast: bool,
+    /// What is changed.
+    pub to: Entering,
+}
+
+impl Changed {
+    /// "Objects passing the filter enter tapped", or untapped, as a replacement.
+    #[must_use]
+    pub fn plain(objects: Filter, to: Entering) -> crate::ability::Repl {
+        crate::ability::Repl::Entering(Box::new(Self {
+            objects,
+            uncast: false,
+            to,
+        }))
+    }
+}
+
+/// The change of a [`Changed`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Entering {
+    /// It enters tapped (CR 614.1d).
+    Tapped,
+    /// It enters untapped (CR 614.1d).
+    Untapped,
+    /// It enters with so many more counters of the kind (CR 122.6).
+    With(Counter, u8),
+    /// It is exiled instead (CR 614.1a).
+    Exiled,
 }
 
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).

@@ -142,7 +142,7 @@ where
         let ch = d.view();
         let full = super::late::spare(pcx.prog, rows, at) == Some(0);
         let mine = entering(g, (pcx.prog, &ch), rows.rows(), i - 1);
-        let mut offer = Offer::new(link, super::create_owner(&ev), mine);
+        let mut offer = Offer::new(link, super::own::create_ctl(&ev), mine);
         rows.rows().iter().for_each(|r| offer.staged(r));
         if full || !(0..g.regions().slots.len()).any(|s| offer.takes(g, (pcx.prog, &ch), s)) {
             settle(rows, i - 1, (0, 0));

@@ -43,31 +43,6 @@ use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 16] = [
-    "Operation::CreateContinuousEffect",
-    // [`spell_change`].
-    "Operation::ChangeSpell",
-    "SpellSubject::One",
-    // `mech::kw3::cast_grant`: with cascade or storm.
-    "SpellSubject::Next",
-    "Change::Continuing",
-    "Duration::EndOfTurn",
-    "Duration::Indefinite",
-    "Duration::EndOfCombat",
-    // `UntilNextTurn` of the ability's controller (CR 611.2a, 500.1); of another
-    // player it stays refused.
-    "Duration::UntilNextTurn",
-    "Duration::UntilCast",
-    // `super::untap_next` (CR 502.3).
-    "Duration::DuringControllersNextUntapStep",
-    "Duration::DuringNextUntapStep",
-    "EffectEvaluation::Snapshot",
-    "EffectEvaluation::LiveObjects",
-    "Change::SetController",
-    "Expr::AnnouncedX",
-];
-
 /// The name of a unit variant (`"EndOfTurn"`) or of a one-key object.
 fn tag(v: &Value) -> &str {
     v.str().unwrap_or_else(|| {
@@ -254,7 +229,8 @@ pub(super) fn each_named(objs: &Value) -> Option<Vec<&Value>> {
         .and_then(Value::str);
     let f = zone
         .get("filter")
-        .filter(|_| kind(objs) == Some("Zone") && shared == Some("Battlefield"))?;
+        .filter(|_| kind(objs) == Some("Zone") && shared == Some("Battlefield"))
+        .filter(|_| zone.get("kind").and_then(Value::str) == Some("Permanent"))?;
     let xs = args(f)
         .arr()
         .filter(|xs| kind(f) == Some("AnyOf") && !xs.is_empty())?;

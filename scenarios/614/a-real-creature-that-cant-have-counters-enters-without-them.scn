@@ -1,0 +1,49 @@
+# CR 614.17d, 122.6. Another creature of p1 (Oracle id cf612cbe) says that p1's other creatures enter with one more +1/+1
+# counter. One of them (Oracle id 6f2f4c31) says that it can't have counters put on it: it enters with none and gets none
+# later, while the creature beside it enters with one. A creature that an effect returns with no abilities (Oracle id
+# 39e32fdf) no longer says so, and enters with its counter.
+scenario a-real-creature-that-cant-have-counters-enters-without-them
+cites 614.17d 122.6
+source cr-rule 614.17d
+seats 4
+format commander
+tag replace counter entry multiplayer oracle
+def "Stand-in Giver" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Stand-in Bare" oracle 6f2f4c31-74dc-4a52-96ad-94c3d51398d1
+def "Stand-in Digger" oracle 39e32fdf-93bf-4390-8275-0d7d10ad7360
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Giver" as @giver
+card p1 battlefield "Stand-in Digger" as @digger
+card p1 hand "Stand-in Bare" as @bare
+card p1 hand "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Bare" as @dug
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @bare battlefield
+p1 op MOVE @bear battlefield
+p1 op ADD_COUNTERS @bare shield 1
+
+[expect]
+zone @bare battlefield
+counter @bare +1/+1 0
+counter @bare shield 0
+counter @bear +1/+1 1
+
+[actions]
+p1 activate @digger ability 0 target @dug
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dug battlefield
+counter @dug +1/+1 1

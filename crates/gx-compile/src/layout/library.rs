@@ -21,6 +21,14 @@ pub(super) fn left(ev: &gx_ir::ability::TriggerEvent) -> Option<Zone> {
     }
 }
 
+/// Whether `ev` is an entry from anywhere but a zone its filter names (CR 603.6a), which the engine reads
+/// from the move too.
+pub(super) fn excepts(ev: &gx_ir::ability::TriggerEvent) -> bool {
+    use gx_ir::ability::TriggerEvent as T;
+    let zone = |f: &Filter| matches!(f, Filter::Not(x) if matches!(**x, Filter::Zone(_)));
+    matches!(ev, T::ZoneChange { from: None, to: Zone::Battlefield, objects: Filter::AllOf(v) } if v.iter().any(zone))
+}
+
 /// The subject filter `rest` with the zone the object of `ev` left ([`left`]), which the engine reads from
 /// the move.
 pub(super) fn from_zone(ev: &gx_ir::ability::TriggerEvent, rest: Filter) -> Filter {

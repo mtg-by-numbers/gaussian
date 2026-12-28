@@ -37,9 +37,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Effect, TargetCount, TargetRead};
 use gx_ir::flow::Cond;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::ReflexiveTrigger"];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
@@ -589,6 +586,32 @@ fn of_the_moved(v: &Value, r: i64) -> Option<Value> {
     Some(with(v, "args", with(a, "object", q)))
 }
 
+/// The number `v` reads of the objects result `r` moved, the greatest of a property, how many
+/// different ones or how many pass a filter, with that set marked [`CARRIED`] (CR 603.12, 608.2h).
+/// The compiler takes such a number of discarded cards alone: they are what they were in the hand,
+/// so either `phase` of the set says the same.
+fn of_the_set(v: &Value, r: i64) -> Option<Value> {
+    let a = args(v);
+    let t = args(a).get("objects").filter(|_| kind(v) == Some("CountObjects"));
+    let (held, t) = match (t, kind(v)) {
+        (Some(t), _) if kind(a) == Some("Matching") => (Some(a), t),
+        (None, Some("Aggregate" | "CountDistinct")) => (None, a.get("objects")?),
+        _ => return None,
+    };
+    if kind(t) != Some("Transition")
+        || crate::lower::before(args(t)).is_none()
+        || args(t).get("result").and_then(Value::int) != Some(r)
+    {
+        return None;
+    }
+    let t = with(t, EFFECT, Value::Int(CARRIED));
+    let inner = match held {
+        Some(m) => with(m, "args", with(args(m), "objects", t)),
+        None => with(a, "objects", t),
+    };
+    Some(with(v, "args", inner))
+}
+
 /// Whether `v` is the result of the die `r` rolled, the X chosen as cost `r` was paid
 /// (`BoundValue(r)`, CR 107.3f), or counts the objects result `r` moved, as
 /// they were before it.
@@ -626,7 +649,7 @@ fn marked(v: Option<&Value>, r: i64) -> Value {
                     (EFFECT.into(), Value::Int(CARRIED)),
                 ]);
             }
-            if let Some(new) = of_the_moved(&node, r) {
+            if let Some(new) = of_the_moved(&node, r).or_else(|| of_the_set(&node, r)) {
                 return new;
             }
             let hit = kind(&node) == Some("Performed") && args(&node).int() == Some(r);

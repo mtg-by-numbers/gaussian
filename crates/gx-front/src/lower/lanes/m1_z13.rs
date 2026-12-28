@@ -22,9 +22,6 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::ObjRef;
 use gx_ir::flow::Cond;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: a triggered ability whose body tests its event's
 /// object.
 pub const HOOKS: Hooks = Hooks {

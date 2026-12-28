@@ -61,6 +61,13 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         // CR 303.4, 701.3a: "enchanted player" of the source Aura, the seat it is
         // attached to; any other object keeps its refusal.
         PlayerRef::EnchantedBy(ObjRef::Source) => own_seat(prop::ENCHANTED_PLAYER, t)?,
+        // CR 607.2d, 800.4a: no seat when none was chosen or that player left.
+        PlayerRef::Chosen => {
+            let r = t.reg()?;
+            let code = u16::from(prop::CHOSEN) | u16::from(gx_prog::chosen::kind::PLAYER) << 8;
+            t.lines.push(format!("GET r{r}, ctx.self, #{code}"));
+            format!("r{r}")
+        }
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
@@ -172,9 +179,14 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             c.x = true;
             Ok("ctx.x".into())
         }
+        // CR 603.12: the number `REFLEX` took along.
+        Value::Count(_) if super::reflexive::of_the_moved(v) => Ok("ctx.event_n".into()),
         Value::Count(s) => {
             if let Some(r) = super::results::any(s) {
                 return moved_count(r, c, t);
+            }
+            if let ObjSet::Affected(k) = **s {
+                return super::affected::count(k, c, t);
             }
             // CR 603.7c: a delayed trigger that holds cards counts the ones it still holds, as the
             // group of its own event.

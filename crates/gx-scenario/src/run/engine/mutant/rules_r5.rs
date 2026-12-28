@@ -223,7 +223,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.10", "609.7"],
         &[
             "a-real-prevention-from-a-red-source-spares-other-colours",
-            "a-real-prevention-from-creatures-or-artifacts-reads-the-source-type",
         ],
     ),
     (

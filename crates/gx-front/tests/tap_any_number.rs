@@ -122,7 +122,7 @@ fn a_body_zero_would_show_refuses() {
         return;
     };
     let e = r.expect_err("a gain under the If must refuse");
-    assert!(e.iter().any(|k| k == "PaymentRef::Resolution"), "{e:?}");
+    assert!(e.iter().any(|k| k == "Count::AnyNumber"), "{e:?}");
     let bare = judge(&creature(&triggered(&[PAY, BIND, PUMP])));
     assert!(bare.is_some_and(|r| r.is_err()));
 }
@@ -136,7 +136,7 @@ fn an_activated_ability_keeps_its_refusals() {
         return;
     };
     let e = r.expect_err("an activated ability must refuse");
-    assert!(e.iter().any(|k| k == "PaymentRef::Resolution"), "{e:?}");
+    assert!(e.iter().any(|k| k == "Count::AnyNumber"), "{e:?}");
 }
 
 /// A mandatory payment is not a "may": the lane's shape needs the

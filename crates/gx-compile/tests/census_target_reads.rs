@@ -104,7 +104,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     seen.refs.push(o);
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
-        ObjRef::HostOfSourceHost | ObjRef::GrantingObject | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
+        ObjRef::HostOfSourceHost | ObjRef::GrantingObject | ObjRef::EventOther | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
@@ -260,11 +260,13 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Commander
         | Filter::ChosenType
         | Filter::ChosenColour
+        | Filter::ChosenName
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
+        | Filter::SharesWithSet(..)
         | Filter::Transformed
         | Filter::FaceDown
         | Filter::Unblocked
@@ -677,6 +679,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
             | gx_ir::effect::KeywordAct::TimeTravel
+            | gx_ir::effect::KeywordAct::CastKeptCard
             | gx_ir::effect::KeywordAct::Exploit
             | gx_ir::effect::KeywordAct::EndTurn
             | gx_ir::effect::KeywordAct::EndCombat
@@ -782,7 +785,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LoseGame(_)
         | Effect::WinGame(_)
         | Effect::ModesUnchosen { .. }
-        | Effect::ChooseCreatureType => {}
+        | Effect::ChooseCreatureType
+        | Effect::ChooseCardName(_) => {}
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);

@@ -29,6 +29,8 @@
 //! `Matching { F, Zone }`, the cards of a revealed hand of one kind, is the zone with `F`, where
 //! `F` asks what a card is, never what happened to it ([`of_what_it_is`]).
 //!
+//! A `NoteObjects` of the one card a reveal stopped at is said in full first ([`in_full`]).
+//!
 //! `ReorderLibrary { S in the library, Bottom, Random, by its owner }` is
 //! `Move(S, LibraryBottomRandom)` (CR 401.4), and `{ S, Top or Bottom, Chosen, by you }` the move
 //! to that end in the order you choose; `S` may be what `pick_set` keeps of a choice among the
@@ -39,6 +41,7 @@
 
 use super::m1_thisway::{Swap, body_map_with, with};
 use super::m1p_reveal::obj;
+use super::pick_set::any_of;
 use super::{Answer, Hooks};
 use crate::fields::consume;
 use crate::json::Value;
@@ -50,9 +53,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
 use gx_ir::library::Library;
-
-/// The parser kinds this lane lowers: none here (its kinds are in `lower::kinds::LOWERED`).
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -121,6 +121,55 @@ fn copy(a: &Value) -> Swap<Value> {
     body_map_with(a, &rewrite)
 }
 
+/// The instructions `ins` with a note of the card a reveal stopped at ("it") left out and each word
+/// for it said as the set it is the one member of; `None` when `ins` holds none (CR 608.2c).
+pub(super) fn in_full(ins: &[Value]) -> Option<Vec<Value>> {
+    let mut out: Vec<Value> = Vec::with_capacity(ins.len());
+    let (mut until, mut notes) = (None, Vec::new());
+    for x in ins {
+        until = operation(x, "RevealUntil").or(until);
+        if let Some(n) = noted(x, until) {
+            consume(x, "CR 608.2c: the one card the reveal stopped at, named by its set");
+            notes.push(n);
+            continue;
+        }
+        let new = swap(x, &|v| notes.iter().find_map(|(q, set)| it(v, *q, set)));
+        out.push(new.unwrap_or_else(|| x.clone()));
+    }
+    (!notes.is_empty()).then_some(out)
+}
+
+/// A note of the one card the reveal `until` stopped at: the note's result and the set.
+fn noted<'a>(x: &'a Value, until: Option<(i64, &Value)>) -> Option<(i64, &'a Value)> {
+    let (q, a) = operation(x, "NoteObjects")?;
+    let (r, u) = until?;
+    let (set, n) = (field(a, "objects"), field(u, "count"));
+    let same = kind(set) == Some("Matching")
+        && field(args(set), "filter") == field(u, "filter")
+        && names(field(args(set), "objects"), r);
+    (same && kind(n) == Some("Constant") && args(n).int() == Some(1)).then_some((q, set))
+}
+
+/// `v`, the card noted as `q` or a test of it, said of the `set` it is the one member of.
+fn it(v: &Value, q: i64, set: &Value) -> Option<Value> {
+    let a = args(v);
+    match kind(v)? {
+        "Selected" if a.int() == Some(q) => Some(set.clone()),
+        "ObjectMatches" => {
+            let (o, m) = (field(a, "object"), args(field(a, "object")));
+            let same = kind(o) == Some("Result")
+                && field(m, "result").int() == Some(q)
+                && field(m, "phase").str() == Some("After")
+                && field(m, "index").int() == Some(0);
+            let passes = obj(&[("filter", field(a, "filter").clone()), ("objects", set.clone())]);
+            // Wrong compile (scenario mutant): "it" passes whatever is asked of it.
+            let any = crate::toggle::on("found-card-passes-any-test");
+            same.then(|| any_of(if any { set.clone() } else { node("Matching", passes) }))
+        }
+        _ => None,
+    }
+}
+
 /// Whether `v` is every card of one player's hand.
 pub(super) fn whole_hand(v: &Value) -> bool {
     zone_of(v).is_some_and(|(players, zone)| zone == "Hand" && one(players).is_some())
@@ -166,7 +215,8 @@ fn one(v: &Value) -> Option<Value> {
 /// The players and zone of `v`, every card of a zone of some players.
 fn zone_of(v: &Value) -> Option<(&Value, &str)> {
     let scope = field(field(args(v), "scope"), "Players");
-    let any = kind(field(args(v), "filter")) == Some("Any");
+    let any = kind(field(args(v), "filter")) == Some("Any")
+        && matches!(field(args(v), "kind").str(), Some("Card" | "Any"));
     (kind(v) == Some("Zone") && any)
         .then(|| Some((field(scope, "players"), field(scope, "zone").str()?)))?
 }
@@ -468,8 +518,8 @@ fn without(v: &Value, r: i64, arranged: &[(i64, i64)]) -> Option<(Value, i64)> {
 
 /// Whether `v` holds what the operation of result `t` moved, as it was before.
 fn excludes(v: &Value, t: i64) -> bool {
-    let mine = kind(v) == Some("Transition") && field(args(v), "result").int() == Some(t);
-    mine
+    let before = kind(v) == Some("Transition") && crate::lower::before(args(v)) == Some(true);
+    (before && field(args(v), "result").int() == Some(t))
         || match v {
             Value::Obj(m) => m.iter().any(|(_, x)| excludes(x, t)),
             Value::Arr(xs) => xs.iter().any(|x| excludes(x, t)),

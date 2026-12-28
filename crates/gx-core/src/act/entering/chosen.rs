@@ -27,9 +27,9 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use crate::chosen::{
-    AMPLIFY_LINK, COUNTER_CHOICE_LINK, DEVOUR_LINK, ENTER_PRICE_LINK, ENTERS_WHEN_LINK,
-    ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK,
-    UNLEASH_LINK,
+    AMPLIFY_LINK, CHOSEN_TYPE_LINK, COUNTER_CHOICE_LINK, DEVOUR_LINK, ENTER_PRICE_LINK,
+    ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK,
+    TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in the order they are
@@ -70,6 +70,7 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | ENTRY_COPY_LINK
             | ENTERS_WHEN_LINK
             | COUNTER_CHOICE_LINK
+            | ENTERS_UNDER_LINK
             | crate::marks::link::ENTERED_KEYWORD
     ) || table::of_link(link).is_some())
     .then_some(link)
@@ -100,20 +101,38 @@ fn waits(ev: &Event) -> bool {
 /// life paid for it, which those of a loss of life do
 /// (CR 702.155b, 702.136a, 119.4, 614.12, 616.1).
 pub(crate) fn ahead_pending(ev: &Event) -> bool {
-    pending(ev) && link_of(ev).is_some_and(is_ahead)
+    pending(ev) && is_ahead(ev)
 }
 
-/// Whether mark `link` is asked before phase 1 runs (see [`ahead_pending`]).
-pub(crate) fn is_ahead(link: u16) -> bool {
-    link == super::chapter::READ_AHEAD_LINK
-        || link == ENTRY_COPY_LINK
-        || link == ENTER_PRICE_LINK
-        || link == COUNTER_CHOICE_LINK
-        || link == UNLEASH_LINK
-        || link == DEVOUR_LINK
-        || link == AMPLIFY_LINK
-        || link == TRIBUTE_LINK
-        || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
+/// Operand `c` of the mark of a creature type that is asked before phase 1 runs (`super::retype`).
+pub(super) const EARLY: u32 = 1;
+
+/// Whether mark `ev` is asked before phase 1 runs (see [`ahead_pending`]).
+pub(crate) fn is_ahead(ev: &Event) -> bool {
+    match link_of(ev) {
+        Some(RIOT_LINK) => !gx_state::mutant::on("riot-asked-after-replacements"),
+        Some(CHOSEN_TYPE_LINK) => ev.c() == EARLY,
+        Some(link) => {
+            is_first(link)
+                || matches!(
+                    link,
+                    super::chapter::READ_AHEAD_LINK
+                        | ENTER_PRICE_LINK
+                        | COUNTER_CHOICE_LINK
+                        | UNLEASH_LINK
+                        | DEVOUR_LINK
+                        | AMPLIFY_LINK
+                        | TRIBUTE_LINK
+                )
+        }
+        None => false,
+    }
+}
+
+/// Whether mark `link` is asked before the rest of the entry is even staged: under whose control it
+/// enters, then as a copy of what (CR 616.1b, 616.1c; [`super::copying::restage`]).
+pub(crate) fn is_first(link: u16) -> bool {
+    link == ENTRY_COPY_LINK || link == ENTERS_UNDER_LINK
 }
 
 /// Whether `ev` is the pending mark of a choice of the object the move `mv` makes that is part of
@@ -125,7 +144,7 @@ pub(crate) fn own_asked(mv: &Event, ev: &Event) -> bool {
         && link_of(ev).is_some_and(|l| {
             !matches!(
                 l,
-                DEVOUR_LINK | AMPLIFY_LINK | TRIBUTE_LINK | ENTRY_COPY_LINK
+                DEVOUR_LINK | AMPLIFY_LINK | TRIBUTE_LINK | ENTRY_COPY_LINK | ENTERS_UNDER_LINK
             )
         })
         && pending(ev)
@@ -189,7 +208,7 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
         .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot)
     {
         if mv.cause == zone::Cause::Create as u8 {
-            let seat = super::create_owner(mv);
+            let seat = super::own::create_ctl(mv);
             return (usize::from(seat) < g.regions().n).then_some(seat);
         }
         if let Some(seat) = super::grant::named_seat(g.regions().n, mv) {

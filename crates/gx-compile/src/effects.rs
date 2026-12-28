@@ -41,8 +41,9 @@ mod merge;
 mod play;
 pub(crate) mod seat;
 mod suspect;
+pub(crate) use grant::self_aura;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::{asked_flags, cast_among, copy_cards, play_cards};
+pub(crate) use play::{asked_flags, cast_among, cast_kept_card, copy_cards, play_cards};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -88,6 +89,8 @@ pub const WHILE_COUNTER: u16 = 9;
 pub const WHILE_PHASED_IN: u16 = 10;
 /// `ADD_EFFECT`'s duration for "until this card is cast from exile" (`ce::dur::UNTIL_CAST`, CR 611.2a).
 pub const UNTIL_CAST: u16 = 11;
+/// `ADD_EFFECT`'s duration for "while this card stays in exile" (`ce::dur::WHILE_IN_EXILE`, CR 702.99c).
+pub const WHILE_IN_EXILE: u16 = 12;
 /// `ADD_EFFECT`'s duration for "until end of combat" (`ce::dur::END_OF_COMBAT`, CR 511.2).
 pub const END_OF_COMBAT: u16 = 6;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
@@ -200,6 +203,7 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         // CR 608.2h, 303.4: the host now, or the one the source last had.
         ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
         ObjRef::GrantingObject => crate::routine::giver(t)?,
+        ObjRef::EventOther => crate::routine::event_other(t)?,
         // CR 400.7, 400.7j, 611.2c: the register the move of target `i` left
         // holds the object it made (`exec::moved`).
         ObjRef::TargetBecame(_) if crate::toggle::on("target-became-effect-uses-source") => {
@@ -232,13 +236,15 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
 /// and per `REFLEX` (a reflexive trigger's row, `routine::reflexive`) emitted
 /// so far, and one per copy whose exception gives it abilities, in [`crate::walk::all`] order.
 pub(crate) fn next_part(t: &Text<'_>) -> Result<usize, Refusal> {
+    let program = format!(", #{}, ", gx_prog::delayed::PROGRAM);
     let k = t
         .lines
         .iter()
-        .filter(|l| {
-            ["ADD_EFFECT", "DELAY", "REFLEX"]
-                .iter()
-                .any(|p| l.starts_with(p))
+        .filter(|l| match l.split_once(' ') {
+            // One over an engine routine ("return it at the next end step") names no part.
+            Some(("DELAY", over)) => over.contains(&program),
+            Some((op, _)) => op == "ADD_EFFECT" || op == "REFLEX",
+            None => false,
         })
         .count();
     let k = k + t.copies_given;
@@ -276,6 +282,7 @@ fn parts(
     let out: Vec<EffectPart> = x
         .changes
         .iter()
+        .filter(|c| !grant::is_self_enchant(x, c))
         .map(|c| {
             Ok(match c.clone() {
                 Change::Pump {
@@ -298,7 +305,7 @@ fn parts(
                 }
                 Change::GrantKeyword(gx_ir::keyword::Keyword::Annihilator(n)) => {
                     let ab = Ability::Keyword(gx_ir::keyword::Keyword::Annihilator(n));
-                    grant_part(&ab, st, granted, &mut more)?
+                    grant_part((&ab, x.duration), st, granted, &mut more)?
                 }
                 Change::GrantKeyword(k) => granted_keyword(k, st)?,
                 Change::LoseKeyword(k) => EffectPart::new(
@@ -326,7 +333,7 @@ fn parts(
                     return Err("engine:player rule effect".to_owned());
                 }
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
-                Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
+                Change::GrantAbility(a) => grant_part((&a, x.duration), st, granted, &mut more)?,
                 // Layers 4, 6 and 7b from other cards: an effect reads them once, as it is
                 // made (CR 611.2c), which the walk does not do.
                 Change::SetPtFromLinked(_) => return Err(not_built("set pt from linked")),
@@ -373,6 +380,7 @@ pub(crate) fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
 /// The part of the delayed trigger `d`: its row, among the card's granted ones (CR 603.7a).
 fn delayed(
     d: &gx_ir::ability::DelayedTrigger,
+    chooses: bool,
     st: &Subtypes,
     granted: &mut Vec<Granted>,
 ) -> Result<EffectPart, Refusal> {
@@ -385,6 +393,14 @@ fn delayed(
     } else {
         crate::layout::granted::compile(&a, st, granted)?
     };
+    // The choice of this resolution is gone with its object (CR 608.2c, 603.7c): a card name is the
+    // number the trigger keeps (`routine::delayed_trigger`), and nothing else is handed on.
+    if chooses
+        && crate::layout::granted::trigger_filter(granted, k).is_some_and(|f| f.reads_chosen())
+        && !crate::routine::delayed_trigger::keeps_name(d)
+    {
+        return Err(crate::filter::CHOSEN_SITE.into());
+    }
     Ok(EffectPart::new(Op::GrantTrigger(k), false))
 }
 
@@ -413,7 +429,7 @@ pub(crate) fn copy_ops(
     let mut ops = Vec::new();
     for a in abilities {
         let mut more = Vec::new();
-        ops.push(grant_part(a, st, granted, &mut more)?.op);
+        ops.push(grant_part((a, Duration::Indefinite), st, granted, &mut more)?.op);
         ops.extend(more.into_iter().map(|p| p.op));
     }
     // Any other op is no ability a copiable value names.
@@ -448,7 +464,10 @@ pub(crate) fn table_with(
 ) -> Result<Table, Refusal> {
     let mut t = Table::new();
     let mut before: Option<&Effect> = None;
-    for e in crate::walk::all(&b.effects) {
+    let all = crate::walk::all(&b.effects);
+    let chooses =
+        (all.iter()).any(|e| matches!(e, Effect::ChooseCreatureType | Effect::ChooseCardName(_)));
+    for e in all {
         let prev = before.replace(e);
         if t.len() == MAX_EFFECTS && has_part(e) {
             return Err("engine:effect count".into());
@@ -469,7 +488,7 @@ pub(crate) fn table_with(
             t.push(copy_parts(e, st, granted)?);
         }
         if let Effect::SeatAbility(x) = e {
-            t.push(vec![seat::part(x, st, granted)?]);
+            t.push(vec![seat::part(x, chooses, st, granted)?]);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
         // (`routine::seam::amass`'s `ADD_EFFECT`).
@@ -479,7 +498,7 @@ pub(crate) fn table_with(
         // CR 603.7a: a delayed trigger's row, compiled onto the card's list of
         // unprinted rows; the part names it for `DELAY` (never applied).
         if let Effect::DelayedTrigger(d) = e {
-            t.push(vec![delayed(d, st, granted)?]);
+            t.push(vec![delayed(d, chooses, st, granted)?]);
         }
         // CR 603.7a: the trigger of mana spent on a spell, a granted row; noted for `layout::riders`.
         if let Effect::AddManaWhenSpent(w) = e {

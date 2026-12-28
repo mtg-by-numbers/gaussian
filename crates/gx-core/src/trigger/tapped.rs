@@ -1,4 +1,5 @@
-//! `gx-core::trigger::tapped`: the "tapped for mana" rows that hear a source which leaves for its own mana.
+//! `gx-core::trigger::tapped`: the "tapped for mana" rows that hear a source which leaves for its own mana, and
+//! the notes that answer "for the first time each turn" of a permanent ([`mark`]).
 //!
 //! Such a row triggers when the mana ability resolves (CR 106.12a). A source that its own cost gives up is
 //! gone by then, so what the row asks of it is asked of it as it last was (CR 113.7a, 608.2h): here, in phase
@@ -15,6 +16,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, ZoneClass};
 use gx_view::derive::{Buffer, Program};
+use gx_view::sba_cand::counter;
 use gx_view::trig_index;
 
 use super::{Match, Matches, TrigError, bits, group};
@@ -33,25 +35,54 @@ pub(crate) fn any<G: EmitStore + ?Sized>(
     rare & rare::MANA_TRIGGER != 0 && source(g, prog, rows).is_some()
 }
 
-/// Notes on each permanent that `rows`, now written as `batch`, tapped that it became tapped this turn (CR
-/// 603.2, 701.26a), whether or not anything asks yet: only in a program with [`rare::FIRST_TAP`]. The rows
-/// are heard before, so a permanent without the mark was heard for the first time. The mark ends with the
-/// turn or with the object.
+/// What `ev` does to its permanent that a program with the parts `asked` ([`rare::FIRST_TAP`],
+/// [`rare::FIRST_COUNTER`]) asks the first time of (CR 603.2): it becomes tapped (CR 701.26a), or counters are
+/// put on it, those it enters with too (CR 122.6, 122.6a).
+fn done_by(ev: &Event, asked: u32) -> u16 {
+    match kind_of(ev.kind) {
+        // Engine point (CR 603.2): wrong, no tap is remembered.
+        Some(K::Tap) if asked & rare::FIRST_TAP != 0 => {
+            u16::from(!gx_state::mutant::on("tapped-turn-not-written")) * done::TAPPED
+        }
+        // Engine point (CR 603.2): wrong, no counter is remembered.
+        Some(K::AddCounters)
+            if asked & rare::FIRST_COUNTER != 0
+                && ev.c() >> 8 != 0
+                && !gx_state::mutant::on("first-counter-not-written") =>
+        {
+            done::GOT_COUNTER
+                | match (ev.c() & 0xFF) as u8 {
+                    counter::PLUS_ONE => done::GOT_PLUS_ONE,
+                    counter::CHARGE => done::GOT_CHARGE,
+                    // Engine point (CR 122.1): wrong, any counter counts as each kind.
+                    _ if gx_state::mutant::on("first-counter-of-any-kind") => {
+                        done::GOT_PLUS_ONE | done::GOT_CHARGE
+                    }
+                    _ => 0,
+                }
+        }
+        _ => 0,
+    }
+}
+
+/// Notes on each permanent what `rows`, now written as `batch`, did to it this turn ([`done_by`]), whether or
+/// not anything asks yet. The rows are heard before, so a permanent without the mark was heard for the first
+/// time. The mark ends with the turn or with the object.
 ///
-/// Known limit: each mark is a row of the link table, which holds 320. A game with such a card stops with
-/// `CapacityExceeded` when more permanents than that become tapped in one turn (300 are fine).
+/// Known limit: the marks of a permanent are one row of the link table, which holds 320. In a game with such
+/// a card an action that needs more is refused with `CapacityExceeded`.
 #[cold]
 #[inline(never)]
 pub(crate) fn mark<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
-    rows: &[Event],
-    batch: u16,
+    (rows, batch): (&[Event], u16),
+    asked: u32,
 ) -> Result<(), EmitError> {
-    // Engine point (CR 603.2): wrong, no tap is remembered.
-    if gx_state::mutant::on("tapped-turn-not-written") {
-        return Ok(());
-    }
-    for ev in rows.iter().filter(|e| kind_of(e.kind) == Some(K::Tap)) {
+    for ev in rows {
+        let bits = done_by(ev, asked);
+        if bits == 0 {
+            continue;
+        }
         let there = {
             let r = g.regions();
             resolve(r.slots, ObjRef::from_u32(ev.a))
@@ -61,7 +92,7 @@ pub(crate) fn mark<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         if !there {
             continue;
         }
-        let Some(mut set) = done::add(g, ev.a, done::TAPPED) else {
+        let Some(mut set) = done::add(g, ev.a, bits) else {
             continue;
         };
         set.batch = batch;

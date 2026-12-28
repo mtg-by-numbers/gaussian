@@ -463,6 +463,29 @@ impl Exec<'_> {
         Ok(!self.replace_ring_bearer(g, ctl, scope, pc)?)
     }
 
+    /// The duration kind and the object that ends an effect of duration `dur_kind` on its source `src`, `on`
+    /// being whether it is on one object, which, and a kind of counter ([`Self::lone_counter`]); `None` when it does not begin (CR 611.2b).
+    fn lasts<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (src, dur_kind): (u32, u8),
+        on: (bool, u32, u8),
+        pc: u16,
+    ) -> Result<Option<(u8, u32)>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if !guard::ends_by_state(dur_kind) {
+            return Ok(guard::in_exile(g, dur_kind, src));
+        }
+        let lone = self.lone_counter(g, dur_kind, on);
+        let begins = self.begins(g, d, (src, dur_kind), pc)?;
+        Ok(begins
+            .then(|| guard::while_until(dur_kind, (src, lone), on_battlefield(g, src)))
+            .flatten())
+    }
+
     /// Whether an effect of duration `dur_kind` on its source `src` begins (CR 611.2b): the duration did not
     /// end before now, and "for as long as you control" it has the ability's controller control it now.
     fn begins<G: EmitStore + Source + ?Sized>(
@@ -494,6 +517,20 @@ impl Exec<'_> {
         let you = self.ctx.slots.get(Ctx::Controller as usize).copied();
         let has = gx_view::chars::controller_at(&d.view(), si);
         Ok(has.map(u32::from) == you)
+    }
+
+    /// The kind `id` of counter that an effect of duration `dur_kind` on the `one` object `scope` lasts with:
+    /// a counter staged beside the effect counts, as it is put on together with it.
+    fn lone_counter<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        dur_kind: u8,
+        (one, scope, id): (bool, u32, u8),
+    ) -> Option<u8> {
+        let there = one
+            && (guard::has_counter(g, dur_kind, (scope, id))
+                || self.staged_for(K::AddCounters, scope));
+        there.then_some(id)
     }
 
     /// Runs `ADD_EFFECT` (CR 611.2).
@@ -558,7 +595,7 @@ impl Exec<'_> {
         let suspect = crate::control::combat::require::is_suspect(&first);
         let ring = crate::control::combat::require::is_ring_bearer(&first);
         let until = if suspect {
-            if set != 0 || on_battlefield(g, scope).is_none() || self.already_suspected(g, scope) {
+            if set != 0 || on_battlefield(g, scope).is_none() || self.stays_as_it_is(g, d, scope) {
                 return Ok(());
             }
             dur_kind = designated::suspect_dur(dur_kind);
@@ -568,26 +605,11 @@ impl Exec<'_> {
                 return Ok(());
             }
             scope
-        } else if matches!(
-            dur_kind,
-            dur::WHILE_ON_BATTLEFIELD
-                | dur::WHILE_CONTROLLED
-                | dur::WHILE_TAPPED
-                | dur::WHILE_COUNTER
-                | dur::WHILE_PHASED_IN
-        ) {
-            let lone = (set == 0 && !live_scope).then_some(ctr);
-            let Some((dk, u)) = self
-                .begins(g, d, (src, dur_kind), pc)?
-                .then(|| guard::while_until(dur_kind, (src, lone), on_battlefield(g, src)))
-                .flatten()
-            else {
+        } else {
+            let on = (set == 0 && !live_scope, scope, ctr);
+            let Some((dk, u)) = self.lasts(g, d, (src, dur_kind), on, pc)? else {
                 return Ok(());
             };
-            dur_kind = dk;
-            u
-        } else {
-            let (dk, u) = guard::until_cast(g, dur_kind, src);
             dur_kind = dk;
             u
         };

@@ -19,6 +19,9 @@ group! {
     /// The others go to the graveyard, whatever place is named (wrong,
     /// CR 608.2c).
     LookRestToTheGraveyard,
+    /// "Put one of them on the bottom" may be passed over, and the card is exiled with the other
+    /// (wrong, CR 608.2c).
+    LookBottomMayBeSkipped,
 }
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -28,6 +31,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LibraryOwnerChooses => "look-other-owner-chooses",
         M::LookTakeToTheBottom => "look-take-to-the-bottom",
         M::LookRestToTheGraveyard => "look-rest-to-the-graveyard",
+        M::LookBottomMayBeSkipped => "look-bottom-may-be-skipped",
     }
 }
 
@@ -43,6 +47,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::LookRestToTheGraveyard, &["701.20b"], &["a-real-reveal-of-two-cards-puts-the-lands-down-and-the-rest-in-hand"]),
     (M::LookRestToTheGraveyard, &["701.20e"], &["a-real-look-puts-one-card-in-hand-and-exiles-the-rest"]),
     (M::LookRestToTheGraveyard, &["701.24a"], &["a-real-look-at-twenty-cards-puts-lands-down-then-shuffles"]),
+    (M::LookBottomMayBeSkipped, &["101.3"], &["a-real-look-at-a-library-of-two-cards-exiles-none"]),
 ];
 
 /// The module each wrong engine breaks.
@@ -51,4 +56,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LibraryOwnerChooses, "gx-compile::routine::m1p_look"),
     (M::LookTakeToTheBottom, "gx-compile::routine::m1p_look"),
     (M::LookRestToTheGraveyard, "gx-compile::routine::m1p_look"),
+    (M::LookBottomMayBeSkipped, "gx-compile::routine::m1p_look"),
 ];

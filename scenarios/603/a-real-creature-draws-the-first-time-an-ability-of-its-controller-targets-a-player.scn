@@ -1,0 +1,73 @@
+# CR 603.2h. The creature with Oracle id c112852f triggers as a player or a permanent becomes the target of an
+# ability its controller controls, once each turn. An ability of another player, or a spell, is not heard.
+scenario a-real-creature-draws-the-first-time-an-ability-of-its-controller-targets-a-player
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle c112852f-61d5-4b94-b864-c7d0b5333b29
+
+def "Card C" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Card P" oracle 0d058991-3751-4afe-80c9-79f0c6e10282
+
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card P" as @p1
+card p1 battlefield "Card P" as @p2
+card p2 battlefield "Card P" as @p3
+card p1 hand "Card C" as @c
+mana p1 {U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 0
+stack 0
+
+[actions]
+p1 pass
+p2 activate @p3 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 0
+stack 0
+
+[actions]
+p1 activate @p1 target p3
+[expect]
+events TriggerPend 1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @p2 target p4
+[expect]
+events TriggerPend 1
+count p1 stack 1

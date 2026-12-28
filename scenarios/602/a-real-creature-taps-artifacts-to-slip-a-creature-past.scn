@@ -1,0 +1,77 @@
+# A real creature (Oracle id 3bd553db) taps an untapped artifact of its controller, one that came this turn
+# too, to make a creature unblockable this turn.
+scenario a-real-creature-taps-artifacts-to-slip-a-creature-past
+cites 602.2b 509.1b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost tap target combat oracle
+def "Stand-in Source" oracle 3bd553db-2c7d-42cd-8ded-ab2c955b8f4e
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Walker" as @w sick
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Walker" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+p1 choose target @a
+
+[expect]
+offered choose @w
+not-offered choose @b
+not-offered choose @o
+
+[actions]
+p1 choose @w
+
+[expect]
+tapped @w
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @x
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered block @b @x
+not-offered block @b @a
+
+[actions]
+p2 block @b @x
+p2 block done
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 38
+zone @b graveyard

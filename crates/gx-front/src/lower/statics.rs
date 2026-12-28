@@ -61,62 +61,6 @@ pub(super) use tree::asked_of;
 mod affected;
 pub(super) mod yard;
 
-/// The parser kinds this module has a case for (joined to `LOWERED`).
-/// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
-/// listed in `LOWERED`), as is `ObjectRef::AttachedToCurrentOrLastKnown`.
-/// `Expr::StartingLife` is read only as the `Add` base of a `Compare` test
-/// ([`starting_bonus`]); it is never a number expression in the IR (CR
-/// 119.1, 103.4).
-pub const KINDS: [&str; 46] = [
-    // "As long as it's attacking alone" (CR 506.5), `object::matches`.
-    "ObjectState::AttackingAlone",
-    "Ability::Static",
-    "Ability::Conditional",
-    "StaticKind::Ordinary",
-    "EffectSubjects::Objects",
-    "Change::Pump",
-    "Change::GrantKeyword",
-    "Change::GrantAbility",
-    "Change::GainAbilitiesOf",
-    "Change::LosesAbility",
-    "Change::SetController",
-    "Condition::ObjectMatches",
-    "Condition::PlayerIsActive",
-    "Condition::Compare",
-    "Condition::Not",
-    "Expr::StartingLife",
-    "Operand::Term[CheckHasable/Flying]",
-    "Operand::Term[CheckHasable/Reach]",
-    "Operand::Term[CheckHasable/FirstStrike]",
-    "Operand::Term[CheckHasable/DoubleStrike]",
-    "Operand::Term[CheckHasable/Deathtouch]",
-    "Operand::Term[CheckHasable/Lifelink]",
-    "Operand::Term[CheckHasable/Trample]",
-    "Operand::Term[CheckHasable/Vigilance]",
-    "Operand::Term[CheckHasable/Haste]",
-    "Operand::Term[CheckHasable/Menace]",
-    "Operand::Term[CheckHasable/Defender]",
-    "Operand::Term[CheckHasable/Indestructible]",
-    "Operand::Term[CheckHasable/Infect]",
-    "Operand::Term[CheckHasable/Wither]",
-    "Operand::Term[CheckHasable/Fear]",
-    "Operand::Term[CheckHasable/Intimidate]",
-    "Operand::Term[CheckHasable/Shadow]",
-    "Operand::Term[CheckHasable/Horsemanship]",
-    "Operand::Term[CheckHasable/Skulk]",
-    "Operand::Term[CheckHasable/Decayed]",
-    "Operand::Term[CheckHasable/Flash]",
-    "Operand::Term[CheckHasable/AnyHexproof]",
-    "Operand::Term[CheckHasable/Shroud]",
-    "Operand::Term[CheckHasable/Exalted]",
-    "Operand::Term[CheckHasable/Flanking]",
-    "Operand::Term[CheckHasable/Phasing]",
-    "Operand::Term[CheckHasable/AnyProtection]",
-    "Operand::Term[CheckHasable/AnyWard]",
-    "Operand::Term[CheckHasable/AnyLandwalk]",
-    "Operand::Term[CheckHasable/ActivatedAbility]",
-];
-
 std::thread_local! {
     /// The card types of the face being lowered (CR 205.2), set by
     /// [`with_self_types`]: a count that excludes its own source ("another
@@ -206,6 +150,7 @@ fn pump(p: &Value, t: &Value) -> Result<Change, Refusal> {
                     Expr::Mul(Num::Fixed(0), _) | Expr::Mul(_, Num::Fixed(0))
                 ) =>
             {
+                crate::fields::consume(v, "CR 107.1a: nought for each of them is nought");
                 Num::Fixed(0)
             }
             n => n,
@@ -289,7 +234,8 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
 fn gain_of(a: &Value) -> Result<Change, Refusal> {
     let kinds = a.get("kinds").filter(|k| kind(k) == Some("List"));
     let activated = kinds.and_then(|k| args(k).arr()).is_some_and(|k| {
-        matches!(k, [t] if args(t).get("family").and_then(Value::str) == Some("CheckHasable")
+        matches!(k, [t] if kind(t) == Some("Term")
+            && args(t).get("family").and_then(Value::str) == Some("CheckHasable")
             && args(t).get("form").and_then(Value::str) == Some("ActivatedAbility"))
     });
     if !activated {
@@ -344,6 +290,10 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
         Some("Draw") => return Ok(Change::NoDraws),
         _ => {}
     }
+    // CR 614.17, 122.1: the player gets no such counters.
+    if let Some(r) = super::rule::cant_happen(action, true) {
+        return r.map(|r| Change::Rule(Box::new(r)));
+    }
     Err(format!(
         "PlayerAction::{}",
         action.str().unwrap_or_else(|| tag(action))
@@ -393,7 +343,7 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         return Err(format!("StaticKind::{}", variant(x)));
     }
     check_keys(x, &["kind", "affected", "changes"])?;
-    let all_players = super::player_rule::all_bare_gain_or_draw(
+    let all_players = super::player_rule::all_events_cant_happen(
         x.get("changes").and_then(Value::arr).unwrap_or(&[]),
     );
     let scope = scope_with(x.get("affected").unwrap_or(&Value::Null), all_players)?;

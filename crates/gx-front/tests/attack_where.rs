@@ -31,12 +31,33 @@ fn unless(filter: &str) -> String {
 fn you_is_the_seat_alone_and_with_planeswalkers_is_both() {
     assert_eq!(
         change(&format!(r#"{{"Players":{YOU}}}"#)),
-        Ok(Change::Rule(Box::new(Rule::CantAttackYou { walkers: false })))
+        Ok(Change::Rule(Box::new(Rule::CantAttackYou {
+            walkers: false,
+            owner: false
+        })))
     );
     assert_eq!(
         change(&format!(r#"{{"PlayersAndPlaneswalkers":{YOU}}}"#)),
-        Ok(Change::Rule(Box::new(Rule::CantAttackYou { walkers: true })))
+        Ok(Change::Rule(Box::new(Rule::CantAttackYou {
+            walkers: true,
+            owner: false
+        })))
     );
+}
+
+/// CR 108.3, 508.1c: "can't attack its owner or planeswalkers its owner controls".
+#[test]
+fn the_owner_of_the_source_is_not_its_controller() {
+    let owner = r#"{"args":{"args":{"kind":"Source"},"kind":"OwnerOf"},"kind":"One"}"#;
+    for (set, walkers) in [("Players", false), ("PlayersAndPlaneswalkers", true)] {
+        assert_eq!(
+            change(&format!(r#"{{"{set}":{owner}}}"#)),
+            Ok(Change::Rule(Box::new(Rule::CantAttackYou {
+                walkers,
+                owner: true
+            })))
+        );
+    }
 }
 
 #[test]
@@ -52,11 +73,9 @@ fn unless_lowers_to_the_permanent_filter() {
 
 #[test]
 fn another_defender_set_or_condition_refuses() {
-    let owner = r#"{"Players":{"args":{"args":{"kind":"Source"},"kind":"OwnerOf"},"kind":"One"}}"#;
+    let owner =
+        r#"{"Players":{"args":{"args":{"args":0,"kind":"Bound"},"kind":"OwnerOf"},"kind":"One"}}"#;
     assert_eq!(change(owner), Err("shape:rule attack who".into()));
-    let walkers_owner =
-        r#"{"PlayersAndPlaneswalkers":{"args":{"args":{"kind":"Source"},"kind":"OwnerOf"},"kind":"One"}}"#;
-    assert_eq!(change(walkers_owner), Err("shape:rule attack who".into()));
     // Controlling none of a thing is not "controls at least one": a count of
     // seven cards is another test.
     let seven = unless(r#"{"args":"Island","kind":"Subtype"}"#).replace(

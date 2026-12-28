@@ -70,6 +70,14 @@ pub(crate) fn fill_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         ) as u32;
         fill_event(cx.g, fx, q);
     }
+    if f.held_register().is_some()
+        && let Some(d) = cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve)
+    {
+        // CR 608.2c: the object the routine holds, for a pick or a search it posed.
+        let regs = crate::control::resolve::load_regs(cx, usize::from(d.at));
+        let (v, prog) = (gx_view::derive::Buffer::view(cx.d), cx.env.derive.prog);
+        super::event_ref::fill_held(cx.g, (&v, prog), f, fx, (&regs.r, regs.dead, None));
+    }
     if f.needs & needs::OPERANDS == 0 || gx_state::mutant::on("fill-frame-skips-registers") {
         return;
     }

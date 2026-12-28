@@ -16,9 +16,6 @@ use super::Hooks;
 use crate::lower::Refusal;
 use crate::json::Value;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// No hook of its own: [`super::super::ability`] calls [`refused`].
 pub const HOOKS: Hooks = Hooks::NONE;
 

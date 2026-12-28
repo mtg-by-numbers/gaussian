@@ -25,6 +25,7 @@ mod body;
 pub(crate) mod cant;
 mod dies_rider;
 pub mod drawn;
+pub(crate) mod entering;
 mod from;
 pub mod less;
 pub mod put_counters;
@@ -35,6 +36,14 @@ pub mod turn;
 pub mod kind {
     /// A damage event (`DamageDealt`).
     pub const DAMAGE_DEALT: u8 = 25;
+    /// A permanent becomes untapped (`Untap`).
+    pub const UNTAP: u8 = 8;
+    /// A phased-out permanent phases in (`PhaseIn`).
+    pub const PHASE_IN: u8 = 10;
+    /// A permanent is turned face up (`TurnFaceUp`).
+    pub const TURN_FACE_UP: u8 = 11;
+    /// An object or a seat gets a designation (`Designate`).
+    pub const DESIGNATE: u8 = 17;
     /// A life gain (`GainLife`).
     pub const GAIN_LIFE: u8 = 21;
     /// A loss of life (`LoseLife`): paid and lost to damage too.
@@ -59,7 +68,7 @@ pub use gx_prog::repl::{class, flags, qual};
 pub mod filter {
     pub use gx_prog::repl::filter::*;
     pub use gx_prog::repl::program::{
-        PLAYER_ANY, PLAYER_BIT, PLAYER_OPPONENT, PLAYER_YOU, PROGRAM, UNION_BASE,
+        PLAYER_ANY, PLAYER_BIT, PLAYER_CHOSEN, PLAYER_OPPONENT, PLAYER_YOU, PROGRAM, UNION_BASE,
     };
 }
 
@@ -575,9 +584,8 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::PreventDamage { .. }
         | Repl::PreventDamageAmount { .. }
         | Repl::DamageEdit(_) => return crate::routine::m1p::dmgrepl::row(r, out, pf),
-        Repl::EntersTapped(_)
-        | Repl::EntersUntapped(_)
-        | Repl::ToGraveyardInstead { .. }
+        Repl::Entering(x) => entering::def(x, pf)?,
+        Repl::ToGraveyardInstead { .. }
         | Repl::DiesInstead { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::SelfDiscardedInstead { .. }

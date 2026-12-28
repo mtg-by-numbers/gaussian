@@ -29,7 +29,7 @@ use super::candidates::{candidates, candidates_with, upto};
 use super::{Ctx, GameStore, MARK, SLOT_BASE, StepError, controller, targets_of};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::exec::{SEAT_LIMIT, UNCHOSEN};
-use crate::filter_cx::targets::unlike;
+use crate::filter_cx::targets::{unlike, unlike_left};
 
 /// The place whose controller or type target `t` compares its own with, if any.
 fn first_of(t: &Target) -> Option<usize> {
@@ -143,7 +143,8 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// CR 608.2b: two targets that must share a type, or none, are both illegal when both are there
 /// and break the rule. The later one's own test says so of itself, so only one that is `dead` is
-/// looked at; the first is marked here. Asked only where some target is dead and some is not.
+/// looked at; the first is marked here. A later one that left is compared as it last was.
+/// Asked only where some target is dead and some is not.
 #[cold]
 #[inline(never)]
 pub(crate) fn recheck_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -164,7 +165,11 @@ pub(crate) fn recheck_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             continue;
         }
         cx.pull(ViewId::Chars)?;
-        if unlike(cx, &spec.filter, targets, v) {
+        // Engine point (CR 608.2b): wrong, a second target that left takes the first with it.
+        if unlike(cx, &spec.filter, targets, v)
+            || unlike_left(cx, &spec.filter, targets, v)
+            || gx_state::mutant::on("gone-target-takes-the-other")
+        {
             *dead |= 1 << lo;
             *live_mask &= !(1 << lo);
             *live = live.saturating_sub(1);
@@ -312,9 +317,18 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a
     };
     let there = |v: Option<(u8, bool)>| v.is_some_and(|(_, there)| there);
+    // CR 115.3: one card is not both targets of the word.
+    // Engine point (CR 115.3): wrong, the later place takes the card of the first too.
+    let twice = gx_state::mutant::on("pair-takes-one-card-twice");
+    let is = move |c: u32, first: u32| {
+        !twice && c == SLOT_BASE + u32::from(ObjRef::from_u32(first).slot)
+    };
     if i != lo {
         if there(stands(cx, first)) {
-            return candidates_with(cx, second, o.slot, (by, 0), Some(&with(first)), each);
+            let with = with(first);
+            return candidates_with(cx, second, o.slot, (by, 0), Some(&with), |c| {
+                is(c, first) || each(c)
+            });
         }
         let held = SLOT_BASE + u32::from(ObjRef::from_u32(later).slot);
         let held = there(stands(cx, later)).then_some(held);
@@ -350,9 +364,9 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             || gx_state::mutant::on("new-first-target-goes-with-none")
             || later != new && !unlike(cx, &second.filter, &now, later);
         if !goes {
-            candidates_with(cx, second, o.slot, (by, 0), Some(&now), |_| {
-                goes = true;
-                false
+            candidates_with(cx, second, o.slot, (by, 0), Some(&now), |c| {
+                goes = !is(c, new);
+                !goes
             })?;
         }
         if goes && !each(SLOT_BASE + u32::from(s)) {

@@ -1,0 +1,54 @@
+# The second chapter of p1's real Saga (Oracle id 5a848c1f-d11a-42fb-b9ce-663901fc9555) divides three +1/+1
+# counters among one, two or three creatures p1 controls. p1 takes two of three: two on one, one
+# on the other, none on the third (CR 601.2d, 603.3d).
+scenario a-real-chapter-divides-three-counters-among-the-targets-it-chose
+cites 601.2d 603.3d
+source cr-rule 601.2d
+seats 2
+format duel
+tag trigger counter target oracle
+def "Card A" oracle 5a848c1f-d11a-42fb-b9ce-663901fc9555
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @saga counter lore 1
+card p1 battlefield "Card B" as @a sick
+card p1 battlefield "Card B" as @b sick
+card p1 battlefield "Card B" as @c sick
+card p2 battlefield "Card B" as @x sick
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered target @a
+not-offered target @x
+
+[actions]
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 2
+not-offered mode 0
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+counter @a +1/+1 2
+counter @b +1/+1 1
+counter @c +1/+1 0

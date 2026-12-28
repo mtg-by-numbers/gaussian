@@ -41,10 +41,6 @@ use gx_ir::library::Library;
 use gx_ir::play::PlayCards;
 use gx_ir::value::Cmp;
 
-/// The parser kinds this lane lowers: none here, the ones it reads are in
-/// `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

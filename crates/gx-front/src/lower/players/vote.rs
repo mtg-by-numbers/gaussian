@@ -55,7 +55,7 @@ fn ballot(x: &Value) -> Option<(&Value, Vec<&str>)> {
         return None;
     };
     let vote = field(args(one), "operation");
-    let a = (kind(vote) == Some("Vote")).then(|| args(vote))?;
+    let a = (kind(one) == Some("Effect") && kind(vote) == Some("Vote")).then(|| args(vote))?;
     let who = field(a, "actor");
     let voter = kind(who) == Some("One")
         && kind(args(who)) == Some("Bound")

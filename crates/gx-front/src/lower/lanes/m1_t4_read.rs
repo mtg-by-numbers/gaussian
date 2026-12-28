@@ -19,10 +19,6 @@ use crate::lower::shape;
 use gx_ir::ability::Ability;
 use gx_ir::effect::TargetRead;
 
-/// None: the word is lowered whole, under the kinds `m1_t4` and the shared
-/// lowering already know.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

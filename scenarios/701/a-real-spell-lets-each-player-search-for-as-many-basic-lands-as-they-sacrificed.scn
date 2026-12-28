@@ -1,0 +1,102 @@
+# Four seats. The sorcery of Oracle id 5b8b1f03 makes each player sacrifice their artifacts, enchantments
+# and nonbasic lands (CR 701.21a). A land that is an artifact is one land; p1's was p2's, and it counts
+# for p1, who controlled it (CR 608.2h). p2 lost two lands and finds two basic ones, p3 lost one and
+# doesn't search, p4 lost an artifact that is no land and isn't asked. A basic land stays, and only
+# those who searched shuffle.
+scenario a-real-spell-lets-each-player-search-for-as-many-basic-lands-as-they-sacrificed
+cites 701.21a 608.2h
+source cr-rule 701.21a
+seats 4
+format commander
+tag sacrifice search oracle multiplayer
+def "Wave" oracle 5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56
+def "Taker" oracle 5f1f49dd-b7ce-494a-9b4b-ac702d3664c5
+def "Tower" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+def "Citadel" oracle 8dc067bf-f78f-4ac4-b6e7-b305c42cf0bc
+def "Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Blue Field" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+tape shuffle p1 1 2 3 4 5
+tape shuffle p2 1 2 3 4 5
+card p1 hand "Taker" as @taker
+card p1 hand "Wave" as @wave
+card p1 battlefield "Green Field" as @stays
+card p2 battlefield "Tower" as @taken
+card p2 battlefield "Tower" as @tower
+card p2 battlefield "Citadel" as @citadel
+card p3 battlefield "Tower" as @third
+card p4 battlefield "Ring" as @ring
+card p4 battlefield "Giant" as @giant
+card p1 library "Green Field" as @f1
+card p2 library "Green Field" as @f2
+card p2 library "Blue Field" as @i2
+card p3 library "Green Field" as @f3
+card p4 library "Green Field" as @f4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}{U}{U}{7}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @taker target @taken
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @taken p1
+
+[actions]
+p1 cast @wave
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @taken graveyard
+zone @taker graveyard
+zone @tower graveyard
+zone @citadel graveyard
+zone @third graveyard
+zone @ring graveyard
+zone @giant battlefield
+zone @stays battlefield
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @f1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 choose @f2 @i2
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+decision p1 priority
+zone @f1 battlefield
+tapped @f1
+controller @f1 p1
+zone @f2 battlefield
+tapped @f2
+zone @i2 battlefield
+tapped @i2
+zone @f3 library
+zone @f4 library
+events Shuffle 2

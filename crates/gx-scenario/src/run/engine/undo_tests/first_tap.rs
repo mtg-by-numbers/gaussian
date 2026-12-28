@@ -109,3 +109,10 @@ zone @other battlefield
 fn a_ban_on_regenerating_is_undone_forked_and_saved() {
     undone_and_forked(BAN, 6);
 }
+
+/// The first counters of the turn on each permanent (CR 603.2, 122.6) are noted beside those marks.
+#[test]
+fn the_first_counters_on_a_permanent_are_undone_forked_and_saved() {
+    let board = |name: &str| super::each_action_undone_and_forked(&format!("603/{name}"));
+    board("a-real-creature-that-was-exiled-and-returned-gets-its-first-counter-again");
+}

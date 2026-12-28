@@ -114,15 +114,21 @@ impl Exec<'_> {
         };
         match op {
             Opcode::PhaseOut | Opcode::PhaseIn => {
-                if let Some(si) = live(g, x) {
+                // CR 101.2, 614.17: what can't phase in stays out, and what waits for it too (702.26g).
+                let come = Event::new(K::PhaseIn, 0).with_a(x);
+                if let Some(si) = live(g, x)
+                    && (op == Opcode::PhaseOut || !self.barred(g, d, &come))
+                {
                     self.phase_with_attached(g, d, si, op == Opcode::PhaseOut, pc)?;
                 }
                 Ok(())
             }
             Opcode::PhaseAll => {
                 if x >= SEAT_LIMIT || matches!(a, Arg::Ctx(Ctx::EventA)) {
+                    let come = Event::new(K::PhaseIn, 0).with_a(x);
                     if x >= SEAT_LIMIT
                         && let Some(si) = live(g, x)
+                        && !self.barred(g, d, &come)
                     {
                         self.phase_with_attached(g, d, si, false, pc)?;
                     }
@@ -299,7 +305,7 @@ impl Exec<'_> {
     }
 
     /// Whether the batch already holds an event of `kind` for `obj`.
-    fn staged_for(&self, kind: K, obj: u32) -> bool {
+    pub(in crate::exec) fn staged_for(&self, kind: K, obj: u32) -> bool {
         self.work
             .staged
             .get(..self.staged)

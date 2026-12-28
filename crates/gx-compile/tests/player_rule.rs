@@ -181,6 +181,110 @@ fn a_changed_hand_size_and_a_land_ban_are_rules_of_the_seat() {
     assert!(ban.is_wide() && !ban.binds(false));
 }
 
+/// CR 614.1, 611.3a: the floor and the place of its condition share a byte; a condition on anything but the
+/// seat refuses.
+#[test]
+fn a_life_floor_holds_its_amount_beside_its_condition() {
+    use gx_front::ir::filter::CardType;
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::gate;
+    let of = |n: u8, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let s = StaticAbility {
+            scope: IrScope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![Change::Rule(Box::new(Rule::DamageFloor(n)))],
+            cond,
+        };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let row = of(1, None).expect("compiles");
+    assert_eq!((row.player_rules[0].kind, row.player_rules[0].n), (kind::DAMAGE_FLOOR, 1));
+    for cond in [
+        StaticCond::LifeAtLeast(7),
+        StaticCond::ControlsAtLeast(CardType::Creature, 1),
+    ] {
+        let row = of(7, Some(cond)).expect("compiles");
+        let n = row.player_rules[0].n;
+        assert_eq!((gate::plain(n), gate::index(n), row.repl_conds.len()), (7, Some(0), 1));
+    }
+    assert!(of(0, None).is_err() && of(32, None).is_err());
+    assert!(of(1, Some(StaticCond::SourceAttackingAlone)).is_err());
+}
+
+/// CR 502.3, 611.3a: a limit on what untaps counts for a program whomever it binds, and may hang on the
+/// state of its source.
+#[test]
+fn an_untap_limit_may_ask_whether_its_source_is_untapped() {
+    use gx_front::ir::filter::{CardType, Filter};
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::{gate, whom};
+    let of = |n: u8, who: PlayerSet, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let lands = Filter::Type(CardType::Land);
+        let s = StaticAbility {
+            scope: IrScope::Players(who),
+            changes: vec![Change::Rule(Box::new(Rule::UntapLimit(n, lands)))],
+            cond,
+        };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let you = PlayerSet::One(PlayerRef::You);
+    let row = of(1, you, None).expect("compiles");
+    assert_eq!((row.player_rules[0].kind, row.player_rules[0].n), (kind::UNTAP_LIMIT, 1));
+    assert!(row.player_rules[0].is_wide());
+    let row = of(2, PlayerSet::All, Some(StaticCond::SourceUntapped)).expect("compiles");
+    let r = row.player_rules[0];
+    assert_eq!(r.kind, kind::UNTAP_LIMIT | whom::EACH);
+    assert_eq!((gate::plain(r.n), gate::index(r.n), row.repl_conds.len()), (2, Some(0), 1));
+    assert!(of(0, you, None).is_err());
+    assert!(of(1, you, Some(StaticCond::LifeAtLeast(7))).is_ok());
+    assert!(of(1, you, Some(StaticCond::SourceAttackingAlone)).is_err());
+}
+
+/// CR 115.1, 113.7: the objects stand in the rule and what may not target them in a condition row, the
+/// clause about abilities as one about their source.
+#[test]
+fn a_target_ban_keeps_what_it_guards_apart_from_what_it_bars() {
+    use gx_front::ir::filter::{Colour, Filter};
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::guard;
+    let ban = |f: Filter| Change::Rule(Box::new(Rule::CantBeTargeted(f)));
+    let of = |scope: IrScope, changes: Vec<Change>, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let s = StaticAbility { scope, changes, cond };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let black = Filter::Colour(Colour::B);
+    let by_ability = Filter::AbilityOf(Box::new(black.clone()));
+    let row = of(
+        IrScope::This,
+        vec![
+            ban(Filter::AllOf(vec![black.clone(), Filter::Spell])),
+            ban(by_ability.clone()),
+        ],
+        None,
+    )
+    .expect("compiles");
+    assert_eq!((row.player_rules.len(), row.repl_conds.len()), (2, 2));
+    for (k, r) in row.player_rules.iter().enumerate() {
+        assert_eq!(r.what(), kind::CANT_BE_TARGETED);
+        assert_eq!((guard::index(r.n) as usize, r.n & guard::GRAVEYARDS), (k, 0));
+        assert!(!r.is_wide());
+    }
+    assert_ne!(row.repl_conds[0].0.filter, row.repl_conds[1].0.filter);
+    let yard = IrScope::Objects(ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::All),
+        filter: Filter::Any,
+    });
+    let row = of(yard, vec![ban(Filter::Any)], None).expect("compiles");
+    assert_eq!(row.player_rules[0].n, guard::GRAVEYARDS);
+    let when = Some(StaticCond::SourceAttackingAlone);
+    let not = Filter::Not(Box::new(by_ability));
+    assert!(of(IrScope::This, vec![ban(black)], when).is_err());
+    assert!(of(IrScope::This, vec![ban(not)], None).is_err());
+}
+
 /// CR 702.11c: the seat's hexproof is one rule, with no filter.
 #[test]
 fn player_hexproof_compiles_to_one_rule() {

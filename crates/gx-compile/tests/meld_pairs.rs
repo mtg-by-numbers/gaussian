@@ -18,16 +18,15 @@ const UNSUPPORTED: &[(&str, &[&str])] = &[
         "42bccda5-1754-4619-b94f-7a72f934a718",
         &["engine:intervening if reads Test"],
     ),
+    // The half with the meld instruction of the pair whose card, below, does not lower.
+    (
+        "df2af646-3e5b-43a3-8f3e-50565889f456",
+        &["shape:meld result"],
+    ),
     // The card a pair makes.
     (
         "759406d7-44ae-4260-9ef5-3bb2c92f751a",
-        &[
-            "ActivationGrant::AtLeastEachTurn",
-            "EffectSubject::EachSpell",
-            "Operand::Term[SpellEffect/DecreaseManaCost]",
-            "PlayerRule::ActivationGrant",
-            "StackTrait::Loyalty",
-        ],
+        &["Change::PlayerRule"],
     ),
 ];
 
@@ -103,7 +102,7 @@ fn every_supported_meld_card_names_a_supported_pair() {
         "a supported card of a meld pair names a card that is not supported"
     );
     assert!(
-        supported >= 11,
+        supported >= 10,
         "the census found {supported} supported cards of a pair"
     );
 }

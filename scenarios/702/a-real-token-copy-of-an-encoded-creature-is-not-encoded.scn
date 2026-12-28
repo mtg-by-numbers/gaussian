@@ -1,0 +1,78 @@
+# Four seats. A token that is a copy of the encoded creature has not what the card gives that
+# creature. Both deal combat damage to p2, and only one trigger is made.
+scenario a-real-token-copy-of-an-encoded-creature-is-not-encoded
+cites 702.99b
+source cr-rule 702.99b
+seats 4
+format commander
+tag keyword cipher copy token combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Slice" oracle f4d2eca4-4645-4044-b75f-442cd726cedf
+def "Stand-in Twin" oracle 30b533a3-afc3-4500-a8f0-54e84301988f
+
+[setup]
+card p1 hand "Stand-in Slice" as @c
+card p1 hand "Stand-in Twin" as @m
+card p1 battlefield "Stand-in Bear" as @b
+await-copy @t @b
+mana p1 {8}{U}{U}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 cast @m target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+
+[actions]
+p1 choose done
+
+[expect]
+zone @m graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack @t p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+stack 1
+decision p1 priority

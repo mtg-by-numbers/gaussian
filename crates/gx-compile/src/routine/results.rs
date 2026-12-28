@@ -34,6 +34,7 @@ pub(crate) enum Place {
 pub(crate) mod fact {
     pub const YOURS: u8 = 1; // a mill of the ability's controller
     pub const MILLED: u8 = 2; // a mill, or a discard
+    pub const EXILED: u8 = 8; // the cards a look exiled, which it does not hide
     pub const DISCARDED: u8 = 4; // a discard: a member may be in another zone (CR 701.9c)
 }
 
@@ -101,7 +102,7 @@ pub(super) struct ThisWay {
     shuffles: Option<PlayerSet>,
     /// Every result has a register of its own, and a put leaves the set it made
     /// ([`set_apart`], [`arriving`]): the second compile of a body refused [`THIS_WAY`].
-    apart: bool,
+    pub(super) apart: bool,
 }
 
 impl ThisWay {
@@ -306,7 +307,7 @@ pub(crate) fn leave(t: &mut Text<'_>, at: usize, place: Place) {
 
 /// Compiles the effect of an `Effect::Kept` with `body` and records what it moved under `id`,
 /// the only name a later instruction has for it in or after a branch (CR 608.2c).
-pub(super) fn keep(
+fn keep(
     id: u8,
     t: &mut Text<'_>,
     body: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
@@ -327,7 +328,8 @@ pub(super) fn keep(
     t.this_way.kept_as = None;
     done?;
     let Some(left) = t.this_way.left.get(mark).copied() else {
-        return Err("engine:kept move".into());
+        // A put leaves its set only in the second compile ([`arriving`]), which this refusal asks for.
+        return Err(THIS_WAY.into());
     };
     let place = match left.place {
         // The set stays unrecorded until the loop ends ([`gather`]).
@@ -353,6 +355,51 @@ pub(super) fn keep(
         }
     };
     leave(t, usize::from(id), place);
+    Ok(())
+}
+
+/// Compiles the instruction `e` of an `Effect::Kept` with what it did kept under `id`.
+pub(super) fn kept(
+    id: u8,
+    e: &Effect,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        Effect::Counter(..) => countered(id, e, c, t),
+        _ => keep(id, t, |t| super::line(e, c, t)),
+    }
+}
+
+/// Compiles a counter kept under `id`: how many it countered is taken right after it, for each later
+/// `Count(Moved(id))` (CR 701.6a, 608.2c). A spell or ability that is countered leaves the stack, and
+/// so every set, wherever it is put instead; one that can't be countered stays in both.
+fn countered(id: u8, e: &Effect, c: &mut super::Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Effect::Counter(set, _) = e else {
+        return Err("engine:kept move".into());
+    };
+    if !t.bound.is_empty() || t.batched {
+        return Err("engine:kept move in a loop or batch".into());
+    }
+    let n = t.reg()?;
+    let mark = t.next;
+    let s = super::sacrifice::free_set_past_library(t, "kept counter")?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    super::mill_this_way::collect_into(set, s, c, t)?;
+    t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    super::line(e, c, t)?;
+    let left = t.reg()?;
+    // Scenario mutant: a spell that can't be countered counts as countered.
+    if !crate::toggle::on("counted-though-not-countered") {
+        t.lines.push(format!("COUNT_SET r{left}, s{s}, #0"));
+        t.lines.push(format!("SUB r{n}, r{n}, r{left}"));
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    let read = gx_ir::value::Value::Count(Box::new(ObjSet::Moved(id)));
+    t.this_way.kept.push((read, n));
     Ok(())
 }
 
@@ -519,6 +566,14 @@ pub(super) fn record_discard(t: &mut Text<'_>, yours: bool) {
     record_this_way(t);
     let whose = if yours { fact::YOURS } else { 0 };
     note(t, fact::MILLED | fact::DISCARDED | whose);
+}
+
+/// Notes your discard for the number a reflexive trigger takes along, which no later instruction
+/// reads (CR 603.12, 608.2h).
+pub(super) fn record_carried(t: &mut Text<'_>) {
+    let was = std::mem::replace(&mut t.this_way.keep, true);
+    record_discard(t, true);
+    t.this_way.keep = was;
 }
 
 /// Moves the result of the current effect that sits in `Set(from)` to `Set(to)`.

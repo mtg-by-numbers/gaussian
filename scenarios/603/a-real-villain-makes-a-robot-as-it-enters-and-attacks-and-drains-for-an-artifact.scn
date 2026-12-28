@@ -1,0 +1,114 @@
+# CR 603.6c. The creature with Oracle id 33f2c6cb makes a token as it enters and as it attacks. Its opponents lose 1
+# life as another artifact of its controller's dies, and as an artifact card is discarded.
+scenario a-real-villain-makes-a-robot-as-it-enters-and-attacks-and-drains-for-an-artifact
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger zone oracle multiplayer
+def "Card A" oracle 33f2c6cb-f864-4bee-b365-aedf33fbedf5
+
+def "Card S" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+
+def "Card C" oracle 7bb1b48b-aa6b-4064-9355-c43b0f509388
+
+def "Stand-in Hulk" oracle 386c5895-9713-4c28-9ba8-8ca0caa06c13
+
+
+[setup]
+card p1 battlefield "Stand-in Hulk" as @h
+card p1 hand "Card A" as @a
+card p1 hand "Card S" as @s
+card p1 hand "Card C" as @c
+card p1 hand "Stand-in Hulk" as @i
+mana p1 {3}{R}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+count p1 battlefield 3
+
+[actions]
+p1 cast @s target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @i
+[expect]
+events TriggerPend 3
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 3
+life p1 40
+life p2 38
+life p3 38
+life p4 38
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+[expect]
+events TriggerPend 4
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 4
+count p1 battlefield 3

@@ -39,39 +39,10 @@ use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow, RedirectTo};
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "ReplacementEvent::Either",
-    "ReplacementEvent::Damage",
-    "ReplacementEvent::Player",
-    "DamageGrouping::SourceRecipient",
-    "DamageKind::Combat",
-    "DamageSubject::Recipient",
-    "DamageRecipients::Objects",
-    "ReplacedPlayerEvent::Draw",
-    "ReplacedPlayerEvent::DrawExceptFirstInDrawStep",
-    "ReplacedPlayerEvent::GainLife",
-    "ReplacedPlayerEvent::GetEnergy",
-    "ReplacedPlayerEvent::LoseLife",
-    "Operation::ModifyEvent",
-    "EventChange::PreventDamage",
-    "DamagePrevention::All",
-    "EventChange::Cancel",
-    "Operation::GainLife",
-    "Expr::EventAmount",
-    "Expr::Add",
-    "ReplacementEvent::ZoneChange",
-    "EventChange::SetDestination",
-    "ReplacementEvent::Tokens",
-    "EventChange::ReplaceTokens",
-    "ReplacementEvent::Counters",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/19";
+use gx_ir::value::Value as Num;
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -118,6 +89,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             .or_else(|| super::replace_from::prevent_from(damage, x))
             .or_else(|| redirect_damage(damage, x))
             .or_else(|| super::replace_body::repl(damage, x))?
+    } else if let Some(enter) = event.get("Enter") {
+        entering(enter, x)?
     } else if let Some(zone) = event.get("ZoneChange") {
         super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -145,6 +118,63 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         }
     };
     Some(Ok(Ability::Replacement(r)))
+}
+
+/// What enters is changed, for as long as the effect is there (CR 614.1c, 614.1d, 614.12): an `Enter` of
+/// objects, "that wasn't cast" apart, whose body is one change.
+fn entering(e: &Value, x: &Value) -> Option<Repl> {
+    if e.obj()?.len() != 1 {
+        return None;
+    }
+    let (of, uncast) = uncast(e.get("objects")?);
+    let objects = filter::filter(&of).ok()?;
+    // The source is not on the battlefield as it enters itself.
+    if matches!(objects, Filter::SameObject(_)) {
+        return None;
+    }
+    let [one] = field(field(x, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let [(k, v)] = change(one)?.obj()? else {
+        return None;
+    };
+    let to = match (k.as_str(), v) {
+        ("SetTapped", Value::Bool(true)) => Entering::Tapped,
+        ("SetTapped", Value::Bool(false)) => Entering::Untapped,
+        ("SetDestination", v) if v.str() == Some("Exile") => Entering::Exiled,
+        ("AddCounters", v) => match filter::number(field(v, "amount")).ok()? {
+            Num::Fixed(n) => Entering::With(
+                super::counter::object_kind(field(v, "kind")).ok()?,
+                u8::try_from(n).ok()?,
+            ),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(Repl::Entering(Box::new(Changed {
+        objects,
+        uncast,
+        to,
+    })))
+}
+
+/// The filter `of` without its part "that wasn't cast" (CR 601.2), and whether it has one.
+fn uncast(of: &Value) -> (Value, bool) {
+    let is = |p: &Value| {
+        kind(p) == Some("Not")
+            && kind(args(p)) == Some("Cast")
+            && (args(args(p)).obj()).is_some_and(|m| m.iter().all(|(_, v)| v.is_null()))
+    };
+    let Some(parts) = args(of).arr().filter(|_| kind(of) == Some("AllOf")) else {
+        return (of.clone(), false);
+    };
+    let rest: Vec<Value> = parts.iter().filter(|p| !is(p)).cloned().collect();
+    let has = rest.len() < parts.len();
+    let all = vec![
+        ("kind".into(), Value::Str("AllOf".into())),
+        ("args".into(), Value::Arr(rest)),
+    ];
+    (Value::Obj(all), has)
 }
 
 /// Splits a `Replacement` ability whose event is `ReplacementEvent::Either`
@@ -464,7 +494,7 @@ pub(super) fn change_token(
         return Err("engine:token recipe".into());
     };
     let mut made_face = super::tokens::face(d)?;
-    super::predefined::complete(&mut made_face, field(t, "words"));
+    super::predefined::complete(&mut made_face, t)?;
     Ok(Box::new(gx_ir::tokens::CreateTokens {
         count: gx_ir::value::Value::Fixed(1),
         who,
@@ -663,11 +693,9 @@ pub(super) fn damage_recipients(recipients: &Value) -> Option<(Option<Filter>, O
     ))
 }
 
-/// The general arm of the static damage replacements, asked after every fixed
-/// shape said no (`lanes::m1p_dmgrepl`): any source filter and any recipients
-/// (CR 614.1a, 615.1); the compile decides which filters it can name. A source of
-/// kind `Permanent` is also on the battlefield, one of kind `Spell` on the stack
-/// (CR 109.2, 110.1); any other kind answers `None`. `d` is a plain damage event.
+/// A static damage replacement (`lanes::m1p_dmgrepl`): any source filter
+/// ([`damage_sources`]) and any recipients (CR 614.1a, 615.1); the compile decides which
+/// filters it can name. `d` is a plain damage event.
 pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
     let dk = damage_class(d)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
@@ -779,9 +807,10 @@ pub(super) fn damage_class(d: &Value) -> Option<DamageClass> {
     }
 }
 
-/// The source filter of a plain damage event `d`: a source of kind `Permanent`
-/// is also on the battlefield, one of kind `Spell` on the stack (CR 109.2,
-/// 110.1); any other kind answers `None`.
+/// The source filter of a plain damage event `d`. Its `source_kind` keeps two texts apart:
+/// one that names a type alone means a permanent on the battlefield (`Permanent`,
+/// CR 109.2) or a spell on the stack (`Spell`, CR 109.2b); one that names a source means it in
+/// any zone (`Any`, CR 109.2c, 609.7c). Any other kind answers `None`.
 pub(super) fn damage_sources(d: &Value) -> Option<Filter> {
     let sources = filter::filter(field(d, "sources")).ok()?;
     Some(match field(d, "source_kind").str()? {

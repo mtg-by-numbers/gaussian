@@ -1,0 +1,64 @@
+# A real creature (Oracle id 48dab180) with defender is no attacker, and with reach it blocks a creature with
+# flying.
+scenario a-real-creature-that-cannot-attack-blocks-a-flier
+cites 702.3b 702.17b
+source cr-rule 702.3b
+seats 4
+format commander
+tag keyword combat oracle
+def "Stand-in Source" oracle 48dab180-4ffd-4b39-9f5a-6bdc017a1eae
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Crow" oracle 000d5588-5a4c-434e-988d-396632ade42c
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Walker" as @w
+card p2 battlefield "Stand-in Crow" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @x defender
+has-keyword @x reach
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @c p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered block @x @c
+
+[actions]
+p1 block @x @c
+p2 pass-to p2 end-combat
+
+[expect]
+life p1 40

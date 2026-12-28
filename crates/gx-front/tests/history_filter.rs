@@ -84,8 +84,7 @@ fn the_release_filter_lowers_to_the_history_atom() {
 }
 
 /// Any other window, measure, grouping, kind, source, recipient or
-/// comparison keeps a named refusal (another measure is the census's own
-/// refusal): only this turn's occurrences are lowered.
+/// comparison keeps a named refusal: only this turn's occurrences are lowered.
 #[test]
 fn every_other_history_shape_refuses() {
     let cases = [
@@ -97,7 +96,7 @@ fn every_other_history_shape_refuses() {
         (
             r#""measure":"Occurrences""#,
             r#""measure":"Total""#,
-            "HistoryMeasure::Total",
+            "history measure",
         ),
         (
             r#""grouping":"SourceRecipient""#,
@@ -139,11 +138,6 @@ fn every_other_history_shape_refuses() {
         let Err(e) = r else {
             panic!("{to} must refuse");
         };
-        let named = if why.starts_with("History") {
-            why.to_owned()
-        } else {
-            format!("shape:{why}")
-        };
-        assert!(e.contains(&named), "{to}: {e:?}");
+        assert!(e.contains(&format!("shape:{why}")), "{to}: {e:?}");
     }
 }

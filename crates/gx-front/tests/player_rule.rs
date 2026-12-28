@@ -7,11 +7,11 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::change::Change;
-use gx_front::ir::filter::{Filter as IrFilter, PlayerRef, PlayerSet};
+use gx_front::ir::filter::{CardType, Filter as IrFilter, PlayerRef, PlayerSet};
 use gx_front::ir::rule::Rule;
 use gx_front::ir::statics::Scope;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{families, player_rule};
+use gx_front::lower::{player_rule};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -60,25 +60,6 @@ fn refused(v: &Value) -> String {
 
 fn seat_rule(rule: Rule) -> Change {
     Change::Rule(Box::new(rule))
-}
-
-#[test]
-fn the_family_registers_its_kinds() {
-    for k in [
-        "Change::PlayerRule",
-        "EffectSubjects::Players",
-        "PlayerRule::HandSize",
-        "PlayerRule::AdditionalLandPlays",
-        "PlayerRule::SpellTiming",
-        "PlayerRule::GrantKeyword",
-    ] {
-        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "player_rule")
-        .expect("registered");
-    assert_eq!(f.version, player_rule::VERSION);
 }
 
 /// CR 402.2: "you have no maximum hand size".
@@ -170,6 +151,32 @@ fn a_changed_hand_size_lowers_to_its_number() {
     assert_eq!(changes(&by(-2)), vec![seat_rule(Rule::HandSizeBy(-2))]);
     assert_eq!(refused(&by(0)), "shape:hand size");
     assert_eq!(refused(&by(300)), "shape:hand size");
+}
+
+/// CR 614.1, 120.3a: the least life damage leaves you with is a number.
+#[test]
+fn a_life_floor_is_a_constant() {
+    let of = |n: &str| {
+        let c = format!(r#"{{"DamageLifeFloor":{n}}}"#);
+        statics(YOU, &[&player_rule_change(&c)])
+    };
+    let seven = of(r#"{"kind":"Constant","args":7}"#);
+    assert_eq!(changes(&seven), vec![seat_rule(Rule::DamageFloor(7))]);
+    assert_eq!(refused(&of(r#"{"kind":"Constant","args":300}"#)), "shape:life floor");
+}
+
+/// CR 502.3: "can't untap more than one land" is a number and what it counts.
+#[test]
+fn an_untap_limit_is_a_constant_of_some_permanents() {
+    let of = |n: u32| {
+        let c = format!(
+            r#"{{"UntapLimit":{{"amount":{{"kind":"Constant","args":{n}}},"permanents":{{"kind":"CardType","args":"Land"}}}}}}"#
+        );
+        statics(OPPONENTS, &[&player_rule_change(&c)])
+    };
+    let lands = IrFilter::Type(CardType::Land);
+    assert_eq!(changes(&of(1)), vec![seat_rule(Rule::UntapLimit(1, lands))]);
+    assert_eq!(refused(&of(300)), "shape:untap limit");
 }
 
 /// CR 305.2, 101.2: "can't play lands" is any land from anywhere; a ban from one zone refuses.

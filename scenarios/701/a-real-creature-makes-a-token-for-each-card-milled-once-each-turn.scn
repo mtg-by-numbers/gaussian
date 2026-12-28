@@ -1,0 +1,92 @@
+# CR 603.2c, 603.2h. The creature with Oracle id ed5889c9 lets its controller make as many tokens as nonland cards were
+# milled at once, and do so only once each turn. Declined the first time, it may be done the next.
+scenario a-real-creature-makes-a-token-for-each-card-milled-once-each-turn
+cites 701.17a 603.2h
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle ed5889c9-e524-40c1-9011-7559a992bb1b
+def "Card C" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Card W" oracle 940e461c-b205-4075-bd1f-a1534c33db6c
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Forest" as @a2
+card p1 library "Stand-in Forest" as @a3
+card p1 library "Stand-in Forest" as @a4
+card p2 library "Stand-in Bear" as @b1
+card p2 library "Stand-in Bear" as @b2
+card p2 library "Stand-in Forest" as @b3
+card p2 library "Stand-in Forest" as @b4
+card p2 library "Stand-in Bear" as @b5
+card p2 library "Stand-in Bear" as @b6
+card p2 library "Stand-in Bear" as @b7
+card p2 library "Stand-in Bear" as @b8
+card p2 library "Stand-in Bear" as @b9
+card p3 library "Stand-in Forest" as @c1
+card p3 library "Stand-in Forest" as @c2
+card p3 library "Stand-in Forest" as @c3
+card p3 library "Stand-in Forest" as @c4
+card p4 library "Stand-in Forest" as @d1
+card p4 library "Stand-in Forest" as @d2
+card p4 library "Stand-in Forest" as @d3
+card p4 library "Stand-in Forest" as @d4
+
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card W" as @w
+card p1 battlefield "Card W" as @w2
+card p1 hand "Card C" as @s1
+card p1 hand "Card C" as @s2
+mana p1 {U}{U}{3}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+[expect]
+events TriggerPend 1
+count p1 battlefield 3
+stack 0
+
+[actions]
+p1 cast @s1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+events TriggerPend 2
+count p1 battlefield 6
+stack 0
+
+[actions]
+p1 cast @s2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+count p1 battlefield 6
+stack 0

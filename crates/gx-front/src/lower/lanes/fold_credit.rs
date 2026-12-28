@@ -27,9 +27,6 @@ use crate::lower::Refusal;
 use crate::lower::ability::ability as lower_ability;
 use gx_ir::ability::Ability;
 
-/// The parser kinds this lane lowers: none.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none; the folding lanes ask [`lowered`].
 pub const HOOKS: Hooks = Hooks::NONE;
 

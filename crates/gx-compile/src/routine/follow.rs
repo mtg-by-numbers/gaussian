@@ -90,15 +90,19 @@ pub(super) fn paid_into(cost: &gx_ir::cost::Cost) -> Zone {
     }
 }
 
-/// Whether `d` ends as the source is cast from exile where the source is not in exile: refused, for the
-/// effect would never end (CR 611.2a).
+/// Whether `d` is about the source in exile where the source is not in exile: refused, for the
+/// effect would never end, or never begin (CR 611.2a, 611.2b).
 pub(crate) fn check_until_cast(
     d: gx_ir::continuous::Duration,
     t: &Text<'_>,
 ) -> Result<(), Refusal> {
+    use gx_ir::continuous::Duration;
     match d {
-        gx_ir::continuous::Duration::UntilSourceCast if t.became != Zone::Exile => {
+        Duration::UntilSourceCast if t.became != Zone::Exile => {
             Err("engine:until cast of a card not in exile".into())
+        }
+        Duration::WhileSourceInExile if t.became != Zone::Exile => {
+            Err("engine:while in exile of a card not in exile".into())
         }
         _ => Ok(()),
     }

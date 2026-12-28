@@ -357,9 +357,22 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // asks for it.
     if t.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
+        kept_name(g, e, &mut cx);
     }
     super::operand::fill(g, &v, &t.filter, &mut cx);
     pf::test(&t.filter, &c, &cx)
+}
+
+/// The name a delayed trigger was made with is the number its record keeps (CR 603.7c, 201.4); its source
+/// has chosen none. Engine point: the name is forgotten.
+fn kept_name<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, cx: &mut FilterCx) {
+    if e.flags & flags::DELAYED != 0
+        && let Some(r) = g.regions().delayed.get(usize::from(e.row))
+        && r.number != 0
+        && !gx_state::mutant::on("delayed-name-forgotten")
+    {
+        cx.chosen_name = u32::from(r.number);
+    }
 }
 
 /// Whether the other object of the damage `ev` passes `f` (CR 603.2, 120.3), by the condition's

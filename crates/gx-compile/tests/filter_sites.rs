@@ -23,7 +23,7 @@ fn computed() -> Value {
 fn at(row: &gx_compile::filter::sites::Row, f: &Filter) -> Result<gx_prog::filter::Filter, String> {
     let st = Subtypes::default();
     if row.site == Site::Routine {
-        return compile_regs(f, &st, &[(computed(), 0)]);
+        return compile_regs(f, &st, &[(computed(), 0)], None);
     }
     compile_with(f, row.site, &st, row.fills)
 }
@@ -137,6 +137,17 @@ fn target_reduction(f: Filter) -> Result<gx_compile::layout::Row, String> {
     gx_compile::layout::compile(&card, &Subtypes::default())
 }
 
+/// Shares a colour with a card in your graveyard (CR 109.3).
+fn shares_with_yours() -> Filter {
+    use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, SetProp, Zone};
+    let set = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    Filter::SharesWithSet(SetProp::Colours, Box::new(set))
+}
+
 /// The target reduction fills the status, history, subtype and commander
 /// facts of the object, and refuses the rest: unblocked, a chosen value, the
 /// attacked player and attachment state read a default there, each by its
@@ -168,6 +179,10 @@ fn a_target_reduction_refuses_the_facts_it_does_not_fill() {
         (
             all(Filter::AttachedTo(ObjRef::Source)),
             "engine:target reduction of an attachment",
+        ),
+        (
+            all(shares_with_yours()),
+            "engine:target reduction of another fact",
         ),
     ];
     for (f, name) in refused {
@@ -209,6 +224,7 @@ fn samples() -> Vec<Filter> {
         F::Commander,
         F::ChosenType,
         F::ChosenColour,
+        F::ChosenName,
         F::AttackingPlayer(r),
         F::Counters {
             kind: 1,
@@ -299,6 +315,7 @@ fn listed(f: &Filter) {
         | F::Commander
         | F::ChosenType
         | F::ChosenColour
+            | F::ChosenName
         | F::AttackingPlayer(_)
         | F::Counters { .. }
         | F::DealtDamageToControllerBySource
@@ -336,6 +353,7 @@ fn listed(f: &Filter) {
         | F::CountersPut { .. }
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
+        | F::SharesWithSet(..)
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
         | F::NthCast(..)

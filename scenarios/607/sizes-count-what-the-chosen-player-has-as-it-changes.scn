@@ -1,0 +1,91 @@
+# Creatures whose power and toughness count what the player chosen as they entered has: creatures, cards in hand, cards in
+# the graveyard, green creature cards there, nonbasic lands. The chosen player is neither their controller nor the only
+# opponent, and each size follows that player's objects as they come and go (CR 607.2d, 604.3, 613.4a).
+scenario sizes-count-what-the-chosen-player-has-as-it-changes
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag entry choice multiplayer oracle
+def "Tallier" oracle 75f047dc-4a51-494d-8765-fa7502d1fd06
+def "Handling" oracle a9c44443-85c7-4d0a-82ab-36137151e4e5
+def "Gravekin" oracle c7f1a49a-cc22-432f-bf3e-50ba61982b87
+def "Verdant" oracle ced9130c-2865-49df-abdd-84069aa1b180
+def "Landling" oracle c6ad434b-6e34-439b-8046-f0047c06e371
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leafling" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Greenling" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Hut" oracle a75445d3-1303-4bb5-89ad-26ea93fecd48
+def "Rock" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 hand "Tallier" as @t
+card p1 hand "Handling" as @h
+card p1 hand "Gravekin" as @g
+card p1 hand "Verdant" as @v
+card p1 hand "Landling" as @l
+card p1 battlefield "Bear" as @own
+card p2 battlefield "Bear" as @second
+card p3 battlefield "Bear" as @b1
+card p3 battlefield "Leafling" as @b2
+card p3 battlefield "Hut" as @hut
+card p3 battlefield "Hut" as @hut2
+card p2 battlefield "Hut" as @other
+card p3 hand "Rock" x 3
+card p2 hand "Rock" x 1
+card p3 graveyard "Greenling" as @green
+card p3 graveyard "Rock" as @rock
+card p2 graveyard "Greenling" as @green2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @t battlefield
+p1 choose p3
+p1 op MOVE @h battlefield
+p1 choose p3
+p1 op MOVE @g battlefield
+p1 choose p3
+p1 op MOVE @v battlefield
+p1 choose p3
+p1 op MOVE @l battlefield
+p1 choose p3
+
+[expect]
+stats @t 3 3
+stats @h 3 3
+stats @g 2 2
+stats @v 2 2
+stats @l 2 2
+
+[actions]
+p1 op DESTROY @b2
+p1 op DRAW p3 2
+
+[expect]
+stats @t 2 2
+stats @h 5 5
+stats @g 3 3
+stats @v 3 2
+stats @l 2 2
+
+[actions]
+p1 op DESTROY @second
+p1 op DRAW p2 1
+p1 op DESTROY @hut
+p1 op EXILE @green
+
+[expect]
+stats @t 2 2
+stats @h 5 5
+stats @g 3 3
+stats @v 2 2
+stats @l 1 1

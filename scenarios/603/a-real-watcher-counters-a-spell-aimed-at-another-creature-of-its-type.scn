@@ -1,0 +1,50 @@
+# Whenever a creature of one type its controller controls becomes the target of a spell or ability an opponent
+# controls, the watcher counters that spell unless its controller pays {2} (CR 603.2). A creature of another
+# type is not heard.
+scenario a-real-watcher-counters-a-spell-aimed-at-another-creature-of-its-type
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 458ca9f4-4622-48e1-9ca1-6a8117188973
+def "Stand-in Sliver" oracle 06e0459f-d691-4470-884a-27c09b6612d2
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p1 battlefield "Stand-in Sliver" as @s
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Growth" as @a
+card p2 hand "Stand-in Growth" as @b
+mana p2 {G}{G}{2}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @a target @bear
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 pass
+p1 pass
+p2 cast @b target @s
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+zone @b graveyard
+stack 0
+pool p2 2
+power @bear 5

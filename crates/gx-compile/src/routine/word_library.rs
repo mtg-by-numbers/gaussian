@@ -124,7 +124,7 @@ fn unordered(d: Destination) -> Option<Result<(), Refusal>> {
 
 /// `Move(s, d)` of a set of objects, any owners, to the top or bottom of their
 /// libraries: one `MOVE_SET`, then each owner's order choice. `None` when `s`
-/// is one object or the registers are taken, and the move is compiled as any
+/// is one object, but a top card you looked at, or the registers are taken, and the move is compiled as any
 /// other.
 pub(super) fn together(
     s: &ObjSet,
@@ -136,6 +136,10 @@ pub(super) fn together(
     // A run word is refused as one set first, and then gathered ([`gathered`]).
     if let (ObjSet::RunWord, _) | (ObjSet::One(_), false) = (s, t.batched) {
         return None;
+    }
+    // One card is in no order; you may have looked at it.
+    if let ObjSet::Top(_) = s {
+        return super::m1p::look::looked_to_bottom(s, d, c, t).transpose();
     }
     // Permanents, or a word of targets; a whole hand or graveyard is
     // [`put_from_hand::order_moved`]'s.

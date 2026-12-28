@@ -42,7 +42,7 @@ fn an_all_bot_commander_table_shows_each_seats_commanders_in_its_view() {
         gx_server::real::commander_lobby(r, None, false),
         Caps::DEFAULT,
     );
-    let line = r#"{"t":"create","v":1,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
+    let line = r#"{"t":"create","v":2,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
     assert!(h.create(line).is_ok());
     let g = h.games.values_mut().next().expect("the table started");
     let s = g.session.as_mut().expect("its session");

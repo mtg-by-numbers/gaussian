@@ -11,7 +11,7 @@
 //! | Routine | Op text |
 //! |---|---|
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
-//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, `CountersWhole` or `ForEachObject` of a run word, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
+//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `Counter`, `PutAttached`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, `CountersWhole` or `ForEachObject` of a run word, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
 //! Three more reads of a word, for the exile bodies that name the cards they moved:
 //!
@@ -104,7 +104,11 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::Untap(s)
         // CR 502.3, 611.2a: "those creatures don't untap during their controllers' next untap steps".
         | Effect::SkipNextUntap(s)
-        | Effect::Move(s, _) => Some(s),
+        | Effect::Move(s, _)
+        // CR 701.6a, 608.2f: "counter up to four target spells".
+        | Effect::Counter(s, _)
+        // CR 303.4i, 608.2f: "return up to two target Auras attached to that creature".
+        | Effect::PutAttached { set: s, .. } => Some(s),
         // CR 615.1, 615.3: "prevent all [combat] damage that would be dealt to those creatures".
         Effect::PreventToObject(x) => Some(&mut x.set),
         Effect::AddCounters { on, .. } => Some(on),
@@ -183,8 +187,12 @@ fn effects_mut(list: &mut [Effect]) -> Vec<&mut Effect> {
                 out.extend(effects_mut(then));
                 out.extend(effects_mut(otherwise));
             }
+            // CR 608.2d, 105.1: "the colour of your choice": each list of the choice.
+            Effect::ChooseAmong(lists) => out.extend(lists.iter_mut().flat_map(|v| effects_mut(v))),
             // CR 608.2d: "you may attach them": the steps the yes leads to.
             Effect::May(v) => out.extend(effects_mut(v)),
+            // CR 608.2c: a move whose objects a later instruction names.
+            Effect::Kept(_, e) => out.extend(effects_mut(std::slice::from_mut(&mut **e))),
             e => out.push(e),
         }
     }
@@ -356,7 +364,11 @@ pub(super) fn retry(
     let folded = fold(b);
     let body = folded.as_ref().unwrap_or(b);
     match plan(body) {
-        Some(p) => super::compile_at(body, st, at, Some(&p)).or(first),
+        Some(p) => match super::compile_at(body, st, at, Some(&p)) {
+            // The word was read; what a put of it leaves asks for the second compile.
+            Err(e) if e == super::results::THIS_WAY => Err(e),
+            out => out.or(first),
+        },
         None => first,
     }
 }
@@ -449,6 +461,27 @@ pub(crate) fn picks(e: &Effect, t: &mut Text<'_>) -> Result<Option<String>, Refu
     Ok(Some(format!("r{n}")))
 }
 
+/// Whether a scoped wrong compile has the instruction `arm` act on the first target of its word only.
+fn first_only(arm: &Effect) -> bool {
+    let on = crate::toggle::on;
+    match arm {
+        // CR 707.2, 608.2f: copied.
+        Effect::CreateTokenCopiesEach(_) => on("token-copy-word-first-only"),
+        Effect::SkipNextUntap(_) => on("skip-untap-word-first-only"),
+        // CR 608.2b, 400.6: put onto the battlefield.
+        Effect::Library(_) | Effect::PutAttached { .. } => on("put-word-first-only"),
+        // CR 120.3e, 608.2f: dealt damage.
+        Effect::DamageFrom { .. } => on("damage-word-first-only"),
+        // CR 702.26a: phases out.
+        Effect::KeywordAct(a) => {
+            matches!(**a, gx_ir::effect::KeywordAct::PhaseOut(_)) && on("phase-out-one-by-one")
+        }
+        // CR 701.15b, 611.2c: affected.
+        Effect::Continuous(_) => on("continuous-word-first-only"),
+        _ => false,
+    }
+}
+
 /// `e`, when it reads a gathered word: the loop over the word's set.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
     if t.words().is_empty() {
@@ -471,34 +504,32 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
     let k = t.words().iter().position(|x| *x == w)?;
     let first = w[0];
     *s = ObjSet::One(ObjRef::Target(first));
-    // Scoped wrong compile (CR 707.2, 608.2f): only the first target is copied.
-    if matches!(arm, Effect::CreateTokenCopiesEach(_))
-        && crate::toggle::on("token-copy-word-first-only")
-    {
+    if first_only(&arm) {
         return Some(super::line(&arm, c, t));
     }
-    // Scoped wrong compile (CR 608.2b, 400.6): only the first target is put onto the battlefield.
-    if matches!(arm, Effect::SkipNextUntap(_)) && crate::toggle::on("skip-untap-word-first-only") {
-        return Some(super::line(&arm, c, t));
-    }
-    if matches!(arm, Effect::Library(_)) && crate::toggle::on("put-word-first-only") {
-        return Some(super::line(&arm, c, t));
-    }
-    // Scoped wrong compile (CR 120.3e, 608.2f): only the first target is dealt damage.
-    if matches!(arm, Effect::DamageFrom { .. }) && crate::toggle::on("damage-word-first-only") {
-        return Some(super::line(&arm, c, t));
-    }
-    // Scoped wrong compile (CR 702.26a): only the first target phases out.
-    if matches!(&arm, Effect::KeywordAct(a) if matches!(**a, gx_ir::effect::KeywordAct::PhaseOut(_)))
-        && crate::toggle::on("phase-out-one-by-one")
-    {
-        return Some(super::line(&arm, c, t));
-    }
-    // Scoped wrong compile (CR 701.15b, 611.2c): only the first target is affected.
-    if matches!(arm, Effect::Continuous(_)) && crate::toggle::on("continuous-word-first-only") {
-        return Some(super::line(&arm, c, t));
+    if matches!(arm, Effect::Library(_)) {
+        return Some(put(&arm, first, k, c, t));
     }
     Some(each(&arm, first, k, c, t))
+}
+
+/// Compiles the put `arm` on each member of word `k`, and leaves the permanents the whole word made
+/// for a later instruction (CR 400.7, 608.2c).
+fn put(
+    arm: &Effect,
+    first: u8,
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let made = super::results::arriving(t)?;
+    // The word's batch is collected whole: no put in it collects by itself.
+    let apart = t.this_way.apart;
+    t.this_way.apart = apart && made.is_none();
+    let done = each(arm, first, k, c, t);
+    t.this_way.apart = apart;
+    done?;
+    super::results::arrived(made, c, t)
 }
 
 /// A next-end-step return of the word `k`: its set is exiled in one batch and
