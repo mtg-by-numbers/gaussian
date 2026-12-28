@@ -157,7 +157,7 @@ fn a_routine_reading_the_group_compiles_with_a_group_row() {
 }
 
 /// CR 508.1a, 603.4: "whenever an opponent attacks with creatures, if two or
-/// more of them attack you or a planeswalker you control": the intervening
+/// more of them attack one of your opponents or a planeswalker they control": the intervening
 /// "if" stands in the row's count when the attackers are any creature (only
 /// creatures attack), so the row compiles with that one condition, once for the
 /// declaration (`this::BATCH`).
@@ -174,7 +174,7 @@ fn an_intervening_if_stands_in_for_the_count_of_creature_attackers() {
                     players: None,
                     filter: Filter::AllOf(vec![
                         Filter::Attacking,
-                        Filter::AttackingPlayerOrWalker(gx_ir::filter::Relation::You),
+                        Filter::AttackingPlayerOrWalker(gx_ir::filter::Relation::Opponent),
                     ]),
                 })),
                 Cmp::Ge,
