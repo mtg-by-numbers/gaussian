@@ -124,6 +124,8 @@ pub mod flag {
     /// Whether what is taken can leave is not asked before it is offered (CR 614.17b). A gap in
     /// the rules code as it stands, written here so that it is seen; no kind should have it.
     pub const UNASKED: u16 = 1 << 9;
+    /// The cost stage of a cast pays it as an additional cost (CR 601.2h).
+    pub const CAST: u16 = 1 << 10;
 }
 
 /// A cost part's kind.
@@ -265,14 +267,14 @@ macro_rules! parts {
 /// One more than the highest number given out.
 pub const COUNT: usize = 68;
 
-use flag::{ANYONE, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
+use flag::{ANYONE, CAST, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
 use from::{FIELD, HAND, YARD};
 
 parts! {
     SACRIFICE_SELF = 1: Give Source FIELD, Sacrificed, 0;
-    SACRIFICE = 2: Give Pick FIELD, Sacrificed, 0;
-    DISCARD = 3: Give Pick HAND, Discarded, 0;
-    LIFE = 4: Life Nobody 0, Stays, 0;
+    SACRIFICE = 2: Give Pick FIELD, Sacrificed, CAST;
+    DISCARD = 3: Give Pick HAND, Discarded, CAST;
+    LIFE = 4: Life Nobody 0, Stays, CAST;
     SACRIFICE_OTHER = 5: Give Pick FIELD, Sacrificed, OTHER;
     LOYALTY_ADD = 6: Loyalty Source FIELD, Stays, 0;
     LOYALTY_REMOVE = 7: Loyalty Source FIELD, Stays, 0;
@@ -281,13 +283,13 @@ parts! {
     REQUIRES_CONTROL = 10: Test Nobody FIELD, Stays, 0;
     LIFE_IDENTITY = 11: Life Nobody 0, Stays, 0;
     SACRIFICE_OTHER_POWER = 12: Give Pick FIELD, Sacrificed, OTHER | POWER | KEEPS_X;
-    TAP_UNTAPPED = 13: Tap Pick FIELD, Stays, 0;
+    TAP_UNTAPPED = 13: Tap Pick FIELD, Stays, CAST;
     TAP_POWER = 14: Tap Sum FIELD, Stays, OTHER | CREW;
     REDUCE_EACH = 15: Nothing Nobody FIELD, Stays, 0;
     ADD_COUNTERS_SELF = 16: Put Source FIELD, Stays, ONE;
     REMOVE_COUNTERS_SELF = 17: Take Source FIELD, Stays, ONE;
-    MOVE = 18: Give Pick FIELD, Hand, UNASKED;
-    MOVE_EXILE = 19: Give Pick FIELD, Exile, 0;
+    MOVE = 18: Give Pick FIELD, Hand, UNASKED | CAST;
+    MOVE_EXILE = 19: Give Pick FIELD, Exile, CAST;
     REQUIRES_SAME_NAME = 20: Test Nobody FIELD, Stays, 0;
     FLEX_PIP = 21: Mana Nobody 0, Stays, 0;
     X_MANA = 22: Mana Nobody 0, Stays, KEEPS_X;
@@ -299,16 +301,16 @@ parts! {
     SACRIFICE_MANA_VALUE = 27: Give Pick FIELD, Sacrificed, MANA_VALUE | KEEPS_X;
     MOVE_SELF = 28: Give Source FIELD, Hand, 0;
     MOVE_SELF_EXILE = 29: Give Source FIELD, Exile, 0;
-    EXILE_FROM_GRAVEYARD = 30: Give Pick YARD, Exile, 0;
+    EXILE_FROM_GRAVEYARD = 30: Give Pick YARD, Exile, CAST;
     UNTAP_SELF = 31: Untap Source FIELD, Stays, 0;
     LOYALTY_REMOVE_X = 32: Loyalty Source FIELD, Stays, KEEPS_X;
-    BEHOLD = 33: Show Pick FIELD | HAND, Stays, 0;
+    BEHOLD = 33: Show Pick FIELD | HAND, Stays, CAST;
     LIFE_HALF = 34: Life Nobody 0, Stays, 0;
     ONCE_EVER = 35: Mark Nobody 0, Stays, 0;
     SACRIFICE_OTHER_MANA_VALUE = 36: Give Pick FIELD, Sacrificed,
         OTHER | MANA_VALUE | KEEPS_X;
-    RETURN_FROM_GRAVEYARD = 37: Give Pick YARD, Hand, UNASKED;
-    EXILE_FROM_HAND = 38: Give Pick HAND, Exile, 0;
+    RETURN_FROM_GRAVEYARD = 37: Give Pick YARD, Hand, UNASKED | CAST;
+    EXILE_FROM_HAND = 38: Give Pick HAND, Exile, CAST;
     REDUCE_IF = 39: Nothing Nobody FIELD, Stays, 0;
     RECORD_PAID = 40: Nothing Nobody 0, Stays, KEEPS_X;
     DISCARD_HAND = 41: Give All HAND, Discarded, 0;
@@ -320,7 +322,7 @@ parts! {
     PAY_ENERGY = 47: Energy Nobody 0, Stays, 0;
     SACRIFICE_X = 48: Give PickX FIELD, Sacrificed, KEEPS_X, as SACRIFICE;
     COLLECT_EVIDENCE = 49: Give Sum YARD, Exile, 0;
-    BLIGHT = 50: Put Pick FIELD, Stays, ONE;
+    BLIGHT = 50: Put Pick FIELD, Stays, ONE | CAST;
     FORAGE = 51: Give Pick FIELD | YARD, Forage, 0;
     EXERT_SELF = 52: Exert Source FIELD, Stays, 0;
     REMOVE_COUNTERS_FROM = 53: Take Pick FIELD, Stays, ONE;
@@ -330,13 +332,13 @@ parts! {
     LIFE_VALUE = 57: Life Nobody 0, Stays, 0;
     DISCARD_X = 58: Give PickX HAND, Discarded, SPELL, as DISCARD;
     EXILE_GY_X = 59: Give PickX YARD, Exile, SPELL, as EXILE_FROM_GRAVEYARD;
-    REVEAL_HAND = 60: Show All HAND, Stays, SPELL;
+    REVEAL_HAND = 60: Show All HAND, Stays, SPELL | CAST;
     PUT_FROM_HAND_TOP = 61: Give Pick HAND, Library, UNASKED;
     CRAFT_EXILE = 62: Give Pick FIELD | YARD, Exile, 0;
     MANA_COST_OF_SOURCE = 63: Mana Nobody 0, Stays, 0;
     REQUIRES_OPPONENT = 64: Test Nobody FIELD, Stays, 0;
     SACRIFICE_ALL = 65: Give All FIELD, Sacrificed, 0;
-    TAP_POWER_PLAIN = 66: Tap Sum FIELD, Stays, OTHER;
+    TAP_POWER_PLAIN = 66: Tap Sum FIELD, Stays, OTHER | CAST;
     REVEAL = 67: Show Pick HAND, Stays, 0;
 }
 

@@ -322,6 +322,26 @@ pub struct Own {
     pub goes: Goes,
 }
 
+/// A part of the play's own cost that taps any number of objects with enough power together (CR 702.194a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Power {
+    /// What fits.
+    pub set: Set,
+    /// The total that it asks for.
+    pub need: u16,
+    /// What each object adds to it: its power, and nothing for one below 0, which is left out (CR 107.1b).
+    pub of: [u8; OBJS],
+}
+
+impl Power {
+    /// Whether tapping the objects `set` pays it.
+    pub fn pays(&self, set: Set) -> bool {
+        let all = self.of.iter().enumerate();
+        let sum: u32 = all.map(|(x, &n)| (set >> x & 1) * u32::from(n)).sum();
+        sum >= self.need.into()
+    }
+}
+
 /// Two parts of its own cost that pay for one thing: permanents, or cards of the graveyard (CR 701.61a,
 /// 702.167a). Each part has the most it may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,6 +372,11 @@ pub struct Play<'a> {
     /// What its own cost takes. No object pays for two parts, but one can be tapped for a part and
     /// given up for another.
     pub own: &'a [Own],
+    /// Its part that asks for a total power, if there is one.
+    pub power: Option<&'a Power>,
+    /// Objects of which so many still have to be on the battlefield or in the hand: a part of its own cost
+    /// shows them or puts counters on them (CR 701.4a, 701.68a).
+    pub near: Option<(Set, u8)>,
     /// Those of its parts that can be divided, if there are any.
     pub split: Option<Split>,
     /// Cards that each pay one generic pip if they are in the graveyard then (CR 702.66a).

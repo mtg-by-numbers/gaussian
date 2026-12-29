@@ -4,7 +4,7 @@
 use gx_core::mana::typed;
 use gx_core::payment::search::{Answer, Ask, Plan, Why, search};
 use gx_core::payment::table::{
-    FEES, Goes, Own, Plain, Play, Row, Seat, State, Yield, Zone, flag, how,
+    FEES, Goes, Own, Plain, Play, Power, Row, Seat, State, Yield, Zone, flag, how,
 };
 use gx_state::event::mana;
 
@@ -373,6 +373,8 @@ fn there_items_overflow_65() {
         life: 0,
         energy: 0,
         own: &own,
+        power: None,
+        near: None,
         split: None,
         delve: 0,
         help: u64::MAX,
@@ -542,6 +544,8 @@ fn limits_never_no() {
         life: 0,
         energy: 0,
         own: &[],
+        power: None,
+        near: None,
         split: None,
         delve: 0,
         help: u64::MAX,
@@ -601,6 +605,8 @@ fn kinds_paid_bare_vs_plan() {
         life: 0,
         energy: 0,
         own: &[],
+        power: None,
+        near: None,
         split: None,
         delve: 0,
         help: u64::MAX,
@@ -789,5 +795,54 @@ fn a_source_that_gives_life_pays_for_life() {
         let board = (rows, add, life, pool, g, owed);
         assert_eq!((bare, with), (want, want), "{board:?}");
         assert!(plan.is_none_or(|r| r == Ok(())), "{board:?}");
+    }
+}
+
+/// A part that taps creatures of a total power leaves the strongest one to pay {W}, where the others have
+/// enough together, and takes it where they have not (CR 702.194a, 702.51a). Objects that a part shows only
+/// have to be there (CR 701.4a).
+#[test]
+fn a_part_by_power_leaves_what_the_mana_needs() {
+    let mut seat = Seat::NONE;
+    (seat.key, seat.objs, seat.field) = (1, 3, 0b111);
+    (seat.yields, seat.rows) = (1, 1);
+    seat.add[0] = Yield {
+        words: [0; 2],
+        key: 0,
+        mask: (1 << W) | how::HELP,
+        n: 1,
+    };
+    seat.row[0] = Row {
+        add: 1,
+        flags: flag::TAP,
+        ..Row::default()
+    };
+    let state = State {
+        field: 0b111,
+        ..State::default()
+    };
+    // The power asked for, how many of the last two are shown, whether {W} is owed.
+    let boards = [
+        ((3, 0), 1, Answer::Yes),
+        ((4, 0), 1, Answer::No),
+        ((6, 0), 0, Answer::Yes),
+        ((7, 0), 0, Answer::No),
+        ((3, 2), 1, Answer::Yes),
+        ((3, 3), 1, Answer::No),
+    ];
+    for ((need, shown), white, want) in boards {
+        let power = Power {
+            set: 0b111,
+            need,
+            of: std::array::from_fn(|x| [3, 2, 1].get(x).copied().unwrap_or(0)),
+        };
+        let play = Play {
+            power: Some(&power),
+            near: Some((0b110, shown)),
+            ..empty_play([white, 0, 0, 0, 0, 0, 0, 0])
+        };
+        let (bare, with, plan) = run_case(&seat, &state, &play, false);
+        assert_eq!((bare, with), (want, want), "{need} {shown} {white}");
+        assert!(!matches!(plan, Some(Err(_))), "{need} {shown} {white}: {plan:?}");
     }
 }

@@ -17,11 +17,10 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use super::super::activate::SLOT_WORDS;
 use super::super::activate::costs::event::{self, By};
 use super::super::activate::costs::several::takes_several;
 use super::super::choose::several as list;
-use super::super::combat::{SlotSet, members};
+use super::super::combat::members;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{CURSOR, SEAT, costs, obj};
 
@@ -41,13 +40,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(n) = u8::try_from(l.n).ok().filter(|_| takes_several(&l)) else {
         return Ok(false);
     };
-    let mut cands: SlotSet = [0; SLOT_WORDS];
-    costs::each(cx, o, seat, &l, |c| {
-        if let Some(w) = cands.get_mut(usize::from(c.slot) / 32) {
-            *w |= 1 << (c.slot % 32);
-        }
-        true
-    })?;
+    let cands = costs::fitting(cx, (o, seat), &l)?;
     list::open(cx, (f.at, seat), &cands, Some(n)).map(|()| true)
 }
 

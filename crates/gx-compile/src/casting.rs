@@ -18,7 +18,7 @@ use gx_ir::cost::CostPart;
 use gx_ir::effect::Mana;
 use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
-use gx_prog::spell::{GENERIC, Pips, leg};
+use gx_prog::spell::{GENERIC, Leg, Pips, leg};
 
 mod per_target;
 pub(crate) mod xlife;
@@ -593,33 +593,10 @@ fn additional_cost(
             CostPart::Mana(m) if pips == [0; 8] && m.x == 0 && m.flex.is_empty() => {
                 pips = crate::layout::pips(m);
             }
-            CostPart::Discard { random: false, .. }
-            | CostPart::Sacrifice {
-                set: ObjSet::Zone { .. },
-                ..
-            }
-            | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
-            | CostPart::TapUntapped {
-                set: ObjSet::Zone { .. },
-                ..
-            }
-            | CostPart::Move {
-                set: ObjSet::Zone { .. },
-                ..
-            }
-            | CostPart::RevealHand
-                if alt.is_none() =>
-            {
-                // CR 107.3a, 601.2b: a leg that compares with X is read at the announcement.
-                let l = xlife::cast_leg_x(part, st)?;
-                // "Another" would leave the source out; a spell has none.
-                if !xlife::is_addl_leg(l.kind) || l.n == 0 {
-                    return Err(bad());
-                }
-                alt = Some(l);
-            }
+            CostPart::Mana(_) => return Err(bad()),
             p if alt.is_none() && xlife::is_x(p) => alt = Some(xlife::leg(p, st)?),
-            _ => return Err(crate::layout::parts::no_leg(part, &bad())),
+            p if alt.is_none() => alt = Some(xlife::at_cast(p, st, &bad())?),
+            _ => return Err(bad()),
         }
     }
     Ok(prog::Casting {
@@ -630,51 +607,39 @@ fn additional_cost(
     })
 }
 
-/// The record of a kicker cost with a sacrifice (CR 702.33a, 118.3): its one
-/// optional mana part becomes `pips`, its one sacrifice of permanents the
-/// caster controls becomes `alt`, and any other part refuses the face.
-fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
-    let mut pips: Pips = [0; 8];
-    let mut alt = None;
+/// The mana and the one part that is no mana of the optional additional cost `c` (CR 601.2b, 601.2h, 702.33a);
+/// any other cost is refused, `why` where its part has no name for it.
+fn optional_cost(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    why: &str,
+) -> Result<(Pips, Option<Leg>), Refusal> {
+    let (mut pips, mut alt) = (None, None);
     for part in &c.parts {
         match part {
-            CostPart::Mana(m)
-                if alt.is_none() && pips == [0; 8] && m.x == 0 && m.flex.is_empty() =>
-            {
-                pips = crate::layout::pips(m);
+            CostPart::Mana(m) if pips.is_none() && m.x == 0 && m.flex.is_empty() => {
+                pips = Some(crate::layout::pips(m));
             }
-            CostPart::Sacrifice {
-                set: ObjSet::Zone { .. },
-                count,
-            }
-            | CostPart::TapUntapped {
-                set: ObjSet::Zone { .. },
-                count,
-            } if alt.is_none() && *count > 0 => {
-                let l = crate::layout::parts::leg(part, st)?;
-                // "Another" would leave the source out; a spell has none. A
-                // tap leg (conspire, CR 702.78a) is paid before the mana.
-                if !matches!(
-                    l.kind,
-                    gx_prog::spell::leg::SACRIFICE | gx_prog::spell::leg::TAP_UNTAPPED
-                ) {
-                    return Err("engine:kicker non-mana cost".into());
-                }
-                alt = Some(l);
-            }
-            _ => {
-                return Err(crate::layout::parts::no_leg(
-                    part,
-                    "engine:kicker non-mana cost",
-                ));
-            }
+            CostPart::Mana(_) => return Err(why.into()),
+            p if alt.is_none() => alt = Some(xlife::at_cast(p, st, why)?),
+            _ => return Err(why.into()),
         }
     }
-    let alt = alt.ok_or_else(|| "engine:kicker non-mana cost".to_owned())?;
+    if pips.is_none() && alt.is_none() {
+        return Err(why.into());
+    }
+    Ok((pips.unwrap_or([0; 8]), alt))
+}
+
+/// The record of an optional additional cost with a part that is no mana (CR 702.33a, 118.3): kicker, conspire,
+/// bargain, teamwork.
+fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+    let why = "engine:kicker non-mana cost";
+    let (pips, alt) = optional_cost(c, st, why)?;
     Ok(prog::Casting {
         flags: flag::KICK,
         pips,
-        alt,
+        alt: alt.ok_or(why)?,
         ..Default::default()
     })
 }
@@ -751,31 +716,7 @@ fn entwine(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &Rows) -> Result<prog::Ca
     {
         return Err("engine:entwine".into());
     }
-    if c.parts.is_empty() {
-        return Err("engine:entwine cost".into());
-    }
-    let mut pips: Pips = [0; 8];
-    let mut has_mana = false;
-    let mut alt = None;
-    for part in &c.parts {
-        match part {
-            CostPart::Mana(m) if !has_mana && m.x == 0 && m.flex.is_empty() => {
-                pips = crate::layout::pips(m);
-                has_mana = true;
-            }
-            CostPart::Sacrifice {
-                set: ObjSet::Zone { .. },
-                count,
-            } if alt.is_none() && *count > 0 => {
-                let l = crate::layout::parts::leg(part, st)?;
-                if l.kind != gx_prog::spell::leg::SACRIFICE {
-                    return Err("engine:entwine cost".into());
-                }
-                alt = Some(l);
-            }
-            _ => return Err(crate::layout::parts::no_leg(part, "engine:entwine cost")),
-        }
-    }
+    let (pips, alt) = optional_cost(c, st, "engine:entwine cost")?;
     if alt.is_some()
         && rows
             .records

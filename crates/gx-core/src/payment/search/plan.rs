@@ -57,6 +57,8 @@ pub struct Plan {
     pub help: u64,
     /// What each part of the play's own cost takes.
     pub own: [Set; OWN],
+    /// What is tapped for its part by power ([`super::super::table::Play::power`]).
+    pub power: Set,
     /// The cards of the graveyard that pay generic pips.
     pub delve: Set,
 }
@@ -84,6 +86,7 @@ impl Plan {
         m: 0,
         help: 0,
         own: [0; OWN],
+        power: 0,
         delve: 0,
     };
 
@@ -313,8 +316,11 @@ impl Search<'_, '_> {
             let wants = (self.kinds.reach(k as u8) & TOTAL) as u16;
             there.push(wants, at(&path.units, k));
         }
+        out.power = end.strong(s, there).unwrap_or(0);
+        let power = out.power;
+        let tappers = || end.tappers(s).filter(|t| power >> t.0 & 1 == 0);
         there.push(1 << gx_prog::spell::GENERIC, end.delve(s));
-        for (_, wants) in end.tappers(s) {
+        for (_, wants) in tappers() {
             there.push(wants, 1);
         }
         let mut cards = 0;
@@ -328,7 +334,7 @@ impl Search<'_, '_> {
                 };
                 fits &= self.draw(ask, out, &mut left, (&self.bills.get(0), paid));
             } else if let Some(i) = i.checked_sub(KINDS + 1) {
-                let x = end.tappers(s).nth(i).map_or(0, |t| t.0);
+                let x = tappers().nth(i).map_or(0, |t| t.0);
                 match g.checked_sub(8).and_then(|p| out.own.get_mut(p)) {
                     Some(o) => *o |= 1 << x,
                     None => out.help |= self.helper(s, x, g),

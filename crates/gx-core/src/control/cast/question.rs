@@ -3,7 +3,9 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
+use gx_prog::part::Does;
 use gx_prog::spell::{Leg, Pips, leg};
+use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -84,7 +86,33 @@ pub(in crate::control) fn announced<
     window(cx, seat, f, a)
 }
 
-/// What the cast's required cost part `l` takes.
+/// Whether `l` shows what the caster picks, or puts counters on it: it stays where it is, tapped or not (CR
+/// 701.4a, 701.68a).
+fn stays(l: &Leg) -> bool {
+    let p = l.part();
+    p.picked() && matches!(p.does, Does::Show | Does::Put)
+}
+
+/// What fits part `l` of the cost of `o`, as objects of the question.
+fn fitting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    o: ObjRef,
+    l: &Leg,
+    a: &mut Asked,
+) -> Result<u32, Skip> {
+    let (mut from, mut room) = (0u32, Ok(()));
+    costs::each(cx, o, seat, l, |c| {
+        match a.obj(c.slot) {
+            Ok(i) => from |= 1 << i,
+            Err(e) => room = Err(e),
+        }
+        room.is_ok()
+    })?;
+    room.map(|()| from)
+}
+
+/// What the part `l` of the cast's own cost takes.
 fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -96,11 +124,22 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.owes_life(l.n);
         return Ok(());
     }
-    if passive(l) {
+    if passive(l) || a.without == Without::Others {
+        return Ok(());
+    }
+    let power = spell_legs::taps_power(l.kind);
+    if a.packed && (power || stays(l)) {
+        let from = fitting(cx, seat, o, l, a)?;
+        a.measured |= measures(l) || power;
+        a.keyed |= keyed(l);
+        if power {
+            a.power = Some((from, l.n));
+        } else {
+            a.near = Some((from, u8::try_from(l.picks()).map_err(|_| Skip::Room)?));
+        }
         return Ok(());
     }
     let how = match how(l.kind) {
-        _ if a.without == Without::Others => return Ok(()),
         // What a cost paid from two zones does to the permanent (CR 701.61a).
         None => match mixed::field(l.kind) {
             None if a.without == Without::Unknown => return Ok(()),
@@ -108,15 +147,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         },
         Some(how) => how,
     };
-    let (mut from, mut room) = (0u32, Ok(()));
-    costs::each(cx, o, seat, l, |c| {
-        match a.obj(c.slot) {
-            Ok(i) => from |= 1 << i,
-            Err(e) => room = Err(e),
-        }
-        room.is_ok()
-    })?;
-    room?;
+    let from = fitting(cx, seat, o, l, a)?;
     let n = u8::try_from(l.n).map_err(|_| Skip::Room)?;
     if how == How::Yard {
         a.picks(&l.filter, true);

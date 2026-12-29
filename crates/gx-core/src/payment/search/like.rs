@@ -53,6 +53,7 @@ impl Like {
         for p in play.own {
             out.wants(p.from as u8, p.set);
         }
+        out.hand |= play.near.map_or(0, |n| n.0);
         let wanted = Wanted::new(seat, play, rows, help);
         out.free = free(seat, rows, &wanted);
         out.life = wanted.life;
@@ -124,6 +125,8 @@ impl Like {
             || mine.len() != other.len()
             || !sets.iter().all(|&s| both(s))
             || !play.own.iter().all(|p| both(p.set))
+            || !play.near.is_none_or(|n| both(n.0))
+            || !(play.power).is_none_or(|p| both(p.set) && at(&p.of, x) == at(&p.of, y))
         {
             return false;
         }
@@ -228,6 +231,8 @@ impl Wanted {
         for p in play.own {
             out.takes(p.goes, p.set);
         }
+        out.tap |= play.power.map_or(0, |p| p.set);
+        out.here |= play.near.map_or(0, |n| n.0);
         out.tap |= bits(help).fold(0, |s, i| s | bit(at(&seat.row, i).obj));
         out.here |= out.tap;
         out

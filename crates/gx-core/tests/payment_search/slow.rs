@@ -306,7 +306,8 @@ impl Try<'_> {
     /// Whether the play is paid from the pool of `s`, with every choice of what its parts take.
     fn end(&self, s: &State) -> bool {
         let play = self.ask.play;
-        let gone = play.keep & !s.field != 0;
+        let near = |(set, n): (Set, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();
+        let gone = play.keep & !s.field != 0 || !play.near.is_none_or(near);
         if gone || play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
             return false;
         }
@@ -315,6 +316,22 @@ impl Try<'_> {
 
     fn parts(&self, s: &State, i: usize, taps: Set, gone: Set) -> bool {
         let play = self.ask.play;
+        if i == play.own.len()
+            && let Some(p) = play.power
+        {
+            let left = p.set & s.field & !s.tapped & !taps;
+            // Every set of them, the empty one too.
+            let mut x = left;
+            loop {
+                if p.pays(x) && self.parts(s, i + 1, taps | x, gone) {
+                    return true;
+                }
+                if x == 0 {
+                    return false;
+                }
+                x = (x - 1) & left;
+            }
+        }
         let Some(p) = play.own.get(i) else {
             let mut helpers: Vec<(Set, u8)> = Vec::new();
             let rows = self.ask.seat.rows().iter().enumerate();

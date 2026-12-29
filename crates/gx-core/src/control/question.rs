@@ -162,6 +162,14 @@ pub struct Asked {
     n: usize,
     own: [Take; OWN],
     m: usize,
+    /// The packed search asks, which holds the two parts below; the judge holds neither.
+    pub(super) packed: bool,
+    /// A part of the play's own cost that taps objects with a total power: what fits, and the total (CR
+    /// 702.194a).
+    pub(super) power: Option<(u32, u16)>,
+    /// One that does something to objects which stay where they are: what fits, and how many (CR 701.4a,
+    /// 701.68a).
+    pub(super) near: Option<(u32, u8)>,
     /// The parts of the play's own cost that take its own source and no other card, a bit each.
     itself: u8,
     /// The part of it that can be paid from two zones, if one is ([`mixed`]).
@@ -329,32 +337,37 @@ pub struct Facts<'a> {
     pub delve: u32,
 }
 
+/// The question of a play that takes nothing and has no mana.
+const NOTHING: Question<'static> = Question {
+    pool: [0; gx_state::event::mana::CELLS],
+    life: 0,
+    total: [0; 8],
+    admit: 0,
+    uses: &[],
+    fees: &[],
+    own: &[],
+    tapped: 0,
+    gone: 0,
+    yard: 0,
+    delve: 0,
+    delves: false,
+    given: false,
+    fed: false,
+    more: false,
+};
+
 impl Asked {
     /// Nothing asked yet.
     pub(super) fn new() -> Self {
-        let q = Question {
-            pool: [0; gx_state::event::mana::CELLS],
-            life: 0,
-            total: [0; 8],
-            admit: 0,
-            uses: &[],
-            fees: &[],
-            own: &[],
-            tapped: 0,
-            gone: 0,
-            yard: 0,
-            delve: 0,
-            delves: false,
-            given: false,
-            fed: false,
-            more: false,
-        };
         Self {
-            q,
+            q: NOTHING,
             uses: [Use::default(); USES],
             n: 0,
             own: [Take::default(); OWN],
             m: 0,
+            packed: false,
+            power: None,
+            near: None,
             itself: 0,
             mixed: None,
             fees: [Fee::default(); FEES],

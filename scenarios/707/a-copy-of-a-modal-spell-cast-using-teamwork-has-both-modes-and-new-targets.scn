@@ -1,0 +1,55 @@
+# A copy of a spell cast using teamwork has both modes too, and new targets for each
+scenario a-copy-of-a-modal-spell-cast-using-teamwork-has-both-modes-and-new-targets
+cites 707.10 700.2g
+source cr-rule 707.10
+seats 4
+format commander
+tag cost cast oracle
+
+def "Card Under Test" oracle 39f2a632-30d2-4b35-9e7f-fef27713a4f7
+def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+def "Copier" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p1 hand "Copier" as @c
+card p1 battlefield "Giant" as @g
+card p1 battlefield "Ogre" as @o
+card p2 battlefield "Ox" as @w
+card p2 battlefield "Ox" as @x
+mana p1 {1}{B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s kick 1 target @o target @w
+p1 choose @g
+p1 choose done
+p1 cast @c target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @g
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @o deathtouch
+has-keyword @g deathtouch
+toughness @w 2
+toughness @x 2
+pool p1 0

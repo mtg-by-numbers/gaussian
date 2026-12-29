@@ -225,6 +225,14 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
             gone |= x;
         }
     }
+    let strong = play.power.map_or(0, |p| p.set & s.field & !s.tapped & !taps);
+    must!(
+        plan.power & !strong == 0 && play.power.is_none_or(|p| p.pays(plan.power)),
+        "the power is not there: {:b}",
+        plan.power
+    );
+    let near = |(set, n): (u32, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();
+    must!(play.near.is_none_or(near), "what the cost shows is gone");
     must!(
         plan.delve & !(play.delve & s.yard) == 0 && plan.delve & gone == 0,
         "a card pays that can't"

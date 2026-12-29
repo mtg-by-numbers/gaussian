@@ -5,7 +5,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::casting::{self, Casting};
-use gx_prog::spell::{Pips, Spell};
+use gx_prog::spell::{Leg, Pips, Spell};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -18,8 +18,8 @@ use super::super::question::ask::Announced;
 use super::super::question::packed::{Of, Price};
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
 use super::{
-    ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, kick_cost, modes, origin,
-    total,
+    ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, flex, modes, origin,
+    required_cost, total,
 };
 use crate::legal::{Sink, class, code};
 use crate::{cost, mana};
@@ -306,6 +306,24 @@ fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     costmods::taxed::whole::announced::optional::kicks(cx, f, (o, spell), rec, n)
 }
 
+/// The part that is no mana of the optional cost chosen in `addl`, if one has such a part (CR 702.33a,
+/// 601.2h).
+pub(super) fn leg<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+    addl: u16,
+) -> Option<Leg> {
+    let chosen = |i: &usize| addl & casting::kick::bit(*i) != 0;
+    let mut legs = (0..2).filter(chosen).filter_map(|i| at(g, prog, slot, i));
+    legs.find(|r| r.alt.kind != 0).map(|r| r.alt)
+}
+
+/// Whether `rec` has a part that is no mana. Engine point (CR 118.3): wrong, no one looks at it.
+fn has_part(rec: &Casting) -> bool {
+    rec.alt.kind != 0 && !gx_state::mutant::on("kick-sacrifice-unchecked")
+}
+
 /// Whether a single kicker or entwine record `rec` is affordable and (for
 /// entwine, CR 702.42a, 601.2c) all modes have legal targets.
 fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -322,9 +340,14 @@ fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         p.pays_total(cx, seat, rec.pips)?
     };
-    Ok(paid
-        && kick_cost::payable(cx, seat, o, rec)?
-        && (!rec.entwine() || modes::all_feasible(cx, cx.env.derive.prog, spell, o.slot, seat)?))
+    let modes = !rec.entwine() || modes::all_feasible(cx, cx.env.derive.prog, spell, o.slot, seat)?;
+    if !paid || !modes || !has_part(rec) {
+        return Ok(paid && modes);
+    }
+    // One optional cost of a face has such a part (`gx-compile::casting::kick`).
+    let i = (0..2).find(|&i| at(cx.g, cx.env.derive.prog, o.slot, i).is_some_and(|r| has_part(&r)));
+    let chosen = casting::kick::bit(i.unwrap_or(0));
+    required_cost::together(cx, (p.f, seat, o), (&rec.alt, chosen), (p, &rec.pips))
 }
 
 /// Read-only pricing context for kicker payability (CR 601.2f).
@@ -493,15 +516,30 @@ impl Pay {
         question::ask::announced(cx, (self.f, seat), t)
     }
 
-    /// What the payment search says of the same as the frame has its other part; `None`: not known.
+    /// What the payment search says of the cost with `extra` more, as the frame has its other part;
+    /// `None`: not known.
     #[cold]
     pub(super) fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
+        extra: &Pips,
     ) -> Option<bool> {
-        let total = self.total(self.prior);
-        question::choice::pays(cx, seat, Of::Window(self.f), Price { total, life: 0 })
+        let o = super::obj(cx, self.f);
+        let (symbols, mut known) = (flex::to_come(cx, self.f, o), true);
+        for at in self.each() {
+            let said = question::choice::some_way(symbols, &mut |more, life| {
+                let kicks = checked_add_times(&self.prior, extra, 1);
+                let total = at.total(checked_add_times(&kicks?, more, 1)?);
+                question::choice::pays(cx, seat, Of::Window(self.f), Price { total, life })
+            });
+            match said {
+                Some(true) => return said,
+                Some(false) => {}
+                None => known = false,
+            }
+        }
+        known.then_some(false)
     }
 
     /// [`Self::pays_extra`], for a spell with `{X}` whose modifiers differ with X at some allowed X
@@ -698,7 +736,7 @@ pub(super) fn any_paid<
             additional,
             ..*base
         };
-        if kick_cost::payable(cx, seat, obj, rec)?
+        if (!has_part(rec) || required_cost::leg_payable(cx, obj, seat, &rec.alt)?)
             && origin::printed_testable_for(cx, seat, (slot, card, face), &ks, memo, branch)?
         {
             ok = true;

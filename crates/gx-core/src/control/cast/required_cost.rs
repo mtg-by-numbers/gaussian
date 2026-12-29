@@ -32,6 +32,7 @@
 
 use gx_prog::casting::{Casting, flag};
 use gx_prog::spell::{Leg, Pips, Spell, leg};
+use gx_prog::spell_legs;
 use gx_state::event::{EmitStore, mana::CELLS};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -41,6 +42,7 @@ use gx_view::derive::Program;
 use super::super::question::offered;
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
+use crate::control::activate::costs::power;
 use crate::control::activate::{
     Met, SLOT_WORDS, buries, digs, pays_for_taps, try_potential_into_without_life,
 };
@@ -146,11 +148,10 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     c: &Casting,
 ) -> Result<(bool, bool), StepError> {
     let pay = kick::Pay::build(cx, f, seat, spell, (o, false))?;
-    let sac = leg_payable(cx, o, seat, &c.alt)?
-        || match &pay {
-            Some(p) => refilled(cx, seat, &c.alt)? && by_leg(cx, f, seat, p),
-            None => false,
-        };
+    let sac = match &pay {
+        Some(p) => together(cx, (f, seat, o), (&c.alt, ASKED), (p, &[0; 8]))?,
+        None => leg_payable(cx, o, seat, &c.alt)?,
+    };
     let mana = match pay {
         // The wrong engine (scoped point `CostChoiceAskedByOneWalk`) looks once.
         Some(p) if gx_state::mutant::on("cost-choice-asked-by-one-walk") => p.pays_extra(c.pips),
@@ -160,21 +161,28 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((sac, mana))
 }
 
-/// Whether the search says that the cast in frame `f` can be paid with the leg of its cost choice (CR
-/// 601.2b, 601.2g).
-fn by_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether the cast of `o` in frame `f` can be paid with part `l` too, once the caster says `answer`, and
+/// `more` mana: the search is asked about the whole cost, as one object can be the part or the mana that it
+/// makes, not both (CR 601.2b, 601.2g, 601.2h, 118.3). Where it does not know, what is there now decides.
+pub(super) fn together<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    p: &kick::Pay,
-) -> bool {
+    (f, seat, o): (FrameRef, u8, ObjRef),
+    (l, answer): (&Leg, u16),
+    (p, more): (&kick::Pay, &Pips),
+) -> Result<bool, StepError> {
+    let there = leg_payable(cx, o, seat, l)?;
+    // Engine point (CR 118.3): wrong, the part and the mana are asked about apart.
+    let apart = there && gx_state::mutant::on("chosen-part-asked-apart");
+    if apart || !there && !refilled(cx, seat, l)? {
+        return Ok(there);
+    }
     let at = f.at as usize + ADDL_AT;
     let said = real::within(cx, |cx| {
         let addl = cx.read(at, 2);
-        cx.set(at, 2, addl | u64::from(ASKED))?;
-        Ok(p.searched(cx, seat))
+        cx.set(at, 2, addl | u64::from(answer))?;
+        Ok(p.searched(cx, seat, more))
     });
-    matches!(said, Ok(Some(true)))
+    Ok(said.ok().flatten().unwrap_or(there))
 }
 
 /// Whether the leg `l`, which cannot be paid now, takes cards of the graveyard where the cost of a mana
@@ -394,14 +402,18 @@ pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     l: &Leg,
 ) -> Result<bool, StepError> {
     // CR 107.3a: X may be 0, which pays nothing (of life, cards or permanents).
-    if gx_prog::spell_legs::pays_x(l.kind) {
+    if spell_legs::pays_x(l.kind) {
         return Ok(true);
     }
     if l.kind == leg::LIFE {
         return Ok(super::super::pay::can_pay_life(cx, seat, i32::from(l.n)));
     }
-    if l.kind == gx_prog::spell_legs::REVEAL_HAND {
+    if l.kind == spell_legs::REVEAL_HAND {
         return Ok(true);
+    }
+    if spell_legs::taps_power(l.kind) {
+        let fits = costs::fitting(cx, (o, seat), l)?;
+        return Ok(power::reach(cx, &fits, l.kind) >= i64::from(l.n));
     }
     Ok(costs::count(cx, o, seat, l)? >= blight_leg::owed(l))
 }

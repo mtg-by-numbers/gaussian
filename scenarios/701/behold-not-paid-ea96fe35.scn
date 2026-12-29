@@ -1,0 +1,41 @@
+# The optional behold cost is not paid. No surveil.
+scenario behold-not-paid-ea96fe35
+cites 701.4a 601.2b
+source cr-rule 701.4a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Card Under Test" oracle ea96fe35-88ed-432b-a495-08e787d23d0b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Big" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Stand-in Dragon" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p1 battlefield "Stand-in Giant" as @a
+card p2 battlefield "Stand-in Big" as @w
+card p1 hand "Stand-in Dragon" as @d
+mana p1 {1}{G}
+card p1 library "Stand-in Bear" as @t1
+card p1 library "Stand-in Elf" as @t2
+card p1 library "Stand-in Giant" as @t3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s kick 0 target @a target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @w 3
+damage @a 0
+zone @t1 library
+decision p1 priority

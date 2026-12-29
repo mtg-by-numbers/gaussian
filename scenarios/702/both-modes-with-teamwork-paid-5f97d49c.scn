@@ -1,0 +1,44 @@
+# The teamwork cost is paid: both modes are chosen.
+scenario both-modes-with-teamwork-paid-5f97d49c
+cites 702.194a 700.2
+source cr-rule 702.194a
+seats 4
+format commander
+tag cost cast oracle
+
+def "Card Under Test" oracle 5f97d49c-d0fa-4776-9455-93c1a172cd83
+def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Baloth" oracle 6189cd17-61aa-420a-ba53-5ddaf2bbc2ba
+def "Stone" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p1 battlefield "Giant" as @g
+card p1 battlefield "Ogre" as @o
+card p2 battlefield "Baloth" as @w
+card p2 battlefield "Stone" as @e
+mana p1 {1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s kick 1 target @e target @g target @w
+p1 choose @g
+p1 choose @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @g
+tapped @o
+zone @e graveyard
+damage @w 3
+pool p1 0
+zone @s graveyard

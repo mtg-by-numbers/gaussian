@@ -1855,6 +1855,15 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   702.167a); a forage is one or the other (CR 701.61a). The play has two parts for it (`Play::split`), and
   the search is asked once for each way to divide it, graveyard cards first (`payment::search::divide`): a
   yes to one is a yes, only a no to all is a no. The payment window asks the same way.
+- **An optional cost with a part that is no mana.** Kicker, bargain, conspire, teamwork, "you may behold" and
+  "you may blight" are one record, `flag::KICK` with a leg (CR 702.33a, 601.2b); which kinds of part a cast
+  pays is one flag of the parts table (`gx_prog::part`, `flag::CAST`). It is offered where the search pays the
+  whole cost with it (`required_cost::together`): one permanent is the part or the mana that it makes, not
+  both (CR 118.3).
+- **A part by power, and one that takes nothing away.** Teamwork taps creatures of a total power
+  (`Play::power`; CR 702.194a). At the end of a way to pay, the search tries the strongest creature for it
+  first, and leaves one to help with the mana only with all that help alike. A part that shows a card or puts
+  counters on a creature asks only that so many are still there (`Play::near`; CR 701.4a, 701.68a).
 - **What comes to the graveyard for the play's own cost.** A card that a mana ability puts there can pay
   such a part (CR 601.2g, 601.2h), but never one that takes the source of the ability itself. Where the
   part asks for card types alone, the front face says whether a card will do (CR 712.8a). Where it asks for

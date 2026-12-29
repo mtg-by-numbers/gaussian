@@ -69,7 +69,6 @@ mod forage_leg;
 mod fused_cost;
 mod gift;
 mod kick;
-mod kick_cost;
 pub(crate) mod legend;
 mod list_help;
 mod mode_cost;

@@ -621,15 +621,6 @@ fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     })
 }
 
-/// The refusal of the part `p` of a cost that takes only some kinds, `why` for all but the mana others help
-/// to pay, which the engine asks of no cost yet (CR 701.67a).
-pub(crate) fn no_leg(p: &CostPart, why: &str) -> Refusal {
-    match p {
-        CostPart::Helped { .. } => part_reason(p).into(),
-        _ => why.into(),
-    }
-}
-
 /// The census reason of a cost part no leg is built for, named by its variant.
 pub(crate) fn part_reason(part: &CostPart) -> &'static str {
     match part {
