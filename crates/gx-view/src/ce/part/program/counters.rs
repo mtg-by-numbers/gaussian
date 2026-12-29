@@ -141,6 +141,28 @@ macro_rules! items {
             let _ = (card, face);
             0
         }
+        /// Whether some card of the program is a sticker sheet (CR 123.2): gates every sticker path
+        /// with one test. False by default.
+        fn has_stickers(&self) -> bool {
+            false
+        }
+        /// The sheet that card `card` is, whose static `n` is what its sticker `n + 6` does to its
+        /// object. `None` by default.
+        fn sticker_sheet(&self, card: u16) -> Option<&gx_prog::sticker::Sheet> {
+            let _ = card;
+            None
+        }
+        /// The words of the name with the id `name` (CR 123.6a), by their ids among the program's
+        /// words; kept only when a card is a sheet. None by default.
+        fn name_words(&self, name: u32) -> &[u16] {
+            let _ = name;
+            &[]
+        }
+        /// The id of the name of a card of the program that has exactly these words, 0 for none.
+        fn name_of(&self, words: &[u16]) -> u32 {
+            let _ = words;
+            0
+        }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.
         fn has_sagas(&self) -> bool {

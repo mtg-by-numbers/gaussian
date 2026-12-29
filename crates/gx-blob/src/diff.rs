@@ -116,10 +116,11 @@ const OTHER_STATUS: u16 = !(status::TAPPED
     | status::DEATHTOUCHED
     | status::REVEALED
     | status::SICK
-    | status::PILE_DOWN);
+    | status::PILE_DOWN
+    | status::STICKERED);
 
 /// Every slot field, with its facet (docs/hld/spec/facets.toml).
-const FIELDS: [Field; 35] = [
+const FIELDS: [Field; 36] = [
     ("zone", bit::ZONE, Ref::Plain, |s| u64::from(s.zone)),
     ("incarnation", bit::INCARNATION, Ref::Plain, |s| {
         u64::from(s.incarnation)
@@ -205,6 +206,9 @@ const FIELDS: [Field; 35] = [
     }),
     ("pile", bit::PILE, Ref::Plain, |s| {
         u64::from(s.pile) | u64::from(s.status & status::PILE_DOWN) << 16
+    }),
+    ("stickered", bit::STICKERS, Ref::Plain, |s| {
+        u64::from(s.status & status::STICKERED)
     }),
     ("origin", bit::NEST, Ref::Plain, |s| u64::from(s.origin)),
 ];

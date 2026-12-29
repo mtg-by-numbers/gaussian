@@ -26,7 +26,7 @@ const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
 /// emitting raw packed `"n"`. For other topics, emits operand `"n"`, `"own"`
 /// for an object choice (targets, hand, permanent, or legend choices:
 /// CR 601.2c, 701.9, 701.21, 704.5j), `"src"` (the object, its `"card"` only
-/// where the seat may know it) for each of them but a target, and `"target"`
+/// where the seat may know it) for each of them but a target, `"card"` for a card that goes into a library next, and `"target"`
 /// for `Topic::Target` and for what an entering object attacks or enchants. A source of damage that has ceased to exist (CR 609.7a) is
 /// written as it last was, with `"gone":1`; its `"o"` is the slot of the ability on the
 /// stack that refers to it. A library choice (CR 701.23a) names its slot likewise.
@@ -73,9 +73,31 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
         // `"card"` only where the seat may know it (CR 101.4a, 400.2).
         ref_of(o, f, "src", Ref::Object(slot));
     }
-    if topic == Topic::Target || topic == Topic::Plain && placing(f.g) {
-        ref_of(o, f, "target", legal_operand::target(n));
+    match (topic, slot) {
+        (Topic::Target, _) => ref_of(o, f, "target", legal_operand::target(n)),
+        (Topic::Plain, Some(slot)) if ordering(f.g) => card_of(o, f, slot),
+        (Topic::Plain, _) if placing(f.g) => ref_of(o, f, "target", legal_operand::target(n)),
+        _ => {}
     }
+}
+
+/// The `"card"` in `slot`, for its owner, who orders it among others on their way into a library (CR 401.4): each is
+/// revealed (CR 701.20a), from their hand or from the battlefield.
+fn card_of(o: &mut Out, f: &mut For<'_>, slot: u16) {
+    let s = EmitStore::regions(f.g)
+        .slots
+        .get(usize::from(slot))
+        .copied();
+    if let Some(card) = s.map(|s| s.card).filter(|&c| c != 0) {
+        o.int("card", i64::from(card));
+        f.defs.saw(card);
+    }
+}
+
+/// Whether the open question is which card goes into a library next (CR 401.4).
+fn ordering(g: &mut St) -> bool {
+    let top = EmitStore::regions(g).control.top;
+    choose_frame::placed(g, top).is_some_and(|x| x.object.is_none())
 }
 
 /// The slot of the object that option `n` of the open question about `topic` picks, if it picks one.

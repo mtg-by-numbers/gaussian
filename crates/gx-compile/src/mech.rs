@@ -193,9 +193,10 @@ fn rebound(c: &Card, row: &mut Row) -> Result<(), Refusal> {
 /// The signature bit of a parameterised keyword, 0 for one with none.
 pub fn bit(k: Keyword) -> u64 {
     match k {
-        Keyword::Protection(_) | Keyword::ProtectionFrom(_) | Keyword::ProtectionKeeps(..) => {
-            kw::PROTECTION
-        }
+        Keyword::Protection(_)
+        | Keyword::ProtectionFrom(_)
+        | Keyword::ProtectionKeeps(..)
+        | Keyword::ProtectionOutsideIdentity => kw::PROTECTION,
         Keyword::Landwalk(_) => kw::LANDWALK,
         Keyword::Devoid => kw::DEVOID,
         Keyword::Toxic(_) => kw::TOXIC,
@@ -729,6 +730,16 @@ fn start_your_engines(row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Landwalk of the byte `m` (CR 702.14a): one quality beside basic land types fits a face.
+fn landwalk(m: u8, row: &mut Row) -> Result<(), Refusal> {
+    let (cur, new) = (row.mech.landwalk >> 5, m >> 5);
+    if m == 0 || cur != 0 && new != 0 && cur != new {
+        return Err("engine:landwalk variant".into());
+    }
+    row.mech.landwalk |= m;
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into. `st` numbers the subtypes a filter names
 /// (CR 205.3).
@@ -742,19 +753,11 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::ProtectionFrom(f) => return protection_from(f, row, st),
         // CR 702.16n: only an Aura's grant says it.
-        Keyword::ProtectionKeeps(..) => return Err("engine:protection quality".into()),
-        Keyword::Landwalk(m) => {
-            if *m == 0 {
-                return Err("engine:landwalk variant".into());
-            }
-            let cur = row.mech.landwalk >> 5;
-            let new = *m >> 5;
-            if cur != 0 && new != 0 && cur != new {
-                return Err("engine:landwalk variant".into());
-            }
-            row.mech.landwalk |= *m;
-            return Ok(());
+        // CR 702.16a: a printed one would read who controls it at each check.
+        Keyword::ProtectionKeeps(..) | Keyword::ProtectionOutsideIdentity => {
+            return Err("engine:protection quality".into());
         }
+        Keyword::Landwalk(m) => return landwalk(*m, row),
         Keyword::Devoid => {
             row.colours = 0;
             return Ok(());

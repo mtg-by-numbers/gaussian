@@ -308,17 +308,21 @@ snow pip accepts any unit with `snow`.
   by augmenting paths; a `Supply` with multi-unit buckets by one table over the
   cost's pips (below). A restricted unit pays only when the cost admits its class (CR 106.6).
 - A rider unit (class byte `0x80 | row`, `gx_prog::mana_rider`) pays anything; its row of
-  `Program::mana_riders` (at most 128) says which spells it counts for and what a unit spent
-  on one does: haste, or a delayed trigger (CR 603.7a). Pay marks the spell with the units
-  spent on each row (`link::MANA_WHEN_SPENT`, inside the cast's undo mark); as it becomes cast
-  one trigger of the row's routine is pended for each unit (CR 603.3, 601.2i, 734.1).
-  A haste row (`grant`: until end of turn, or with no end) marks the spell once however many
-  units paid it; the permanent it becomes has the haste once (CR 400.7, 611.2c, 702.10).
-  A row may name the spells by a creature subtype or by a creature type shared with a commander
-  the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m), tested by
-  `mana_rider::SHARES_COMMANDER_TYPE`. A rider over one mana of the commander's identity
-  (`ManaWhenSpent::identity`) compiles to one ability per colour of it (CR 106.1, 903.4f).
-- Row 127 (`mana_rider::PERSIST_ROW`, class `0xFF`, test `PERSISTS`) is mana that does not empty
+  `Program::mana_riders` (at most 128) says which spells it counts for (`spells`: one filter, read by
+  the judge of what mana is for, `control::admit::spell_passes`) and what a unit spent on one does: it
+  gives the spell something (`gives`), or makes a delayed trigger (`routine`; CR 603.7a). Pay marks the
+  spell with the units spent on each row (`link::MANA_WHEN_SPENT`, inside the cast's undo mark); as it
+  becomes cast one trigger of the row's routine is pended for each unit (CR 603.3, 601.2i, 734.1).
+  Haste (until end of turn, or with no end) marks the spell once however many units paid it; the
+  permanent it becomes has the haste once (CR 400.7, 611.2c, 702.10). A +1/+1 counter to enter with is
+  added for each unit (`link::ENTERS_WITH_PLUS`; CR 614.1c); one for each cast from the command zone is
+  counted as the spell becomes cast, so that cast counts too (CR 903.8). A spell that can't be countered
+  is marked `link::SPELL_UNCOUNTERABLE` (CR 101.2).
+  A row with no filter counts for a creature spell that shares a creature type with a commander the
+  caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m). The compiler reads the
+  mark as a wrapper round any production (`Effect::AddManaMarked`), as it does a restriction: a choice
+  of colours is one ability for each colour (CR 106.1, 903.4f).
+- Row 127 (`mana_rider::PERSIST_ROW`, class `0xFF`) is mana that does not empty
   as steps end (CR 106.4, 500.5, 611.2a): it counts for no spell, the payer spends it after a plain
   unit of the same type (CR 601.2h), and the cleanup step's 514.2 turns it plain
   (`control::step::pool::wear`); `Effect::AddManaPersists` compiles to it.
@@ -328,8 +332,16 @@ snow pip accepts any unit with `snow`.
   answers: a row of `mana_riders` or `mana_only` with a `Mark` (`mana_rider::marked`, the one place), so it
   pays what the unmarked unit pays (CR 106.6). Pay counts the units of each question on the spell
   (`link::MANA_FROM`), which the permanent keeps. A program whose rows do not hold every set of answers
-  refuses `compile:mana sources`; a marked source that makes persisting mana, or mana of its chosen
-  type, is a capacity stall. Only the mana of a cast is kept: an ability that asks what activated it refuses.
+  refuses `compile:mana sources`. Persisting units have their marked rows from 96 up
+  (`mana_rider::PERSIST_FROM`), the odd ones until end of turn, and turn into marked plain mana; a card that
+  makes mana of its chosen type and passes a question as printed refuses `compile:mana sources`, and one that
+  comes to pass it in the game is a capacity stall. Only the mana of a cast is kept: an ability that asks what activated it refuses.
+  "Using mana produced by this" asks of one permanent, so its question is of the name of that face
+  (`mana_rider::of_itself`), no other may ask of a name, and the permanent whose mana a player has holds
+  `link::PRODUCED` for it until another of the name takes it over: the ability hears a spell when its own source
+  does. Two permanents of different names have two questions and stand in one pool; a second one of the same name
+  that makes mana while the first one's is still in that pool is a capacity stall (`mana::spent::produce`). An
+  entry grant of counters asks the mana spent on what enters (`entering::spell_fact`, CR 614.12).
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
@@ -963,6 +975,21 @@ leaves the targets legal (`x::alt_some`); the listing reads that, and the announ
 asks "which cost" only while both ways have such an X. A mode (601.2b) is offered when
 one X the caster can pay serves it, every mode chosen before it and as many more as the
 spell needs (`modes::at_x::offered`).
+
+#### What an activation costs
+
+A change of what activated abilities cost (CR 602.2b, 601.2f) is a row
+of the same cost modifiers, marked `flag::ABILITIES`: `which` is the word for the sort of ability a trigger hears by
+(`ability_sort`), the filter reads the ability's source, or with `TARGETING` its target. The walk over the
+sources is the one the spells use (`costmods::each_source`). A program with such a row says so on each ability it reads
+out (`Ability::priced`, in the unused `effect.additional`); `activate::ability_of` and the activation's frame
+then count the changes in the ability's cost (`activate::costs::reduce::price`), so that each question whether it costs mana
+reads the changed cost: an ability that cost none has one now, one reduced to nothing still pays `{0}` (118.5). What
+asks about the target is added where a target's own reduction is (`reduce::locked`): the least of the targets
+for the listing, the chosen one for the total. Only generic mana is changed, first more and then less
+(118.7a); what the printed cost has too little of comes off the mana that X adds (`Ability::cut_left`, 107.3a).
+A mana ability meets none: the compiler refuses a rule that would (`engine:cost of a mana ability`), because
+the payment's search reads the printed one. In a program without a row the cost is one byte test for an ability.
 
 #### Coupled sources (no exact layer)
 

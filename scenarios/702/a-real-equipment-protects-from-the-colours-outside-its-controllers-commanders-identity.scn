@@ -1,0 +1,111 @@
+# An Equipment gives protection from each colour outside its controller's commander's colour identity (CR 903.4, 702.16a): with a white
+# and blue commander its creature may be the target of a white spell and not of a red one. Under a player with a colourless commander
+# it is protected from white too, and from nothing colourless; under a player with no commander from nothing.
+scenario a-real-equipment-protects-from-the-colours-outside-its-controllers-commanders-identity
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Captain's Mail" oracle cae166de-e681-40a0-83a8-3c17cf40e2fc
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Old King" oracle 55dfe722-7487-4d25-b90c-e6ad2c82a671
+def "Grey Regent" oracle 19fd953c-b6d4-457f-b85f-b681c5b0e341
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Harsh Note" oracle 1657be64-b38f-4074-a743-bf558dc57901
+def "Nine Staff" oracle 48d9f488-4ebb-4fdb-a568-6930fc2f5416
+
+[setup]
+autopay
+commander p1 "Old King" battlefield as @k
+commander p2 "Grey Regent" battlefield as @q
+card p1 battlefield "Plain Cub" as @bear
+card p1 battlefield "Plain Cub" as @cub
+card p1 battlefield "Plain Cub" as @cub2
+card p1 battlefield "Plain Cub" as @cub3
+card p1 battlefield "Captain's Mail" attached @bear as @m
+card p3 battlefield "Nine Staff" as @own
+card p2 battlefield "Nine Staff" as @own2
+card p1 battlefield "Nine Staff" as @n
+card p1 hand "Stand-in Spark" as @s
+card p1 hand "Harsh Note" as @a
+card p1 hand "Stand-in Spark" as @s2
+card p1 hand "Harsh Note" as @a2
+mana p1 {R}{R}{1}{1}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+stats @bear 5 5
+
+[actions]
+p1 cast @s
+
+[expect]
+not-offered target @bear
+offered target @cub
+
+[actions]
+p1 choose target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a
+
+[expect]
+offered target @bear
+
+[actions]
+p1 choose target @cub2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op EXCHANGE_CONTROL @m @own2
+p1 activate @n
+
+[expect]
+controller @m p2
+stats @bear 5 5
+offered target @bear
+
+[actions]
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a2
+
+[expect]
+not-offered target @bear
+
+[actions]
+p1 choose target @cub3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op EXCHANGE_CONTROL @m @own
+p1 cast @s2
+
+[expect]
+controller @m p3
+offered target @bear
+
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+stats @bear 5 5

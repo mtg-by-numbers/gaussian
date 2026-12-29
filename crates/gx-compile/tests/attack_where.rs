@@ -77,3 +77,28 @@ fn an_effect_on_attacks_is_about_the_creatures_of_its_players() {
     assert_eq!(c.scope, CheckScope::ThatPlayers);
     assert_ne!(c.flags & flags::OR_PLANESWALKERS, flags::OR_PLANESWALKERS);
 }
+
+/// The same ban on everyone's creatures names them itself, by the effect's own live set, and holds no player
+/// (CR 508.1c, 611.2c).
+#[test]
+fn an_effect_on_all_attacks_names_the_creatures_of_its_live_set() {
+    use gx_ir::filter::{CardType, Zone};
+    let rule = Rule::CantAttackYou {
+        what: gx_ir::rule::Attacked::Player,
+        owner: false,
+    };
+    let on = |filter| ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    };
+    let of = |f| gx_compile::combat::attack_where_live(&rule, &on(f), &Subtypes::default());
+    let c = of(Filter::Type(CardType::Creature)).unwrap();
+    assert_eq!((c.kind, c.scope), (Kind::CantAttackYou, CheckScope::AllCreatures));
+    assert_eq!(c.flags & flags::OR_PLANESWALKERS, 0);
+    let yours = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(gx_ir::filter::Relation::You),
+    ]);
+    assert!(of(yours).is_err());
+}

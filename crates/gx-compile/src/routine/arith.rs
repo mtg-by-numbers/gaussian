@@ -284,7 +284,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::ConvokeCount(_) => Err("engine:convoke count outside an entry".into()),
         Expr::RollDie(sides) => super::dice::roll(*sides, t),
         Expr::PickNumber(lo, hi) => super::choose_type::number(*lo, *hi, t),
-        Expr::ChosenNumber => super::choose_type::chosen_number(t),
+        Expr::ChosenNumber | Expr::ChosenColour => super::choose_type::chosen(x, t),
         Expr::Secret(a) => super::secret::read(*a, t),
         Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
         Expr::Max(a, b) if let Some((a, b)) = apart(a, b) => difference(a, b, c, t),

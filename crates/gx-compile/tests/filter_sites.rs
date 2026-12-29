@@ -380,6 +380,7 @@ fn listed(f: &Filter) {
         | F::HasDealtDamage { .. }
         | F::CreatedWith
         | F::ThisTurn(_)
+        | F::Stickered(_)
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
         | F::SharesWithSet(..)
@@ -630,6 +631,7 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
             (
                 "cost change",
                 Ability::CostMod(Box::new(CostMod {
+                    of: gx_ir::costred::Priced::Spells,
                     who: Who::You,
                     spells: f.clone(),
                     pips: vec![(None, 1)],

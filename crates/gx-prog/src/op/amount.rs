@@ -35,7 +35,7 @@ pub const AMOUNTS: [(Opcode, usize); 19] = [
 ];
 
 /// Ops with a `val` operand that is not an amount, each with the reason.
-pub const NOT_AMOUNTS: [(Opcode, &str); 30] = [
+pub const NOT_AMOUNTS: [(Opcode, &str); 32] = [
     (
         Opcode::ForEachSeat,
         "a set of players: its code, or the word that keeps who was in it",
@@ -77,6 +77,11 @@ pub const NOT_AMOUNTS: [(Opcode, &str); 30] = [
         "sets life: the CR 107.1b exception, a negative total is real (CR 119.5)",
     ),
     (Opcode::AddMana, "a mana word"),
+    (Opcode::ChooseSticker, "the kinds of sticker to choose from"),
+    (
+        Opcode::PutSticker,
+        "a sheet, and the number of a sticker on it",
+    ),
     (Opcode::PoolCount, "a mana type"),
     (Opcode::Designate, "a designation's value"),
     (

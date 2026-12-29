@@ -342,12 +342,14 @@ pub struct GrantedStatic<'a> {
     pub cost_mods: &'a [gx_prog::costmod::CostMod],
     /// The keywords it says the grantee has, as `Program::words` (CR 113.10).
     pub words: u16,
+    /// The replacement effects its grantee has by it (CR 113.10, 614.1a), each "this object" the grantee.
+    pub repl: &'a [crate::repl_index::ReplDef],
 }
 
 impl GrantedStatic<'_> {
     /// A granted static with `parts` parts and condition code `cond`.
     #[rustfmt::skip]
     pub const fn new(parts: u8, cond: u8) -> Self {
-        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None, cost_mods: &[], words: 0 }
+        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None, cost_mods: &[], words: 0, repl: &[] }
     }
 }

@@ -343,6 +343,10 @@ fn row<'p, G: EmitStore + ?Sized>(
     if f.reads_chosen() {
         crate::chosen::fill_cx(g, &mut fx);
     }
+    // CR 303.4: "enchanted player's" is read off the source as it is.
+    if f.reads_attached() {
+        fx.attached = crate::trigger::attached_of(g.regions().slots, e.source);
+    }
     Some((f, fx))
 }
 

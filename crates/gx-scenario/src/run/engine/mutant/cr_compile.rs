@@ -339,6 +339,7 @@ impl super::Mutation {
             Self::Paradigm(m) => super::paradigm::toggle(m),
             Self::BanPeriod(m) => super::ban_period::toggle(m),
             Self::BanKept(m) => super::ban_kept::toggle(m),
+            Self::NamedPlayer(m) => super::named_player::toggle(m),
             Self::GivenKeyword(m) => super::given_keyword::toggle(m),
             Self::Cipher(m) => super::cipher::toggle(m),
             Self::CountExt(m) => super::count_ext::toggle(m),
@@ -380,6 +381,7 @@ impl super::Mutation {
             Self::EventFacts(m) => super::event_facts::toggle(m),
             Self::SmallLimits(m) => super::small_limits::toggle(m),
             Self::CameInstead(m) => super::came_instead::toggle(m),
+            Self::LibraryEnds(m) => super::library_ends::toggle(m),
             _ => None,
         }
     }

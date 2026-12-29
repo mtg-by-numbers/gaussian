@@ -18,8 +18,9 @@
 
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, active_defs, cant_bit, class, commander,
-    commander_here, counters, entry_from, entry_of, everywhere, filter, flags, junkyard, put_u16,
-    qual, rebound, regen_def, routine, same, shield_def, skip_step, u16_at, unearth, yard_grant,
+    commander_here, counters, entry_from, entry_of, everywhere, filter, flags, given, junkyard,
+    put_u16, qual, rebound, regen_def, routine, same, shield_def, skip_step, u16_at, unearth,
+    yard_grant,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -32,7 +33,7 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{self, ZoneClass, status};
 
 /// This view's owed set (gx-state `OWED_READS`).
-const OWED: usize = 1;
+pub(crate) const OWED: usize = 1;
 
 /// Bucket sets the kept words take, from the top id down: the source-slot
 /// set (S bits: four E-bit sets, E = S/4), then one for the counts.
@@ -190,8 +191,9 @@ fn full(
         cant_kinds: 0,
         grants,
     };
+    let given = given::Given::of(r.prog, (ch, r.parts.chars_spill), facts.n);
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        add_slot(&mut b, r.prog, facts, (ch, copies), rules, si, slot)?;
+        add_slot(&mut b, r.prog, facts, (ch, copies, given), rules, si, slot)?;
     }
     finish(b, r.prog, facts, rules, ch, true)
 }
@@ -210,6 +212,7 @@ fn slots(
     let parts = &mut *r.parts;
     let copies = crate::chars::copies(parts.ce_orders);
     let (dr, buf, ch) = (&parts.dr, &mut *parts.repl_index, &*parts.chars);
+    let given = given::Given::of(prog, (ch, parts.chars_spill), facts.n);
     let src = sources_at(&lay);
     let bytes = facts.slots.len() / 8;
     // The old sources' heads go back to NIL: each is written again below.
@@ -218,10 +221,10 @@ fn slots(
         put_u16(buf, lay.by_object() + 2 * si, NIL);
     }
     derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        let on = facts
-            .slots
-            .get(si)
-            .is_some_and(|sl| has_entries(prog, facts, (ch, copies), rules, grants.mask(), si, sl));
+        let on = facts.slots.get(si).is_some_and(|sl| {
+            has_entries(prog, facts, (ch, copies), rules, grants.mask(), si, sl)
+                || given::here(given, sl, si)
+        });
         put_bit(buf, src, si, on);
         false
     });
@@ -238,7 +241,7 @@ fn slots(
     let mut at = Ones::new(b.buf, src, bytes);
     while let Some(si) = at.next_in(b.buf) {
         if let Some(slot) = facts.slots.get(si) {
-            add_slot(&mut b, prog, facts, (ch, copies), rules, si, slot)?;
+            add_slot(&mut b, prog, facts, (ch, copies, given), rules, si, slot)?;
         }
     }
     finish(b, prog, facts, rules, ch, true)
@@ -334,6 +337,7 @@ fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let prev_mask = buf.get(grants_at(lay)).copied().unwrap_or(0);
     let src = sources_at(lay);
     let rf = ReplFlags::of(r.prog, f.n);
+    let given = given::Given::of(r.prog, (ch, r.parts.chars_spill), f.n);
     let by_obj = buf
         .get(lay.by_object()..lay.by_object() + 2 * f.slots.len())
         .unwrap_or(&[])
@@ -341,11 +345,15 @@ fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
         .0;
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
         match by_obj.get(si).map_or(NIL, |b| u16::from_le_bytes(*b)) {
-            NIL => bit_at(buf, src, si) || lists_fast(r.prog, f, (ch, copies), prev_mask, rf, si),
+            NIL => {
+                bit_at(buf, src, si)
+                    || lists_fast(r.prog, f, (ch, copies), prev_mask, rf, si)
+                    || f.slots.get(si).is_some_and(|sl| given::here(given, sl, si))
+            }
             // A source stays quiet when a rebuild would write its entries again.
             head => {
-                let flags = (prev_mask, rf.attractions);
-                !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), flags, si, head)
+                let kept = (prev_mask, rf.attractions, given);
+                !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), kept, si, head)
             }
         }
     })
@@ -538,13 +546,13 @@ fn has_entries(
         }
 }
 
-/// Adds slot `si`'s entries, then its counter rules entries (122.1c,
+/// Adds slot `si`'s entries and those it was given, then its counter rules entries (122.1c,
 /// 122.1h), its 903.9b and unearth rules entries, and keeps its source bit.
 fn add_slot(
     b: &mut Build<'_>,
     prog: &dyn Program,
     facts: &Facts<'_>,
-    (ch, copies): (&[u8], bool),
+    (ch, copies, given): (&[u8], bool, Option<given::Given<'_>>),
     rules: u8,
     si: usize,
     slot: &Slot,
@@ -584,6 +592,7 @@ fn add_slot(
         skip_step::add(b, prog, (copies, facts.piles), (slot, ch, si, src), false)?;
         granter = yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot);
     }
+    given::add(b, given, (slot, si, src))?;
     counters::add(b, facts, slot, si)?;
     if rules & COMMANDERS != 0 && commander_here(slot, facts.n) {
         commander::add(b, slot, si, facts.n)?;
@@ -933,6 +942,10 @@ where
             && (!derive::is_fresh(dr, derive::ViewId::Ce)
                 || !derive::is_fresh(dr, derive::ViewId::Chars)))
     {
+        return None;
+    }
+    // A grant is known once the layers are walked; the pull tells then.
+    if prog.gives_replacement() {
         return None;
     }
     let copies = special & crate::ce::head::special::COPY != 0;

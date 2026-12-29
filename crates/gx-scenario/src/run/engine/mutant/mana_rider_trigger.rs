@@ -14,8 +14,12 @@ group! {
     RiderFirstCommanderOnly,
     /// A mana ability limited to the commander's identity makes any colour (wrong, CR 903.4f).
     IdentityManaLimitIgnored,
-    /// A rider for spells of a mana value or more ignores the value (wrong, CR 202.3, 106.6).
-    RiderManaValueIgnored,
+    /// Mana that gives a counter gives one however many units are spent (wrong, CR 106.6, 614.1c).
+    ManaCounterOnce,
+    /// Mana that counts the casts of a commander leaves the one it pays for out (wrong, CR 903.8, 601.2i).
+    ManaCountsEarlierCastsOnly,
+    /// One trigger is made however many units are spent (wrong, CR 603.7a).
+    ManaTriggerOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,7 +28,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RiderCommanderOnBattlefieldOnly, "mana-rider-reads-battlefield-commander-only"),
     (M::RiderFirstCommanderOnly, "mana-rider-reads-first-commander-only"),
     (M::IdentityManaLimitIgnored, "mana-identity-limit-ignored"),
-    (M::RiderManaValueIgnored, "mana-rider-mana-value-ignored"),
+    (M::ManaCounterOnce, "mana-counter-once"),
+    (M::ManaCountsEarlierCastsOnly, "mana-counts-earlier-casts-only"),
+    (M::ManaTriggerOnce, "mana-trigger-once"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -39,6 +45,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "mana-spent-on-a-spell-that-shares-nothing-makes-no-trigger",
             "mana-spent-on-a-spell-sharing-no-type-with-your-commander-makes-no-trigger",
             "a-real-land-does-not-hear-its-mana-spent-on-a-face-down-spell-with-no-type",
+            "mana-spent-on-a-spell-below-the-mana-value-makes-no-trigger",
+            "a-real-goggles-mana-copies-no-red-creature-spell",
         ],
     ),
     (
@@ -57,9 +65,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-land-adds-only-a-colour-of-its-commanders-identity"],
     ),
     (
-        M::RiderManaValueIgnored,
+        M::ManaCounterOnce,
         &["106.6"],
-        &["mana-spent-on-a-spell-below-the-mana-value-makes-no-trigger"],
+        &["each-unit-of-a-real-specialists-mana-puts-a-counter-on-the-creature"],
+    ),
+    (
+        M::ManaCountsEarlierCastsOnly,
+        &["106.6"],
+        &["a-real-palaces-mana-counts-the-casts-of-the-commander"],
+    ),
+    (
+        M::ManaTriggerOnce,
+        &["106.6"],
+        &["each-unit-of-the-mana-that-copies-makes-a-copy"],
     ),
 ];
 
@@ -68,5 +86,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RiderCommanderOnBattlefieldOnly, "gx-core::mana::rider"),
     (M::RiderFirstCommanderOnly, "gx-core::mana::rider"),
     (M::IdentityManaLimitIgnored, "gx-core::control::activate::identity"),
-    (M::RiderManaValueIgnored, "gx-core::mana::rider"),
+    (M::ManaCounterOnce, "gx-core::mana::rider"),
+    (M::ManaCountsEarlierCastsOnly, "gx-core::mana::rider"),
+    (M::ManaTriggerOnce, "gx-core::mana::rider"),
 ];

@@ -101,3 +101,18 @@ fn counted_doors_and_their_mana_are_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// What mana gives a spell it is spent on, and the trigger it makes (`gx-core::mana::rider`; CR 106.6, 603.7a, 903.8,
+/// 734.1).
+#[test]
+fn what_mana_does_to_a_spell_is_undone_saved_and_loaded() {
+    for name in [
+        "106/a-copy-of-the-spell-a-real-shelters-mana-was-spent-on-can-be-countered",
+        "106/a-real-goggles-trigger-copies-a-spell-that-was-countered",
+        "106/a-real-palaces-mana-counts-the-casts-of-the-commander",
+        "106/each-unit-of-a-real-specialists-mana-puts-a-counter-on-the-creature",
+        "106/each-unit-of-the-mana-that-copies-makes-a-copy",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

@@ -50,24 +50,22 @@ pub(super) fn emit_reg(
     for ch in &x.changes {
         let Change::Rule(r) = ch else { continue };
         match &**r {
+            // Everyone's creatures: the check names them.
+            Rule::CantAttackYou { .. } if everyones(x).is_some() => {}
             // CR 508.1c: whose creatures can't attack its controller.
             // CR 508.1d: or whose creatures attack its controller, as attackers are declared.
             Rule::CantAttackYou { .. } | Rule::MustAttackPlayer(PlayerRef::You)
                 if matches!(**r, Rule::CantAttackYou { .. })
                     || super::live::player_of(&x.on).is_some() =>
             {
-                if t.held(c) > reg || t.next > reg {
-                    return Err("engine:effect X registers".into());
-                }
+                reg_free(c, t)?;
                 let of = super::live::player_of(&x.on).ok_or("engine:attack where effect set")?;
                 let op = crate::routine::player(&of, t)?;
                 t.lines.push(format!("LOAD r{reg}, {op}"));
                 c.regs = c.regs.max(reg + 1);
             }
             Rule::MustAttackPlayer(p) => {
-                if t.held(c) > reg || t.next > reg {
-                    return Err("engine:effect X registers".into());
-                }
+                reg_free(c, t)?;
                 let op = match *p {
                     PlayerRef::You => "ctx.controller".to_owned(),
                     PlayerRef::Target(j) => {
@@ -82,9 +80,7 @@ pub(super) fn emit_reg(
                 c.regs = c.regs.max(reg + 1);
             }
             Rule::MustBlockObject(ObjRef::Target(j)) => {
-                if t.held(c) > reg || t.next > reg {
-                    return Err("engine:effect X registers".into());
-                }
+                reg_free(c, t)?;
                 c.targets = c.targets.max(j + 1);
                 t.lines.push(format!("LOAD r{reg}, r{}", t.copy(*j)));
                 c.regs = c.regs.max(reg + 1);
@@ -107,9 +103,7 @@ pub(super) fn emit_event_subject_add(
     let reg = ATTACK_PLAYER_REG as u8;
     let mark = t.next;
     crate::routine::evmember::each(c, t, |c, t, m| {
-        if t.held(c) > reg || t.next > reg {
-            return Err("engine:effect X registers".into());
-        }
+        reg_free(c, t)?;
         t.lines.push(format!("LOAD r{reg}, {m}"));
         c.regs = c.regs.max(reg + 1);
         t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
@@ -117,6 +111,34 @@ pub(super) fn emit_event_subject_add(
     })?;
     t.release(mark, c);
     Ok(())
+}
+
+/// Whether nothing is in [`ATTACK_PLAYER_REG`] or above it yet.
+fn reg_free(c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
+    let reg = ATTACK_PLAYER_REG as u8;
+    if t.held(c) > reg || t.next > reg {
+        return Err("engine:effect X registers".into());
+    }
+    Ok(())
+}
+
+/// Whose creatures effect `x` keeps from attacking its controller (CR 508.1c): of the player in its record, which
+/// is `Some(None)`, or everyone's in a live set.
+fn banned(x: &Continuous) -> Option<Option<&ObjSet>> {
+    match super::live::player_of(&x.on) {
+        Some(_) => Some(None),
+        None => everyones(x).map(Some),
+    }
+}
+
+/// The live set of effect `x` when it is about creatures whoever controls them (CR 611.2c).
+fn everyones(x: &Continuous) -> Option<&ObjSet> {
+    match &x.on {
+        Recipient::Live(s @ ObjSet::Zone { players: None, .. }) => {
+            super::live::player_of(&x.on).is_none().then_some(s)
+        }
+        _ => None,
+    }
 }
 
 /// The one creature that effect `x` is on, or those a live set of it names, all of a side's (CR 611.2c), or
@@ -178,10 +200,14 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
             _ => crate::combat::blocked_by_effect(by, st)?,
         },
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
-        // Whose creatures is in the record; every other word about them refuses.
-        Rule::CantAttackYou { owner: false, .. } if super::live::player_of(&x.on).is_some() => {
-            from_regs = true;
-            crate::combat::attack_where_effect(r, st)?
+        // Whose creatures is in the record, or everyone's, read as attackers are declared, as they are then (CR
+        // 611.2c, 508.1c); every other word about them refuses.
+        Rule::CantAttackYou { owner: false, .. } if let Some(whose) = banned(x) => {
+            from_regs = whose.is_none();
+            whose.map_or_else(
+                || crate::combat::attack_where_effect(r, st),
+                |s| crate::combat::attack_where_live(r, s, st),
+            )?
         }
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),
         Rule::AssignAsUnblocked { may } => {

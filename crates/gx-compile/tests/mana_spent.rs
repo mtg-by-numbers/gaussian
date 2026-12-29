@@ -224,6 +224,25 @@ fn each_question_about_the_source_of_mana_has_its_own_code() {
     assert_eq!(st.mana_source(&yours).err().as_deref(), Some("engine:mana source"));
 }
 
+/// CR 106.3: only an ability that asks of its own source asks of a name, and its question says so.
+#[test]
+fn the_question_of_a_name_is_asked_by_that_permanent_alone() {
+    use gx_ir::filter::Filter;
+    let st = Subtypes::default();
+    st.set_card_names([("Card A", 1), ("Card B", 2)]);
+    let named = |n: &str| Filter::Named(n.into());
+    let own = |n: &str| Filter::AllOf(vec![named(n), Filter::SameObject(ObjRef::Source)]);
+    assert_eq!(st.mana_source_of(&own("Card A")), Ok((q::FROM, true)));
+    assert_eq!(st.mana_source_of(&own("Card B")), Ok((q::FROM + 1, true)));
+    assert_eq!(gx_prog::mana_rider::of_itself(&st.mana_sources()), 0b11);
+    for f in [named("Card A"), own("Card A")] {
+        assert_eq!(st.mana_source(&f).err().as_deref(), Some("engine:mana source"));
+    }
+    let kind = Filter::Subtype("Kind".into());
+    assert_eq!(st.mana_source_of(&kind), Ok((q::FROM + 2, false)));
+    assert_eq!(gx_prog::mana_rider::of_itself(&st.mana_sources()), 0b11);
+}
+
 /// The classes of restricted mana by card type say the same as a row of the program's table (CR 106.6).
 #[test]
 fn a_class_by_card_type_is_a_row_of_the_table_too() {

@@ -465,6 +465,22 @@ fn battlefield_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
     const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
     if k & TARGET_KW != 0 {
+        // CR 609.4: hexproof alone is passed over, and "hexproof from" with it (ruling of 2018-07-13).
+        let (prog, v) = (cx.env.derive.prog, cx.d.view());
+        let k = if by != lc
+            && k & (chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM) != 0
+            && player_rules::despite_hexproof(prog, cx.g, &v, si, by)
+        {
+            // Engine point (CR 609.4, 702.18a): wrong, shroud is passed over too.
+            let also = if gx_state::mutant::on("despite-hexproof-and-shroud") {
+                chars::kw::SHROUD
+            } else {
+                0
+            };
+            k & !(chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM | also)
+        } else {
+            k
+        };
         if shroud_or_hexproof_bars(k, by == lc) {
             return Ok(true);
         }

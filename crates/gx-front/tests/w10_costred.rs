@@ -59,6 +59,7 @@ fn a_generic_reduction_for_you_lowers() {
     assert_eq!(
         lowered(&x),
         CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::Type(CardType::Creature),
             pips: vec![(None, 1)],
@@ -145,6 +146,7 @@ fn a_reduction_per_plus_one_counter_on_source_lowers() {
     assert_eq!(
         lowered(&x),
         CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::AnyOf(vec![
                 Filter::Subtype("Angel".to_owned()),
@@ -362,4 +364,41 @@ fn a_reduction_of_the_next_spell_is_given_to_the_player_until_that_cast() {
     assert_eq!(m.spells, Filter::Type(CardType::Creature));
     assert_eq!((&m.pips[..], &m.scale), (&[(None, 1)][..], &Scale::Fixed));
     assert!(next_spell(false, CREATURE, &less).is_err());
+}
+
+/// A static whose one change is a rule on what abilities cost.
+fn activation(abilities: &str, change: &str, floor: &str) -> String {
+    format!(
+        r#"{{"affected":{YOU},"changes":[{{"args":{{"ActivationCost":{{"abilities":{abilities},"change":{change},"floor":{floor}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}}"#
+    )
+}
+
+/// What activated abilities cost is a cost modifier too (CR 602.2b, 118.7): its sort, whether a mana ability is among
+/// them, and the source or the target that a filter reads. A floor and a source beside a target are refused.
+#[test]
+fn a_change_of_what_abilities_cost_lowers_to_a_cost_modifier() {
+    use gx_ir::ability::AbilitySort;
+    use gx_ir::costred::Priced;
+    let less = r#"{"Reduce":{"args":[{"args":{"family":"CostReductionSymbol","form":"CostReduceGeneric","operands":[{"args":2,"kind":"Integer"}]},"kind":"Term"}],"kind":"List"}}"#;
+    let equip = r#"{"args":{"Keyword":"Equip"},"kind":"OnStack"}"#;
+    let creature = r#"{"args":{"args":"Creature","kind":"CardType"},"kind":"AbilityOf"}"#;
+    let source = r#"{"args":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"},"kind":"TargetsAny"}"#;
+    let no_mana = r#"{"args":{"args":"Mana","kind":"OnStack"},"kind":"Not"}"#;
+    let all = |xs: &[&str]| format!(r#"{{"args":[{}],"kind":"AllOf"}}"#, xs.join(","));
+    let of = |sort, mana| Priced::Abilities { sort, mana };
+
+    let m = lowered(&activation(equip, less, "null"));
+    assert_eq!((m.of, m.who), (of(Some(AbilitySort::Equip), false), Who::You));
+    assert_eq!((m.pips, m.increase, m.spells), (vec![(None, 2)], false, Filter::Any));
+    let m = lowered(&activation(creature, less, "null"));
+    assert_eq!((m.of, m.spells), (of(None, true), Filter::Type(CardType::Creature)));
+    let m = lowered(&activation(&all(&[creature, no_mana]), less, "null"));
+    assert_eq!(m.of, of(None, false));
+    let m = lowered(&activation(&all(&[equip, source]), less, "null"));
+    assert!(matches!(m.spells, Filter::HasTargetMatching(_)));
+
+    let refused = |x: &str| refusal(costred::ability(&json(x)).unwrap());
+    assert_ne!(refused(&activation(equip, less, "1")), "");
+    let both = all(&[creature, source]);
+    assert_eq!(refused(&activation(&both, less, "null")), "shape:ability cost source and target");
 }

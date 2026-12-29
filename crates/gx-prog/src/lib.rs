@@ -36,6 +36,7 @@ pub mod side;
 pub mod spell;
 pub mod spell_legs;
 pub mod static_cond;
+pub mod sticker;
 pub mod subtype_kinds;
 pub mod table;
 pub mod touch;

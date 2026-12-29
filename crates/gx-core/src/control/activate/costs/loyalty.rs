@@ -62,7 +62,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
 /// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters. The secret answers
 /// (`SECRET_CHOICE`) are freed as their object's routine ends; here only those of one that never came to its end.
-pub const OBJECT_MARKS: [u16; 44] = [
+pub const OBJECT_MARKS: [u16; 45] = [
     crate::marks::link::LINK_ORIGIN,
     crate::marks::link::SPELL_UNCOUNTERABLE,
     crate::marks::link::MODES_GAME,
@@ -73,6 +73,7 @@ pub const OBJECT_MARKS: [u16; 44] = [
     crate::marks::link::SPENT_GC,
     crate::marks::link::SPENT_SNOW,
     crate::marks::link::MANA_FROM,
+    crate::marks::link::PRODUCED,
     crate::marks::link::MANA_WHEN_SPENT,
     crate::marks::link::MADNESS,
     crate::marks::link::GIVEN_SUSPEND,

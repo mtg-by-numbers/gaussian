@@ -310,7 +310,7 @@ fn internal_kinds_follow_the_write_set_rules() {
 fn reserved_kinds_match_everything_in() {
     let armed = gx_alloc::check::arm();
     let want: [(u8, &str, u64); 8] = [
-        (96, "StickerPut", facet::STICKERS),
+        (96, "StickerPut", facet::STICKERS | facet::TIMESTAMP),
         (97, "StickerRemove", facet::STICKERS),
         (98, "OwnerChange", facet::OWNER | facet::CHARS_BASE),
         (99, "SeatSetup", facet::TEAM),
@@ -349,10 +349,11 @@ fn reserved_kinds_match_everything_in() {
             (120, 127, true)
         ]
     );
-    // The reserved facets are written only by reserved kinds.
+    // The reserved facets are written only by reserved kinds, but the stickers by every move too (CR 123.5).
     for k in EventKind::ALL {
         if !k.is_deferred() {
-            assert_eq!(k.writes() & facet::RESERVED, 0, "{}", k.name());
+            let reserved = facet::RESERVED & !facet::STICKERS;
+            assert_eq!(k.writes() & reserved, 0, "{}", k.name());
         }
     }
     assert_eq!(armed.disarm(), 0);

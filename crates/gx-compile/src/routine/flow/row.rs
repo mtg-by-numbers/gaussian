@@ -710,7 +710,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
         Fold::ManaSpent(ev, arg, op, n) => mana_spent_row(ev, arg, op, n)?,
-        Fold::ManaFrom(ev, f, op, n) => mana_spent_row(ev, st.mana_source(&f)?, op, n)?,
+        Fold::ManaFrom(ev, f, op, n) => mana_from_row(ev, &f, (op, n), st)?,
         Fold::ManaVs(with, op) => mana_vs_row(with, op),
         Fold::CastX(op, n) => Cond {
             kind: cond::CAST_X,
@@ -724,6 +724,24 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             value: i16::from(seat),
             ..Cond::NONE
         },
+    })
+}
+
+/// [`mana_spent_row`] of the mana whose source passes `f` (CR 106.3), of the ability's own source where `f` says so.
+fn mana_from_row(
+    ev: bool,
+    f: &Filter,
+    (op, n): (Cmp, i32),
+    st: &Subtypes,
+) -> Result<Cond, Refusal> {
+    let (k, itself) = st.mana_source_of(f)?;
+    let row = mana_spent_row(ev, k, op, n)?;
+    Ok(match row.tally_id() {
+        Some(id) if itself => {
+            let id = id | gx_prog::filter::mana_spent::BY_ITSELF;
+            gx_prog::spell::mana_spent(id, row.cmp, row.value)
+        }
+        _ => row,
     })
 }
 

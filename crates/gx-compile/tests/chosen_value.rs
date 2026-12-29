@@ -468,6 +468,7 @@ fn a_name_chosen_in_a_resolution_is_kept_or_refused() {
         Effect::SeatAbility(Box::new(SeatAbility {
             seat: PlayerRef::You,
             ability: Ability::CostMod(Box::new(CostMod {
+                of: gx_ir::costred::Priced::Spells,
                 who: Who::All,
                 spells: f,
                 pips: vec![(None, 1)],

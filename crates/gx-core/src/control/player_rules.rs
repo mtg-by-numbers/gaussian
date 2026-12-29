@@ -138,7 +138,10 @@ pub(crate) fn each_from<G: EmitStore + gx_view::derive::Source + ?Sized>(
     }
     let mut gated = false;
     walk_all(prog, g, v, seat, |at, list| {
-        for r in list.iter().filter(|r| want(r.what()) && r.binds(at.own)) {
+        for r in list
+            .iter()
+            .filter(|r| want(r.what()) && bears(g, v, r, (at.slot, at.own), seat))
+        {
             if gate::of(r).is_some() {
                 gated = true;
             } else {
@@ -168,7 +171,9 @@ fn each_standing<G: EmitStore + gx_view::derive::Source + ?Sized>(
         let mut rows = [(Found::default(), 0u8); PAGE];
         let (mut n, mut seen) = (0, 0usize);
         walk_all(prog, g, v, seat, |at, list| {
-            let of = |r: &PlayerRule| want(r.what()) && r.binds(at.own) && gate::of(r).is_some();
+            let of = |r: &PlayerRule| {
+                want(r.what()) && bears(g, v, r, (at.slot, at.own), seat) && gate::of(r).is_some()
+            };
             for (idx, _) in list.iter().enumerate().filter(|(_, r)| of(r)) {
                 if let Some(row) = seen.checked_sub(from).and_then(|k| rows.get_mut(k)) {
                     *row = (at, idx as u8);
@@ -199,6 +204,50 @@ pub(in crate::control) fn whose(v: &View<'_>, seat: u8, at: Found) -> Option<u8>
         true => Some(seat),
         false => chars::controller_at(v, usize::from(at.slot)),
     }
+}
+
+/// Whether the rule `r` of the permanent in `slot` binds `seat`, which controls that permanent if `own`
+/// (CR 109.5, 102.3): for a rule about the one player the permanent names, whether that is `seat`.
+#[inline]
+pub(in crate::control) fn bears<G: EmitStore + ?Sized>(
+    g: &G,
+    v: &View<'_>,
+    r: &PlayerRule,
+    (slot, own): (u16, bool),
+    seat: u8,
+) -> bool {
+    if r.names_player() {
+        // Engine points (CR 303.4b, 607.2d): wrong, the rule is its controller's, or everybody's.
+        if gx_state::mutant::on("named-player-is-controller") {
+            return own;
+        }
+        named(g, v, slot) == Some(seat) || gx_state::mutant::on("named-player-is-everyone")
+    } else {
+        r.binds(own)
+    }
+}
+
+/// The one player the permanent in `slot` names now: the player it is attached to (CR 303.4b), else the
+/// controller of what it is attached to (CR 109.4), else the player it chose (CR 607.2d); `None` when none.
+#[cold]
+#[inline(never)]
+fn named<G: EmitStore + ?Sized>(g: &G, v: &View<'_>, slot: u16) -> Option<u8> {
+    let r = g.regions_ref();
+    let s = r.slots.get(usize::from(slot))?;
+    if let Some(seat) = gx_state::event::emit::host_seat(s.attached) {
+        return Some(seat);
+    }
+    let host = ObjRef::from_u32(s.attached);
+    if host != ObjRef::NONE {
+        let at = gx_state::store::resolve(r.slots, host)?;
+        return chars::controller_at(v, usize::from(at));
+    }
+    let source = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    };
+    let chose = crate::chosen::marks_of(&crate::chosen::choices_ref(&r), source.to_u32());
+    chose.get(gx_prog::chosen::kind::PLAYER).map(|p| p as u8)
 }
 
 /// The object in `slot` now.
@@ -253,7 +302,7 @@ pub(in crate::control) fn stands<G: EmitStore + gx_view::derive::Source + ?Sized
 #[inline]
 pub(in crate::control) fn walk_all<G: EmitStore + ?Sized>(
     prog: &dyn Program,
-    g: &mut G,
+    g: &G,
     v: &View<'_>,
     seat: u8,
     each: impl FnMut(Found, &[PlayerRule]),
@@ -269,7 +318,7 @@ pub(in crate::control) fn walk_all<G: EmitStore + ?Sized>(
 #[inline]
 pub(crate) fn walk<G: EmitStore + ?Sized>(
     prog: &dyn Program,
-    g: &mut G,
+    g: &G,
     v: &View<'_>,
     seat: u8,
     mut each: impl FnMut(u16, (u16, u8), &[PlayerRule]),
@@ -491,7 +540,8 @@ pub(in crate::control) fn seats_have(
 }
 
 /// Who chooses which creatures of `seat` block, and how (CR 509.1a, 101.1): the maker of the newest live
-/// effect of another player that says so, while they are in the game; else `seat` (ruling of 2014-11-24).
+/// effect of another player that says so, while they are in the game; else `seat` (ruling of 2014-11-24). The
+/// rule of a permanent names the attacking player, the active one (CR 506.2), and is as old as the permanent.
 pub(in crate::control) fn decides_blocks<
     J: Journal,
     L: FullLog + ?Sized,
@@ -502,10 +552,24 @@ pub(in crate::control) fn decides_blocks<
     seat: u8,
 ) -> u8 {
     let (prog, live) = (cx.env.derive.prog, cx.live_mask());
+    let mut standing = None::<(u32, u8)>;
+    if prog.has_player_rules() {
+        let (v, active) = (cx.d.view(), super::step::active(cx.g));
+        let of = |k| k == player_rule::kind::DECIDES_BLOCKS;
+        each_from(prog, cx.g, &v, seat, of, |r, at| {
+            // An effect's is its maker's own, asked below.
+            if r.kind & player_rule::whom::MASK == player_rule::whom::EACH {
+                standing = standing.max(Some((at.since, active)));
+            }
+        });
+    }
     let r = cx.g.regions();
     // Engine point (CR 509.1a): wrong, the player whose creatures they are chooses.
-    if !seats_have(prog, (r.ce, r.ce_free)) || gx_state::mutant::on("block-chooser-unread") {
+    if gx_state::mutant::on("block-chooser-unread") {
         return seat;
+    }
+    if !seats_have(prog, (r.ce, r.ce_free)) {
+        return standing.map_or(seat, |(_, s)| s);
     }
     let others = (0..r.n as u8).filter(|&s| s != seat && live & (1 << s) != 0);
     let made = others.flat_map(|s| {
@@ -520,7 +584,7 @@ pub(in crate::control) fn decides_blocks<
     // Engine point (ruling of 2014-11-24): wrong, the first effect stands and not the last.
     let newest = match gx_state::mutant::on("block-chooser-is-the-first") {
         true => made.min(),
-        false => made.max(),
+        false => made.max().max(standing),
     };
     newest.map_or(seat, |(_, s)| s)
 }
@@ -826,6 +890,34 @@ pub(crate) fn names_object<G: EmitStore + ?Sized>(
     prog.rare() & gx_prog::rare::WIDE_RULE != 0 && names_walk(prog, g, v, kind, si, |_, _, _| true)
 }
 
+/// Whether a [`player_rule::kind::TARGETABLE_DESPITE`] rule of seat `by` lets its spells and abilities target the
+/// permanent in slot `si` as though it didn't have hexproof (CR 609.4, 702.11b). Asked only once hexproof has
+/// said no, as the target is chosen and again as the spell resolves (CR 608.2b).
+#[cold]
+#[inline(never)]
+pub(crate) fn despite_hexproof<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    si: usize,
+    by: u8,
+) -> bool {
+    let kind = player_rule::kind::TARGETABLE_DESPITE;
+    (prog.rare() & gx_prog::rare::WIDE_RULE != 0 || can_give(prog))
+        && names_walk(prog, g, v, kind, si, |r, _, cx| {
+            // Engine point (CR 109.5, 609.4): wrong, every player's spells and abilities have the rule.
+            let of_all = gx_state::mutant::on("despite-hexproof-for-everyone");
+            passes_over(r, false) && (cx.controller == by || of_all)
+        })
+}
+
+/// Whether the rule `r` passes over the hexproof of `players`, or else of permanents.
+fn passes_over(r: &PlayerRule, players: bool) -> bool {
+    // Engine point (CR 609.4): wrong, hexproof stands.
+    (r.n == player_rule::DESPITE_PLAYERS) == players
+        && !gx_state::mutant::on("despite-hexproof-unread")
+}
+
 /// Whether some [`player_rule::kind::CANT_BE_TARGETED`] rule names the object in slot `si`, a card in a
 /// graveyard when `yard`, and passes what would target it: `by` is given the filter of that and the
 /// permanent with the rule as its [`gx_prog::filter::FilterCx`] (CR 115.1, 109.5). The caller has pulled
@@ -871,18 +963,27 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
     }
     names_walk(prog, g, v, kind::CANT_ACTIVATE, si, |r, _, cx| {
         // Engine point (CR 602.5): wrong, a ban finds no ability.
-        r.binds(cx.controller == seat)
+        let slot = ObjRef::from_u32(cx.source).slot;
+        bears(g, v, r, (slot, cx.controller == seat), seat)
             && !gx_state::mutant::on("activation-ban-unread")
             && (r.n & unusable::IN_COMBAT == 0 || in_combat(g))
             && match unusable::which(r.n) {
                 unusable::NOT_MANA => !ab.mana,
-                unusable::LOYALTY => {
-                    (ab.costs.iter()).any(|l| l.part().does == gx_prog::part::Does::Loyalty)
+                unusable::LOYALTY => is_loyalty(ab),
+                // Engine point (CR 606.1): wrong, a loyalty ability is no exception.
+                unusable::NOT_MANA_OR_LOYALTY => {
+                    !ab.mana
+                        && (!is_loyalty(ab) || gx_state::mutant::on("loyalty-ban-exception-unread"))
                 }
                 unusable::CYCLING => ab.zone & super::activate::hand::CYCLING != 0,
                 _ => false,
             }
     })
+}
+
+/// Whether `ab` is a loyalty ability (CR 606.1).
+fn is_loyalty(ab: &gx_prog::spell::Ability<'_>) -> bool {
+    (ab.costs.iter()).any(|l| l.part().does == gx_prog::part::Does::Loyalty)
 }
 
 /// Whether it is the combat phase (CR 506.1).
@@ -1328,20 +1429,25 @@ fn warded_by_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return Ok(false);
         }
     }
-    if to != by && prog.has_turn_rules() && turn_hexproof(cx.g, to) {
-        return Ok(true);
-    }
+    let mut hexproof = to != by && prog.has_turn_rules() && turn_hexproof(cx.g, to);
     let (mut off, mut asks) = (false, false);
     each(
         cx,
         to,
         player_rule::kind::HEXPROOF,
         |r| match player_rule::gate::plain(r.n) {
-            ward::HEXPROOF => off |= to != by,
+            ward::HEXPROOF => hexproof |= to != by,
             ward::SHROUD => off |= !gx_state::mutant::on("player-shroud-unread"),
             _ => asks = true,
         },
     )?;
+    // CR 609.4, 702.11c: as though the opponents of `by` didn't have hexproof.
+    if hexproof && !off {
+        let mut despite = false;
+        let kind = player_rule::kind::TARGETABLE_DESPITE;
+        each(cx, by, kind, |r| despite |= passes_over(r, true))?;
+        off = !despite;
+    }
     if off || !asks {
         return Ok(off);
     }

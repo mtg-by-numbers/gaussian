@@ -86,6 +86,7 @@ pub struct SeatRead {
     pub energy: u16,
     pub rad: u16,
     pub experience: u16,
+    pub tickets: u16,
     /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
     pub pool_cells: [u32; gx_state::event::mana::CELLS],
@@ -512,6 +513,7 @@ impl<G: Layout> Game<G> {
                     energy: s.energy,
                     rad: s.rad,
                     experience: r.seat_facts.get(i).map_or(0, |f| f.experience),
+                    tickets: r.seat_facts.get(i).map_or(0, |f| f.tickets),
                     pool,
                     pool_cells,
                     library_shuffles: self.log.epoch_of(i),

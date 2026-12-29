@@ -75,7 +75,7 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                 number,
             }
         }
-        "priority" | "rad" | "poison" | "energy" | "experience" | "spells-cast"
+        "priority" | "rad" | "poison" | "energy" | "experience" | "tickets" | "spells-cast"
         | "lands-played" => setup_seat_fact(c, kw, line)?,
         "mana" => {
             let s = c.seat()?;
@@ -111,6 +111,7 @@ fn setup_seat_fact(c: &mut Cur<'_>, kw: &str, line: u32) -> Result<Setup, Proble
         "poison" => Setup::Poison(s, c.uint("poison counters")?),
         "energy" => Setup::Energy(s, c.uint("energy counters")?),
         "experience" => Setup::Experience(s, c.uint("experience counters")?),
+        "tickets" => Setup::Tickets(s, c.uint("ticket counters")?),
         "spells-cast" => {
             let n = u16::try_from(c.uint("spells cast")?).map_err(|_| Problem {
                 line,
@@ -513,13 +514,14 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     Ok(Expect::Offered(want, verb, vec![Arg::Handle(h), rest]))
 }
 
-/// `poison|rad|energy|experience SEAT N`: a seat's counters of that kind.
+/// `poison|rad|energy|experience|tickets SEAT N`: a seat's counters of that kind.
 fn seat_counters(c: &mut Cur<'_>, kw: &str) -> Result<Expect, Problem> {
     let (s, n) = (c.seat()?, c.uint("counters")?);
     Ok(match kw {
         "poison" => Expect::Poison(s, n),
         "rad" => Expect::Rad(s, n),
         "energy" => Expect::Energy(s, n),
+        "tickets" => Expect::Tickets(s, n),
         _ => Expect::Experience(s, n),
     })
 }
@@ -565,7 +567,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
             Expect::Combat(c.handle()?, CombatFact::of(kw))
         }
         "offered" | "not-offered" => offered(c, kw == "offered")?,
-        "poison" | "rad" | "energy" | "experience" => seat_counters(c, kw)?,
+        "poison" | "rad" | "energy" | "experience" | "tickets" => seat_counters(c, kw)?,
         "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
         "winner" if c.peek_word() == Some("none") => {
             c.i += 1;

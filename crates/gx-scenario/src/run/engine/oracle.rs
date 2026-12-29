@@ -756,10 +756,13 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
                                 | Repl::DiesExileInstead { .. }
                                 | Repl::DiesExileInsteadReflexive { .. }
                                 | Repl::ToGraveyardInstead { .. }
+                                | Repl::Revealed(_)
                                 | Repl::DiesInstead { .. }
+                                | Repl::LeavesExiled
                                 | Repl::MovedThen { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
                                 | Repl::SelfDiscardedInstead { .. }
+                                | Repl::MayDiscardOnTop { .. }
                                 | Repl::TokensTimes(_)
                                 | Repl::AnyTokensTimes(_)
                                 | Repl::TokensChange { .. }

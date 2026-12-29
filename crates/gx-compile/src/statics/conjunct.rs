@@ -140,6 +140,7 @@ fn plain_refusal(f: &Filter) -> &'static str {
         Filter::Subtype(_) => "subtype",
         // CR 120.2a: the program scope reads the mark of the damage it dealt (`program_scope`).
         Filter::HasDealtDamage { .. } => "has dealt damage",
+        Filter::Stickered(_) => "has a sticker",
         Filter::Supertype(_) => "supertype",
         Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => "colour",
         Filter::Owner(_) => "owner",

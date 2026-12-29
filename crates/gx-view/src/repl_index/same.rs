@@ -15,7 +15,7 @@ use super::{
     ReplDef, ReplIndex, commander::commander_def, everywhere, skip_step, unearth::unearth_def,
     yard_grant,
 };
-use super::{class, flags};
+use super::{class, flags, given::Given};
 use crate::ce::part::Program;
 use crate::derive::Facts;
 use gx_state::store::ObjRef;
@@ -83,7 +83,7 @@ pub(super) fn entries_kept(
     facts: &Facts<'_>,
     (buf, lay): (&[u8], &Layout),
     (ch, copies): (&[u8], bool),
-    (prev_mask, attractions): (u8, bool),
+    (prev_mask, attractions, given): (u8, bool, Option<Given<'_>>),
     si: usize,
     head: u16,
 ) -> bool {
@@ -114,7 +114,10 @@ pub(super) fn entries_kept(
         (si, slot, src),
         &mut want,
         &mut n,
-    ) || !counters::defs_of(facts, slot)
+    ) || !given.is_none_or(|g| {
+        g.defs(slot, si)
+            .all(|def| push_want(&mut want, &mut n, (0, &def), src))
+    }) || !counters::defs_of(facts, slot)
         .into_iter()
         .all(|def| push_want(&mut want, &mut n, (0, &def), src))
     {
@@ -169,12 +172,12 @@ fn match_defs<'d>(
 }
 
 /// The entries the next source of `numbering_in_order` lists from `i`: its
-/// definitions (plus any granted graveyard-land dredge entries), then the
+/// definitions, those it was given (graveyard-land dredge among them), then the
 /// counter, commander and unearth rules entries.
 pub(super) fn slot_step<'d>(
     defs: impl Iterator<Item = &'d ReplDef> + Clone,
     skips: impl Iterator<Item = ReplDef>,
-    granted: Option<ReplDef>,
+    granted: impl Iterator<Item = ReplDef>,
     slot: &Slot,
     idx: &ReplIndex<'_>,
     (n, i): (usize, usize),
@@ -193,7 +196,7 @@ pub(super) fn slot_step<'d>(
         }
         step += 1;
     }
-    if let Some(d) = granted {
+    for d in granted {
         if !eq(step, &d) {
             return None;
         }

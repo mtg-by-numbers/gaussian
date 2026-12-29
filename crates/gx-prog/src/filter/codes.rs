@@ -259,6 +259,9 @@ pub mod mana_spent {
     pub const VS_TOUGHNESS: u16 = 0x0400;
     /// Flag in the same id: compare with the mana value of the spell itself, its X counted (CR 202.3e).
     pub const VS_MANA_VALUE: u16 = 0x0800;
+    /// Flag in the same id, with a [`FROM`] code: only when the ability's source is the permanent whose mana of that
+    /// question its controller had (CR 106.3: "using mana produced by this").
+    pub const BY_ITSELF: u16 = 0x1000;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

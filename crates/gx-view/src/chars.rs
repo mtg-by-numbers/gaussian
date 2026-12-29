@@ -59,7 +59,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::COMBAT
     | facet::CONTROL_SINCE
     | facet::STACK
-    | facet::PILE;
+    | facet::PILE
+    | facet::STICKERS;
 
 // gx-state sets the slot's `chars` dirty-summary bit from exactly these facets
 // (03 "Incremental behaviour"); keep the two in step at compile time, as
@@ -395,6 +396,8 @@ struct Walk<'w, 'f> {
     /// Effect ids holding a fixed member set, by set index - 1.
     fixed: [u16; 63],
     nfixed: usize,
+    /// The names stickers made in this walk ([`ce::sticker::name`]).
+    names: Option<ce::sticker::Made>,
     /// Whether any static's scope carries a program filter, read once per
     /// walk (06 "Static scopes").
     pfs: bool,
@@ -538,6 +541,21 @@ impl Walk<'_, '_> {
         Ok(())
     }
 
+    /// The part `p` of a name sticker's entry `e` with the name its object has with it (CR 612.9).
+    #[cold]
+    #[inline(never)]
+    fn stickered_name(&mut self, p: &Part, e: &CeEntry) -> Result<Part, DeriveError> {
+        let of = self.f.resolve(e.src).and_then(|si| self.walk.get(si));
+        let Some(now) = of.map(|x| x.name) else {
+            return Ok(*p);
+        };
+        let name = ce::sticker::name((self.f, self.prog), &mut self.names, e.text_map, now)?;
+        Ok(Part {
+            arg: name.into(),
+            ..*p
+        })
+    }
+
     /// Applies `e` to its members in R. More than 63 started multi-part
     /// effects is a capacity stall (06 "Cost and allocation", F7).
     fn apply_entry(&mut self, e: &CeEntry, mem_buf: &mut [u32]) -> Result<(), DeriveError> {
@@ -605,10 +623,14 @@ impl Walk<'_, '_> {
         // the trial apply (`chars::dep`) never acts on it.
         // CR 607.2a, 607.2d, 613.1d-f, 613.4b: resolve linked/choice parts once.
         let Some((p, prot_marks)) = ce::linked::part_of(self.f, self.prog, e.src, &p)
-            .and_then(|p| chosen::resolve_part(self.f, e.src, &p))
+            .and_then(|p| chosen::resolve_part(self.f, e.src, &p, ctl))
         else {
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
+        };
+        let p = match (p.op, e.text_map) {
+            (Op::SetName, 1..) => self.stickered_name(&p, e)?,
+            _ => p,
         };
         let grants = granted::grant_for(self.prog, p.op, p.arg as u16, (e.src, e.ts));
         let prot =
@@ -784,6 +806,7 @@ pub(super) fn walk_layers<'a>(
         stride,
         fixed: [0; 63],
         nfixed: 0,
+        names: None,
         pfs: r.prog.has_part_filters(),
         declined: [0; 16],
         ndeclined: 0,

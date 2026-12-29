@@ -112,6 +112,7 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
         abilities: f.abilities.clone(),
         paragraphs: Vec::new(),
         lights: 0,
+        stickers: None,
     };
     let mut row = layout::compile(&card, st).map_err(|e| format!("engine:token ability {e}"))?;
     // A printed devoid keeps the row colourless (CR 702.114a, 604.3), and
@@ -164,6 +165,7 @@ fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
         abilities: abilities.to_vec(),
         paragraphs: Vec::new(),
         lights: 0,
+        stickers: None,
     };
     let mut row = layout::compile(&card, st).map_err(|e| format!("engine:emblem ability {e}"))?;
     // CR 114.4, 602.2: its activated ability works in the command zone, where the emblem is. A
@@ -216,6 +218,7 @@ fn ring_emblem(st: &Subtypes) -> Result<Face, Refusal> {
         abilities: Vec::new(),
         paragraphs: Vec::new(),
         lights: 0,
+        stickers: None,
     };
     let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
     let key = TokenFace {
@@ -416,10 +419,13 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         | Repl::DamageEdit(_)
         | Repl::Entering(_)
         | Repl::ToGraveyardInstead { .. }
+        | Repl::Revealed(_)
         | Repl::DiesInstead { .. }
+        | Repl::LeavesExiled
         | Repl::MovedThen { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::SelfDiscardedInstead { .. }
+        | Repl::MayDiscardOnTop { .. }
         | Repl::RegenerateSelf
         | Repl::CantEnter { .. }
         | Repl::CantCast { .. }

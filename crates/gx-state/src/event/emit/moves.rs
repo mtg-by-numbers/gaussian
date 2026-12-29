@@ -119,6 +119,7 @@ impl<B: MarkOps> Regions<'_, B> {
             cell = next;
             steps += 1;
         }
+        self.stickers_save(si, ev)?;
         let [free0, ..] = *self.locked_free;
         let mut live = !free0 & ((1u32 << ce_scope::SETS) - 1);
         if live != 0 {
@@ -216,6 +217,15 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// The card, face and owner of what a creation puts into slot `si`.
+    #[inline]
+    fn card_made(&mut self, si: usize, (card, face, owner): (u16, u8, u8)) {
+        if let Some(sl) = self.slots.get_mut(si) {
+            (sl.card, sl.face) = (card, face);
+            sl.set_owner(owner);
+        }
+    }
+
     pub(super) fn fold_zone_move<const PILE: bool>(
         &mut self,
         ev: &Event,
@@ -286,10 +296,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let pile = self.pile_opt::<PILE>((si, &plan, ev), pile_ctx.as_deref_mut())?;
         // Write physical fields only after every fallible journal save has
         // succeeded so an error leaves `slots[si]` untouched (all or nothing).
-        if create && let Some(sl) = self.slots.get_mut(si) {
-            (sl.card, sl.face) = (card, face);
-            sl.set_owner(owner);
+        if create {
+            self.card_made(si, (card, face, owner));
         }
+        self.stickers_join(ev, si, cause)?;
         let r = self.apply_plan(&plan)?;
         self.pile_done::<PILE>((si, to), pile, pile_ctx);
         self.enter_under(ev, (si, from, to), cause);

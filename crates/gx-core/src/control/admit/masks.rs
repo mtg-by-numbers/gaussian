@@ -99,7 +99,7 @@ impl Of<'_> {
         c
     }
 
-    fn passes(&self, prog: &dyn Program, f: &filter::Filter) -> bool {
+    pub(super) fn passes(&self, prog: &dyn Program, f: &filter::Filter) -> bool {
         let cx = FilterCx {
             controller: self.by,
             ..FilterCx::default()

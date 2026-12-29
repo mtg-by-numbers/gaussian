@@ -518,6 +518,7 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
             Some(r) => Ok(r),
             None => effect(op).map(|e| vec![e]),
         },
+        Some("CreateContinuousEffect") => effect(op).map(super::super::effects::of_chosen_colour),
         _ => effect(op).map(|e| vec![e]),
     }
 }

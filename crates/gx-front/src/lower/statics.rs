@@ -69,8 +69,29 @@ std::thread_local! {
     static SELF_TYPES: RefCell<Vec<CardType>> = const { RefCell::new(Vec::new()) };
 }
 
+std::thread_local! {
+    /// The name of the face being lowered (CR 201.1), set by [`with_self`]: what mana its own source made is asked
+    /// by.
+    static SELF_NAME: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// The name of the face being lowered, `None` outside one.
+pub(super) fn self_name() -> Option<String> {
+    let name = SELF_NAME.with(|n| n.borrow().clone());
+    (!name.is_empty()).then_some(name)
+}
+
+/// Runs `f` with `types` as the card types and `name` as the name of the face it lowers; the previous
+/// ones come back afterwards. [`super::lower`] sets them for every face.
+pub(super) fn with_self<R>(types: Vec<CardType>, name: &str, f: impl FnOnce() -> R) -> R {
+    let old = SELF_NAME.with(|n| n.replace(name.to_owned()));
+    let out = with_self_types(types, f);
+    SELF_NAME.with(|n| *n.borrow_mut() = old);
+    out
+}
+
 /// Runs `f` with `types` as the card types of the face it lowers; the previous
-/// types come back afterwards. [`super::lower`] sets them for every face.
+/// types come back afterwards.
 pub fn with_self_types<R>(types: Vec<CardType>, f: impl FnOnce() -> R) -> R {
     struct Restore(Vec<CardType>);
     impl Drop for Restore {
@@ -113,6 +134,12 @@ fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
                 Ok(Scope::Players(players))
             }
             PlayerSet::All if all_players => Ok(Scope::Players(players)),
+            // CR 303.4b: the player an Aura is attached to.
+            PlayerSet::One(PlayerRef::EnchantedBy(gx_ir::filter::ObjRef::Source))
+                if all_players =>
+            {
+                Ok(Scope::Players(players))
+            }
             _ => Err(shape("prohibition subject")),
         };
     }
@@ -386,7 +413,11 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     let all_players = super::player_rule::all_events_cant_happen(
         x.get("changes").and_then(Value::arr).unwrap_or(&[]),
     );
-    let scope = scope_with(x.get("affected").unwrap_or(&Value::Null), all_players)?;
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    let scope = match super::player_rule::past_hexproof(x, affected) {
+        Some(s) => s?,
+        None => scope_with(affected, all_players)?,
+    };
     let listed = x.get("changes").and_then(Value::arr).unwrap_or(&[]);
     let changes = match lose::barred(listed) {
         Some(c) => vec![c?],
@@ -530,14 +561,20 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     if kind(one) != Some("Static") {
         return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
     }
+    gated(c, one, false)
+}
+
+/// The static ability `one` under the condition `c`, or with `invert` while that does not hold (CR 611.3a).
+fn gated(c: &Value, one: &Value, invert: bool) -> Result<Ability, Refusal> {
+    let gate = |s: &StaticAbility| cond(c, s).map(|g| if invert { negate(g) } else { g });
     match super::ability::ability(one)? {
         Ability::Static(mut s) => {
-            s.cond = Some(cond(c, &s)?);
+            s.cond = Some(gate(&s)?);
             Ok(Ability::Static(s))
         }
         // CR 601.2f, 611.3a: "during your turn, spells you cast cost {1} less to cast".
         Ability::CostMod(mut m) => {
-            m.cond = Some(cond(c, &no_change())?);
+            m.cond = Some(gate(&no_change())?);
             Ok(Ability::CostMod(m))
         }
         _ => Err(shape("conditional then")),
@@ -681,12 +718,7 @@ fn split_list(x: &Value, then: &[Value], otherwise: &Value) -> Result<Vec<Abilit
             if kind(one) != Some("Static") {
                 return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
             }
-            let Ability::Static(mut s) = super::ability::ability(one)? else {
-                return Err(shape("conditional then"));
-            };
-            let g = cond(c, &s)?;
-            s.cond = Some(if invert { negate(g) } else { g });
-            out.push(Ability::Static(s));
+            out.push(gated(c, one, invert)?);
         }
     }
     Ok(out)

@@ -81,6 +81,8 @@ pub enum Capacity {
     TurnTags,
     /// A number a player may choose is larger than the routine that asks can keep (CR 608.2d).
     ChosenNumber,
+    /// Every sticker row is taken: more than eight stickers a player on objects at once (15, CR 123.3).
+    Stickers,
 }
 
 impl Capacity {
@@ -124,6 +126,7 @@ impl Capacity {
             Capacity::ExecStaging => "exec-staging",
             Capacity::TurnTags => "turn-tags",
             Capacity::ChosenNumber => "chosen-number",
+            Capacity::Stickers => "stickers",
         }
     }
 }

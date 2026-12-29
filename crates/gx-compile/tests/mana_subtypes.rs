@@ -14,7 +14,7 @@ use gx_ir::filter::{CardType, Filter};
 use gx_ir::keyword::Keyword;
 use gx_prog::filter::{Candidate, FilterCx, atom, sig, test};
 use gx_prog::mana_only::{Row, cost};
-use gx_ir::mana::{ManaMore, ManaRider, Only, Purpose, RiderUntil, Sources};
+use gx_ir::mana::{Gives, ManaMore, Mark, Only, Purpose, RiderUntil, Sources, SpentOn};
 
 /// An artifact with "`{T}`: add `mana`, spend it as `only` says" (CR 106.6).
 fn with(mana: (Mana, u8), only: Only) -> Card {
@@ -270,49 +270,38 @@ fn any_colour_outside_a_mana_ability_refuses() {
     assert!(compile(&card, &st).is_err());
 }
 
-/// A rider of `keyword`, red, for creature spells of `of`, until `until`.
-fn rider(keyword: Keyword, of: Option<&str>, until: RiderUntil) -> Effect {
-    Effect::AddManaRider(Box::new(ManaRider {
-        mana: vec![(Mana::R, 1)],
-        spells: match of {
-            Some(name) => creature(sub(name)),
-            None => ty(CardType::Creature),
-        },
-        keyword,
-        until,
-    }))
+/// Red mana that gives a creature spell of `of` haste, until `until`.
+fn haste(of: Option<&str>, until: RiderUntil) -> Effect {
+    let spells = match of {
+        Some(name) => creature(sub(name)),
+        None => ty(CardType::Creature),
+    };
+    let mark = Mark {
+        spells: SpentOn::Passes(spells),
+        gives: Gives::Haste(until),
+    };
+    Effect::AddManaMarked(Box::new(Effect::AddMana(vec![(Mana::R, 1)])), Box::new(mark))
 }
 
-/// CR 106.6, 702.10, 611.2a, 903.4: `Effect::AddManaRider` compiles to a unit whose class
-/// is a haste row of the program's table (one row for each distinct subtype and end, the
-/// face keeps it with its grant, no trigger); its printed mana symbol counts for colour
-/// identity; any keyword but haste refuses by name.
+/// CR 106.6, 702.10, 611.2a, 903.4: mana that gives a spell haste compiles to a unit whose class is a row of the
+/// program's table (one for each distinct filter and end, the face keeps it with what it gives, no trigger); its
+/// printed mana symbol counts for colour identity.
 #[test]
-fn add_mana_rider_compiles_a_haste_row_and_counts_for_identity() {
+fn mana_that_gives_haste_compiles_a_row_and_counts_for_identity() {
     use gx_prog::mana_rider as table;
     let st = Subtypes::default();
-    let eot = making(rider(Keyword::Haste, None, RiderUntil::EndOfTurn));
+    let eot = making(haste(None, RiderUntil::EndOfTurn));
     let row = compile(&eot, &st).expect("compiles");
     assert_eq!(row.abilities[0].words[0] as u8, table::class(0));
     let r = &row.riders[0];
-    assert_eq!(
-        (r.row, r.test, r.arg, r.grant, r.trigger),
-        (0, table::ANY_CREATURE, 0, table::HASTE_EOT, None)
-    );
-    let sub = making(rider(Keyword::Haste, Some("Dragon"), RiderUntil::Indefinite));
-    let row = compile(&sub, &st).expect("compiles");
+    assert_eq!((r.row, r.gives, r.trigger), (0, table::gives::HASTE_EOT, None));
+    let any = r.spells;
+    assert!(any.is_some());
+    let row = compile(&making(haste(Some("Dragon"), RiderUntil::Indefinite)), &st).expect("compiles");
     let r = &row.riders[0];
-    let dragon = st.id("Dragon").unwrap();
-    assert_eq!(
-        (r.row, r.test, r.arg, r.grant, r.trigger),
-        (1, table::CREATURE_SUBTYPE, dragon, table::HASTE_INDEF, None)
-    );
+    assert_eq!((r.row, r.gives, r.trigger), (1, table::gives::HASTE_INDEF, None));
+    assert_ne!(r.spells, any);
     let again = compile(&eot, &st).expect("again");
     assert_eq!(again.abilities[0].words[0] as u8, table::class(0), "one row each");
     assert_eq!(identity(&eot), 1 << 3, "R is bit 3");
-    let flying = making(rider(Keyword::Flying, None, RiderUntil::EndOfTurn));
-    assert_eq!(
-        compile(&flying, &st).err(),
-        Some("compile:mana rider keyword".to_owned())
-    );
 }

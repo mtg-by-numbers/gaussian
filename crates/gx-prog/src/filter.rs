@@ -22,6 +22,9 @@ pub mod keeps {
     pub const GRANTER: u8 = 1;
     /// Not any Aura.
     pub const AURAS: u8 = 2;
+    /// Where the filter id of a grant would be, with no filter: from each colour outside the colour identity
+    /// of the commanders of who controls what grants it (CR 903.4).
+    pub const OUTSIDE_IDENTITY: u8 = 1;
 }
 
 /// Clauses a filter holds, at most (02-filter `clause_count`).

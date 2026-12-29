@@ -56,8 +56,26 @@ group! {
     KeywordsOfPermanentsAlone,
     /// "Hexproof from" a card type that was given bars nothing (wrong, CR 702.11d).
     GrantedHexproofTypeUnread,
+    /// A replacement effect that a permanent was given changes nothing (wrong, CR 113.10, 614.1a).
+    GivenReplacementDropped,
+    /// The exile in place of any way off the battlefield replaces its death alone (wrong, CR 614.1a).
+    LeavesExiledAsItDies,
+    /// A player with no commander has one with no colour (wrong, CR 903.4f).
+    NoCommanderHasNoColour,
+    /// The colour that the source of an ability chose is white (wrong, CR 607.2d).
+    SourceColourIsWhite,
 }
 
+const RETURNED: &str = "a-real-returned-creature-is-exiled-instead-of-leaving-and-its-copy-is-not";
+const OWN_RETURN: &str = "a-real-card-returned-by-its-own-ability-is-exiled-until-it-loses-the-ability";
+const TAKEN_LAND: &str = "a-real-artifact-takes-a-land-that-is-exiled-instead-of-leaving-or-as-its-controller-leaves";
+const FOR_A_SACRIFICE: &str = "a-real-enchantment-returns-a-card-for-a-sacrifice-and-it-is-exiled-as-it-dies";
+const DIES_ALONE: &str = "a-real-creature-returned-with-an-ability-about-its-death-alone-goes-to-hand";
+const TWICE: &str = "a-real-creature-given-an-ability-twice-is-exiled-once-and-makes-two-tokens";
+const WEARER: &str = "a-real-equipment-prevents-all-damage-to-its-wearer-while-its-controller-has-the-life";
+const AURAS: &str = "a-real-creature-gives-umbra-armor-to-each-aura-on-its-sides-permanents";
+const CANNOT_LOSE: &str = "a-real-ability-that-a-player-cannot-lose-is-of-who-controls-its-permanent-now";
+const WORN_CANNOT_LOSE: &str = "a-real-equipment-keeps-its-wearers-controller-in-the-game-while-it-is-attached";
 const KEPT: &str =
     "a-real-permanent-with-protection-from-your-opponents-keeps-it-under-one-of-them";
 const TWO: &str = "two-real-effects-of-two-players-protect-one-permanent-from-each-other-player";
@@ -126,6 +144,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KeywordsOfAnyExiledCard, "keywords-of-any-exiled-card"),
     (M::KeywordsOfPermanentsAlone, "keywords-of-permanents-alone"),
     (M::GrantedHexproofTypeUnread, "granted-hexproof-type-unread"),
+    (M::GivenReplacementDropped, "given-replacement-dropped"),
+    (M::NoCommanderHasNoColour, "no-commander-has-no-colour"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -234,6 +254,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KeywordsOfAnyExiledCard, &["607.2a"], &["a-real-creature-has-the-keywords-of-each-card-exiled-with-it-while-it-is-that-object"]),
     (M::KeywordsOfPermanentsAlone, &["611.2c"], &["a-real-enchantment-gives-hexproof-from-a-card-type-out-of-a-graveyard"]),
     (M::GrantedHexproofTypeUnread, &["702.11d"], &["a-real-enchantment-gives-hexproof-from-a-card-type-out-of-a-graveyard", "a-real-creature-gives-its-side-the-keywords-it-has-as-each-combat-begins", "a-real-creature-gains-the-keywords-its-side-has-and-no-other-does", "a-real-creature-has-the-hexproof-and-protection-of-cards-exiled-with-a-blood-counter"]),
+    (M::GivenReplacementDropped, &["614.6", "615.6", "702.89a", "104.3b"], &[RETURNED, OWN_RETURN, TAKEN_LAND, FOR_A_SACRIFICE, DIES_ALONE, TWICE, WEARER, AURAS, CANNOT_LOSE, WORN_CANNOT_LOSE]),
+    (M::LeavesExiledAsItDies, &["614.6"], &[RETURNED, OWN_RETURN, TAKEN_LAND]),
+    (M::SourceColourIsWhite, &["607.2d"], &["a-real-aura-sacrificed-gives-another-creature-protection-from-the-colour-it-chose"]),
+    (M::NoCommanderHasNoColour, &["702.16b"], &["a-real-equipment-protects-from-the-colours-outside-its-controllers-commanders-identity"]),
 ];
 
 /// The module each mutation breaks.
@@ -263,6 +287,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KeywordsOfAnyExiledCard, "gx-view::chars::granted::keywords_of"),
     (M::KeywordsOfPermanentsAlone, "gx-view::chars::granted::keywords_of"),
     (M::GrantedHexproofTypeUnread, "gx-view::chars::granted"),
+    (M::GivenReplacementDropped, "gx-view::repl_index::given"),
+    (M::LeavesExiledAsItDies, "gx-compile::routine::m1p_zonerepl"),
+    (M::NoCommanderHasNoColour, "gx-view::chars::chosen"),
+    (M::SourceColourIsWhite, "gx-front::lower::effects"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -284,7 +312,11 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::KeywordsFoundAsPrinted
         | M::KeywordsOfAnyExiledCard
         | M::KeywordsOfPermanentsAlone
-        | M::GrantedHexproofTypeUnread => None,
+        | M::GrantedHexproofTypeUnread
+        | M::GivenReplacementDropped
+        | M::NoCommanderHasNoColour => None,
+        M::SourceColourIsWhite => Some("source-colour-is-white"),
+        M::LeavesExiledAsItDies => Some("leaves-exiled-as-it-dies"),
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),
         M::PermanentsAlone => Some("protection-from-permanents-alone"),
         M::ProwessIsAWord => Some("granted-prowess-is-a-word"),

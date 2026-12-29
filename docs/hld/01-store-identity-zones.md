@@ -151,7 +151,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | linked-ability records | CR 607 values, and the engine's own marks (`gx-core::marks`) beside them | [05](05-cast-resolve.md) | 8 B x S/2 | 2,600 | 5,200 | 40 linked pairs a seat (CR 607.1; *stated*), doubled so an engine mark takes a registered row instead of a CR 607 row (D-ARCH1). One of them is a per-turn mark `0x7E02`: the seat mask this source dealt combat damage to this turn, written by the settlement of a combat `DamageDealt` row (CR 510.2, D-M1S-1). |
 | patch pool | copy exceptions | [11](11-copy-faces.md) | 24 B x S/16 | 968 | 1,936 | 10 copies with an exception a seat (CR 707.9; *stated*) |
 | pile pool | merged and melded permanents | [11](11-copy-faces.md) | 48 B x S/32 | 968 | 1,928 | 5 merged permanents a seat (CR 702.140; *stated*) |
-| sticker pool | reserved: stickers on permanents (CR 123, [D24](00-decisions.md)) | [15](15-everything-in.md) | 16 B x 8N + mask | 516 | 1,032 | D24 reservation, 8 a seat |
+| sticker pool | the stickers on objects (CR 123, [D24](00-decisions.md)) | [15](15-everything-in.md) | 16 B x 8N + mask | 516 | 1,032 | D24 reservation, 8 a seat |
 | history | this-turn tallies (`Tally`) | [03](03-events-journal.md) | 2 B x 64 x N | 512 | 1,024 | one u16 per tally id (03's 64 ids) per seat; this-turn facts are store state ([D1](00-decisions.md)) |
 | padding | total a whole number of lines | 01 | to 64 B | 48 | 48 | 64-byte store total (14) |
 | **total** | | | | **131,072** | **258,560** | |

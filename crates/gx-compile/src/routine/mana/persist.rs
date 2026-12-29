@@ -3,8 +3,8 @@
 //! routine ops.
 //!
 //! `Effect::AddManaPersists(inner, EndOfTurn)` compiles `inner`'s production with the class byte
-//! `gx_prog::mana_rider::PERSIST_CLASS` (row 127 of the program's mana-unit table, test
-//! `PERSISTS`), or for `EndOfCombat` `PERSIST_COMBAT_CLASS` (row 126), in every word: a fixed production is one `ADD_MANA` per type; a choice of one type
+//! `gx_prog::mana_rider::PERSIST_CLASS` (row 127 of the program's mana-unit table),
+//! or for `EndOfCombat` `PERSIST_COMBAT_CLASS` (row 126), in every word: a fixed production is one `ADD_MANA` per type; a choice of one type
 //! is a `CHOOSE_VALUE` with one `ADD_MANA` per type. Any restriction inside, or a mana ability,
 //! refuses by name. The engine keeps those units through step ends (`gx-core`
 //! `control::step::pool`), turns them into plain mana at 514.2, and pays with them last.
@@ -28,10 +28,7 @@ pub(super) fn line(
     }
     if matches!(
         inner,
-        Effect::AddManaMore(_)
-            | Effect::AddManaOnly(..)
-            | Effect::AddManaRider(_)
-            | Effect::AddManaWhenSpent(_)
+        Effect::AddManaMore(_) | Effect::AddManaOnly(..) | Effect::AddManaMarked(..)
     ) {
         return Err("compile:mana persists restriction".into());
     }
@@ -48,6 +45,5 @@ pub(super) fn line(
     );
     let plain = counted && crate::toggle::on("mana-persists-counted-plain");
     super::classed::line(inner, if plain { 0 } else { class }, c, t)?;
-    t.st.rider_note(key, None);
     Ok(())
 }

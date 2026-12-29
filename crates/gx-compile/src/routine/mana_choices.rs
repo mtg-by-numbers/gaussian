@@ -5,7 +5,7 @@
 
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Effect, Mana};
-use gx_ir::mana::{ManaMore, Only};
+use gx_ir::mana::ManaMore;
 
 use crate::layout::MAX_ABILITIES as ABILITIES;
 
@@ -74,8 +74,6 @@ fn is_any(e: &Effect) -> bool {
     match e {
         Effect::AddManaMore(x) => x.mana.iter().filter(|(m, _)| *m == Mana::Any).count() == 1,
         Effect::AddManaCounted { mana, .. } => *mana == Mana::Any,
-        // One unit of the commander's identity with a rider (CR 106.6, 903.4f).
-        Effect::AddManaWhenSpent(x) => x.identity && x.mana == [(Mana::Any, 1)],
         _ => false,
     }
 }
@@ -114,7 +112,6 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     };
     for &m in five.iter().take(n) {
         let mut one = b.clone();
-        let mut bit = 0;
         match one.effects.get_mut(i) {
             Some(Effect::AddManaMore(x)) => {
                 for (t, _) in x.mana.iter_mut().filter(|(t, _)| *t == Mana::Any) {
@@ -122,14 +119,9 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
                 }
             }
             Some(Effect::AddManaCounted { mana, .. }) => *mana = m,
-            // Only the colours of the commander's identity (CR 903.4f).
-            Some(Effect::AddManaWhenSpent(x)) => {
-                x.mana = vec![(m, 1)];
-                bit = crate::cmdr::bit(m);
-            }
             _ => {}
         }
-        out.push((one, bit));
+        out.push((one, 0));
     }
     Ok(Some(out))
 }
@@ -186,26 +178,33 @@ fn bundles(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     Ok(Some(out))
 }
 
-/// The place of the choice or count under a restriction in `b`, `b` without the restriction, and the restriction
-/// (CR 106.6); `None` for a body with no such production.
-fn restricted(b: &Body) -> Option<(usize, Body, &Only)> {
-    let (i, made, only) = b.effects.iter().enumerate().find_map(|(i, e)| match e {
-        Effect::AddManaOnly(made, only) => Some((i, made, only)),
+/// The place of the production in `b` that a restriction or a mark is on (CR 106.6), `b` without it, and the whole
+/// effect; `None` for a body with no such production.
+fn wrapped(b: &Body) -> Option<(usize, Body, &Effect)> {
+    let (i, made, whole) = b.effects.iter().enumerate().find_map(|(i, e)| match e {
+        Effect::AddManaOnly(made, _) | Effect::AddManaMarked(made, _) => Some((i, made, e)),
         _ => None,
     })?;
     let mut plain = b.clone();
     *plain.effects.get_mut(i)? = (**made).clone();
-    Some((i, plain, only))
+    Some((i, plain, whole))
 }
 
-/// The production `made` under the restriction `only`.
-fn under(made: Effect, only: &Only) -> Effect {
+/// The production `made` with the restriction or the mark that `whole` has.
+fn under(made: Effect, whole: &Effect) -> Effect {
+    let only = match whole {
+        Effect::AddManaMarked(_, mark) => {
+            return Effect::AddManaMarked(Box::new(made), mark.clone());
+        }
+        Effect::AddManaOnly(_, only) => only,
+        _ => return made,
+    };
     match made {
         Effect::AddMana(mana) => Effect::AddManaMore(Box::new(ManaMore {
             mana,
-            only: Some(only.clone()),
+            only: Some((**only).clone()),
         })),
-        made => Effect::AddManaOnly(Box::new(made), Box::new(only.clone())),
+        made => Effect::AddManaOnly(Box::new(made), only.clone()),
     }
 }
 
@@ -220,11 +219,11 @@ fn under(made: Effect, only: &Only) -> Effect {
 /// effect, which cannot be split into abilities (made at resolution, CR
 /// 608.2d: not built).
 pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
-    if let Some((i, plain, only)) = restricted(b) {
+    if let Some((i, plain, whole)) = wrapped(b) {
         let mut split = mana_choices(&plain)?;
         for (one, _) in split.iter_mut().flatten() {
             if let Some(e) = one.effects.get_mut(i) {
-                *e = under(e.clone(), only);
+                *e = under(e.clone(), whole);
             }
         }
         return Ok(split);

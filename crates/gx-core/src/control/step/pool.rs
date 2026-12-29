@@ -1,15 +1,15 @@
 //! `gx-core::control::step::pool`: unspent mana empties as a step ends (CR
 //! 500.5, 106.4), except the types a seat's retained-mana rule keeps
 //! (`gx_prog::player_rule::kind::RETAIN_MANA`) and the units that persist (CR 106.4, 611.2a):
-//! `gx_prog::mana_rider::PERSIST_CLASS` until the cleanup step's 514.2 turns them plain ([`wear`]),
-//! `PERSIST_COMBAT_CLASS` until the step that ends the combat phase does (CR 511.3). What would empty
+//! `gx_prog::mana_rider::persists_turn` until the cleanup step's 514.2 turns them plain ([`wear`]),
+//! `persists_combat` until the step that ends the combat phase does (CR 511.3). What would empty
 //! becomes mana of another type while a rule of the seat says so, with what it carries (CR 614.1a).
 //!
 //! Cost: a pool that holds nothing emits nothing. A pool that holds something
 //! pays one `Program::has_retain_mana` flag test; only a program with such a
 //! rule walks the battlefield for it, once per full pool.
 
-use gx_prog::mana_rider::{PERSIST_CLASS, PERSIST_COMBAT_CLASS};
+use gx_prog::mana_rider::{self as rider, persists_combat, persists_turn};
 use gx_prog::player_rule::retain::BECOMES;
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, Journal};
@@ -81,11 +81,11 @@ fn keeps(cell: u32, types: u8, combat: bool) -> bool {
     // with a restriction or a rider.
     let counts = match class {
         0 => true,
-        PERSIST_COMBAT_CLASS => !gx_state::mutant::on("mana-combat-persist-kept-type-ignored"),
+        c if persists_combat(c) => !gx_state::mutant::on("mana-combat-persist-kept-type-ignored"),
         _ => !gx_state::mutant::on("mana-restricted-kept-type-ignored"),
     };
-    (class == PERSIST_CLASS && !gx_state::mutant::on("mana-persist-ignored"))
-        || (class == PERSIST_COMBAT_CLASS && combat)
+    (persists_turn(class) && !gx_state::mutant::on("mana-persist-ignored"))
+        || (persists_combat(class) && combat)
         || (counts && types & 1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0) != 0)
 }
 
@@ -144,12 +144,10 @@ fn empty_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     // As combat ends its units turn plain. Engine point (CR 511.3): wrong, they stay marked.
-    let worn = if combat || gx_state::mutant::on("mana-combat-persist-never-worn") {
-        0
-    } else {
-        PERSIST_COMBAT_CLASS
+    let worn = |c: u8| {
+        !combat && persists_combat(c) && !gx_state::mutant::on("mana-combat-persist-never-worn")
     };
-    let same = |c: &u32| worn == 0 || mana::class(mana::key_of(*c)) != worn;
+    let same = |c: &u32| !worn(mana::class(mana::key_of(*c)));
     // Everything in the pool stays as it is: nothing empties.
     if cells
         .iter()
@@ -170,19 +168,31 @@ fn of_type(c: u32, t: u8) -> u32 {
     c & !0x0F00 | (t as u32) << 8
 }
 
+/// No row says where worn mana came from.
+const NO_ROW: gx_state::journal::CapacityExceeded = gx_state::journal::CapacityExceeded {
+    what: gx_state::journal::Capacity::Pool,
+    need: 1,
+    free: 0,
+};
+
 /// Adds each cell of `cells` back to `seat`'s emptied pool (the fold joins equal keys); a unit
-/// of the persisting class `worn` turns plain (CR 511.3, 514.2), 0 for none.
+/// of a persisting class that is `worn` turns plain (CR 511.3, 514.2), and still says where it came from
+/// (CR 106.3; `gx_prog::mana_rider::Mark`).
 fn add_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: u16,
     seat: u8,
     cells: impl Iterator<Item = u32>,
-    worn: u8,
+    worn: impl Fn(u8) -> bool,
 ) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let (riders, only) = (prog.mana_riders(), prog.mana_only());
     for c in cells {
         let mut key = mana::key_of(c);
-        if mana::class(key) == worn {
-            key &= !0xFF;
+        if !mana::of_type(mana::attr(key)) && worn(mana::class(key)) {
+            let from = rider::from_of(riders, only, mana::class(key));
+            let plain = rider::marked(riders, only, 0, from).ok_or(StepError::Stall(NO_ROW))?;
+            key = key & !0xFF | u16::from(plain);
         }
         let mut left = mana::count(c);
         while left > 0 {
@@ -210,7 +220,7 @@ pub(super) fn wear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for s in 0..cx.seats() {
         let cells = crate::mana::pool(cx.g, s as u8);
         let persists =
-            |c: &u32| mana::count(*c) != 0 && mana::class(mana::key_of(*c)) == PERSIST_CLASS;
+            |c: &u32| mana::count(*c) != 0 && persists_turn(mana::class(mana::key_of(*c)));
         if !cells.iter().any(persists) {
             continue;
         }
@@ -221,7 +231,7 @@ pub(super) fn wear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             b,
             s as u8,
             cells.iter().copied().filter(|c| mana::count(*c) != 0),
-            PERSIST_CLASS,
+            persists_turn,
         )?;
     }
     Ok(())

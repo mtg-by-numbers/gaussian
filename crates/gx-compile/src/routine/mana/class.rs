@@ -139,6 +139,18 @@ fn pair(o: &Only) -> Option<u8> {
     Some(spell << 3 | source).filter(|&c| c != 0 && c != 7 << 3)
 }
 
+/// The spells or sources `f` that mana is for, or that it does something to (CR 106.6), as the engine's one judge reads
+/// them (`gx-core::control::admit::masks`).
+pub(crate) fn spells(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    let f = compile_with(f, Site::SpellCost, st, fills::MANA_ONLY)?;
+    // The filter is of the program and has no source: "another" would be of nothing.
+    let source = |a: &pf::Atom| a.kind == pf::atom::SOURCE;
+    match f.atoms.iter().take(usize::from(f.atoms_n)).any(source) {
+        true => Err("engine:mana restriction".into()),
+        false => Ok(f),
+    }
+}
+
 /// The row of the program's table that says `o`.
 fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
     let costs = o
@@ -149,15 +161,7 @@ fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
     if costs == 0 && (&o.spells, &o.abilities) == (&None, &None) || costs != 0 && o.not {
         return Err(refused());
     }
-    let compiled = |f: &Filter| {
-        let f = compile_with(f, Site::SpellCost, st, fills::MANA_ONLY)?;
-        // The filter is of the program and has no source: "another" would be of nothing.
-        let source = |a: &pf::Atom| a.kind == pf::atom::SOURCE;
-        match f.atoms.iter().take(usize::from(f.atoms_n)).any(source) {
-            true => Err(refused()),
-            false => Ok(f),
-        }
-    };
+    let compiled = |f: &Filter| spells(f, st);
     if o.not {
         return match (&o.spells, &o.abilities) {
             (Some(Filter::Any), None) => Ok(Row::all_but(None)),

@@ -313,7 +313,7 @@ impl Exec<'_> {
             return Ok(());
         };
         let w = crate::mana::with_snow(w, self.source_is_snow(g, d, pc)?);
-        let w = self.with_source(g, d, w, pc)?;
+        let w = self.with_source(g, d, (w, s), pc)?;
         self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
         Ok(())
     }
@@ -325,7 +325,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
-        w: u32,
+        (w, seat): (u32, u8),
         pc: u16,
     ) -> Result<u32, ExecError>
     where
@@ -342,7 +342,9 @@ impl Exec<'_> {
                 .derive
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)
                 .map_err(super::derive_err(pc))?;
-            crate::mana::spent::answers_of(self.work.derive.prog, &*d, si as u16)
+            let from = crate::mana::spent::answers_of(self.work.derive.prog, &*d, si as u16);
+            self.of_itself(g, (src, seat), from, pc)?;
+            from
         } else if let Some(from) = self.source_from {
             from
         } else {
@@ -351,8 +353,37 @@ impl Exec<'_> {
                 crate::mana::spent::answers(self.work.derive.prog, &e)
             })
         };
+        // A permanent that is gone asks nothing of its own mana any more.
+        let from = if src >= SEAT_LIMIT && super::live(g, src).is_none() {
+            from & !gx_prog::mana_rider::of_itself(self.work.derive.prog.mana_sources())
+        } else {
+            from
+        };
         // No class says so of this mana: a capacity stall, never a unit that keeps quiet about it.
         crate::mana::spent::of_source(self.work.derive.prog, w, from).ok_or(ExecError::Staging(pc))
+    }
+
+    /// Notes that the permanent `src`, whose answers are `from`, is the one whose mana `seat` has, for each question
+    /// it asks of itself (CR 106.3; `link::PRODUCED`).
+    fn of_itself<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        (src, seat): (u32, u8),
+        from: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let prog = self.work.derive.prog;
+        let asked = from & gx_prog::mana_rider::of_itself(prog.mana_sources());
+        for k in (0..8u8).filter(|k| asked >> k & 1 != 0) {
+            let made = crate::mana::spent::produce(g, prog, (src, seat, k));
+            if let Some((set, clear)) = made.map_err(|()| ExecError::Staging(pc))? {
+                for ev in clear {
+                    self.stage(ev, pc)?;
+                }
+                self.stage(set, pc)?;
+            }
+        }
+        Ok(())
     }
 
     /// Whether `ctx.source` carries the Snow supertype in layered `chars` or

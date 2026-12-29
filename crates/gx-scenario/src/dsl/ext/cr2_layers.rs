@@ -1,7 +1,7 @@
 //! `gx-scenario::dsl::ext::cr2_layers`: the `layers` lane's expectation words:
 //! `colour @h C...` (exactly these colours), `colourless @h`, `has-type @h TYPE`,
 //! `not-type @h TYPE`, `has-keyword @h KEYWORD`, `not-keyword @h KEYWORD` and
-//! `same-name @a @b`, read from the object after the layer walk (CR 105.2,
+//! `same-name @a @b`, `not-same-name @a @b`, `stickers @h N` and `name-words @h N`, read from the object after the layer walk (CR 105.2,
 //! 205.1, 613.1, 707.2).
 
 use super::ExtWord;
@@ -33,6 +33,11 @@ fn type_(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         return err(c.line, format!("not a card type: {w:?}"));
     }
     Ok(vec![Arg::Handle(h), Arg::Word(w.to_string())])
+}
+
+fn counted(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let h = Arg::Handle(c.handle()?);
+    Ok(vec![h, Arg::Int(c.uint("a number")?.into())])
 }
 
 fn two_handles(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
@@ -84,6 +89,21 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "same-name",
         parse: two_handles,
         help: "same-name @a @b: the same name id after layer 1 (CR 707.2)",
+    },
+    ExtWord {
+        name: "not-same-name",
+        parse: two_handles,
+        help: "not-same-name @a @b: other names after layer 3 (CR 123.6b, 613.1c)",
+    },
+    ExtWord {
+        name: "stickers",
+        parse: counted,
+        help: "stickers @h N: N stickers are on it (CR 123.4)",
+    },
+    ExtWord {
+        name: "name-words",
+        parse: counted,
+        help: "name-words @h N: its name has N words, in a game with sticker sheets (CR 123.6a)",
     },
 ];
 

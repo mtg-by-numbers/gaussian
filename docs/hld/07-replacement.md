@@ -172,7 +172,8 @@ which is shuffled back writes every mill row, then the shuffle.
 The frame's sets and the `ChoiceMade` action code name entries by their
 `repl_index` number, so the number is pinned as a function of the store alone:
 the battlefield's indexed slots in slot order, each slot's definitions in
-definition order, the slot's counter rules entries (122.1c, 122.1h), a
+definition order, those of the statics it was given in the order of its layer-6 grants (CR 113.10, 613.7;
+`repl_index::given`), the slot's counter rules entries (122.1c, 122.1h), a
 commander's 903.9b rules entry right after its slot's own
 (a marked card in any zone but the command zone, [13](13-multiplayer.md)), then
 the live shield rows in row order. A battlefield slot is
@@ -309,6 +310,15 @@ ordered.
 row's qualifier `UNCYCLED` leaves that one out (CR 702.29a). "Has cycling" is asked of the object where it still is: a
 permanent that lost its abilities has none, one that copies a card with cycling has it (CR 613.1f, 707.2). No program
 gives cards in a hand cycling yet; the first that does is read here too.
+What would go to a graveyard may go to an end of its owner's library instead (`ZONE_REPL` arguments `LIBRARY_TOP`,
+`LIBRARY_BOTTOM` and, revealed first, `REVEALED_BOTTOM`; `replace::zone_redirect`). The owner orders cards that go to one
+end at one time (CR 401.4). So each such move gets a marker row behind it (`act::placed`: a `Shuffle` row with a cause byte
+of its own), and when every replacement has applied, the batch waits while two or more markers name one end of one
+library. The owner picks the card that goes next (`control::replace::entry::placing`), and its move is put in front of the
+others'. A marker whose card is alone or goes elsewhere after all (CR 616.1, 903.9b) is dropped; none is written. The
+others are told of such moves in the order of the objects' numbers, not in the owner's ([17](17-wire-protocol.md)).
+A card that a spell or ability of an opponent has you discard may go on top so, revealed (`REVEALED_TOP`), and not only in
+place of the graveyard: "anywhere else" is exile too, where madness has sent it by then (CR 616.1f).
 
 "Enters tapped" about a permanent that enters tapped already changes nothing, so it is
 left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It stays while an
@@ -1028,6 +1038,14 @@ slot that is or was a source is dirty or owed, and whether only the shield
 rows moved.
 
 ![Which part of repl_index is rebuilt: Full, Slots or Shields](img/07-repl-rebuild.svg)
+
+**Given replacement effects** (CR 113.10, 614.1a). A static whose rows are replacement definitions
+(`GrantedStatic::repl`) is given like any other: the walk of `chars` keeps its routine in the grantee's chain, a later
+"loses all abilities" drops it (613.1f), and a chain that changes owes this view the slot. `repl_index::given` lists the
+rows with the grantee as their source, so "you" is its controller and "this object" the grantee. Such a row names what it is
+about by a fixed code (the grantee, what that is attached to, a player, anything), as a filter row belongs to the face that
+gives it. A program that gives none (`Program::gives_replacement`) pays one flag test a refresh, and a game whose grant
+pool is empty one read more; no slot is looked at.
 
 The kept words are what make the two cheaper forms possible. They sit in the
 top five bucket sets (ids 123 to 127, which no bucket key uses): the

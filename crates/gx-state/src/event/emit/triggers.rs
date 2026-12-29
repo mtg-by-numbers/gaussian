@@ -162,6 +162,7 @@ pub fn pending_to_bytes(p: &Pending) -> [u8; Pending::SIZE] {
 }
 
 /// A pending record from its 24 spec bytes.
+#[inline(always)] // As a call it cost 1,944 instructions a step of `trigger_wipe`.
 pub fn pending_from_bytes(b: &[u8]) -> Pending {
     let mut r = R { b, at: 0 };
     Pending {
@@ -252,6 +253,7 @@ pub fn lki_to_bytes(l: &Lki) -> [u8; Lki::SIZE] {
 }
 
 /// An LKI record from its 72 spec bytes.
+#[inline(always)] // As a call it cost 4,464 instructions a step of `trigger_wipe`.
 pub fn lki_from_bytes(b: &[u8]) -> Lki {
     let mut r = R { b, at: 0 };
     Lki {

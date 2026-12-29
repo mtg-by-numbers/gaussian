@@ -62,6 +62,14 @@ fn row_adds(r: &Row) -> impl Iterator<Item = u32> + '_ {
         .chain(triggers.flat_map(|t| added(&t.ops, t.adds.len(), &t.words)))
 }
 
+/// The row of the persisting mana of class `of` whose source gave the answers `from`: counting down from the row
+/// of its own keeps "until when" in the lowest bit.
+fn persisting(of: u8, from: u8) -> Option<usize> {
+    use gx_prog::mana_rider::{PERSIST_FROM, row_of};
+    let at = row_of(of)?.checked_sub(from.checked_mul(2)?)?;
+    (at >= PERSIST_FROM).then_some(usize::from(at))
+}
+
 impl RestrictedMana {
     /// The mana facts of `rows`: whether any routine adds a restricted unit,
     /// and what it may be spent on (`Subtypes::mana_only`), with the rows that say where a unit came from
@@ -89,9 +97,8 @@ impl RestrictedMana {
             });
             if let Some(r) = riders.get_mut(at).filter(|r| *r == &Default::default()) {
                 *r = gx_prog::mana_rider::Row {
-                    test: x.test,
-                    arg: x.arg,
-                    grant: x.grant,
+                    spells: x.spells,
+                    gives: x.gives,
                     routine,
                     mark: Default::default(),
                 };
@@ -109,36 +116,30 @@ impl RestrictedMana {
         if out.sources.is_empty() {
             return Ok(out);
         }
+        if rows.iter().any(|r| out.typed_and_asked(r)) {
+            return Err("compile:mana sources".to_owned());
+        }
         out.mark(rows, st)
     }
 
     /// Beside each class of mana that `rows` add, plain mana's first, a row for each set of answers its source may
     /// give to what the cards ask (`gx_prog::mana_rider::Mark`, CR 106.3): among the riders for plain mana and
     /// the riders' own, among the restrictions for the rest. More than the tables hold refuse
-    /// `compile:mana sources`. Mana that persists, and mana of the creature type its source chose, has no such
-    /// row: a unit of it whose source gave an answer is a capacity stall as it is made.
+    /// `compile:mana sources`. Those of the mana that persists stand below its own two rows
+    /// (`gx_prog::mana_rider::PERSIST_FROM`). Mana of the creature type its source chose has no such row: a card
+    /// that makes it and passes a question as it is printed refuses `compile:mana sources`, and a unit of it
+    /// whose source came to pass one is a capacity stall as it is made.
     fn mark(mut self, rows: &[Row], st: &Subtypes) -> Result<Self, String> {
-        use gx_prog::mana_rider::{self as rider, Mark, PERSIST_COMBAT_ROW};
+        use gx_prog::mana_rider::{self as rider, Mark, PERSIST_FROM};
         let full = || "compile:mana sources".to_owned();
         let words = rows.iter().flat_map(row_adds).map(mana::key_of);
         let fixed = words.filter(|&k| !mana::of_type(mana::attr(k)));
         let mut classes: Vec<u8> = fixed.map(mana::class).chain([0]).collect();
         classes.sort_unstable();
         classes.dedup();
-        // The rows 126 and 127 stand past the rest; the marked ones go before them.
-        let mut next = (self.riders.len()).min(usize::from(PERSIST_COMBAT_ROW));
-        if self.riders.len() > next {
-            let used = |r: &rider::Row| *r != rider::Row::default();
-            let own = self.riders.iter().take(next).rposition(used);
-            let named = rows
-                .iter()
-                .flat_map(|r| &r.riders)
-                .map(|x| usize::from(x.row));
-            let named = named.filter(|&r| r < usize::from(PERSIST_COMBAT_ROW)).max();
-            next = own.max(named).map_or(0, |k| k + 1);
-        }
+        let mut next = self.first_free(rows);
         let sets = u8::MAX >> 8usize.saturating_sub(self.sources.len());
-        for of in classes.into_iter().filter(|&c| !rider::persists(c)) {
+        for of in classes {
             for from in 1..=sets {
                 let mark = Mark { of, from };
                 if of != 0 && !rider::is_rider(of) {
@@ -149,14 +150,16 @@ impl RestrictedMana {
                     self.only.push(gx_prog::mana_only::Row { mark, ..row });
                     continue;
                 }
-                let row = match rider::row_of(of) {
-                    Some(r) => *self.riders.get(usize::from(r)).ok_or_else(full)?,
-                    None => rider::Row {
-                        test: rider::MARKED,
-                        ..Default::default()
-                    },
-                };
-                if next >= usize::from(PERSIST_COMBAT_ROW) {
+                // Mana that persists has no rider, and so no row until some of it is marked.
+                let row = rider::row_of(of).and_then(|r| self.riders.get(usize::from(r)));
+                let row = row.copied().unwrap_or_default();
+                if rider::persists(of) {
+                    let at = persisting(of, from).ok_or_else(full)?;
+                    self.riders.resize(rider::ROWS, Default::default());
+                    self.riders[at] = rider::Row { mark, ..row };
+                    continue;
+                }
+                if next >= usize::from(PERSIST_FROM) {
                     return Err(full());
                 }
                 if next >= self.riders.len() {
@@ -172,6 +175,41 @@ impl RestrictedMana {
         // Such a unit is of a class that is not 0, whatever it pays (`Program::has_restricted_mana`).
         self.any = true;
         Ok(self)
+    }
+
+    /// The first rider row that no rider of `rows` has, before those of the mana that persists.
+    fn first_free(&self, rows: &[Row]) -> usize {
+        use gx_prog::mana_rider as rider;
+        let mut next = (self.riders.len()).min(usize::from(rider::PERSIST_FROM));
+        if self.riders.len() > next {
+            let used = |r: &rider::Row| *r != rider::Row::default();
+            let own = self.riders.iter().take(next).rposition(used);
+            let named = rows
+                .iter()
+                .flat_map(|r| &r.riders)
+                .map(|x| usize::from(x.row));
+            let named = named
+                .filter(|&r| r < usize::from(rider::PERSIST_FROM))
+                .max();
+            next = own.max(named).map_or(0, |k| k + 1);
+        }
+        next
+    }
+
+    /// Whether `r` adds mana of the creature type it chose and passes, as printed, a question about where mana
+    /// came from.
+    fn typed_and_asked(&self, r: &Row) -> bool {
+        use gx_prog::filter::{Candidate, object_subtypes, sig, test};
+        let printed = Candidate {
+            sig: u128::from(r.types) << sig::TYPES
+                | u128::from(r.supertypes) << sig::SUPER
+                | u128::from(r.colours) << sig::COLOURS,
+            mana_value: r.mana_value,
+            subtypes: object_subtypes(r.subtypes),
+            ..Candidate::default()
+        };
+        row_adds(r).any(|w| mana::of_type(mana::attr(mana::key_of(w))))
+            && (self.sources.iter()).any(|f| test(f, &printed, &Default::default()))
     }
 
     /// Ranks the creature types the program names when some card adds mana of the type its source

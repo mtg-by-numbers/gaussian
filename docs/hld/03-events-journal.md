@@ -152,7 +152,7 @@ Each kind has one write-set, declared beside it in `const WRITES: [FacetSet;
 `COUNTERS`, `DAMAGE`, `DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `SEAT_MARKS`, `COMBAT`,
 `STACK`, `CE`, `PILE`, `CONTROL`, `TALLY` (a played land counts toward the
 seat's lands played this turn, CR 305.2; the set tail's stale-slot sweep writes
-frame bytes; 02 "Set registers").
+frame bytes; 02 "Set registers"), `STICKERS` (CR 123.5).
 
 The slot reset (CR 400.7, 110.5b, 122.2, 506.4) writes all of them; `CE` is the
 carry of 400.7a to 400.7d, `CONTROL_SINCE` restarts summoning sickness (CR
@@ -253,7 +253,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 93 | effect | `SourceLki` | a payload offset of the staged 36-word `Lki` image (`old` is the departing source's live `ObjRef`), b the stack ability `ObjRef`, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image, bit 1 when the image is of the object the activated ability's cost named (its choice word 0) and the row goes in `pile`, bit 2 when it is of the object the ability's source is or last was attached to (its second row: `pile`, or `cast_x` of a triggered ability, marked by `pile` bit 13), bit 3 when the row keeps what the source is attacking | `STACK`, `LKI` | 113.7a, 608.2h, 702.26b: a stack ability whose source leaves its zone or phases out takes a reference on the source's `Lki` row (shared by equal image, D17) and stores row + 1 in `cast_flags` bits 0 to 12; activated and triggered alike |
 | 94 | combat | `ReselectAttack` | a attacker, b new target (a seat index, or a planeswalker's or battle's `ObjRef`), c a permanent target's layer-2 controller + 1 (0: the store's) | `COMBAT` | 508.7a: rewrites one attacker row's `target` and its `defending` seat (508.5); `declared_target`, the header's `attacked_seats` and every history tally stay (the creature did not attack again); `defending` gains the new defender (506.2, 802.2) and an attacked planeswalker or battle gets its `ATTACKED` row |
 | 95 to 95 | none | free | | | ordinary growth; the ordinal test fails a 113th kind |
-| 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
+| 96 | deferred | `StickerPut` | a obj, seat the sticker's owner, b the place of a name sticker's word, c the card id of its sheet (low 16 bits) and its number on the sheet | `STICKERS`, `TIMESTAMP` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
 | 99 | deferred | `SeatSetup` | seat, c team, range, hand and life modifiers | `TEAM` | reserved for Teams, Vanguard, Range (805.2, 809.3a, 902.4, 902.5) |
@@ -394,7 +394,7 @@ masks:
 `LINK`, `RNG`, `SEAT_STATUS`, `CMDR_DAMAGE`, `GAME`: 41. Five more are reserved
 for the deferred groups of [15](15-everything-in.md), making 46: `OWNER` (each
 slot's owner; 02's signature already reads it, and the reserved `OwnerChange`
-writes it), `STICKERS` (the sticker pool), `TEAM` (the seat reserve's team,
+writes it), `STICKERS` (the sticker pool and the status bit that says an object has a row in it; every move writes it, 123.5), `TEAM` (the seat reserve's team,
 range and modifier bytes and the header's options), `MARKERS` (the header's turn
 markers and removal mask) and `NEST` (the header's nest depth and the `Subgame`
 frame's result).

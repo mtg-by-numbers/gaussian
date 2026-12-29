@@ -227,7 +227,7 @@ pub(super) fn covers<G: EmitStore + ?Sized>(
     passes_as(prog, g, seat, spell, src)
 }
 
-/// Pushes the face-down casts of the card `(slot, card)` of `seat`'s graveyard,
+/// Pushes the face-down casts of the card `(slot, card)` of a graveyard,
 /// one for each kind of rule with an unspent use that covers the face-down
 /// spell, when its cost is payable now; `false` when the sink is full. They sort
 /// before the casts of the printed face.
@@ -250,13 +250,15 @@ pub(in crate::control::cast::origin) fn yard<
         return true;
     }
     let prog = cx.env.derive.prog;
-    let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
-    if !prog.has_face_down_cast(card) || z != Some(zone::graveyard(usize::from(seat))) {
+    let r = cx.g.regions();
+    let z = r.slots.get(usize::from(slot)).map(|s| s.zone);
+    if !prog.has_face_down_cast(card) || (0..r.n).all(|p| z != Some(zone::graveyard(p))) {
         return true;
     }
+    let own = z == Some(zone::graveyard(usize::from(seat)));
     // CR 601.3: the rule for each type is for the seat's own turns.
     let mine = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat;
-    let open = if kinds.has(Kinds::GRAVE_TYPE) && mine {
+    let open = if kinds.has(Kinds::GRAVE_TYPE) && mine && own {
         let types = if reads_printed() {
             prog.face(card, 0).types
         } else {

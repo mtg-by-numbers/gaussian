@@ -311,8 +311,8 @@ impl<const N: usize> Match<N> {
         let combat = 1 + 2 * u8::from(gx_state::mutant::on("mana-combat-persist-spent-last"));
         let key = |c: usize| {
             let k = match mana::class(self.key(c)) {
-                rider::PERSIST_CLASS => 2u8,
-                rider::PERSIST_COMBAT_CLASS => combat,
+                cl if rider::persists_turn(cl) => 2u8,
+                cl if rider::persists_combat(cl) => combat,
                 _ => 0,
             };
             if first { 3 - k } else { k }

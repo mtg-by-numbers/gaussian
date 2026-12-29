@@ -430,6 +430,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::discard::effect(k, a))
             .or_else(|| super::result_set::effect(k, a))
             .or_else(|| super::counter::effect(k, a))
+            .or_else(|| super::sticker::effect(k, a))
             .or_else(|| super::sacrifice::effect(k, a))
             .or_else(|| super::untap_next::effect(k, a))
             .or_else(|| super::attach::effect(k, a))

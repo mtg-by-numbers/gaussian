@@ -30,12 +30,13 @@ const QUIET: &str = "a-real-spell-keeps-opponents-from-spells-and-loyalty-abilit
 const PRIEST: &str = "a-real-ability-keeps-a-players-creatures-from-attacking-for-a-turn";
 const GUARD: &str =
     "a-real-guard-keeps-an-opponent-who-does-not-pay-from-attacking-its-controller";
+const SPELL: &str = "a-real-spell-keeps-every-creature-from-attacking-its-caster-until-their-turn";
 const WEB: &str = "a-real-enchantment-keeps-an-opponent-who-exiles-no-card-from-attacking";
 
 /// Claim-scoped: CR ids and the scenario file stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::GivenActivationBanUnread, &["101.2"], &[HUSH, QUIET]),
-    (M::AttackBanOnItsMaker, &["101.2"], &[GUARD, WEB]),
+    (M::AttackBanOnItsMaker, &["101.2"], &[GUARD, WEB, SPELL]),
     (M::SecondBanDropped, &["101.2"], &[HUSH, QUIET, PRIEST]),
 ];
 

@@ -77,10 +77,12 @@ pub(crate) fn host_pending(ev: &Event) -> bool {
 }
 
 /// Whether `ev` waits for a player or permanent that is chosen from a list made as it is asked: the host of an
-/// Aura ([`host_pending`]), or what an entering creature attacks (CR 508.4; `act::joins`). Both are asked under
+/// Aura ([`host_pending`]), what an entering creature attacks (CR 508.4; `act::joins`), or the card that goes into a
+/// library next (CR 401.4;
+/// `act::placed`). All are asked under
 /// [`HOST_TAG`].
 pub(crate) fn object_pending(ev: &Event) -> bool {
-    host_pending(ev) || crate::act::joins::asked(ev)
+    host_pending(ev) || crate::act::placed::is(ev) || crate::act::joins::asked(ev)
 }
 
 /// Whether seat `seat`, still in the game by the mask `live`, is a legal player

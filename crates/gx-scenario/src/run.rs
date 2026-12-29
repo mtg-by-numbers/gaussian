@@ -286,6 +286,7 @@ fn check_setup(sc: &Scenario, handles: &mut BTreeMap<String, u32>, out: &mut Vec
             | Setup::Poison(s, _)
             | Setup::Energy(s, _)
             | Setup::Experience(s, _)
+            | Setup::Tickets(s, _)
             | Setup::SpellsCast(s, _)
             | Setup::LandsPlayed(s, _)
             | Setup::Priority(s, _)
@@ -431,6 +432,7 @@ fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::
         | Expect::Rad(s, _)
         | Expect::Energy(s, _)
         | Expect::Experience(s, _)
+        | Expect::Tickets(s, _)
         | Expect::Deck(s, _)
         | Expect::Winner(Some(s)) => seats.push(*s),
         Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {

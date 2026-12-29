@@ -209,7 +209,7 @@ fn a_permission_for_the_controllers_graveyard_set_lowers() {
     );
     assert_eq!(
         effect_of(&tapper(&continuous(&all))).err().as_deref(),
-        Some("EffectEvaluation::LiveObjects")
+        Some("shape:play permission")
     );
 }
 

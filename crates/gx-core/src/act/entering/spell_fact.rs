@@ -127,11 +127,7 @@ pub(super) fn read<G: EmitStore + ?Sized>(
                 n
             })
         }
-        counted::MANA_SPENT => {
-            let obj = if created { 0 } else { ev.a };
-            let n = crate::mana::spent::read(g, None, obj, c.value as u8);
-            Some(u16::try_from(n).unwrap_or(u16::MAX))
-        }
+        counted::MANA_SPENT => mana_spent(g, c, if created { 0 } else { ev.a }),
         // CR 702.51c, 614.1c: the creatures that convoked the spell; a permanent
         // not cast reads 0.
         counted::CONVOKED if created => Some(0),
@@ -146,6 +142,20 @@ pub(super) fn read<G: EmitStore + ?Sized>(
         }
         _ => None,
     }
+}
+
+/// Whether the counted grant `c` reads a fact of the spell that what enters was (CR 614.12).
+pub(super) const fn of_entering(c: &Cond) -> bool {
+    counted::parts(c.cmp).0 == counted::MANA_SPENT
+}
+
+/// The amount of the counted entry or grant `c` when it reads the mana spent to cast the entering object `obj`,
+/// 0 for one that was no spell (CR 601.2h, 614.12); `None` for any other.
+pub(super) fn mana_spent<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, obj: u32) -> Option<u16> {
+    of_entering(c).then(|| {
+        let n = crate::mana::spent::read(g, None, obj, c.value as u8);
+        u16::try_from(n).unwrap_or(u16::MAX)
+    })
 }
 
 /// The amount of the counted entry or grant `c` when it reads a fact of the turn or the game of the

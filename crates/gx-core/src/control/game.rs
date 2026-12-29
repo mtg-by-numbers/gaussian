@@ -113,7 +113,9 @@ mod opening;
 mod order;
 mod setup;
 pub(crate) use order::ordered;
-use setup::{game_setup, live_from, nth_of, part_attractions, seating, shuffle, stage_hand};
+use setup::{
+    game_setup, live_from, nth_of, part_attractions, part_stickers, seating, shuffle, stage_hand,
+};
 pub use setup::{start, start_choosing, start_with};
 
 /// Whether the game has begun turns (the bottom `Game` frame is at
@@ -207,6 +209,7 @@ fn deal_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             shuffle(cx, b, s)?;
             part_attractions(cx, b, s)?;
+            part_stickers(cx, b, s)?;
         }
     }
     // The opening hands are one batch of draws through `act` (D4, W4-2),

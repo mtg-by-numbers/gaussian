@@ -478,9 +478,6 @@ pub enum Effect {
     /// The permanents of the set become renowned (CR 702.112b): a designation
     /// that stays while the permanent stays on the battlefield.
     BecomeRenowned(ObjSet),
-    // M1P-14 (D-LABEL append)
-    /// Mana that may be spent on anything and grants a keyword when spent on a matching spell (CR 106.6; `crate::mana`).
-    AddManaRider(Box<crate::mana::ManaRider>),
     // #3628 graft (D-LABEL append)
     /// Move counters of kind `counter` from `from` onto `to` (CR 122.5):
     /// `count` `None` moves every counter of that kind; `Some(n)` moves up to
@@ -600,9 +597,6 @@ pub enum Effect {
     // #2379 (D-LABEL append)
     /// A keyword action the engine performs as one action (CR 701): see [`KeywordAct`].
     KeywordAct(Box<KeywordAct>),
-    // #4577 mana when spent (D-LABEL append)
-    /// Mana that makes a trigger when spent on a spell of a kind (CR 106.6, 603.7a).
-    AddManaWhenSpent(Box<crate::mana::ManaWhenSpent>),
     // #2732 turn player rules (D-LABEL append)
     /// The controller has a rule until the turn ends (CR 611.2a, 514.2): `Rule::ExtraLands`,
     /// `Hexproof`, `FlashSpells`. It applies to whatever it concerns when checked (CR 611.2c).
@@ -919,6 +913,10 @@ pub enum Effect {
     // SIGN: gx-7c3e (appended)
     /// The mana the inner effect adds, a choice of types or a counted amount, is spent only as this says (CR 106.1, 106.4, 106.6).
     AddManaOnly(Box<Effect>, Box<crate::mana::Only>),
+    /// Put a sticker on an object (CR 123.3).
+    PutSticker(PutSticker),
+    /// The mana the inner effect adds may be spent on anything, and does something to a spell it is spent on (CR 106.6).
+    AddManaMarked(Box<Effect>, Box<crate::mana::Mark>),
 }
 
 /// Dice that one player rolls in one instruction ([`Effect::RollDice`]).
@@ -959,6 +957,17 @@ pub struct Flips {
     /// The player calls each flip and wins or loses it; not where only heads and tails count, a flip
     /// that nobody wins or loses (CR 705.2).
     pub called: bool,
+}
+
+/// A put of a sticker on each of some objects ([`Effect::PutSticker`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PutSticker {
+    /// Who chooses the sticker and pays for it: the owner of the objects, or nothing happens (CR 123.3b).
+    pub who: PlayerRef,
+    /// The objects.
+    pub on: ObjSet,
+    /// The kinds of sticker it may be, a bit each: name 0, art 1, ability 2, power and toughness 3 (CR 123.1).
+    pub kinds: u8,
 }
 
 /// How many coins are flipped ([`Flips`]).

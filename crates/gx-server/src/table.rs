@@ -358,9 +358,13 @@ pub fn read_deck<P>(lobby: &Lobby<P>, format: u8, v: &Value) -> Result<Checked, 
     let n =
         deck::count(&lobby.facts, commanders.len(), lines).map_err(|e| format!("deck: {e:?}"))?;
     if !n.fits(DECK_MAX as u32) {
-        let (size, own, most) = (n.size, n.attractions, deck::ATTRACTIONS_MAX);
+        let (size, own, most) = (
+            n.size,
+            n.attractions.saturating_add(n.sheets),
+            deck::ATTRACTIONS_MAX,
+        );
         return Err(format!(
-            "deck: {size} cards and {own} Attractions; this server holds at most {DECK_MAX} and {most}"
+            "deck: {size} cards, {own} Attractions and sticker sheets; this server holds at most {DECK_MAX} and {most}"
         ));
     }
     let d = Deck {

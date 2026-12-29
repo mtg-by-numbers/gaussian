@@ -257,8 +257,8 @@ pub(super) fn scope(
         return Ok(parts);
     };
     // CR 611.2c: only a change of the rules reads its objects live.
-    // These three kinds are served live via `effect_block` on `ce_scope::NONE`; the last one's
-    // check has a filter of its own for the attackers.
+    // These kinds are served live via `effect_block` on `ce_scope::NONE`; the last two's
+    // checks have a filter of their own for the attackers.
     use gx_prog::combat::Kind;
     let kinds = || {
         parts
@@ -276,7 +276,7 @@ pub(super) fn scope(
                 | Kind::AttackHostController
         )
     });
-    let unfiltered = kinds().any(|k| k != Kind::CantBeBlockedBy);
+    let unfiltered = kinds().any(|k| !matches!(k, Kind::CantBeBlockedBy | Kind::CantAttackYou));
     if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) || bad_block {
         return Err("engine:live effect changes".to_owned());
     }

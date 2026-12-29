@@ -87,6 +87,10 @@ pub(crate) fn seat_event(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bo
         Scope::Players(PlayerSet::Opponents(PlayerRef::You)) => {
             (filter::OPPONENT, filter::PLAYER_OPPONENT)
         }
+        // CR 303.4b: the player the source is attached to.
+        Scope::Players(PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source))) => {
+            (filter::PLAYER_ENCHANTED, filter::PLAYER_ENCHANTED)
+        }
         _ => return Err("engine:player can't scope".into()),
     };
     for c in &s.changes {

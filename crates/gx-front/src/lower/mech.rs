@@ -280,9 +280,26 @@ pub(crate) fn protection(p: &Value) -> Result<Keyword, Refusal> {
     if let Some(m) = colours(p) {
         return Ok(Keyword::Protection(m));
     }
+    if outside_identity(p) {
+        return Ok(Keyword::ProtectionOutsideIdentity);
+    }
     qualities(p)
         .map(|f| Keyword::ProtectionFrom(Box::new(f)))
         .map_err(|_| "engine:protection quality".into())
+}
+
+/// Whether the quality is every colour that the commanders of the ability's controller don't have in their
+/// identity (CR 903.4).
+fn outside_identity(p: &Value) -> bool {
+    let Some([(k, v)]) = p.obj() else {
+        return false;
+    };
+    let any = v.get("kind").and_then(Value::str) == Some("Any");
+    let f = v.get("filter").unwrap_or(&Value::Null);
+    k == "Objects"
+        && any
+        && kind(f) == Some("ColorOutsideCommanderIdentity")
+        && kind(args(f)) == Some("AbilityController")
 }
 
 /// The colours by name, in the order they are written (CR 105.1).
@@ -440,8 +457,9 @@ pub(super) fn protection_except(a: &Value) -> Result<Keyword, Refusal> {
     kept(a).map(|k| Keyword::ProtectionKeeps(Box::new(from), k))
 }
 
-/// The Auras the protection `a` "doesn't remove": the one it is on, or all. "Already attached"
-/// (CR 702.16p) and any other set refuse.
+/// The attachments the protection `a` "doesn't remove": the Aura it is of, or every Aura. Any other set
+/// refuses, that of its controller's which were attached before it too (CR 702.16p): timestamps don't tell
+/// which those are, as an attachment that turns its face takes a new one.
 fn kept(a: &Value) -> Result<KeptAuras, Refusal> {
     use super::filter::set;
     let keeps = a.get("keeps").unwrap_or(&Value::Null);

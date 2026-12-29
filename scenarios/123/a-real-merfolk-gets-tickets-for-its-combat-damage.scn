@@ -1,0 +1,40 @@
+# The creature deals combat damage to a player: two tickets and a sticker with a ticket cost.
+scenario a-real-merfolk-gets-tickets-for-its-combat-damage
+cites 123.3c 107.17
+source cr-rule 123.3c
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Merfolk" oracle fb8b8c58-7bdc-4daa-b48b-728a26e174dd
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 battlefield "Stand-in Merfolk" as @m
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @m
+p1 choose 6
+
+[expect]
+has-keyword @m deathtouch
+tickets p1 0

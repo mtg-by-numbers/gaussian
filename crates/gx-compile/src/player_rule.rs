@@ -22,8 +22,9 @@
 //! | `Rule::CantBeTargeted(f)` | [`kind::CANT_BE_TARGETED`], `f` in a condition row | 115.1, 101.2 | built |
 //! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (0 to 31, 0 for damage that takes no life; a condition on the seat too) |
 //! | `Rule::UntapLimit(n, f)` | [`kind::UNTAP_LIMIT`], `n`, filter `f` | 502.3 | built (1 to 31; a condition on the source too) |
-//! | `Rule::CantPlayLands` | [`kind::CANT_PLAY_LANDS`] | 305.2, 101.2 | built |
+//! | `Rule::CantPlayLands` | [`kind::CANT_PLAY_LANDS`] | 305.2, 101.2 | built (a condition too) |
 //! | `Rule::CantBeCountered`, over spells on the stack | [`kind::CANT_BE_COUNTERED`], the filter the spells | 101.2, 701.6a | built (a condition refuses `engine:player rule scope`) |
+//! | `Rule::DespiteHexproof` | [`kind::TARGETABLE_DESPITE`], the filter the permanents, or `n` [`DESPITE_PLAYERS`] | 609.4 | built (a condition refuses) |
 //! | `Rule::NoLegendRule`, over permanents | [`kind::NO_LEGEND_RULE`], the filter the permanents | 704.5j | built (as above) |
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
@@ -54,7 +55,7 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
-use gx_prog::player_rule::MAX_PER_FACE;
+use gx_prog::player_rule::{DESPITE_PLAYERS, MAX_PER_FACE};
 use gx_prog::player_rule::{
     PlayerRule, first_draw, from_exile, gate, kind, loyalty, retain, taps_as, ward, whom,
 };
@@ -75,6 +76,7 @@ fn enters_rule(c: &Change) -> PlayerRule {
         tapped,
         finality,
         exiled,
+        heard,
     } = c
     else {
         return PlayerRule::NONE;
@@ -84,7 +86,8 @@ fn enters_rule(c: &Change) -> PlayerRule {
         kind::PLAY_LIMITED_ENTERS,
         bit(*tapped, enters::TAPPED)
             | bit(*finality, enters::FINALITY)
-            | bit(*exiled, enters::INTO_EXILE),
+            | bit(*exiled, enters::INTO_EXILE)
+            | bit(*heard, enters::HEARD),
     )
 }
 
@@ -117,6 +120,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             Rule::NoMaxHandSize => of_kind(kind::HAND_SIZE, 0),
             Rule::HandSizeBy(n) => of_kind(kind::HAND_SIZE, *n as u8),
             Rule::HandSizeIs(v) => hand_size(v)?,
+            Rule::DespiteHexproof => of_kind(kind::TARGETABLE_DESPITE, DESPITE_PLAYERS),
             Rule::KeepsAtZeroLife => of_kind(kind::KEEPS_AT_ZERO_LIFE, 0),
             Rule::ManaBecomes(_)
             | Rule::RadiationGainsLife
@@ -131,6 +135,8 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 filter: crate::filter::compile(f, Site::Other, st)?,
             },
             Rule::CantPlayLands => of_kind(kind::CANT_PLAY_LANDS, 0),
+            // CR 509.1a: over the attacking player alone ([`row`]).
+            Rule::DecidesBlocks => of_kind(kind::DECIDES_BLOCKS, 0),
             Rule::CantActivateSome(which, of) => unusable_rule(*which, of, st)?,
             Rule::LoyaltyMay(may, of) => loyalty_grant(*may, of, st)?,
             // The bits over the count hold the condition (`gate`): a count that reaches them refuses.
@@ -232,6 +238,7 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
     match (&**r, zone) {
         (Rule::CantBeCountered, Zone::Stack) => Some((kind::CANT_BE_COUNTERED, filter)),
         (Rule::NoLegendRule, Zone::Battlefield) => Some((kind::NO_LEGEND_RULE, filter)),
+        (Rule::DespiteHexproof, Zone::Battlefield) => Some((kind::TARGETABLE_DESPITE, filter)),
         _ => None,
     }
 }
@@ -290,6 +297,7 @@ fn unusable_rule(
         Activated::NotMana => unusable::NOT_MANA,
         Activated::Loyalty => unusable::LOYALTY,
         Activated::Cycling => unusable::CYCLING,
+        Activated::NotManaOrLoyalty => unusable::NOT_MANA_OR_LOYALTY,
     };
     Ok(PlayerRule {
         kind: kind::CANT_ACTIVATE,
@@ -586,6 +594,7 @@ fn takes_condition(c: &Change) -> bool {
                 | Rule::UntapLimit(..)
                 | Rule::LoyaltyMay(..)
                 | Rule::HandSizeIs(_)
+                | Rule::CantPlayLands
         ),
         Change::FlashFor(_) => true,
         c => crate::routine::m1p::permit::is_permit(c),
@@ -919,8 +928,39 @@ fn bound(who: PlayerSet) -> Option<u8> {
         PlayerSet::One(PlayerRef::You) => Some(whom::CONTROLLER),
         PlayerSet::Opponents(PlayerRef::You) => Some(whom::OPPONENTS),
         PlayerSet::All => Some(whom::EACH),
+        PlayerSet::One(p) if named(p) => Some(whom::NAMED),
         _ => None,
     }
+}
+
+/// Whether `p` is a player the source of a rule names ([`whom::NAMED`]): the one it is attached to, the
+/// controller of what it is attached to, or the one it chose (CR 303.4b, 607.2d).
+fn named(p: PlayerRef) -> bool {
+    use gx_ir::filter::ObjRef;
+    matches!(
+        p,
+        PlayerRef::EnchantedBy(ObjRef::Source)
+            | PlayerRef::ControllerOf(ObjRef::AttachedToSource)
+            | PlayerRef::Chosen
+    )
+}
+
+/// Refuses a face that can be attached and has a rule about the player it chose: a rule keeps only that its
+/// source names the player, and what the source is attached to comes first.
+pub fn one_named(
+    c: &gx_ir::card::Card,
+    attached: bool,
+    rules: &[PlayerRule],
+) -> Result<(), Refusal> {
+    use gx_ir::ability::Ability;
+    let chosen = |s: &IrScope| *s == IrScope::Players(PlayerSet::One(PlayerRef::Chosen));
+    if rules.iter().any(PlayerRule::names_player)
+        && attached
+        && (c.abilities.iter()).any(|a| matches!(a, Ability::Static(s) if chosen(&s.scope)))
+    {
+        return Err("engine:player rule of a chosen player on an attachment".to_owned());
+    }
+    Ok(())
 }
 
 /// The rules of a static that says only that players play with cards revealed (CR 401.5, 402.3), or
@@ -955,6 +995,16 @@ fn shown_rule(c: &Change, who: u8) -> PlayerRule {
     }
 }
 
+/// The spells of "can't cast more than one [such] spell each turn" (CR 101.2): `x` is those, and that it is
+/// not the first of them the player casts this turn.
+fn not_the_first(x: &[gx_ir::filter::Filter]) -> Option<&gx_ir::filter::Filter> {
+    use gx_ir::filter::Filter;
+    let [kind, Filter::Not(first)] = x else {
+        return None;
+    };
+    matches!(&**first, Filter::NthCast(of, 1) if **of == *kind).then_some(kind)
+}
+
 /// Compiles "`who` can't cast `spells`" (CR 101.2, 601.3), optionally gated on
 /// a `Program::repl_cond` condition (`Repl::When`), into `face`.
 pub fn ban(
@@ -968,16 +1018,42 @@ pub fn ban(
     if face.player_rules.len() >= MAX_PER_FACE {
         return Err("engine:player rules".to_owned());
     }
+    let (spells, later) = match spells {
+        gx_ir::filter::Filter::AllOf(x) => not_the_first(x).map_or((spells, false), |f| (f, true)),
+        _ => (spells, false),
+    };
     let filter = crate::filter::refuse_face_down_spell(crate::filter::compile_with(
         spells,
         Site::SpellCost,
         st,
         crate::filter::fills::CAST_BAN,
     )?)?;
+    let cond = match cond {
+        // CR 601.2i: the player has cast one this turn, whether or not the permanent was there.
+        None if later => {
+            let id = crate::routine::m1p::history::cast_tally(
+                // Wrong compile (scenario mutant): any spell counts.
+                match crate::toggle::on("cast-limit-counts-every-spell") {
+                    true => &gx_ir::filter::Filter::Any,
+                    false => spells,
+                },
+                &mut face.cost_mods.watches,
+                st,
+            )?;
+            let id = id | gx_prog::spell::tally::EVENT_SEAT;
+            Some(gx_prog::spell::turn_history(
+                id,
+                gx_prog::filter::cmp::GE,
+                1,
+            ))
+        }
+        None => None,
+        Some(_) if later => return Err("engine:cast limit under a condition".to_owned()),
+        Some(c) => Some(crate::replace::turn::repl_cond(c, st, true)?),
+    };
     let n = match cond {
         None => 0,
-        Some(ir_cond) => {
-            let c = crate::replace::turn::repl_cond(ir_cond, st, true)?;
+        Some(c) => {
             let k = u8::try_from(face.repl_conds.len())
                 .ok()
                 .filter(|&k| k < 8)
@@ -1058,9 +1134,16 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
             | kind::RETAIN_MANA
             | kind::CANT_ACTIVATE
             | kind::ATTACKS_WITH_ONE
+            | kind::DECIDES_BLOCKS
     );
     // CR 607.2d, 109.5: the reader of these rules fills what the filter asks of the permanent.
     let filled = rule.kind == kind::CANT_ACTIVATE;
+    // The other readers have no store to ask whom the source names.
+    let asked = matches!(
+        rule.kind,
+        kind::HAND_SIZE | kind::HAND_SIZE_IS | kind::HAND_SIZE_LESS | kind::CANT_ACTIVATE
+    );
+    let read = read && (asked || who != whom::NAMED);
     if who != whom::CONTROLLER {
         if !read || rule.filter.ctx_reads != 0 && !filled {
             return Err("engine:player rule scope".to_owned());
@@ -1094,7 +1177,16 @@ pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Resul
             Ok(true)
         };
     }
-    let who = bound(players).ok_or("engine:player rule scope")?;
+    // CR 506.2, 509.1a: the attacking player chooses the blocks of each player, so the rule is about them all.
+    let blocks = |c: &Change| matches!(c, Change::Rule(r) if **r == Rule::DecidesBlocks);
+    let attacker = players == PlayerSet::One(PlayerRef::ActivePlayer);
+    if attacker != s.changes.iter().any(blocks) || attacker && !s.changes.iter().all(blocks) {
+        return Err("engine:player rule scope".to_owned());
+    }
+    let who = match attacker {
+        true => whom::EACH,
+        false => bound(players).ok_or("engine:player rule scope")?,
+    };
     if s.changes.is_empty() {
         return Err("engine:player rule scope".to_owned());
     }

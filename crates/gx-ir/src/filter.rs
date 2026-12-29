@@ -703,6 +703,9 @@ pub enum Filter {
     /// [`Self::SharesWithSet`] of the other objects of the set: "with the same name as another
     /// permanent" (CR 201.2a). The object itself is not compared with itself.
     SharesWithOther(SetProp, Box<ObjSet>),
+    /// It has a sticker of one of these kinds on it (CR 123.4), a bit each as in
+    /// [`PutSticker`](crate::effect::PutSticker).
+    Stickered(u8),
 }
 
 /// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is

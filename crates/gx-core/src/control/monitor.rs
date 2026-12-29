@@ -289,11 +289,12 @@ fn listed(r: &RegionsRef<'_>, z: u8, seen: &mut [u32], note: &mut impl Note) {
 }
 
 /// Whether the object is one of its owner's cards: not a token, a copy, an
-/// ability on the stack, an emblem or a dungeon (CR 114.5, 309.2b).
+/// ability on the stack, an emblem, a dungeon or a sticker sheet (CR 114.5, 309.2b, 123.2).
 fn is_card(s: &Slot, prog: &dyn Program, n: usize) -> bool {
     s.status & (status::TOKEN | status::COPY) == 0
         && s.stack_source == 0
         && !gx_view::emblem::is_emblem(s, prog, n)
+        && !gx_view::emblem::is_sheet(s, prog)
         && !gx_view::emblem::is_dungeon(s, prog, n)
 }
 

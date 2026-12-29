@@ -373,6 +373,32 @@ fn discard_by_any_player_refuses() {
     }
 }
 
+/// CR 614.1a, 701.20a: a card an opponent has you discard, revealed and put on top if you like. What only an effect
+/// causes, and not a cost, is refused, as is a causer who is anyone, and another place.
+#[test]
+fn a_card_an_opponent_has_you_discard_may_go_on_top() {
+    let reveal = r#"{"kind":"Effect","args":{"operation":{"kind":"Reveal","args":{"objects":{"kind":"One","args":{"kind":"Discarded"}}}},"result":1}}"#;
+    let may = |place: &str| {
+        let put = effect(&format!(r#"{{"SetDestination":"{place}"}}"#));
+        format!(
+            r#"{{"kind":"Optional","args":{{"body":{{"instructions":[{reveal},{put}]}},"decider":{{"kind":"AbilityController"}}}}}}"#
+        )
+    };
+    let lower = |active: &str, causes: &str, only: bool, place: &str| {
+        let a = replacement_ability(active, &discard("null", causes, only), &[may(place)]);
+        ability::ability(&a).ok()
+    };
+    let top = "OwnersLibraryTop";
+    assert_eq!(
+        lower("Battlefield", BY_OPPONENT, false, top),
+        Some(Ability::Replacement(Repl::MayDiscardOnTop { by: Relation::Opponent }))
+    );
+    assert_eq!(lower("Everywhere", BY_OPPONENT, false, top), None);
+    assert_eq!(lower("Battlefield", r#"{"kind":"Any"}"#, false, top), None);
+    assert_eq!(lower("Battlefield", BY_OPPONENT, true, top), None);
+    assert_eq!(lower("Battlefield", BY_OPPONENT, false, "OwnersLibraryBottom"), None);
+}
+
 /// The pinned release's own cards of the shape lower (CR 614.1a, 701.9a):
 /// the card's replacements hold the discard one. The card that also enters
 /// with two +1/+1 counters keeps its refusal (#5771 PR 3).
@@ -402,10 +428,9 @@ fn real_discard_instead_faces_lower() {
     }
 }
 
-/// CR 614.1a, 700.4: what would die goes to exile or to its owner's hand. A library is refused: two that
-/// die at one time go there in the order their owner chooses (CR 401.4).
+/// CR 614.1a, 700.4: what would die goes to exile, to its owner's hand or to an end of its owner's library.
 #[test]
-fn what_would_die_goes_to_exile_or_a_hand_but_no_library() {
+fn what_would_die_goes_to_exile_a_hand_or_an_end_of_a_library() {
     let to = |place: &str| {
         let a = replacement_ability(
             "Battlefield",
@@ -419,6 +444,6 @@ fn what_would_die_goes_to_exile_or_a_hand_but_no_library() {
     };
     assert_eq!(to("Exile"), Some(Destination::Exile));
     assert_eq!(to("OwnersHand"), Some(Destination::Hand));
-    assert_eq!(to("OwnersLibraryTop"), None);
-    assert_eq!(to("OwnersLibraryBottom"), None);
+    assert_eq!(to("OwnersLibraryTop"), Some(Destination::LibraryTop));
+    assert_eq!(to("OwnersLibraryBottom"), Some(Destination::LibraryBottom));
 }

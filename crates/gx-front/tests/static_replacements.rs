@@ -620,6 +620,38 @@ fn a_draw_becomes_something_else() {
     assert_eq!(ability::ability(&later), Ok(Ability::Replacement(want)));
 }
 
+/// CR 614.6, 701.20b: the top card, revealed in place of your draw, is the one that is moved when it is what was asked
+/// for; a move of anything else than the card revealed keeps the refusal.
+#[test]
+fn a_draw_becomes_a_card_revealed_and_then_moved_or_drawn() {
+    use gx_front::ir::ability::DrawnInstead;
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let top = |zone: &str| {
+        format!(
+            r#"{{"kind":"Take","args":{{"count":{one},"from":"Top","objects":{{"kind":"Zone","args":{{"filter":{ANY},"kind":"Card","scope":{{"Players":{{"players":{YOU},"zone":"{zone}"}}}}}}}}}}}}"#
+        )
+    };
+    let read = |moved: &str| {
+        let show = format!(r#"{{"kind":"Reveal","args":{{"objects":{}}}}}"#, top("Library"));
+        let away = format!(
+            r#"{{"kind":"Move","args":{{"destination":{{"OwnersGraveyard":{{"counters":[],"states":[]}}}},"objects":{moved},"qualifiers":[]}}}}"#
+        );
+        let ask = format!(
+            r#"{{"kind":"If","args":{{"condition":{{"kind":"Compare","args":{{"left":{{"kind":"CountObjects","args":{{"kind":"Matching","args":{{"filter":{{"kind":"CardType","args":"Creature"}},"objects":{{"kind":"Observed","args":0}}}}}}}},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{one}}}}}}}}},"then":{{"instructions":[{}]}},"otherwise":{{"instructions":[{}]}}}}}}"#,
+            effect(4294967294, &away),
+            effect(4294967293, &operation("Draw", one, YOU)),
+        );
+        let event = format!(r#"{{"Player":{{"event":"Draw","players":{YOU}}}}}"#);
+        let cancel = effect(4294967295, &modify(r#""Cancel""#));
+        ability::ability(&replacement("Battlefield", &event, &[cancel, effect(0, &show), ask]))
+    };
+    let Ok(Ability::Replacement(Repl::DrawInstead { instead, optional, .. })) = read(&top("Library")) else {
+        panic!("the revealed card is refused")
+    };
+    assert!(matches!(instead, DrawnInstead::Run(_)) && !optional);
+    assert!(read(&top("Graveyard")).is_err());
+}
+
 /// CR 614.6: an opponent's draw is replaced by what the replacement's controller does; that player
 /// drawing instead of the controller keeps the refusal.
 #[test]

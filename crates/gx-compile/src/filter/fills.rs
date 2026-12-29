@@ -66,8 +66,8 @@ pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER | needs::DEFENDER;
 pub const SCOPE: u16 =
     counters::AT_SCOPE | family::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
 /// A replacement's affected filter, as the event is probed (CR 614.1): the
-/// probe reads no attachment and no combat state.
-pub const REPLACEMENT: u16 = MADE | needs::CHOSEN;
+/// probe reads what the source is attached to (CR 303.4) and no combat state.
+pub const REPLACEMENT: u16 = MADE | needs::CHOSEN | needs::ATTACHED;
 /// What a grant to an object that enters asks of it (CR 614.1c, 614.12): the kind of card too.
 pub const ENTERING: u16 = REPLACEMENT | family::AT_COUNT;
 /// What is asked of an object about to go to a graveyard: the abilities it has where it is, too (CR 113.10).

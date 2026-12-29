@@ -1,0 +1,42 @@
+# p2's enchantment (Oracle id 47a080c4) has p2 reveal the top card in place of each draw, and only what is
+# no creature card is drawn. Of the two cards of a spell (Oracle id 8f32ceb2) the creature goes to the graveyard
+# and the other is drawn. The same enchantment of p4 does nothing.
+scenario a-revealed-creature-goes-to-the-graveyard-in-place-of-a-draw
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Bright Return" oracle 47a080c4-ff04-4f52-aca0-2b8e4f4d931e
+def "Two Pages" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+def "Grave Bear" oracle d04a836b-7e42-424d-9600-42a40d0dfccd
+
+[setup]
+card p2 battlefield "Bright Return" as @r
+card p4 battlefield "Bright Return"
+card p2 hand "Two Pages" as @w
+mana p2 {3}{U}
+card p2 library "Grave Bear" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Grave Bear" as @c
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @w target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+zone @b hand
+zone @c library
+count p2 hand 1
+count p2 graveyard 2
+count p4 hand 0

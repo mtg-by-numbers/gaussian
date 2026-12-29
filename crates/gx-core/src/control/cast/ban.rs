@@ -33,9 +33,11 @@ use gx_state::event::emit::cast_as;
 use gx_state::journal::{CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_view::ce::part::{layout, split};
-use gx_view::chars;
-use gx_view::derive::{Buffer, Program, ViewId};
+use gx_view::ce::sticker::card_name;
+use gx_view::chars::{self, ch_flag};
+use gx_view::derive::{Buffer, Facts, Program, ViewId};
 
 use super::origin_sig::with_origin;
 use super::{begin, costmods, faces, flag, origin, turn_bound};
@@ -205,7 +207,9 @@ fn binding<G: GameStore>(
                 }
                 conditional |= ban::is_cond(r.n);
                 // Wrong on purpose under a mutant: a ban binds every player.
-                if r.binds(ctl == caster) || gx_state::mutant::on("cast-ban-binds-everyone") {
+                if player_rules::bears(g, v, r, (slot, ctl == caster), caster)
+                    || gx_state::mutant::on("cast-ban-binds-everyone")
+                {
                     let idx = idx as u8;
                     let row = Row {
                         card,
@@ -319,44 +323,73 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((out.n != 0).then_some(out))
 }
 
+/// What a ban reads of a spell, and whether it has every creature type (CR 205.3m, 702.73a), which no list of
+/// subtypes holds.
+#[derive(Clone, Copy)]
+struct Spell {
+    c: Candidate,
+    every: bool,
+}
+
+impl Spell {
+    /// Reads the keywords, colours, types and subtypes off `e`, the spell as it is.
+    fn read(&mut self, prog: &dyn Program, e: &ChEntry) {
+        self.c.sig = u128::from_le_bytes(e.signature);
+        self.c.subtypes = chars::subtypes(prog, e);
+        self.every = e.flags & ch_flag::ALL_CREATURE_TYPES != 0;
+    }
+
+    /// Whether the spell passes the filter `f` of a ban, read by `fx`.
+    fn passes(&self, prog: &dyn Program, f: &filter::Filter, fx: &FilterCx) -> bool {
+        // Engine point (CR 702.73a): wrong, a spell has the subtypes listed on it alone.
+        let every = self.every && !gx_state::mutant::on("cast-ban-reads-listed-subtypes");
+        if !every || !f.reads_subtypes() {
+            return filter::test(f, &self.c, fx);
+        }
+        let subtypes = chars::filter_subtypes(prog, self.c.subtypes, true, f);
+        let c = Candidate { subtypes, ..self.c };
+        filter::test(f, &c, fx)
+    }
+}
+
 impl<'p> Bans<'p> {
-    /// Whether some ban covers the spell `c`.
-    fn cover(&self, c: &Candidate) -> bool {
+    /// Whether some ban covers the spell `s`.
+    fn cover(&self, s: &Spell) -> bool {
         let rules = |r: &Row| -> Option<&'p PlayerRule> {
             let list = player_rules::rules_of(self.prog, r.card, r.face);
             list.get(usize::from(r.idx))
         };
-        // A ban's filter reads the spell (name, types, colours, mana value) and what was chosen for
+        // A ban's filter reads the spell (name, types, subtypes, colours, mana value) and what was chosen for
         // the permanent, so whose permanent it is does not matter to it.
         self.rows.iter().take(self.n).any(|row| {
             let mut fx = FilterCx::default();
             crate::chosen::set_cx(&mut fx, row.chosen);
             // Engine point (CR 202.3): wrong, the ban is on every spell, whatever its mana value.
             let unread = gx_state::mutant::on("ban-of-a-mana-value-unread");
-            let value = |v: u16| unread || v == u16::from(c.mana_value);
+            let value = |v: u16| unread || v == u16::from(s.c.mana_value);
             row.mana_value.is_none_or(value)
-                && rules(row).is_some_and(|r| filter::test(&r.filter, c, &fx))
+                && rules(row).is_some_and(|r| s.passes(self.prog, &r.filter, &fx))
         })
     }
 
     /// The X of window `w` (64 values) with which the cast `asked` makes a spell no
-    /// ban covers (CR 601.3a, 202.3e). `c` is what the spell would be, or is on the
+    /// ban covers (CR 601.3a, 202.3e). `s` is what the spell would be, or is on the
     /// stack.
-    fn escapes(&self, (asked, mut c): (Asked, Candidate), w: u16) -> u64 {
-        c.sig = with_origin(c.sig, asked.from, None);
-        let (per, base) = (symbols(self.prog, asked), c.mana_value);
+    fn escapes(&self, (asked, mut s): (Asked, Spell), w: u16) -> u64 {
+        s.c.sig = with_origin(s.c.sig, asked.from, None);
+        let (per, base) = (symbols(self.prog, asked), s.c.mana_value);
         // Wrong on purpose under a mutant: only X = 0 is looked at.
         let zero = gx_state::mutant::on("cast-ban-reads-x-as-zero");
         (0..64u16).fold(0, |m, b| {
             let x = u8::try_from(w * 64 + b).unwrap_or(u8::MAX);
-            c.mana_value = base.saturating_add(x.saturating_mul(per));
-            m | u64::from(!self.cover(&c) && !(zero && x != 0)) << b
+            s.c.mana_value = base.saturating_add(x.saturating_mul(per));
+            m | u64::from(!self.cover(&s) && !(zero && x != 0)) << b
         })
     }
 
     /// Whether some X takes the cast `asked` out of every ban; X is 0 unless
     /// `x` (CR 107.3b).
-    fn some(&self, asked: (Asked, Candidate), x: bool) -> bool {
+    fn some(&self, asked: (Asked, Spell), x: bool) -> bool {
         self.escapes(asked, 0) & 1 != 0 || (x && (0..WINDOWS).any(|w| self.escapes(asked, w) != 0))
     }
 }
@@ -379,16 +412,16 @@ fn symbols(prog: &dyn Program, asked: Asked) -> u8 {
 fn would<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     asked: Asked,
-) -> (Asked, Candidate) {
+) -> (Asked, Spell) {
     let prog = cx.env.derive.prog;
     let down = reads_down(asked).then(|| prog.face_down_profile(asked.card));
     let e = costmods::as_spell(cx, asked.seat, (asked.slot, asked.face), down);
-    let mut c = candidate(prog, asked);
+    let mut s = candidate(&cx.g.facts(), prog, asked);
     if let Some(e) = e {
-        c.sig = u128::from_le_bytes(e.signature);
-        (c.power, c.toughness) = (e.power, e.toughness);
+        s.read(prog, &e);
+        (s.c.power, s.c.toughness) = (e.power, e.toughness);
     }
-    (asked, c)
+    (asked, s)
 }
 
 /// Whether the ban is asked about a face-down spell.
@@ -398,23 +431,26 @@ fn reads_down(asked: Asked) -> bool {
 }
 
 /// The spell `asked` as it would be on the stack, with X at 0: the face's own
-/// values, or the face-down ones (CR 708.4). The mana value of a double-faced
+/// values with the words of its name stickers, or the face-down ones (CR 708.4, 123.6c). The mana value of a double-faced
 /// card's back is its front's (CR 202.3b).
-fn candidate(prog: &dyn Program, asked: Asked) -> Candidate {
+fn candidate(f: &Facts<'_>, prog: &dyn Program, asked: Asked) -> Spell {
     let Asked { card, face, .. } = asked;
     let down = reads_down(asked);
     let profile = down.then(|| prog.face_down_profile(card));
     let at = (card, face);
-    let mut c = costmods::face_candidate(prog, asked.seat, at, profile, None, false, false);
+    let mut c = costmods::face_candidate(prog, asked.seat, at, profile, None, false, true);
     if face != 0 && prog.layout(card) == layout::TRANSFORMING {
         c.mana_value = prog.face(card, 0).mana_value;
     }
-    c.name = match profile {
+    let printed = match profile {
         Some(p) => prog.face_down(p).name,
         None => prog.face(card, face).name,
     };
+    // CR 123.5, 123.6c: a card keeps its stickers from any public zone to the stack.
+    c.name = card_name((f, prog), usize::from(asked.slot), printed);
     c.family = families(prog, at, down);
-    c
+    let every = c.sig & (u128::from(chars::kw::CHANGELING) << filter::sig::KEYWORDS) != 0;
+    Spell { c, every }
 }
 
 /// The keyword families of the spell of face `at`, among them {X} in its mana cost; one that is
@@ -474,9 +510,9 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .flatten();
     let spell = match entry {
         Some(e) => {
-            let mut c = candidate(prog, asked);
-            c.sig = u128::from_le_bytes(e.signature);
-            (asked, c)
+            let mut s = candidate(&cx.g.facts(), prog, asked);
+            s.read(prog, &e);
+            (asked, s)
         }
         None => would(cx, asked),
     };
@@ -703,12 +739,15 @@ pub(super) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     });
     let v = cx.d.view();
     Ok(chars::get(&v, usize::from(o.slot)).is_none_or(|e| {
-        !bans.cover(&Candidate {
-            sig: with_origin(u128::from_le_bytes(e.signature), from, None),
+        let c = Candidate {
             mana_value: e.mana_value,
             name: e.name,
             family,
             ..Candidate::default()
-        })
+        };
+        let mut s = Spell { c, every: false };
+        s.read(prog, &e);
+        s.c.sig = with_origin(s.c.sig, from, None);
+        !bans.cover(&s)
     }))
 }

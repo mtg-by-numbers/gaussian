@@ -206,7 +206,8 @@ without `PROTECTION_FILTERED`) or records `(id, marks)` pairs under
 `chars_spill_kind::GRANTED_PROTECTION_CHOSEN` (kind 8). The colour and the player of those
 marks share six bits (`choice_code`): the player is the one its granter chose or, for the
 quality "each of your opponents", the player whose static or effect it is, whoever controls the permanent
-later (CR 702.16k). In "[objects] your opponents control" the "your" is the permanent's controller (CR
+later (CR 702.16k). Every colour that the commanders of a player don't have in their identity (CR 903.4) is resolved the same way to colour bits, those of
+the player who controls the granting permanent then, and to nothing for a player with no commander. In "[objects] your opponents control" the "your" is the permanent's controller (CR
 109.5) and nothing is recorded. A granted once-each-turn
 triggered ability records `(routine, ts13)` pairs under
 `chars_spill_kind::GRANTED_ONCE_TRIGGER` (kind 9), so `trig_index` keys each
@@ -233,6 +234,9 @@ the grants applied before the removal. A ninth index is a counted
 `sba_cand` capacity stall. The card's own row holds a granted ability's row
 after its printed ones (`Row::granted_abilities`); `Program::ability` serves
 only the printed ones, `ability_by_routine` all of them.
+
+A granted replacement effect (CR 113.10, 614.1a) is a granted static with replacement rows (`GrantedStatic::repl`) and no
+layer part; `repl_index` lists the rows with the grantee as their source ([07](07-replacement.md)).
 
 A filter that asks which kinds of ability an object has now ("creatures with no
 abilities") joins all of these in `chars::abilities`; the walk reads the grants it

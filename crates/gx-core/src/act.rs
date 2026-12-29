@@ -114,6 +114,7 @@ pub(crate) mod left_types;
 mod listen;
 pub(crate) mod lki;
 mod patch_hold;
+pub(crate) mod placed;
 mod points;
 mod quiet;
 pub mod shuffle;

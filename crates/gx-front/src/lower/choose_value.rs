@@ -12,6 +12,7 @@
 //! | `BasicLandType`, any | [`Choose::LandType`] of the five (CR 305.6) |
 //! | `LandType`, any or the basic ones listed | [`Choose::LandType`] (CR 205.3i) |
 //! | `Parity`, any | [`Choose::Parity`] |
+//! | `Direction`, any | [`Choose::Word`] of two, left and right |
 //! | `Number` with the numbers from one printed end to the other | [`Choose::Number`] (CR 107.1); as an ability resolves `Effect::BindValue` of `Expr::PickNumber` |
 //!
 //! [`one`] is the one reader. A permanent's entry keeps its answer (`lower::enter`); a resolution
@@ -87,6 +88,8 @@ fn value(a: &Value) -> Result<(Choose, Option<&str>), Refusal> {
         (Some("LandType"), []) => Ok(Choose::LandType(Choose::ANY_LAND_TYPE)),
         (Some("LandType"), some) => basic_lands(some).map(Choose::LandType),
         (Some("Parity"), []) => Ok(Choose::Parity),
+        // Left or right, in this order.
+        (Some("Direction"), []) => Ok(Choose::Word(2)),
         (Some("Color"), []) => Ok(Choose::Colour),
         (Some("Color"), [o]) if any_colour(o) => Ok(Choose::Colour),
         // CR 105.1, 614.1c: "choose a colour other than black".

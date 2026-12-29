@@ -62,6 +62,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::SpellsCantBeCountered(..)
         | Rule::NextSpellFlash(_)
         | Rule::NoLegendRule
+        | Rule::DespiteHexproof
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
         | Rule::CantActivateSome(..)
@@ -99,6 +100,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::MustAttackPlayer(_) => Kind::CombatReq,
         Rule::CantAttackYou { .. }
         | Rule::CantAttackUnless(_)
+        | Rule::AttackNearest
         | Rule::CantBlockUnless(_)
         | Rule::CantAttackIf(_) => Kind::AttackWhere,
         Rule::BlockedBy(_)

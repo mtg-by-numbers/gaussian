@@ -315,12 +315,11 @@ fn parts(
 ) -> Result<Vec<EffectPart>, Refusal> {
     // CR 707.2, 613.2a: one `COPY_VALUE` fills the registers one copy part
     // reads, so two copy changes in one effect have no registers to share.
-    if crate::layout::copy::one(x)?.is_some() && regs.is_some() {
+    let copies = crate::layout::copy::one(x)?.is_some();
+    if copies && regs.is_some() {
         return Err("engine:effect copy registers".into());
     }
-    if block::reg_count(x) > 1
-        || (block::needs_reg(x) && (regs.is_some() || crate::layout::copy::one(x)?.is_some()))
-    {
+    if block::reg_count(x) > 1 || (block::needs_reg(x) && (regs.is_some() || copies)) {
         return Err("engine:effect X registers".into());
     }
     // A granted mana ability with a choice of types is one part per type
@@ -365,7 +364,6 @@ fn parts(
                 Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws(_) => {
                     return Err("engine:player rule effect".to_owned());
                 }
-                // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part((&a, x.duration), st, granted, &mut more)?,
                 // Layers 4, 6 and 7b from other cards: an effect reads them once, as it is
                 // made (CR 611.2c), which the walk does not do.
@@ -377,19 +375,19 @@ fn parts(
                 }
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(..) => EffectPart::new(crate::layout::copy::copy_of()?, true),
-                // M1P-0b (seam M1P): the permit, mana and small lanes build these.
+                // CR 611.2a: what an effect permits is a permission of its own (`cast_permit`).
                 Change::PlayFromTop { .. }
                 | Change::PlayFromTopGrant { .. }
                 | Change::CastFromHandFree(_)
                 | Change::PlayFromGraveyardPerType
                 | Change::PlayLandsFromGraveyard(_)
-                | Change::PlayLimited { .. } => return m1p::permit::not_built(),
+                | Change::PlayLimited { .. }
+                | Change::PlayFromExile { .. }
+                | Change::PlayFromYards { .. } => return m1p::permit::not_built(),
                 Change::RetainMana(_) => return m1p::mana::not_built(),
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
                 Change::PlayRevealed { .. } => return Err(not_built("revealed cards")),
-                // CR 611.2a: what an effect permits is a permission of its own (`cast_permit`).
-                Change::PlayFromExile { .. } => return m1p::permit::not_built(),
                 Change::NoLifeGain
                 | Change::NoLifeLoss
                 | Change::LookFaceDown
@@ -566,6 +564,18 @@ fn in_place_of_an_event(e: &Effect) -> Option<&gx_ir::ability::Repl> {
     }
 }
 
+/// The mark of the mana `e` adds, and the trigger it makes (CR 603.7a); `None` for any other.
+fn when_spent(e: &Effect) -> Option<(&gx_ir::mana::Mark, &Body)> {
+    use gx_ir::mana::Gives;
+    let Effect::AddManaMarked(_, mark) = e else {
+        return None;
+    };
+    match &mark.gives {
+        Gives::Trigger(body) => Some((mark, body)),
+        _ => None,
+    }
+}
+
 /// Whether `e` takes a place of the effect table by itself.
 fn has_part(e: &Effect) -> bool {
     !copy_given(e).is_empty()
@@ -573,12 +583,12 @@ fn has_part(e: &Effect) -> bool {
             e,
             Effect::Continuous(_)
                 | Effect::DelayedTrigger(_)
-                | Effect::AddManaWhenSpent(_)
                 | Effect::Reflexive { .. }
                 | Effect::Amass { .. }
                 | Effect::KeywordAct(_)
                 | Effect::GainControlThen(..)
         )
+        || when_spent(e).is_some()
         || in_place_of_an_event(e).is_some()
         || seat::given(e).is_some()
         || crate::routine::exchange::part(e).is_some()
@@ -664,9 +674,9 @@ pub(crate) fn table_with(
             t.push(vec![delayed(d, chooses, st, granted)?]);
         }
         // CR 603.7a: the trigger of mana spent on a spell, a granted row; noted for `layout::riders`.
-        if let Effect::AddManaWhenSpent(w) = e {
-            let k = crate::routine::reflexive::row(&w.body, None, st, granted)?;
-            st.rider_note(crate::filter::RiderKey::trigger(w), Some(k));
+        if let Some((mark, body)) = when_spent(e) {
+            let k = crate::routine::reflexive::row(body, None, st, granted)?;
+            st.rider_note(crate::filter::RiderKey::Mark(mark.clone()), Some(k));
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
         // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone. The

@@ -515,3 +515,61 @@ fn untap_in_each_other_players_step_keeps_what_untaps() {
     let anyones = rule(yours(vec![Filter::Type(CardType::Artifact)]));
     assert_eq!(anyones, Ok((false, Vec::new())));
 }
+
+/// "`who`" of an Aura or an artifact, as the one player it names.
+fn named(who: &str) -> String {
+    format!(r#"{{"Players":{{"kind":"One","args":{who}}}}}"#)
+}
+
+/// The card `json` with "as this enters, choose an opponent" before its other abilities (CR 607.2d).
+fn choosing(json: &str) -> String {
+    const CHOICE: &str = r#"{"args": {"active": "SourceEntering", "body": {"instructions": [{"args": {"operation": {"args":
+        {"choosers": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "Player", "terms":
+        {"count": {"Exactly": {"args": 1, "kind": "Constant"}}, "except": [], "options": [{"args":
+        {"args": {"kind": "AbilityController"}, "kind": "OpponentsOf"}, "kind": "Players"}], "ordered":
+        false, "random": false, "secret": false, "unchosen": false}}, "kind": "ChooseValue"}, "result":
+        4294967295}, "kind": "Effect"}]}, "event": {"Enter": {"objects": {"args": {"kind": "Source"},
+        "kind": "SameObject"}}}}, "kind": "Replacement"},"#;
+    let at = json.find(r#"{
+                "kind": "Static""#).expect("a static ability");
+    format!("{}{CHOICE}{}", &json[..at], &json[at..])
+}
+
+#[test]
+fn a_rule_about_the_player_its_source_names_binds_nobody_by_control() {
+    let four = player_rule(r#"{"HandSize":{"Set":{"kind":"Constant","args":4}}}"#);
+    for who in [
+        r#"{"kind":"Chosen"}"#,
+        r#"{"kind":"EnchantedBy","args":{"kind":"Source"}}"#,
+        r#"{"kind":"ControllerOf","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}"#,
+    ] {
+        let r = rules(&choosing(&card(&named(who), &[&four])));
+        assert_eq!(r.len(), 1, "{who}");
+        assert_eq!((r[0].what(), r[0].n), (kind::HAND_SIZE_IS, 4));
+        assert!(r[0].names_player() && r[0].is_wide());
+        assert!(!r[0].binds(true) && !r[0].binds(false));
+    }
+    // The land limit is read where nobody can say whom the permanent names.
+    let land = player_rule(r#"{"Prohibit":{"PlayLand":{"filter":"Any","from":null}}}"#);
+    let chosen = named(r#"{"kind":"Chosen"}"#);
+    assert!(compile(&card(YOU, &[&land])).is_ok());
+    assert!(compile(&choosing(&card(&chosen, &[&land]))).is_err());
+    // An attachment names what it is attached to, so a chosen player beside that refuses.
+    let worn = choosing(&card(&chosen, &[&four])).replace(r#""subtypes": []"#, r#""subtypes": ["Equipment"]"#)
+        .replace(r#"["Enchantment"]"#, r#"["Artifact"]"#);
+    assert_eq!(
+        compile(&worn).expect_err("refuses"),
+        "engine:player rule of a chosen player on an attachment"
+    );
+}
+
+#[test]
+fn a_ban_on_all_but_mana_and_loyalty_abilities_is_one_rule() {
+    use gx_prog::player_rule::unusable;
+    let ban = player_rule(
+        r#"{"Prohibit":{"Activate":{"All":[{"Not":"Mana"},{"Not":{"Is":"Loyalty"}}]}}}"#,
+    );
+    let r = rules(&card(YOU, &[&ban]));
+    assert_eq!((r.len(), r[0].what()), (1, kind::CANT_ACTIVATE));
+    assert_eq!(unusable::which(r[0].n), unusable::NOT_MANA_OR_LOYALTY);
+}

@@ -88,6 +88,10 @@ macro_rules! items {
         fn gives_wide_rule(&self) -> bool {
             false
         }
+        /// Whether some [`granted_static`](Self::granted_static) gives a replacement effect (CR 113.10, 614.1a).
+        fn gives_replacement(&self) -> bool {
+            false
+        }
     };
 }
 

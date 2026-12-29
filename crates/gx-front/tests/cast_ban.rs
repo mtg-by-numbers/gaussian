@@ -210,16 +210,27 @@ fn cast_from_zone_bans_lower() {
     );
 }
 
+/// CR 101.2, 601.2i: a limit on the spells of one kind bans those that aren't the first of it this turn.
+#[test]
+fn a_limit_on_one_kind_of_spell_bans_all_but_the_first() {
+    let v = json(
+        r#"{"args":{"affected":{"Players":{"kind":"All"}},"changes":[{"args":{"LimitPerTurn":{"action":{"CastSpell":{"filter":{"args":"Goblin","kind":"Subtype"},"from":null}},"amount":{"args":1,"kind":"Constant"}}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}"#,
+    );
+    let goblin = Filter::Subtype("Goblin".to_owned());
+    let first = Filter::Not(Box::new(Filter::NthCast(Box::new(goblin.clone()), 1)));
+    let spells = Filter::AllOf(vec![goblin, first]);
+    let ban = Ability::Replacement(Repl::CantCast { who: PlayerSet::All, spells });
+    assert_eq!(ability::ability(&v), Ok(ban));
+}
+
 #[test]
 fn any_other_ban_keeps_its_refusal() {
     let own_hand = r#"{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Hand"}}"#;
-    let of_host = r#"{"args":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"ControllerOf"},"kind":"One"}"#;
     let count = r#"{"args":{"kind":"Source"},"kind":"CastX"}"#;
     let goblin = r#"{"args":"Goblin","kind":"Subtype"}"#;
     let plain = ban(YOU, CREATURE, "null");
     for a in [
         ban(YOU, CREATURE, own_hand),
-        ban(of_host, CREATURE, "null"),
         ban(OPPONENTS, &mana_value(count), "null"),
         ban(YOU, goblin, "null"),
         ban(YOU, r#"{"kind":"Any"}"#, "null"),

@@ -97,6 +97,10 @@ pub fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     if s.status != 0 {
         s.base = old.base;
     }
+    // CR 123.5, 400.7m: the stickers stay on it in a public zone (the rows follow in `emit::sticker`).
+    if !matches!(to, ZoneKind::Library | ZoneKind::Hand) {
+        s.status |= old.status & status::STICKERED;
+    }
     // Engine point (CR 400.7d): wrong, the permanent keeps none of its
     // spell's choices.
     if matches!(from, ZoneKind::Stack)

@@ -89,6 +89,8 @@ pub enum Counter {
     Rad,
     /// Experience (CR 122.1): a player counter with no rules meaning of its own.
     Experience,
+    /// A ticket (CR 107.17): a player counter that pays for stickers.
+    Ticket,
 }
 
 impl Counter {
@@ -96,7 +98,7 @@ impl Counter {
     pub const fn on_player(self) -> bool {
         matches!(
             self,
-            Self::Poison | Self::Energy | Self::Rad | Self::Experience
+            Self::Poison | Self::Energy | Self::Rad | Self::Experience | Self::Ticket
         )
     }
 }

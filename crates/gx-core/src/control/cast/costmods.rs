@@ -11,13 +11,16 @@
 //! candidate against each and sums the pips of the ones that pass, ready
 //! for [`crate::cost::total`], which applies 118.7a to 118.7d.
 //!
+//! A change of what activated abilities cost ([`flag::ABILITIES`]) is found by the same walk ([`each_source`]) and
+//! read by [`abilities`].
+//!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::costmod::flag;
 use gx_prog::filter::{self as pf, Candidate, FilterCx, sig};
 use gx_prog::spell::{Pips, Spell};
-use gx_state::event::counter;
 use gx_state::event::emit::commander as cmdr;
+use gx_state::event::{RegionsRef, counter};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -29,6 +32,7 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, player_rules, stall};
 use super::Listing;
+pub(in crate::control) mod abilities;
 pub(super) mod by_x;
 pub(in crate::control) mod eased;
 mod targeting;
@@ -100,9 +104,9 @@ pub(super) struct Active {
 
 /// How many counters of kind `k` the modifier `m` of source `s` counts: those on the source, or
 /// with `PER_SEAT_COUNTER` those `caster` has (CR 122.1).
-fn counters_of<M>(
+fn counters_of(
     m: &gx_prog::costmod::CostMod,
-    r: &gx_state::event::emit::Regions<'_, M>,
+    r: &RegionsRef<'_>,
     (s, caster): (&gx_state::store::d01_store_identity_zones::Slot, u8),
     k: u8,
 ) -> u32 {
@@ -232,6 +236,110 @@ impl Row {
     }
 }
 
+/// Calls `f` with every modifier of a source that works now and that `wants` takes with the source's controller,
+/// in zone order, and its place and source: a permanent phased in with its abilities, at the Class level the
+/// modifier needs (CR 717.2a), or a card in the command zone.
+fn each_source(
+    prog: &dyn Program,
+    v: &gx_view::derive::View<'_>,
+    r: &RegionsRef<'_>,
+    wants: impl Fn(&gx_prog::costmod::CostMod, u8) -> bool,
+    mut f: impl FnMut(
+        Row,
+        &gx_state::store::d01_store_identity_zones::Slot,
+        &gx_prog::costmod::CostMod,
+    ) -> Result<(), StepError>,
+) -> Result<(), StepError> {
+    let copies = chars::copies(v.ce_orders);
+    let mask = (!copies)
+        .then(|| prog.card_masks().map(|m| m.cost_mods))
+        .flatten();
+    let bf = zone::battlefield(r.n);
+    // CR 113.6b, 903.6: a card in the command zone works the modifiers
+    // that say so too, and a source there has no controller, so its owner
+    // is who they count for (CR 113.8).
+    let segs = [
+        (false, zone::segment(r.order, r.zones, r.index, bf)),
+        (
+            true,
+            zone::segment(r.order, r.zones, r.index, zone::command(r.n)),
+        ),
+    ];
+    for (in_command, seg) in segs {
+        for &si in seg {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            if s.status & status::PHASED_OUT != 0
+                || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
+            {
+                continue;
+            }
+            let Some(cf) = source_face(prog, (copies, v), (s, si), in_command) else {
+                continue;
+            };
+            each_of_face((prog, v), (s, si, in_command), cf, &wants, &mut f)?;
+        }
+    }
+    if prog.has_mutate() {
+        // CR 702.140e: a merged permanent has the modifiers of every component.
+        let field = zone::segment(r.order, r.zones, r.index, bf);
+        let merged = |&si: &u16| {
+            let s = r.slots.get(usize::from(si))?;
+            (s.pile != 0 && s.status & status::PHASED_OUT == 0).then_some((s, si))
+        };
+        for (s, si) in field.iter().filter_map(merged) {
+            let faces = (copies, r.piles);
+            for cf in chars::lower_ability_faces(prog, faces, s, v.chars, usize::from(si)) {
+                each_of_face((prog, v), (s, si, false), cf, &wants, &mut f)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// [`each_source`] for face `card`, `face` of the source `s` in slot `si`.
+#[inline(always)]
+fn each_of_face(
+    (prog, v): (&dyn Program, &gx_view::derive::View<'_>),
+    (s, si, in_command): (&gx_state::store::d01_store_identity_zones::Slot, u16, bool),
+    (card, face): (u16, u8),
+    wants: &impl Fn(&gx_prog::costmod::CostMod, u8) -> bool,
+    f: &mut impl FnMut(
+        Row,
+        &gx_state::store::d01_store_identity_zones::Slot,
+        &gx_prog::costmod::CostMod,
+    ) -> Result<(), StepError>,
+) -> Result<(), StepError> {
+    let mods = prog.cost_mods(card, face);
+    if mods.is_empty() {
+        return Ok(());
+    }
+    // Only a source with modifiers reads its controller and LOST_ALL.
+    let Some(ctl) = source_ctl(v, (s, si), in_command) else {
+        return Ok(());
+    };
+    let level = chars::level_of(prog, s.ctl_base);
+    for (at, m) in mods.iter().enumerate() {
+        // Only a modifier that names the command zone works from it.
+        if in_command && m.flags & flag::COMMAND == 0
+            || !wants(m, ctl)
+            || !chars::record_active(prog, level, (card, face), level_src::COST_MOD, at as u8)
+        {
+            continue;
+        }
+        let row = Row {
+            slot: si,
+            card,
+            meta: face | (at as u8) << 4,
+            ctl,
+            ..Row::default()
+        };
+        f(row, s, m)?;
+    }
+    Ok(())
+}
+
 impl Active {
     /// No modifier.
     pub(super) const NONE: Active = Active {
@@ -279,12 +387,7 @@ impl Active {
         let prog = cx.env.derive.prog;
         cx.pull(ViewId::Chars)?;
         let v = cx.d.view();
-        let copies = chars::copies(v.ce_orders);
-        let mask = (!copies)
-            .then(|| prog.card_masks().map(|m| m.cost_mods))
-            .flatten();
-        let (r, (piles, _)) = cx.g.regions_piles();
-        let bf = zone::battlefield(r.n);
+        let r = cx.g.regions_ref();
         let (first, mut typed, mut gated) = (a.n, false, false);
         let mut casts = r
             .seats
@@ -293,58 +396,28 @@ impl Active {
         if gx_state::mutant::on("commander-cost-reads-the-tax") {
             casts *= 2; // wrong (CR 903.8): the tax of the casts, not their number
         }
-        // CR 113.6b, 903.6: a card in the command zone works the modifiers
-        // that say so too, and a source there has no controller, so its owner
-        // is who they count for (CR 113.8).
-        let segs = [
-            (false, zone::segment(r.order, r.zones, r.index, bf)),
-            (
-                true,
-                zone::segment(r.order, r.zones, r.index, zone::command(r.n)),
-            ),
-        ];
-        for (in_command, seg) in segs {
-            for &si in seg {
-                let Some(s) = r.slots.get(usize::from(si)) else {
-                    continue;
-                };
-                if s.status & status::PHASED_OUT != 0
-                    || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
-                {
-                    continue;
-                }
-                let Some(cf) = source_face(prog, (copies, &v), (s, si), in_command) else {
-                    continue;
-                };
-                a.of_face(
-                    (prog, &v, &r),
-                    (s, si, in_command),
-                    cf,
-                    (caster, casts),
-                    (&mut typed, &mut gated),
-                )?;
-            }
-        }
-        if prog.has_mutate() {
-            // CR 702.140e: a merged permanent has the modifiers of every component.
-            let field = zone::segment(r.order, r.zones, r.index, bf);
-            let merged = |&si: &u16| {
-                let s = r.slots.get(usize::from(si))?;
-                (s.pile != 0 && s.status & status::PHASED_OUT == 0).then_some((s, si))
+        let nth = r.history.get(usize::from(caster));
+        let wants = |m: &gx_prog::costmod::CostMod, ctl: u8| {
+            m.flags & flag::ABILITIES == 0
+                && (m.flags & side(ctl == caster) != 0
+                    || m.grant != 0 && super::convoke::grant_any_controller())
+                && is_nth(m, nth)
+        };
+        each_source(prog, &v, &r, wants, |mut row, s, m| {
+            let held = |k| counters_of(m, &r, (s, caster), k);
+            let Some(scale) = scale_of(m, casts, &mut typed, held) else {
+                return Ok(());
             };
-            for (s, si) in field.iter().filter_map(merged) {
-                let faces = (copies, &*piles);
-                for cf in chars::lower_ability_faces(prog, faces, s, v.chars, usize::from(si)) {
-                    a.of_face(
-                        (prog, &v, &r),
-                        (s, si, false),
-                        cf,
-                        (caster, casts),
-                        (&mut typed, &mut gated),
-                    )?;
-                }
-            }
-        }
+            row.scale = scale;
+            row.chosen = chosen_of(
+                &crate::chosen::choices_ref(&r),
+                m,
+                (row.slot, s.incarnation),
+            );
+            a.keep(row, m)?;
+            gated |= m.when != 0;
+            Ok(())
+        })?;
         a.given(prog, &r, caster)?;
         if gated {
             a.caster = caster;
@@ -391,67 +464,12 @@ impl Active {
         }
     }
 
-    /// Keeps the modifiers of face `card`, `face` of the source `s` in slot `si` that change what
-    /// `caster` pays.
-    #[inline(always)]
-    fn of_face<M>(
-        &mut self,
-        (prog, v, r): (
-            &dyn Program,
-            &gx_view::derive::View<'_>,
-            &gx_state::event::Regions<'_, M>,
-        ),
-        (s, si, in_command): (&gx_state::store::d01_store_identity_zones::Slot, u16, bool),
-        (card, face): (u16, u8),
-        (caster, casts): (u8, u32),
-        (typed, gated): (&mut bool, &mut bool),
-    ) -> Result<(), StepError> {
-        let mods = prog.cost_mods(card, face);
-        if mods.is_empty() {
-            return Ok(());
-        }
-        // Only a source with modifiers reads its controller and LOST_ALL.
-        let Some(ctl) = source_ctl(v, (s, si), in_command) else {
-            return Ok(());
-        };
-        let mine = side(ctl == caster);
-        let level = chars::level_of(prog, s.ctl_base);
-        for (at, m) in mods.iter().enumerate() {
-            // Only a modifier that names the command zone works from it.
-            if in_command && m.flags & flag::COMMAND == 0 {
-                continue;
-            }
-            // CR 717.2a: a Class level gates each modifier.
-            if (m.flags & mine == 0 && !(m.grant != 0 && super::convoke::grant_any_controller()))
-                || !chars::record_active(prog, level, (card, face), level_src::COST_MOD, at as u8)
-                || !is_nth(m, r.history.get(usize::from(caster)))
-            {
-                continue;
-            }
-            let held = |k| counters_of(m, r, (s, caster), k);
-            let Some(scale) = scale_of(m, casts, typed, held) else {
-                continue;
-            };
-            let row = Row {
-                slot: si,
-                card,
-                meta: face | (at as u8) << 4,
-                ctl,
-                scale,
-                chosen: chosen_of(&crate::chosen::choices(r), m, (si, s.incarnation)),
-            };
-            self.keep(row, m)?;
-            *gated |= m.when != 0;
-        }
-        Ok(())
-    }
-
     /// Keeps the modifiers of spells `caster` casts that effects give players for a time
     /// (CR 611.2a, 601.2f).
-    fn given<M>(
+    fn given(
         &mut self,
         prog: &dyn Program,
-        r: &gx_state::event::Regions<'_, M>,
+        r: &RegionsRef<'_>,
         caster: u8,
     ) -> Result<(), StepError> {
         if !player_rules::can_give(prog) || gx_state::mutant::on("seat-cost-unread") {

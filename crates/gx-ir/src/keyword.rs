@@ -296,6 +296,9 @@ pub enum Keyword {
     /// The printed or given word of a keyword that no signature bit holds, as [`Self::Kicker`] marks
     /// kicker: a marker beside the abilities it stands for.
     Word(crate::filter::KeywordFamily),
+    /// 702.16a: protection from each colour that is not in the colour identity of its controller's
+    /// commanders (CR 903.4), which a permanent gives; from none if that player has no commander.
+    ProtectionOutsideIdentity,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

@@ -237,10 +237,14 @@ impl Cx<'_, '_> {
         pf::test(f, &c, &cx)
     }
 
-    /// The [`pf::atom::worn`] bit of the damage the object `obj` has dealt, where `f` asks (CR 120.2a, 611.3a).
+    /// The [`pf::atom::worn`] bit of the damage the object `obj` has dealt, or of the stickers on it, where `f` asks
+    /// (CR 120.2a, 123.4, 611.3a).
     #[inline]
     fn dealt(&self, f: &pf::Filter, obj: u32) -> u8 {
         match f.has_dealt() {
+            0 if f.stickers() != 0 => {
+                crate::ce::sticker::worn(self.f.stickers(), obj, f.stickers())
+            }
             0 => 0,
             of => super::last_attack::dealt((self.f.links, self.f.links_free), obj, of),
         }

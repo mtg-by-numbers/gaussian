@@ -146,7 +146,7 @@ pub mod push_ability {
 /// (0 if none) and, on an object, the putting seat in `seat` (CR 122.6).
 ///
 /// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,
-/// `SEAT_COUNTERS`; glossary: poison, rad, energy, experience). Object counter ids are the
+/// `SEAT_COUNTERS`; glossary: poison, rad, energy, experience, tickets). Object counter ids are the
 /// program's counter kinds, 1 to 255; 0 is an empty cell.
 pub mod counter {
     use crate::store::d01_store_identity_zones::{Seat, SeatFacts};
@@ -160,8 +160,10 @@ pub mod counter {
     /// Experience (CR 122.1), no rules meaning of its own. It is saved in the seat's facts
     /// (`gx_state::facts::id::EXPERIENCE`), not in the seat record.
     pub const EXPERIENCE: u8 = 4;
+    /// Tickets (CR 107.17), which pay for stickers; saved in the seat's facts too (`id::TICKETS`).
+    pub const TICKETS: u8 = 5;
     /// Every kind of counter a player can have here (CR 122.1), as proliferate walks them.
-    pub const SEAT_KINDS: [u8; 4] = [POISON, RAD, ENERGY, EXPERIENCE];
+    pub const SEAT_KINDS: [u8; 5] = [POISON, RAD, ENERGY, EXPERIENCE, TICKETS];
     /// Ids from here up are keyword counters (CR 122.1b): each goes to the
     /// counter spill pool with a CR 613.7c timestamp (01, 06), never inline.
     pub const KEYWORD_FROM: u8 = 0x80;
@@ -185,6 +187,7 @@ pub mod counter {
             (Some(c), RAD) => c.rad,
             (Some(c), ENERGY) => c.energy,
             (Some(_), EXPERIENCE) => facts.get(of).map_or(0, |f| f.experience),
+            (Some(_), TICKETS) => facts.get(s).map_or(0, |f| f.tickets),
             _ => 0,
         }
     }

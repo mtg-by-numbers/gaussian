@@ -337,6 +337,9 @@ pub(crate) fn grant_all(
     if let Ability::Static(s) = a {
         return grant_static(s, st, list);
     }
+    if let Ability::Replacement(r) = a {
+        return grant_replacement(r, st, list);
+    }
     let rows = match a {
         Ability::Activated { cost, limits, body } => {
             super::parts::act_mode::not_granted(limits)?;
@@ -757,6 +760,11 @@ fn compile_static(
     list: &mut Vec<Granted>,
 ) -> Result<Vec<Op>, Refusal> {
     use gx_prog::player_rule::kind as pr_kind;
+    // CR 101.2, 104.2b, 104.3a: a player who can't lose or win has it from a row of the can't class.
+    let mut end = crate::statics::StaticRow::default();
+    if crate::replace::game_end(s, &mut end.repl)? {
+        return Ok(vec![Op::GrantStatic(push_static(end, list)?)]);
+    }
     let of_seat =
         matches!(s.scope, gx_ir::statics::Scope::Players(_)) || crate::player_rule::untap_others(s);
     let row = if of_seat {
@@ -803,6 +811,34 @@ fn compile_static(
         }
         row
     };
+    Ok(vec![Op::GrantStatic(push_static(row, list)?)])
+}
+
+/// Grants the replacement effect `r` (CR 113.10, 614.1a): the rows a printed one has, of a given static. A
+/// given one is read from the grantee, which knows no filter or condition row of the card that gives it, so
+/// each names what it is about by a fixed code: the grantee, what that is attached to, or anything.
+fn grant_replacement(
+    r: &gx_ir::ability::Repl,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    use crate::replace::{ProgFilters, filter};
+    let mut row = crate::statics::StaticRow::default();
+    let (mut filters, mut conds) = (Vec::new(), Vec::new());
+    let mut pf = ProgFilters::with_conds(st, &mut filters, &mut conds, &mut row.repl_bodies);
+    crate::replace::row(r, &mut row.repl, &mut pf)?;
+    let fixed = |d: &crate::replace::ReplDef| {
+        [filter::SELF, filter::HOST].contains(&d.affected) && d.source == filter::ANY
+            || d.source == filter::SELF && d.affected == filter::ANY
+    };
+    if row.repl.is_empty()
+        || !filters.is_empty()
+        || !conds.is_empty()
+        || !row.repl.iter().all(fixed)
+        || crate::replace::drawn::run(r).is_some()
+    {
+        return Err("engine:granted replacement".into());
+    }
     Ok(vec![Op::GrantStatic(push_static(row, list)?)])
 }
 

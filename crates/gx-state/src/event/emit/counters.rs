@@ -132,31 +132,32 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, t))
     }
 
-    /// Experience counters (CR 122.1) are a seat fact: the new count, saturating at 16 bits.
+    /// Experience and ticket counters (CR 122.1, 107.17) are seat facts, `id` one of them: the new count,
+    /// saturating at 16 bits.
     #[cold]
     #[inline(never)]
-    fn fold_experience(
+    fn fold_fact_counter(
         &mut self,
-        s: usize,
+        (s, id): (usize, u8),
         ev: &Event,
         (k, n, add): (K, u32, bool),
     ) -> Result<(ObjRef, Touched), EmitError> {
-        let had = self
-            .seat_facts
-            .get(s)
-            .ok_or(EmitError::BadOperand(k))?
-            .experience;
+        let f = self.seat_facts.get(s).ok_or(EmitError::BadOperand(k))?;
+        let (fact, had) = match id {
+            counter::EXPERIENCE => (crate::facts::id::EXPERIENCE, f.experience),
+            _ => (crate::facts::id::TICKETS, f.tickets),
+        };
         let n = n.min(u32::from(u16::MAX)) as u16;
         let v = if add {
             had.saturating_add(n)
         } else {
             had.saturating_sub(n)
         };
-        let c = u32::from(crate::facts::id::EXPERIENCE) | u32::from(v) << 8;
+        let c = u32::from(fact) | u32::from(v) << 8;
         self.seat_fact(s, &ev.with_c(c), true, k)
     }
 
-    /// A seat counter row (poison, rad, energy, experience): adds or removes `n`,
+    /// A seat counter row (poison, rad, energy, experience, tickets): adds or removes `n`,
     /// saturating at the 16-bit field.
     #[inline]
     fn fold_seat_counter(
@@ -172,7 +173,9 @@ impl<B: MarkOps> Regions<'_, B> {
             counter::POISON => seat_at::POISON,
             counter::RAD => seat_at::RAD,
             counter::ENERGY => seat_at::ENERGY,
-            counter::EXPERIENCE => return self.fold_experience(s, ev, (k, n, add)),
+            counter::EXPERIENCE | counter::TICKETS => {
+                return self.fold_fact_counter((s, id), ev, (k, n, add));
+            }
             _ => return Err(EmitError::BadOperand(k)),
         };
         self.save_seat(s, off, 2, ev.batch)?;

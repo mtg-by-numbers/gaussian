@@ -22,7 +22,6 @@ pub(super) fn read(r: &Value) -> Option<Result<Only, Refusal>> {
         "Either" => (v.arr()?, false),
         "CastSpell" | "ActivateAbility" | "Purpose" => (one, false),
         "Persists" => return Some(Err(shape("mana persists"))),
-        "SpentGives" => return Some(Err(shape("mana when spent"))),
         "SpendAs" => return Some(Err(shape("spend as"))),
         _ => return None,
     };

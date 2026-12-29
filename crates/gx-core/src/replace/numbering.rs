@@ -10,7 +10,7 @@ use gx_view::repl_index::{self, NIL, ReplDef, ReplIndex, active_defs, skip_step}
 /// Whether the current `repl_index` in `d` follows 07's pinned entry
 /// numbering ("Entry numbering"): the battlefield and command-zone emblem
 /// indexed slots in slot order, each slot's definitions in definition order (a Class's up to its level), the
-/// steps it has players skip (614.10), its counters' rules entries (122.1c, 122.1h) after them, a commander's 903.9b
+/// steps it has players skip (614.10), the ones it was given (113.10), its counters' rules entries (122.1c, 122.1h) after them, a commander's 903.9b
 /// rules entry after those (any zone but the command zone), an unearthed permanent's 702.84a rules entry after that, then
 /// the live shield rows in row order, with nothing else live. A slot is indexed
 /// when it is neither phased out nor face down and its `chars` entry has not
@@ -39,6 +39,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
     let commanders = repl_index::commander::game_has(&f);
     let attractions = gx_view::attraction::any(prog);
     let grants = repl_index::yard_grant::collect(prog, &f, (ch.chars, copies));
+    let given = repl_index::given::Given::of(prog, (ch.chars, ch.chars_spill), f.n);
     for (si, slot) in f.slots.iter().enumerate().take(f.slot_high) {
         let src = ObjRef {
             slot: si as u16,
@@ -90,6 +91,8 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             return false;
         };
         i = next;
+        // CR 113.10, 613.1f: the replacement effects it was given.
+        let given = repl_index::given::defs(given, slot, si);
         // The rules entries that follow, in this order: its shield and finality counters' (CR 122.1c,
         // 122.1h), a commander's (903.9b), its draw entry while it is in a library (121.1), an
         // Attraction card's (718.6), an
@@ -102,7 +105,8 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
                 .then(repl_index::junkyard::def),
             repl_index::unearth_here(&f, slot, si).then(repl_index::unearth_def),
         ];
-        let rules = repl_index::counter_defs(&f, slot)
+        let rules = given
+            .chain(repl_index::counter_defs(&f, slot))
             .chain(rules.into_iter().flatten())
             .chain(repl_index::rebound::own(prog, &f, slot, si));
         let Some(next) = numbered(&idx, i, (src, 0), rules) else {

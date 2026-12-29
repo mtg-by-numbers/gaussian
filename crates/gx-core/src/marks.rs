@@ -179,7 +179,7 @@ pub mod link {
     /// same owner, the value the type's subtype id. Each resolution owns its own pair, so two such rules of
     /// one player keep their two types. Per-turn as the row is, and cleared with it.
     pub const NEXT_SPELL_TYPE: u16 = 0x7E9B;
-    /// Id on a spell a "next spell" rule covered as it was cast: it can't be countered (CR 101.2,
+    /// Id on a spell a "next spell" rule covered as it was cast, or that mana was spent on which says so (CR 106.6): it can't be countered (CR 101.2,
     /// 611.2a). The value is 1. It goes with the object (CR 400.7) and no copy has it (CR 707.10).
     pub const SPELL_UNCOUNTERABLE: u16 = 0x7FBA;
     /// Retired, never written: a rule that lasts the rest of the game (CR 611.2a, 402.2) is an ability
@@ -435,6 +435,9 @@ pub mod link {
     /// `Program::mana_sources` some mana spent to cast it answers (CR 106.3, 601.2h): value `question << 13 |
     /// units` (`mana::spent`).
     pub const MANA_FROM: u16 = 0x7FC5;
+    /// Id on the permanent whose mana answers a question about itself (`mana_rider::of_itself`) in a player's pool,
+    /// the last one that made such mana for them (CR 106.3): value `question << 4 | seat + 1` (`mana::spent`).
+    pub const PRODUCED: u16 = 0x7FC6;
     /// Id on a card exiled by its warp delayed trigger (CR 702.185a, 702.185b):
     /// value `owner | turn << 3` as [`FORETOLD`]'s (`control::cast::origin::exile_permit`),
     /// so its owner may cast it from exile on a later turn. Staged with the
@@ -773,6 +776,7 @@ pub mod link {
         (SPENT_GC, "SPENT_GC"),
         (SPENT_SNOW, "SPENT_SNOW"),
         (MANA_FROM, "MANA_FROM"),
+        (PRODUCED, "PRODUCED"),
         (WARPED, "WARPED"),
         (LOYALTY, "LOYALTY"),
     ];

@@ -33,6 +33,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-attacker-of-four-has-its-player-choose-the-blocks-of-two-opponents",
             "a-real-ability-has-its-player-choose-how-an-opponents-creatures-must-block",
+            "a-real-enchantment-has-the-attacking-player-choose-how-creatures-block",
         ],
     ),
     (

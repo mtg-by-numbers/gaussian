@@ -8,8 +8,9 @@ use super::Refusal;
 /// refuses more cards), and from `0` / `0xFFFF`.
 pub const EXTRA_NAME_BASE: u16 = 0xC000;
 
-/// Maximum number of extra names (`0xC000..=0xFFFE`).
-pub const EXTRA_NAME_CAP: u16 = 0x3FFF;
+/// Maximum number of extra names (`0xC000..=0xEFFE`): a word past them is a name made by stickers
+/// (`gx_prog::table::name::MADE`).
+pub const EXTRA_NAME_CAP: u16 = 0x2FFF;
 
 /// The program's subtype ids (CR 205.3): the card data's own vocabulary,
 /// numbered from 1 in the order the program's cards first name them, so
@@ -48,21 +49,11 @@ pub struct Subtypes {
 /// for and what a unit spent on one does. Two riders that agree share a row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RiderKey {
-    /// A delayed trigger made for each unit spent (CR 603.7a).
-    Trigger(gx_ir::mana::SpentOn, Box<gx_ir::effect::Body>),
-    /// Haste for the creature spell the unit is spent on: of this subtype or any,
-    /// until the end of the turn or with no end (CR 702.10, 611.2a, 611.2c).
-    Haste(Option<String>, gx_ir::mana::RiderUntil),
+    /// What each unit does to a spell it is spent on.
+    Mark(gx_ir::mana::Mark),
     /// Mana that does not empty as steps end, for the duration: row 127, class 0xFF
     /// (CR 106.4, 500.5, 514.2), no spell counted.
     Persist(gx_ir::continuous::Duration),
-}
-
-impl RiderKey {
-    /// The key of the trigger rider `w`.
-    pub fn trigger(w: &gx_ir::mana::ManaWhenSpent) -> Self {
-        Self::Trigger(w.spells.clone(), Box::new(w.body.clone()))
-    }
 }
 
 impl Subtypes {
@@ -93,8 +84,34 @@ impl Subtypes {
     /// program, one for each distinct filter in compile order. A filter that reads more of the source than what
     /// it is refuses `engine:mana source`, a ninth question `compile:mana sources`.
     pub fn mana_source(&self, f: &gx_ir::filter::Filter) -> Result<u8, Refusal> {
+        match self.mana_source_of(f)? {
+            (k, false) => Ok(k),
+            (_, true) => Err("engine:mana source".to_owned()),
+        }
+    }
+
+    /// [`Self::mana_source`] where the asking ability's source can be asked too, and whether `f` is that very
+    /// permanent: the question is then of its name (`gx_prog::mana_rider::of_itself`), and no other may ask of a name.
+    pub fn mana_source_of(&self, f: &gx_ir::filter::Filter) -> Result<(u8, bool), Refusal> {
+        use gx_ir::filter::{Filter, ObjRef};
+        let itself = match f {
+            Filter::AllOf(v) => match v.as_slice() {
+                [name @ Filter::Named(_), Filter::SameObject(ObjRef::Source)] => Some(name),
+                _ => None,
+            },
+            _ => None,
+        };
+        let k = self.mana_question(itself.unwrap_or(f), itself.is_some())?;
+        Ok((k, itself.is_some()))
+    }
+
+    /// The query code of question `f`, of a name exactly when `named`.
+    fn mana_question(&self, f: &gx_ir::filter::Filter, named: bool) -> Result<u8, Refusal> {
         let f = super::compile_with(f, super::Site::Other, self, 0)?;
-        if gx_prog::mana_only::Row::spells(f).tells_copies_apart() {
+        if !named && gx_prog::mana_only::Row::spells(f).tells_copies_apart() {
+            return Err("engine:mana source".to_owned());
+        }
+        if (gx_prog::mana_rider::of_itself(&[f]) != 0) != named {
             return Err("engine:mana source".to_owned());
         }
         let mut list = self.sources.borrow_mut();
@@ -133,7 +150,7 @@ impl Subtypes {
     }
 
     /// The class byte of a mana rider (CR 106.6): `0x80 | row`, one row for each
-    /// distinct [`RiderKey`]; past 126 refuses `compile:mana riders`.
+    /// distinct [`RiderKey`]; past 96 refuses `compile:mana riders`.
     pub fn rider_class(&self, key: &RiderKey) -> Result<u8, Refusal> {
         if let RiderKey::Persist(d) = key {
             return Ok(match d {
@@ -150,8 +167,8 @@ impl Subtypes {
         });
         u8::try_from(k)
             .ok()
-            // Rows 126 and 127 are the persisting units' (`RiderKey::Persist`).
-            .filter(|&k| k < gx_prog::mana_rider::PERSIST_COMBAT_ROW)
+            // The rows from there on are the persisting units' (`RiderKey::Persist`).
+            .filter(|&k| k < gx_prog::mana_rider::PERSIST_FROM)
             .map(gx_prog::mana_rider::class)
             .ok_or_else(|| "compile:mana riders".to_owned())
     }

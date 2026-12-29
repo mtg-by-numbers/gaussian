@@ -90,7 +90,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     } else if event.get("Measured").is_some() || event.get("EachPoint").is_some() {
         super::replace_body::repl(event, x)?
     } else if let Some(object) = event.get("Object") {
-        super::replace_draw::of_object(object, x)?
+        super::replace_dies::leaves_exiled(object, x)
+            .or_else(|| super::replace_draw::of_object(object, x))?
     } else if let Some(tokens) = event.get("Tokens") {
         // Every token the engine makes is made by a spell's or an ability's
         // effect (CR 111.1), so tokens "an effect would create" are every

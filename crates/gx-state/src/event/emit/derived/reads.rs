@@ -21,6 +21,7 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::PHASING
         | facet::FACE_DOWN
         | facet::DESIGNATION
+        | facet::STICKERS
         | facet::COUNTERS,
     // chars (06)
     facet::ZONE
@@ -40,6 +41,7 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::CONTROL_SINCE
         | facet::STACK
         | facet::PILE
+        | facet::STICKERS
         | facet::SEAT_STATUS,
     // trig_index (08)
     facet::ZONE

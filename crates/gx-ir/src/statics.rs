@@ -370,6 +370,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             },
             None,
         ),
+        Change::PlayFromYards { lands, .. } => (37, i32::from(*lands), 0, None),
         // The values hold no bits in the key, as `PumpExpr`'s.
         Change::SetBasePtExpr { .. } => (25, 0, 0, None),
         // The counted filter holds no bits in the key, as the permissions'.
@@ -390,17 +391,18 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
     }
 }
 
-/// The terms of a [`Change::CastEnters`] as bits, in the order tapped, with a finality counter, exiled.
+/// The terms of a [`Change::CastEnters`] as bits, in the order heard, tapped, with a finality counter, exiled.
 fn enters_terms(c: &Change) -> i32 {
     let Change::CastEnters {
         tapped,
         finality,
         exiled,
+        heard,
     } = c
     else {
         return 0;
     };
-    [*tapped, *finality, *exiled]
+    [*heard, *tapped, *finality, *exiled]
         .iter()
         .fold(0, |n, b| n << 1 | i32::from(*b))
 }

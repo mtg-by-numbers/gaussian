@@ -1,0 +1,57 @@
+# p1's Aura (Oracle id 6b6e4ee2) enchants p2. p2 would mill five cards: they are revealed and go on the
+# bottom of p2's library instead, in the order p2 picks (CR 614.1a, 401.4). The sorcery itself goes to p1's
+# graveyard: p1 is not enchanted.
+scenario cards-that-a-player-would-mill-go-under-their-library-for-a-real-aura
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle replace library multiplayer
+def "Slow Circle" oracle 6b6e4ee2-52e6-452b-af15-c90eab5fc746
+def "Lost Notes" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+
+[setup]
+card p1 hand "Slow Circle" as @w
+mana p1 {G}{G}{U}{2}{B}
+card p1 hand "Lost Notes" as @m
+card p2 library "Filler Card" as @l1
+card p2 library "Filler Card" as @l2
+card p2 library "Filler Card" as @l3
+card p2 library "Filler Card" as @l4
+card p2 library "Filler Card" as @l5
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 choose 0
+p1 choose 0
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @m target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+not-offered choose @m
+
+[actions]
+p2 choose @l3
+p2 choose @l1
+p2 choose @l5
+p2 choose @l4
+
+[expect]
+decision p1 priority
+library p2 @l3 @l1 @l5 @l4 @l2
+count p2 graveyard 0
+zone @m graveyard

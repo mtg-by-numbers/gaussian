@@ -79,6 +79,8 @@ pub struct RealBook {
     sagas: saga::Sagas,
     /// The Attractions' lit numbers (`Program::lights`).
     lights: saga::Lights,
+    /// The sticker sheets (`Program::sticker_sheet`).
+    sheets: saga::Sheets,
     /// The Case gates (`Program::has_cases` and the solved gates).
     cases: case::Cases,
     copy: copyex::CopyExcepts,
@@ -232,10 +234,15 @@ impl Program for RealBook {
             .or_else(|| effects::part(&self.rows, &self.statics, routine, part))
     }
     fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>> {
-        self.statics.granted(routine)
+        let own = self.statics.granted(routine)?;
+        let repl = self.replace.of_static(routine);
+        Some(gx_view::ce::part::GrantedStatic { repl, ..own })
     }
     fn gives_cast_ban(&self) -> bool {
         self.statics.any_given_ban()
+    }
+    fn gives_replacement(&self) -> bool {
+        self.replace.gives()
     }
     fn gives_wide_rule(&self) -> bool {
         self.statics.any_given_wide_rule()
@@ -306,6 +313,14 @@ impl Program for RealBook {
     fn attraction_subtype(&self) -> u16 { self.lights.subtype }
     #[rustfmt::skip]
     fn lights(&self, card: u16, f: u8) -> u8 { self.lights.of_card(self.dfc.row_of(card, f)) }
+    #[rustfmt::skip]
+    fn has_stickers(&self) -> bool { self.sheets.any() }
+    #[rustfmt::skip]
+    fn sticker_sheet(&self, card: u16) -> Option<&gx_prog::sticker::Sheet> { self.sheets.of_card(card) }
+    #[rustfmt::skip]
+    fn name_words(&self, name: u32) -> &[u16] { self.sheets.words(name) }
+    #[rustfmt::skip]
+    fn name_of(&self, words: &[u16]) -> u32 { self.sheets.name_of(words) }
     fn has_sagas(&self) -> bool {
         self.sagas.any()
     }
@@ -754,6 +769,7 @@ impl RealBook {
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
         let lights = saga::Lights::of(&rows, &st)?;
+        let sheets = saga::Sheets::of(&rows, st.card_names());
         let enter = enter::Entries::of(&rows);
         let cmdr = cmdr::Identities::of(&rows);
         let cost_mods = costred::CostMods::of(&rows);
@@ -767,7 +783,7 @@ impl RealBook {
         );
         let combat = rule::Combat::of(&rows);
         let players = rule::Players::of(&rows);
-        let replace = replace::Replaces::of(&rows, riders)?;
+        let replace = replace::Replaces::of(&rows, riders, &statics)?;
         let names = faces::name_ids(cards, &token_names, &st);
         let choosable = faces::choosable(cards.len(), token_names.len(), &names);
         let faces = mech::faces(&rows, &names);
@@ -790,6 +806,7 @@ impl RealBook {
             class,
             sagas,
             lights,
+            sheets,
             cases,
             copy,
             watches,

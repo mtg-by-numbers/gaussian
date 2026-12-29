@@ -28,6 +28,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, Source};
 
+use super::super::sticker::{self, STICKER_ERR};
 use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::kind;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
@@ -225,7 +226,14 @@ pub(super) fn option_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if kind & MULTI_ERR != 0 {
         pose_multi(cx, f, (seat, min & 0x0f, max, min >> 4, reg))
     } else {
-        let at = pose(cx, f, (kind, seat, max, reg), min)?;
+        // CR 123.3: the stickers that can't be put are found again, one bit each past what an error holds.
+        let (kind, max, barred) = if kind & STICKER_ERR != 0 {
+            let open = sticker::open(cx.g, cx.env.derive.prog, seat, max);
+            (kind & !STICKER_ERR, sticker::OPTIONS, !open)
+        } else {
+            (kind, max, min.into())
+        };
+        let at = pose(cx, f, (kind, seat, max, reg), barred)?;
         super::tell_earlier(cx, (f, last), at, regs)?;
         Ok(Flow::Continue)
     }
@@ -250,11 +258,11 @@ pub(super) fn option_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     else {
         return Err(exec_error(e, last));
     };
-    if kind & (MULTI_ERR | super::counter_kind::KIND_ERR) != 0 {
+    if kind & (MULTI_ERR | super::counter_kind::KIND_ERR | STICKER_ERR) != 0 {
         return Err(exec_error(e, last));
     }
     crate::control::activate::asks(cx, f, (pc, reg))?;
-    pose(cx, f, (kind, seat, max, reg), min)?;
+    pose(cx, f, (kind, seat, max, reg), min.into())?;
     Ok(Flow::Continue)
 }
 
@@ -264,7 +272,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (kind, seat, max, reg): (u8, u8, u8, u8),
-    barred: u8,
+    barred: u32,
 ) -> Result<u16, StepError> {
     let spec = crate::control::choose::Spec {
         kind,

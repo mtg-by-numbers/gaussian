@@ -227,6 +227,8 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         // CR 122.1i: so is rad.
         "RadCounter" => Ok(Counter::Rad),
         "ExperienceCounter" => Ok(Counter::Experience),
+        // CR 107.17.
+        "TicketCounter" => Ok(Counter::Ticket),
         // CR 122.1: a kind with no rules meaning of its own, by its index;
         // CR 122.1b: a keyword counter, by its index.
         _ => plain(name)
@@ -288,6 +290,7 @@ pub const fn counter_id(c: Counter) -> u8 {
         | Counter::Energy
         | Counter::Rad
         | Counter::Experience
+        | Counter::Ticket
         | Counter::EachKind => ANY,
     }
 }

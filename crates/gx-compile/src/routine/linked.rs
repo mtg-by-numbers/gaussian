@@ -534,8 +534,16 @@ pub(super) fn created(set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The test of `Filter::ExiledWith`, or of `Filter::CreatedWith` for any other filter, as one object's.
+pub(crate) fn lit(f: &gx_ir::filter::Filter, neg: bool) -> Lit {
+    match f {
+        gx_ir::filter::Filter::ExiledWith { link } => exiled_with(*link, neg),
+        _ => created_with(neg),
+    }
+}
+
 /// The test of `Filter::CreatedWith` as one object's filter (CR 607.2c).
-pub(crate) fn created_with(neg: bool) -> Lit {
+fn created_with(neg: bool) -> Lit {
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     Lit::Atom(
         atom::EXILED_WITH,
@@ -546,7 +554,7 @@ pub(crate) fn created_with(neg: bool) -> Lit {
 
 /// The test of `Filter::ExiledWith { link }` as one object's filter (CR 607.2a), of the link as
 /// the ability being compiled reads it (CR 603.11).
-pub(crate) fn exiled_with(link: u8, neg: bool) -> Lit {
+fn exiled_with(link: u8, neg: bool) -> Lit {
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     Lit::Atom(atom::EXILED_WITH, op, i16::from(mapped(link)))
 }

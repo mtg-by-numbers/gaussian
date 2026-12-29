@@ -274,7 +274,14 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
             Ok(Lit::Patch(relation_patch(Relation::You, false, neg)))
         }
         (false, Relation::EnchantedPlayer) => Ok(Lit::Atom(atom::ENCHANTED_PLAYER, op, 1)),
-        (true, Relation::EnchantedPlayer) => Err("engine:enchanted player owner".into()),
+        // Wrong compile (CR 303.4, 109.5): the Aura's controller.
+        (true, Relation::EnchantedPlayer) if crate::toggle::on("enchanted-owns-reads-you") => {
+            Ok(Lit::Patch(relation_patch(Relation::You, true, neg)))
+        }
+        // CR 108.3: the player owns it.
+        (true, Relation::EnchantedPlayer) => {
+            Ok(Lit::Atom(atom::ENCHANTED_PLAYER, op, atom::OF_OWNER))
+        }
         // CR 607.2d: the player the source chose as it entered.
         (false, Relation::ChosenPlayer) => Ok(Lit::Atom(atom::CHOSEN_PLAYER, op, 1)),
         (true, Relation::ChosenPlayer) => Err("engine:chosen player owner".into()),
@@ -461,6 +468,14 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 atom::ATTACKED_LAST_TURN,
                 [cmp::EQ, cmp::NE][usize::from(neg)],
                 if *yours { t::YOURS } else { t::ITS_CONTROLLERS },
+            )));
+        }
+        // CR 123.4.
+        Filter::Stickered(kinds) => {
+            return Some(Ok(Lit::Atom(
+                atom::STICKERED,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                i16::from(*kinds),
             )));
         }
         // CR 120.2a, 510.2.
@@ -714,8 +729,7 @@ pub(super) fn literal(
         Filter::AttackingPlayerOrWalker(r) => attacking(atom::ATTACKING_SEAT_OR_WALKER, *r, neg)?,
         // CR 122.1: a count of counters, read where the engine fills it.
         Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
-        Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link, neg),
-        Filter::CreatedWith => crate::routine::linked::created_with(neg),
+        Filter::ExiledWith { .. } | Filter::CreatedWith => crate::routine::linked::lit(f, neg),
         // CR 508.7a, 506.4: the creature was declared against the controller.
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // Handled by `turn_history_lit` and `state_lit` above, or no one literal.
@@ -768,6 +782,7 @@ pub(super) fn literal(
         | Filter::ManaWasSpent
         | Filter::HasDealtDamage { .. }
         | Filter::ThisTurn(_)
+        | Filter::Stickered(_)
         | Filter::AttackedLastTurn { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
@@ -989,12 +1004,16 @@ fn one_mark(pf: &pf::Filter, site: Site) -> Result<(), Refusal> {
     if pf.last_attack().is_some_and(|of| pf.last_attack_of(of ^ 1)) {
         return Err("engine:filter last turns of two players".into());
     }
+    // CR 123.4: the same bit says that it has a sticker of a kind the filter names.
+    let asks = |a: &&pf::Atom| a.kind == atom::STICKERED;
+    let stickers = pf.atoms.iter().filter(asks).count() as u32;
     // CR 120.2a, 510.2: the same bit says that it has dealt the damage the filter names.
     // CR 607.2a, 607.2c, 509.1g: and that the filter's source exiled or created it, or that it blocked.
     if pf.has_dealt().count_ones()
         + pf.done_this_turn().count_ones()
         + u32::from(pf.last_attack().is_some())
         + pf.links_asked()
+        + stickers
         > 1
     {
         return Err("engine:filter two marks of one bit".into());

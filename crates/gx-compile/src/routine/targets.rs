@@ -14,7 +14,10 @@ mod paid_by;
 mod reads;
 use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
-use gx_ir::arith::Expr::{self, Devoured, OpponentsAttacked, Speed, StartingLife};
+use gx_ir::arith::Expr::{
+    self, Devoured, ManaSpentColours, ManaSpentFrom, ManaSpentMaxColour, OpponentsAttacked, Speed,
+    StartingLife,
+};
 use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
 use gx_ir::filter::Filter::{
     AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, Crewed, CrewedBy,
@@ -644,8 +647,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::SharesWithSet(_, s) | Filter::SharesWithOther(_, s) => obj_set(s, seen),
-        Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
-        Filter::CreatedWith => seen.created = true,
+        Filter::ExiledWith { .. } | Filter::CreatedWith => source_link(f, seen),
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
@@ -703,6 +705,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedLastTurn { .. }
         | Filter::HasDealtDamage { .. }
         | Filter::ThisTurn(_)
+        | Filter::Stickered(_)
         | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
@@ -715,6 +718,14 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ManaWasSpent
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
+    }
+}
+
+/// Notes the link by which the filter asks for what its source exiled, or that it asks for what it created.
+fn source_link(f: &Filter, seen: &mut Seen) {
+    match f {
+        Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
+        _ => seen.created = true,
     }
 }
 
@@ -802,6 +813,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             | Expr::RollDie(_)
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
+            | Expr::ChosenColour
             | Expr::Secret(Answer::Highest | Answer::Lowest)
             | Expr::Devotion(_)
             | Expr::TimesMutated
@@ -833,9 +845,8 @@ fn parts(v: &Value, seen: &mut Seen) {
                     keep(&mut seen.counted, (*k, i));
                 }
             }
-            Expr::ManaSpent(o, _) | Expr::ManaSpentFrom(o, _) => obj_info(*o, seen),
-            Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => obj_info(*o, seen),
-            Expr::CrewedBy(o) | Devoured(o) => obj_info(*o, seen),
+            Expr::ManaSpent(o, _) | ManaSpentFrom(o, _) | Devoured(o) => obj_info(*o, seen),
+            ManaSpentColours(o) | ManaSpentMaxColour(o) | Expr::CrewedBy(o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }
@@ -1016,6 +1027,11 @@ fn redirect_to(dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
     }
 }
 
+fn put_sticker(x: &gx_ir::effect::PutSticker, seen: &mut Seen) {
+    player_ref(x.who, seen);
+    obj_set(&x.on, seen);
+}
+
 /// One effect's reads: damage, object moves, counters, life, mana and tokens;
 /// the rest are in `effect_rest`.
 fn effect(e: &Effect, seen: &mut Seen) {
@@ -1083,11 +1099,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_set(p, seen);
             value(n, seen);
         }
-        Effect::AddMana(_)
-        | Effect::AddManaChoice { .. }
-        | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_)
-        | Effect::AddManaWhenSpent(_) => {}
+        Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+        Effect::AddManaMarked(made, _) => effect(made, seen),
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }
@@ -1183,6 +1196,7 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
 /// choices, costs, discards and values.
 fn effect_rest(e: &Effect, seen: &mut Seen) {
     match e {
+        Effect::PutSticker(x) => put_sticker(x, seen),
         Effect::SpellEntersWith(o, _, n) => {
             obj_ref(*o, seen);
             value(n, seen);

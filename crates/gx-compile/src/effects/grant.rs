@@ -114,7 +114,7 @@ pub(super) fn granted_keyword(k: Keyword, st: &Subtypes) -> Result<EffectPart, R
     match k {
         Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
         // CR 702.16n: the static of an Aura alone says it.
-        Keyword::ProtectionKeeps(..) => {
+        Keyword::ProtectionKeeps(..) | Keyword::ProtectionOutsideIdentity => {
             return Err("engine:granted protection quality".to_owned());
         }
         // CR 702.16a, 613.1f: a quality's filter id rides in the part.

@@ -153,6 +153,8 @@ impl Kinds {
     pub const CHOOSES_COLOUR: Kinds = Kinds(1 << 9);
     /// A card with the Attraction back: it is in the supplementary Attraction deck (CR 718.2).
     pub const ATTRACTION: Kinds = Kinds(1 << 10);
+    /// A sticker sheet, which is no card of the deck (CR 123.2).
+    pub const STICKER_SHEET: Kinds = Kinds(1 << 11);
 
     /// Whether every bit of `k` is set.
     pub const fn has(self, k: Kinds) -> bool {

@@ -147,6 +147,7 @@ fn a_solved_keyword_spell_or_cost_change_refuses() {
         Ability::Spell(gain_body(1)),
         Ability::CantBeCountered,
         Ability::CostMod(Box::new(gx_ir::costred::CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: gx_ir::costred::Who::You,
             spells: Filter::Type(CardType::Creature),
             pips: vec![(None, 1)],

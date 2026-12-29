@@ -217,6 +217,7 @@ fn a_cost_modifier_over_spells_cast_from_a_zone_reads_the_cast_zone() {
     let c = Card {
         types: vec![CardType::Creature],
         abilities: vec![Ability::CostMod(Box::new(CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: yard.clone(),
             pips: vec![(None, 1)],

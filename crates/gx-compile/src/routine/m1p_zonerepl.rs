@@ -37,6 +37,9 @@ pub const ENTER: u16 = 1 << 0;
 /// graveyard (`ZoneClass::ToGraveyard`: discard, mill, countered, resolved).
 pub const TO_GRAVEYARD: u16 = 1 << 7;
 
+/// The zone-move class bit of any zone other than the battlefield to exile (`ZoneClass::ToExile`).
+const TO_EXILE: u16 = 1 << 8;
+
 /// The zone-move class bits of every move to a graveyard: from the battlefield
 /// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`).
 pub const GRAVEYARD: u16 = 1 << 1 | TO_GRAVEYARD;
@@ -92,6 +95,15 @@ fn dies_instead(
     pf: &mut ProgFilters<'_>,
 ) -> Result<(u16, u16, u16), Refusal> {
     let to = match to {
+        // CR 401.4: their owner orders those that go there at one time.
+        Destination::LibraryTop | Destination::LibraryBottom => {
+            crate::routine::linked::refuse_unlinked("a replacement")?;
+            return Ok((
+                crate::replace::DIE,
+                to_library(to, false)?,
+                dying(objects, pf)?,
+            ));
+        }
         Destination::Exile => routine::ZONE_EXILE,
         // Wrong compile (scenario mutant `DiesToHandExiled`): it is exiled, as others say.
         Destination::Hand if crate::toggle::on("dies-to-hand-exiled") => routine::ZONE_EXILE,
@@ -99,6 +111,27 @@ fn dies_instead(
         _ => return Err("engine:zonerepl dies destination".into()),
     };
     crate::routine::linked::refuse_unlinked("a replacement")?;
+    let affected = dying(objects, pf)?;
+    Ok((
+        crate::replace::DIE,
+        routine::code(routine::REDIRECT, to),
+        affected,
+    ))
+}
+
+/// The routine that puts a card on an end of its owner's library in place of a graveyard (CR 401.4, 614.1a).
+fn to_library(to: &Destination, reveal: bool) -> Result<u16, Refusal> {
+    let end = match (to, reveal) {
+        (Destination::LibraryTop, false) => routine::LIBRARY_TOP,
+        (Destination::LibraryBottom, false) => routine::LIBRARY_BOTTOM,
+        (Destination::LibraryBottom, true) => routine::REVEALED_BOTTOM,
+        _ => return Err("engine:zonerepl graveyard destination".into()),
+    };
+    Ok(routine::code(routine::ZONE_REPL, end))
+}
+
+/// The filter of what dies.
+fn dying(objects: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
     let affected = match objects {
         Filter::SameObject(ObjRef::Source) => filter::SELF,
         Filter::Any => filter::ANY,
@@ -108,16 +141,11 @@ fn dies_instead(
         // the object as it dies (CR 614.1a, 700.4).
         f => pf.code(f)?,
     };
-    let affected = if crate::toggle::on("dies-instead-any-object") {
+    Ok(if crate::toggle::on("dies-instead-any-object") {
         filter::ANY
     } else {
         affected
-    };
-    Ok((
-        crate::replace::DIE,
-        routine::code(routine::REDIRECT, to),
-        affected,
-    ))
+    })
 }
 
 /// The row of `r`: one `ZoneMove` definition.
@@ -156,6 +184,32 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             )
         }
         Repl::DiesInstead { objects, to } => dies_instead(objects, to, pf)?,
+        // CR 614.1a, 701.20a: from anywhere, revealed as it goes.
+        Repl::Revealed(moved) => {
+            let Repl::ToGraveyardInstead {
+                objects,
+                to,
+                uncycled,
+            } = &**moved
+            else {
+                return Err("engine:zonerepl revealed shape".into());
+            };
+            if *uncycled {
+                qualifier = qual::UNCYCLED;
+            }
+            crate::routine::linked::refuse_unlinked("a replacement")?;
+            (GRAVEYARD, to_library(to, true)?, pf.going(objects)?)
+        }
+        Repl::LeavesExiled => (
+            // Wrong compile (scenario mutant `LeavesExiledAsItDies`): only its death is changed.
+            if crate::toggle::on("leaves-exiled-as-it-dies") {
+                crate::replace::DIE
+            } else {
+                crate::replace::LEAVES
+            },
+            routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+            filter::SELF,
+        ),
         Repl::SelfToLibraryShuffled { reveal } => (
             GRAVEYARD,
             routine::code(
@@ -259,6 +313,28 @@ pub(crate) fn row(
             flags: 0,
             routine: routine::code(routine::REDIRECT, routine::ZONE_BATTLEFIELD),
             affected: filter::SELF_ANYWHERE,
+            source: filter::OPPONENT,
+        });
+        return Ok(());
+    }
+    // CR 614.1a, 701.9a, 701.20a: it may go on top, wherever another effect has sent it by then.
+    if let Repl::MayDiscardOnTop { by } = r {
+        if *by != Relation::Opponent {
+            return Err("engine:discard on top causer".into());
+        }
+        out.push(ReplDef {
+            kind: kind::ZONE_MOVE,
+            // Wrong compile (scenario mutant `AnywhereElseIsTheGraveyard`): not once it goes to exile.
+            zq: if crate::toggle::on("anywhere-else-is-the-graveyard") {
+                TO_GRAVEYARD
+            } else {
+                TO_GRAVEYARD | TO_EXILE
+            },
+            qualifier: qual::DISCARDED,
+            class: class::OTHER,
+            flags: crate::replace::flags::OPTIONAL,
+            routine: routine::code(routine::ZONE_REPL, routine::REVEALED_TOP),
+            affected: pf.code(&Filter::Owner(Relation::You))?,
             source: filter::OPPONENT,
         });
         return Ok(());

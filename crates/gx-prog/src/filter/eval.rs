@@ -102,9 +102,14 @@ fn is_target_host(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
 }
 
 /// CR 303.4, 701.3a: whether `c` is controlled by the player the source is
-/// attached to, a player host (slot `0x8000 | seat`, incarnation 0).
-fn enchanted_player(c: &Candidate, cx: &FilterCx) -> bool {
-    let ctl = (c.sig >> sig::CTL) as u8;
+/// attached to, a player host (slot `0x8000 | seat`, incarnation 0); owned by them for [`atom::OF_OWNER`].
+fn enchanted_player(c: &Candidate, cx: &FilterCx, whose: i16) -> bool {
+    let by = if whose == atom::OF_OWNER {
+        sig::OWNER
+    } else {
+        sig::CTL
+    };
+    let ctl = (c.sig >> by) as u8;
     cx.attached >> 16 == 0
         && cx.attached as u16 & !7 == 0x8000
         && ctl != 0
@@ -230,9 +235,11 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         // CR 607.2a: the source exiled it.
         // CR 607.2a, 508.1, 120.2a: one bit, since no permanent is a card in exile and no filter asks
         // for two of them.
-        atom::EXILED_WITH | atom::ATTACKED_LAST_TURN | atom::HAS_DEALT | atom::DONE_THIS_TURN => {
-            Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1))
-        }
+        atom::EXILED_WITH
+        | atom::ATTACKED_LAST_TURN
+        | atom::HAS_DEALT
+        | atom::DONE_THIS_TURN
+        | atom::STICKERED => Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1)),
         atom::CHOSEN_QUALITY => Some((i16::from(has_chosen(a, c, cx)), 1)),
         // CR 601.2a, 707.10: the cast-from fact of the facts word.
         atom::WAS_CAST => Some((i16::from(c.was_cast), 1)),
@@ -417,7 +424,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
-        atom::ENCHANTED_PLAYER => (i16::from(enchanted_player(c, cx)), 1),
+        atom::ENCHANTED_PLAYER => (i16::from(enchanted_player(c, cx, a.value)), 1),
         // CR 603.2: "that player controls", the event's player. With no such player it is 2:
         // not equal to 1, and at least 1 for "the opponent named" before one is (601.2c).
         atom::EVENT_PLAYER if cx.event_player == NO_EVENT_PLAYER => (2, 1),

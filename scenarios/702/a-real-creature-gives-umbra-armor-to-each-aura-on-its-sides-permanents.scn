@@ -1,0 +1,56 @@
+# A creature gives umbra armor to each Aura attached to a permanent of its controller, whoever controls the Aura (CR 113.10,
+# 702.89a). Destroyed, the permanent stays and the Aura of an opponent is destroyed. Of two Auras the permanent's controller chooses
+# one (CR 616.1). An Aura on an opponent's creature has it not, and none has it once the giver has left.
+scenario a-real-creature-gives-umbra-armor-to-each-aura-on-its-sides-permanents
+cites 702.89a 616.1
+source cr-rule 702.89a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Mantle Sage" oracle c0a4f47c-c7f9-4b95-aa1b-30580e4cf030
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Vigour" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+
+[setup]
+autopay
+card p1 battlefield "Mantle Sage" as @u
+card p1 battlefield "Plain Cub" as @a damage 1
+card p2 battlefield "Dark Vigour" attached @a as @a1
+card p1 battlefield "Moss Cub" as @b
+card p1 battlefield "Dark Vigour" attached @b as @b1
+card p1 battlefield "Dark Vigour" attached @b as @b2
+card p2 battlefield "Plain Cub" as @t
+card p1 battlefield "Dark Vigour" attached @t as @t1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DESTROY @a
+
+[expect]
+zone @a battlefield
+zone @a1 graveyard
+damage @a 0
+
+[actions]
+p2 op DESTROY @b
+p1 choose @b2
+
+[expect]
+zone @b battlefield
+zone @b2 graveyard
+zone @b1 battlefield
+
+[actions]
+p1 op DESTROY @t
+p2 op MOVE @u hand
+p2 op DESTROY @b
+
+[expect]
+zone @t graveyard
+zone @b graveyard

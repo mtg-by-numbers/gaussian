@@ -236,12 +236,16 @@ fn a_seat_fact_writes_the_record_and_rolls_back() {
     em(&mut g, &mut d, ev).unwrap();
     assert_eq!(g.seat_facts[2].turns_taken, 7);
     assert_eq!(g.seat_facts[1].turns_taken, 0);
-    let ev = Event::new(K::Designate, 1)
+    // Tickets are counters (CR 107.17), and so is experience (CR 122.1): `AddCounters` alone writes them.
+    let bad = Event::new(K::Designate, 1)
         .with_seat(2)
-        .with_c(u32::from(des::TICKETS) | 300 << 8);
+        .with_c(u32::from(des::TICKETS) | 3 << 8);
+    assert!(is_bad(em(&mut g, &mut d, bad)));
+    let ev = Event::new(K::AddCounters, 1)
+        .with_seat(2)
+        .with_c(u32::from(counter::TICKETS) | 300 << 8);
     em(&mut g, &mut d, ev).unwrap();
     assert_eq!(g.seat_facts[2].tickets, 300);
-    // Experience is a counter (CR 122.1): `AddCounters` alone writes it.
     let xp = Event::new(K::Designate, 1)
         .with_seat(2)
         .with_c(u32::from(des::EXPERIENCE) | 3 << 8);

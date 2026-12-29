@@ -1,0 +1,78 @@
+# The name of the commander has a word more when it goes to the command zone. The name that was chosen is the printed
+# one, so the commander can be cast.
+scenario a-real-stickered-captain-is-not-the-card-that-was-named
+cites 123.6c 123.5
+source cr-rule 123.6c
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Captain" oracle 523cca7d-7d21-45de-b82d-58e777bf7f72
+def "Stand-in Namer" oracle a5d02339-9f6d-486e-87d8-5ec2274cf680
+def "Stand-in Kill" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+def "Stand-in Land A" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Land B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Land C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Land D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Land E" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 command "Stand-in Sheet" as @s10
+card p1 battlefield "Stand-in Wall" as @w10
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{9}{9}{9}
+tickets p1 20
+commander p1 "Stand-in Captain" battlefield as @c
+card p1 hand "Stand-in Namer" as @mm
+card p1 hand "Stand-in Kill" as @db
+card p1 battlefield "Stand-in Land A" as @l1i0
+card p1 battlefield "Stand-in Land A" as @l1i1
+card p1 battlefield "Stand-in Land A" as @l1i2
+card p1 battlefield "Stand-in Land B" as @l1m0
+card p1 battlefield "Stand-in Land B" as @l1m1
+card p1 battlefield "Stand-in Land B" as @l1m2
+card p1 battlefield "Stand-in Land C" as @l1f0
+card p1 battlefield "Stand-in Land C" as @l1f1
+card p1 battlefield "Stand-in Land C" as @l1f2
+card p1 battlefield "Stand-in Land D" as @l1s0
+card p1 battlefield "Stand-in Land D" as @l1s1
+card p1 battlefield "Stand-in Land D" as @l1s2
+card p1 battlefield "Stand-in Land E" as @l1p0
+card p1 battlefield "Stand-in Land E" as @l1p1
+card p1 battlefield "Stand-in Land E" as @l1p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w10 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @c
+p1 choose 0
+p1 choose 1
+p1 cast @mm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Stand-in Captain"
+p1 cast @db target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @c command
+stickers @c 1
+name-words @c 3
+offered cast @c

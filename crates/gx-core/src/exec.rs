@@ -51,6 +51,7 @@ mod error;
 pub(crate) mod faces;
 mod follow;
 mod library;
+mod sticker;
 pub(crate) use library::ScryState;
 pub(crate) use library::put_flag;
 pub(crate) use library::zones_head;

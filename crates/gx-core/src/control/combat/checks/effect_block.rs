@@ -118,14 +118,24 @@ impl Active {
             row.host_ctl = rec.controller();
             self.push_row(row);
         }
-        // CR 508.1c: the creatures of the player it names, those attackers are declared from.
-        if c.kind == Kind::CantAttackYou && c.scope == Scope::ThatPlayers {
+        // CR 508.1c: the creatures of the player it names, those attackers are declared from, or everyone's, which
+        // the check's own filter names.
+        if c.kind == Kind::CantAttackYou {
             // Engine point (wrong): the creatures of the player who made it.
-            let whose = match gx_state::mutant::on("attack-ban-on-its-maker") {
-                true => u16::from(rec.controller()),
-                false => rec.regs[0] as u16,
+            let maker = gx_state::mutant::on("attack-ban-on-its-maker");
+            let mut sum = Summary::of(c);
+            let whose = match c.scope {
+                Scope::ThatPlayers if maker => Some(u16::from(rec.controller())),
+                Scope::ThatPlayers => Some(rec.regs[0] as u16),
+                Scope::AllCreatures => Some(u16::MAX),
+                _ => None,
             };
-            self.push_row(effect_row(u16::MAX, whose, rec, part, Summary::of(c)));
+            if maker && c.scope == Scope::AllCreatures {
+                sum.scope = Scope::YourCreatures;
+            }
+            if let Some(whose) = whose {
+                self.push_row(effect_row(u16::MAX, whose, rec, part, sum));
+            }
         }
         // CR 611.2c: it changes no characteristic, so it reads the creatures as they are.
         // Engine point (wrong): a live "can't be blocked by" bars nobody.

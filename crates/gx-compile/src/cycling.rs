@@ -104,9 +104,6 @@ pub fn row(
         .truncate(one.abilities.len().saturating_sub(gives));
     let [mut a] = <[AbilityRow; 1]>::try_from(one.abilities)
         .map_err(|_| Refusal::from("engine:scoped ability"))?;
-    if one.granted_statics != 0 {
-        return Err("engine:scoped granted static".into());
-    }
     if !one.triggers.is_empty() {
         return Err("engine:scoped triggers".into());
     }
@@ -132,7 +129,7 @@ pub fn row(
     };
     row.abilities.push(a);
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
-    let eff = match gives {
+    let eff = match gives + usize::from(one.granted_statics) {
         0 => one.effects.abilities.into_iter().next().unwrap_or_default(),
         _ => effects::table_with(body, st, granted)?,
     };

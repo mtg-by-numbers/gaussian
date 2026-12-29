@@ -70,6 +70,7 @@ mod sets;
 mod shields;
 mod staged;
 pub use staged::{STAGED_KINDS, staged_len};
+pub mod sticker;
 mod target_lki;
 mod triggers;
 pub mod unpaid;
@@ -260,6 +261,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub links: &'a mut [crate::store::d05_cast_resolve::LinkedAbilityRecord],
     /// The linked-ability free mask (set = free).
     pub links_free: &'a mut [u32],
+    /// The stickers on objects (15, CR 123.3).
+    pub stickers: &'a mut [crate::store::d15_everything_in::Sticker],
+    /// The sticker free mask (set = free).
+    pub stickers_free: &'a mut [u32],
     /// The patch pool: copy exceptions (11, CR 707.9b).
     pub patches: &'a mut [crate::store::d11_copy_faces::Patch],
     /// The patch pool free mask (set = free).
@@ -395,6 +400,9 @@ impl<'a, B> Regions<'a, B> {
     /// duplicate `position()` lookup and zone-header check.
     #[inline]
     fn apply_plan(&mut self, plan: &MovePlan) -> Result<ObjRef, EmitError> {
+        if self.stickered(usize::from(plan.slot)) {
+            return self.apply_stickered(plan);
+        }
         self.parts()
             .apply_move(
                 plan.slot,
@@ -404,6 +412,23 @@ impl<'a, B> Regions<'a, B> {
                 plan.dst_seg(),
             )
             .map_err(EmitError::from)
+    }
+
+    /// [`Self::apply_plan`] of an object with stickers: its rows go with it, or are freed (CR 123.5).
+    #[cold]
+    #[inline(never)]
+    fn apply_stickered(&mut self, plan: &MovePlan) -> Result<ObjRef, EmitError> {
+        let was = self.object(usize::from(plan.slot));
+        let to = self.parts().apply_move(
+            plan.slot,
+            plan.from,
+            plan.to,
+            plan.src_seg(),
+            plan.dst_seg(),
+        )?;
+        let keeps = sticker::is_public(plan.to, self.n);
+        self.stickers_put(ObjRef::from_u32(was), keeps.then_some(to));
+        Ok(to)
     }
 }
 
@@ -523,11 +548,10 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::SetFace => self.fold_set_face(ev),
             K::CopyStack => self.fold_copy_stack(ev),
             K::Reveal | K::LookAt | K::Conceal => self.fold_known(kind, ev),
-            K::LinkSet => self.fold_link_set(ev),
-            K::LinkClear => self.fold_link_clear(ev),
+            K::LinkSet | K::LinkClear => self.fold_link(kind, ev),
+            K::StickerPut => self.fold_sticker_put(ev),
             K::PatchAdd | K::PatchRef => self.fold_patch(kind, ev, payload),
-            // 03 `EmptyBatch` (#486): the row names an id already taken; 03
-            // `Act`: notification with no store state of its own (CR 701.62b).
+            // An id already taken (#486); a notification with no state of its own (CR 701.62b).
             K::EmptyBatch | K::Act => Ok((ObjRef::NONE, Touched::default())),
             other => Err(EmitError::Unsupported(other)),
         }
@@ -546,6 +570,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | known::KINDS
     | K::LinkSet.mask()
     | K::LinkClear.mask()
+    | K::StickerPut.mask()
     | K::Draw.mask()
     | K::PushSpell.mask()
     | K::Tap.mask()

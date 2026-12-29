@@ -63,7 +63,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Morph(_)
         | Keyword::Disguise(_)
         | Keyword::Gift
-        | Keyword::ProtectionFrom(_) | Keyword::ProtectionKeeps(..)
+        | Keyword::ProtectionFrom(_) | Keyword::ProtectionKeeps(..) | Keyword::ProtectionOutsideIdentity
         | Keyword::ReadAhead
         | Keyword::Fuse
         | Keyword::Aftermath
@@ -206,9 +206,9 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         card.abilities.extend(abs?);
         return Ok(());
     }
-    // Cascade given to the spells a player casts: one cast trigger for each
-    // instance (CR 702.85a, 702.85c); cascade or storm a static over the stack's spells gives.
-    if let Some(abs) = mech::kw3::cast_grant::given(a) {
+    // Cascade or storm given to spells (CR 702.85a, 702.85c); a once-a-turn play and its "when you do" (CR 603.12).
+    let given = mech::kw3::cast_grant::given(a);
+    if let Some(abs) = given.or_else(|| super::player_rule::permit::when_you_do(a)) {
         card.abilities.extend(abs?);
         return Ok(());
     }
@@ -250,11 +250,7 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         card.abilities.extend(abs?);
         return Ok(());
     }
-    if let Some(abs) = anyof::abilities(a) {
-        card.abilities.extend(abs?);
-        return Ok(());
-    }
-    if let Some(abs) = split(a) {
+    if let Some(abs) = anyof::abilities(a).or_else(|| split(a)) {
         card.abilities.extend(abs?);
         return Ok(());
     }

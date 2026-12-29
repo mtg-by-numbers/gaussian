@@ -473,7 +473,7 @@ const fn performed_creation_or_mana(e: &Effect) -> bool {
             | Effect::TokensEnter(_)
             | Effect::AddMana(_)
             | Effect::AddManaMore(_)
-            | Effect::AddManaRider(_)
+            | Effect::AddManaMarked(..)
             | Effect::AddManaCounted { .. }
             | Effect::AddManaCountedEach { .. }
             | Effect::AddManaDifferent(_)
@@ -904,7 +904,7 @@ fn performing(
         Effect::KeywordAct(_) => done_or_not(1, e, c, t),
         Effect::AddMana(_)
         | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_)
+        | Effect::AddManaMarked(..)
         | Effect::AddManaCounted { .. }
         | Effect::AddManaCountedEach { .. }
         | Effect::AddManaDifferent(_)

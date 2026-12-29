@@ -294,9 +294,22 @@ impl<B: MarkOps> Regions<'_, B> {
         None
     }
 
+    /// `LinkSet` and `LinkClear`.
+    pub(super) fn fold_link(
+        &mut self,
+        kind: K,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        if kind == K::LinkSet {
+            self.fold_link_set(ev)
+        } else {
+            self.fold_link_clear(ev)
+        }
+    }
+
     /// `LinkSet`: the owner must be live (CR 400.7), but for [`GONE_LINKS`],
     /// [`CHOSEN_TYPE_LINK`], [`PLAY_PERMIT_LINK`], [`DAMAGE_SUM_LINKS`] and [`SECRET_LINK`].
-    pub(super) fn fold_link_set(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+    fn fold_link_set(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let (link, value) = ((ev.b & 0xFFFF) as u16, (ev.b >> 16) as u16);
         let si = match self.live(ev.a) {
             Err(_) if outlives(link) => usize::from(ObjRef::from_u32(ev.a).slot),
@@ -351,7 +364,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// `LinkClear`: row `c` must be in use.
-    pub(super) fn fold_link_clear(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+    fn fold_link_clear(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let row = ev.c() as usize;
         let Some(owner) = self.links.get(row).map(|r| r.owner) else {
             return Err(EmitError::BadOperand(K::LinkClear));

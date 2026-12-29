@@ -49,6 +49,7 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             // The production a wrapper keeps (colour identity reads its symbols, CR 903.4).
             Effect::AddManaPersists(inner, _)
             | Effect::AddManaOnly(inner, _)
+            | Effect::AddManaMarked(inner, _)
             | Effect::AddManaFor(_, inner) => push(std::slice::from_ref(&**inner), out),
             // A for-each-player instruction's body, run once per seat.
             Effect::ForEachPlayer(x) => push(&x.body, out),

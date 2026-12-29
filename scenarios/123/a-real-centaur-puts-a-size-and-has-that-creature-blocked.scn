@@ -1,0 +1,78 @@
+# The creature enters: two tickets for a power and toughness sticker on a creature, never on the enchantment-free
+# artifact. Its ability has a creature of another player block the creature with that sticker.
+scenario a-real-centaur-puts-a-size-and-has-that-creature-blocked
+cites 123.4 123.8
+source cr-rule 123.4
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle 786bdf20-b1f1-40f7-acd0-8dcb46da2bb0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 71433aef-5a06-449e-93b1-9565cb0afd93
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p2 battlefield "Stand-in Bear" as @x
+card p1 hand "Stand-in Centaur" as @n
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+
+[expect]
+tickets p1 0
+stats @b 3 3
+stickers @b 1
+
+[actions]
+p1 activate @n
+
+[expect]
+offered target @x
+not-offered target @b
+decision p1 choose
+
+[actions]
+p1 choose target @x
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+
+
+[expect]
+decision p2 blockers
+done-not-offered
+offered block @x @b

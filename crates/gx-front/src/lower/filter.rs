@@ -720,8 +720,10 @@ pub(super) fn owned_by(a: &Value) -> Result<Filter, Refusal> {
             {
                 Filter::Owner(r)
             }
-            // CR 108.3, 506.2: what the player the source attacks owns.
-            Some(r @ Relation::DefendingPlayerOfSource) if kind(a) == Some("One") => {
+            // CR 108.3, 506.2: what the player the source attacks owns; 303.4: what the enchanted player does.
+            Some(r @ (Relation::DefendingPlayerOfSource | Relation::EnchantedPlayer))
+                if kind(a) == Some("One") =>
+            {
                 Filter::Owner(r)
             }
             _ => return Err(shape("relation")),
@@ -893,6 +895,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             Some("LandType") => Filter::ChosenQuality(ChosenQuality::LandType),
             _ => return refuse("ObjectFilter", v),
         },
+        // CR 123.4: a stickered object, or one with a sticker of a kind.
+        Some("State") if let Some(f) = super::sticker::state(a) => f,
         // CR 702.185a: a spell cast for its warp cost.
         Some("State") if a.str() == Some("Warped") => Filter::Warped,
         // The cmdr family, else today's refusal (`ObjectFilter::State`).

@@ -10,6 +10,12 @@ use crate::ce::part::{Program, zone_bit};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 
+/// Whether `slot` is a sticker sheet, which is no card and no emblem and does nothing itself (CR 123.2).
+#[inline]
+pub fn is_sheet(slot: &Slot, prog: &dyn Program) -> bool {
+    prog.has_stickers() && prog.sticker_sheet(slot.card).is_some()
+}
+
 /// Whether `slot` is an emblem: in the command zone, no commander mark and a
 /// face with no card types (CR 114.3).
 #[inline]
@@ -17,6 +23,7 @@ pub fn is_emblem(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
     slot.zone == zone::command(n)
         && slot.cmdr & 3 == 0
         && prog.face(slot.card, slot.face).types == 0
+        && !is_sheet(slot, prog)
 }
 
 /// Whether `slot` is a dungeon card in the command zone (CR 309.2b): not an
@@ -36,7 +43,7 @@ pub fn commands(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
         return false;
     }
     let types = prog.face(slot.card, slot.face).types;
-    types == 0
+    (types == 0 && !is_sheet(slot, prog))
         || (types & crate::sba_cand::ty::CONSPIRACY != 0
             && slot.status & status::FACE_DOWN == 0
             // Engine point (CR 315.5): a conspiracy does nothing in the command zone.

@@ -1,0 +1,105 @@
+# Each player keeps five lands of their choice. The lands of all players count: with ten nobody plays a land, the enchantment's controller
+# neither, and with nine a land is played. The rule asks again each time (CR 611.3a, 305.2).
+scenario a-real-enchantment-stops-land-plays-while-ten-lands-are-on-the-battlefield
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer static land trigger
+def "Land Glut" oracle 5b287dcc-f853-4df1-8ddf-5b8b2adc2873
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Land Glut" as @a
+card p1 hand "Card Wood" as @w
+card p2 hand "Card Wood" as @x
+card p1 battlefield "Card Wood" as @m0
+card p2 battlefield "Card Wood" as @n0
+card p2 battlefield "Card Wood" as @n1
+card p2 battlefield "Card Wood" as @n2
+card p2 battlefield "Card Wood" as @n3
+card p2 battlefield "Card Wood" as @n4
+card p2 battlefield "Card Wood" as @n5
+card p3 battlefield "Card Wood" as @k0
+card p3 battlefield "Card Wood" as @k1
+card p3 battlefield "Card Wood" as @k2
+card p3 battlefield "Card Wood" as @k3
+card p3 battlefield "Card Wood" as @k4
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @w
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @m0
+
+[actions]
+p1 choose @m0
+
+[expect]
+decision p2 choose
+offered choose @n0
+
+[actions]
+p2 choose @n0
+p2 choose @n1
+p2 choose @n2
+p2 choose @n3
+p2 choose @n4
+p3 choose @k0
+p3 choose @k1
+p3 choose @k2
+p3 choose @k3
+p3 choose @k4
+
+[expect]
+zone @n5 graveyard
+zone @m0 battlefield
+not-playable @w
+
+[actions]
+p1 op DESTROY @n0
+
+[expect]
+not-playable @w
+
+[actions]
+p1 op DESTROY @n1
+
+[expect]
+playable @w
+
+[actions]
+p1 play @w
+
+[expect]
+zone @w battlefield
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-playable @x
+
+[actions]
+p2 op DESTROY @w
+
+[expect]
+playable @x

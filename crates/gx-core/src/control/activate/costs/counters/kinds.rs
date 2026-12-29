@@ -131,7 +131,7 @@ pub(super) fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             };
             let q = choose::push(cx, &spec)?;
             option::set_counter_kinds(cx, q, on)?;
-            option::bar(cx, q, barred)?;
+            option::bar(cx, q, barred.into())?;
             return Ok(Said::Asked);
         }
         let [first, ..] = open;

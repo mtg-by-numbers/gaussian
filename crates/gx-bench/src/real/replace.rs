@@ -29,6 +29,7 @@ const _: () = assert!(c::kind::ZONE_MOVE == EventKind::ZoneMove as u8);
 const _: () = assert!(c::kind::SEAT_LEAVES == EventKind::SeatLeaves as u8);
 const _: () = assert!(c::kind::ACT == EventKind::Act as u8);
 const _: () = assert!(c::kind::GAME_OVER == EventKind::GameOver as u8);
+const _: () = assert!(c::LEAVES == gx_view::repl_index::unearth::UNEARTH_ZQ);
 const _: () = assert!(c::DIE == 1 << ZoneClass::Die as u16);
 
 /// The replacement definitions of every card, by card id - 1.
@@ -51,6 +52,8 @@ pub struct Replaces {
     any: bool,
     /// Some card serves a created shield (`Program::has_repl_routines`).
     routines: bool,
+    /// The definitions of the given statics that have any, by routine (CR 113.10).
+    given: Vec<(u16, Vec<ReplDef>)>,
     /// Some definition says that a move can't happen (`Program::has_cant_move`).
     cant_move: bool,
     /// Some definition says that an object can't enter (`Program::has_cant_enter`).
@@ -60,13 +63,17 @@ pub struct Replaces {
 impl Replaces {
     /// The definitions of `rows` (card id = index + 1); a kind code with no
     /// `EventKind` is an error.
-    pub fn of(rows: &[Row], riders: Vec<Vec<u16>>) -> Result<Self, String> {
+    pub fn of(
+        rows: &[Row],
+        riders: Vec<Vec<u16>>,
+        statics: &super::statics::Statics,
+    ) -> Result<Self, String> {
         let mut by_card = Vec::with_capacity(rows.len());
         let mut created = Vec::with_capacity(rows.len());
         let mut ability_created = Vec::with_capacity(rows.len());
         let mut trigger_created = Vec::with_capacity(rows.len());
         let (mut any, mut routines) = (false, false);
-        let mut bodies = Vec::new();
+        let (mut bodies, mut given) = (Vec::new(), Vec::new());
         for (i, r) in rows.iter().enumerate() {
             let tokens = riders.get(i).map_or(&[][..], Vec::as_slice);
             let v: Vec<ReplDef> = (r.repl.iter())
@@ -74,6 +81,9 @@ impl Replaces {
                 .collect::<Result<_, _>>()?;
             any |= !v.is_empty();
             by_card.push(v);
+            for (routine, s) in statics.of_row(i, r).filter(|(_, s)| !s.repl.is_empty()) {
+                given.push((routine, made(&s.repl, (i, &s.repl_bodies), &mut bodies)?));
+            }
             let one = made(&r.created, (i, &r.created_bodies), &mut bodies)?;
             routines |= !one.is_empty();
             created.push(one);
@@ -94,6 +104,7 @@ impl Replaces {
             ability_created,
             trigger_created,
             riders,
+            given,
             bodies,
             any,
             routines,
@@ -136,6 +147,16 @@ impl Replaces {
             .get(usize::from(i))?
             .get(idx)
             .copied()
+    }
+
+    /// The definitions the given static `routine` has (`GrantedStatic::repl`).
+    pub fn of_static(&self, routine: u16) -> &[ReplDef] {
+        super::statics::row(&self.given, routine).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether some given static has a definition (`Program::gives_replacement`).
+    pub fn gives(&self) -> bool {
+        !self.given.is_empty()
     }
 
     /// Body row `k` (`Program::repl_body`).

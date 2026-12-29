@@ -132,17 +132,38 @@ fn a_declaration_of_attackers_names_no_object() {
     assert_eq!(source(&mut g, 1, DecisionKind::DeclareAttackers, at), None);
 }
 
+/// What seat 2 is asked where a `Replace` frame of the batch `rows` waits for one of a list made as it is asked.
+fn staged(g: &mut St, rows: &[Event]) -> Value {
+    use gx_state::store::d04_control_stack::FrameChoose;
+    use gx_state::store::d07_replacement::ReplaceFrame;
+    let replace = usize::from(push(g, FrameKind::Replace, 0, None));
+    let r = g.regions();
+    // The fields behind the two sets, which grow with the slots; a frame with no rows ends where they start.
+    let first = replace + frame_size(FrameKind::Replace, r.slots.len(), 0);
+    let count = offset_of!(ReplaceFrame, rows) - offset_of!(ReplaceFrame, count);
+    r.frames[first - count] = rows.len() as u8;
+    for (i, row) in rows.iter().enumerate() {
+        let at = first + 16 * i;
+        r.frames[at..at + 16].copy_from_slice(&row.to_bytes());
+    }
+    let size = 16 * rows.len();
+    r.control.used += size as u16;
+    r.frames[replace + frame::SIZE..][..2].copy_from_slice(&((first + size - replace) as u16).to_le_bytes());
+    let at = push(g, FrameKind::Choose, 0, None);
+    let f = &mut g.regions().frames[usize::from(at)..];
+    f[offset_of!(FrameChoose, ckind)] = gx_core::control::choose::kind::TYPE;
+    f[offset_of!(FrameChoose, dest)..][..2].copy_from_slice(&(replace as u16).to_le_bytes());
+    line(g, 2, DecisionKind::Choose, at)
+}
+
 /// CR 508.4: two creatures that enter attacking at one time are two questions, so each names its own: by its number
 /// when the seat knows it, and a token, which is not there yet (CR 111.2), by its card.
 #[test]
 fn what_an_entering_creature_attacks_names_that_creature() {
     use gx_state::event::EventKind as K;
-    use gx_state::store::d04_control_stack::FrameChoose;
-    use gx_state::store::d07_replacement::ReplaceFrame;
     let about = |token: Option<u32>| {
         let mut g = game(zone::graveyard(2));
         let me = g.obj(ASKED as u16).expect("live").to_u32();
-        let replace = usize::from(push(&mut g, FrameKind::Replace, 0, None));
         let move_to = pack_dest(zone::battlefield(N), Pos::Top);
         let enters = match token {
             None => Event::zone_move(0, me, move_to, Cause::Effect),
@@ -151,27 +172,26 @@ fn what_an_entering_creature_attacks_names_that_creature() {
         // The marker of what attacks a defender that is not chosen yet (`gx-core::act::joins`).
         let mut asks = Event::new(K::DeclareAttacker, 0).with_a(me).with_flags(1 | 4);
         asks.cause = 0xa6;
-        let r = g.regions();
-        // The fields behind the two sets, which grow with the slots; a frame with no rows ends where they start.
-        let rows = replace + frame_size(FrameKind::Replace, r.slots.len(), 0);
-        let count = offset_of!(ReplaceFrame, rows) - offset_of!(ReplaceFrame, count);
-        r.frames[rows - count] = 2;
-        for (i, row) in [enters, asks].iter().enumerate() {
-            let at = rows + 16 * i;
-            r.frames[at..at + 16].copy_from_slice(&row.to_bytes());
-        }
-        r.control.used += 32;
-        let size = &mut r.frames[replace + frame::SIZE..][..2];
-        size.copy_from_slice(&((rows + 32 - replace) as u16).to_le_bytes());
-        let at = push(&mut g, FrameKind::Choose, 0, None);
-        let f = &mut g.regions().frames[usize::from(at)..];
-        f[offset_of!(FrameChoose, ckind)] = gx_core::control::choose::kind::TYPE;
-        f[offset_of!(FrameChoose, dest)..][..2].copy_from_slice(&(replace as u16).to_le_bytes());
-        let v = line(&mut g, 2, DecisionKind::Choose, at);
+        let v = staged(&mut g, &[enters, asks]);
         assert_eq!(v.get("operand").and_then(Value::str), Some("target"));
         let about = v.get("about").expect("the question names what enters");
         (wire::int(about, "o"), wire::int(about, "card"))
     };
     assert_eq!(about(None), (Some(i64::from(ASKED)), Some(142)));
     assert_eq!(about(Some(77)), (None, Some(77)));
+}
+
+/// CR 401.4: which card goes into the library next is a question of its own, about no one object.
+#[test]
+fn an_order_in_a_library_is_asked_for_by_name() {
+    use gx_state::event::EventKind as K;
+    let mut g = game(zone::graveyard(2));
+    let me = g.obj(ASKED as u16).expect("live").to_u32();
+    let goes = Event::zone_move(0, me, pack_dest(zone::library(2), Pos::Top), Cause::Destroy);
+    // The marker of a card whose place its owner says (`gx-core::act::placed`).
+    let mut marker = Event::new(K::Shuffle, 0).with_seat(2).with_b(me);
+    marker.cause = 0xa7;
+    let v = staged(&mut g, &[goes, marker]);
+    assert_eq!(v.get("operand").and_then(Value::str), Some("library"));
+    assert!(v.get("about").is_none());
 }

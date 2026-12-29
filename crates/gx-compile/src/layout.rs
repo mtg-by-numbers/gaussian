@@ -63,6 +63,7 @@ pub(crate) mod quality;
 pub(crate) mod split;
 mod statetrig;
 mod targeting;
+pub(crate) use targeting::ability_sort;
 mod trigger;
 pub(crate) use again::row as again_row;
 pub use split::{is_none as is_could_none, mana_split, several};
@@ -478,6 +479,8 @@ pub struct Row {
     /// The lit numbers of an Attraction's column, number `n` at bit `n - 1` (CR 718.1;
     /// `Program::lights`); 0 for any other card.
     pub lights: u8,
+    /// The stickers of a sticker sheet (CR 123.2; `Program::sticker_sheet`); `None` for a card.
+    pub stickers: Option<gx_ir::card::Stickers>,
     /// A split card's face 0 only: `fused::FUSE` (1) when it has fuse and
     /// `fused::AFTERMATH` (2) when its right half has aftermath (CR 702.102a,
     /// 702.127a); `gx_view::ce::part::split::{FUSE, AFTERMATH}`.
@@ -525,6 +528,7 @@ impl Row {
             .into_iter()
             .chain(abilities)
             .chain(self.triggers.iter().map(|t| &t.created))
+            .chain(self.statics.iter().map(|s| &s.repl))
             .flatten()
             .any(is)
     }
@@ -662,10 +666,10 @@ impl Row {
                     || t.members.iter().any(cond_ms)
                     || ts(&t.targets)
             })
-            || self
-                .enter
-                .counted
-                .is_some_and(|c| counted::parts(c.cmp).0 == counted::MANA_SPENT)
+            // CR 614.12: a grant counts the mana spent on what enters.
+            || (self.enter.counted.iter())
+                .chain(self.enter.grants.iter().filter_map(|g| g.counted()))
+                .any(|c| counted::parts(c.cmp).0 == counted::MANA_SPENT)
             || self.enter.pair1_if.as_ref().is_some_and(cond_ms)
             || self
                 .enter
@@ -863,6 +867,7 @@ fn compile_rows(
     crate::pay::row(c, st, &mut row.cost_rows)?;
     chapter::finish(c, &mut row)?;
     row.lights = c.lights;
+    row.stickers.clone_from(&c.stickers);
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
@@ -876,6 +881,8 @@ fn compile_rows(
     riders::finish(st, &mut row)?;
     riders::chosen_type(&row)?;
     mana_to_activate(&row)?;
+    let worn = row.mech.attach != crate::mech::attach::NONE;
+    crate::player_rule::one_named(c, worn, &row.player_rules)?;
     row.mech.cast_from = row.reads_cast_from();
     routine::validate::finish_row(row.links_what_it_reads()?)
 }

@@ -178,7 +178,7 @@ pub(crate) fn set_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 pub(crate) fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
-    barred: u8,
+    barred: u32,
 ) -> Result<(), StepError> {
     cx.set(usize::from(at) + SET, 4, u64::from(barred))
 }

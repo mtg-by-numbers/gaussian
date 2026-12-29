@@ -12,8 +12,7 @@ use gx_ir::continuous::Duration;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::{CardType, Filter};
-use gx_ir::mana::{ManaRider, RiderUntil};
-use gx_ir::keyword::Keyword;
+use gx_ir::mana::{Gives, Mark, RiderUntil, SpentOn};
 
 /// An artifact whose tap ability adds `e`.
 fn rock(e: Effect) -> Card {
@@ -37,13 +36,12 @@ fn rock(e: Effect) -> Card {
 fn a_restriction_inside_another_duration_and_a_mana_ability_refuse_by_name() {
     let st = Subtypes::default();
     let persists = |e, d| Effect::AddManaPersists(Box::new(e), d);
-    let more = Effect::AddManaRider(Box::new(ManaRider {
-        mana: vec![(Mana::R, 1)],
-        keyword: Keyword::Haste,
-        spells: Filter::Type(CardType::Creature),
-        until: RiderUntil::EndOfTurn,
-    }));
     let fixed = || Effect::AddMana(vec![(Mana::R, 1)]);
+    let mark = Mark {
+        spells: SpentOn::Passes(Filter::Type(CardType::Creature)),
+        gives: Gives::Haste(RiderUntil::EndOfTurn),
+    };
+    let more = Effect::AddManaMarked(Box::new(fixed()), Box::new(mark));
     assert_eq!(
         compile(&rock(persists(more, Duration::EndOfTurn)), &st).err(),
         Some("compile:mana persists restriction".to_owned())

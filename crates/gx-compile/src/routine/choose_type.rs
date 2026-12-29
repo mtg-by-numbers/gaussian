@@ -47,13 +47,31 @@ pub(crate) fn ends(lo: u8, hi: u8) -> (u8, u8) {
     (if from_zero { 0 } else { lo }, hi - u8::from(short))
 }
 
+/// What was chosen that `x` names: a number ([`chosen_number`]) or a colour ([`source_colour`]).
+pub(super) fn chosen(x: &gx_ir::arith::Expr, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match x {
+        gx_ir::arith::Expr::ChosenColour => source_colour(t),
+        _ => chosen_number(t),
+    }
+}
+
 /// "The chosen number" as the ability that chose it resolves: the register of its answer. No routine
 /// reads the number its source chose as it entered.
-pub(super) fn chosen_number(t: &Text<'_>) -> Result<String, Refusal> {
+fn chosen_number(t: &Text<'_>) -> Result<String, Refusal> {
     let id = gx_ir::arith::CHOSEN_NUMBER;
     let kept = t.bound_values.iter().rev().find(|b| b.0 == id);
     kept.map(|b| format!("r{}", b.1))
         .ok_or_else(|| "engine:chosen value site".into())
+}
+
+/// Emits the read of the colour that the source of the ability chose, here or as it last existed (CR 607.2d,
+/// 608.2h); the operand that holds it, with no value when it chose none.
+fn source_colour(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let d = t.reg()?;
+    let kind = u16::from(gx_prog::chosen::kind::COLOUR) << 8;
+    let code = u16::from(gx_prog::filter::prop::CHOSEN) | kind;
+    t.lines.push(format!("GET r{d}, ctx.self, #{code}"));
+    Ok(format!("r{d}"))
 }
 
 /// Emits the controller's choice of a number from `lo` to `hi`; the operand that holds it.

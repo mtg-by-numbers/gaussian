@@ -543,6 +543,9 @@ fn cast_spell_members(ev: &Value) -> Option<(&Value, &[Value])> {
 /// Whether `ev` carries a cast-zone test (`cast_zone_of_event` returns `Some(Ok((_, Some(_))))` or `Some(Err(_))`).
 pub fn has_cast_lead(ev: &Value) -> bool {
     cast_spell_members(ev).is_some_and(|(_, m)| {
+        if m.iter().any(|x| kind(x) == Some("ManaSpentFrom")) {
+            return true;
+        }
         let mut it = m.iter().filter_map(cast_member);
         it.next().is_some_and(|(a, neg)| {
             it.next().is_some() || neg || !field(a, "by").is_null() || !field(a, "from").is_null()
@@ -559,25 +562,41 @@ pub fn has_cast_lead(ev: &Value) -> bool {
 pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), Refusal>> {
     let (p, m) = cast_spell_members(ev)?;
     let casts: Vec<_> = m.iter().filter_map(cast_member).collect();
-    if casts.is_empty() {
+    // CR 106.3, 601.2h: "using mana produced by this" is said of the spell as it is cast, once it is paid for.
+    let subject = Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))]);
+    let spent: Result<Vec<Cond>, Refusal> = (m.iter())
+        .filter(|x| kind(x) == Some("ManaSpentFrom"))
+        .filter_map(|x| super::arith::spent_test(&subject, x))
+        .collect();
+    let mut asked = match spent {
+        Ok(asked) => asked,
+        Err(r) => return Some(Err(r)),
+    };
+    if casts.is_empty() && asked.is_empty() {
         return None;
     }
     let mut rest: Vec<_> = m
         .iter()
-        .filter(|x| cast_member(x).is_none())
+        .filter(|x| cast_member(x).is_none() && kind(x) != Some("ManaSpentFrom"))
         .cloned()
         .collect();
-    let [(a, negated)] = casts.as_slice() else {
-        return Some(Err(shape("two cast tests")));
+    let zone = match casts.as_slice() {
+        [] => Ok(None),
+        [(a, _)] if !field(a, "by").is_null() => Err(shape("cast by in a cast trigger")),
+        [(a, negated)] => {
+            let caster = field(p, "players");
+            let you = super::cast_filter::is_you_players(caster);
+            event_cast_cond(field(a, "from"), caster, you, *negated, &mut rest)
+        }
+        _ => Err(shape("two cast tests")),
     };
-    if !matches!(field(a, "by"), Value::Null) {
-        return Some(Err(shape("cast by in a cast trigger")));
-    }
-    let caster = field(p, "players");
-    let caster_is_you = super::cast_filter::is_you_players(caster);
-    let cond = match event_cast_cond(field(a, "from"), caster, caster_is_you, *negated, &mut rest) {
-        Ok(c) => c,
+    match zone {
+        Ok(zone) => asked.extend(zone),
         Err(r) => return Some(Err(r)),
+    }
+    let cond = match asked.len() {
+        0 | 1 => asked.pop(),
+        _ => Some(Cond::All(asked)),
     };
     let left = match rest.len() {
         0 => Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]),

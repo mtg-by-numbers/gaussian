@@ -1,0 +1,64 @@
+# CR 601.2f, 702.6a: the whip takes {1} off the equip of each other Equipment that p1 activates, and nothing off its own {3}{R}{W}.
+scenario a-real-war-whip-takes-one-off-the-equip-of-other-equipment-alone
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate attach oracle multiplayer
+def "War Whip" oracle d3142c6b-86e9-42b7-916c-ce7c34e7bd53
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Slay Plate" oracle 05004b4a-2e2c-4a88-a994-8576684fb64a
+
+[setup]
+card p1 battlefield "War Whip" as @whip
+card p1 battlefield "Plain Bear" as @b
+card p1 battlefield "Slay Plate" as @plate
+mana p1 {R}{W}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @plate 0
+not-offered activate @whip 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+
+[expect]
+offered activate @whip 0
+
+[actions]
+p1 activate @whip ability 0
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @whip @b
+pool p1 0
+not-offered activate @plate 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+p1 op ADD_MANA p1 75008
+
+[expect]
+offered activate @plate 0
+
+[actions]
+p1 activate @plate ability 0
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @plate @b
+pool p1 0

@@ -122,11 +122,23 @@ impl Row {
 /// The filter "of the subtype with this id" (CR 205.3).
 #[must_use]
 pub const fn of_subtype(id: u16) -> Filter {
+    one(atom::SUBTYPE, cmp::EQ, id as i16)
+}
+
+/// The filter "of a card type in `types`" (CR 205.2).
+#[must_use]
+pub const fn of_types(types: u16) -> Filter {
+    one(atom::TYPE_ANY, cmp::EQ, types as i16)
+}
+
+/// The filter of one atom.
+#[must_use]
+pub const fn one(kind: u8, cmp: u8, value: i16) -> Filter {
     let mut f = Filter::ANY;
     f.atoms[0] = Atom {
-        kind: atom::SUBTYPE,
-        cmp: cmp::EQ,
-        value: id as i16,
+        kind,
+        cmp,
+        value,
         clauses: 0xff,
     };
     f.atoms_n = 1;

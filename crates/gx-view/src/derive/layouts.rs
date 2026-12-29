@@ -7,6 +7,7 @@ use gx_state::event::{DerivedRegions, Event};
 use gx_state::scratch::REPL_SET_WORDS;
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
 use gx_state::store::d10_combat::{BlockPair, Combatant};
+use gx_state::store::d15_everything_in::Sticker;
 
 /// Walk-only `Scratch` regions passed into view refresh (no `repl` slot).
 pub struct WalkParts<'a> {
@@ -87,6 +88,9 @@ macro_rules! layout {
             }
             fn unpaid(&self) -> Option<unpaid::Unpaid> {
                 unpaid::of(&self.control, &self.frames)
+            }
+            fn stickers(&self) -> (&[Sticker], &[u32]) {
+                (&self.stickers, &self.stickers_free)
             }
         }
 

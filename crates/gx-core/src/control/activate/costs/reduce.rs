@@ -10,6 +10,9 @@
 //!   be paid (`activate::targets::priced`).
 //! - A power-up ability's reduction by its source's mana cost (`leg::LESS_BY_OWN_COST`, CR 702.193a).
 //! - What a player rule takes off a boast ability (CR 702.142a).
+//! - What the modifiers of other objects change (`costmods::abilities`): counted in the ability's cost by [`price`]
+//!   where the ability is read, so that whoever asks whether it costs mana sees it, but for what asks about its
+//!   target, which is counted here. [`priced`] says how far an ability is.
 //!
 //! None of them is a cost part paid. The number is counted once, when the total is determined and
 //! locked, and a listing counts it the same way; mana made for the payment changes it no more. More
@@ -19,13 +22,16 @@
 
 use gx_prog::player_rule::PlayerRule;
 use gx_prog::player_rule::kind as rule;
-use gx_prog::spell::{Ability, CountRead, FlexKind, GENERIC, Leg, Pips, SNOW, leg};
+use gx_prog::spell::{
+    Ability, CountRead, FlexKind, GENERIC, Leg, Pips, SNOW, ability_sort, leg, priced,
+};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::super::super::{Ctx, GameStore, StepError};
+use crate::control::cast::costmods::abilities::{self, Asked};
 use crate::control::player_rules;
 use crate::control::trigger::count::read_count_of;
 
@@ -37,6 +43,87 @@ pub(in super::super) fn moves(ab: &Ability<'_>) -> bool {
         .iter()
         .any(|l| matches!(l.kind, leg::MANA_CHANGE | leg::LESS_BY_OWN_COST))
         || is_boast(ab)
+        || ab.priced() & (priced::OPEN | priced::BY_TARGET) != 0
+}
+
+/// The sort of the ability `ab`, a mana ability marked as one (`ability_sort`).
+pub(in super::super) fn sort_of(prog: &dyn Program, ab: &Ability<'_>) -> u8 {
+    let loyalty = |l: &Leg| l.part().does == gx_prog::part::Does::Loyalty;
+    let sort = match ab.costs.iter().any(loyalty) {
+        true => ability_sort::LOYALTY,
+        false => prog.ability_sort(ab.effect.routine),
+    };
+    if ab.mana {
+        sort | ability_sort::MANA
+    } else {
+        sort
+    }
+}
+
+/// `ab` of the object in `slot`, activated by `seat`, with what other objects change in its cost counted
+/// (CR 601.2f, 602.2b); [`priced::BY_TARGET`] is left where one of them asks about its target. The caller has pulled
+/// `chars`. A mana ability meets no such change: the compiler refuses those that would.
+#[cold]
+#[inline(never)]
+pub(in super::super) fn price<'p, G: GameStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    (seat, slot): (u8, u16),
+    ab: Ability<'p>,
+) -> Ability<'p> {
+    let mut ab = ab.with_priced(0);
+    let at = g.regions_ref().slots.get(usize::from(slot));
+    let Some(incarnation) = at.map(|s| s.incarnation).filter(|_| !ab.mana) else {
+        return ab;
+    };
+    let asked = Asked {
+        seat,
+        source: ObjRef { slot, incarnation },
+        sort: sort_of(prog, &ab),
+    };
+    let c = abilities::change(g, v, prog, asked, None);
+    let had = ab.cost != [0; 8];
+    // Engine point (CR 118.5, 601.2f): wrong, what cost no mana costs none.
+    let free = !had && gx_state::mutant::on("free-ability-stays-free");
+    let mut left = 0;
+    if let Some(n) = ab.cost.get_mut(GENERIC).filter(|_| !free) {
+        // Engine point (CR 601.2f): wrong, what the printed cost has no more of is lost to the mana of X.
+        if !gx_state::mutant::on("ability-cost-cut-spares-x") {
+            left = after(0, (c.less, usize::from(*n).saturating_add(c.more)));
+        }
+        *n = after(*n, (c.more, c.less));
+    }
+    let by_target = c.by_target && !ab.effect.targets.is_empty();
+    let bits = if by_target { priced::BY_TARGET } else { 0 };
+    ab.with_priced(bits | if had { priced::HAD_MANA } else { 0 })
+        .with_cut_left(left)
+}
+
+/// [`price`] of `ab`, `None` where nothing is left to count in its cost: one byte test for most programs.
+#[inline]
+pub(in super::super) fn known<
+    'p,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'p>,
+) -> Result<Option<Ability<'p>>, StepError> {
+    if ab.priced() & priced::OPEN == 0 {
+        return Ok(None);
+    }
+    cx.pull(ViewId::Chars)?;
+    Ok(Some(price(cx.g, &cx.d.view(), cx.env.derive.prog, at, *ab)))
+}
+
+/// `n` generic mana with `more` and then `less`: never less than none (CR 601.2f, 118.7).
+fn after(n: u8, (more, less): (usize, usize)) -> u8 {
+    let all = usize::from(n).saturating_add(more);
+    u8::try_from(all.saturating_sub(less)).unwrap_or(u8::MAX)
 }
 
 /// The total mana cost of `ab` of the object in `slot`, activated by `seat` (CR 601.2f, 602.2b). Before its
@@ -61,6 +148,7 @@ pub(in super::super) fn by_target(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
         .any(|l| l.kind == leg::MANA_CHANGE && l.n & leg::CHANGE_BY_TARGET != 0)
+        || ab.priced() & priced::BY_TARGET != 0
 }
 
 /// [`total`] with `target` as the ability's first target, 0 for none.
@@ -87,8 +175,29 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
 ) -> Result<Pips, StepError> {
     cx.pull(ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    let now = known(cx, (seat, slot), ab)?;
+    let ab = now.as_ref().unwrap_or(ab);
     let mut out = ab.cost;
     let (mut more, mut less) = (0usize, 0usize);
+    if target != 0 && ab.priced() & priced::BY_TARGET != 0 {
+        let asked = Asked {
+            seat,
+            source: ObjRef {
+                slot,
+                incarnation: 0,
+            },
+            sort: sort_of(prog, ab),
+        };
+        let c = abilities::change(
+            cx.g,
+            &cx.d.view(),
+            prog,
+            asked,
+            Some(ObjRef::from_u32(target)),
+        );
+        (more, less) = (c.more, c.less);
+    }
     // Engine point: what costs more costs less.
     let more_bit = if gx_state::mutant::on("activation-cost-more-is-less") {
         0
@@ -113,7 +222,7 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if let Some(g) = out.get_mut(GENERIC) {
         let all = usize::from(*g).saturating_add(more);
-        *g = u8::try_from(all.saturating_sub(less)).unwrap_or(u8::MAX);
+        *g = after(*g, (more, less));
         // Engine point: what the generic part has no more of takes coloured mana.
         if less > all && gx_state::mutant::on("activation-cost-less-takes-colours") {
             out = [0; 8];
@@ -194,9 +303,8 @@ fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// mana, and each symbol whose type `out` has no more of (CR 702.193a, 702.193b, 118.7b to 118.7g).
 ///
 /// Not covered, and refused by name before a program is made:
-/// - an added activation cost and a floor of one mana (CR 601.2f), which would come before and
-///   after this: `gx-front::lower::kinds` has no `PlayerRule::ActivationCost` nor
-///   `ActivationCostChange::Increase`, so a card with either does not lower;
+/// - a floor of one mana (CR 601.2f), which would come after this: `gx-front::lower::costred::abilities`
+///   has none, and neither does a change of the cost of power-up abilities compile, so nothing comes before it;
 /// - a choice of half (CR 118.7e), for a `{2/colour}` symbol or a hybrid with both halves in the
 ///   ability's cost: `gx-compile::layout::parts::act_mode` (`power_up_of`, and `push` for a hybrid
 ///   symbol in the ability's own cost), and `layout::granted` for a granted ability.

@@ -1,0 +1,84 @@
+# A card that is every creature type has the type the creature spares in every zone (CR 702.73a, 205.3m). After a spell of another kind p2
+# still casts an instant of every type and a creature of every type, and neither counts for the one spell a turn (ruling of 2023-04-14).
+scenario a-real-creature-lets-spells-of-every-creature-type-be-cast-as-its-own-type
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer static cast creature kindred
+def "Strict Seer" oracle 4c77de57-29fd-45ba-b2c7-eef231c6b7c7
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Quick Turn" oracle d6911456-42cb-4b23-a560-dc98784530f5
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Many Faces" oracle 52237e6b-19f6-405c-a668-545c4ccb1b6d
+
+[setup]
+card p1 hand "Strict Seer" as @a
+card p2 hand "Hot Spark" as @s
+card p2 hand "Hot Spark" as @t
+card p2 hand "Hot Spark" as @u
+card p2 hand "Quick Turn" as @i
+card p2 hand "Many Faces" as @c1
+card p2 hand "Many Faces" as @c2
+card p3 battlefield "Plain Ox" as @o
+mana p1 {2}{W}
+mana p2 {R}{R}{1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @s target p3
+
+[expect]
+not-castable @t
+castable @i
+
+[actions]
+p2 cast @i target @o
+
+[expect]
+zone @i stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass-to p2 main1
+p2 op ADD_MANA p2 598016
+p2 op ADD_MANA p2 598272
+p2 op ADD_MANA p2 598528
+p2 op ADD_MANA p2 598784
+p2 op ADD_MANA p2 599040
+
+[expect]
+castable @t
+castable @c1
+
+[actions]
+p2 cast @c1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @t target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a battlefield
+zone @c1 battlefield
+not-castable @u
+castable @c2
