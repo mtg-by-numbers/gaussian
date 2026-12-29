@@ -105,3 +105,26 @@ fn the_rounds_earlier_picks_are_shown() {
         "the picks are named: {prompt:?}"
     );
 }
+
+/// CR 510.1c: an amount of combat damage is asked for with the creature it goes to, its place in the division and what
+/// was given before it. A division that starts anew asks for the first creature again and shows nothing given.
+#[test]
+fn an_amount_of_combat_damage_names_the_creature_it_goes_to() {
+    let bear = |n: i64| format!(r#"{{"o": {n}, "card": 142, "own": 0, "ctl": 0}}"#);
+    let ask = |about: &str, later: i64, given: &str| {
+        let d = decision("damage", &[0, 2]);
+        let more = format!(r#""about": {about}, "later": {later}, "given": [{given}], "options""#);
+        shown(&d.replace("\"options\"", &more))
+    };
+    let first = ask(r#"{"o": 900, "own": 1, "ctl": 1}"#, 1, "");
+    let second = ask(&bear(4), 0, r#"{"obj": {"o": 900, "own": 1, "ctl": 1}, "n": 3}"#);
+    for (v, to, place) in [
+        (&first, "a card", " to a card (1 of 2)"),
+        (&second, "Stub Pick Bear", " to Stub Pick Bear (2 of 2; 3 to a card)"),
+    ] {
+        let named = [format!("0 damage to {to}"), format!("2 damage to {to}"), "Concede".to_owned()];
+        assert_eq!(labels(v), named);
+        let prompt = v.get("prompt").and_then(Value::str).unwrap_or("");
+        assert!(prompt.ends_with(place), "{prompt:?}");
+    }
+}

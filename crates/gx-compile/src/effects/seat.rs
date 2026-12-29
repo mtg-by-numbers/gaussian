@@ -12,13 +12,16 @@
 use super::EffectPart;
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::{Granted, push_static};
-use crate::routine::Text;
+use crate::routine::{Compiled, Text};
 use crate::statics::{Op, StaticRow};
 use gx_ir::ability::{Ability, Repl};
+use gx_ir::arith::Expr;
 use gx_ir::costred::Scale;
 use gx_ir::effect::{Effect, SeatAbility};
+use gx_ir::filter::{Filter, ObjRef, Prop};
 use gx_ir::statics::Scope;
-use gx_prog::player_rule::{kind, ward};
+use gx_ir::value::{Cmp, Value};
+use gx_prog::player_rule::{ban, kept, kind, ward};
 
 /// The ability of `x` in two: the events that it says can't happen to the players ("can't gain life", CR
 /// 101.2, 119.7), and what else it says. The engine asks no static for the first, so
@@ -66,10 +69,85 @@ fn decides_blocks(s: &gx_ir::statics::StaticAbility) -> bool {
     s.cond.is_none() && matches!(&s.changes[..], [c] if rule(c)) && s.scope == Scope::Players(you)
 }
 
+/// What a ban on casting asks about that is found once, as the effect is made (CR 608.2h, 611.2d): the
+/// record keeps it (`gx_prog::player_rule::kept`), so the object or the choice may be gone later.
+#[derive(Clone, Copy)]
+enum Kept {
+    /// The card name chosen before it in the resolution (CR 201.4).
+    ChosenName,
+    /// Each name of an object (CR 201.2a): one effect for each, as a Room has two (CR 709.5).
+    NamesOf(ObjRef),
+    /// The mana value of an object (CR 202.3).
+    ManaValueOf(ObjRef),
+}
+
+impl Kept {
+    /// What the ban `x` asks about, `None` for one that says it all itself.
+    fn of(x: &SeatAbility) -> Option<Self> {
+        let Ability::Replacement(Repl::CantCast { spells, .. }) = &x.ability else {
+            return None;
+        };
+        match spells {
+            Filter::ChosenName => Some(Self::ChosenName),
+            Filter::SharesNameWith(o) => Some(Self::NamesOf(*o)),
+            Filter::Compare(Prop::ManaValue, Cmp::Eq, Value::Expr(e)) => match **e {
+                Expr::Of(Prop::ManaValue, o) => Some(Self::ManaValueOf(o)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The codes of its effects, one record each.
+    fn codes(self) -> &'static [u8] {
+        match self {
+            Self::ChosenName => &[kept::NAME],
+            // Wrong compile (CR 709.5): the second name of a Room is not read.
+            Self::NamesOf(_) if crate::toggle::on("ban-of-names-keeps-the-first") => &[kept::NAME],
+            Self::NamesOf(_) => &[kept::NAME, kept::SECOND_NAME],
+            Self::ManaValueOf(_) => &[kept::NUMBER],
+        }
+    }
+
+    /// Writes the operand that holds it, as the effect is made.
+    fn load(self, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+        match self {
+            Self::ChosenName => {
+                let r = crate::routine::choose_type::name_reg(t);
+                r.map(|r| format!("r{r}"))
+                    .ok_or(crate::filter::CHOSEN_SITE.into())
+            }
+            // CR 608.2h: the copy holds the object as it was before it moved.
+            Self::NamesOf(ObjRef::Target(i)) => {
+                let (src, d) = (t.copy(i), t.reg()?);
+                let names = gx_prog::filter::prop::NAMES;
+                t.lines.push(format!("GET r{d}, r{src}, #{names}"));
+                Ok(format!("r{d}"))
+            }
+            Self::NamesOf(_) => Err("engine:seat ability of a name".into()),
+            Self::ManaValueOf(o) => {
+                let v = Value::Expr(Box::new(Expr::Of(Prop::ManaValue, o)));
+                crate::routine::value::amount(&v, c, t)
+            }
+        }
+    }
+}
+
 /// The row of the ability `a`, by the owner of the printed one.
-fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
+fn row(a: &Ability, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let mut face = crate::layout::Row::default();
     match a {
+        Ability::Replacement(Repl::CantCast { who, .. }) if kept.is_some() => {
+            let number = matches!(kept, Some(Kept::ManaValueOf(_)));
+            // The name kept is read as a chosen one (CR 201.4).
+            let spells = if number {
+                Filter::Any
+            } else {
+                Filter::ChosenName
+            };
+            crate::player_rule::ban((*who, &spells), None, st, &mut face)?;
+            face.player_rules.iter_mut().for_each(|r| r.n |= ban::KEPT);
+        }
         Ability::Replacement(Repl::CantCast { who, spells }) => {
             crate::player_rule::ban((*who, spells), None, st, &mut face)?;
         }
@@ -92,7 +170,7 @@ fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let rules = &face.player_rules;
     // A use each turn is written on the permanent that has the rule (CR 514.2), which an effect is not.
     let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
-        _ if r.what() == kind::CANT_CAST => true,
+        _ if matches!(r.what(), kind::CANT_CAST | kind::CANT_ACTIVATE) => true,
         kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA | kind::DECIDES_BLOCKS => true,
         // Hexproof is a row of the turn (`crate::routine::turn_rule`).
         kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
@@ -115,31 +193,49 @@ fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
     })
 }
 
-/// The one part of the effect's record: the row it names, appended to the statics the card gives.
-pub(super) fn part(
+/// The one part of each of its effects' records: the row they name, appended to the statics the card
+/// gives. One effect, but for an ability about the names of an object ([`Kept`]).
+pub(super) fn parts(
     x: &SeatAbility,
     chooses: bool,
     st: &Subtypes,
     granted: &mut Vec<Granted>,
-) -> Result<EffectPart, Refusal> {
-    let r = row(&x.ability, st)?;
+) -> Result<Vec<EffectPart>, Refusal> {
+    let kept = Kept::of(x);
+    let r = row(&x.ability, kept, st)?;
     // The effect would have to keep the choice of this resolution, which goes with its object
     // (CR 608.2c, 611.2a).
     if chooses
+        && kept.is_none()
         && (r.cost_mods.iter().any(|m| m.filter.reads_chosen())
             || r.player_rules.iter().any(|p| p.filter.reads_chosen()))
     {
         return Err(crate::filter::CHOSEN_SITE.into());
     }
     let k = push_static(r, granted)?;
-    Ok(EffectPart::new(Op::SeatStatic(k), false))
+    let codes = kept.map_or(&[kept::NUMBER][..], Kept::codes);
+    let one = |&code: &u8| EffectPart::new(Op::SeatStatic(k, code), kept.is_some());
+    Ok(codes.iter().map(one).collect())
 }
 
-/// `ADD_EFFECT` of no object, its operand the player who has the ability.
-pub(crate) fn line(x: &SeatAbility, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let seat = crate::routine::player(&x.seat, t)?;
-    let a = super::next_part(t)? as u16 | super::LIVE_SCOPE;
+/// `ADD_EFFECT` of no object, its operand the player who has the ability; what the record keeps
+/// ([`Kept`]) is in the first X register.
+pub(crate) fn line(x: &SeatAbility, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let dur = super::live::dur_code(x.until)?;
-    t.lines.push(format!("ADD_EFFECT #{a}, {seat}, #{dur}"));
+    let kept = Kept::of(x);
+    let value = kept.map(|k| k.load(c, t)).transpose()?;
+    let seat = crate::routine::player(&x.seat, t)?;
+    if let Some(v) = &value {
+        let reg = super::X_REGS.0;
+        if t.held(c) > reg || t.next > reg {
+            return Err("engine:effect X registers".into());
+        }
+        t.lines.push(format!("ADD r{reg}, {v}, #0"));
+        c.regs = c.regs.max(reg + 1);
+    }
+    for _ in kept.map_or(&[kept::NUMBER][..], Kept::codes) {
+        let a = super::next_part(t)? as u16 | super::LIVE_SCOPE;
+        t.lines.push(format!("ADD_EFFECT #{a}, {seat}, #{dur}"));
+    }
     Ok(())
 }

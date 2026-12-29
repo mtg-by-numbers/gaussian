@@ -14,13 +14,8 @@
 
 use crate::filter::Filter;
 
-/// Bit of `GRANT_RULE`'s kind operand: the rule lasts the rest of the game, not
-/// the turn (CR 611.2a, 402.2). Not a [`kind`]: the row holds the kind alone.
-pub const FOR_GAME: u16 = 0x20;
-
-/// `GRANT_RULE`'s kind operand for the rule `kind`, without its two flags: bits 0 to 3 are the kind
-/// within its page and bit 6 the page (kinds 16 to 31), since bits 4 and 5 are [`UNTIL_NEXT_TURN`]
-/// and [`FOR_GAME`].
+/// `GRANT_RULE`'s kind operand for the rule `kind`, without its flag: bits 0 to 3 are the kind
+/// within its page and bit 6 the page (kinds 16 to 31), since bit 4 is [`UNTIL_NEXT_TURN`].
 pub const fn operand(kind: u8) -> u16 {
     // The two pages end at 31: no effect gives a later kind.
     if kind > 31 {
@@ -29,7 +24,7 @@ pub const fn operand(kind: u8) -> u16 {
     (kind as u16 & 15) | ((kind as u16 >> 4 & 1) << 6)
 }
 
-/// The kind a `GRANT_RULE` operand names once its two flags are off ([`operand`]); a number above 31
+/// The kind a `GRANT_RULE` operand names once its flag is off ([`operand`]); a number above 31
 /// is no kind.
 pub const fn of_operand(code: u16) -> u16 {
     if code & !0x4F != 0 {
@@ -180,11 +175,22 @@ pub mod kind {
     /// effect gives it, for a time.
     pub const DECIDES_BLOCKS: u8 = 33;
 
+    /// The seat's maximum hand size is the low five bits of `n` (CR 402.2), always or on a condition
+    /// ([`gate`](super::gate) in `n`). The latest rule that sets it counts (CR 613.11).
+    pub const HAND_SIZE_IS: u8 = 34;
+
+    /// As [`HAND_SIZE_IS`], less the number that the condition compares (CR 402.2): there is always one.
+    pub const HAND_SIZE_LESS: u8 = 35;
+
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
     pub const fn is_permit_or_shown(k: u8) -> bool {
         is_permit(k) || k == SHOWN || k == PLAY_FROM_EXILE
     }
+
+    /// What the permanents cast by this face's [`PLAY_LIMITED`] permission enter with (CR 614.1c,
+    /// 614.1d): `n` is the bits of [`enters`](super::enters). No permission of its own.
+    pub const PLAY_LIMITED_ENTERS: u8 = 31;
 
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
@@ -222,6 +228,11 @@ pub mod ban {
     /// Bit 7 set: the ban is gated by a `Program::repl_cond` row.
     pub const COND: u8 = 0x80;
 
+    /// Bit 0 set: it asks about what the record of the effect that gives it keeps (CR 608.2h, 611.2d): the
+    /// name, when the filter reads the chosen name, else the mana value of the spells (CR 202.3). Never
+    /// with [`COND`].
+    pub const KEPT: u8 = 1;
+
     /// Packs the condition of a ban (`cond_idx` in `0..8`).
     pub const fn encode_cond(cond_idx: u8) -> u8 {
         COND | ((cond_idx & 0x07) << 4)
@@ -236,6 +247,18 @@ pub mod ban {
     pub const fn cond_idx(n: u8) -> u16 {
         ((n >> 4) & 0x07) as u16
     }
+}
+
+/// What the record of an effect that gives a player an ability keeps in its first register, by the
+/// part's `t` (CR 608.2h, 611.2d): a number or a name found as the effect was made. The second register
+/// stays 0, so that the two are never taken for an object.
+pub mod kept {
+    /// The number.
+    pub const NUMBER: u8 = 0;
+    /// The first name of a word of names; no record when there is none.
+    pub const NAME: u8 = 1;
+    /// The second name of a word of names (CR 709.5); no record when there is none.
+    pub const SECOND_NAME: u8 = 2;
 }
 
 /// The bits 3 to 6 of a [`kind::CANT_ACTIVATE`] rule's `n`: which abilities. 0 (all of them) and 4
@@ -372,6 +395,14 @@ pub mod ward {
     pub const PROTECTION: u8 = 2;
 }
 
+/// The bits of a [`kind::PLAY_LIMITED_ENTERS`] rule's `n`.
+pub mod enters {
+    /// It enters tapped (CR 614.1d).
+    pub const TAPPED: u8 = 1;
+    /// It enters with a finality counter (CR 122.1h, 614.1c).
+    pub const FINALITY: u8 = 2;
+}
+
 /// The condition a rule of the kinds [`gate::takes`] names holds under, in the top three bits of its
 /// `n`: 0 for none, else 1 plus the index into `Program::repl_cond` (CR 611.3a).
 pub mod gate {
@@ -404,7 +435,8 @@ pub mod gate {
 
     /// Whether a rule of kind `k` may hold under a condition: a play permission
     /// ([`kind::is_permit`], [`kind::PLAY_FROM_EXILE`]), hexproof, additional land plays, "as though they had flash", a limit on
-    /// untapping, a floor of life and more freedom with loyalty abilities.
+    /// untapping, a floor of life, more freedom with loyalty abilities and a maximum hand size
+    /// that is set.
     pub const fn takes(k: u8) -> bool {
         kind::is_permit(k)
             || matches!(
@@ -416,6 +448,8 @@ pub mod gate {
                     | kind::DAMAGE_FLOOR
                     | kind::PLAY_FROM_EXILE
                     | kind::LOYALTY_GRANT
+                    | kind::HAND_SIZE_IS
+                    | kind::HAND_SIZE_LESS
             )
     }
 

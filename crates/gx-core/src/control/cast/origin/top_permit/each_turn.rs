@@ -33,7 +33,7 @@ use super::{
     FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk, faces,
     header_byte, passes_face, spent_of,
 };
-use crate::control::cast::{Listing, OBJ, PART, SEAT, flag, operand};
+use crate::control::cast::{Listing, OBJ, PART, SEAT, flag, operand, price};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -79,6 +79,14 @@ fn zone_of(z: u8, seat: u8) -> Option<(u8, u8)> {
     } else {
         None
     }
+}
+
+/// What the permanents cast by the permission of `s` enter with (`gx_prog::player_rule::enters`).
+fn enters_of(prog: &dyn Program, s: &Src) -> u8 {
+    crate::control::player_rules::rules_of(prog, s.card, s.face)
+        .iter()
+        .find(|r| r.kind == kind::PLAY_LIMITED_ENTERS)
+        .map_or(0, |r| r.n)
 }
 
 /// The wrong engine offers the cast on any turn.
@@ -293,18 +301,20 @@ const MOST: usize = 16;
 #[derive(Clone, Copy)]
 struct Use {
     src: ObjRef,
-    rule: (u16, u8, u8),
     /// Its place among the source's own entries of the list.
     nth: u8,
-    row: u16,
+    /// The source's row once spent; none for a permission that counts no use.
+    row: Option<u16>,
+    /// What the spell's permanent enters with (`player_rule::enters`).
+    enters: u8,
 }
 
 impl Use {
     const NONE: Self = Self {
         src: ObjRef::NONE,
-        rule: (0, 0, 0),
         nth: 0,
-        row: 0,
+        row: None,
+        enters: 0,
     };
 
     /// What `CHOOSE` names it by: the source as an object is named, and above
@@ -315,9 +325,10 @@ impl Use {
 }
 
 /// The permissions that differ for the limited cast of the card `obj`, still in
-/// its zone, the one list of them (CR 601.3): none where no use is spent, so a
-/// permission for any number covers it. Sources of the same rule of the same
-/// card differ in nothing, so the first stands for them.
+/// its zone, the one list of them (CR 601.3). Each source that counts a use is
+/// one, also a copy of another: the one may leave and the other stay. Those
+/// that count none differ only in what the permanent enters with, and one of
+/// them is better than a use spent for the same.
 fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -351,47 +362,73 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         any_turn(),
     );
     let (free, face_down) = (mark & 1 != 0, mark & down::MARK != 0);
-    let unlimited = each_walk(
+    // Stops only where no other permission could differ.
+    let _ = each_walk(
         prog,
         cx.g,
         &cx.d.view(),
         seat,
         |r| want_limited(r, zbits, free, mine, any),
-        |g, s| match usable((prog, g), seat, ((card, f), entry), face_down, s) {
-            Some(None) => ControlFlow::Break(()),
-            Some(Some(row)) => {
-                let rule = (s.card, s.face, s.idx);
+        |g, s| {
+            if let Some(row) = usable((prog, g), seat, ((card, f), entry), face_down, s) {
+                let enters = enters_of(prog, s);
                 let held = list.get(..n).unwrap_or_default();
                 let nth = held.iter().filter(|u| u.src == s.obj).count() as u8;
-                if !held.iter().any(|u| u.rule == rule)
+                let same = |u: &Use| u.enters == enters && u.row.is_none() && row.is_none();
+                if !held.iter().any(same)
                     && let Some(to) = list.get_mut(n)
                 {
                     *to = Use {
                         src: s.obj,
-                        rule,
                         nth,
                         row,
+                        enters,
                     };
                     n += 1;
                 }
-                ControlFlow::Continue(())
             }
-            None => ControlFlow::Continue(()),
+            ControlFlow::<()>::Continue(())
         },
-    )
-    .is_break();
-    Ok((list, if unlimited { 0 } else { n }))
+    );
+    n = drop_dominated(&mut list, n);
+    Ok((list, n))
 }
 
-/// Writes the use `u` in its source's row, under the cast's undo mark.
+/// The first `n` of `list` without those that spend a use for what another
+/// gives without one: their number.
+fn drop_dominated(list: &mut [Use; MOST], n: usize) -> usize {
+    let mut kept = 0;
+    for i in 0..n {
+        let Some(&u) = list.get(i) else { break };
+        let free = |o: &Use| o.row.is_none() && o.enters == u.enters;
+        if u.row.is_some() && list.iter().take(n).any(free) {
+            continue;
+        }
+        if let Some(to) = list.get_mut(kept) {
+            *to = u;
+            kept += 1;
+        }
+    }
+    kept
+}
+
+/// Takes the permission `u`: what the spell's permanent enters with goes in the
+/// frame, and the use is written in its source's row, under the cast's undo
+/// mark.
 fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: Use,
 ) -> Result<(), StepError> {
+    if u.enters != 0 {
+        price::give_enters(cx, u.enters)?;
+    }
+    let Some(row) = u.row else {
+        return Ok(());
+    };
     let b = cx.batch()?;
     let ev = Event::new(K::LinkSet, b)
         .with_a(u.src.to_u32())
-        .with_b(u32::from(TYPES) | (u32::from(u.row) << 16));
+        .with_b(u32::from(TYPES) | (u32::from(row) << 16));
     cx.emit_with(&ev, &[])?;
     Ok(())
 }

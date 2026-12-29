@@ -98,6 +98,7 @@ impl From<ReplError> for ActError {
     }
 }
 
+pub(crate) mod acts_on;
 mod combat_skip;
 mod commit;
 mod counters_put;

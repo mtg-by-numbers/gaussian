@@ -351,6 +351,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::TimesResolved
+            | Expr::TimesActivated
             | Expr::LowestLife
             | Expr::AmongPlayers(..)
             | Expr::SpellsLastTurnMax
@@ -407,7 +408,11 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
-        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) | Cond::FirstTurns(_) | Cond::FirstStepDraw => {}
+        Cond::DuringStep(_)
+        | Cond::DuringCombat
+        | Cond::During(..)
+        | Cond::FirstTurns(_)
+        | Cond::FirstStepDraw => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
@@ -484,6 +489,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Untap(s)
         | Effect::Regenerate(s)
         | Effect::CantBeRegenerated(s)
+        | Effect::RemoveDamage(s)
         | Effect::Transform(s)
         | Effect::Convert(s)
         | Effect::Flip(s)
@@ -706,6 +712,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CountersWhole(s, ..) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::RollDice(x) => {
+            player_ref(x.who, seen);
+            value(&x.times, seen);
+        }
         Effect::FlipCoins(f) => {
             player_ref(f.who, seen);
             if let gx_ir::effect::FlipTimes::Number(n) = &f.times {
@@ -749,6 +759,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p)
+            | gx_ir::effect::KeywordAct::Did(p, _)
             | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
             | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
             | gx_ir::effect::KeywordAct::SkipNext { player: p, .. }
@@ -761,7 +772,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::EndCombat
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
-            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
+            gx_ir::effect::KeywordAct::Monstrosity(n) | gx_ir::effect::KeywordAct::Evolve(n) => {
+                value(n, seen)
+            },
             gx_ir::effect::KeywordAct::Suspect(s)
             | gx_ir::effect::KeywordAct::TurnFaceUp(s)
             | gx_ir::effect::KeywordAct::Unattach(s)
@@ -772,7 +785,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::Pair(s)
             | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest {
-                who, library, count, ..
+                who,
+                library,
+                count,
+                ..
             } => {
                 player_ref(*who, seen);
                 if let Some(p) = library {
@@ -821,7 +837,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.cards, seen);
             player_ref(x.player, seen);
         }
-        Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) | Effect::GameRule(_) => {}
+        Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) => {}
         Effect::SeatAbility(x) => player_ref(x.seat, seen),
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {

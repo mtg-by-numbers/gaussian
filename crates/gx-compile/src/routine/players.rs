@@ -723,6 +723,15 @@ fn bind_flips(f: &gx_ir::effect::Flips, k: u8, r: u8) -> Effect {
     }))
 }
 
+/// The dice `x` with player `k` read as `r`.
+fn bind_dice(x: &gx_ir::effect::Dice, k: u8, r: u8) -> Effect {
+    Effect::RollDice(Box::new(gx_ir::effect::Dice {
+        who: player(&x.who, k, r),
+        times: number(&x.times, k, r),
+        ..x.clone()
+    }))
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -896,6 +905,7 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
         Effect::FlipCoins(f) => bind_flips(f, k, r),
+        Effect::RollDice(x) => bind_dice(x, k, r),
         Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
         Effect::ExchangeLife(p, with) => {
             Effect::ExchangeLife(player(p, k, r), life_for(with, k, r))

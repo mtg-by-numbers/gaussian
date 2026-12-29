@@ -1,0 +1,57 @@
+# CR 702.167a, 701.44a, 122.1d: a real {1}{U} Flash artifact (Oracle id
+# f429ca15-c578-4c1d-a604-fd5509c92dba) taps and puts two stun counters on a
+# permanent on entry, crafts with an artifact for {2}{U}, and its back face
+# activates {1}, {T} at sorcery speed to make a creature explore.
+scenario real-craft-artifact-stun-explore-f429ca15
+cites 702.167a 701.44a 122.1d
+source cr-rule 702.167a
+seats 2
+format duel
+tag oracle craft flash stun explore dfc
+def "Stand-in Needle" oracle f429ca15-c578-4c1d-a604-fd5509c92dba
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mox" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Needle" as @ndl
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Mox" as @mat
+card p2 battlefield "Stand-in Bear" as @opp
+card p1 library "Tide Flat" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{U}{2}{U}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ndl
+p1 pass
+p2 pass
+p1 choose target @opp
+p1 pass
+p2 pass
+
+[expect]
+tapped @opp
+counter @opp stun 2
+
+[actions]
+p1 activate @ndl
+p1 choose @mat
+p1 pass
+p2 pass
+
+[expect]
+zone @mat exile
+back-face-up @ndl
+
+[actions]
+p1 activate @ndl target @bear
+p1 pass
+p2 pass
+
+[expect]
+tapped @ndl
+zone @top hand

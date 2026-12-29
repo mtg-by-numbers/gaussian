@@ -98,6 +98,11 @@ pub mod link {
     pub const ENTERS_WITH_LOYALTY: u16 = gx_prog::enter::ENTERS_WITH[1].link;
     /// The same of a given sunburst's counters: charge, or +1/+1 on a creature (CR 702.44a).
     pub const ENTERS_WITH_CHARGE: u16 = gx_prog::enter::ENTERS_WITH[2].link;
+    /// The same of finality counters (CR 122.1h).
+    pub const ENTERS_WITH_FINALITY: u16 = gx_prog::enter::ENTERS_WITH[3].link;
+    /// Id on a spell on the stack whose permanent enters tapped because of how it was cast (CR
+    /// 614.1d). An object-lifetime mark (CR 400.7).
+    pub const ENTERS_TAPPED: u16 = gx_prog::enter::ENTERS_TAPPED_LINK;
     /// Id on an ability on the stack made while a copy effect gave its source its abilities
     /// (`gx_prog::spell::MADE_UNLINKED`, CR 607.5, 607.5a): no choice was made for it, whatever its source
     /// is or where it is as it resolves (CR 113.7a), and the cards exiled with its source before are none
@@ -163,11 +168,8 @@ pub mod link {
     /// Id on a spell a "next spell" rule covered as it was cast: it can't be countered (CR 101.2,
     /// 611.2a). The value is 1. It goes with the object (CR 400.7) and no copy has it (CR 707.10).
     pub const SPELL_UNCOUNTERABLE: u16 = 0x7FBA;
-    /// Id like [`TURN_RULE`] (same value) for a rule that lasts the rest of the
-    /// game (CR 611.2a, 402.2). Its range, [`GAME`], is no engine mark and no
-    /// per-turn mark: the turn sweep never frees it and a full pool never
-    /// reclaims a row of it, so the dead owner (the spell that resolved) does
-    /// not end it. The rule is the seat's, read by seat alone.
+    /// Retired, never written: a rule that lasts the rest of the game (CR 611.2a, 402.2) is an ability
+    /// the player has (`control::player_rules::seat_statics`).
     pub const GAME_RULE: u16 = 0x7C00;
     /// Id on the spell or ability that resolved and said that permanents of some types don't untap during
     /// a seat's next untap step (CR 502.3, 611.2a, 611.2c). The value is the seat in bits 0 to 2, the mask
@@ -235,7 +237,8 @@ pub mod link {
     pub const ACT_TALLY_GRANT_KEY: u16 = 0x7E18;
     /// First of [`ACT_TALLY_SLOTS`] ids: `ACT_TALLY_GRANT_N + j` holds how many
     /// times the granted ability of slot `j` ([`ACT_TALLY_GRANT_KEY`]) was
-    /// activated this turn. Per-turn.
+    /// activated this turn. On an ability on the stack the first of them holds `j + 1`, the slot of its
+    /// source that counts it (CR 113.2c; `spell_legs::COUNT_ONLY`). Per-turn.
     pub const ACT_TALLY_GRANT_N: u16 = 0x7E1C;
     /// How many count-limited abilities of one object [`ACT_TALLY_KEY`] tells
     /// apart in a turn.
@@ -518,6 +521,8 @@ pub mod link {
         (ENTERS_WITH_PLUS, "ENTERS_WITH_PLUS"),
         (ENTERS_WITH_LOYALTY, "ENTERS_WITH_LOYALTY"),
         (ENTERS_WITH_CHARGE, "ENTERS_WITH_CHARGE"),
+        (ENTERS_WITH_FINALITY, "ENTERS_WITH_FINALITY"),
+        (ENTERS_TAPPED, "ENTERS_TAPPED"),
         (PREPARED_COPY, "PREPARED_COPY"),
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
         (ENTRY_COPY, "ENTRY_COPY"),
@@ -553,7 +558,7 @@ pub mod link {
         (TURN_RULE, "TURN_RULE"),
         (TURN_RULE_PAGE, "TURN_RULE_PAGE"),
         (SPELL_UNCOUNTERABLE, "SPELL_UNCOUNTERABLE"),
-        (GAME_RULE, "GAME_RULE"),
+        (GAME_RULE, "GAME_RULE (retired)"),
         (UNTAP_SKIP, "UNTAP_SKIP"),
         (once_taken_id(0, 0), "ONCE_TAKEN_0_0"),
         (once_taken_id(0, 1), "ONCE_TAKEN_0_1"),

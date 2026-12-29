@@ -32,7 +32,19 @@ enum LiveExclude {
 fn seat_of(r: Relation) -> Option<PlayerRef> {
     match r {
         Relation::TargetPlayer(i) => Some(PlayerRef::Target(i)),
+        Relation::EventSubject => Some(PlayerRef::EventSubject),
         Relation::ControllerOf(o @ ObjRef::Target(_)) => Some(PlayerRef::ControllerOf(o)),
+        _ => None,
+    }
+}
+
+/// The player whose creatures the live set `on` is, when an effect names one (CR 109.4, 611.2c).
+pub(super) fn player_of(on: &Recipient) -> Option<PlayerRef> {
+    let Recipient::Live(set) = on else {
+        return None;
+    };
+    match split_dynamic(set) {
+        (_, seat, None) => seat,
         _ => None,
     }
 }
@@ -142,12 +154,19 @@ pub(super) fn set_register(
 /// `ADD_EFFECT` of a live effect: no locked set, the part's own scope, and any
 /// target player seat or excluded object register (CR 611.2c, 115.1, 400.7).
 pub(super) fn line(
+    x: &Continuous,
     set: &ObjSet,
     part: usize,
     dur: u16,
     c: &mut crate::routine::Compiled,
     t: &mut crate::routine::Text<'_>,
 ) -> Result<(), Refusal> {
+    if super::block::needs_reg(x) {
+        super::block::emit_reg(x, c, t)?;
+        let a = part as u16 | super::LIVE_SCOPE;
+        t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
+        return Ok(());
+    }
     let (_, seat, exclude) = split_dynamic(set);
     let seat_reg = match seat {
         None => None,
@@ -202,7 +221,10 @@ pub(super) fn scope(
     let bad_block = kinds().any(|k| {
         !matches!(
             k,
-            Kind::BlockRequire | Kind::AssignAsUnblocked | Kind::CantBeBlockedBy
+            Kind::BlockRequire
+                | Kind::AssignAsUnblocked
+                | Kind::CantBeBlockedBy
+                | Kind::CantAttackYou
         )
     });
     let unfiltered = kinds().any(|k| k != Kind::CantBeBlockedBy);
@@ -218,24 +240,31 @@ pub(super) fn scope(
     let dyn_bits = if seat.is_some() { LIVE_SEAT } else { 0 }
         | if exclude.is_some() { LIVE_EXCLUDE } else { 0 };
     for p in &mut parts {
-        if dyn_bits != 0 {
-            if p.block.is_some() {
-                return Err("engine:live effect changes".to_owned());
-            }
-            let Op::Rule(ref mut b) = p.op else {
-                return Err("engine:live effect changes".to_owned());
-            };
-            if p.from_regs
-                || *b == ATTACK_PLAYER
-                || *b & (LIVE_SEAT | LIVE_EXCLUDE | GRANTED | GOAD) != 0
-            {
-                return Err("engine:live effect changes".to_owned());
-            }
-            *b |= dyn_bits;
+        // A check whose record holds the player in the register it reads takes no scope here.
+        if dyn_bits != 0 && !bind(p, dyn_bits)? {
+            continue;
         }
         p.live = Some(sc);
     }
     Ok(parts)
+}
+
+/// Has the rule of `p` read the player or the object that `bits` name: `false` for a ban on attacks, whose
+/// check reads its own register.
+fn bind(p: &mut EffectPart, bits: u16) -> Result<bool, Refusal> {
+    let refused = || "engine:live effect changes".to_owned();
+    if let Some(c) = p.block.as_deref() {
+        let own = c.kind == gx_prog::combat::Kind::CantAttackYou && p.from_regs;
+        return own.then_some(false).ok_or_else(refused);
+    }
+    let Op::Rule(ref mut b) = p.op else {
+        return Err(refused());
+    };
+    if p.from_regs || *b == ATTACK_PLAYER || *b & (LIVE_SEAT | LIVE_EXCLUDE | GRANTED | GOAD) != 0 {
+        return Err(refused());
+    }
+    *b |= bits;
+    Ok(true)
 }
 
 /// The scope of a live battlefield set, as a static's.

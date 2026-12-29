@@ -1,0 +1,65 @@
+# Four seats. Each opponent discards a card: an enchantment (b5018037-cf4e-46d2-86c3-fb8eec6e44d1) puts three counters on an
+# Advisor.
+scenario a-real-enchantment-puts-a-counter-for-each-discard-of-an-opponent
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Adv" oracle 1adc4691-20cf-4f55-af85-3132fe1ff2a8
+def "Card Advise" oracle b5018037-cf4e-46d2-86c3-fb8eec6e44d1
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Rum" oracle 2029954b-6fa7-40d7-bb19-d7534c62be5d
+
+[setup]
+card p1 battlefield "Card Advise" as @c
+card p1 battlefield "Card Adv" as @w
+card p1 hand "Card Rum" as @r
+mana p1 {2}{B}{B}
+card p2 hand "Card Bear" as @x
+card p3 hand "Card Bear" as @y
+card p4 hand "Card Bear" as @q
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+count p2 hand 0
+zone @x graveyard
+zone @y graveyard
+zone @q graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @w +1/+1 3

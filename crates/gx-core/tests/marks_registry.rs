@@ -331,6 +331,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_CHARGE reads",
     ),
     (
+        "gx-prog/src/enter.rs",
+        "0x7FBB",
+        "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_FINALITY reads",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FBC",
+        "the mark of a spell that enters tapped, which marks::link::ENTERS_TAPPED reads",
+    ),
+    (
         "gx-prog/src/spell/tally.rs",
         "0x7E92",
         "the layout of the mark, which marks::link::OWN_ENTRY reads (gx-view has no gx-core edge)",

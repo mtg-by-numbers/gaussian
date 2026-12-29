@@ -10,7 +10,8 @@ use gx_compile::filter::Subtypes;
 use gx_compile::statics::{StaticRow, cond, row};
 use gx_ir::arith::{History, WatchEdge};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, Filter};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_prog::spell::tally;
 
@@ -79,26 +80,49 @@ fn spell_cast_and_sacrifice_static_turn_histories_compile() {
     }
 }
 
-/// CR 611.3a, 500.4: a count of a watched kind lists its watch beside the row. Combined with another
-/// condition it refuses by name: a member of a tree has no place for the watch, and would read
-/// another card's.
+/// CR 611.3a, 500.4: a count of a watched kind lists its watch beside the row. In a tree each part
+/// names its own, and two parts that count the same event share one.
 #[test]
-fn a_watched_count_lists_its_watch_and_refuses_in_a_tree() {
+fn a_watched_count_lists_its_watch_and_so_does_each_part_of_a_tree() {
     let artifact = || {
         let of = Box::new(Filter::Type(CardType::Artifact));
         StaticCond::Watched(WatchEdge::Entered, of, 1)
     };
     let r = gated(artifact()).expect("compiles");
     assert_eq!((r.cond, r.arg.1), (cond::TURN_HISTORY, 1));
-    assert!(r.watch.is_some());
+    assert_eq!(r.watches.len(), 1);
     let of = Box::new(Filter::Type(CardType::Artifact));
     let r = gated(StaticCond::Watched(WatchEdge::AnotherEntered, of, 1)).expect("compiles");
-    let edge = r.watch.map(|w| w.edge);
+    let edge = r.watches.first().map(|w| w.edge);
     assert_eq!(edge, Some(gx_prog::spell::tally::edge::ANOTHER_ENTERED));
-    for tree in [
-        StaticCond::All(vec![StaticCond::DuringYourTurn, artifact()]),
-        StaticCond::Any(vec![StaticCond::Not(Box::new(artifact())), StaticCond::DuringYourTurn]),
-    ] {
-        assert_eq!(gated(tree).err().as_deref(), Some("engine:static tree watch"));
-    }
+    let act = |edge| StaticCond::Watched(edge, Box::new(Filter::Any), 1);
+    let s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::Rule(Box::new(Rule::CantAttack))],
+        cond: Some(StaticCond::Any(vec![
+            act(WatchEdge::Scried),
+            StaticCond::Not(Box::new(act(WatchEdge::Surveilled))),
+            act(WatchEdge::Scried),
+        ])),
+    };
+    let r = row(&s, &Subtypes::default(), &mut Vec::new()).expect("compiles");
+    let edges: Vec<u8> = r.watches.iter().map(|w| w.edge).collect();
+    assert_eq!(edges, [tally::edge::SCRIED, tally::edge::SURVEILLED]);
+    let leaves = r.cond_tree.iter().flat_map(|t| &t.leaves);
+    let ids: Vec<u16> = leaves.map(|l| l.arg.0).collect();
+    let (first, second) = (tally::watch_local(0), tally::watch_local(1));
+    assert_eq!(ids, [first, second, first]);
+}
+
+/// CR 102.2, 611.3a: "an opponent did" is the row of the count itself with a flag, watched or not.
+#[test]
+fn a_count_of_some_opponent_is_one_row_with_a_flag() {
+    let theirs = |c| StaticCond::SomePlayer(PlayerSet::Opponents(PlayerRef::You), Box::new(c));
+    let dealt = StaticCond::Watched(WatchEdge::NoncombatDamage, Box::new(Filter::Any), 1);
+    let r = gated(theirs(dealt)).expect("compiles");
+    let id = tally::watch_local(0) | tally::ANY_OPPONENT;
+    assert_eq!((r.cond, r.arg, r.watches.len()), (cond::TURN_HISTORY, (id, 1), 1));
+    let r = gated(theirs(StaticCond::TurnHistory(History::DamageTaken, 1))).expect("compiles");
+    let id = tally::DAMAGE_TAKEN | tally::ANY_OPPONENT;
+    assert_eq!((r.cond, r.arg, r.watches.len()), (cond::TURN_HISTORY, (id, 1), 0));
 }

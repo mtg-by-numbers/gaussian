@@ -11,6 +11,7 @@ use super::count::counts_phased_point;
 use crate::ce::part::{static_cond, zone_bit};
 use crate::chars::{ChEntry, Walk, field, has_subtype, sig, sig_of};
 use crate::derive::{self, Facts, Program};
+use core::cell::Cell;
 use gx_prog::filter::Filter;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::{self, status};
@@ -48,6 +49,9 @@ pub(in crate::chars) trait Board: Sized {
             static_cond::CONTROLS_AT_LEAST => {
                 let have = match q.filter {
                     None => self.count_if(mask, 1, ctl, |_, _| true),
+                    Some(gate) if mask == static_cond::COUNTERS_ON_THEM => {
+                        self.counters_among(q.e, ctl, gate)
+                    }
                     Some(gate) => self.count_gate(q.e, mask, ctl, Some(gate)),
                 };
                 have >= i32::from(n)
@@ -60,6 +64,12 @@ pub(in crate::chars) trait Board: Sized {
             }
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == f.active,
+            static_cond::DUNGEONS_DONE => {
+                // Engine point (wrong, CR 309.7): a dungeon that any player completed counts.
+                let any = gx_state::mutant::on("static-dungeon-of-any-player");
+                (f.seat_facts.iter().enumerate())
+                    .any(|(s, x)| (any || s == usize::from(ctl)) && x.dungeons_done >= n)
+            }
             static_cond::LIFE_AT_LEAST => {
                 let seat = f.seats.get(usize::from(ctl));
                 seat.is_some_and(|s| s.life >= i32::from(n))
@@ -67,7 +77,7 @@ pub(in crate::chars) trait Board: Sized {
             static_cond::YARD_AT_LEAST => self.yard_holds(q.arg, ctl),
             static_cond::YARD_TYPES_AT_LEAST => self.yard_types_holds(n, ctl),
             static_cond::YARD_SUBTYPE_AT_LEAST => self.yard_subtype_holds(q.arg, ctl),
-            static_cond::HAND_AT_LEAST => self.hand_holds(n, ctl),
+            static_cond::HAND_AT_LEAST => self.hand_holds(q.arg, ctl),
             static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
             static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
@@ -156,7 +166,12 @@ pub(in crate::chars) trait Board: Sized {
     #[cold]
     #[inline(never)]
     fn history_holds(&self, (id, n): (u16, u8), ctl: u8, src: u32) -> bool {
-        gx_prog::spell::tally::assert_read(self.prog().tally_reads(), id);
+        use gx_prog::spell::tally::{ANY_OPPONENT, assert_read};
+        let (some, id) = (id & ANY_OPPONENT != 0, id & !ANY_OPPONENT);
+        assert_read(self.prog().tally_reads(), id);
+        if some {
+            return self.opponents_history_holds((id, n), ctl);
+        }
         let tally = |s: usize| stored_tally(self.facts(), s, id);
         // Engine point: every seat's tally counts, not only the
         // controller's own (CR 611.3a, "under your control").
@@ -171,6 +186,26 @@ pub(in crate::chars) trait Board: Sized {
         } else {
             have >= i32::from(n)
         }
+    }
+
+    /// Whether some opponent of `ctl` has a this-turn tally `id` of at least `n` (CR 102.2, 611.3a). What a
+    /// player who left the game did this turn, or was dealt, still counts (CR 800.4i).
+    fn opponents_history_holds(&self, (id, n): (u16, u8), ctl: u8) -> bool {
+        let (f, prog) = (self.facts(), self.prog());
+        // Engine points (wrong): the static's controller is asked, or one who left is not.
+        if gx_state::mutant::on("static-opponent-history-reads-controller") {
+            return stored_tally(f, usize::from(ctl), id) >= i32::from(n);
+        }
+        let found = || {
+            use gx_prog::spell::tally::found_of_one_who_left;
+            found_of_one_who_left(id, prog.history_watches(), prog.history_kept())
+                && !gx_state::mutant::on("static-history-forgets-who-left")
+        };
+        (0..f.n_seats).any(|s| {
+            s != usize::from(ctl)
+                && stored_tally(f, s, id) >= i32::from(n)
+                && (f.left & (1 << s) == 0 || found())
+        })
     }
 
     /// Whether some living opponent of `ctl` has at least `n` seat counters of
@@ -214,6 +249,29 @@ pub(in crate::chars) trait Board: Sized {
     /// one that reads characteristics final by then (CR 613.1, 613.8).
     fn count_gate(&self, e: &CeEntry, types_any: u16, ctl: u8, gate: Option<&Filter>) -> i32 {
         self.gated(e, types_any, ctl, gate, |_, _| true)
+    }
+
+    /// The counters of every kind on the permanents that pass `gate` for `ctl`, together (CR 122.1).
+    #[cold]
+    #[inline(never)]
+    fn counters_among(&self, e: &CeEntry, ctl: u8, gate: &Filter) -> i32 {
+        let f = self.facts();
+        // Engine points (wrong, CR 122.1): each permanent counts once, or only one of them does.
+        let once = gx_state::mutant::on("static-counters-count-permanents");
+        let alone = gx_state::mutant::on("static-counters-of-one-permanent");
+        let sum = Cell::new(0u32);
+        self.gated(e, 0, ctl, Some(gate), |_, si| {
+            let held = |s| crate::sba_cand::counters_total(f.counter_spill, s);
+            let on = f.slots.get(si).map_or(0, held);
+            let (on, so_far) = (if once { on.min(1) } else { on }, sum.get());
+            sum.set(if alone {
+                so_far.max(on)
+            } else {
+                so_far.saturating_add(on)
+            });
+            true
+        });
+        i32::try_from(sum.get()).unwrap_or(i32::MAX)
     }
 
     /// [`Self::count_gate`] with `last` asked of each permanent that passes, slot and all.
@@ -385,11 +443,27 @@ pub(in crate::chars) trait Board: Sized {
     }
 
     /// Whether the `HAND_AT_LEAST` condition holds for its
-    /// controller `ctl`: at least `n` cards in `ctl`'s hand (CR 611.3a, 402.1).
+    /// controller `ctl`: at least `n` cards in `ctl`'s hand (CR 611.3a, 402.1), or more than in
+    /// each opponent's ([`static_cond::MORE_THAN_EACH_OPPONENT`], CR 402.3). A player who left
+    /// has no cards there (800.4a).
     #[cold]
     #[inline(never)]
-    fn hand_holds(&self, n: u8, ctl: u8) -> bool {
-        stored_slots(self.facts(), zone::hand(usize::from(ctl))).count() >= usize::from(n)
+    fn hand_holds(&self, (than, n): (u16, u8), ctl: u8) -> bool {
+        let hand = |s: usize| stored_slots(self.facts(), zone::hand(s)).count();
+        let (you, own) = (usize::from(ctl), hand(usize::from(ctl)));
+        if than != static_cond::MORE_THAN_EACH_OPPONENT {
+            return own >= usize::from(n);
+        }
+        // Engine points (wrong): a tie is enough, or one opponent with fewer cards.
+        let tie = gx_state::mutant::on("most-in-hand-with-a-tie");
+        let more = |s: usize| own > hand(s) || tie && own == hand(s);
+        let left = self.facts().left;
+        let mut others = (0..self.facts().n_seats).filter(|&s| s != you && left & (1 << s) == 0);
+        if gx_state::mutant::on("most-in-hand-of-two") {
+            others.any(more)
+        } else {
+            others.all(more)
+        }
     }
 
     /// Whether the `DEVOTION_AT_LEAST` condition holds for its

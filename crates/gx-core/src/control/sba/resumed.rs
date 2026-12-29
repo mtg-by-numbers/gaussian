@@ -3,7 +3,7 @@
 
 use super::{COUNT, FrameKind, STEP, stage};
 use crate::act::Acted;
-use crate::control::{Ctx, GameStore, StepError};
+use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -38,6 +38,21 @@ pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         Some(f) if f.kind == FrameKind::Cast && f.pc == super::super::cast::stage::COSTS => {
             super::super::cast::costs::resumed(cx, f, acted)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Tells the `Sba` frame `f` that a text is followed in place of an action of its batch: the pass
+/// performed something, so the actions are checked again before a player gets priority, whatever the
+/// rows behind the text emit (CR 704.3). Any other frame is left as is.
+pub fn followed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: Option<FrameRef>,
+) -> Result<(), StepError> {
+    match f {
+        Some(f) if f.kind == FrameKind::Sba => {
+            cx.set(f.at as usize + STEP, 1, u64::from(stage::FOLLOWED))
         }
         _ => Ok(()),
     }

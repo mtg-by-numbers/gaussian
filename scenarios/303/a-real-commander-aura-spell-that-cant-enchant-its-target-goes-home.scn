@@ -1,0 +1,46 @@
+# p1 casts their commander, an Aura that gains 3 life as it enters (Oracle id 43a86d36), on a land
+# that no other Aura can enchant (Oracle id 4627691c). It goes to the graveyard and not onto the
+# battlefield (CR 303.4i), so no life is gained, and from there its owner may put it into the
+# command zone.
+scenario a-real-commander-aura-spell-that-cant-enchant-its-target-goes-home
+cites 303.4i
+source cr-rule 303.4i
+seats 4
+format commander
+tag attach prohibition commander oracle multiplayer
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Seal" oracle 4627691c-4ed4-4add-9cc3-2e019be2f9fd
+def "Stand-in Gift" oracle 43a86d36-9653-4498-a533-8b30b919cdbf
+
+[setup]
+commander p1 "Stand-in Gift" command as @gift
+card p1 battlefield "Stand-in Forest" as @forest
+card p1 battlefield "Stand-in Seal" as @seal attached @forest
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift target @forest
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gift graveyard
+decision p1 choose
+life p1 40
+
+[actions]
+p1 choose 1
+
+[expect]
+stack 0
+zone @gift command
+life p1 40
+attached @seal @forest

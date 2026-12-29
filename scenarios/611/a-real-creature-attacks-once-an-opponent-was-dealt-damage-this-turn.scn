@@ -1,0 +1,87 @@
+# CR 102.2, 120.2a, 611.3a, 615.1: damage to p2 that was prevented was not dealt, so the creature stays home in the first combat of
+# the turn. Another deals combat damage to p2 there; in the second combat the creature may attack
+# any opponent.
+scenario a-real-creature-attacks-once-an-opponent-was-dealt-damage-this-turn
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static history combat damage oracle multiplayer
+def "Red Raider" oracle a10e5b31-c9c1-45ca-85cc-4a50ed8c4946
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Salve" oracle 013c42a4-d555-46c9-9d57-b50d6b59ae9e
+def "Second Charge" oracle 20129459-a386-41eb-899d-1aede3427300
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Red Raider" as @raider
+card p1 battlefield "Pinger" as @ping
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Second Charge" as @charge
+card p2 hand "Salve" as @salve
+mana p1 {R}{R}{R}{R}{R}
+mana p2 {W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @charge
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ping
+p1 choose target p2
+p1 pass
+p2 cast @salve
+p2 choose target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+decision p1 attackers
+offered attack @bear p2
+not-offered attack @raider p2
+
+[actions]
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass-to p1 main2
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @raider p2
+offered attack @raider p3

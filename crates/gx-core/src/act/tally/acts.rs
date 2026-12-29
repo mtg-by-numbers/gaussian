@@ -59,6 +59,7 @@ pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<
         _ if ev.kind != K::Act as u8 => return,
         act_kind::SCRIED => edge::SCRIED,
         act_kind::SURVEILED => edge::SURVEILLED,
+        act_kind::INVESTIGATED => edge::INVESTIGATED,
         _ => return,
     };
     // Engine point (CR 701.22, 701.25): wrong, a scry and a surveil are one action.

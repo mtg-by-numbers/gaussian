@@ -584,6 +584,8 @@ pub enum TriggerEvent {
         players: PlayerSet,
         /// What the milled card must be.
         cards: Filter,
+        /// In a [`Self::Batch`]: "a player mills one or more cards", once for each player who does.
+        by_player: bool,
     },
     /// A player of `players` becomes the target of a spell or ability passing `of` (CR 603.2, 115.1), once
     /// for each such player a spell or ability targets. The body's one object is that spell or ability, and
@@ -614,6 +616,40 @@ pub enum TriggerEvent {
     /// first noncreature spell of a turn is cast". One count for all players, where
     /// [`NthEachTurn`](Self::NthEachTurn) keeps one for each.
     NthOfTurn(Box<TriggerEvent>, u8),
+    /// An object becomes attached to a permanent (CR 701.3a): moved onto it, or as it enters (CR 303.4f, 608.3c).
+    BecomesAttached {
+        /// What the attached object must be.
+        objects: Filter,
+        /// What the permanent must be; the body names it [`ObjRef::EventOther`](crate::filter::ObjRef).
+        hosts: Filter,
+    },
+    /// An object ceases to be attached to a permanent (CR 701.3d, 603.10c): it is moved to another, one of the two
+    /// leaves the battlefield, or an effect takes it off.
+    BecomesUnattached(Filter),
+    /// An object becomes renowned (CR 702.112b).
+    BecomesRenowned(Filter),
+    /// A creature evolves (CR 702.100b).
+    Evolves(Filter),
+    /// A creature does `deed` to another object (CR 603.2), an occurrence of its own for each creature.
+    ActsOn {
+        /// What it does.
+        deed: ObjectDeed,
+        /// What the creature must be.
+        objects: Filter,
+        /// What the other object must be; the body names it [`ObjRef::EventOther`](crate::filter::ObjRef).
+        others: Filter,
+    },
+}
+
+/// What a creature does to another object that a trigger of [`TriggerEvent::ActsOn`] hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ObjectDeed {
+    /// It crews a Vehicle: it is tapped for the cost of its crew ability (CR 702.122b).
+    Crews,
+    /// It saddles a permanent: it is tapped for the cost of its saddle ability (CR 702.171c).
+    Saddles,
+    /// It enlists a creature: that one is tapped for its enlist cost (CR 702.154c).
+    Enlists,
 }
 
 /// What a player does or has happen to them that a trigger of [`TriggerEvent::Does`] hears.
@@ -632,4 +668,18 @@ pub enum PlayerDeed {
     /// They roll one or more dice (CR 706.1), once for each instruction to roll; the event's amount is the
     /// highest result.
     RollsDice,
+    /// They search their own library (CR 701.23a), whatever they find.
+    SearchesLibrary,
+    /// They discover (CR 701.57b); the event's amount is the number.
+    Discovers,
+    /// They investigate (CR 701.16a), once for each time.
+    Investigates,
+    /// They win a clash, with their own effect or another player's (CR 701.30d).
+    WinsClash,
+    /// They give a gift (CR 702.174c).
+    GivesGift,
+    /// They choose a creature as their Ring-bearer (CR 701.54a).
+    ChoosesRingBearer,
+    /// They become the monarch, who they were not (CR 726.1).
+    BecomesMonarch,
 }

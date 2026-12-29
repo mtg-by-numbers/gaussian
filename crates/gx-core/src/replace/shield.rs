@@ -163,7 +163,7 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     use_shield_as(g, rows, at, e, chosen_amount, false)
 }
 
-/// Stages the use of a made row "the next time" that changed damage or draw row `at` without
+/// Stages the use of a made row "the next time" that changed damage or draw row `at`, or replaced it by a text, without
 /// spending an amount: it ends with that draw, or that damage, all of one source's at once (CR
 /// 614.1a).
 #[inline(always)]
@@ -191,7 +191,12 @@ fn ended<G: Source + ?Sized>(
     let Some(ev) = rows.ev.get(at).copied() else {
         return Ok(());
     };
-    let once = matches!(ev.event_kind(), Some(K::DamageDealt | K::Draw));
+    let once = match ev.event_kind() {
+        Some(K::DamageDealt | K::Draw) => true,
+        // A loss replaced by a text ends nothing by itself (CR 614.6).
+        Some(K::SeatLeaves) => super::body::is_body(e.routine),
+        _ => false,
+    };
     let staged = |r: &Event| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield);
     if !once || !shield_once(g, e) || rows.rows().iter().any(staged) {
         return Ok(());

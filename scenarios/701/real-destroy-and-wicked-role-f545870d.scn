@@ -1,0 +1,63 @@
+# CR 111.10q, 701.8a: a real {3}{B}{B} sorcery (Oracle id
+# f545870d-b628-4acb-88c7-37c2d72a5a85) destroys a target creature or
+# enchantment and creates a Wicked Role Aura token attached to up to one target
+# creature its controller controls (ruling 2023-09-01). When the Role goes to
+# the graveyard, each opponent loses 1 life.
+scenario real-destroy-and-wicked-role-f545870d
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag oracle token role destroy trigger multiplayer
+def "Stand-in Oath" oracle f545870d-b628-4acb-88c7-37c2d72a5a85
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Oath" as @oath
+card p1 hand "Stand-in Kill" as @kill
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Bear" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{B}{B}{1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @oath target @theirs target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs graveyard
+tokens p1 1 enchantment
+token @role "Role"
+attached @role @mine
+subtype @role Aura
+subtype @role Role
+colourless @role
+power @mine 3
+toughness @mine 3
+
+[actions]
+# Kill the host creature: Wicked Role goes to graveyard and drains each opponent 1.
+p1 cast @kill target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine graveyard
+life p2 39
+life p3 39
+life p4 39

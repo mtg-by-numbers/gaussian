@@ -176,6 +176,11 @@ fn a_changed_hand_size_and_a_land_ban_are_rules_of_the_seat() {
     let less = of(Rule::HandSizeBy(-2)).expect("compiles");
     assert_eq!((less.kind, less.n as i8), (kind::HAND_SIZE, -2));
     assert!(!less.is_wide());
+    use gx_ir::value::Value;
+    let set = of(Rule::HandSizeIs(Value::Fixed(31))).expect("compiles");
+    assert_eq!((set.kind, set.n), (kind::HAND_SIZE_IS, 31));
+    let over = of(Rule::HandSizeIs(Value::Fixed(32)));
+    assert_eq!(over.err().as_deref(), Some("engine:hand size number"));
     let ban = of(Rule::CantPlayLands).expect("compiles");
     assert_eq!(ban.kind, kind::CANT_PLAY_LANDS);
     assert!(ban.is_wide() && !ban.binds(false));

@@ -583,7 +583,7 @@ impl Exec<'_> {
         let Some(regs) = guard::resolve_regs(
             &first,
             (a, b, live_scope),
-            super::seats(g),
+            (super::seats(g), bad),
             |x| self.val(routine, x, pc, op),
             || self.part_regs(prog, rid, part, bad),
         )?

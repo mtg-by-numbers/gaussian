@@ -81,7 +81,11 @@ fn a_mill_lowers_with_its_player_and_card() {
         format!(r#"{{"Player":{{"event":"MillsCard","objects":{objects},"players":{players}}}}}"#)
     };
     match event(&ev(OTHERS, land)) {
-        Ok(TriggerEvent::Mills { players, cards }) => {
+        Ok(TriggerEvent::Mills {
+            players,
+            cards,
+            by_player: false,
+        }) => {
             assert_eq!(players, PlayerSet::Opponents(PlayerRef::You));
             assert!(matches!(cards, Filter::Not(_)), "{cards:?}");
         }

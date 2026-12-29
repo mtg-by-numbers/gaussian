@@ -61,7 +61,7 @@ mod siege;
 mod warded;
 
 use self::board::stage_rows;
-pub use self::resumed::resumed;
+pub use self::resumed::{followed, resumed};
 pub use self::rows::{bits, forget_left};
 use self::rows::{has, losers, put_bit};
 use super::size::frame_size;
@@ -110,6 +110,9 @@ pub mod stage {
     pub const LEAVE: u8 = 5;
     /// The departure tail's first batch went to `act` or waits on a choice; the frame pops.
     pub const TAIL: u8 = 6;
+    /// The text of an effect took the place of an action of the batch and was followed: the pass performed
+    /// something, whatever else it emits (CR 704.3). The next entry stages the departure tail, as [`LEAVE`].
+    pub const FOLLOWED: u8 = 7;
 }
 
 /// Summary bit of the dungeon completion check (CR 704.5t).
@@ -370,7 +373,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             },
         },
         stage::PROPOSE => propose(cx, f),
-        stage::LEAVE => depart(cx, f),
+        stage::LEAVE | stage::FOLLOWED => depart(cx, f),
         stage::DROPPED => finish(cx, false),
         _ => finish(cx, true),
     }

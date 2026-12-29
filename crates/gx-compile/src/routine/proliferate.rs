@@ -45,8 +45,8 @@ fn fill(t: &mut Text<'_>, at: Hole, line: String) {
     }
 }
 
-/// Adds `2 ^ rSeat` into `dst`, clobbering `tmp` (the scenario's `push_pow2`).
-fn pow2(t: &mut Text<'_>, dst: u8, seat: u8, tmp: u8) {
+/// Puts `2 ^ rSeat` into `dst`, clobbering `tmp` (the scenario's `push_pow2`).
+pub(super) fn pow2(t: &mut Text<'_>, dst: u8, seat: u8, tmp: u8) {
     t.lines.push(format!("LOAD r{dst}, #1"));
     t.lines.push(format!("LOAD r{tmp}, r{seat}"));
     let head = t.pc();

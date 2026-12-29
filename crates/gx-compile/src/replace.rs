@@ -166,6 +166,18 @@ impl<'a> ProgFilters<'a> {
         self.push(f, crate::filter::fills::MADE)
     }
 
+    /// The row of `f` as the objects an entry grant of this face reaches (CR 614.1c), which the
+    /// engine reads as they enter.
+    pub(crate) fn entering(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        let f = crate::filter::compile_with(
+            f,
+            crate::filter::Site::Entering,
+            self.st,
+            crate::filter::fills::ENTERING,
+        )?;
+        self.add(f, UNFILLED & !gx_prog::filter::needs::PRINTED)
+    }
+
     fn build(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         match f {
             Filter::Any => Ok(filter::ANY),
@@ -178,9 +190,13 @@ impl<'a> ProgFilters<'a> {
     /// Compiles `f` onto a new row and names it.
     fn push(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         let row = crate::filter::compile_with(f, crate::filter::Site::Other, self.st, fills)?;
-        // What the engine does not fill for a replacement refuses by name; it never
-        // silently matches nothing (CR 614.1, 615.1).
-        if row.needs & UNFILLED != 0 {
+        self.add(row, UNFILLED)
+    }
+
+    /// The name of the new row `row`. What the engine does not fill for a replacement (`unfilled`)
+    /// refuses by name; it never silently matches nothing (CR 614.1, 615.1).
+    fn add(&mut self, row: gx_prog::filter::Filter, unfilled: u16) -> Result<u16, Refusal> {
+        if row.needs & unfilled != 0 {
             return Err("engine:replacement filter reads".into());
         }
         let k = u16::try_from(self.rows.len()).map_err(|_| "engine:replacement filter rows")?;
@@ -637,12 +653,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::PutCounters(p) => put_counters::def(p, pf)?,
         Repl::GainLifeInstead { players, lose } => less::gain_def(players, *lose)?,
         Repl::LoseLifeTimes { players, factor } => less::lose_def(players, *factor)?,
-        Repl::DrawInstead {
-            players,
-            later,
-            instead,
-            optional,
-        } => drawn::def(players, (*later, *optional), instead, out, pf)?,
+        Repl::DrawInstead { .. } | Repl::TextInstead(..) => drawn::def(r, out, pf)?,
         Repl::TokensTimes(n) => token_rows::times(*n, filter::YOU),
         Repl::AnyTokensTimes(n) if crate::toggle::on("any-tokens-times-is-yours") => {
             token_rows::times(*n, filter::YOU)

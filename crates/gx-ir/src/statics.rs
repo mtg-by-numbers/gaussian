@@ -88,6 +88,14 @@ pub enum StaticCond {
         /// The least count.
         n: u8,
     },
+    /// Applies only while the permanents the filter accepts have at least `n` counters on them, of
+    /// every kind and all of them together (CR 122.1, 611.3a).
+    CountersAmong {
+        /// The permanents whose counters count.
+        filter: Box<Filter>,
+        /// The least number of counters.
+        n: u8,
+    },
     // M1P-18b: a count of cards in a graveyard.
     /// Applies only while the static's controller has at least `n` cards the
     /// filter accepts in their own graveyard ("as long as seven or more cards
@@ -211,6 +219,12 @@ pub enum StaticCond {
     /// Applies only while no other player controls more permanents the filter accepts than the
     /// defending player of its source does (CR 506.2, 611.3a): read as [`Self::DefenderControls`] is.
     DefenderControlsMost(Box<Filter>),
+    /// Applies only while the static's controller has completed at least so many dungeons (CR
+    /// 309.7, 611.3a).
+    DungeonsCompleted(u8),
+    /// Applies only while the static's controller has more cards in hand than each of their
+    /// opponents (CR 402.3, 611.3a).
+    MostCardsInHand,
     /// Applies only while the permanents the filter accepts have at least `n` different powers
     /// among them (CR 208.1, 611.3a): read of the finished characteristics, so it serves only a rule
     /// for players (CR 613.11).
@@ -243,6 +257,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Amount::Fixed(n) => i32::from(n),
         Amount::X => i32::MAX,
     };
+    let two = |a: &bool, b: &bool| i32::from(*a) | i32::from(*b) << 1;
     match c {
         Change::Pump { power, toughness } => (0, n(*power), n(*toughness), None),
         Change::GrantKeyword(k) => (1, 0, 0, Some(k.clone())),
@@ -269,12 +284,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             any_mana_type,
             any_colour,
             ..
-        } => (
-            15,
-            i32::from(*look),
-            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
-            None,
-        ),
+        } => (15, i32::from(*look), two(any_mana_type, any_colour), None),
         Change::CastFromHandFree(_) => (16, 0, 0, None),
         Change::PlayFromGraveyardPerType => (17, 0, 0, None),
         Change::RetainMana(c) => (18, *c as i32, 0, None),
@@ -289,7 +299,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         } => (
             21,
             i32::from(*look),
-            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
+            two(any_mana_type, any_colour),
             Some(grant.clone()),
         ),
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),
@@ -325,6 +335,9 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromExile { .. } => (31, exile_terms(c), 0, None),
         Change::LookFaceDown => (32, 0, 0, None),
         Change::CantHaveKeyword(k) => (33, 0, 0, Some(k.clone())),
+        Change::CastEnters { tapped, finality } => {
+            (34, i32::from(*tapped), i32::from(*finality), None)
+        }
     }
 }
 

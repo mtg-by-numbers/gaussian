@@ -231,7 +231,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
             obj_ref(*o, seen);
         }
         // CR 611.2a: a rule of the controller names no object.
-        Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) | Effect::GameRule(_) => {}
+        Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) => {}
         // CR 115.1, 611.2a: the player who has the ability.
         Effect::SeatAbility(x) => player_ref(x.seat, seen),
         // CR 615.1: the sources whose damage the shield prevents.

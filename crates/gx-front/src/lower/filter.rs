@@ -176,6 +176,7 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         // CR 603.2, 608.2h: the spell or ability that a permanent or a player became the target of,
         // or the ability that was activated.
         Some("EventStackObject") if super::evsubj::in_target_body() => Ok(ObjRef::EventOther),
+        Some("EventOther") if let Some(o) = super::evsubj::host() => Ok(o),
         Some("Damage") => {
             super::dmgtrig::dealer(args(v)).map_or_else(|| refuse("ObjectRef", v), Ok)
         }

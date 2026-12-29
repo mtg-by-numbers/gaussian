@@ -1,0 +1,51 @@
+# CR 603.2, 507.1, 509.1a: a real 3/3 Rat Noble (Oracle id
+# f5bed085-bb7a-4250-9599-b2a8a95e6b6f) creates a 1/1 Rat token that cannot
+# block at beginning of combat, and exiles up to one target card from an
+# opponent's graveyard whenever another Rat its controller controls enters.
+scenario real-rat-token-cant-block-exile-gy-f5bed085
+cites 507.1
+source cr-rule 507.1
+seats 2
+format duel
+tag oracle trigger token graveyard combat
+def "Stand-in Rat" oracle f5bed085-bb7a-4250-9599-b2a8a95e6b6f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Rat" as @rat
+card p2 battlefield "Stand-in Bear" as @atk
+card p1 battlefield "Stand-in Bear" as @wall
+card p2 graveyard "Stand-in Bear" as @gy
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose target @gy
+p1 pass
+p2 pass
+
+[expect]
+token @tk "1/1 Rat"
+zone @gy exile
+
+[actions]
+# Pass to p2's combat: the Rat token cannot block.
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @atk p1
+p2 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @wall @atk
+not-offered block @tk @atk

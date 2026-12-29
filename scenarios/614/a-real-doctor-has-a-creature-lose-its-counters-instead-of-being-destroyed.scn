@@ -1,0 +1,60 @@
+# Lethal damage would destroy a 4/4 with two counters: instead all its counters go and its damage is healed. The same
+# damage again finds no counter, so it is destroyed. A spell that destroys is replaced as well (CR 614.6, 701.8b).
+scenario a-real-doctor-has-a-creature-lose-its-counters-instead-of-being-destroyed
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replacement destroy oracle multiplayer
+def "Stand-in Doctor" oracle df8a0737-5841-4c17-b567-e9296541c3c9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Doctor" as @d
+card p1 battlefield "Stand-in Bear" as @m counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @n counter +1/+1 2
+card p1 hand "Stand-in Bolt" as @x
+card p1 hand "Stand-in Bolt" as @y
+card p1 hand "Stand-in Doom" as @z
+mana p1 {R}{R}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield
+counter @m +1/+1 0
+damage @m 0
+
+[actions]
+p1 cast @z target @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n battlefield
+counter @n +1/+1 0
+
+[actions]
+p1 cast @y target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard

@@ -808,6 +808,10 @@ pub(super) fn max_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if l.n & spell_legs::MAX_PER_COUNT == 0 {
         return l.n;
     }
+    // CR 602.2: the uses are counted alone, and nothing limits them.
+    if l.n & spell_legs::COUNT_ONLY != 0 {
+        return u16::MAX;
+    }
     if gx_state::mutant::on("act-max-count-unread") {
         return spell_legs::MAX_PER_TURN_N;
     }

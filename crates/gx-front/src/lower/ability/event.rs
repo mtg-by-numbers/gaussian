@@ -19,7 +19,7 @@ use crate::json::Value;
 use crate::lower::Refusal;
 use crate::lower::flow::condition;
 use crate::lower::{args, kind};
-use gx_ir::ability::{AbilitySort, PlayerDeed, Step, TriggerEvent};
+use gx_ir::ability::{AbilitySort, ObjectDeed, PlayerDeed, Step, TriggerEvent};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility, Zone};
 
@@ -138,6 +138,8 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         // CR 603.2, 701.25d: a surveil's first time only, which the compiler says.
         TriggerEvent::GainsLife(p) | TriggerEvent::Surveils(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
+        // CR 603.2, 701.16a: each time they investigate counts, whatever became of the token.
+        TriggerEvent::Does(PlayerDeed::Investigates, p) if n == 1 && you(*p) => {}
         // CR 702.29c: the first card a player cycles, which no batch holds more than one of.
         TriggerEvent::Discarded {
             players,
@@ -751,6 +753,13 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         "WinsCoinFlip" => TriggerEvent::Does(PlayerDeed::WinsFlip, crime_players(a)?),
         // CR 706.1: "whenever you roll one or more dice", once for each instruction to roll.
         "RollsDice" => TriggerEvent::Does(PlayerDeed::RollsDice, crime_players(a)?),
+        "SearchesLibrary" => TriggerEvent::Does(PlayerDeed::SearchesLibrary, crime_players(a)?),
+        "Discovers" => TriggerEvent::Does(PlayerDeed::Discovers, crime_players(a)?),
+        "Investigates" => TriggerEvent::Does(PlayerDeed::Investigates, crime_players(a)?),
+        "WinsClash" => TriggerEvent::Does(PlayerDeed::WinsClash, crime_players(a)?),
+        "GivesGift" => TriggerEvent::Does(PlayerDeed::GivesGift, crime_players(a)?),
+        "ChoosesRingBearer" => TriggerEvent::Does(PlayerDeed::ChoosesRingBearer, crime_players(a)?),
+        "BecomesMonarch" => TriggerEvent::Does(PlayerDeed::BecomesMonarch, crime_players(a)?),
         "CompletesDungeon" => TriggerEvent::Does(PlayerDeed::CompletesDungeon, crime_players(a)?),
         "Sacrifices" => TriggerEvent::Sacrifices {
             players: players()?,
@@ -771,7 +780,23 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         "MillsCard" => TriggerEvent::Mills {
             players: players()?,
             cards: objects()?,
+            by_player: false,
         },
+        // CR 701.17a, 603.2c: "whenever a player mills one or more cards", once for each of them.
+        "Mills" => {
+            let players = players()?;
+            let by_player = players != PlayerSet::One(PlayerRef::You);
+            // "One or more cards" names no kind of card.
+            let cards = match field(a, "objects") {
+                Value::Null => Filter::Any,
+                f => filter(f)?,
+            };
+            TriggerEvent::Batch(Box::new(TriggerEvent::Mills {
+                players,
+                cards,
+                by_player,
+            }))
+        }
         "TapsPermanent" => taps_permanent(players()?, objects()?)?,
         // CR 708.7: "whenever you turn a permanent face up".
         "TurnsFaceUp" if objects()? == Filter::Any => TriggerEvent::TurnsFaceUp {
@@ -813,6 +838,70 @@ fn cast(players: PlayerSet, spells: Filter) -> TriggerEvent {
     }
 }
 
+/// The event `name` that is about one object and says no more (CR 603.2).
+fn object_event(name: &str) -> Option<fn(Filter) -> TriggerEvent> {
+    Some(match name {
+        "Attacks" => TriggerEvent::Attacks,
+        "Blocks" => TriggerEvent::Blocks,
+        // CR 509.3c: once per combat for the attacker, at the declaration.
+        "BecomesBlocked" => TriggerEvent::BecomesBlocked,
+        // CR 508.3f, 509.3g: once per combat at the declaration of blockers.
+        "AttacksAndIsNotBlocked" => TriggerEvent::AttacksUnblocked,
+        // CR 506.5: the only creature declared as an attacker.
+        "AttacksAlone" => TriggerEvent::AttacksAlone,
+        "BecomesTapped" => TriggerEvent::BecomesTapped,
+        "BecomesUntapped" => TriggerEvent::BecomesUntapped,
+        "Transforms" => TriggerEvent::Transforms,
+        "LeavesBattlefield" => TriggerEvent::Leaves,
+        "LeavesWithoutDying" => TriggerEvent::LeavesAlive,
+        // CR 603.10b: "when this phases out"; looks back at the permanent.
+        "PhasesOut" => TriggerEvent::PhasesOut,
+        // CR 702.26a, 702.26c, 603.10: "when this phases in"; post-event check.
+        "PhasesIn" => TriggerEvent::PhasesIn,
+        // CR 702.112b, 702.100b: it became renowned, it evolved.
+        "BecomesRenowned" => TriggerEvent::BecomesRenowned,
+        "Evolves" => TriggerEvent::Evolves,
+        // CR 701.37a: "when this creature becomes monstrous".
+        "BecomesMonstrous" => TriggerEvent::BecomesMonstrous,
+        // CR 701.50f: "whenever a creature you control connives".
+        "Connives" => TriggerEvent::Connives,
+        // CR 701.44b: "whenever a creature you control explores".
+        "Explores" => TriggerEvent::Explores,
+        // CR 702.122e: "whenever this Vehicle becomes crewed".
+        // CR 702.170a: "when this card becomes plotted".
+        "Plotted" => TriggerEvent::BecomesPlotted,
+        "Crewed" => TriggerEvent::Crewed,
+        _ => return None,
+    })
+}
+
+/// The event `name` between the objects of `a` and its others (CR 603.2), or its refusal.
+fn pair_event(name: &str, a: &Value) -> Result<TriggerEvent, Refusal> {
+    let objects = || filter(field(a, "objects"));
+    let others = || filter(field(a, "others"));
+    Ok(match name {
+        // CR 701.3a: "whenever an Aura becomes attached to this creature".
+        "BecomesAttachedTo" => TriggerEvent::BecomesAttached {
+            objects: objects()?,
+            hosts: others()?,
+        },
+        // CR 701.3d: "whenever this Equipment becomes unattached from a permanent", whatever that is.
+        "BecomesUnattachedFrom" if kind(field(a, "others")) == Some("Any") => {
+            TriggerEvent::BecomesUnattached(objects()?)
+        }
+        "Crews" | "Saddles" | "Enlists" => TriggerEvent::ActsOn {
+            deed: match name {
+                "Crews" => ObjectDeed::Crews,
+                "Saddles" => ObjectDeed::Saddles,
+                _ => ObjectDeed::Enlists,
+            },
+            objects: objects()?,
+            others: others()?,
+        },
+        _ => return Err(format!("PairEvent::{name}")),
+    })
+}
+
 /// One `EventSpec` (externally tagged): the trigger events of
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
@@ -832,6 +921,11 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     let objects = || filter(field(a, "objects"));
     let players = || player_set(field(a, "players"));
     let ev = field(a, "event").str();
+    if k == "Object"
+        && let Some(of) = ev.and_then(object_event)
+    {
+        return objects().map(of);
+    }
     Ok(match (k.as_str(), ev) {
         ("ZoneChange", _) => exiled_card(TriggerEvent::ZoneChange {
             from: match a.get("from") {
@@ -846,35 +940,18 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             step: step(field(a, "point").str())?,
             players: players()?,
         },
-        ("Object", Some("Attacks")) => TriggerEvent::Attacks(objects()?),
-        ("Object", Some("Blocks")) => TriggerEvent::Blocks(objects()?),
-        // CR 509.3c: once per combat for the attacker, at the declaration.
-        ("Object", Some("BecomesBlocked")) => TriggerEvent::BecomesBlocked(objects()?),
-        // CR 508.3f, 509.3g: once per combat at the declaration of blockers.
-        ("Object", Some("AttacksAndIsNotBlocked")) => TriggerEvent::AttacksUnblocked(objects()?),
-        // CR 506.5: the only creature declared as an attacker.
-        ("Object", Some("AttacksAlone")) => TriggerEvent::AttacksAlone(objects()?),
-        ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
-        ("Object", Some("BecomesUntapped")) => TriggerEvent::BecomesUntapped(objects()?),
-        ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
-        ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
-        ("Object", Some("LeavesWithoutDying")) => TriggerEvent::LeavesAlive(objects()?),
-        // CR 603.10b: "when this phases out"; looks back at the permanent.
-        ("Object", Some("PhasesOut")) => TriggerEvent::PhasesOut(objects()?),
-        // CR 702.26a, 702.26c, 603.10: "when this phases in"; post-event check.
-        ("Object", Some("PhasesIn")) => TriggerEvent::PhasesIn(objects()?),
-        // CR 701.37a: "when this creature becomes monstrous".
-        ("Object", Some("BecomesMonstrous")) => TriggerEvent::BecomesMonstrous(objects()?),
-        // CR 701.50f: "whenever a creature you control connives".
-        ("Object", Some("Connives")) => TriggerEvent::Connives(objects()?),
-        // CR 701.44b: "whenever a creature you control explores".
-        ("Object", Some("Explores")) => TriggerEvent::Explores(objects()?),
-        // CR 702.122e: "whenever this Vehicle becomes crewed".
-        // CR 702.170a: "when this card becomes plotted".
-        ("Object", Some("Plotted")) => TriggerEvent::BecomesPlotted(objects()?),
-        ("Object", Some("Crewed")) => TriggerEvent::Crewed(objects()?),
         // CR 603.10e: a spell is countered.
         ("Object", Some("Countered")) => countered(field(a, "objects"))?,
+        (
+            "Pair",
+            Some(
+                name @ ("BecomesAttachedTo"
+                | "BecomesUnattachedFrom"
+                | "Crews"
+                | "Saddles"
+                | "Enlists"),
+            ),
+        ) => pair_event(name, a)?,
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
         // graveyard's owner is the `InZone` member of the objects.
         ("Object", Some("LeavesGraveyard")) => graveyard_leaver(field(a, "objects"))?,

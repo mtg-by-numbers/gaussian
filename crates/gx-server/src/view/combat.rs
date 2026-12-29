@@ -3,7 +3,6 @@
 //! blocked (CR 509.1h). Design: `docs/hld/17-wire-protocol.md`.
 
 use super::For;
-use super::numbers::by_number;
 use crate::json::Out;
 use gx_core::control::combat::{defended_of, pair, row};
 use gx_state::event::EmitStore;
@@ -80,7 +79,7 @@ pub fn write(o: &mut Out, f: &mut For<'_>, cb: &[Attack], slot: usize) {
     }
     if !b.blockers.is_empty() {
         let mut on = b.blockers.clone();
-        by_number(&mut on, |&s| f.hidden(s));
+        f.arrange(&mut on);
         o.ints("blk", on.iter().map(|&x| f.num(usize::from(x))));
     }
     if b.blocked {

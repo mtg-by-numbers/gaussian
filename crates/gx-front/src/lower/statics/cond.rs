@@ -161,6 +161,9 @@ fn read(c: &Value) -> Result<StaticCond, Refusal> {
     let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
     Ok(match crate::lower::flow::condition(c)? {
         Cond::Compare(left, cmp, Num::Fixed(v)) => gate::number(&left, cmp, v)?,
+        Cond::Compare(left, Cmp::Gt, Num::Expr(most)) => {
+            gate::most_in_hand(&left, &most).ok_or_else(refuse)?
+        }
         // CR 122.6: what was done to the source this turn.
         Cond::Is(ObjRef::Source, f @ Filter::CountersPut { .. }) => {
             StaticCond::SourceMatches(Box::new(f))

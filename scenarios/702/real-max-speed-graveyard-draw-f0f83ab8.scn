@@ -1,0 +1,62 @@
+# CR 702.179a, 702.179d, 702.179e, 702.178b: a real {2}{U} flying creature
+# (Oracle id f0f83ab8-6185-4139-b41e-a11500036915) starts engines and grants a
+# graveyard draw activation once its owner reaches speed 4. At speed 3 it is
+# not offered; at speed 4 it exiles itself from the graveyard and draws a card.
+scenario real-max-speed-graveyard-draw-f0f83ab8
+cites 702.179a 702.179e 702.178b
+source cr-rule 702.178b
+seats 2
+format duel
+tag oracle keyword activated graveyard combat
+def "Stand-in Spirit" oracle f0f83ab8-6185-4139-b41e-a11500036915
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Spirit" as @live
+card p1 graveyard "Stand-in Spirit" as @gy
+card p1 battlefield "Tide Flat" as @l1
+card p1 battlefield "Tide Flat" as @l2
+card p1 battlefield "Tide Flat" as @l3
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+turn p1 main1
+
+[expect]
+has-keyword @live flying
+
+[actions]
+# Turn 1: speed 1 -> 2.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @live p2
+p1 pass-to p1 begin-combat
+# Turn 2: speed 2 -> 3.
+p1 pass
+p2 pass
+p1 attack @live p2
+p1 pass-to p1 main1
+
+[expect]
+not-offered activate @gy
+
+[actions]
+# Turn 3: speed 3 -> 4.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @live p2
+p1 pass-to p1 main1
+
+[expect]
+offered activate @gy
+count p1 hand 3
+
+[actions]
+p1 activate @gy pay @l1 pay @l2 pay @l3
+p1 pass
+p2 pass
+
+[expect]
+zone @gy exile
+count p1 hand 4

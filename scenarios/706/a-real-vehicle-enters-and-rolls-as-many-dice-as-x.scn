@@ -1,0 +1,55 @@
+# e0a6947f cast with X 3 rolls a 1, a 3 and a 4: two tokens for the odd results and one +1/+1 counter for
+# the even one. A token crews it after that.
+scenario a-real-vehicle-enters-and-rolls-as-many-dice-as-x
+cites 706.3b
+source cr-rule 706.3b
+seats 4
+format commander
+tag dice tape oracle multiplayer
+def "Card A" oracle e0a6947f-3d52-45e0-8fd7-0bc07cc8c784
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c
+card p1 battlefield "Card B" as @b
+mana p1 {3}
+tape die 6 1
+tape die 6 3
+tape die 6 4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+counter @c +1/+1 1
+events Chance 3
+stack 0
+
+[actions]
+p1 activate @c
+p1 choose @b
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c 2
+toughness @c 2
+tapped @b

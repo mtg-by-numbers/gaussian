@@ -1,0 +1,61 @@
+# Four seats. A creature of p1 (60043b87-6008-4cfa-9d8f-6ee6e3f70766) searches their library and/or graveyard, and
+# p1 searches both: a creature of p2 (08b13e1f-27ca-40a8-b5ed-88ac933d24bf) hears the search of the library.
+scenario a-real-creature-that-searches-the-library-as-well-is-heard
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Seeker" oracle 60043b87-6008-4cfa-9d8f-6ee6e3f70766
+def "Card Oghma" oracle 08b13e1f-27ca-40a8-b5ed-88ac933d24bf
+def "Card Idol" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 hand "Card Seeker" as @seeker
+card p2 battlefield "Card Oghma" as @c
+card p1 graveyard "Card Idol" as @yard
+card p1 library "Card Idol" as @found
+card p1 library "Card Bear" as @other
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seeker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+not-offered choose @other
+known @other p1
+
+[actions]
+p1 choose @found
+
+[expect]
+zone @found hand
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 41
+count p2 hand 1

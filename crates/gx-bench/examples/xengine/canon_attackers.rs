@@ -355,7 +355,10 @@ impl AttackTaxState {
                 CombatScope::YourCreatures => atk_ctl == row.ctl,
                 CombatScope::OpponentsCreatures => atk_ctl != row.ctl,
                 CombatScope::AllCreatures => true,
-                CombatScope::BlockingThis | CombatScope::BlockingYours => false,
+                // No cost to attack is about one of these.
+                CombatScope::BlockingThis
+                | CombatScope::BlockingYours
+                | CombatScope::ThatPlayers => false,
             };
             if hit {
                 add_pips(&mut total, &row.check.pips);

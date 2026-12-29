@@ -91,7 +91,7 @@ where
 {
     pcx.pull(&*g, &mut *d, ViewId::Chars)
         .map_err(ReplError::Derive)?;
-    let Some((words, facts)) = departing(g, &*d, ev) else {
+    let Some((words, facts)) = departing(g, (&*d, pcx.prog), ev) else {
         return Ok(());
     };
     let (cause, n) = match facts {

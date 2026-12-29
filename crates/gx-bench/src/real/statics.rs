@@ -251,7 +251,8 @@ impl Statics {
         !self.rules.is_empty() || self.any_given_costs() || self.any_way()
     }
 
-    /// Whether some given static bars casting (CR 101.2, 611.2a).
+    /// Whether some given static says that something can't be done (`gx_prog::player_rule::bans`;
+    /// CR 101.2, 611.2a).
     pub fn any_given_ban(&self) -> bool {
         self.rules
             .iter()

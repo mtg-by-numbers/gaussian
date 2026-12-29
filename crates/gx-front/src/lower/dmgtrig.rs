@@ -21,7 +21,7 @@ use super::flow::condition;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{PlayerDeed, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients, Subject};
 use gx_ir::effect::Effect;
@@ -57,6 +57,8 @@ const MEMBERS_TO_YOU: u8 = 7;
 /// [`IN_BODY`]: the body of a trigger on a batch of damage to players, which may count those
 /// players and reads no amount of damage (CR 603.2c, 608.2h, [`dealt_to`]).
 const DEALT_TO: u8 = 8;
+/// [`IN_BODY`]: the body of a trigger on dice rolled, whose number is the highest result ([`rolled`]).
+const ROLLED: u8 = 9;
 
 std::thread_local! {
     /// What kind of damage trigger's body is being lowered ([`NONE`], [`DAMAGE`], [`MEMBERS`]).
@@ -113,6 +115,10 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::GainsLife(_) | TriggerEvent::LosesLife(_) => AMOUNT,
         // CR 701.22d, 107.14: the cards looked at while scrying, and the energy one event gives.
         TriggerEvent::Scries(_) | TriggerEvent::GetsEnergy(_) => AMOUNT,
+        // CR 706.2: the highest result of the instruction that rolled.
+        TriggerEvent::Does(PlayerDeed::RollsDice, _) => ROLLED,
+        // CR 701.57b, 608.2h: the number they discovered for.
+        TriggerEvent::Does(PlayerDeed::Discovers, _) => AMOUNT,
         // CR 603.2c, 122.6: the counters one event puts on, or takes from, one object.
         TriggerEvent::CountersPut { .. } | TriggerEvent::CountersRemoved { each: false, .. } => {
             AMOUNT
@@ -183,13 +189,19 @@ pub fn amount() -> Option<Num> {
         return Some(Num::Count(Box::new(ObjSet::EventGroup)));
     }
     // The engine counts a batch's players, not its damage.
-    (!matches!(on, NONE | DEALT_TO)).then(|| Num::Expr(Box::new(Expr::EventAmount)))
+    (!matches!(on, NONE | DEALT_TO | ROLLED)).then(|| Num::Expr(Box::new(Expr::EventAmount)))
 }
 
 /// The number of players a batch of damage was dealt to (`CountPlayers` of `DamageRecipients`), in
 /// that trigger's body: the event's own number there (CR 603.2c, 608.2h). `None` anywhere else.
 pub(super) fn dealt_to() -> Option<Num> {
     (IN_BODY.with(Cell::get) == DEALT_TO).then(|| Num::Expr(Box::new(Expr::EventAmount)))
+}
+
+/// The highest result of the dice whose roll the trigger heard, in that trigger's body (CR 706.2): the
+/// event's own number there. `None` anywhere else.
+pub(super) fn rolled() -> Option<Num> {
+    (IN_BODY.with(Cell::get) == ROLLED).then(|| Num::Expr(Box::new(Expr::EventAmount)))
 }
 
 /// `ObjectSet::Damage` of the sources ("those creatures", CR 510.2, 603.2c, 608.2c):

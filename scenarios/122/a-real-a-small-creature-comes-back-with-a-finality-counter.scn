@@ -1,0 +1,38 @@
+# Oracle id 74e3243b-6707-4769-8767-7cf2ef71009a: power or toughness 1 or less, and the creature it becomes has the counter.
+scenario a-real-a-small-creature-comes-back-with-a-finality-counter
+cites 122.1h
+source cr-rule 122.1h
+seats 2
+format duel
+tag cast zones counters oracle
+def "Card B" oracle 74e3243b-6707-4769-8767-7cf2ef71009a
+def "Card W" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Card E" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card L" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card L" as @p1l0
+card p1 battlefield "Card L" as @p1l1
+card p1 battlefield "Card L" as @p1l2
+card p1 battlefield "Card L" as @p1l3
+card p1 battlefield "Card B" as @src
+card p1 graveyard "Card W" as @w
+card p1 graveyard "Card E" as @big
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @w grave-limited
+not-castable-as @big grave-limited
+
+[actions]
+p1 cast @w as grave-limited
+p1 pass
+p2 pass
+
+[expect]
+zone @w battlefield
+counter @w finality 1

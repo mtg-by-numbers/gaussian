@@ -559,7 +559,27 @@ where
         return Ok(n.saturating_mul(counted_times(c)));
     }
     let controller = own::counted_ctl(g, si, ev);
-    counted_over(g, d, pcx, c, (controller, None))
+    counted_over(g, d, pcx, c, (controller, FilterCx::EMPTY.source, None))
+}
+
+/// [`counted_amount`] of a grant of the permanent `source` that `controller` controls: no fact of a
+/// spell, as nothing that enters is read (CR 614.1c, 614.12).
+#[cold]
+#[inline(never)]
+pub(super) fn granted_amount<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    c: &Cond,
+    (controller, source): (u8, u32),
+) -> Result<u16, ReplError>
+where
+    G::Derived: Buffer,
+{
+    match spell_fact::of_player(g, c, controller) {
+        Some(n) => Ok(n.saturating_mul(counted_times(c))),
+        None => counted_over(g, d, pcx, c, (controller, source, None)),
+    }
 }
 
 /// The number each of what the count `c` finds is times (CR 122.6).
@@ -573,14 +593,15 @@ fn counted_times(c: &Cond) -> u16 {
     }
 }
 
-/// [`counted_amount`] over the objects themselves for the player `controller`, without the object in slot `but`:
-/// a permanent that is turned face up is on the battlefield as it counts the others (CR 708.11).
+/// [`counted_amount`] over the objects themselves for the player `controller` and the permanent `source`,
+/// without the object in slot `but`: a permanent that is turned face up is on the battlefield as it counts
+/// the others (CR 708.11).
 fn counted_over<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     c: &Cond,
-    (controller, but): (u8, Option<usize>),
+    (controller, source, but): (u8, u32, Option<usize>),
 ) -> Result<u16, ReplError>
 where
     G::Derived: Buffer,
@@ -591,9 +612,21 @@ where
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let cx = FilterCx {
         controller,
+        source,
         ..FilterCx::EMPTY
     };
     let v = d.view();
+    if kind == counted::DISTINCT {
+        let each = gx_state::mutant::on("enter-counted-distinct-is-count");
+        let mut seen = chars::values::Values::new(c.value as u8);
+        let mut fits = true;
+        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |_, e| {
+            fits &= seen.add(pcx.prog, e, each).is_some();
+        });
+        // More values than the engine holds is a capacity stall, never a smaller number.
+        let n = fits.then(|| seen.number()).ok_or(ReplError::Staging)?;
+        return Ok(u16::try_from(n).unwrap_or(u16::MAX).saturating_mul(times));
+    }
     let mut n = 0i32;
     if kind == counted::COUNTERS && !gx_state::mutant::on("enter-counted-counters-is-count") {
         let mut on: crate::control::combat::SlotSet = [0; crate::control::activate::SLOT_WORDS];
@@ -807,6 +840,7 @@ where
             choosing |= c;
             at = asks::along(rows, (a, ev.batch, me), own, &mut acc)?;
         }
+        spell_fact::tap(g, rows, i, &ev);
         at = stage_counters(rows, (at, ev.batch, me, seat), acc)?;
         at = after_counters(g, pcx.prog, rows, (i, at, si, me), &ev, own_entry)?;
         i = at;

@@ -59,6 +59,27 @@ pub mod flag {
 /// `ts` instead of stamping (a keep re-emit).
 pub const ADD_KEEP_TS: u8 = 1;
 
+/// `CeAdd` row flag: the row indexes no staged words, it is the record itself ([`made_record`]).
+pub const ADD_MADE: u8 = 2;
+
+/// The record of the [`ADD_MADE`] row `ev`: the parts from `b` (the routine, the part, the layer) on the
+/// object `a`, for as long as that is on the battlefield, controlled by the row's seat (CR 611.2, 614.1c).
+pub fn made_record(ev: &Event) -> CeRecord {
+    let mut rec = CeRecord {
+        src: ev.a,
+        until: ev.a,
+        scope: ev.a,
+        routine: ev.b as u16,
+        part: (ev.b >> 16) as u8,
+        layer: (ev.b >> 24) as u8,
+        dur_kind: dur::WHILE_ON_BATTLEFIELD,
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(ev.seat());
+    rec.set_flags(flag::LOCKED);
+    rec
+}
+
 /// `CeRecord.dur_kind` (CR 611.2a, 611.2b; 06 "Durations").
 pub mod dur {
     /// No duration: lasts until something ends it.
@@ -378,7 +399,11 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let at = ev.a as usize;
-        let mut rec = payload.get(at..).and_then(record_from_words).ok_or(bad)?;
+        let mut rec = if ev.flags() & ADD_MADE != 0 {
+            made_record(ev)
+        } else {
+            payload.get(at..).and_then(record_from_words).ok_or(bad)?
+        };
         let words = self.set_words();
         let set = scope::set(rec.scope);
         if let Some(s) = set

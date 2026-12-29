@@ -27,6 +27,7 @@
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::routine::{set_filter, trigger_cond};
+use gx_ir::arith::DistinctProp;
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{Choose, CopyTest, Entry};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -42,7 +43,7 @@ mod spell_fact;
 use gx_prog::enter::{Price, counted as counts};
 use spell_fact::spell_fact;
 
-/// Maximum entering-counter grants compiled on one face.
+/// Maximum entry grants compiled on one face.
 const MAX_GRANTS: usize = 2;
 
 /// A face's entry rows: tapped, (counter id, amount, amount is X) pairs,
@@ -70,6 +71,8 @@ pub struct Rows {
     /// Entering-counter grants for other permanents its controller puts onto
     /// the battlefield (CR 614.1c, 614.12; at most two per face).
     pub grants: Vec<Grant>,
+    /// The watched filters its counted amounts read ([`gx_prog::spell::tally::watch_local`]).
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
     /// Its controller chooses a creature type, a colour or between two words
     /// as it enters (CR 614.1c, 614.12, 614.12b; [`kept_kind`]); at most one
     /// choice per face.
@@ -131,6 +134,24 @@ impl Rows {
             .chain(self.tapped_if.iter().flatten())
             .chain(self.devours.iter().chain(up))
             .chain(self.copy_with.iter().filter_map(|w| w.3.as_ref()))
+            .chain(self.grants.iter().filter_map(Grant::counted))
+    }
+
+    /// Adds the entry grant `g`, one more of the few a face has.
+    fn grant(&mut self, g: Grant) -> Result<(), Refusal> {
+        if self.grants.len() >= MAX_GRANTS {
+            return Err("engine:entry grants".into());
+        }
+        self.grants.push(g);
+        Ok(())
+    }
+
+    /// The amounts it counts that may read one of [`Self::watches`], for the program's link to name it.
+    pub fn counts_mut(&mut self) -> impl Iterator<Item = &mut Cond> {
+        let own = [&mut self.counted, &mut self.counted_too];
+        let grants = self.grants.iter_mut().map(|g| &mut g.by);
+        (own.into_iter().flatten().chain(grants))
+            .filter(|c| c.kind == cond::COUNT && counts::parts(c.cmp).0 == counts::TALLY)
     }
 
     /// What happens as the permanent is turned face up (CR 708.11; `Program::turn_entry`).
@@ -393,10 +414,8 @@ pub fn row_with_filters(
         turned_up(rows.turned_up.get_or_insert_default(), *k, n, st)?;
     }
     for g in &e.grants {
-        if rows.grants.len() >= MAX_GRANTS {
-            return Err("engine:entry grants".into());
-        }
-        rows.grants.push(compile_grant(g, st, filters)?);
+        let g = compile_grant(g, st, filters, &mut rows.watches)?;
+        rows.grant(g)?;
     }
     // The counters of the copy have the cells of the entry's own, and their tests those of its conditions.
     let taken = rows.counters != Rows::default().counters
@@ -588,32 +607,12 @@ fn counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(),
         },
         _ => (n, 1),
     };
-    let kind = |k| counts::times(k, times).ok_or("engine:enter counter factor");
-    if let Value::Count(set) = n {
-        return counted(rows, id, set, st, kind(counts::COUNT)?);
+    if let Some(c) = over_objects(n, times, false, st) {
+        return counted(rows, id, c?);
     }
-    // CR 122.6, 614.1c: the sum of two counts, as "for each other Zombie you
-    // control and each Zombie card in your graveyard".
-    if let Value::Expr(x) = n
-        && let gx_ir::arith::Expr::Add(Value::Count(a), Value::Count(b)) = &**x
-    {
-        return counted_sets(rows, id, &[&**a, &**b], st, kind(counts::COUNT)?);
-    }
-    if let Some((of, set)) = over_set(n) {
-        return counted(rows, id, set, st, kind(of)?);
-    }
-    // CR 122.1, 614.1c: the counters of a kind on the objects of a set.
-    if let Value::Expr(x) = n
-        && let gx_ir::arith::Expr::CountersIn(Some(of), set) = &**x
-    {
-        counted(rows, id, set, st, kind(counts::COUNTERS)?)?;
-        if let Some(c) = &mut rows.counted {
-            c.value = counter_id(*of)?.into();
-        }
-        return Ok(());
-    }
-    if let Some((mode, arg)) = spell_fact(n) {
-        return counted_mode(rows, id, kind(mode)?, arg);
+    if let Some((mode, arg)) = spell_fact(n, &mut rows.watches, st)? {
+        let mode = counts::times(mode, times).ok_or("engine:enter counter factor")?;
+        return counted_mode(rows, id, mode, arg);
     }
     let (n, x) = match n {
         _ if times != 1 => return Err("engine:enter counter amount".into()),
@@ -630,22 +629,53 @@ fn counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(),
     add(rows, id, n, x)
 }
 
-/// Counter pair 0 of `rows` counts the cards of a graveyard its controller
-/// owns that pass the set's filter, or the permanents of a battlefield set
-/// (CR 122.6, 614.1c, 614.12); with `mode` [`gx_prog::enter::counted::MAX_POWER`]
-/// (battlefield only) it is the greatest power among them (CR 208.1).
-/// Another zone, another player's graveyard, an excluded object other than
-/// the source on the battlefield, or a filter that reads the source's own
-/// state refuses `engine:enter counted ...`.
-fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Result<(), Refusal> {
-    counted_sets(rows, id, &[set], st, mode)
+/// The row that counts the amount `n`, `times` over, over objects (CR 122.6, 614.1c, 614.12): how many
+/// of one set or of two together, the greatest power among them (CR 208.1), their total toughness or
+/// mana value, their counters of a kind (CR 122.1) or the different values of a property they have
+/// (CR 205.3m). `None` for an amount that reads no objects. `granted` for the amount of a grant, whose
+/// source is on the battlefield.
+fn over_objects(
+    n: &Value,
+    times: u8,
+    granted: bool,
+    st: &Subtypes,
+) -> Option<Result<Cond, Refusal>> {
+    use gx_ir::arith::Expr;
+    let of = |sets: &[&ObjSet], mode, arg: u8| {
+        let mode = counts::times(mode, times).ok_or("engine:enter counter factor")?;
+        let c = count_row(sets, st, mode, granted)?;
+        let value = arg.into();
+        Ok(Cond { value, ..c })
+    };
+    let x = match n {
+        Value::Count(set) => return Some(of(&[&**set], counts::COUNT, 0)),
+        Value::Expr(x) => &**x,
+        _ => return None,
+    };
+    if let Some((mode, set)) = over_set(n) {
+        return Some(of(&[set], mode, 0));
+    }
+    match x {
+        // "For each other Zombie you control and each Zombie card in your graveyard".
+        Expr::Add(Value::Count(a), Value::Count(b)) => Some(of(&[&**a, &**b], counts::COUNT, 0)),
+        Expr::CountersIn(Some(k), set) => {
+            Some(counter_id(*k).and_then(|k| of(&[set], counts::COUNTERS, k)))
+        }
+        // The kinds of counters and the names of open doors are not what a characteristic says.
+        Expr::Distinct(_, DistinctProp::CounterKinds | DistinctProp::DoorNames) => None,
+        Expr::Distinct(set, p) => {
+            let code = crate::routine::arith::distinct_code(*p);
+            Some(of(&[set], counts::DISTINCT, code))
+        }
+        _ => None,
+    }
 }
 
 /// One counted set's IR filter, zone included: a graveyard its controller
 /// owns (only when `mode` counts objects) or a battlefield set, with the
 /// source's own exclusion dropped there (CR 614.12: it is not on the
-/// battlefield as it enters).
-fn counted_part(set: &ObjSet, mode: u8) -> Result<Filter, Refusal> {
+/// battlefield as it enters), but for the source of a grant (`granted`).
+fn counted_part(set: &ObjSet, mode: u8, granted: bool) -> Result<Filter, Refusal> {
     let battlefield = match set {
         ObjSet::Zone {
             zone: Zone::Graveyard | Zone::Hand,
@@ -676,21 +706,16 @@ fn counted_part(set: &ObjSet, mode: u8) -> Result<Filter, Refusal> {
     if !excluded.is_empty() && !source_only {
         return Err("engine:enter counted filter".into());
     }
+    if granted && source_only && !excluded.is_empty() {
+        let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+        return Ok(Filter::AllOf(vec![f, other]));
+    }
     Ok(f)
 }
 
-/// [`counted`] over one set or the sum of two ("for each other Zombie you
-/// control and each Zombie card in your graveyard", CR 122.6, 614.1c): the
-/// zones differ, so the two sets are one filter of two arms, each naming its
-/// zone, and no object passes both.
-fn counted_sets(
-    rows: &mut Rows,
-    id: u8,
-    sets: &[&ObjSet],
-    st: &Subtypes,
-    mode: u8,
-) -> Result<(), Refusal> {
-    let c = count_row(sets, st, mode)?;
+/// Counter pair 0 of `rows`, or pair 1 when that is taken, is as many counters of `id` as `c` counts
+/// ([`over_objects`]).
+fn counted(rows: &mut Rows, id: u8, c: Cond) -> Result<(), Refusal> {
     if rows.tapped_if.is_some() {
         return Err("engine:enter counted twice".into());
     }
@@ -713,11 +738,12 @@ fn second_count(rows: &mut Rows, id: u8, c: Cond) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The row that counts the objects of `sets` ([`counted_sets`]).
-fn count_row(sets: &[&ObjSet], st: &Subtypes, mode: u8) -> Result<Cond, Refusal> {
+/// The row that counts the objects of `sets` ([`over_objects`]). The zones of two differ, so they are
+/// one filter of two arms, each naming its zone, and no object passes both.
+fn count_row(sets: &[&ObjSet], st: &Subtypes, mode: u8, granted: bool) -> Result<Cond, Refusal> {
     let mut arms = Vec::new();
     for set in sets {
-        arms.push(counted_part(set, mode)?);
+        arms.push(counted_part(set, mode, granted)?);
     }
     // Wrong on purpose under a toggle (CR 122.6): one arm of the sum is dropped.
     if crate::toggle::on("enter-sum-first-arm") {
@@ -942,6 +968,7 @@ pub fn choice_grant(
                 } else {
                     0
                 },
+                ..Grant::NONE
             });
         }
         Ok(())
@@ -965,7 +992,7 @@ fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(),
         if rows.pair1_if.is_some() {
             return Err("engine:enter counters".into());
         }
-        second_count(rows, id, count_row(&[&**set], st, counts::COUNT)?)?;
+        second_count(rows, id, count_row(&[&**set], st, counts::COUNT, false)?)?;
         rows.pair1_if = Some(k);
         return Ok(());
     }

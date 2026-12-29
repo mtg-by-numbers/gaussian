@@ -204,6 +204,7 @@ pub(super) const OUTER: &[&str] = &[
     "EventDestination",
     "Query",
     "BlockPair",
+    "AttachedToCurrentOrLastKnown",
 ];
 
 /// Whether `v` names a creating-body reference that a delayed trigger's body

@@ -438,10 +438,15 @@ fn yard_lands(p: &Value) -> Result<Change, Refusal> {
 
 /// Refuses any term of the permission `p` but the card's own cost.
 fn own_cost(p: &Value) -> Result<(), Refusal> {
+    cost_and(p, &["cost"])
+}
+
+/// [`own_cost`] beside the terms `read` that the caller judges.
+fn cost_and(p: &Value, read: &[&str]) -> Result<(), Refusal> {
     let Some(t) = terms(p) else {
         return Ok(());
     };
-    plain_terms(t, &["cost"])?;
+    plain_terms(t, read)?;
     match t.get("cost") {
         None | Some(Value::Null) => Ok(()),
         Some(Value::Str(c)) if c == "Normal" => Ok(()),
@@ -456,7 +461,7 @@ fn own_cost(p: &Value) -> Result<(), Refusal> {
 /// `PlayLimited` with no limit from a `CastSpell` permission over the affected player's graveyard at
 /// the cards' own costs (CR 601.3).
 fn yard_spells(p: &Value) -> Result<Change, Refusal> {
-    own_cost(p)?;
+    cost_and(p, &["cost", "effects"])?;
     Ok(Change::PlayLimited {
         from: Zone::Graveyard,
         filter: Box::new(joined(p)?),
@@ -481,7 +486,7 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     if p.get("action").and_then(Value::str) != Some("CastSpell") {
         return Err(shape("play permission"));
     }
-    plain_terms(t, &["cost", "during", "limit"])?;
+    plain_terms(t, &["cost", "during", "limit", "effects"])?;
     let once = t
         .get("limit")
         .and_then(|l| l.get("EachTurn"))
@@ -510,6 +515,56 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     })
 }
 
+/// The [`Change::CastEnters`] of a permission's `effects`: the permanent a spell cast by it becomes
+/// enters tapped, or with a finality counter (CR 614.1c, 614.1d, 122.1h). None for a bare
+/// permission, and any other effect refuses.
+fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
+    let Some(effects) = terms(p).and_then(|t| t.get("effects")) else {
+        return Ok(None);
+    };
+    let deny = || shape("play permission rider");
+    let outer = match effects {
+        Value::Null => return Ok(None),
+        e => e.arr().ok_or_else(deny)?,
+    };
+    let [one] = outer else {
+        return if outer.is_empty() {
+            Ok(None)
+        } else {
+            Err(deny())
+        };
+    };
+    let list = (kind(one) == Some("List"))
+        .then(|| args(one).arr())
+        .flatten()
+        .ok_or_else(deny)?;
+    let (mut tapped, mut finality) = (false, false);
+    for term in list {
+        let a = (kind(term) == Some("Term"))
+            .then(|| args(term))
+            .filter(|a| a.get("family").and_then(Value::str) == Some("SpellEffect"))
+            .ok_or_else(deny)?;
+        let operands = a.get("operands").and_then(Value::arr).ok_or_else(deny)?;
+        match (a.get("form").and_then(Value::str), operands) {
+            (Some("EntersTapped"), []) => tapped = true,
+            (Some("EntersWithACounter"), [c]) if finality_counter(c) => finality = true,
+            _ => return Err(deny()),
+        }
+    }
+    if !tapped && !finality {
+        return Err(deny());
+    }
+    crate::fields::read(effects);
+    Ok(Some(Change::CastEnters { tapped, finality }))
+}
+
+/// Whether `c` names the finality counter.
+fn finality_counter(c: &Value) -> bool {
+    kind(c) == Some("Vocabulary")
+        && args(c).get("family").and_then(Value::str) == Some("CounterType")
+        && args(c).get("form").and_then(Value::str) == Some("FinalityCounter")
+}
+
 /// Whether `d` is "during your turn": the affected player is the controller.
 fn own_turn(d: &Value) -> bool {
     kind(d) == Some("One") && matches!(kind(args(d)), Some("AbilityController" | "Affected"))
@@ -535,7 +590,9 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
     let limit = terms(p).and_then(|t| Some((t, t.get("limit")?)));
     let each_turn = |l: &Value| l.get("EachTurn").is_some();
     if let Some((t, _)) = limit.filter(|(_, l)| each_turn(l)) {
-        return Ok(vec![limited(p, t)?]);
+        let mut out = vec![limited(p, t)?];
+        out.extend(cast_enters(p)?);
+        return Ok(out);
     }
     let deny = || shape("play permission");
     let mut out = Vec::new();
@@ -561,6 +618,7 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
             }
             if casts {
                 out.push(yard_spells(p)?);
+                out.extend(cast_enters(p)?);
             }
         }
         Some("Library") => {

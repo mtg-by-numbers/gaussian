@@ -36,6 +36,7 @@ const BEACON_GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: 0,
     flags: 0,
+    ..Grant::NONE
 }];
 
 struct Book;

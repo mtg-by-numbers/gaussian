@@ -8,8 +8,22 @@ use gx_state::store::d06_layers::ChEntry;
 use gx_view::chars;
 use gx_view::derive::View;
 
+/// Whether the `Designate` row `ev` is the event of trigger row `t` of an ability controlled by `ctl`: a player's is
+/// decided here, and `None` is a permanent's, whose subject is still to be tested.
+pub(super) fn designated(t: &gx_prog::spell::Trigger<'_>, ev: &Event, ctl: u8) -> Option<bool> {
+    // CR 726.1: a player's designation names no object.
+    let of_a_player = ev.seat() != SEAT_NONE;
+    let theirs = || super::seat_ok(t.seat, ev.seat(), ctl);
+    match t.on {
+        On::CompletesDungeon => Some(dungeon_done(ev) && theirs()),
+        On::Designated(id) if ev.c() & 0xff != u32::from(id) => Some(false),
+        On::Designated(_) => of_a_player.then(theirs),
+        on => (!monstrous_ok(on, ev)).then_some(false),
+    }
+}
+
 /// Whether a `Designate` row is a permanent becoming monstrous (CR 701.37a).
-pub(super) fn monstrous_ok(on: On, ev: &Event) -> bool {
+fn monstrous_ok(on: On, ev: &Event) -> bool {
     on == On::BecomesMonstrous
         && ev.seat() == SEAT_NONE
         && (ev.c() & 0xff) as u8 == designation::MONSTROUS
@@ -17,7 +31,7 @@ pub(super) fn monstrous_ok(on: On, ev: &Event) -> bool {
 }
 
 /// Whether a `Designate` row counts a dungeon its seat completed (CR 309.7, 701.49c, 704.5t).
-pub(super) fn dungeon_done(ev: &Event) -> bool {
+fn dungeon_done(ev: &Event) -> bool {
     ev.seat() != SEAT_NONE && ev.c() & 0xff == u32::from(gx_state::facts::id::DUNGEONS_DONE)
 }
 

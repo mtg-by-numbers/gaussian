@@ -15,9 +15,9 @@
 use super::ability::{announcement, instructions};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
-use gx_ir::filter::{Filter, ObjRef, Zone};
+use gx_ir::ability::{Ability, PlayerDeed, TriggerEvent};
+use gx_ir::effect::{Body, Effect, KeywordAct, Target, TargetBase, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
@@ -33,6 +33,13 @@ pub fn abilities(a: &Value, one_shot: bool) -> Option<Result<Vec<Ability>, Refus
         a = field(args(a), "ability");
     }
     (kind(a) == Some("Gift")).then(|| lower(args(a), one_shot))
+}
+
+/// The gift's instructions, and that their controller gave it (CR 702.174c).
+fn given(mut gift: Vec<Effect>) -> Vec<Effect> {
+    let did = KeywordAct::Did(PlayerRef::You, PlayerDeed::GivesGift);
+    gift.push(Effect::KeywordAct(Box::new(did)));
+    gift
 }
 
 fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
@@ -51,7 +58,7 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
         // CR 702.174j: the gift is given first.
         let mut effects = vec![Effect::If {
             cond: Cond::GiftPromised,
-            then: gift,
+            then: given(gift),
             otherwise: Vec::new(),
         }];
         let (then, otherwise) = if kept_start(&promised, &unpromised) {
@@ -78,7 +85,7 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
         }
         let mut effects = Vec::with_capacity(gift.len() + 1);
         effects.push(Effect::Intervening(Cond::GiftPromised));
-        effects.extend(gift);
+        effects.extend(given(gift));
         out.push(Ability::Triggered {
             event: TriggerEvent::ZoneChange {
                 from: None,

@@ -25,6 +25,7 @@ use gx_view::ce::part::Program;
 mod deferred;
 #[cfg(test)]
 mod deferred_tests;
+mod divide;
 mod held;
 mod lines;
 mod native;
@@ -204,6 +205,9 @@ pub struct Session<P: Program> {
     /// tag counts over all seats, so it would tell a seat that another one was asked something
     /// (CR 400.2, 103.6).
     asked: [u32; N],
+    /// The amounts given of the division a seat is being asked for, when the session asks for it itself
+    /// (`session::divide`).
+    shares: Vec<u32>,
     /// Each seat's decisions answered (a native seat's `Ctx::ordinal`).
     ordinals: [u32; N],
     /// The decision answered just before the posed one, if any: what tells a
@@ -285,6 +289,7 @@ impl<P: Program> Session<P> {
             told: [0; N + 1],
             decisions: 0,
             asked: [0; N],
+            shares: Vec::new(),
             ordinals: [0; N],
             prev: None,
             dealt,
@@ -370,6 +375,7 @@ impl<P: Program> Session<P> {
 
     /// Records outcome `o` as the session's state, listing a decision once.
     fn settle(&mut self, o: Outcome) {
+        self.shares.clear();
         if let Outcome::Decision(d) = &o
             && let Some(n) = self.asked.get_mut(usize::from(d.answerer))
         {
@@ -542,12 +548,19 @@ impl<P: Program> Session<P> {
         if groups.iter().any(|g| g.len() > 1) && !multi(first.kind) {
             return Err(Refusal::NotMulti);
         }
+        let own = |s: &mut Self| told.then(|| s.sharing()).flatten().filter(|x| x.own);
+        if let Some(s) = own(self) {
+            let id = groups.first().and_then(|g| g.first()).copied();
+            self.share(seat, s, id.ok_or(Refusal::Empty)?)?;
+            return Ok(1);
+        }
         let snap = self.snap();
         let mut rows = Vec::with_capacity(groups.iter().map(Vec::len).sum());
         let mut applied = 0;
         for (k, sent) in groups.iter().enumerate() {
             let head = sent.first().and_then(|&id| self.code(seat, id, told));
-            if k > 0 && !head.is_some_and(|id| self.asks(seat, first.kind, id)) {
+            let asks = head.is_some_and(|id| self.asks(seat, first.kind, id));
+            if k > 0 && (!asks || own(self).is_some()) {
                 break;
             }
             let mut ids = Vec::with_capacity(sent.len());
@@ -577,12 +590,17 @@ impl<P: Program> Session<P> {
             }
             applied += 1;
         }
+        self.close(snap, rows)?;
+        Ok(applied)
+    }
+
+    /// Ends a transaction of the answers `rows`: the concessions that waited for it, the record, every seat's messages.
+    fn close(&mut self, snap: Snap, mut rows: Vec<record::Row>) -> Result<(), Refusal> {
         if let Err(e) = self.flush_deferred(&mut rows) {
             self.restore(snap);
             return Err(e);
         }
-        self.commit(snap, &rows)?;
-        Ok(applied)
+        self.commit(snap, &rows)
     }
 
     /// Whether the posed decision is seat `seat`'s, of kind `kind`, and

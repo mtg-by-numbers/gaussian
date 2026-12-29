@@ -1,0 +1,63 @@
+# b1afaf1c is discarded and cast for its madness cost: as it enters its ability triggers and gives back a card. The
+# other one, cast from the hand, triggers nothing.
+scenario a-real-madness-cost-paid-is-asked-as-the-creature-enters
+cites 702.35a 603.4
+source cr-rule 702.35a
+seats 4
+format commander
+tag keyword madness trigger oracle multiplayer
+def "Card A" oracle b1afaf1c-2311-4fdc-b78c-98bf1892d1de
+def "Card B" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card B" as @o
+card p1 hand "Card A" as @m
+card p1 hand "Card A" as @h
+card p2 graveyard "Card C" as @x
+card p3 graveyard "Card C" as @y
+mana p1 {1}{B}{3}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o discard @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @m battlefield
+zone @x hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h battlefield
+stack 0
+decision p1 priority main1

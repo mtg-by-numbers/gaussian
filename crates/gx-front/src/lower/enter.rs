@@ -71,8 +71,10 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::effect::Counter;
-use gx_ir::enter::{Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant};
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::enter::{
+    Becomes, Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant,
+};
 use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::tokens::CopyExcept;
 use gx_ir::value::Value as Num;
@@ -84,16 +86,14 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         Some("SourceEntering") if enters_prepared(x) => Some(Ok(Ability::EntersPrepared)),
         Some("SourceEntering") => Some(entry(x).map(|e| Ability::Enter(Box::new(e)))),
         Some("Battlefield") => {
-            let grants = match grant_parts(x) {
-                Some((objects, add)) => grant(objects, add).map(|g| vec![g]),
-                None => grants_by_kind(x)?,
-            };
-            Some(grants.map(|grants| {
-                Ability::Enter(Box::new(Entry {
+            let e = match others_enter(x) {
+                Some(e) => e,
+                None => grants_by_kind(x)?.map(|grants| Entry {
                     grants,
                     ..Entry::default()
-                }))
-            }))
+                }),
+            };
+            Some(e.map(|e| Ability::Enter(Box::new(e))))
         }
         _ => None,
     }
@@ -168,31 +168,61 @@ pub fn as_event(x: &Value) -> Result<Ability, Refusal> {
     })))
 }
 
-/// The `(objects, add_counters)` of a battlefield entry grant, or `None` when
-/// the replacement is not an `Enter` of other objects with one `ModifyEvent`
-/// `AddCounters` instruction.
-fn grant_parts(x: &Value) -> Option<(&Value, &Value)> {
+/// How other objects enter with this on the battlefield (CR 614.1c): each instruction says one thing of them
+/// as they enter, a number of counters they have or what they are besides (a
+/// creature type more). `None` when the replacement is not an `Enter` of others or its body says something else.
+fn others_enter(x: &Value) -> Option<Result<Entry, Refusal>> {
     let ev = x.get("event");
     if own_entering(ev) {
         return None;
     }
     let objects = ev?.get("Enter")?.get("objects")?;
-    let [i] = x
-        .get("body")
-        .and_then(|b| b.get("instructions"))
-        .and_then(Value::arr)?
-    else {
-        return None;
+    let parts = x.get("body")?.get("instructions")?.arr()?;
+    let said = |i: &'_ Value| -> Option<Says> {
+        let op = args(i).get("operation")?;
+        if kind(i) != Some("Effect") || kind(op) != Some("ModifyEvent") {
+            return None;
+        }
+        let change = args(op).get("change")?;
+        if let Some(add) = change.get("AddCounters") {
+            return Some(Says::Counters(add.clone()));
+        }
+        Some(Says::Is(change.get("Entry")?.get("Changes")?.clone()))
     };
-    if kind(i) != Some("Effect") {
+    let said: Vec<Says> = parts.iter().map(said).collect::<Option<_>>()?;
+    if said.is_empty() {
         return None;
     }
-    let op = args(i).get("operation")?;
-    if kind(op) != Some("ModifyEvent") {
-        return None;
-    }
-    let add = args(op).get("change")?.get("AddCounters")?;
-    Some((objects, add))
+    Some(said.iter().try_fold(Entry::default(), |mut e, s| {
+        match s {
+            Says::Counters(add) => e.grants.push(grant(objects, add)?),
+            Says::Is(changes) => e.becomes.extend(becomes(objects, changes)?),
+        }
+        Ok(e)
+    }))
+}
+
+/// What one instruction of [`others_enter`] says.
+enum Says {
+    /// They have these counters.
+    Counters(Value),
+    /// They are this besides.
+    Is(Value),
+}
+
+/// What the `objects` that enter are besides, by the `changes` of the text, for as long as they are there
+/// (CR 614.12, 613.1).
+fn becomes(objects: &Value, changes: &Value) -> Result<Vec<Becomes>, Refusal> {
+    let who = filter::filter(&strip_not_same(objects, "Source"))?;
+    let made = super::lanes::arrive_changes::changes_on(changes, 0)?;
+    let one = |e| match e {
+        Effect::Continuous(effect) => Ok(Becomes {
+            who: who.clone(),
+            effect,
+        }),
+        _ => Err(shape("entry change")),
+    };
+    made.into_iter().map(one).collect()
 }
 
 /// "... enters with one counter on it if [test]. Otherwise, it enters with three" (CR 614.1c,
@@ -332,9 +362,9 @@ fn grant_amount(v: &Value) -> Result<Num, Refusal> {
             ]);
             Ok(Num::Count(Box::new(filter::set(&cleaned)?)))
         }
-        // CR 500.4, 614.12: "for each creature that died under your control this turn".
-        Some("EventHistory") => {
-            super::history::number(v).unwrap_or_else(|| Err(shape("entry grant")))
+        // What an entry of its own counts too: a history of the turn, players, different values.
+        Some("EventHistory" | "CountPlayers" | "CountDistinct" | "Aggregate" | "PlayerNumber") => {
+            filter::number(v)
         }
         _ => Err(shape("entry grant")),
     }

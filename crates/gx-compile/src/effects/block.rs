@@ -19,7 +19,9 @@ use gx_prog::combat::Scope as CheckScope;
 const fn uses_reg(r: &Rule) -> bool {
     matches!(
         r,
-        Rule::MustAttackPlayer(_) | Rule::MustBlockObject(ObjRef::Target(_) | ObjRef::EventSubject)
+        Rule::MustAttackPlayer(_)
+            | Rule::CantAttackYou { .. }
+            | Rule::MustBlockObject(ObjRef::Target(_) | ObjRef::EventSubject)
     )
 }
 
@@ -48,6 +50,16 @@ pub(super) fn emit_reg(
     for ch in &x.changes {
         let Change::Rule(r) = ch else { continue };
         match &**r {
+            // CR 508.1c: whose creatures can't attack its controller.
+            Rule::CantAttackYou { .. } => {
+                if t.held(c) > reg || t.next > reg {
+                    return Err("engine:effect X registers".into());
+                }
+                let of = super::live::player_of(&x.on).ok_or("engine:attack where effect set")?;
+                let op = crate::routine::player(&of, t)?;
+                t.lines.push(format!("LOAD r{reg}, {op}"));
+                c.regs = c.regs.max(reg + 1);
+            }
             Rule::MustAttackPlayer(p) => {
                 if t.held(c) > reg || t.next > reg {
                     return Err("engine:effect X registers".into());
@@ -103,9 +115,11 @@ pub(super) fn emit_event_subject_add(
     Ok(())
 }
 
-/// The creatures a live set of effect `x` names, all of a side's (CR 611.2c), or the refusal `err`.
-fn live_creatures(x: &Continuous, err: &str) -> Result<CheckScope, Refusal> {
+/// The one creature that effect `x` is on, or those a live set of it names, all of a side's (CR 611.2c), or
+/// the refusal `err`.
+fn creatures(x: &Continuous, one: bool, err: &str) -> Result<CheckScope, Refusal> {
     match &x.on {
+        _ if one => Some(CheckScope::SelfOnly),
         Recipient::Live(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
@@ -155,16 +169,18 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
             _ => crate::combat::blocked_by_effect(by, st)?,
         },
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
+        // Whose creatures is in the record; every other word about them refuses.
+        Rule::CantAttackYou { owner: false, .. } if super::live::player_of(&x.on).is_some() => {
+            from_regs = true;
+            crate::combat::attack_where_effect(r, st)?
+        }
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),
-        Rule::AssignAsUnblocked { may } if one => {
-            crate::combat::as_unblocked_effect(*may, CheckScope::SelfOnly)
-        }
         Rule::AssignAsUnblocked { may } => {
-            crate::combat::as_unblocked_effect(*may, live_creatures(x, "engine:as unblocked set")?)
+            let scope = creatures(x, one, "engine:as unblocked set")?;
+            crate::combat::as_unblocked_effect(*may, scope)
         }
-        Rule::MustBlock if one => crate::combat::block_require(CheckScope::SelfOnly),
         Rule::MustBlock => {
-            crate::combat::block_require(live_creatures(x, "engine:must block effect set")?)
+            crate::combat::block_require(creatures(x, one, "engine:must block effect set")?)
         }
         Rule::MustBlockObject(_) if !one => {
             return Err("engine:must block object effect set".to_owned());

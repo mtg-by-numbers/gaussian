@@ -156,8 +156,8 @@ pub(super) fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let (prog, v) = (cx.env.derive.prog, cx.d.view());
     let limit = |k| k == kind::UNTAP_LIMIT;
     let mut all = true;
-    player_rules::each_from(prog, cx.g, &v, seat, limit, |r, slot| {
-        let you = chars::controller_at(&v, usize::from(slot)).unwrap_or(seat);
+    player_rules::each_from(prog, cx.g, &v, seat, limit, |r, at| {
+        let you = chars::controller_at(&v, usize::from(at.slot)).unwrap_or(seat);
         all &= out.add((*r, you));
     });
     if !all {

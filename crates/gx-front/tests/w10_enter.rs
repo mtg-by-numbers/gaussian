@@ -72,6 +72,7 @@ fn enters_tapped_lowers() {
             tapped_if: None,
             counters: vec![],
             grants: vec![],
+            becomes: vec![],
             choose: None,
             price: None,
             copy: None,

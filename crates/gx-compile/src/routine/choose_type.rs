@@ -90,7 +90,7 @@ fn latest(t: &Text<'_>, is: impl Fn(u16) -> bool) -> Option<u8> {
 }
 
 /// The register the latest choice of a card name wrote the name to, as [`reg`] for a creature type.
-pub(super) fn name_reg(t: &Text<'_>) -> Option<u8> {
+pub(crate) fn name_reg(t: &Text<'_>) -> Option<u8> {
     latest(t, |imm| gx_prog::op::choose::name_rule(imm).is_some())
 }
 

@@ -1,0 +1,49 @@
+# When card A (Oracle id ecf808fd) attacks it scries for the attacking creatures with flying,
+# whomever they attack: itself and one more, and not the creature without flying.
+scenario a-real-djinn-scries-the-attackers-with-flying
+cites 701.22a
+source cr-rule 701.22a
+seats 4
+format commander
+tag library oracle multiplayer scry
+def "Stand-in Djinn" oracle ecf808fd-4828-497e-b84b-1cb018a9924b
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Djinn" as @d
+card p1 battlefield "Stand-in Thopter" as @a
+card p1 battlefield "Stand-in Giant" as @g
+card p1 library "Filler Card" as @k0
+card p1 library "Filler Card" as @k1
+card p1 library "Filler Card" as @k2
+card p1 library "Filler Card" as @k3
+card p1 library "Filler Card" as @k4
+card p1 library "Filler Card" as @k5
+card p1 library "Filler Card" as @k6
+card p1 library "Filler Card" as @k7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d p2
+p1 attack @a p3
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @k0
+p1 choose @k1
+p1 choose @k0
+
+[expect]
+library p1 @k2 @k3 @k4

@@ -21,7 +21,7 @@ use super::replace_body::step;
 use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, DrawnInstead, Repl};
+use gx_ir::ability::{Ability, DrawnInstead, Repl, Replaced};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -858,6 +858,7 @@ fn printed(a: &Value) -> Option<Effect> {
     let own = match &repl {
         Repl::DrawInstead { instead, .. } => matches!(instead, DrawnInstead::Run(_)),
         Repl::DamageBody(b) => !b.steps.is_empty() && ins.last().is_some_and(unread),
+        Repl::TextInstead(..) => true,
         _ => false,
     };
     if !own && !ins.iter().all(unread) {
@@ -871,8 +872,12 @@ fn printed(a: &Value) -> Option<Effect> {
     {
         return None;
     }
-    // "The next time" is one event: cards are drawn one at a time (CR 121.2).
-    if once && !matches!(repl, Repl::DrawInstead { .. }) {
+    // "The next time" is one event: cards are drawn one at a time (CR 121.2) and a player loses once.
+    let one = matches!(
+        &repl,
+        Repl::DrawInstead { .. } | Repl::TextInstead(Replaced::YourLoss, _)
+    );
+    if once && !one {
         return None;
     }
     Some(Effect::MakePrinted(Box::new(MadePrinted {

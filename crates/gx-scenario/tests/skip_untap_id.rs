@@ -97,7 +97,24 @@ fn object_designation_ids_are_distinct() {
 #[test]
 fn recorded_acts_have_the_engine_numbers() {
     use gx_state::event::emit::act_kind;
-    assert_eq!(gx_prog::enter::acts::ROLLED, act_kind::ROLLED);
+    use gx_prog::enter::acts;
+    for (ours, engine) in [
+        (acts::ROLLED, act_kind::ROLLED),
+        (acts::SEARCHED, act_kind::SEARCHED),
+        (acts::DISCOVERED, act_kind::DISCOVERED),
+        (acts::EVOLVED, act_kind::EVOLVED),
+        (acts::INVESTIGATED, act_kind::INVESTIGATED),
+        (acts::WON_CLASH, act_kind::WON_CLASH),
+        (acts::GAVE_GIFT, act_kind::GAVE_GIFT),
+        (acts::CHOSE_BEARER, act_kind::CHOSE_BEARER),
+    ] {
+        assert_eq!(ours, engine);
+        assert!(act_kind::recorded(ours));
+    }
+    use gx_prog::spell::designated::{MONARCH, RENOWNED};
+    assert_eq!(MONARCH, gx_state::event::designation::MONARCH);
+    assert_eq!(RENOWNED, gx_state::facts::id::RENOWNED);
+    assert!(!act_kind::recorded(act_kind::CREWS));
     assert!(act_kind::recorded(act_kind::ROLLED) && !act_kind::recorded(act_kind::PROLIFERATED));
 }
 

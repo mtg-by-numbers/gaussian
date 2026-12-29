@@ -10,7 +10,7 @@
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md).
 
-use gx_state::event::emit::combat_role;
+use gx_state::event::emit::{act_kind, combat_role};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -20,6 +20,7 @@ use super::attack::{CURSOR, SEAT, pc};
 use super::checks::Active;
 use super::exert::attacker;
 use super::{SlotSet, Unit, kw, ty};
+use crate::act::acts_on;
 use crate::control::step::{Proposed, propose_one};
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
@@ -161,6 +162,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let w = u32::from(link::ENLISTED_BY) | (u32::from(crate::trigger::link::tag(att)) << 16);
     let b = cx.batch()?;
     cx.emit_with(&Event::new(K::LinkSet, b).with_a(obj).with_b(w), &[])?;
+    // CR 702.154c: the attacker enlists the creature as that one is tapped.
+    if acts_on::heard(cx.env.derive.prog) {
+        let ev = acts_on::event(act_kind::ENLISTS, seat, (att, obj));
+        propose_one(cx, f.at, ev)?;
+    }
     Ok(())
 }
 

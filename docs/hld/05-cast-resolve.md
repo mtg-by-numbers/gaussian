@@ -2800,6 +2800,11 @@ permission: over the finished priority listing, in the test of a cast during a
 resolution (608.2g), when a card is suspended (702.62a), and at 601.2e over the
 finished spell. A program without such a card reads one bit of `Program::rare`.
 
+A ban that an effect gives a player may ask about what the effect found as it was made (CR 608.2h, 611.2d): the
+name chosen, a name of an object, or a spell's mana value. The rule has the bit `KEPT` and the effect's record keeps the
+value in `regs[0]`; a rule whose filter reads the chosen name keeps a name id, any other a mana value, for which 0
+is a value like the rest. An object without a name makes no record, one with two names (CR 709.5) makes two.
+
 A spell with `{X}` can escape such a rule by its X (601.3a, 202.3e). The rule is one
 more bound on X in `candidates::feasible::x`, beside the targets and the cost legs, so
 one question decides the listing, the modes, the choice of an alternative cost and the X

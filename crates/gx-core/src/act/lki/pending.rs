@@ -7,11 +7,12 @@ use gx_state::event::emit::{
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::{Lki, Slot};
+use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::zone;
 
-use super::{MAX_SNAPS, canon_chars, slot_kicks};
+use super::target::Packed;
+use super::{MAX_SNAPS, canon_chars};
 use crate::act::ActError;
 use crate::replace::ReplError;
 
@@ -127,21 +128,14 @@ pub(super) fn pending_awaiting<B: ?Sized>(
         .filter(move |&row| r.pending.get(row).is_some_and(|p| awaits(r, p, src)))
 }
 
-/// Builds the staged 36-word `Lki` image of departing slot `src_si` before
+/// Builds the staged 36-word `Lki` image of departing object `p` before
 /// `ZoneMove` `ev` runs, with canonical `chars` bytes (CR 603.3, 608.2h,
 /// 702.33d). The image is 64 bytes: a facts word travels beside it, never in
 /// it (D-ARCH1).
-pub(super) fn pack_image(
-    ev: &Event,
-    src_si: u16,
-    src_slot: &Slot,
-    raw: &[u8],
-    host: u32,
-    controller: u8,
-) -> [u16; TRIG_LKI_WORDS] {
+pub(super) fn pack_image(ev: &Event, p: &Packed<'_>) -> [u16; TRIG_LKI_WORDS] {
     let mut rec = Lki::ZERO;
     rec.old = ev.a;
-    rec.from = src_slot.zone;
+    rec.from = p.slot.zone;
     if ev.event_kind() == Some(K::PopStack) {
         rec.to = zone::NONE;
         rec.new_ref = ObjRef::NONE.to_u32();
@@ -151,16 +145,16 @@ pub(super) fn pack_image(
     } else {
         rec.to = zone::unpack_dest(ev.c()).0;
         rec.new_ref = ObjRef {
-            slot: src_si,
-            incarnation: zone::next_incarnation(src_slot.incarnation),
+            slot: p.si,
+            incarnation: zone::next_incarnation(p.slot.incarnation),
         }
         .to_u32();
     }
-    rec.bits_owner = src_slot.bits_owner;
-    rec.attached = host;
-    rec.chars_copy.copy_from_slice(raw);
-    canon_chars(&mut rec.chars_copy, slot_kicks(src_slot));
-    rec.set_controller(controller);
+    rec.bits_owner = p.slot.bits_owner;
+    rec.attached = p.host;
+    rec.chars_copy.copy_from_slice(p.raw);
+    canon_chars(&mut rec.chars_copy, p.kept);
+    rec.set_controller(p.ctl);
     let mut lki_words = [0u16; TRIG_LKI_WORDS];
     bytes_to_words(&lki_to_bytes(&rec), &mut lki_words);
     lki_words
@@ -169,20 +163,11 @@ pub(super) fn pack_image(
 /// [`pack_image`] followed by the departing object's facts word when it has
 /// one (D-ARCH1): reports whether the words carry it, so the row's cause bit
 /// says so.
-pub(super) fn pack_pending_lki(
-    ev: &Event,
-    src_si: u16,
-    src_slot: &Slot,
-    raw: &[u8],
-    host: u32,
-    controller: u8,
-    facts: u64,
-) -> (LkiWords, bool) {
+pub(super) fn pack_pending_lki(ev: &Event, p: &Packed<'_>) -> (LkiWords, bool) {
     let mut words = [0u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
-    words[..TRIG_LKI_WORDS]
-        .copy_from_slice(&pack_image(ev, src_si, src_slot, raw, host, controller));
-    words[TRIG_LKI_WORDS..].copy_from_slice(&gx_state::facts::to_words(facts));
-    (words, facts != 0)
+    words[..TRIG_LKI_WORDS].copy_from_slice(&pack_image(ev, p));
+    words[TRIG_LKI_WORDS..].copy_from_slice(&gx_state::facts::to_words(p.facts));
+    (words, p.facts != 0)
 }
 
 /// The staging arrays [`record_pending`] fills.

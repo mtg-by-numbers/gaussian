@@ -1,0 +1,87 @@
+# A real giant: an artifact, a legendary creature and a Saga each enter as a 7/7 Dinosaur creature that keeps its own types;
+# an ability that hears a creature with power 3 or greater enter hears each. A Bear is not historic, and a permanent that
+# was there before is not changed (CR 614.12, 613.1d, 613.4b; ruling 2023-10-13).
+scenario a-historic-permanent-enters-as-a-seven-seven-dinosaur-creature
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag enter type power artifact legendary saga oracle
+def "Old Thunder" oracle bc0daba2-c51c-44b0-a4a3-806f2acd9aa6
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Size Watcher" oracle d9a7e5a6-3e41-4fc6-987a-18fe1b9d67dd
+def "Saga" oracle c15bb7eb-aaaa-4468-9641-8f706d6137e8
+
+[setup]
+card p1 battlefield "Old Thunder" as @ot
+card p1 battlefield "Ring" as @r0
+card p1 battlefield "Size Watcher"
+card p1 hand "Ring" as @r1
+card p1 hand "Hound" as @h1
+card p1 hand "Saga" as @s1
+card p1 hand "Bear" as @b1
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r1
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+has-type @r1 creature
+has-type @r1 artifact
+subtype @r1 Dinosaur
+power @r1 7
+toughness @r1 7
+not-type @r0 creature
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @h1
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+subtype @h1 Dog
+subtype @h1 Dinosaur
+power @h1 7
+toughness @h1 7
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @s1
+p1 pass
+p2 pass
+
+[expect]
+has-type @s1 enchantment
+has-type @s1 creature
+subtype @s1 Saga
+subtype @s1 Dinosaur
+power @s1 7
+counter @s1 lore 1
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @b1
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+power @b1 2
+not-subtype @b1 Dinosaur

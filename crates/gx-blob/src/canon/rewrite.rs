@@ -27,16 +27,15 @@ const CARD_LINK_MAX: u16 = 0x00FF;
 /// prepare spell holds the permanent's tag (CR 723.3c).
 const PREPARED_COPY_LINK: u16 = 0x7F70;
 
-/// `gx_core::marks::link::GAME_RULE` and `UNTAP_SKIP`: a row says something of a seat for the rest of the
-/// game or until its next untap step (CR 611.2a), nothing of its owner, the object that wrote it as it
-/// resolved.
-const SEAT_RULE_LINKS: [u16; 2] = [0x7C00, 0x7C02];
+/// `gx_core::marks::link::UNTAP_SKIP`: a row says something of a seat until its next untap step (CR
+/// 611.2a), nothing of its owner, the object that wrote it as it resolved.
+const SEAT_RULE_LINK: u16 = 0x7C02;
 
 /// Whether the owner of a link row with id `link` is no part of the game's state: no reader asks it (mirror
 /// of `gx_core::marks::link`, pinned equal by `crates/gx-scenario/tests/blob_link_tag.rs`).
 #[inline]
 pub const fn is_seat_rule_link(link: u16) -> bool {
-    link == SEAT_RULE_LINKS[0] || link == SEAT_RULE_LINKS[1]
+    link == SEAT_RULE_LINK
 }
 
 /// `gx_core::marks::link::CONVOKED`: each row holds the tag of a creature that

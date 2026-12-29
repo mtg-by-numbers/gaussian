@@ -1,0 +1,66 @@
+# CR 702.6a, 608.2c: a real {1}{W} Equipment (Oracle id
+# f4b3ee43-fc01-425f-8322-29bf6d16cb3f) gives equipped creature +3/+0, equips
+# for {2}, and draws a card when equipped creature attacks if its controller
+# controls three or more attacking creatures (ruling 2025-04-04). The ability triggers
+# on every attack; the number is checked as it resolves.
+scenario real-equip-attack-three-draw-f4b3ee43
+cites 702.6a
+source cr-rule 702.6a
+seats 2
+format duel
+tag oracle equipment combat trigger draw
+def "Stand-in Blade" oracle f4b3ee43-fc01-425f-8322-29bf6d16cb3f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @eq
+card p1 battlefield "Stand-in Bear" as @c1
+card p1 battlefield "Stand-in Bear" as @c2
+card p1 battlefield "Stand-in Bear" as @c3
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @eq target @c1
+
+[expect]
+# The ability is on the stack: no time for a sorcery.
+not-offered activate @eq
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+attached @eq @c1
+power @c1 5
+
+[actions]
+# Combat 1: only 2 attackers -> it triggers, the check on resolution fails, no draw.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @c1 p2
+p1 attack @c2 p2
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+count p1 hand 0
+
+[actions]
+# Combat 2: 3 attackers -> draws 1 card.
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @c1 p2
+p1 attack @c2 p2
+p1 attack @c3 p2
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2

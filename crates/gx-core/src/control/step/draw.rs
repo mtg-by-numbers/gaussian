@@ -38,19 +38,18 @@ pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// The seat's maximum hand size (CR 402.2): seven plus its hand modifier
-/// (902.3) and what the rules about it add or take away ([`player_rules::hand_size`]), and no
-/// maximum at all while one says so.
+/// (902.3) as the rules about it change or set it ([`player_rules::hand_size`]).
 pub fn max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     s: usize,
 ) -> Result<u32, StepError> {
     let m = cx.g.regions().seats.get(s).map_or(0, |x| x.hand_mod);
-    let Some(more) = player_rules::hand_size(cx, s as u8)? else {
+    let Some(most) = player_rules::hand_size(cx, s as u8, HAND_SIZE + m as i32)? else {
         return Ok(u32::MAX);
     };
     // Engine point (CR 703.4n): wrong, the cleanup leaves one card over the maximum.
     let over = i32::from(gx_state::mutant::on("hand-size-off-by-one"));
-    Ok((HAND_SIZE + m as i32 + more + over).max(0) as u32)
+    Ok((most + over).max(0) as u32)
 }
 
 fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {

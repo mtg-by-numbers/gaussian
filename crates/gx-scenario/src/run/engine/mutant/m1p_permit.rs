@@ -109,6 +109,9 @@ group! {
     ExileRuleOwnMana,
     /// "As though they had flash" gives an exiled card no other time to be cast (CR 601.3b broken).
     ExileRuleNoFlash,
+    /// A spell cast by a permission with a rider enters as any other (CR 614.1c broken). Engine point
+    /// `permit-enters-forgotten` in `gx-core::control::cast::price`.
+    PermitEntersForgotten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -143,6 +146,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExileRuleCastsLands, "exile-rule-casts-lands"),
     (M::ExileRuleOwnMana, "exile-rule-own-mana"),
     (M::ExileRuleNoFlash, "exile-rule-no-flash"),
+    (M::PermitEntersForgotten, "permit-enters-forgotten"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -152,6 +156,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PermitEntersForgotten,
+        &["122.1h"],
+        &["a-real-the-artifact-creature-cast-from-the-graveyard-has-a-finality-counter"],
+    ),
+    (
+        M::PermitEntersForgotten,
+        &["614.1c"],
+        &["a-real-an-artifact-cast-from-the-graveyard-enters-tapped"],
+    ),
     (
         M::TopLookedByAll,
         &["401.5"],

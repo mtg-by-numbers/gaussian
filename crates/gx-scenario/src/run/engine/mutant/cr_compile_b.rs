@@ -247,7 +247,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::DiscardsOfEachPlayerAsOne, &["700.1"], &["a-real-creature-deals-damage-once-for-each-player-that-discards-at-the-same-time"]),(
+    (M::DiscardsOfEachPlayerAsOne, &["700.1"], &["a-real-creature-deals-damage-once-for-each-player-that-discards-at-the-same-time"]),(M::DiscardsOfEachPlayerAsOne, &["701.17a"], &["a-real-creature-makes-one-token-for-each-player-who-mills-creatures"]),(
     M::InsteadBranchDropped,
     &["616.1a", "614.15"],
     &["a-self-replacement-applies-before-another-replacement"],

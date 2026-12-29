@@ -408,7 +408,8 @@ gx_tests(
         "trials_a": 4,
         "trials_b": 4,
         "trials_c": 4,
-        "asked": 4,
+        # Plays every board; 203 s of 300 s on 4 threads at 13,537 boards on a busy machine.
+        "asked": 8,
         "leaves": 4,
         "packed": 4,
         "proof": 1,

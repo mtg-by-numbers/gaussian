@@ -1,0 +1,37 @@
+# CR 603.7c: the real Equipment (Oracle id 8b56efee)
+# was attached to nothing as it was sacrificed: no creature is sacrificed at the next end step.
+scenario a-real-equipment-on-no-creature-takes-nothing
+cites 603.7c 608.2h
+source cr-rule 603.7c
+seats 4
+format commander
+tag delayed sacrifice attach oracle multiplayer
+def "Stand-in Wings" oracle 8b56efee-bdc8-4516-9c0d-b28ca1b0a918
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Cub" as @c
+card p1 battlefield "Stand-in Wings" as @e
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @e graveyard
+zone @c battlefield

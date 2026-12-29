@@ -84,7 +84,14 @@ impl Row {
     /// Whether any filter of this face asks whether an object was cast
     /// (`Program::reads_was_cast`, CR 601.2a).
     pub fn reads_was_cast(&self) -> bool {
-        self.any_filter_at_all(Filter::reads_was_cast)
+        // CR 614.1c: an entry grant asks where the spell of what enters was cast from.
+        let grants = self
+            .enter
+            .grants
+            .iter()
+            .filter_map(gx_prog::enter::Grant::row);
+        let mut rows = grants.filter_map(|k| self.repl_filters.get(usize::from(k)));
+        self.any_filter_at_all(Filter::reads_was_cast) || rows.any(Filter::reads_cast_from)
     }
 
     /// Whether two targets of this face must share a creature type (`Program::shares_target_types`,
@@ -119,6 +126,27 @@ impl Row {
     /// and no effect gives the ability to another one.
     pub fn enchants_player(&self) -> bool {
         self.mech.enchant & crate::mech::attach::ENCHANT_PLAYER != 0
+    }
+
+    /// Whether a routine of this face asks whether an object is equipped, enchanted or modified (CR 700.9),
+    /// which it may do of one that left ([`gx_prog::side::WORN_KEPT`]).
+    pub fn tests_worn(&self) -> bool {
+        let routines = core::iter::once(&self.words)
+            .chain(self.abilities.iter().map(|a| &a.words))
+            .chain(self.triggers.iter().map(|t| &t.words));
+        routines
+            .into_iter()
+            .any(|w| in_words(w, Filter::reads_worn))
+    }
+
+    /// Whether a trigger of this face hears an act written only for it ([`gx_prog::side::ACTS_ON`]).
+    pub fn hears_acts_on(&self) -> bool {
+        use gx_prog::{enter::acts, spell::acts_on};
+        (self.triggers.iter()).any(|t| match t.on {
+            spell::On::ObjectActs(k) => k != acts_on::EVOLVED,
+            spell::On::Acts(k) => k == acts::SEARCHED,
+            _ => false,
+        })
     }
 
     fn asks_cond(&self, asks: impl Fn(&spell::Cond) -> bool + Copy) -> bool {
@@ -173,6 +201,6 @@ impl Row {
 /// `reads` holds: a filter operand names its first word, not its length, so
 /// every offset is tried. A word run that merely decodes as one only turns the
 /// record on.
-fn in_words(words: &[u32], reads: impl Fn(&Filter) -> bool) -> bool {
+pub(super) fn in_words(words: &[u32], reads: impl Fn(&Filter) -> bool) -> bool {
     (0..words.len()).any(|k| Filter::decode(&words[k..]).is_some_and(|f| reads(&f)))
 }

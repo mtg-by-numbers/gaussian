@@ -1,0 +1,52 @@
+# At its controller's upkeep card A (Oracle id c75e55f2) makes each opponent lose life and scries,
+# both for the zombies its controller has. It is itself none. With two, each of the three opponents
+# loses 2.
+scenario a-real-god-scries-the-life-each-opponent-lost
+cites 701.22a
+source cr-rule 701.22a
+seats 4
+format commander
+tag library oracle multiplayer scry
+def "Stand-in God" oracle c75e55f2-fd6c-4816-9d96-21eeb8369aff
+def "Stand-in Corpse" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+
+[setup]
+card p1 battlefield "Stand-in God" as @s tapped
+card p1 battlefield "Stand-in Corpse" as @z0 tapped
+card p1 battlefield "Stand-in Corpse" as @z1 tapped
+card p1 library "Filler Card" as @k0
+card p1 library "Filler Card" as @k1
+card p1 library "Filler Card" as @k2
+card p1 library "Filler Card" as @k3
+card p1 library "Filler Card" as @k4
+card p1 library "Filler Card" as @k5
+card p1 library "Filler Card" as @k6
+card p1 library "Filler Card" as @k7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 38
+life p3 38
+life p4 38
+
+[actions]
+p1 choose done
+p1 choose @k1
+
+[expect]
+library p1 @k1 @k0 @k2

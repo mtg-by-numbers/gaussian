@@ -8,6 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::continuous::Continuous;
 use crate::cost::CostPart;
 use crate::effect::Counter;
 use crate::filter::{CardType, Colour, Filter};
@@ -28,6 +29,16 @@ pub struct Grant {
     /// The number of counters: a constant or the count of a set taken before
     /// the batch (CR 614.12).
     pub amount: Value,
+}
+
+/// "Each other creature you control enters as a Mutant in addition to its other types" (CR 614.1c, 614.12):
+/// what a permanent makes of the others that enter.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Becomes {
+    /// Which entering objects.
+    pub who: Filter,
+    /// What they are besides, for as long as they are there.
+    pub effect: Continuous,
 }
 
 /// "If it's a creature, it enters with a +1/+1 counter on it", said by the effect that puts the
@@ -254,6 +265,8 @@ pub struct Entry {
     /// Replacements on how other objects its controller puts onto the
     /// battlefield enter with counters (CR 614.1c, 614.12).
     pub grants: Vec<Grant>,
+    /// What the others its controller puts onto the battlefield are besides as they enter.
+    pub becomes: Vec<Becomes>,
     /// The choice it makes as it enters; `None` when it makes none
     /// (CR 614.1c, 614.12).
     pub choose: Option<Choose>,

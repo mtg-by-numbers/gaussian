@@ -165,6 +165,9 @@ pub const HOST_MATCHES: u16 = 0x0004;
 /// ability, not the [`MAX_PER_TURN_N`] marks of a fixed most, so the count is
 /// not capped.
 pub const MAX_PER_COUNT: u16 = 0x8000;
+/// With [`MAX_PER_COUNT`]: the uses are counted and nothing limits them (CR 602.2), for an ability
+/// whose text asks how often it was activated this turn. The filter is not read.
+pub const COUNT_ONLY: u16 = 0x4000;
 /// Blight `n` as a cost (CR 701.68a): one `Choose` decision over the
 /// creatures the activator controls, the chosen one gaining `n` -1/-1 counters
 /// at once. `n` is the counters, never the picks (one creature): see

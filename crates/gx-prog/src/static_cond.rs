@@ -87,6 +87,14 @@ pub const COMPOUND: u8 = 26;
 /// The static's controller has the seat designation `Program::static_cond_arg`.0 (CR 702.195b,
 /// 611.3a): its id, a bit of the seat's `designations`.
 pub const HAS_DESIGNATION: u8 = 27;
+/// The static's controller has completed at least `n` dungeons (CR 309.7, 611.3a).
+pub const DUNGEONS_DONE: u8 = 28;
+/// The flag of a [`CONTROLS_AT_LEAST`] row, in the place of a card type, that counts the counters on the
+/// permanents that pass its filter and not the permanents (CR 122.1, 611.3a).
+pub const COUNTERS_ON_THEM: u16 = 1 << 15;
+/// `Program::static_cond_arg`.0 of a [`HAND_AT_LEAST`] row that asks for more cards in hand than each
+/// opponent has instead (CR 402.3, 611.3a).
+pub const MORE_THAN_EACH_OPPONENT: u16 = 1;
 /// Top bit of the count byte of `Program::static_cond_arg`: negates the gate's
 /// answer (CR 611.3a, 508.1c, 509.1b). Read through `ce::cond::arg` and
 /// `ce::cond::negated`, never raw.
@@ -129,6 +137,8 @@ pub fn touch(code: u8, arg: u16, filter: Option<&Filter>, theirs: bool) -> Touch
     if r.always {
         return Touch::ALL;
     }
+    // What every player holds is asked, so whose static it is makes no difference (CR 402.3).
+    let theirs = theirs && !(code == HAND_AT_LEAST && arg == MORE_THAN_EACH_OPPONENT);
     let mut t = Touch::of(r.slot | r.seat & !TALLIES);
     if r.slot | r.own != 0 {
         t = t.and(Touch::at(r.zones));
@@ -495,7 +505,7 @@ pub const fn gate(code: u8) -> Gate {
         }
         CONTROLS_COMMANDER => row(COMMANDERS, w::CONTROLS_COMMANDER, Walk, None, DYN | ENT),
         LIFE_AT_LEAST | LIFE_OVER_START => row(LIFE, w::SEAT_LIFE, Walk, None, WALK),
-        HAS_DESIGNATION => row(MARK, w::SEAT_LIFE, Walk, None, WALK),
+        HAS_DESIGNATION | DUNGEONS_DONE => row(MARK, w::SEAT_LIFE, Walk, None, WALK),
         MAX_SPEED => row(MARK, w::SEAT_LIFE, Walk, None, DYN | ENT),
         UNLESS_OTHER_POWER => row(PERMANENTS.at(z::ALL), 0, Elsewhere, None, 0),
         SOURCE_ATTACKING => row(FIGHTS, w::SOURCE_ATTACKING, Build, None, DYN),

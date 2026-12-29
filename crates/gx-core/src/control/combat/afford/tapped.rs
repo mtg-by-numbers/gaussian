@@ -438,6 +438,7 @@ mod table_tests {
             cond::CONTROLS_COMMANDER
             | cond::LIFE_AT_LEAST
             | cond::HAS_DESIGNATION
+            | cond::DUNGEONS_DONE
             | cond::LIFE_OVER_START
             | cond::SOURCE_ATTACKING
             | cond::HOST_CONTROLLER_MONARCH

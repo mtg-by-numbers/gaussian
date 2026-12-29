@@ -157,25 +157,7 @@ impl Exec<'_> {
                     return Err(ExecError::Operand { pc, op });
                 }
                 if x >= SEAT_LIMIT {
-                    if op == Opcode::Undesignate && id as u8 == OBJ_SUSPECT {
-                        return self.unsuspect(g, x, pc);
-                    }
-                    if op == Opcode::Designate && id as u8 == OBJ_EXERT {
-                        return self.exert(g, x, v, pc);
-                    }
-                    if op == Opcode::Designate && is_untap_lock(id as u8) {
-                        return self.skip_next_untap(g, x, (id as u8, v), pc);
-                    }
-                    if id as u8 == OBJ_PREPARED {
-                        return self.prepare(g, d, x, op == Opcode::Designate, pc);
-                    }
-                    if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
-                        return self.stage_obj_act(g, x, v, c, pc);
-                    }
-                    if let Some(des) = flag_of(id as u8) {
-                        return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
-                    }
-                    return Err(ExecError::Unsupported(op));
+                    return self.designate_object(g, d, x, (op, id, v), pc);
                 }
                 let s = Self::seat(g, x, pc, op)?;
                 // CR 800.4a, 726.4, 101.3: a seat that left the game cannot be
@@ -194,6 +176,57 @@ impl Exec<'_> {
                 self.designate(g, s, id as u8, v, op == Opcode::Designate, pc)
             }
         }
+    }
+
+    /// `DESIGNATE` or `UNDESIGNATE`, `op`, of the object `x` with the designation or act `id` and its value `v`.
+    fn designate_object<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        x: u32,
+        (op, id, v): (Opcode, u16, u32),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if id == u16::from(gx_prog::enter::DESIGNATE_ACT) && op == Opcode::Designate {
+            return self.obj_did(x, v, pc);
+        }
+        if op == Opcode::Undesignate && id as u8 == OBJ_SUSPECT {
+            return self.unsuspect(g, x, pc);
+        }
+        if op == Opcode::Designate && id as u8 == OBJ_EXERT {
+            return self.exert(g, x, v, pc);
+        }
+        if op == Opcode::Designate && is_untap_lock(id as u8) {
+            return self.skip_next_untap(g, x, (id as u8, v), pc);
+        }
+        if id as u8 == OBJ_PREPARED {
+            return self.prepare(g, d, x, op == Opcode::Designate, pc);
+        }
+        if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
+            return self.stage_obj_act(g, x, v, c, pc);
+        }
+        if let Some(des) = flag_of(id as u8) {
+            return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
+        }
+        Err(ExecError::Unsupported(op))
+    }
+
+    /// `DESIGNATE obj, DESIGNATE_ACT, kind`: stages the `Act` of `kind`, `a` the object and `seat` the ability's
+    /// controller (CR 603.2, 702.100b).
+    fn obj_did(&mut self, obj: u32, kind: u32, pc: u16) -> Result<(), ExecError> {
+        let kind = u8::try_from(kind).ok().filter(|&k| act_kind::recorded(k));
+        let op = Opcode::Designate;
+        let Some(kind) = kind else {
+            return Err(ExecError::Operand { pc, op });
+        };
+        let ev = Event::new(K::Act, 0)
+            .with_a(obj)
+            .with_seat(self.ctx_of(Ctx::Controller) as u8)
+            .with_cause(kind);
+        self.stage(ev, pc)
     }
 
     /// `DESIGNATE obj, OBJ_CONNIVED | OBJ_CREWED | DESIGNATE_EXPLORED, seat` (CR

@@ -44,6 +44,10 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if body::is_moved(e.routine) {
         return behind_move(g, ch, rows, (at, &ev), (e, b));
     }
+    if matches!(ev.event_kind(), Some(K::SeatLeaves | K::ZoneMove)) {
+        let you = filters::doer_of(g, ch, e).filter(|&s| !crate::exec::each::left(g, s));
+        return in_place(rows, (at, you), e, b);
+    }
     if ev.event_kind() != Some(K::DamageDealt) {
         return Ok(());
     }
@@ -341,6 +345,32 @@ fn number<G: EmitStore + Source + ?Sized>(
         return c.map_or(0, |c| u32::try_from(chars::size_of(&c, false)).unwrap_or(0));
     }
     crate::exec::counters::counters_on(g, si, (what & 0xFF) as u8)
+}
+
+/// The loss of the game or the destruction at row `at` becomes the text of `e`, which `you` follow behind every
+/// other row, for all that goes on at that time goes on first (CR 104.3, 614.6, 701.8a, 704.3). It names the
+/// object that was to be destroyed ([`super::drawn::replaced`]).
+fn in_place(
+    rows: &mut Rows<'_>,
+    (at, you): (usize, Option<u8>),
+    e: &ReplEntry,
+    b: &body::Body,
+) -> Result<(), ReplError> {
+    let Some(you) = you.filter(|_| !dropped()) else {
+        rows.remove(at);
+        return Ok(());
+    };
+    let ev = rows.ev.get_mut(at).ok_or(ReplError::Staging)?;
+    if b.steps[0].act != act::RUN {
+        return Err(ReplError::Staging);
+    }
+    let it = match affected(ev) {
+        Affected::Obj(it) => it,
+        _ => 0,
+    };
+    *ev = super::drawn::after_damage(ev.batch, (e.source, b.steps[0].what), 1, you).with_c(it);
+    rows.result |= super::result::MODIFIED;
+    Ok(())
 }
 
 /// The steps of `b` in place of the draw `ev` of row `at` (CR 121.6, 614.6). They stand where the

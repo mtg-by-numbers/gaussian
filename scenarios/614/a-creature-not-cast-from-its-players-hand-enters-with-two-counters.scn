@@ -1,0 +1,52 @@
+# A real planeswalker: a creature cast from the hand gets nothing, the same creature put back from exile two counters, one
+# put from the graveyard two, and a token none (CR 614.12, 601.2a, 111.1).
+scenario a-creature-not-cast-from-its-players-hand-enters-with-two-counters
+cites 614.12 614.1c 601.2a
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter cast token oracle
+def "Mask Walker" oracle f4a64308-5f24-47c0-83f9-ee16a3b4f143
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pair Maker" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Shift" oracle 6879f5ce-7a1b-4606-bad1-885779b0d456
+def "Bone Call" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+
+[setup]
+card p1 battlefield "Mask Walker" counter loyalty 4
+card p1 hand "Bear" as @b1
+card p1 graveyard "Raider" as @r1
+card p1 hand "Shift" as @sh
+card p1 hand "Bone Call" as @rd
+card p1 hand "Pair Maker" as @pair
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+await @s1 "Soldier"
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 pass
+p2 pass
+
+[expect]
+counter @b1 +1/+1 0
+
+[actions]
+p1 cast @sh target @b1
+p1 pass
+p2 pass
+p1 cast @rd target @r1
+p1 pass
+p2 pass
+p1 cast @pair
+p1 pass
+p2 pass
+
+[expect]
+counter @b1 +1/+1 2
+counter @r1 +1/+1 2
+counter @s1 +1/+1 0

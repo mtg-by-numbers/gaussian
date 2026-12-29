@@ -45,17 +45,25 @@ pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X | KE
 
 /// The other object of event `ev`, beside the one its trigger is about (CR 603.2), 0 for an event
 /// that has none: the spell or ability a permanent or a player became the target of, the ability that
-/// was activated, or the source of damage. The one place that says which event carries one, and where.
+/// was activated, the source of damage, or what an object becomes attached to or does something to. The one place that says which event carries one, and where.
 pub(super) fn event_other(ev: &Event) -> u32 {
     if ev.kind == K::DamageDealt as u8 {
         return ev.a;
     }
-    let targeted = ev.kind == K::Act as u8
+    if ev.kind == K::Attach as u8 {
+        return ev.b;
+    }
+    let named = ev.kind == K::Act as u8
         && matches!(
             ev.cause,
-            act_kind::BECOMES_TARGET | act_kind::PLAYER_TARGETED | act_kind::ACTIVATED
+            act_kind::BECOMES_TARGET
+                | act_kind::PLAYER_TARGETED
+                | act_kind::ACTIVATED
+                | act_kind::CREWS
+                | act_kind::SADDLES
+                | act_kind::ENLISTS
         );
-    if targeted { ev.b } else { 0 }
+    if named { ev.b } else { 0 }
 }
 
 /// Marks with [`KEEPS_OTHER`] each match in `m` of an ability that names the other object of its
@@ -709,10 +717,10 @@ pub(super) fn batch_in_matches(idx: &TrigIndex<'_>, e: &TrigEntry, m: &Matches) 
         .any(|x| same_ability(&idx.entry(x.entry as usize), e))
 }
 
-/// Whether the card `card` of a "a player discards one or more cards" row
-/// ([`this::PER_PLAYER`](gx_prog::spell::this::PER_PLAYER) on an `On::Discard` row) is of a player no
+/// Whether the card `card` of a "a player discards (or mills) one or more cards" row
+/// ([`this::PER_PLAYER`](gx_prog::spell::this::PER_PLAYER) on an `On::Discard` or `On::Mills` row) is of a player no
 /// earlier match of the same ability is about (CR 603.2c): that player's discards trigger it too. A
-/// card is discarded by its owner (CR 701.9a, 400.3).
+/// card is discarded or milled by its owner (CR 701.9a, 701.17a, 400.3).
 #[cold]
 #[inline(never)]
 pub(super) fn opens_new_discarder<G: EmitStore + ?Sized>(
@@ -723,7 +731,8 @@ pub(super) fn opens_new_discarder<G: EmitStore + ?Sized>(
 ) -> bool {
     use gx_prog::spell::{On, this};
     let row = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD);
-    if !row.is_some_and(|t| t.on == On::Discard && t.this & this::PER_PLAYER != 0) {
+    let discards = |on| matches!(on, On::Discard | On::Mills);
+    if !row.is_some_and(|t| discards(t.on) && t.this & this::PER_PLAYER != 0) {
         return false;
     }
     let slots = g.regions().slots;
@@ -766,14 +775,27 @@ pub fn other_object<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<ObjRe
     crate::exec::Exec::group_member_at(g, at)
 }
 
+/// The `GET` properties that [`beside`] reads.
+pub(crate) const BESIDE: [u8; 3] = {
+    use gx_prog::filter::prop::{ACTIVATED_THIS_TURN, EVENT_OTHER, GIVEN_BY};
+    [GIVEN_BY, EVENT_OTHER, ACTIVATED_THIS_TURN]
+};
+
 /// What the ability on the stack `on` names beside its event's members, as an operand: the `GET`
-/// property `p` is its giver ([`giver`]) or the event's other object ([`other_object`]).
+/// property `p` is its giver ([`giver`]), the event's other object ([`other_object`]), or how often
+/// it was activated this turn.
 pub(crate) fn beside<G: EmitStore + ?Sized>(g: &mut G, on: u32, p: u8) -> Option<u32> {
     if p == gx_prog::filter::prop::GIVEN_BY {
         return giver(g, on);
     }
+    if p == gx_prog::filter::prop::ACTIVATED_THIS_TURN {
+        return crate::control::activate::activated_this_turn(g, on);
+    }
     let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(on))?;
-    other_object(g, usize::from(si)).map(ObjRef::to_u32)
+    other_object(g, usize::from(si))
+        .map(ObjRef::to_u32)
+        // CR 614.6: the object that a text is about which is followed in place of its event.
+        .or_else(|| crate::control::replace::replaced(g))
 }
 
 /// The object that gave the ability on the stack `on` to its source (CR 113.10, 201.5a): a full

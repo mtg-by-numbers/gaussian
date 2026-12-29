@@ -808,15 +808,25 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
     let rebase = |op: &mut Op| match op {
         Op::GrantTrigger(k) => *k += own as u8,
         Op::GrantActivated(k) => *k = map[usize::from(*k)],
-        Op::GrantStatic(k) | Op::SeatStatic(k) => *k += own_st as u8,
+        Op::GrantStatic(k) | Op::SeatStatic(k, _) => *k += own_st as u8,
         _ => {}
     };
     each_op(row, rebase);
+    texts_of_replacements(row, own as u16);
+    made_in_place_of_draws(row)
+}
+
+/// Puts the row of its text, behind the face's `own` triggers, in each replacement that has one, and whether that
+/// text spends the permanent it belongs to (CR 616.1).
+fn texts_of_replacements(row: &mut Row, own: u16) {
     let steps = row.repl_bodies.iter_mut().flat_map(|b| &mut b.steps);
     for s in steps.filter(|s| s.act == gx_prog::repl::body::act::RUN) {
-        s.what += own as u16;
+        s.what += own;
+        let text = row.triggers.get(usize::from(s.what));
+        if text.is_some_and(crate::replace::drawn::spends_its_own) {
+            s.on = gx_prog::repl::body::on::SOURCE;
+        }
     }
-    made_in_place_of_draws(row)
 }
 
 /// Puts the row of its routine in each replacement that an effect makes for a draw to come: until here it held the

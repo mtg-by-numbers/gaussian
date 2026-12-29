@@ -106,7 +106,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 59] = [
+    let table: [Row; 60] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -152,6 +152,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(CantPlayLands, "player rule", pr),
         rr(DecidesBlocks, "player rule", pr),
         rr(HandSizeBy(-1), "player rule", pr),
+        rr(HandSizeIs(gx_ir::value::Value::Fixed(8)), "player rule", pr),
         rr(CantBeTargeted(Filter::Spell), "player rule", pr),
         rr(CantActivateSome(gx_ir::rule::Activated::NotMana, Filter::Any), "player rule", pr),
         rr(CantCrew, "player rule", pr),
@@ -220,6 +221,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
             LoyaltyMay(..) | CantBlockUnless(_) => {}
             MayStayTapped | CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_)
+            | HandSizeIs(_)
             | CantBeRegenerated
             | CantHappen(_)
             | DecidesBlocks

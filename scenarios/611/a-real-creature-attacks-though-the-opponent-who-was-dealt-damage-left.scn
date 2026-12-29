@@ -1,0 +1,59 @@
+# CR 102.2, 611.3a, 800.4i: p2 was dealt damage and left the game: an opponent has been dealt damage, and the creature may
+# attack p3. In p1's next turn only p1 is dealt damage, and it may not.
+scenario a-real-creature-attacks-though-the-opponent-who-was-dealt-damage-left
+cites 611.3a 800.4i
+source cr-rule 611.3a
+seats 4
+format commander
+tag static history combat damage oracle multiplayer
+def "Red Raider" oracle a10e5b31-c9c1-45ca-85cc-4a50ed8c4946
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Red Raider" as @raider
+card p1 battlefield "Pinger" as @ping
+card p1 battlefield "Bear" as @bear
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @ping
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 concede
+p1 pass-to p1 begin-combat
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @raider p3
+
+[actions]
+p1 attack done
+p1 pass-to p3 main1
+p3 pass-to p1 main1
+p1 activate @ping
+p1 choose target p1
+p1 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+decision p1 attackers
+offered attack @bear p3
+not-offered attack @raider p3

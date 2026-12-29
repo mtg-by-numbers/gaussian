@@ -58,7 +58,7 @@ fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
     if super::is_viewer(f.seat) {
         return;
     }
-    let mut slots: Vec<usize> = Vec::new();
+    let mut slots: Vec<u16> = Vec::new();
     {
         let r = EmitStore::regions(f.g);
         let Some(fr) = gx_core::control::frame_at(r.frames, r.control.used, p.decision.frame)
@@ -66,16 +66,19 @@ fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
             return;
         };
         let at = usize::from(fr.at);
-        let seen =
-            seat_view::round_picks(r.frames, at, r.slots, f.seat, N, |slot, _| slots.push(slot));
+        let seen = seat_view::round_picks(r.frames, at, r.slots, f.seat, N, |slot, _| {
+            slots.push(slot as u16)
+        });
         if seen.is_none() {
             return;
         }
     }
+    // The set lists them by slot (CR 708.5).
+    f.arrange(&mut slots);
     o.arr_at("picked");
     for slot in slots {
         o.obj();
-        object(o, f, slot);
+        object(o, f, usize::from(slot));
         o.end_obj();
     }
     o.end_arr();
@@ -127,6 +130,31 @@ fn write_about(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
     if let (true, Some(later)) = (write_known(o, f, "about", n.object), n.later) {
         o.int("later", i64::from(later));
     }
+}
+
+/// Whom one amount of a creature's combat damage is asked for (CR 510.1c, 510.1d).
+pub(crate) struct About {
+    /// The creature or planeswalker that takes the amount.
+    pub(crate) object: u32,
+    /// How many creatures come after it in the division.
+    pub(crate) later: usize,
+    /// Who was given how much of it so far.
+    pub(crate) given: Vec<(u32, u32)>,
+}
+
+/// Writes `"about"`, the creature that takes the amount asked for, `"later"`, how many come after it, and `"given"`, who
+/// has how much of the same damage: empty when a division starts, and when it starts anew.
+pub(crate) fn write_share(o: &mut Out, f: &mut For<'_>, a: &About) {
+    obj_ref(o, f, "about", a.object);
+    o.int("later", a.later as i64);
+    o.arr_at("given");
+    for &(to, n) in &a.given {
+        o.obj();
+        obj_ref(o, f, "obj", to);
+        o.int("n", i64::from(n));
+        o.end_obj();
+    }
+    o.end_arr();
 }
 
 /// Writes `"min"` and `"max"`, the remaining pick bounds of a `Choose`

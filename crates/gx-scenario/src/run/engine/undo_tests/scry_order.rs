@@ -10,6 +10,10 @@ fn every_answer_of_a_long_scry_is_undone_saved_and_loaded() {
         "701/a-scry-of-six-orders-both-ends-out-of-sight",
         "401/a-real-scry-of-two-hides-the-cards-from-who-had-seen-them",
         "401/a-real-surveil-of-two-hides-the-kept-cards-from-who-had-seen-them",
+        "701/a-real-scry-of-seven-orders-both-ends-out-of-sight",
+        "701/a-real-scry-of-twelve-and-one-of-six-name-every-place",
+        "701/a-real-surveil-of-more-than-the-library-holds-takes-all-of-it",
+        "701/a-real-scry-ends-with-the-player-who-leaves-in-the-middle-of-it",
     ] {
         each_action_undone_and_forked(name);
     }

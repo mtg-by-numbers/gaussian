@@ -216,6 +216,7 @@ pub(super) fn row(
             per_types: 0,
             per_subtype: per.as_deref().map_or(0, |p| ids.id(p)),
             flags,
+            ..Grant::NONE
         });
     }
     Ok(())

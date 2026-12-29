@@ -1,0 +1,39 @@
+# Oracle id 75348d55-99cd-4dab-97be-1f818c43a69d: an artifact that is no creature enters tapped too.
+scenario a-real-an-artifact-cast-from-the-graveyard-enters-tapped
+cites 614.1c
+source cr-rule 614.1c
+seats 2
+format duel
+tag cast zones counters oracle
+def "Card C" oracle 75348d55-99cd-4dab-97be-1f818c43a69d
+def "Card M" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Card R" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Card L" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card L" as @p1l0
+card p1 battlefield "Card L" as @p1l1
+card p1 battlefield "Card L" as @p1l2
+card p1 battlefield "Card L" as @p1l3
+card p1 battlefield "Card C" as @src
+card p1 graveyard "Card R" as @r
+card p1 graveyard "Card M" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @r grave-limited
+castable-as @m grave-limited
+
+[actions]
+p1 cast @r as grave-limited
+p1 pass
+p2 pass
+
+[expect]
+zone @r battlefield
+tapped @r
+not-castable-as @m grave-limited

@@ -1,0 +1,62 @@
+# CR 603.7c: p2 took the creature
+# the real Equipment (Oracle id 8b56efee) was on, so p1 can't sacrifice it at the beginning of the next end step.
+scenario a-real-equipment-takes-no-bearer-that-another-player-took
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag delayed sacrifice attach control oracle multiplayer
+def "Stand-in Wings" oracle 8b56efee-bdc8-4516-9c0d-b28ca1b0a918
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ray" oracle adf41d29-403d-4936-9689-3148d103e700
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Cub" as @c
+card p1 battlefield "Stand-in Cub" as @o
+card p2 battlefield "Stand-in Cub" as @x
+card p1 battlefield "Stand-in Wings" as @e attached @c
+card p2 hand "Stand-in Ray" as @r
+card p2 battlefield "Stand-in Isle" as @i0
+card p2 battlefield "Stand-in Isle" as @i1
+card p2 battlefield "Stand-in Isle" as @i2
+card p2 battlefield "Stand-in Isle" as @i3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @i0
+p2 activate @i1
+p2 activate @i2
+p2 activate @i3
+p2 cast @r target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @c p2
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @c battlefield
+zone @o battlefield
+controller @c p2

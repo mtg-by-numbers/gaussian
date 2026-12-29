@@ -75,7 +75,7 @@ impl Stamp {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pair, Stamp, StoodIn};
+    use super::{PICKER_VERSION, Pair, Stamp, StoodIn};
 
     fn stood(pairs: &[(&str, &str)], commander: bool) -> StoodIn {
         StoodIn {
@@ -101,7 +101,9 @@ mod tests {
         );
         assert_eq!(
             none.json(),
-            "{\"picker\": 2, \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \"digest\": \"0000000000000000\"}"
+            format!(
+                "{{\"picker\": {PICKER_VERSION}, \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \"digest\": \"0000000000000000\"}}"
+            )
         );
     }
 

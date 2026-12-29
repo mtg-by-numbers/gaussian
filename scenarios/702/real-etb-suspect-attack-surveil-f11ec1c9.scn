@@ -1,0 +1,61 @@
+# CR 701.60a, 701.25a: a real 3/2 creature (Oracle id
+# f11ec1c9-347d-4d79-aaa9-5919db5f9044) suspects up to one other target
+# creature its controller controls on entry, and surveils 1 once whenever one
+# or more suspected creatures its controller controls attack.
+scenario real-etb-suspect-attack-surveil-f11ec1c9
+cites 702.111a
+source cr-rule 702.111a
+seats 2
+format duel
+tag oracle trigger suspect surveil combat
+def "Stand-in Rogue" oracle f11ec1c9-347d-4d79-aaa9-5919db5f9044
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Rogue" as @rogue
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 library "Stand-in Bear" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rogue
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @ally
+not-offered choose @rogue
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+
+[expect]
+suspected @ally
+has-keyword @ally menace
+not-suspected @rogue
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ally p2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p1 choose @top
+p1 pass
+p2 pass
+
+[expect]
+zone @top graveyard

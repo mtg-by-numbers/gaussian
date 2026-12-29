@@ -1,0 +1,96 @@
+# ee302659 asks as it enters whether it escaped. Cast from the hand it is sacrificed. Cast from the graveyard for
+# its escape cost it stays. Returned to the hand and cast again it is a new object that did not escape.
+scenario a-real-creature-that-did-not-escape-is-sacrificed-and-an-escaped-one-stays
+cites 702.138b 400.7
+source cr-rule 702.138b
+seats 4
+format commander
+tag keyword escape trigger oracle multiplayer
+def "Card A" oracle ee302659-59ed-4eef-babe-451b9ccf7f14
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @t
+card p1 graveyard "Card B" as @g1
+card p1 graveyard "Card B" as @g2
+card p1 graveyard "Card B" as @g3
+card p1 graveyard "Card B" as @g4
+card p1 graveyard "Card B" as @g5
+card p1 graveyard "Card B" as @g6
+card p1 graveyard "Card B" as @g7
+card p1 graveyard "Card B" as @g8
+card p1 graveyard "Card B" as @g9
+card p1 graveyard "Card B" as @g10
+mana p1 {G}{G}{G}{G}{U}{U}{U}{U}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+stack 0
+
+[actions]
+p1 cast @t as escape
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+stack 0
+
+[actions]
+p1 op MOVE @t hand
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+stack 0

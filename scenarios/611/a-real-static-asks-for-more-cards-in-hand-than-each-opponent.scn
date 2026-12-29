@@ -1,0 +1,105 @@
+# CR 402.3, 611.3a, 800.4a: more cards in hand than each opponent, so a tie with one of them is not
+# enough, whatever the others hold. When the player who has as many leaves the game, their hand is asked no
+# more. The trigger that the bonus gives is there in combat (CR 510.2) and gains life once.
+scenario a-real-static-asks-for-more-cards-in-hand-than-each-opponent
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static hand concede oracle multiplayer
+def "Quiet Spirit" oracle 709a8bf0-bd0b-4ee0-9c06-98b7551447b5
+def "Heir" oracle bbf07bec-9c02-455b-885d-7cb5fc77b5de
+def "Night Monk" oracle d1c222fe-0ca7-415b-a28a-3b704df53d66
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Two More" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+autopay
+card p1 battlefield "Isle" x 3
+card p3 battlefield "Isle" x 3
+card p1 battlefield "Quiet Spirit" as @spirit
+card p1 battlefield "Heir" as @heir
+card p1 battlefield "Night Monk" as @monk
+card p2 battlefield "Night Monk" as @monk2
+card p1 hand "Two More" as @draw
+card p1 hand "Filler Card" x 2
+card p2 hand "Filler Card" x 2
+card p3 hand "Two More" as @draw3
+card p3 hand "Filler Card" x 2
+card p4 hand "Filler Card"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+power @spirit 2
+not-keyword @spirit flying
+power @heir 2
+power @monk 4
+power @monk2 4
+
+[actions]
+p1 cast @draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @spirit 4
+toughness @spirit 4
+has-keyword @spirit flying
+power @heir 3
+toughness @heir 5
+power @monk 7
+toughness @monk 6
+power @monk2 4
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @draw3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+power @spirit 2
+not-keyword @spirit flying
+power @heir 2
+power @monk 4
+
+[actions]
+p3 concede
+
+[expect]
+power @spirit 4
+has-keyword @spirit flying
+power @heir 3
+power @monk 7
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p4 pass
+p1 attack @heir p2
+p1 attack done
+p1 pass
+p2 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p4 pass
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+life p2 37
+life p1 43

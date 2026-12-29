@@ -11,7 +11,7 @@ use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::ability::Repl;
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{
-    CardType, ChosenQuality, Filter, KeywordFamily, PlayerRef, PlayerSet, Prop, Zone,
+    CardType, ChosenQuality, Filter, KeywordFamily, ObjRef, PlayerRef, PlayerSet, Prop, Zone,
 };
 use gx_ir::flow::Cond;
 use gx_ir::rule::Activated;
@@ -216,8 +216,39 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
 pub(super) fn change(who: PlayerSet, c: &Value) -> Option<Repl> {
     single_rule(who, c, true)
         .or_else(|| single_rule(who, c, false))
-        // CR 607.2: a choice belongs to a permanent, and an effect has none that keeps it.
-        .filter(|r| matches!(r, Repl::CantCast { spells, .. } if !reads_choice(spells)))
+        // CR 607.2: a choice belongs to a permanent, and an effect has none that keeps it; the name
+        // chosen in the same resolution is one the effect itself keeps.
+        .filter(|r| {
+            let own = |f: &Filter| *f == Filter::ChosenName || !reads_choice(f);
+            matches!(r, Repl::CantCast { spells, .. } if own(spells))
+        })
+        .or_else(|| kept(c).map(|spells| Repl::CantCast { who, spells }))
+}
+
+/// The spells of a ban about something the effect finds once, as it is made (CR 608.2h, 611.2d): the
+/// name of a target, or the mana value of the spell its trigger is about.
+fn kept(c: &Value) -> Option<Filter> {
+    let ("Prohibit", act) = only(tagged(c, 2, "PlayerRule")?)? else {
+        return None;
+    };
+    let ("CastSpell", cast) = only(act)? else {
+        return None;
+    };
+    let f =
+        (cast.obj()?.len() == 2 && cast.get("from")?.is_null()).then(|| cast.get("filter"))??;
+    if let Some(s) = tagged(f, 2, "Shares") {
+        // CR 603.2: "that spell's mana value", in a cast trigger's body.
+        let spell =
+            kind(s.get("with")?) == Some("EventSubject") && crate::lower::evsubj::in_cast_body();
+        let values = s.obj()?.len() == 2 && s.get("property")?.str() == Some("ManaValues");
+        return (values && spell).then(|| {
+            let value = Expr::Of(Prop::ManaValue, ObjRef::EventSubject);
+            Filter::Compare(Prop::ManaValue, Cmp::Eq, IrVal::Expr(Box::new(value)))
+        });
+    }
+    tagged(f, 2, "SharesNameWith")?;
+    let spells = filter::filter(f).ok()?;
+    matches!(spells, Filter::SharesNameWith(ObjRef::Target(_))).then_some(spells)
 }
 
 /// The ban `a` is, alone or under a condition on the turn.

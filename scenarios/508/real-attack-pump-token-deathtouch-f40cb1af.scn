@@ -1,0 +1,49 @@
+# CR 508.1, 613.4c: a real 1/4 creature (Oracle id
+# f40cb1af-3db6-4e90-830f-86ff4b60e239) gives a target creature its controller
+# controls +1/+0 until end of turn whenever they attack, plus deathtouch if
+# that creature is a token. Both options are played.
+scenario real-attack-pump-token-deathtouch-f40cb1af
+cites 508.1
+source cr-rule 508.1
+seats 2
+format duel
+tag oracle trigger combat token keyword
+def "Stand-in Rabbit" oracle f40cb1af-3db6-4e90-830f-86ff4b60e239
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Rabbit" as @rab
+card p1 battlefield "Stand-in Bear" as @nt
+card p1 battlefield "Stand-in Bear" as @tk token
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+turn p1 begin-combat
+
+[actions]
+# Combat 1: target nontoken -> +1/+0, no deathtouch.
+p1 pass
+p2 pass
+p1 attack @nt p2
+p1 attack done
+p1 choose target @nt
+p1 pass
+p2 pass
+
+[expect]
+power @nt 3
+not-keyword @nt deathtouch
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+# Combat 2: target token -> +1/+0 AND deathtouch.
+p1 pass
+p2 pass
+p1 attack @tk p2
+p1 choose target @tk
+p1 pass
+p2 pass
+
+[expect]
+power @tk 3
+has-keyword @tk deathtouch

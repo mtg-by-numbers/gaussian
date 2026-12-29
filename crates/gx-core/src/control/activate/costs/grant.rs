@@ -54,7 +54,8 @@ use super::super::plain;
 /// Where the frame keeps the key (two bytes: `from` and `face`, a spell's alone).
 pub(in crate::control::activate) const KEY: usize = offset_of!(CastFrame, from);
 
-/// The granted abilities one walk of a permanent lists that a key can name.
+/// The most granted abilities one walk of a permanent lists: only those asked for ([`given`]), so
+/// that the others a permanent has take no place.
 const LISTED: usize = 16;
 
 /// One granted ability as the layer-6 walk gives it: its routine, the timestamp of the grant,
@@ -62,14 +63,18 @@ const LISTED: usize = 16;
 /// abilities of" a set, the card it is of (0 for any other).
 type Given = (u16, u32, u32, usize, u32);
 
-/// The abilities other than mana abilities that effects gave the permanent in `slot`, in the walk's
-/// order, and how many; `None` when the walk failed or there are more than [`LISTED`]. A mana
-/// ability has no key, so it takes no place in the list; it is counted in the last field.
+/// The abilities that `wanted` picks among those that effects gave the permanent in `slot`, in the walk's
+/// order, and how many; `None` when the walk failed or there are more than [`LISTED`] of them. A mana
+/// ability has no key, so it takes no place in the list; it is counted in the place of the others.
 fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
+    wanted: impl Fn(&Given) -> bool,
 ) -> Option<([Given; LISTED], usize)> {
     let prog = cx.env.derive.prog;
+    // Engine point (CR 602.5c, 113.2c): wrong, an ability is not found among more than sixteen given ones.
+    let every = gx_state::mutant::on("given-ability-lost-among-many");
+    let mut others = 0usize;
     let mut list = [(0u16, 0u32, 0u32, 0usize, 0u32); LISTED];
     let (mut n, mut all, mut over) = (0usize, 0usize, false);
     let env = &mut *cx.env;
@@ -85,19 +90,25 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             match s.op {
                 // CR 113.10b: a removal drops every grant before it.
-                Op::RemoveAll => (n, all, over) = (0, 0, false),
+                Op::RemoveAll => (n, all, over, others) = (0, 0, false, 0),
                 Op::GrantActivated | Op::GrantTrigger => {
                     let r = s.arg as u16;
                     let Some(ab) = prog.ability_by_routine(r) else {
                         return;
                     };
                     all += 1;
+                    let one = (r, s.ts, s.src, all - 1, s.of);
                     if ab.mana {
+                        return;
+                    }
+                    others += 1;
+                    over |= every && others > LISTED;
+                    if !wanted(&one) {
                         return;
                     }
                     match list.get_mut(n) {
                         Some(d) => {
-                            *d = (r, s.ts, s.src, all - 1, s.of);
+                            *d = one;
                             n += 1;
                         }
                         None => over = true,
@@ -110,7 +121,12 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (walked.is_ok() && !over).then_some((list, n))
 }
 
-/// The mark value of grant `j` of `list`; 0 past the seventh of one timestamp.
+/// The mark value of grant `j` of `list`, which has every grant of its timestamp; 0 past the seventh of one
+/// timestamp.
+///
+/// Known limit: a card in the sets of two statics of one permanent gives each ability twice with one
+/// timestamp, and when the first static goes the second one's takes its mark. No two cards with a limit or
+/// a count reach that today.
 fn mark(list: &[Given], j: usize) -> u16 {
     let Some(&(_, ts, ..)) = list.get(j) else {
         return 0;
@@ -139,8 +155,9 @@ pub(super) fn key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     find(cx, slot, routine, at).map_or(0, |(list, j)| mark(&list, j))
 }
 
-/// The abilities [`given`] to the permanent in `slot` and which of them is the one at place `at` with
-/// routine `routine`; `None` for a printed one.
+/// The abilities [`given`] to the permanent in `slot` with the timestamp of the one at place `at` with
+/// routine `routine`, and which of them is that one; `None` for a printed one. Two walks: the first finds
+/// the ability, the second those that share its timestamp.
 fn find<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
@@ -153,9 +170,13 @@ fn find<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let face = plain::face_of(cx.g, &*cx.d, prog, slot);
     let own = face.map_or(0, |(card, f)| act_sets::own_count(prog, card, f));
     let j = usize::from(i.checked_sub(own)?);
-    let (list, n) = given(cx, slot)?;
+    let (one, 1) = given(cx, slot, |g| (g.0, g.3) == (routine, j))? else {
+        return None;
+    };
+    let ts = one.first()?.1;
+    let (list, n) = given(cx, slot, |g| g.1 == ts)?;
     (list.iter().take(n))
-        .position(|g| (g.0, g.3) == (routine, j))
+        .position(|g| g.3 == j)
         .map(|k| (list, k))
 }
 
@@ -220,7 +241,8 @@ fn by_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     src: ObjRef,
     (routine, key): (u16, u16),
 ) -> Result<Given, StepError> {
-    let found = given(cx, src.slot).and_then(|(list, n)| {
+    let near = |g: &Given| (g.1 ^ u32::from(key)) & 0x1FFF == 0;
+    let found = given(cx, src.slot, near).and_then(|(list, n)| {
         let of = |j: &usize| list.get(*j).is_some_and(|g| g.0 == routine) && mark(&list, *j) == key;
         let mut all = (0..n).filter(of);
         let j = all.next().filter(|_| key != 0 && all.next().is_none())?;

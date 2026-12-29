@@ -1,0 +1,58 @@
+# CR 701.71a, 603.2: a real {1}{B} legendary enchantment (Oracle id
+# f3087daa-d2ff-4227-abff-3398da6297af) empowers Jace 2 on entry (creating a
+# 0-loyalty planeswalker token with [-1]: surveil 1 and [-3]: draw a card if
+# none exists), and puts a loyalty counter on each planeswalker its controller
+# controls whenever a creature they control dies.
+scenario real-etb-empower-jace-death-loyalty-f3087daa
+cites 701.71a
+source cr-rule 701.71a
+seats 2
+format duel
+tag oracle empower token planeswalker trigger
+def "Stand-in Way" oracle f3087daa-d2ff-4227-abff-3398da6297af
+def "Stand-in Sac" oracle 0a57ac2e-276b-41ea-89f4-287f530114c6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Way" as @way
+card p1 battlefield "Stand-in Sac" as @sac
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{B}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @way
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+token @jace "Jace"
+loyalty @jace 2
+
+[actions]
+# Sacrifice a creature: death trigger adds a loyalty counter (2 -> 3).
+p1 activate @sac sacrifice @bear
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard
+loyalty @jace 3
+offered activate @jace 1
+
+[actions]
+# Activate [-3] to draw a card.
+p1 activate @jace ability 1
+p1 pass
+p2 pass
+
+[expect]
+stale @jace
+count p1 hand 1

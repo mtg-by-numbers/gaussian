@@ -40,7 +40,7 @@ pub(super) fn record_source<B: ?Sized>(
     if !on_stack && !(pending_any && pending_awaiting(r, ev.a).next().is_some()) {
         return Ok(());
     }
-    let (words, facts) = pack_pending_lki(ev, p.si, p.slot, p.raw, p.host, p.ctl, p.facts);
+    let (words, facts) = pack_pending_lki(ev, p);
     let image = PendingImage::new(words, facts, left::awaited(r, prog, stack, ev.a));
     let on_stack = if stack.is_empty() {
         Ok(())
@@ -121,7 +121,7 @@ where
             let r = g.regions();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
             let pending_any = has_pending(r.pending.len(), r.pending_free);
-            let Some(p) = packed(&r, &v, ev, true) else {
+            let Some(p) = packed(&r, (&v, prog), ev, true) else {
                 continue;
             };
             let at = (ev, &p);

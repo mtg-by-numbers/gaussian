@@ -730,6 +730,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::EventAmount => seen.event_amount = true,
             Expr::IdentityColours(_)
             | Expr::PlayersLost
+            | Expr::TimesActivated
             | Expr::RollDie(_)
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
@@ -958,6 +959,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)
+        | Effect::RemoveDamage(s)
         | Effect::CantBeRegenerated(s)
         | Effect::Transform(s)
         | Effect::Convert(s)
@@ -1022,6 +1024,7 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         }
         KeywordAct::ExtraTurn(p)
         | KeywordAct::RingTempts(p)
+        | KeywordAct::Did(p, _)
         | KeywordAct::AttackNextTurn { player: p, .. }
         | KeywordAct::GetCitysBlessing(p)
         | KeywordAct::SkipNext { player: p, .. }
@@ -1042,7 +1045,7 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         }
         KeywordAct::Airbend(o) => obj_ref(*o, seen),
         KeywordAct::AirbendEach(s) => obj_set(s, seen),
-        KeywordAct::Monstrosity(n) => value(n, seen),
+        KeywordAct::Monstrosity(n) | KeywordAct::Evolve(n) => value(n, seen),
         KeywordAct::PhaseOut(s)
         | KeywordAct::Pair(s)
         | KeywordAct::TurnFaceUp(s)
@@ -1125,6 +1128,10 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::RollDice(x) => {
+            player_ref(x.who, seen);
+            value(&x.times, seen);
+        }
         Effect::FlipCoins(f) => {
             player_ref(f.who, seen);
             if let gx_ir::effect::FlipTimes::Number(n) = &f.times {

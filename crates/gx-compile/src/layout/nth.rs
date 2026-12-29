@@ -86,6 +86,11 @@ fn tally(
             &mut c.watches,
             st,
         )?,
+        // CR 701.16a: each time they investigate counts once.
+        (On::Acts(gx_prog::enter::acts::INVESTIGATED), _) if n == 1 => {
+            let edge = WatchEdge::Investigated;
+            routine::m1p::history::watch_in(edge, &Filter::Any, &mut c.watches, st)?
+        }
         // No M1 card gains or loses life a second or later time in a turn:
         // the tally counts points, so "the second time" is not the tally's `2`.
         (On::GainLife, _) => return Err("engine:nth life gain".into()),
@@ -166,11 +171,11 @@ fn first_batch(ev: &TriggerEvent, watches: &mut Vec<Watch>, st: &Subtypes) -> Re
     routine::m1p::history::batches_of(edge, &cards, watches, st)
 }
 
-/// Whether the first time each turn of `ev` is counted by a watch: a surveil, a cycled card, any batch of discards, and a
-/// batch of cards put into a graveyard from anywhere ([`first_batch`]). So is an upkeep (CR 500.9): the
+/// Whether the first time each turn of `ev` is counted by a watch: a surveil, an investigation, a cycled card, any batch of
+/// discards, and a batch of cards put into a graveyard from anywhere ([`first_batch`]). So is an upkeep (CR 500.9): the
 /// once-each-turn mark would take an added one for the first if the source came late.
 fn by_watch((on, batch): (On, bool), ev: &TriggerEvent) -> bool {
-    on == On::Surveils
+    matches!(on, On::Surveils | On::Acts(_))
         || matches!(
             ev,
             TriggerEvent::Discarded { cycled: true, .. }

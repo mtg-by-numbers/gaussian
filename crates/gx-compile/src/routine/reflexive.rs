@@ -125,14 +125,26 @@ thread_local! {
     /// Set while [`row`] compiles a reflexive trigger's row: its body may read
     /// the first trigger's event group, which `REFLEX` carries (CR 603.12).
     static IN_ROW: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Set while that row is the text followed in place of an object's event, which names the object
+    /// (CR 614.6).
+    static NAMES_REPLACED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Runs `f`, which compiles the row ([`row`]) of a text in place of an event of an object.
+pub(crate) fn in_place<T>(f: impl FnOnce() -> T) -> T {
+    let was = NAMES_REPLACED.with(|c| c.replace(true));
+    let r = f();
+    NAMES_REPLACED.with(|c| c.set(was));
+    r
 }
 
 /// Whether the trigger row about to compile is a reflexive trigger's row
-/// ([`row`]). Clears the mark, so a row compiled inside that one (the trigger
-/// a token it creates grants, CR 111.1, 603.2) is an ordinary row again.
+/// ([`row`]), and whether it is one of [`in_place`]. Clears the marks, so a row compiled inside that
+/// one (the trigger a token it creates grants, CR 111.1, 603.2) is an ordinary row again.
 /// Taken before the row's body compiles.
-pub(crate) fn take_in_row() -> bool {
-    IN_ROW.with(|c| c.replace(false))
+pub(crate) fn take_in_row() -> (bool, bool) {
+    let replaced = NAMES_REPLACED.with(|c| c.replace(false));
+    (IN_ROW.with(|c| c.replace(false)), replaced)
 }
 
 /// Whether a reflexive trigger in `list` (nested lists included) reads the

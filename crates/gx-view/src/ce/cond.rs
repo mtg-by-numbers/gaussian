@@ -451,7 +451,9 @@ mod table_tests {
                 true,
             ),
             sc::HOST_MATCHES => (0, d::HOST_CHARS, true, false, 2, false, true, true, true),
-            sc::HAS_DESIGNATION => (0, d::SEAT_LIFE, true, false, 2, false, true, true, true),
+            sc::HAS_DESIGNATION | sc::DUNGEONS_DONE => {
+                (0, d::SEAT_LIFE, true, false, 2, false, true, true, true)
+            }
             sc::MAX_SPEED => (0, d::SEAT_LIFE, true, false, 1, false, true, true, true),
             sc::START_YOUR_ENGINES => (z::ALL, 0, false, false, 0, false, false, false, false),
             sc::OPPONENT_SEAT_COUNTERS => (

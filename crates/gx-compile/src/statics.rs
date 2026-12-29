@@ -203,8 +203,9 @@ pub enum Op {
     /// rebased as [`Op::GrantTrigger`] is.
     GrantStatic(u8),
     /// The static ability `n` among those the card gives is a player's, for as long as the
-    /// effect lasts (CR 611.2a; `Effect::SeatAbility`): no object has it.
-    SeatStatic(u8),
+    /// effect lasts (CR 611.2a; `Effect::SeatAbility`): no object has it. For a part read from the
+    /// registers the second number says what of the first X register it keeps (`gx_prog::player_rule::kept`).
+    SeatStatic(u8, u8),
     /// Layer 7b non-CDA counted base size (CR 604.3a, 613.4b): bit 0 sets
     /// power, bit 1 sets toughness.
     SetBasePtCount(u64, u8),
@@ -300,9 +301,9 @@ pub struct StaticRow {
     /// Whether this static works from its owner's graveyard instead of the
     /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
     pub yard: bool,
-    /// The watch a `TURN_HISTORY` condition counts, when it is no fixed tally: `arg` holds its
-    /// local id until the program's link lists it.
-    pub watch: Option<gx_prog::spell::tally::Watch>,
+    /// The watches its `TURN_HISTORY` conditions count, those that are no fixed tally: `arg`, or a leaf of
+    /// the tree, holds the local id until the program's link lists it.
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
     /// Player rules carried by a granted static ability (empty for printed
     /// statics, whose rules live on `Row::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
@@ -704,6 +705,10 @@ fn cond_arg(
         Some(&StaticCond::LinkedCreatureCard(n)) => (cond::LINKED_CREATURE_CARD, (0, n)),
         // CR 611.3a, 109.4: a count over any type, its filter beside the row (`gate`).
         Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
+        // CR 611.3a, 122.1: the counters on them, by the same row and filter.
+        Some(&StaticCond::CountersAmong { n, .. }) => {
+            (cond::CONTROLS_AT_LEAST, (cond::COUNTERS_ON_THEM, n))
+        }
         // CR 611.3a, 303.4: the host's filter rides beside the row (`gate`).
         Some(StaticCond::HostMatches(_)) => (cond::HOST_MATCHES, (0, 0)),
         // CR 611.3a, 122.1: the source's own filter rides beside the row.
@@ -714,19 +719,19 @@ fn cond_arg(
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
         Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
+        // CR 611.3a, 402.3: every player's hand is counted in the walk.
+        Some(StaticCond::MostCardsInHand) => {
+            (cond::HAND_AT_LEAST, (cond::MORE_THAN_EACH_OPPONENT, 0))
+        }
+        // CR 611.3a, 309.7: a number the seat keeps.
+        Some(&StaticCond::DungeonsCompleted(n)) => (cond::DUNGEONS_DONE, (0, n)),
         // CR 611.3a, 700.5: the symbols are counted in the walk.
         Some(&StaticCond::DevotionAtLeast(mask, n)) => {
             // Wrong compile (CR 700.5): a symbol of any colour counts.
             let any = 0b1_1111 * u8::from(crate::toggle::on("devotion-gate-any-colour"));
             (cond::DEVOTION_AT_LEAST, (u16::from(mask | any), n))
         }
-        // CR 611.3a, 500.4: the controller's tally id rides in the mask.
-        Some(&StaticCond::TurnHistory(h, n)) => {
-            let id = crate::routine::m1p::history::activation_tally(&YOU, h)?;
-            (cond::TURN_HISTORY, (id, n))
-        }
-        // CR 611.3a, 500.4: the controller's watch, listed beside the row (`cond_watch`).
-        Some(&StaticCond::Watched(_, _, n)) => (cond::TURN_HISTORY, (watch_local(0), n)),
+        Some(c) if of_this_turn(c) => (cond::TURN_HISTORY, turn_count(c)?),
         // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
         Some(StaticCond::MaxSpeed) if crate::toggle::on("max-speed-static-gate-dropped") => FREE,
         Some(StaticCond::MaxSpeed) => (cond::MAX_SPEED, (0, 0)),
@@ -743,6 +748,8 @@ fn cond_arg(
             | StaticCond::DefenderCounters(..)
             | StaticCond::DefenderControlsMost(_)
             | StaticCond::PowersAtLeast { .. }
+            | StaticCond::TurnHistory(..)
+            | StaticCond::Watched(..)
             | StaticCond::All(_)
             | StaticCond::Any(_)
             | StaticCond::SomePlayer(..)),
@@ -783,21 +790,50 @@ fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The watch that rides beside a `Watched` row.
-fn cond_watch(
-    c: Option<&StaticCond>,
-    st: &Subtypes,
-) -> Result<Option<gx_prog::spell::tally::Watch>, Refusal> {
+/// Whether `c` is a count of this turn, a fixed tally or a watch (CR 500.4).
+fn history(c: &StaticCond) -> bool {
+    matches!(c, StaticCond::TurnHistory(..) | StaticCond::Watched(..))
+}
+
+/// Whether `c` asks for a count of this turn, the controller's or some opponent's (CR 102.2).
+fn of_this_turn(c: &StaticCond) -> bool {
+    let theirs = PlayerSet::Opponents(PlayerRef::You);
+    history(c) || matches!(c, StaticCond::SomePlayer(of, x) if *of == theirs && history(x))
+}
+
+/// The argument of the `TURN_HISTORY` row of `c` (CR 611.3a, 500.4): the tally's id in the mask, that of
+/// a watch until [`name_watch`] names it, and the least count. Some opponent's is the same with a flag.
+fn turn_count(c: &StaticCond) -> Result<(u16, u8), Refusal> {
     match c {
-        Some(StaticCond::Watched(edge, f, _)) => {
-            let mut one = Vec::with_capacity(1);
-            crate::routine::m1p::history::watch_of_source(*edge, f, &mut one, st)?;
-            Ok(one.pop())
+        &StaticCond::TurnHistory(h, n) => {
+            Ok((crate::routine::m1p::history::activation_tally(&YOU, h)?, n))
         }
-        Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(_, inner)) => {
-            cond_watch(Some(inner), st)
+        StaticCond::SomePlayer(_, x) => {
+            let (id, n) = turn_count(x)?;
+            Ok((id | gx_prog::spell::tally::ANY_OPPONENT, n))
         }
-        _ => Ok(None),
+        StaticCond::Watched(_, _, n) => Ok((watch_local(0), *n)),
+        _ => Err(outside_layers(c)),
+    }
+}
+
+/// Lists the watch that the row of `c` counts, if it counts one, in `watches`, and names it in `arg`.
+fn name_watch(
+    c: &StaticCond,
+    arg: &mut (u16, u8),
+    watches: &mut Vec<gx_prog::spell::tally::Watch>,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    match c {
+        StaticCond::Watched(edge, f, _) => {
+            let id = crate::routine::m1p::history::watch_of_source(*edge, f, watches, st)?;
+            arg.0 = arg.0 & gx_prog::spell::tally::ANY_OPPONENT | id;
+            Ok(())
+        }
+        StaticCond::Not(x) | StaticCond::AltCostPaid(_, x) | StaticCond::SomePlayer(_, x) => {
+            name_watch(x, arg, watches, st)
+        }
+        _ => Ok(()),
     }
 }
 
@@ -809,9 +845,9 @@ fn cond_gate(
     st: &Subtypes,
 ) -> Result<Option<gx_prog::filter::Filter>, Refusal> {
     Ok(match c {
-        Some(StaticCond::ControlsWhere { filter, .. }) => {
-            Some(gate::filter(filter, parts, st, "controls where")?)
-        }
+        Some(
+            StaticCond::ControlsWhere { filter, .. } | StaticCond::CountersAmong { filter, .. },
+        ) => Some(gate::filter(filter, parts, st, "controls where")?),
         Some(StaticCond::HostMatches(filter)) => {
             Some(gate::filter(filter, parts, st, "host matches")?)
         }
@@ -983,6 +1019,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayRevealed { .. }
         | Change::PlayFromExile { .. }
         | Change::LookFaceDown
+        | Change::CastEnters { .. }
         | Change::NoLifeGain
         | Change::NoLifeLoss => crate::routine::m1p::change(c)?,
         // Built above (`made`), but a rule for players has no part.
@@ -1030,7 +1067,7 @@ pub fn row_with(
         arg: gate.arg,
         cond_filter: gate.filter.or(size),
         cond_tree: gate.tree,
-        watch: cond_watch(needed, st)?,
+        watches: gate.watches,
         ..StaticRow::default()
     })
 }

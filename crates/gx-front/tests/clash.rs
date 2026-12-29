@@ -89,11 +89,10 @@ const SINGLE: [(&str, Option<&str>); 23] = [
 
 /// Cards beside a clash that keep a refusal by name: the outcome read after
 /// the clash, and the triggers on one (#4760, PR 2); pool cards only.
-const KEPT: [(&str, &str); 4] = [
+const KEPT: [(&str, &str); 3] = [
     ("0e2a283b-c06a-4b54-a627-5b4959318b1a", "PlayerEvent::Clashes"),
     ("229b1e23-8e91-46e8-b0c3-1c5b2c9411da", "PlayerEvent::Clashes"),
     ("317ab0b3-1163-4893-a881-4c397feb213d", "shape:clash players"),
-    ("6d19e2bb-2e5f-4e55-bb86-de01ea35263d", "PlayerEvent::WinsClash"),
 ];
 
 #[test]

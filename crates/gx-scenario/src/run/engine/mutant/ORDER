@@ -17,7 +17,7 @@ replace::Replace + SCOPED + POINTS
 leave::Leave + SCOPED
 combat::Combat
 keyword::Keyword
-copies::Copies
+copies::Copies + POINTS
 trig_faces::TrigFaces
 commander::Commander
 attach::Attach + HOMES + SCOPED

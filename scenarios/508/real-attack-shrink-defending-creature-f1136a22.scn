@@ -1,0 +1,57 @@
+# CR 508.1, 603.2, 613.4c: a real 2/1 creature (Oracle id
+# f1136a22-b202-4688-a44c-a9979c91261a) shrinks a target creature controlled by
+# the defending player by -3/-0 until end of turn. Four seats verify a third
+# seat's creature is not offered.
+scenario real-attack-shrink-defending-creature-f1136a22
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag oracle trigger combat multiplayer
+def "Stand-in Frog" oracle f1136a22-b202-4688-a44c-a9979c91261a
+def "Stand-in Brute" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 battlefield "Stand-in Frog" as @frog
+card p2 battlefield "Stand-in Brute" as @b2
+card p3 battlefield "Stand-in Brute" as @b3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @frog p2
+
+[expect]
+decision p1 choose
+offered choose @b2
+not-offered choose @b3
+
+[actions]
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b2 0
+toughness @b2 3
+power @b3 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 main1
+
+[expect]
+power @b2 3

@@ -64,6 +64,11 @@ pub mod counted {
     pub const COUNTERS: u8 = 9;
     /// The life total of the controller, 0 for less (CR 119.1, 107.1b).
     pub const LIFE: u8 = 10;
+    /// The opponents whose own this-turn tally `conds[1].value` is one or more (CR 102.2, 119.3).
+    pub const OPPONENTS_WITH: u8 = 11;
+    /// The different values among the objects of the property `conds[1].value`
+    /// ([`crate::filter::values`]; CR 205.3m).
+    pub const DISTINCT: u8 = 12;
     /// The bits of `conds[1].cmp` that hold the kind; the others hold one less than the number
     /// each is times ("two counters for each ...", CR 122.6).
     pub const KIND: u8 = 0x0F;
@@ -93,6 +98,8 @@ pub mod counted {
         (CMDR_CASTS, "CMDR_CASTS"),
         (COUNTERS, "COUNTERS"),
         (LIFE, "LIFE"),
+        (OPPONENTS_WITH, "OPPONENTS_WITH"),
+        (DISTINCT, "DISTINCT"),
     ];
 }
 
@@ -155,12 +162,27 @@ pub const DESIGNATE_LEAVES_EXILED: u8 = 26;
 pub const DESIGNATE_PROLIFERATED: u8 = 33;
 /// `DESIGNATE seat, DESIGNATE_ACT, v`: the seat did the act whose `act_kind` is the low 8 bits of `v`, with
 /// the signed amount in the bits above (one below 0 is 0); the engine stages one `Act` with the amount in
-/// `b`. Nothing for a `v` that is dead. Any act from kind 23 on is recorded with this id (CR 603.2).
+/// `b`. Of an object in place of the seat it is that object's act, for the ability's controller. Nothing for a `v`
+/// that is dead. Any act from kind 23 on is recorded with this id (CR 603.2).
 pub const DESIGNATE_ACT: u8 = 35;
 /// The acts of [`DESIGNATE_ACT`], each with the number of its `act_kind` (`gx-state`).
 pub mod acts {
     /// The player rolled one or more dice (CR 706.1); the amount is the highest result.
     pub const ROLLED: u8 = 31;
+    /// The player searched their library (CR 701.23a): the engine's own row, no program records it.
+    pub const SEARCHED: u8 = 23;
+    /// The player discovered (CR 701.57b); the amount is the number.
+    pub const DISCOVERED: u8 = 24;
+    /// The permanent evolved (CR 702.100b).
+    pub const EVOLVED: u8 = 25;
+    /// The player investigated (CR 701.16a).
+    pub const INVESTIGATED: u8 = 27;
+    /// The player won a clash (CR 701.30d).
+    pub const WON_CLASH: u8 = 28;
+    /// The player gave a gift (CR 702.174c).
+    pub const GAVE_GIFT: u8 = 29;
+    /// The player chose their Ring-bearer (CR 701.54a).
+    pub const CHOSE_BEARER: u8 = 30;
 }
 /// `DESIGNATE seat, DESIGNATE_UNTAP_SKIP, v`: permanents don't untap during `seat`'s next untap step
 /// (CR 502.3, 611.2a): `v` is the mask of their card types, with bit 15 for those of every player.
@@ -204,7 +226,7 @@ pub const LAST_ATTACKS_LINK: u16 = 0x7FC0;
 
 /// The kinds an effect may add to a spell: +1/+1, loyalty, and the counters of a given sunburst
 /// (charge, or +1/+1 on a creature; CR 702.44a). A further kind is a row.
-pub const ENTERS_WITH: [EntersWith; 3] = [
+pub const ENTERS_WITH: [EntersWith; 4] = [
     EntersWith {
         code: 27,
         link: 0x7FB2,
@@ -223,7 +245,18 @@ pub const ENTERS_WITH: [EntersWith; 3] = [
         counter: 12,
         creature: 1,
     },
+    // A finality counter (CR 122.1h), given by the permission the spell was cast by.
+    EntersWith {
+        code: 34,
+        link: 0x7FBB,
+        counter: 8,
+        creature: 8,
+    },
 ];
+
+/// The link id on a spell whose permanent enters tapped because of how it was cast (CR 614.1d); the
+/// value is 1.
+pub const ENTERS_TAPPED_LINK: u16 = 0x7FBC;
 
 /// The link id of the [`ENTERS_WITH`] row that the `DESIGNATE` id `id` writes.
 pub fn given_link(id: u16) -> Option<u16> {
@@ -671,6 +704,13 @@ pub struct Grant {
     pub per_subtype: u16,
     /// [`grant_flags`] bits; 0 for a grant that names its subtype.
     pub flags: u8,
+    /// An amount that an entry of its own counts too ([`counted`]), of which there are [`Self::n`]
+    /// each: over the granter's controller and with the granter as the source, once before the
+    /// batch is written (CR 614.12). [`Cond::NONE`] for none.
+    pub by: Cond,
+    /// What the object is besides as it enters ("as a Mutant in addition to its other types"; CR 614.1c,
+    /// 614.12): the effect of this routine that starts at this part. Such a grant gives no counters.
+    pub becomes: Option<(u16, u8)>,
 }
 
 impl Default for Grant {
@@ -689,6 +729,8 @@ impl Grant {
         per_types: 0,
         per_subtype: 0,
         flags: 0,
+        by: Cond::NONE,
+        becomes: None,
     };
 
     /// Whether the grant scales by a battlefield count (`per_types` or `per_subtype` non-zero).
@@ -700,6 +742,15 @@ impl Grant {
     /// type and a subtype can't (CR 614.1c, 614.12).
     pub const fn row(&self) -> Option<u16> {
         crate::repl::program::row(self.subtype)
+    }
+
+    /// Its counted amount ([`Self::by`]).
+    pub const fn counted(&self) -> Option<&Cond> {
+        if self.by.kind == Cond::NONE.kind {
+            None
+        } else {
+            Some(&self.by)
+        }
     }
 
     /// Whether its subtype is the granter's chosen creature type (CR 607.2),

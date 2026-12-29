@@ -1,0 +1,35 @@
+# CR 115.1, 608.2b, 120.3e: a real {4}{G}{G} instant (Oracle id
+# f1dce3f0-30c8-488f-bbeb-b0533886c655) makes a target creature its controller
+# controls deal damage equal to its power to each of two other target creatures.
+# The source creature cannot be chosen as one of the other targets.
+scenario real-bite-two-other-creatures-f1dce3f0
+cites 115.1a
+source cr-rule 115.1a
+seats 2
+format duel
+tag oracle spell target damage
+def "Stand-in Bite" oracle f1dce3f0-30c8-488f-bbeb-b0533886c655
+def "Stand-in Big" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Wall" oracle 0527fc47-2bfc-4d02-90fa-5a1284f89a0a
+
+[setup]
+card p1 hand "Stand-in Bite" as @bite
+card p1 battlefield "Stand-in Big" as @big
+card p2 battlefield "Stand-in Wall" as @w1
+card p2 battlefield "Stand-in Wall" as @w2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {4}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bite target @big target @w1 target @w2
+p1 pass
+p2 pass
+
+[expect]
+damage @w1 4
+damage @w2 4
+damage @big 0
+zone @bite graveyard

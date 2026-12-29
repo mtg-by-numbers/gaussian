@@ -16,8 +16,7 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::arith::{Expr, History};
-use gx_ir::casting::AltCost;
-use gx_ir::casting::Pips;
+use gx_ir::casting::{AltCost, Pips};
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{
     Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
@@ -27,8 +26,20 @@ use gx_ir::value::{Cmp, Value as Num};
 use std::borrow::Cow;
 use std::cell::RefCell;
 
-/// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
-/// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
+/// The alternative cost a question about how a spell was cast names: one that names the record of
+/// the face it is printed on ([`super::mech::alt_cost`]), madness (CR 702.35a), or a word of its own
+/// for an escape (CR 702.138b) or a foretold card (CR 702.143c).
+fn cast_how(name: &str) -> Option<AltCost> {
+    match name {
+        "Madness" => Some(AltCost::Madness),
+        "Escaped" => Some(AltCost::Escape),
+        "Foretold" => Some(AltCost::Foretell),
+        _ => super::mech::alt_cost(name),
+    }
+}
+
+/// A source state "kicked", "kicked twice" (CR 702.33d), "bargained" (CR 702.166a), "alternative cost
+/// paid" (CR 702.137a), the same of this turn, or "tribute wasn't paid" (CR 702.104b).
 fn paid_state(f: &Value) -> Option<Cond> {
     if args(f).str() == Some("Bargained") && toggle::on("bargain-always-bargained") {
         return Some(Cond::All(Vec::new()));
@@ -36,10 +47,32 @@ fn paid_state(f: &Value) -> Option<Cond> {
     match args(f).str() {
         Some("Kicked" | "Bargained") => return Some(Cond::Kicked),
         Some("TributeNotPaid") => return Some(Cond::TributeNotPaid),
+        // CR 702.33d: each kicker cost is paid once, so of two costs both were.
+        Some("KickedTwice") => {
+            if toggle::on("kicked-twice-asks-one-kick") {
+                return Some(Cond::Kicked);
+            }
+            let both = || Cond::All(vec![Cond::KickedWith(0), Cond::KickedWith(1)]);
+            return KICKERS.with(|k| k.borrow().len() == 2).then(both);
+        }
+        Some(w @ ("Escaped" | "Foretold")) => return cast_how(w).map(Cond::AltCostPaid),
         _ => {}
     }
-    let paid = args(f).get("CostPaid").and_then(Value::str)?;
-    super::mech::alt_cost(paid).map(Cond::AltCostPaid)
+    let paid = |w: &str| {
+        let name = args(f).get(w).and_then(Value::str)?;
+        cast_how(name).map(Cond::AltCostPaid)
+    };
+    // A spell resolves in the turn it was cast in, so the permanent whose cost was paid this turn
+    // entered this turn (CR 500.2, 400.7).
+    let this_turn = || {
+        let cost = paid("CostPaidThisTurn")?;
+        if toggle::on("cost-paid-this-turn-any-turn") {
+            return Some(cost);
+        }
+        let entered = Cond::Is(ObjRef::Source, Filter::EnteredThisTurn);
+        Some(Cond::All(vec![cost, entered]))
+    };
+    paid("CostPaid").or_else(this_turn)
 }
 
 std::thread_local! {

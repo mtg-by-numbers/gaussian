@@ -106,19 +106,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::CastWatchCountsAnySpell,
-        &["603.2h", "608.2h", "107.3"],
+        &["603.2h", "608.2h", "107.3", "611.3a"],
         &[
             "a-real-first-enchantment-spell-each-turn-is-counted-by-its-kind",
             "a-real-first-spell-with-x-in-its-cost-each-turn-is-counted-by-its-cost",
             "a-real-arrival-looks-only-if-an-opponent-cast-a-spell-of-the-colours",
             "a-real-attacker-does-not-count-a-cheaper-spell",
             "a-real-end-step-token-needs-no-creature-spell-of-that-player",
+            "a-real-creature-is-not-blocked-the-turn-its-controller-cast-an-artifact",
         ],
     ),
     (
         M::AnotherCountsItself,
         &["400.7"],
         &[
+            "a-real-creature-is-blocked-the-turn-only-it-entered-and-its-twin-is-not",
             "a-real-creature-does-not-grow-by-its-own-entry",
             "a-real-end-step-trigger-waits-for-another-creature",
         ],

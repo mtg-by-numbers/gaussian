@@ -459,6 +459,9 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
     {
         return r;
     }
+    if let Some(r) = super::super::player_rule::turn::apart(op) {
+        return r;
+    }
     match kind(op) {
         Some("CreateContinuousEffect")
             if a.get("affected")

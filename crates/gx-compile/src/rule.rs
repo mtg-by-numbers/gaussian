@@ -72,7 +72,8 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::DamageFloor(_)
         | Rule::UntapLimit(..)
         | Rule::DecidesBlocks
-        | Rule::HandSizeBy(_) => Kind::Seat,
+        | Rule::HandSizeBy(_)
+        | Rule::HandSizeIs(_) => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,

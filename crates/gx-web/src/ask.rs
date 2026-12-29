@@ -272,7 +272,7 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             .unwrap_or(0),
         seat,
         kind,
-        prompt: prompt(kind, ask, turn) + &picked_text(cx, d),
+        prompt: prompt(kind, ask, turn) + &share_text(cx, d) + &picked_text(cx, d),
         ..Pending::default()
     };
     let mut w = W::new();
@@ -302,6 +302,9 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
     } else {
         String::new()
     };
+    // Whom an amount of combat damage goes to.
+    let about = (ask == "damage").then(|| d.get("about")).flatten();
+    let about = about.and_then(Obj::read);
     w.arr_at("options");
     for o in opts {
         let Some(id) = o
@@ -316,7 +319,8 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             p.done = Some(id);
             continue;
         }
-        option(&mut w, cx, o, (act, ask, &kick_cost), p.ids.len(), seat);
+        let at = (p.ids.len(), about.as_ref());
+        option(&mut w, cx, o, (act, ask, &kick_cost), at, seat);
         p.ids.push(id);
     }
     // The reference client concedes by answering a `concede` option; it
@@ -376,20 +380,24 @@ fn option(
     cx: &Cx<'_>,
     o: &Value,
     (act, ask, kick_cost): (&str, &str, &str),
-    index: usize,
+    (index, about): (usize, Option<&Obj>),
     seat: u8,
 ) {
-    let src = o.get("src").and_then(Obj::read);
-    let name = cx.obj_name(src.as_ref());
+    let read = o.get("src").and_then(Obj::read);
+    let src = read.as_ref().or(about);
+    let name = cx.obj_name(src);
     w.obj();
     w.int("index", index as i64);
-    let (kind, label) = label_of(cx, o, (act, ask, kick_cost), &name);
+    let (kind, mut label) = label_of(cx, o, (act, ask, kick_cost), &name);
+    if about.is_some() {
+        label = format!("{label} to {name}");
+    }
     w.str("kind", kind).str("label", &label);
     if act == "cast" && from_command(o) {
         w.str("zone", "command");
     }
     let mut player = i64::from(seat);
-    if let Some(s) = &src {
+    if let Some(s) = src {
         w.int("obj", cx.names.id(s.slot));
     }
     match act {
@@ -487,6 +495,25 @@ fn colour(n: i64) -> String {
         _ => "No colour",
     }
     .to_owned()
+}
+
+/// Whom an amount of combat damage is asked for (CR 510.1c), its place in the division, and who was given how much
+/// before it, as a prompt suffix: a division that starts anew says 1 again. Empty for any other question.
+fn share_text(cx: &Cx<'_>, d: &Value) -> String {
+    let Some(given) = d.get("given").and_then(Value::arr) else {
+        return String::new();
+    };
+    let to = |v: &Value, k: &str| cx.obj_name(v.get(k).and_then(Obj::read).as_ref());
+    let place = given.len() as i64 + 1;
+    let mut s = format!(
+        " to {} ({place} of {}",
+        to(d, "about"),
+        place + int(d, "later")
+    );
+    for g in given {
+        s += &format!("; {} to {}", int(g, "n"), to(g, "obj"));
+    }
+    s + ")"
 }
 
 /// What the earlier seats of an APNAP round chose (CR 101.4b), as a prompt

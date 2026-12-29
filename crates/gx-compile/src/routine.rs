@@ -38,6 +38,7 @@ use gx_prog::spell::On;
 
 mod drawn_lines;
 use drawn_lines::{drawn_line, reveal_line};
+pub(crate) mod acts;
 pub(crate) mod affected;
 pub(crate) mod arith;
 pub mod asof;
@@ -138,7 +139,7 @@ mod transform;
 pub mod untap_next;
 pub mod until;
 pub mod validate;
-mod value;
+pub(crate) mod value;
 mod word;
 pub use word::{ability_run_index, run_index};
 mod word_library;
@@ -290,6 +291,8 @@ pub(crate) struct Text<'s> {
     paid_object: bool,
     /// The body is a spell's own, so its source is the spell that resolves (CR 608.2).
     spell: bool,
+    /// An activated ability's own body: it may ask how often it was activated ([`resolved::activated`]).
+    activated: bool,
     /// A `Cond::Is(ObjRef::Paid(_), _)` test recorded its pre-move `0`/`1`
     /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h): the
     /// filters tested, the first the lowest bit.
@@ -487,6 +490,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Untap(ObjSet::ChosenUpTo(x)) => chosen::untap(x, c, t)?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
+        Effect::RemoveDamage(s) => each_obj(s, alone, false, t, c, sacrifice::heal)?,
         Effect::CantBeRegenerated(s) => {
             each_obj(s, alone, false, t, c, sacrifice::cant_regenerate)?;
         }
@@ -526,7 +530,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             choose_among::effect(e, c, t)?
         }
         Effect::ForEachPlayer(_) | Effect::ForEachObject(_) => each_object::either(e, c, t)?,
-        Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Reveal(s) => reveal_line(s, c, t)?,
         Effect::Counter(s, d) => dest::counter(s, *d, alone, c, t)?,
         e if dice::takes(e) => dice::line(e, c, t)?,
@@ -547,6 +550,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     match e {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => play_shown::play(x, c, t)?,
+        Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::TurnRule(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
@@ -602,7 +606,6 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::SkipSeatsNextUntap(p, s) => untap_next::types(Some(p), s, c, t)?,
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
-        Effect::GameRule(r) => turn_rule::game_line(r, t)?,
         Effect::SeatAbility(x) => made::seat_ability(x, c, t)?,
         Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
         Effect::MakeReplacement(x) => made::line(x, c, t)?,
@@ -712,6 +715,8 @@ pub(crate) struct Kind {
     paid_object: bool,
     /// A spell's own ([`compile_spell`]).
     spell: bool,
+    /// An activated ability's own, whose uses its cost can count ([`compile_activated`]).
+    activated: bool,
     /// Compiled with a register of its own for each result ([`compile_tried`]).
     apart: bool,
     /// Lowered again with more registers than the engine has ([`fit`]).
@@ -742,7 +747,11 @@ pub fn compile_activated(
     cost: &gx_ir::cost::Cost,
     st: &Subtypes,
 ) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, false, follow::paid_into(cost), Kind::default())
+    let kind = Kind {
+        activated: true,
+        ..Kind::default()
+    };
+    compile_tried(b, st, false, follow::paid_into(cost), kind)
 }
 
 /// [`compile`] for an activated ability whose cost leg wrote the tapped
@@ -756,6 +765,7 @@ pub fn compile_paid_object(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal>
         Zone::Graveyard,
         Kind {
             paid_object: true,
+            activated: true,
             ..Kind::default()
         },
     )
@@ -852,6 +862,7 @@ fn new_text<'s>(
         paid_second: targets::paid_second(b),
         paid_object: kind.paid_object,
         spell: kind.spell,
+        activated: kind.activated,
         paid_cond: targets::paid_cond(b).map_or_else(Vec::new, |(_, fs)| fs),
         copies_given: 0,
         both: kind.both,

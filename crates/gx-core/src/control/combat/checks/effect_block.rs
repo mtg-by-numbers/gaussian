@@ -95,6 +95,35 @@ impl Active {
         }
     }
 
+    /// A check of an effect that locked no set: it reads the creatures as they are (CR 611.2c).
+    fn push_live(&mut self, rec: &gx_state::store::d06_layers::CeRecord, part: u8, c: &Check) {
+        if c.kind == Kind::BlockRequire
+            && matches!(
+                c.scope,
+                Scope::AllCreatures | Scope::YourCreatures | Scope::OpponentsCreatures
+            )
+            && !super::effect_reqs::req_ignored()
+        {
+            self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
+        }
+        // CR 508.1c: the creatures of the player it names, those attackers are declared from.
+        if c.kind == Kind::CantAttackYou && c.scope == Scope::ThatPlayers {
+            // Engine point (wrong): the creatures of the player who made it.
+            let whose = match gx_state::mutant::on("attack-ban-on-its-maker") {
+                true => u16::from(rec.controller()),
+                false => rec.regs[0] as u16,
+            };
+            self.push_row(effect_row(u16::MAX, whose, rec, part, Summary::of(c)));
+        }
+        // CR 611.2c: it changes no characteristic, so it reads the creatures as they are.
+        // Engine point (wrong): a live "can't be blocked by" bars nobody.
+        if c.kind == Kind::AssignAsUnblocked
+            || (c.kind == Kind::CantBeBlockedBy && !gx_state::mutant::on("live-blocked-by-ignored"))
+        {
+            self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
+        }
+    }
+
     fn push_effect_part(
         &mut self,
         slots: &[gx_state::store::d01_store_identity_zones::Slot],
@@ -104,23 +133,7 @@ impl Active {
         scoped: Option<u16>,
     ) {
         let Some(slot) = scoped else {
-            if c.kind == Kind::BlockRequire
-                && matches!(
-                    c.scope,
-                    Scope::AllCreatures | Scope::YourCreatures | Scope::OpponentsCreatures
-                )
-                && !super::effect_reqs::req_ignored()
-            {
-                self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
-            }
-            // CR 611.2c: it changes no characteristic, so it reads the creatures as they are.
-            // Engine point (wrong): a live "can't be blocked by" bars nobody.
-            if c.kind == Kind::AssignAsUnblocked
-                || (c.kind == Kind::CantBeBlockedBy
-                    && !gx_state::mutant::on("live-blocked-by-ignored"))
-            {
-                self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
-            }
+            self.push_live(rec, part, c);
             return;
         };
         if matches!(c.kind, Kind::BlockRequire | Kind::LureRequire)

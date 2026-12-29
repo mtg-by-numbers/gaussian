@@ -35,7 +35,7 @@ use crate::marks::link::{
 };
 use gx_prog::spell_legs::{MAX_PER_COUNT, MAX_PER_TURN_N};
 
-mod tally;
+pub(in crate::control::activate) mod tally;
 
 /// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
 /// disjoint from card `LINK` ops (`0..=255`); from the engine mark registry
@@ -61,7 +61,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
 /// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters.
-pub const OBJECT_MARKS: [u16; 37] = [
+pub const OBJECT_MARKS: [u16; 39] = [
     crate::marks::link::LINK_ORIGIN,
     crate::marks::link::SPELL_UNCOUNTERABLE,
     crate::marks::link::MODES_GAME,
@@ -97,6 +97,8 @@ pub const OBJECT_MARKS: [u16; 37] = [
     crate::marks::link::ENTERS_WITH_PLUS,
     crate::marks::link::ENTERS_WITH_LOYALTY,
     crate::marks::link::ENTERS_WITH_CHARGE,
+    crate::marks::link::ENTERS_WITH_FINALITY,
+    crate::marks::link::ENTERS_TAPPED,
     crate::marks::link::ENTERED_KEYWORD,
     crate::marks::link::LAST_ATTACKS,
 ];
@@ -305,7 +307,10 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(Paid::Fail);
     }
     if used(cx.g, src.slot, LOYALTY_LINK) {
-        if matches!(tally::pay(cx, f, src, (LOYALTY_LINK, 0), next)?, Paid::Fail) {
+        if matches!(
+            tally::pay(cx, f, src, (LOYALTY_LINK, 0, false), next)?,
+            Paid::Fail
+        ) {
             return Ok(Paid::Fail);
         }
     } else {
@@ -486,6 +491,11 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
 }
 
+/// Whether the leg `l` only counts the uses of its ability ([`gx_prog::spell_legs::COUNT_ONLY`]).
+pub(super) fn counted(l: &gx_prog::spell::Leg) -> bool {
+    l.kind == gx_prog::spell_legs::MAX_PER_TURN && l.n & gx_prog::spell_legs::COUNT_ONLY != 0
+}
+
 /// Pays the use limit leg `l` of `ab` on `src`: writes its mark (CR 602.5b,
 /// 602.5c).
 pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -525,7 +535,8 @@ fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<Paid, StepError> {
     // CR 602.5b: a count was read as the ability was begun.
     if n & MAX_PER_COUNT != 0 {
-        return tally::pay(cx, f, src, (routine, grant), next);
+        let only = n & gx_prog::spell_legs::COUNT_ONLY != 0;
+        return tally::pay(cx, f, src, (routine, grant, only), next);
     }
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     let uses = if live {

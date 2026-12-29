@@ -102,10 +102,10 @@ fn a_host_test_against_the_most_common_colour_refuses() {
     }
 }
 
-/// CR 800.4i: what an opponent who left did this turn still counts, and the walk asks only the
-/// players still in the game, so "an opponent was dealt damage this turn" refuses by name.
+/// "An opponent was dealt damage this turn" is one row, which counts an opponent who left (CR 800.4i);
+/// "an opponent has so much life" is a tree.
 #[test]
-fn a_turn_history_of_some_opponent_refuses() {
+fn a_turn_history_of_some_opponent_is_one_row() {
     let some = |c| {
         let s = StaticAbility {
             scope: Scope::This,
@@ -117,10 +117,8 @@ fn a_turn_history_of_some_opponent_refuses() {
         };
         row(&s, &Subtypes::default(), &mut Vec::new())
     };
-    assert_eq!(
-        some(StaticCond::TurnHistory(History::DamageTaken, 1)).err().as_deref(),
-        Some("engine:static tree player history")
-    );
+    let r = some(StaticCond::TurnHistory(History::DamageTaken, 1)).expect("compiles");
+    assert_eq!((r.cond, r.arg.1), (cond::TURN_HISTORY, 1 | cond::NOT));
     // A tree the walk could decide, which a payment can change beside a cost that reads a size (#7780).
     assert_eq!(
         some(StaticCond::LifeAtLeast(10)).err().as_deref(),

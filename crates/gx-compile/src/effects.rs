@@ -371,7 +371,10 @@ fn parts(
                 Change::PlayRevealed { .. } => return Err(not_built("revealed cards")),
                 // CR 611.2a: what an effect permits is a permission of its own (`cast_permit`).
                 Change::PlayFromExile { .. } => return m1p::permit::not_built(),
-                Change::NoLifeGain | Change::NoLifeLoss | Change::LookFaceDown => {
+                Change::NoLifeGain
+                | Change::NoLifeLoss
+                | Change::LookFaceDown
+                | Change::CastEnters { .. } => {
                     return m1p::small::not_built();
                 }
                 Change::CantHaveKeyword(_) => return Err("engine:can't have for a duration".into()),
@@ -380,14 +383,19 @@ fn parts(
         })
         .collect::<Result<_, Refusal>>()?;
     let mut out = with_more(merge::keywords(out), more)?;
-    // CR 113.11: what the record leaves out is in a register of its copied value.
-    let bars =
-        |p: &EffectPart| matches!(p.op, Op::AddKeywords(m) if gx_prog::cant_have::code(m) != 0);
-    if out.iter().any(|p| matches!(p.op, Op::Copy { .. })) && out.iter().any(bars) {
+    if copies_and_bars(&out) {
         return Err("engine:copy that gains a keyword".to_owned());
     }
     crate::cda::order_layer4(&mut out, |p| p.op);
     Ok(out)
+}
+
+/// Whether one effect both copies and says what can't be had: what the record leaves out is in a register
+/// of its copied value (CR 113.11).
+fn copies_and_bars(parts: &[EffectPart]) -> bool {
+    let bars =
+        |p: &EffectPart| matches!(p.op, Op::AddKeywords(m) if gx_prog::cant_have::code(m) != 0);
+    parts.iter().any(|p| matches!(p.op, Op::Copy { .. })) && parts.iter().any(bars)
 }
 
 /// One body's table, in the order [`line`] numbers its effects, nested
@@ -401,6 +409,36 @@ pub(crate) fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
     } else {
         Err("engine:granted trigger nested".into())
     }
+}
+
+/// The part at which the effect `x`, what a permanent makes of others as they enter (CR 614.1c, 614.12),
+/// starts in `spell`, the face's own table, to which it is added. It only adds to what they are (CR 205.1b)
+/// or sets their size: the engine asks for such effects in any order, and reads no other of an object that
+/// is still to enter.
+pub(crate) fn others_enter(
+    x: &Continuous,
+    st: &Subtypes,
+    spell: &mut Table,
+) -> Result<u8, Refusal> {
+    let b = Body {
+        effects: vec![Effect::Continuous(x.clone())],
+        ..Body::default()
+    };
+    let t = table(&b, st)?;
+    let adds = |p: &EffectPart| {
+        let plain = p.live.is_none() && p.block.is_none() && !p.from_regs;
+        plain
+            && matches!(
+                p.op,
+                Op::AddTypes(_) | Op::AddSubtypes(_) | Op::SetPt { .. }
+            )
+    };
+    if spell.len() + t.len() > MAX_EFFECTS || t.len() != 1 || !t.iter().flatten().all(adds) {
+        return Err("engine:others enter changed".into());
+    }
+    let part = u8::try_from(spell.len() * SLOT).map_err(|_| "engine:effect count")?;
+    spell.extend(t);
+    Ok(part)
 }
 
 /// The part of the delayed trigger `d`: its row, among the card's granted ones (CR 603.7a).
@@ -469,10 +507,10 @@ pub(crate) fn copy_ops(
     Ok(ops)
 }
 
-/// What `e` has a player do in place of a draw to come, when that is a routine of its own (CR 614.11).
-fn in_place_of_a_draw(e: &Effect) -> Option<&Body> {
+/// The replacement that `e` makes with a routine of its own in place of an event to come (CR 614.6, 614.11).
+fn in_place_of_an_event(e: &Effect) -> Option<&gx_ir::ability::Repl> {
     match e {
-        Effect::MakePrinted(x) => crate::replace::drawn::run(&x.repl),
+        Effect::MakePrinted(x) => Some(&x.repl).filter(|r| crate::replace::drawn::run(r).is_some()),
         _ => None,
     }
 }
@@ -490,24 +528,36 @@ fn has_part(e: &Effect) -> bool {
                 | Effect::KeywordAct(_)
                 | Effect::GainControlThen(..)
         )
-        || in_place_of_a_draw(e).is_some()
+        || in_place_of_an_event(e).is_some()
         || seat::given(e).is_some()
         || crate::routine::exchange::part(e).is_some()
+}
+
+/// The effects of `e` with one part each: those of an ability it gives a player, or [`lone_part`].
+fn lone_parts(
+    e: &Effect,
+    chooses: bool,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Option<Result<Table, Refusal>> {
+    let one = |p: EffectPart| vec![p];
+    if let Some(x) = seat::given(e) {
+        let ps = seat::parts(&x, chooses, st, granted);
+        return Some(ps.map(|ps| ps.into_iter().map(one).collect()));
+    }
+    lone_part(e, st, granted).map(|p| p.map(|p| vec![one(p)]))
 }
 
 /// The part of an effect that makes one and no other, `None` for every other effect.
 fn lone_part(
     e: &Effect,
-    chooses: bool,
     st: &Subtypes,
     granted: &mut Vec<Granted>,
 ) -> Option<Result<EffectPart, Refusal>> {
-    if let Some(x) = seat::given(e) {
-        return Some(seat::part(&x, chooses, st, granted));
-    }
     // CR 614.11: a row no event triggers, which the replacement's body row names.
-    if let Some(body) = in_place_of_a_draw(e) {
-        let k = crate::routine::reflexive::row(body, None, st, granted);
+    if let Some(k) =
+        in_place_of_an_event(e).and_then(|r| crate::replace::drawn::routine_row(r, st, granted))
+    {
         return Some(k.map(|k| EffectPart::new(Op::GrantTrigger(k), false)));
     }
     crate::routine::exchange::part(e)
@@ -554,8 +604,8 @@ pub(crate) fn table_with(
         if !copy_given(e).is_empty() {
             t.push(copy_parts(e, st, granted)?);
         }
-        if let Some(p) = lone_part(e, chooses, st, granted) {
-            t.push(vec![p?]);
+        if let Some(p) = lone_parts(e, chooses, st, granted) {
+            t.extend(p?);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
         // (`routine::seam::amass`'s `ADD_EFFECT`).
@@ -927,7 +977,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             live::set_register(x, reg, (part, dur), c, t)?;
         }
         Recipient::Objects(s) => objects_set(x, s, (part, dur, doubles), c, t)?,
-        Recipient::Live(s) => live::line(s, part, dur, c, t)?,
+        Recipient::Live(s) => live::line(x, s, part, dur, c, t)?,
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }

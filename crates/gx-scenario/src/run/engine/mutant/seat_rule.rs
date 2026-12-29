@@ -23,6 +23,12 @@ group! {
     ZoneBanReadsThePermanent,
     /// A maximum hand size that is changed is no maximum (CR 402.2).
     ChangedHandSizeIsNone,
+    /// Of two rules that set a maximum hand size the older one counts (CR 613.11).
+    OldestHandSizeCounts,
+    /// What an older rule adds to a maximum hand size is added to the one that was set later (CR 613.11).
+    EarlierHandSizeChangeCounts,
+    /// A rule that an Aura gives is as old as the creature that has it (CR 613.7a).
+    GivenRuleIsAsOldAsItsPermanent,
     /// A legend that is spared still counts as one of its name (CR 704.5j).
     ExemptLegendStillCounted,
     /// "Can't be the target of" is not read (CR 115.1).
@@ -68,6 +74,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LandThatCantEnterOffered, "land-that-cant-enter-offered"),
     (M::ZoneBanReadsThePermanent, "zone-ban-reads-the-permanent"),
     (M::ChangedHandSizeIsNone, "changed-hand-size-is-none"),
+    (M::OldestHandSizeCounts, "oldest-hand-size-counts"),
+    (
+        M::EarlierHandSizeChangeCounts,
+        "earlier-hand-size-change-counts",
+    ),
+    (
+        M::GivenRuleIsAsOldAsItsPermanent,
+        "given-rule-is-as-old-as-its-permanent",
+    ),
     (M::ExemptLegendStillCounted, "exempt-legend-still-counted"),
     (M::TargetBanUnread, "target-ban-unread"),
     (
@@ -105,6 +120,29 @@ const HAND: &str = "a-real-opponents-maximum-hand-size-is-reduced-by-every-such-
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OldestHandSizeCounts,
+        &["402.2"],
+        &[
+            "the-latest-real-rule-that-sets-a-maximum-hand-size-counts",
+            "a-real-hand-that-more-than-doubles-stays-whole-until-a-later-hand-size-rule",
+            "a-real-aura-gives-a-hand-size-rule-as-late-as-itself",
+            "a-real-hand-size-rule-for-the-rest-of-the-game-is-as-late-as-its-spell",
+        ],
+    ),
+    (
+        M::EarlierHandSizeChangeCounts,
+        &["402.2"],
+        &[
+            "the-latest-real-rule-that-sets-a-maximum-hand-size-counts",
+            "two-real-rules-that-set-a-maximum-hand-size-and-the-later-one-leaves",
+        ],
+    ),
+    (
+        M::GivenRuleIsAsOldAsItsPermanent,
+        &["402.2"],
+        &["a-real-aura-gives-a-hand-size-rule-as-late-as-itself"],
+    ),
     (
         M::SeatRuleIsItsMakers,
         &["601.3"],
@@ -262,6 +300,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-that-cant-be-equipped-leaves-the-equipment-where-it-is",
             "a-real-equipment-comes-off-a-creature-that-becomes-one-that-cant-be-equipped",
             "a-real-creature-that-lost-its-abilities-may-be-equipped",
+            "a-real-land-that-cant-be-enchanted-by-others-sheds-the-aura-it-had",
+            "two-real-auras-that-let-no-other-aura-stay-go-together",
             "a-real-aura-finds-no-creature-that-others-may-enchant",
             "a-real-aura-keeps-spells-and-other-auras-off-its-creature",
         ],
@@ -307,6 +347,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::replace::program_filter",
     ),
     (M::ChangedHandSizeIsNone, "gx-core::control::player_rules"),
+    (M::OldestHandSizeCounts, "gx-core::control::player_rules"),
+    (M::EarlierHandSizeChangeCounts, "gx-core::control::player_rules"),
+    (M::GivenRuleIsAsOldAsItsPermanent, "gx-core::control::player_rules"),
     (M::ExemptLegendStillCounted, "gx-core::control::sba"),
     (M::TargetBanUnread, "gx-core::target"),
     (M::TargetBanReadsTheSourcesController, "gx-core::target"),

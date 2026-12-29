@@ -22,7 +22,7 @@ use core::mem::offset_of;
 
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
-use gx_state::event::emit::LINK_BY_VALUE;
+use gx_state::event::emit::{LINK_BY_VALUE, act_kind};
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -35,6 +35,7 @@ use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use super::super::{SLOT_WORDS, frame_ability, stage};
 use super::{PART, Paid, SLOT_BASE, Who, chosen_leg, fit_set, tap, who};
+use crate::act::acts_on;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::marks::link::{CREWED, SADDLED, tag};
 
@@ -287,7 +288,43 @@ pub(crate) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         n += 1;
     }
+    if acts_on::heard(cx.env.derive.prog) {
+        return acts(cx, at, n);
+    }
     Ok(n)
+}
+
+/// Stages after the `n` tap rows that each of those creatures crews or saddles the permanent whose ability is paid
+/// for (CR 702.122b, 702.171c), and returns how many rows there are then.
+#[cold]
+#[inline(never)]
+fn acts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    n: usize,
+) -> Result<usize, StepError> {
+    let Some(list) = of(cx, at) else {
+        return Ok(n);
+    };
+    // Engine point (CR 702.171c): wrong, a creature that saddles crews.
+    let crews = gx_state::mutant::on("saddles-is-crews");
+    let kind = match list.leg.kind {
+        leg::TAP_POWER => act_kind::CREWS,
+        spell_legs::TAP_POWER_SADDLE if crews => act_kind::CREWS,
+        spell_legs::TAP_POWER_SADDLE => act_kind::SADDLES,
+        _ => return Ok(n),
+    };
+    let dest = cx.read(at + offset_of!(FrameChoose, dest), 2) as usize;
+    let to = cx.read(dest + super::OBJ, 4) as u32;
+    // Engine point (CR 702.122b): wrong, those that crew together do it once.
+    let once = gx_state::mutant::on("crew-together-once");
+    let acting = if once { n.min(1) } else { n };
+    for i in 0..acting {
+        let by = cx.env.staged.get(i).map_or(0, |ev| ev.a);
+        let ev = acts_on::event(kind, list.who.0, (by, to));
+        super::super::super::step::stage(cx, n + i, ev)?;
+    }
+    Ok(n + acting)
 }
 
 /// The cost stage's arm for a [`leg::TAP_POWER`] leg (CR 702.122a): opens the

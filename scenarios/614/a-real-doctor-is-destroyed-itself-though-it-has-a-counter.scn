@@ -1,0 +1,53 @@
+# CR 614.6: the Doctor (Oracle id df8a0737-5841-4c17-b567-e9296541c3c9) saves another creature that you control,
+# which keeps its place and loses its counter; not an opponent's, and not itself.
+scenario a-real-doctor-is-destroyed-itself-though-it-has-a-counter
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replacement destroy oracle multiplayer
+def "Stand-in Doctor" oracle df8a0737-5841-4c17-b567-e9296541c3c9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Doctor" as @d counter +1/+1 1
+card p2 battlefield "Stand-in Bear" as @m counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @own counter +1/+1 1
+card p1 hand "Stand-in Doom" as @x
+card p1 hand "Stand-in Doom" as @y
+card p1 hand "Stand-in Doom" as @z
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own battlefield
+counter @own +1/+1 0
+
+[actions]
+p1 cast @y target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @z target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @d graveyard

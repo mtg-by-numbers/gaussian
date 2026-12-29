@@ -310,16 +310,11 @@ impl Exec<'_> {
             &repl_index::EMPTY,
             &[],
         );
-        if !repl_index::is_empty(&cand) {
-            if replace::narrow(&idx, &cand).1 {
-                // CR 101.2, 614.17c: the seat can't lose; nothing happens.
-                return Ok(());
-            }
-            // An "instead" replacement of a loss would need the departure
-            // to wait for its choice; none exists today (only "can't"
-            // entries carry `qual::LOST`), so it fails loudly here rather
-            // than commit half a departure.
-            return Err(ExecError::Unsupported(Opcode::LoseGame));
+        // CR 614.6: what replaces the loss is found again when the batch is written, and a loss that never
+        // happens leaves only the bit to clear (`control::leave::leave_rest`).
+        if !repl_index::is_empty(&cand) && replace::narrow(&idx, &cand).1 {
+            // CR 101.2, 614.17c: the seat can't lose; nothing happens.
+            return Ok(());
         }
         // One `TailOwed` 1 per batch: an earlier `LOSE_GAME` of it may have
         // staged it.

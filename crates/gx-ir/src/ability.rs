@@ -48,7 +48,7 @@ pub enum Step {
 }
 
 mod trigger_event;
-pub use trigger_event::{PlayerDeed, TriggerEvent};
+pub use trigger_event::{ObjectDeed, PlayerDeed, TriggerEvent};
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
 /// it holds.
@@ -660,6 +660,19 @@ pub enum Repl {
         /// What is done, in printed order: "that much" is the power of the object that moves (CR 608.2h).
         then: Vec<crate::shield::BodyStep>,
     },
+    /// This event does not happen, and you follow these instructions instead (CR 614.6).
+    TextInstead(Replaced, Box<crate::effect::Body>),
+}
+
+/// The event in whose place a text is followed ([`Repl::TextInstead`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Replaced {
+    /// You lose the game (CR 104.3).
+    YourLoss,
+    /// One of these permanents is destroyed (CR 701.8a). The text names it as [`ObjRef::EventOther`].
+    ///
+    /// [`ObjRef::EventOther`]: crate::filter::ObjRef::EventOther
+    Destroyed(Filter),
 }
 
 /// What replaces one draw of a player ([`Repl::DrawInstead`]).

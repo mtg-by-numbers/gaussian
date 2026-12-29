@@ -272,6 +272,18 @@ fn look_back(t: &Trigger<'_>) -> u8 {
     }
 }
 
+/// The event of a permanent that phases out, or in, which looks at it after the event (CR 603.10, 603.10b,
+/// 702.26a, 702.26c).
+fn phase_kind(on: On) -> EventKind {
+    match on {
+        // Engine point (CR 603.10b): the row hears a permanent phasing in.
+        On::PhasesOut if mutant::on("phases-out-hears-phase-in") => EventKind::PhaseIn,
+        On::PhasesOut => EventKind::PhaseOut,
+        _ if mutant::on("phases-in-hears-phase-out") => EventKind::PhaseOut,
+        _ => EventKind::PhaseIn,
+    }
+}
+
 fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
@@ -328,22 +340,19 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
             // CR 702.170a, 702.170d: the row that writes the plot mark.
             On::Plotted => (EventKind::LinkSet, 0),
-            // CR 603.9, 603.10b, 603.10f: a seat leaves; a permanent phases out.
+            // CR 603.9, 603.10f: a seat leaves.
             On::PlayerLoses => (EventKind::SeatLeaves, 0),
-            // Engine point (CR 603.10b): the row hears a permanent phasing in.
-            On::PhasesOut if mutant::on("phases-out-hears-phase-in") => (EventKind::PhaseIn, 0),
-            On::PhasesOut => (EventKind::PhaseOut, 0),
-            // CR 702.26a, 702.26c, 603.10: a permanent phases in (post-event).
-            On::PhasesIn if mutant::on("phases-in-hears-phase-out") => (EventKind::PhaseOut, 0),
-            On::PhasesIn => (EventKind::PhaseIn, 0),
+            On::PhasesOut | On::PhasesIn => (phase_kind(t.on), 0),
             // CR 603.10d: a permanent changes controller.
             On::ControlChange => (EventKind::ControlChange, 0),
             // CR 615.13: a prevention, whatever made it.
             On::DamagePrevented => (prevented_kind(), 0),
             On::BecomesMonstrous | On::CompletesDungeon => (EventKind::Designate, 0),
+            On::Designated(_) => (EventKind::Designate, 0),
             On::Shuffles => (EventKind::Shuffle, 0),
             // CR 705.2: a coin flip won.
             On::WinsFlip => (EventKind::Chance, crate::repl_index::chance::HEARS_FLIP_WON),
+            On::Attached => (EventKind::Attach, 0),
             // Returned above: a state trigger has no event.
             On::State
             | On::ManifestDread
@@ -368,6 +377,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Scries
             | On::Surveils
             | On::Proliferates
+            | On::ObjectActs(_)
             | On::Acts(_)
             | On::Explores
             | On::Exploits

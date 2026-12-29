@@ -282,6 +282,11 @@ fn cost_of(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> u8 {
 /// (D-ARCH1 rule 2, "alternative cost used"): its [`alt`] in
 /// `facts::ALT`, on the stack object under the cast's undo mark. The stack
 /// object's facts carry to the permanent through `facts::CARRY_MASK`.
+///
+/// Limit: past madness, the cost is the one PRINTED on the face ([`cost_of`]), not the one the
+/// permission used names. A cost that another card grants (an escape for a card with a sneak cost of its
+/// own, a foretold card with an alternative cost) would be written as the printed one. No card that
+/// grants one to such a face compiles; the first that does has to carry its cost here.
 pub(in crate::control::cast) fn designate_alt<
     J: Journal,
     L: FullLog + ?Sized,
@@ -300,6 +305,11 @@ pub(in crate::control::cast) fn designate_alt<
         MADNESS => alt::MADNESS,
         _ => cost_of(prog, s.card, s.face),
     });
+    let cost = if cost == 0 && foretell::was(cx.g, o) {
+        alt::FORETELL
+    } else {
+        cost
+    };
     if cost == 0 {
         return Ok(());
     }

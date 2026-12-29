@@ -39,7 +39,7 @@ mod daynight;
 pub(crate) use again::times;
 pub use attack::observe_batch;
 pub use group::other_object;
-pub(crate) use group::{beside, named_giver};
+pub(crate) use group::{BESIDE, beside, named_giver};
 mod carry;
 mod subject;
 use subject::event_object;

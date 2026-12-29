@@ -1,13 +1,14 @@
 //! `gx-front::lower::replace_draw`: a draw that becomes no draw, more draws, more
 //! draws with a loss of life, a win of the game, or one thing its replacement's controller does,
-//! always or when that player so chooses (CR 104.2b, 121.6, 614.1a, 614.10, 614.11).
+//! always or when that player so chooses (CR 104.2b, 121.6, 614.1a, 614.10, 614.11). And a loss of the
+//! game or a destruction that becomes such a text ([`loss`], [`destroyed`]; CR 104.3, 614.6, 701.8a).
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::replace::change;
 use super::{args, filter, kind, replace_body};
 use crate::json::Value;
-use gx_ir::ability::{DrawnInstead, Repl};
+use gx_ir::ability::{DrawnInstead, Repl, Replaced};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::shield::{BodyAct, BodyOn, BodyStep};
 
@@ -65,6 +66,63 @@ pub(super) fn repl(player: &Value, x: &Value) -> Option<Repl> {
         instead,
         optional: chosen.is_some(),
     })
+}
+
+/// Your loss of the game with the rest of its body in its place, always the text of an ability of yours
+/// (CR 104.3, 614.6); `None` for any other event or body. What the text moves could be moved at the time of the
+/// loss as well, and a player would choose where to (CR 704.7): such a text is not read.
+pub(super) fn loss(player: &Value, x: &Value) -> Option<Repl> {
+    let you = filter::player_set(field(player, "players")).ok()? == PlayerSet::One(PlayerRef::You);
+    if field(player, "event").str() != Some("LoseGame") || !you {
+        return None;
+    }
+    let rest = cancelled(x.get("body")?.get("instructions")?.arr()?)?;
+    let moves = |i: &Value| {
+        let k = kind(field(args(i), "operation"));
+        kind(i) != Some("Effect") || matches!(k, Some("Move" | "Sacrifice" | "Destroy"))
+    };
+    if rest.iter().any(moves) {
+        return None;
+    }
+    match run(rest, true)? {
+        DrawnInstead::Run(text) if !rest.is_empty() => {
+            Some(Repl::TextInstead(Replaced::YourLoss, text))
+        }
+        _ => None,
+    }
+}
+
+/// The destruction of an object of `event` with the rest of its body in its place, the text of an ability of
+/// yours that names that object (CR 614.6, 701.8a); `None` for any other event or body.
+pub(super) fn destroyed(event: &Value, x: &Value) -> Option<Repl> {
+    if field(event, "event").str() != Some("Destroyed") {
+        return None;
+    }
+    let of = filter::filter(field(event, "objects")).ok()?;
+    let rest = cancelled(x.get("body")?.get("instructions")?.arr()?)?;
+    if rest.is_empty() {
+        return None;
+    }
+    let whole = Value::Obj(vec![("instructions".into(), Value::Arr(rest.to_vec()))]);
+    let text = it_named(&whole);
+    let since = crate::fields::mark();
+    let body = super::evsubj::beside(|| super::ability::body(Some(&text), Vec::new())).ok()?;
+    crate::fields::read_rewritten(since, &whole, &text);
+    Some(Repl::TextInstead(Replaced::Destroyed(of), Box::new(body)))
+}
+
+/// `v` with the object of the event named as what an ability has beside its event's objects, for no event
+/// happens that has it.
+fn it_named(v: &Value) -> Value {
+    match v {
+        Value::Str(s) if s == "EventSubject" => Value::Str("EventStackObject".into()),
+        Value::Arr(all) => Value::Arr(all.iter().map(it_named).collect()),
+        Value::Obj(all) => {
+            let one = |(k, v): &(String, Value)| (k.clone(), it_named(v));
+            Value::Obj(all.iter().map(one).collect())
+        }
+        other => other.clone(),
+    }
 }
 
 /// `r`, read from `x`, as an effect makes it for a draw to come: a token in the draw's place is the text of an

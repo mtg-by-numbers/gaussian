@@ -64,6 +64,7 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
         (On::Fights, act_kind::FOUGHT) => true,
         (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
         (On::Crewed, act_kind::CREWED) => true,
+        (On::ObjectActs(k), cause) => k == cause,
         // CR 602.2, 606.1: who activates it, and whether it is an ability of that sort; the object path
         // then tests its source.
         (On::Activated(sort), act_kind::ACTIVATED) => {
@@ -75,9 +76,9 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
     }
 }
 
-/// Whether the event's other object, the spell or ability a permanent became the target of,
-/// passes the filter the row has over it (side table `TRIGGER_OTHER`; CR 603.2, 112.1). A
-/// program with no such row pays one test of its table word.
+/// Whether the event's other object, the spell or ability a permanent became the target of or what an object
+/// became attached to or did something to, passes the filter the row has over it (side table `TRIGGER_OTHER`; CR
+/// 603.2, 112.1). A program with no such row pays one test of its table word.
 fn other_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -87,15 +88,17 @@ fn other_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     ctl: u8,
 ) -> bool {
     use gx_prog::side::{TRIGGER_OTHER, flag, key};
-    if !matches!(t.on, On::BecomesTarget | On::PlayerBecomesTarget)
-        || prog.side_flags() & flag(TRIGGER_OTHER) == 0
-    {
+    let asks = matches!(
+        t.on,
+        On::BecomesTarget | On::PlayerBecomesTarget | On::Attached | On::ObjectActs(_)
+    );
+    if !asks || prog.side_flags() & flag(TRIGGER_OTHER) == 0 {
         return true;
     }
     let Some(f) = prog.side_filter(TRIGGER_OTHER, key(e.ability, 0, 0)) else {
         return true;
     };
-    // Engine point (CR 603.2): what targets the permanent is not asked.
+    // Engine point (CR 603.2): what targets the permanent, or the host it is attached to, is not asked.
     if gx_state::mutant::on("becomes-target-of-anything") {
         return true;
     }
@@ -129,6 +132,10 @@ pub(super) fn declared_cause(cause: u8) -> bool {
             | act_kind::CREWED
             | act_kind::FULLY_UNLOCKED
             | act_kind::ACTIVATED
+            | act_kind::EVOLVED
+            | act_kind::CREWS
+            | act_kind::SADDLES
+            | act_kind::ENLISTS
     )
 }
 
@@ -747,19 +754,20 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
         // CR 708.7, 708.9: a face-down card revealed as it is cast is no permanent turned face up.
         Some(K::TurnFaceUp) if ev.seat() == SEAT_NONE => return false,
-        // CR 309.7: the event that counts a completed dungeon names the player alone.
-        Some(K::Designate) if t.on == On::CompletesDungeon => {
-            return keyword::dungeon_done(ev) && seat_ok(t.seat, ev.seat(), ctl);
-        }
+        // CR 309.7, 726.1, 701.37a: a completed dungeon and the monarch name the player alone.
+        Some(K::Designate) if let Some(ok) = keyword::designated(t, ev, ctl) => return ok,
         // CR 701.24a, 701.24e: the player whose library is shuffled, once for each time it is.
         Some(K::Shuffle | K::Chance) => return shuffled(t.seat, at, ctl),
-        Some(K::Designate) if !keyword::monstrous_ok(t.on, ev) => return false,
         // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
         // fall through to the object path (subject, `this` relation, filter).
         Some(K::Act) if declared_cause(ev.cause) => {
             if !declared_ok(g, t, at, ctl) || !other_ok(g, d, prog, (t, e), at, ctl) {
                 return false;
             }
+        }
+        // CR 701.3a: what it becomes attached to is asked too.
+        Some(K::Attach) if t.on == On::Attached && !other_ok(g, d, prog, (t, e), at, ctl) => {
+            return false;
         }
         // CR 701.62b, 701.54d, 700.13, 701.22d, 701.25d, 701.47b, 615.13: `Act` rows of no object.
         Some(K::Act) => return act_ok(g, d, prog, (t, e), at, ctl),

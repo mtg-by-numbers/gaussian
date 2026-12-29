@@ -1,0 +1,37 @@
+# A spell would destroy the enchanted land, a 3/3 creature: instead the Aura is sacrificed and the land can't be destroyed
+# this turn. The land is no creature any longer.
+scenario a-real-red-aura-is-sacrificed-instead-of-its-land
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replacement destroy oracle multiplayer
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Aura" oracle c984787c-f883-42c9-ae5d-9277c84dba01
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Grove" as @l
+card p1 battlefield "Stand-in Aura" as @a attached @l
+card p2 hand "Stand-in Doom" as @z
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @z target @l
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @l battlefield
+zone @a graveyard
+has-keyword @l indestructible
+stack 0

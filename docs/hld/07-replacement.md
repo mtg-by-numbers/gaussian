@@ -892,6 +892,15 @@ it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::d
   about what was "prevented this way" has nothing to follow.
 - A routine can't run in the middle of a payment, where a mana ability can deal damage to a player and an effect can
   turn that damage to a creature: a text is read after combat damage only.
+- A player's loss of the game and the destruction of an object become such a row too (`Repl::TextInstead`;
+  `replace::body::in_place`; CR 104.3, 614.6, 701.8a). The row keeps the object, which the text names as the other
+  object of its event (`ObjRef::EventOther`). An effect for the next time is used up by it.
+- A state-based action that such a text replaced was still an action: the `Sba` frame turns to stage `FOLLOWED`, and
+  the actions are checked again before a player gets priority (CR 704.3; `control::sba::followed`).
+- Two permanents whose texts do something to the permanent itself, or keep a card exiled with it (CR 607.2a), are two
+  effects, and the affected player chooses (CR 616.1): their step is about `on::SOURCE` (`spends_its_own`).
+- What a text moves in place of a loss could die at the same time, and then a player chooses where it goes: such a
+  text is not read.
 - What is done *instead* of damage is part of that event (CR 614.6) and is never such a row: the front end refuses
   what no step says.
 

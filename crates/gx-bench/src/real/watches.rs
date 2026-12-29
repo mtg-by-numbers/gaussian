@@ -18,6 +18,8 @@
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
+use gx_compile::statics::StaticRow;
+use gx_compile::statics::cond::TURN_HISTORY;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::side::Permit;
@@ -217,6 +219,22 @@ fn patch_casting(recs: &mut [gx_prog::casting::Casting], map: &[u8]) -> Result<(
     Ok(())
 }
 
+/// The watches a static's condition counts, or a leaf of its tree (CR 611.3a): the same rewrite.
+fn patch_static(s: &mut StaticRow, t: &mut Watches) -> Result<(), String> {
+    if s.watches.is_empty() {
+        return Ok(());
+    }
+    let map = patch(&mut [], None, &mut Clamp::default(), &mut s.watches, t)?;
+    let leaves = s.cond_tree.iter_mut().flat_map(|t| &mut t.leaves);
+    let rows = leaves.map(|l| (l.code, &mut l.arg));
+    for (code, arg) in rows.chain([(s.cond, &mut s.arg)]) {
+        if code == TURN_HISTORY {
+            arg.0 = rewrite(arg.0, &map)?.unwrap_or(arg.0);
+        }
+    }
+    Ok(())
+}
+
 /// Links the watches of `rows` and `backs` (every row, token and back face,
 /// so after [`super::tokens::link`]): one table, each routine's ids rewritten
 /// to it, the local lists emptied.
@@ -232,11 +250,14 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
         for m in r.cost_mods.mods.iter_mut().filter(|m| m.nth != 0) {
             m.tally = rewrite(m.tally, &map)?.unwrap_or(m.tally);
         }
-        // CR 611.3a: a static's condition counts one watch, its own.
         for s in &mut r.statics {
-            if let Some(w) = s.watch.take() {
-                s.arg.0 = WATCH_FROM + u16::from(t.id(w)?);
-            }
+            patch_static(s, &mut t)?;
+        }
+        // CR 614.1c: an entry's counted amounts name theirs as a value.
+        let list = &mut r.enter.watches;
+        let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
+        for c in r.enter.counts_mut() {
+            c.value = rewrite(c.value as u16, &map)?.map_or(c.value, |id| id as i16);
         }
         for a in &mut r.abilities {
             let map = patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;

@@ -278,6 +278,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["401.2"],
         &[
             "a-scry-of-six-orders-both-ends-out-of-sight",
+            "a-real-scry-of-seven-orders-both-ends-out-of-sight",
         ],
     ),
     (
@@ -285,6 +286,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["401.2"],
         &[
             "a-scry-of-six-orders-both-ends-out-of-sight",
+            "a-real-scry-of-seven-orders-both-ends-out-of-sight",
         ],
     ),
     (

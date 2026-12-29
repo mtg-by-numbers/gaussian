@@ -9,8 +9,8 @@
 //! creature whatever its owner did since, CR 700.4, 800.4a).
 
 use gx_prog::spell::tally::{
-    BIT_COUNT, EVERY_SEAT, KEPT_FROM, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, edge,
-    found_after_leaving, own_entry,
+    BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, edge, found_after_leaving,
+    found_of_one_who_left, own_entry,
 };
 use gx_state::event::{EmitStore, tally};
 
@@ -107,14 +107,8 @@ pub(crate) fn forgets<G: EmitStore + ?Sized>(
     s: u8,
     id: u16,
 ) -> bool {
-    // What is kept of an earlier turn is found as the tally it was kept from is.
-    let kept = (id.checked_sub(KEPT_FROM)).and_then(|k| prog.history_kept().get(usize::from(k)));
-    let id = kept.map_or(id, |row| row.of);
-    let Some(k) = id.checked_sub(WATCH_FROM) else {
-        return forgets_fixed(g, s, id);
-    };
-    let w = prog.history_watches().get(usize::from(k));
-    passes_over(g, s, w.is_some_and(|w| edge::of_the_player(w.edge)))
+    let found = found_of_one_who_left(id, prog.history_watches(), prog.history_kept());
+    passes_over(g, s, found)
 }
 
 /// [`forgets`] of the fixed tally `id`.

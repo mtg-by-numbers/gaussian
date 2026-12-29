@@ -1,0 +1,68 @@
+# Four seats. The attacking creature (dc7e259a-d965-4e25-8145-81ab3087f718) became tapped while enchanted. In response one
+# instant returns it and its Aura together: it left enchanted, and it makes its token.
+scenario a-real-tapped-creature-that-leaves-together-with-its-aura-makes-its-token
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Skald" oracle dc7e259a-d965-4e25-8145-81ab3087f718
+def "Card Aura" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Card Sweep" oracle dab64d0f-1246-4a4d-9a79-6db2ca0c8882
+def "Card U" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card Skald" as @w
+card p1 battlefield "Card Aura" attached @w as @a
+card p1 battlefield "Card U" as @u0
+card p1 battlefield "Card U" as @u1
+card p1 battlefield "Card U" as @u2
+card p1 battlefield "Card U" as @u3
+card p1 hand "Card Sweep" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+stack 1
+
+[actions]
+p1 activate @u0
+p1 activate @u1
+p1 activate @u2
+p1 activate @u3
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w hand
+zone @a hand
+stack 1
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1

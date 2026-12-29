@@ -395,6 +395,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         | Repl::GainLifeInstead { .. }
         | Repl::LoseLifeTimes { .. }
         | Repl::DrawInstead { .. }
+        | Repl::TextInstead(..)
         | Repl::TokensTimes(_)
         | Repl::AnyTokensTimes(_)
         | Repl::DamageMultiply { .. }

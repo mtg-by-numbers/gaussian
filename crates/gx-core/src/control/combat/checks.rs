@@ -716,6 +716,7 @@ fn in_scope(scope: Scope, (slot, attached, ctl): (u16, u16, u8), (si, who): (u16
         Scope::YourCreatures => who == ctl,
         Scope::OpponentsCreatures => who != ctl,
         Scope::AllCreatures => true,
+        Scope::ThatPlayers => u16::from(who) == attached,
         Scope::AttackingYou
         | Scope::AttackingYouOrYours
         | Scope::BlockingThis

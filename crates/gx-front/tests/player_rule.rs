@@ -128,17 +128,17 @@ fn a_static_may_carry_several_rules() {
     );
 }
 
-/// A hand size that is not "unlimited" is a seat record's field (a count),
-/// not a player rule: it refuses rather than drop the difference.
+/// CR 402.2, 613.11: a hand size that is set keeps its number.
 #[test]
-fn another_hand_size_refuses() {
+fn a_hand_size_that_is_set_keeps_its_number() {
     let v = statics(
         YOU,
         &[&player_rule_change(
             r#"{"HandSize":{"Set":{"kind":"Constant","args":20}}}"#,
         )],
     );
-    assert_eq!(refused(&v), "shape:hand size");
+    let twenty = Rule::HandSizeIs(gx_ir::value::Value::Fixed(20));
+    assert_eq!(changes(&v), vec![seat_rule(twenty)]);
 }
 
 /// CR 402.2: a hand size reduced by a number is a change of it; zero is none.

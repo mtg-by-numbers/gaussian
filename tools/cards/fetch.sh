@@ -9,7 +9,9 @@
 # published in and the schema's commit are [oracle_grammar] in tools/spike/pins.toml. The
 # release's files are downloaded to a temp directory beside the cache, checked against the
 # release's SHA256SUMS (and the schema against the pin), and only then moved into place, so a
-# failed download never leaves a half cache.
+# failed download never leaves a half cache and a reader never sees half a release. A directory
+# that is named for another release, or holds one (or anything else under another name), is
+# refused: it is never written into or removed.
 # `lowered-*.jsonl`, `source-*.jsonl` and `poc-decks.tsv` in the directory are derived caches the
 # front end and the real_game test write themselves; they are not fetched.
 # Prints the directory on its last line; exits 1 on a failed download or checksum.
@@ -32,6 +34,17 @@ DEST=${GX_ORACLE_DIR:-$HOME/.cache/gaussian/oracle-grammar/$TAG}
 
 have() { for f in $ASSETS "$SCHEMA_FILE"; do [ -s "$1/$f" ] || return 1; done; }
 
+# One release's directory is never another's: trees on two pins share a machine.
+refuse() { echo "card data: $DEST $1, not the pinned release $TAG; nothing written (unset GX_ORACLE_DIR, or name another directory)" >&2; exit 1; }
+NAME=$(basename "$DEST")
+case "$NAME" in faces-oracle-*) [ "$NAME" = "$TAG" ] || refuse "is named for another release" ;; esac
+if [ -s "$DEST/manifest.json" ]; then
+  HELD=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("tag"))' "$DEST/manifest.json" 2>/dev/null) || HELD=unreadable
+  [ "$HELD" = "$TAG" ] || [ "$HELD$NAME" = "unreadable$TAG" ] || refuse "holds release $HELD"
+elif [ "$NAME" != "$TAG" ] && [ -d "$DEST" ] && [ -n "$(ls -A "$DEST")" ]; then
+  refuse "holds other files"
+fi
+
 if ! have "$DEST"; then
   mkdir -p "$(dirname "$DEST")"
   TMP=$(mktemp -d "$(dirname "$DEST")/.fetch.XXXXXX")
@@ -50,8 +63,15 @@ if ! have "$DEST"; then
   (cd "$TMP" && grep -E ' (manifest\.json|faces\.jsonl\.gz|oracle-source\.jsonl\.gz)$' SHA256SUMS | sha256sum -c --quiet) \
     || { echo "card data: checksum mismatch against the release's SHA256SUMS" >&2; exit 1; }
   [ "$(sha256sum "$TMP/$SCHEMA_FILE" | cut -c1-64)" = "$SCHEMA_SHA" ] || { echo "card data: $SCHEMA_FILE does not match the pin" >&2; exit 1; }
-  # Atomic: a rename on one filesystem. A racing fetch that won leaves a complete directory; keep it.
-  if have "$DEST"; then rm -rf "$TMP"; else rm -rf "$DEST"; mv "$TMP" "$DEST"; fi
+  # Renames on one filesystem: the new directory is complete before it has the name, and an
+  # incomplete old one is moved aside whole. A racing fetch that won leaves a complete directory.
+  if have "$DEST"; then
+    rm -rf "$TMP"
+  else
+    [ ! -e "$DEST" ] || mv "$DEST" "$TMP.old"
+    mv -T "$TMP" "$DEST"
+    rm -rf "$TMP.old"
+  fi
   trap - EXIT
 fi
 

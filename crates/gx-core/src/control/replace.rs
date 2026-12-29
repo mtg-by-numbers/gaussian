@@ -55,7 +55,7 @@ pub(super) use entry::{ahead_chapters, asked_link};
 pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
 use legal::{chance_cost, check_entry, own_open};
 pub use legal::{choices, enumerate, has_own_cand};
-pub(crate) use ran::{already, amount as damage_before, cause, resolves};
+pub(crate) use ran::{already, amount as damage_before, cause, replaced, resolves};
 pub(in crate::control) use ran::{ended, is_routine};
 pub(crate) use rebuild::Waiting;
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};

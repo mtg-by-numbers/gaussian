@@ -14,6 +14,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::{DEAD, FLAGS, battle, bestow, done, flag, mark};
+use crate::act::entering::aura;
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, cast};
 
 /// 608.2n: releases the targets run, moves a spell to its owner's
@@ -259,8 +260,9 @@ fn resolve_move(o: ObjRef, dest: u8, pos: Pos, removed: bool) -> Event {
 ///
 /// An Aura spell (an enchantment whose face is an Aura with a target,
 /// 303.4a) enters attached to its target (608.3c: `Some(())` asks the
-/// caller to attach it); with its target illegal (`dead` bit 0) it goes to
-/// its owner's graveyard instead (608.3b, 608.3e). A permanent spell whose
+/// caller to attach it); with its target illegal (`dead` bit 0), or one it
+/// can't enchant ([`host_takes`], 303.4i), it goes to its owner's graveyard
+/// instead (608.3b, 608.3e). A permanent spell whose
 /// controller is not its owner enters under its controller's control: the
 /// `ZoneMove` fold keeps a resolving spell's controller (110.2a, 608.3).
 fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -303,10 +305,41 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !aura {
         return Ok((zone::battlefield(cx.layout_seats()), None, is_battle));
     }
-    if dead & 1 != 0 {
+    if dead & 1 != 0 || !host_takes(cx, si) {
         return Ok((gy, None, false));
     }
     Ok((zone::battlefield(cx.layout_seats()), Some(()), is_battle))
+}
+
+/// Whether the permanent the Aura spell in slot `si` targets may be enchanted by it, asked before it
+/// enters and under the spell's controller (CR 303.4i, 614.17d): the test an Aura put onto the
+/// battlefield asks ([`aura::fits`]). A legal target may be something no other Aura can enchant. `chars`
+/// is current. A player is no host with such a rule. Engine point `aura-spell-host-unasked`: wrong, the
+/// target always takes it.
+fn host_takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    use gx_view::derive::Buffer;
+    let Some(s) = cx.g.regions().slots.get(si).copied() else {
+        return true;
+    };
+    let o = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    let host = cast::targets_of(cx.g, o, 1)[0];
+    let r = cx.g.regions();
+    let v = cx.d.view();
+    let (Some(h), Some(mut e)) = (
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(host)),
+        gx_view::chars::get(&v, si),
+    ) else {
+        return true;
+    };
+    e.set_controller(s.controller());
+    aura::fits(&r, &v, cx.env.derive.prog, (si, &e), usize::from(h))
+        || gx_state::mutant::on("aura-spell-host-unasked")
 }
 
 /// Where a spell removed without resolving goes: its owner's graveyard

@@ -1,0 +1,95 @@
+# p1's permanent makes their maximum hand size eight. The spell face of a card (Oracle id 4a8d41fe) has p1
+# draw one card more than the five in their hand, eleven in all, and have no maximum hand size for the rest
+# of the game: that is later than the permanent (CR 613.7b, 613.11), so nothing is discarded (CR 514.1). A
+# permanent that makes it ten comes later still, and p1 is cut to ten; once it is gone, eleven stay again.
+scenario a-real-hand-that-more-than-doubles-stays-whole-until-a-later-hand-size-rule
+cites 402.2 514.1
+source cr-rule 402.2
+seats 4
+format commander
+tag hand turn draw static multiplayer oracle
+def "Stand-in Tide" oracle 4a8d41fe-e04d-484b-a7d1-19be311e6ca7
+def "Stand-in Villain" oracle 2fecfbef-e521-4025-94ea-451c9abde3de
+def "Stand-in Relic" oracle a82d855c-50c8-43f2-99ba-a84fe84539c5
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Tide" as @tide
+card p1 battlefield "Stand-in Villain" as @v
+card p1 graveyard "Stand-in Relic" as @late
+card p1 hand "Stand-in Wood" as @a
+card p1 hand "Stand-in Wood" as @b
+card p1 hand "Filler Card" x 3
+mana p1 {4}{U}{U}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @tide
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @tide graveyard
+count p1 hand 11
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 11
+decision p2 priority upkeep
+
+[actions]
+p2 op MOVE @late battlefield
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+
+[expect]
+count p1 hand 10
+decision p2 priority upkeep
+
+[actions]
+p2 op DESTROY @late
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 11
+decision p2 priority upkeep

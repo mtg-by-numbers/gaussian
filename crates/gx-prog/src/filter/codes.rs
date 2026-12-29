@@ -160,6 +160,12 @@ pub mod prop {
     /// The operand's Ring-bearer (CR 701.54a, 701.54e): the operand is a seat, the value the object
     /// on the battlefield under its control that has the designation; none when there is none.
     pub const RING_BEARER: u8 = 55;
+    /// How many times the resolving activated ability was activated this turn (CR 602.2, 602.5b);
+    /// the operand is not read ([`crate::spell::names_activations`]).
+    pub const ACTIVATED_THIS_TURN: u8 = 56;
+    /// The names of the object in one word ([`crate::table::name::both`]; CR 201.2, 709.5), as it is or
+    /// as it last existed (CR 608.2h); 0 for an object without a name.
+    pub const NAMES: u8 = 58;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

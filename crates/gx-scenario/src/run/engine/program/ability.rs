@@ -117,6 +117,9 @@ fn carries_group(on: On) -> bool {
         | On::PlayerBecomesTarget
         | On::Activated(_)
         | On::Unattached
+        | On::Attached
+        | On::ObjectActs(_)
+        | On::Designated(_)
         | On::ControlChange
         | On::CreatesToken
         | On::PlaysLand

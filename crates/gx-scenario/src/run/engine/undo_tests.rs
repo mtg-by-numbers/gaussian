@@ -524,6 +524,18 @@ fn a_question_after_prevented_damage_is_undone_and_forked() {
     );
 }
 
+/// What is done in place of a destruction and of a loss of the game goes back as well (CR 614.6).
+#[test]
+fn a_text_in_place_of_an_event_is_undone_and_forked() {
+    each_action_undone_and_forked(
+        "614/a-real-doctor-has-a-creature-lose-its-counters-instead-of-being-destroyed",
+    );
+    each_action_undone_and_forked("614/a-real-instant-has-a-player-draw-seven-instead-of-losing");
+    each_action_undone_and_forked(
+        "616/a-real-land-with-two-of-the-same-aura-and-lethal-damage-has-its-controller-choose",
+    );
+}
+
 /// The question which kind of counter lists the kinds on an object or a player: the same ones after
 /// an undo, a load and in a fork, and the answer does the same (CR 122.1, 608.2d).
 #[test]

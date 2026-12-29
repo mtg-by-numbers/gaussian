@@ -50,15 +50,15 @@ fn blob_ts_valued_link_ids_match_core_marks() {
     }
 }
 
-/// The rows whose owner canonical order leaves out are the two that say something of a seat (CR 611.2a). A
+/// The rows whose owner canonical order leaves out are those that say something of a seat (CR 611.2a). A
 /// choice made once a game has its owner's own history, so it is none of them.
 #[test]
 fn blob_seat_rule_link_ids_match_core_marks() {
-    use gx_core::marks::link::{GAME_RULE, UNTAP_SKIP};
+    use gx_core::marks::link::UNTAP_SKIP;
     for id in 0..=u16::MAX {
         assert_eq!(
             gx_blob::canon::is_seat_rule_link(id),
-            id == GAME_RULE || id == UNTAP_SKIP,
+            id == UNTAP_SKIP,
             "link id {id:#06X}"
         );
     }

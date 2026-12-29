@@ -75,6 +75,8 @@ struct Row {
     face: u8,
     idx: u8,
     chosen: Marks,
+    /// The mana value that the effect keeps, of a ban on the spells with it (CR 202.3).
+    mana_value: Option<u16>,
 }
 
 impl Row {
@@ -83,7 +85,40 @@ impl Row {
         face: 0,
         idx: 0,
         chosen: Marks::EMPTY,
+        mana_value: None,
     };
+}
+
+/// Whether the ban `r` asks about a name or a number that the record of its effect keeps (CR 608.2h).
+fn keeps(r: &PlayerRule) -> bool {
+    r.what() == kind::CANT_CAST && r.n & ban::KEPT != 0
+}
+
+/// Calls `each` for every ban of an effect given to `ctl` that keeps what it asks about.
+fn kept<G: GameStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    ctl: u8,
+    mut each: impl FnMut(&PlayerRule, Row),
+) {
+    let r = g.regions();
+    for (c, routine, x) in player_rules::seat_records(prog, (r.ce, r.ce_free), ctl) {
+        let v = c.regs[0] as u16;
+        for (idx, rule) in x.player_rules.iter().enumerate().filter(|(_, r)| keeps(r)) {
+            let number = !rule.filter.reads_chosen_name();
+            let row = Row {
+                card: routine,
+                face: player_rules::GRANTED_FACE,
+                idx: idx as u8,
+                chosen: match number {
+                    true => Marks::EMPTY,
+                    false => Marks::EMPTY.with(gx_prog::chosen::kind::NAME, v),
+                },
+                mana_value: number.then_some(v),
+            };
+            each(rule, row);
+        }
+    }
 }
 
 /// The listing of a seat's casts as if no ban were there.
@@ -155,9 +190,16 @@ fn binding<G: GameStore>(
 ) -> bool {
     let mut conditional = false;
     for ctl in 0..g.regions().n as u8 {
+        if player_rules::can_give(prog) {
+            kept(g, prog, ctl, |r, row| {
+                if r.binds(ctl == caster) {
+                    each(0, ctl, row, (0, false));
+                }
+            });
+        }
         player_rules::walk(prog, g, v, ctl, |slot, (card, face), list| {
             for (idx, r) in list.iter().enumerate() {
-                if r.what() != kind::CANT_CAST {
+                if r.what() != kind::CANT_CAST || keeps(r) {
                     continue;
                 }
                 conditional |= ban::is_cond(r.n);
@@ -288,7 +330,11 @@ impl<'p> Bans<'p> {
         self.rows.iter().take(self.n).any(|row| {
             let mut fx = FilterCx::default();
             crate::chosen::set_cx(&mut fx, row.chosen);
-            rules(row).is_some_and(|r| filter::test(&r.filter, c, &fx))
+            // Engine point (CR 202.3): wrong, the ban is on every spell, whatever its mana value.
+            let unread = gx_state::mutant::on("ban-of-a-mana-value-unread");
+            let value = |v: u16| unread || v == u16::from(c.mana_value);
+            row.mana_value.is_none_or(value)
+                && rules(row).is_some_and(|r| filter::test(&r.filter, c, &fx))
         })
     }
 

@@ -814,6 +814,7 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
                                 | Repl::GainLifeInstead { .. }
                                 | Repl::LoseLifeTimes { .. }
                                 | Repl::DrawInstead { .. }
+                                | Repl::TextInstead(..)
                                 | Repl::TokensEach { .. }
                         )
                     )
