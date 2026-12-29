@@ -48,6 +48,8 @@ pub struct Board {
     pub delve: Set,
     /// [`Play::help`].
     pub help: u64,
+    /// [`Play::most`].
+    pub most: u8,
     /// [`Play::keep`].
     pub keep: Set,
     /// The rows of what is still to be paid for a mana ability under way, a bit each: one of them is used
@@ -101,6 +103,7 @@ impl Board {
         split: None,
         delve: 0,
         help: 0,
+        most: u8::MAX,
         keep: 0,
         rest: 0,
         card: None,
@@ -229,6 +232,7 @@ impl Board {
             split: self.split,
             delve: self.delve,
             help: self.help,
+            most: self.most,
             keep: self.keep,
         }
     }

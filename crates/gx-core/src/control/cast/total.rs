@@ -64,6 +64,32 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ctx<'_, '_,
 /// Where the frame says how mana may be spent on its total, behind the plan's pips ([`Spend`]).
 const HOW: usize = PLAN + 9;
 
+/// Where the frame of a spell or an ability says for how many generic mana of its total permanents may
+/// still be tapped by a waterbend cost (CR 701.67b).
+const HELP: usize = PLAN + 10;
+
+/// [`HELP`] of a frame that has its total.
+pub(in crate::control) fn help(frames: &[u8], f: FrameRef) -> u8 {
+    frames.get(usize::from(f.at) + HELP).copied().unwrap_or(0)
+}
+
+/// Writes [`HELP`] of frame `f`.
+pub(in crate::control) fn set_help<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    n: u8,
+) -> Result<(), StepError> {
+    if help(cx.g.regions().frames, f) == n {
+        return Ok(());
+    }
+    cx.set(usize::from(f.at) + HELP, 1, u64::from(n))
+}
+
 /// Locks `t` as the total of the cast of `o` in frame `f` (CR 601.2f), and with it how the mana that
 /// pays it may be spent (CR 609.4b): the source of that rule can leave to pay for it (CR 601.2g).
 pub(super) fn lock<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -74,6 +100,10 @@ pub(super) fn lock<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
     cx.write_plan(at, t)?;
+    if cx.env.has_casting {
+        let n = super::convoke::due(cx, f, o);
+        set_help(cx, f, n)?;
+    }
     match top_permit::on_stack(cx, o)? {
         Spend::No => Ok(()),
         how => cx.set(at + HOW, 1, how as u64),

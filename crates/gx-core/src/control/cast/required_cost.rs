@@ -31,6 +31,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::casting::{Casting, flag};
+use gx_prog::part::Does;
 use gx_prog::spell::{Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EmitStore, mana::CELLS};
@@ -408,7 +409,8 @@ pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if l.kind == leg::LIFE {
         return Ok(super::super::pay::can_pay_life(cx, seat, i32::from(l.n)));
     }
-    if l.kind == spell_legs::REVEAL_HAND {
+    // CR 701.67a: nor is anything paid for what only helps to pay the mana.
+    if l.kind == spell_legs::REVEAL_HAND || l.part().does == Does::Nothing {
         return Ok(true);
     }
     if spell_legs::taps_power(l.kind) {

@@ -333,18 +333,18 @@ impl Try<'_> {
             }
         }
         let Some(p) = play.own.get(i) else {
-            let mut helpers: Vec<(Set, u8)> = Vec::new();
+            let mut helpers = Vec::new();
             let rows = self.ask.seat.rows().iter().enumerate();
             for (_, r) in rows.filter(|r| play.help >> r.0 & 1 != 0) {
                 let y = self.ask.seat.adds(r).copied().unwrap_or_default();
                 let own = 1 << r.obj;
                 let helps = y.mask & how::BITS == how::HELP && !self.ask.seat.open(r, 0);
                 if helps && self.ask.seat.can(r, s) && taps & own == 0 {
-                    helpers.push((own, y.mask & 63));
+                    helpers.push((own, y.mask & 63, y.key == how::CAPPED));
                 }
             }
             let cards = (play.delve & s.yard & !gone).count_ones();
-            return self.total(s, 0, 0, &helpers, (0, cards));
+            return self.total(s, 0, 0, &helpers, (0, cards, play.most));
         };
         let there = p.set & s.there(p.from);
         if matches!(p.goes, Goes::Stays) {
@@ -356,34 +356,37 @@ impl Try<'_> {
         }
     }
 
-    /// Whether the pips of the total from the `k`th of place `g` on are paid.
+    /// Whether the pips of the total from the `k`th of place `g` on are paid, with the helpers in `used` gone,
+    /// `cards` left to pay a generic pip each, and room for `room` more of the helpers that are capped.
     fn total(
         &self,
         s: &State,
         g: usize,
         k: u8,
-        help: &[(Set, u8)],
-        (used, cards): (Set, u32),
+        help: &[(Set, u8, bool)],
+        (used, cards, room): (Set, u32, u8),
     ) -> bool {
         let play = self.ask.play;
         if g == 8 {
             return true;
         }
         if k == play.total[g] {
-            return self.total(s, g + 1, 0, help, (used, cards));
+            return self.total(s, g + 1, 0, help, (used, cards, room));
         }
         let cell = |i: usize| {
             let c = s.pool[i];
             c != 0
                 && unit_pays(mana::key_of(c), g, play.admit)
-                && self.total(&less(*s, i), g, k + 1, help, (used, cards))
+                && self.total(&less(*s, i), g, k + 1, help, (used, cards, room))
         };
-        g == 7 && cards != 0 && self.total(s, g, k + 1, help, (used, cards - 1))
+        g == 7 && cards != 0 && self.total(s, g, k + 1, help, (used, cards - 1, room))
             || (0..mana::CELLS).any(cell)
-            || help.iter().any(|&(x, mask)| {
+            || help.iter().any(|&(x, mask, capped)| {
+                let n = u8::from(capped);
                 used & x == 0
-                    && (g == 7 || g < 6 && mask >> g & 1 != 0)
-                    && self.total(s, g, k + 1, help, (used | x, cards))
+                    && n <= room
+                    && (g == 7 || g < 6 && !capped && mask >> g & 1 != 0)
+                    && self.total(s, g, k + 1, help, (used | x, cards, room - n))
             })
     }
 }

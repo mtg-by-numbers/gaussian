@@ -439,7 +439,10 @@ fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(
     let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
-            CostPart::Mana(m) if mana.is_none() => mana = Some(*m),
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. } if mana.is_none() => {
+                mana = Some(*m);
+                legs.extend(crate::layout::parts::helpers(part)?);
+            }
             _ => {
                 let l = crate::routine::pay_leg(part, st)?;
                 // A leg over the source, a random pick or a choice was never played.

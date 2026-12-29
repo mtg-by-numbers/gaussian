@@ -298,6 +298,10 @@ impl Window {
             if self.b.help >> k & 1 == 0 || !self.b.seat.can(r, &self.b.state) {
                 continue;
             }
+            let capped = u8::from(y.key == how::CAPPED);
+            if self.b.most < capped {
+                continue;
+            }
             let pips = u16::from(y.mask & !how::BITS) | 1 << GENERIC;
             for g in (0..8).filter(|g| pips >> g & 1 != 0) {
                 let mut b = self.b;
@@ -305,6 +309,7 @@ impl Window {
                     continue;
                 };
                 *n -= 1;
+                b.most -= capped;
                 b.state.tapped |= bit(r.obj);
                 // One that helped to pay is not given up after that (CR 601.2h).
                 b.keep |= bit(r.obj) & b.seat.field;

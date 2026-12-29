@@ -17,10 +17,11 @@ mod modes;
 pub(in crate::control) use listed::{beside, listed, prices, spell};
 pub(in crate::control) use modes::{alternative, named, other};
 
+use super::super::activate::costs::power;
 use super::super::question::{Asked, Skip, Without, how, keyed, measures, mixed, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore, commander};
-use super::{convoke, costs, delve, flex};
+use super::{convoke, costs, flex};
 use crate::judge::{How, Take, Use, Yield};
 
 /// Whether `seat` casts the card in `slot` from its hand, from its graveyard, or as its commander from the
@@ -127,16 +128,20 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if passive(l) || a.without == Without::Others {
         return Ok(());
     }
-    let power = spell_legs::taps_power(l.kind);
-    if a.packed && (power || stays(l)) {
-        let from = fitting(cx, seat, o, l, a)?;
-        a.measured |= measures(l) || power;
-        a.keyed |= keyed(l);
-        if power {
-            a.power = Some((from, l.n));
-        } else {
-            a.near = Some((from, u8::try_from(l.picks()).map_err(|_| Skip::Room)?));
+    if a.packed && spell_legs::taps_power(l.kind) {
+        let (fits, mut from) = (costs::fitting(cx, (o, seat), l)?, 0);
+        for si in power::adding(cx, &fits, l.kind) {
+            from |= 1 << a.obj(si as u16)?;
         }
+        (a.measured, a.power) = (true, Some((from, l.n)));
+        a.keyed |= keyed(l);
+        return Ok(());
+    }
+    if a.packed && stays(l) {
+        let from = fitting(cx, seat, o, l, a)?;
+        a.measured |= measures(l);
+        a.keyed |= keyed(l);
+        a.near = Some((from, u8::try_from(l.picks()).map_err(|_| Skip::Room)?));
         return Ok(());
     }
     let how = match how(l.kind) {
@@ -164,7 +169,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.add_mixed(l.kind, t, a.bits(there))
 }
 
-/// The permanents that help to pay for `tp` with a tap, and the cards delve exiles (CR 702.51a,
+/// The permanents that help to pay for `tp` with a tap, and the cards delve exiles (CR 701.67a, 702.51a,
 /// 702.66a, 702.126a), never the card in `slot` itself.
 pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -172,8 +177,15 @@ pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     (slot, tp): (u16, convoke::TapPay),
     a: &mut Asked,
 ) -> Result<(), Skip> {
+    // CR 701.67b: the search alone holds that some pay only a part of the generic mana.
+    if tp.most() != 0 {
+        if !a.packed && tp.capped(a.generic()) {
+            return Err(Skip::Leg(spell_legs::HELPED));
+        }
+        a.capped.1 = tp.most();
+    }
     let mut room = Ok(());
-    convoke::each_help(cx, tp, seat, |s, pips| {
+    convoke::each_help(cx, tp, seat, |s, pips, limited| {
         let add = match pips & 0x3f {
             0 => Yield {
                 generic: 1,
@@ -187,6 +199,7 @@ pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             },
         };
         let one = a.obj(s).and_then(|obj| {
+            a.capped.0 |= u32::from(limited) << obj;
             a.add_use(Use {
                 obj,
                 tag: crate::judge::MANY,
@@ -200,7 +213,7 @@ pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         room = room.and(one);
     })?;
     room?;
-    if !tp.2 || !delve::has_delve(cx.env.derive.prog, tp.0, tp.1) {
+    if !tp.delves(cx.env.derive.prog) {
         return Ok(());
     }
     a.has_delve();

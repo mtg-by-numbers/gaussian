@@ -1,0 +1,46 @@
+# Forty creatures with a power of 0 add nothing to a teamwork cost of 2 (CR 702.194a), and the two sources that
+# could pay it by their power have to make the mana: the optional cost is not offered.
+scenario forty-creatures-without-power-pay-for-no-teamwork
+cites 702.194a
+source cr-rule 702.194a
+seats 4
+format commander
+tag cast cost keyword oracle multiplayer
+def "Stand-in Team" oracle 150cefd2-061d-43b2-8470-c17be0144021
+def "Stand-in Myr" oracle 6c5cbab6-ee27-46f5-97a7-df85698d1e9f
+def "Stand-in Wall" oracle aa5e6894-8c97-46f8-a0fd-07c6db51e9a7
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Team" as @s
+card p1 battlefield "Stand-in Myr" as @m1
+card p1 battlefield "Stand-in Myr" as @m2
+card p1 battlefield "Stand-in Wall" x 40
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+not-offered mode 1
+
+[actions]
+p1 activate @m1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+tokens p1 0
+untapped @m2
+pool p1 0

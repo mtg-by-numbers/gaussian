@@ -1054,6 +1054,15 @@ Two couplings are built, each in its own walk:
   with `generic` (CR 702.51a), an untapped artifact an improvise unit of no type
   with `generic` (CR 702.126a), for a spell with the keyword
   (`crates/gx-core/src/control/cast/convoke.rs`, `units`, `pays`).
+  A waterbend cost is a part of a cost (`HELPED` in `crates/gx-prog/src/part.rs`)
+  that lets each untapped artifact or creature of the payer pay one generic mana of
+  it (CR 701.67a), for a spell, an activated ability, a ward or a payment an effect
+  asks for. What helps by that part alone pays for that many generic mana and no
+  more, though the total has others (CR 701.67b). The number is locked with the
+  total (`cast::total::HELP`). The walk counts so many of those that make no mana
+  (`convoke::grant::room`), and the packed search holds the limit
+  (`payment::table::Play::most`); the judge does not, and says nothing where the
+  total has more generic mana than the part.
 
 One object pays one tap, so a permanent that is both a mana source and a
 convoke or improvise candidate is counted once. When its mana unit is

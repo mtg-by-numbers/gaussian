@@ -405,6 +405,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if l.kind == spell_legs::REVEAL_HAND {
         return super::behold_leg::reveal_hand(cx, f, seat, next);
     }
+    // CR 701.67a: what was tapped to help paid the mana.
+    if l.part().does == Does::Nothing {
+        return part_paid(cx, f, o, next);
+    }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     let owes = super::blight_leg::owed(&l);
     if picked >= owes {

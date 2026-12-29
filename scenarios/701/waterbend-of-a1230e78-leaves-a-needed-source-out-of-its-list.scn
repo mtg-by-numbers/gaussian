@@ -1,0 +1,48 @@
+# An artifact that makes two of the three mana of a waterbend cost of {3} isn't among those that can be tapped to help beside
+# a creature (CR 601.2g, 602.2b, 701.67a).
+scenario waterbend-of-a1230e78-leaves-a-needed-source-out-of-its-list
+cites 701.67a 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle a1230e78-0bfa-489e-a1b9-3c227bceb6fb
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Ring" as @r
+card p3 battlefield "Stand-in Ox" as @w
+card p1 battlefield "Stand-in Bear" as @h1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 1 target @w
+p1 convoke
+
+[expect]
+offered choose @h1
+not-offered choose @r
+
+[actions]
+p1 choose @h1
+p1 activate @r
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @w
+tapped @r
+tapped @h1
+pool p1 0

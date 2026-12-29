@@ -158,6 +158,7 @@ pub(super) fn of_ability(ab: &Ability<'_>) -> Heeds {
                 | leg::REQUIRES_CONTROL
                 | leg::REMOVE_COUNTERS_SELF
                 | spell_legs::UNTAP_SELF
+                | spell_legs::HELPED
                 | spell_legs::EXILE_FROM_GRAVEYARD
                 | spell_legs::EXILE_FROM_HAND
         );

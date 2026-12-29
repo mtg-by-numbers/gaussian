@@ -520,6 +520,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Err(Left::Delved);
         }
     }
+    b.most = a.capped.1;
     b.keep = set(a.stays | a.unmarked.0);
     let counts = |r: &Row| r.cell != 0 && set(a.unmarked.0) & bit(r.obj) != 0;
     if b.seat.rows().iter().any(counts) {
@@ -537,7 +538,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     b.keep &= b.seat.field;
     for u in a.uses.iter().take(a.n) {
         let obj = to.get(usize::from(u.obj)).copied().unwrap_or(0);
-        help(b, obj, &u.add)?;
+        help(b, obj, (&u.add, a.capped.0 >> u.obj & 1))?;
     }
     let helps = |r: &Row| {
         b.seat
@@ -572,13 +573,14 @@ fn part(seat: &Seat, set: Set, t: &Take) -> Own {
 }
 
 /// Adds the row with which object `obj` helps to pay as `y` says (CR 702.51a, 702.126a), behind its
-/// other rows.
-fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
+/// other rows; `capped`: 1 where it is [`how::CAPPED`], else 0.
+fn help(b: &mut Board, obj: u8, (y, capped): (&Yield, u32)) -> Result<(), Left> {
     if y.generic == 0 && mana::attr(y.key) & mana::GENERIC == 0 {
         return Err(Left::Helper);
     }
     let add = Adds {
         mask: y.mask | how::HELP,
+        key: how::CAPPED * capped as u16,
         n: 1,
         ..Adds::default()
     };

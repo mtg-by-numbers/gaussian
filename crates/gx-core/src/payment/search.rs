@@ -45,7 +45,7 @@ pub use plan::{Move, Plan, STEPS, USES, Use};
 use ahead::Ahead;
 use deep::Run;
 use end::End;
-use fit::There;
+use fit::{There, serves};
 use like::Like;
 use unit::{Bill, Bills, GROUPS, Gain, KINDS, Kinds, NONE, TOTAL, at, bits, group, mask_of};
 
@@ -183,7 +183,7 @@ fn plain(ask: &Ask) -> (There, u32) {
     let bill = Bill::new(ask.play.total, 0, ask.play.admit);
     let (mut there, mut units) = (There::EMPTY, 0);
     each_unit(ask, |key, mask, n| {
-        there.add(bill.reach(key, mask), n);
+        there.add(serves(bill.reach(key, mask)), n);
         units += u32::from(n);
     });
     (there, units)
@@ -762,7 +762,7 @@ impl Search<'_, '_> {
     fn there(&self, p: &Pos) -> (There, u32) {
         let (mut there, mut units) = (There::EMPTY, 0);
         for (k, &n) in p.units.iter().enumerate().filter(|k| *k.1 != 0) {
-            there.add((self.kinds.reach(k as u8) & TOTAL) as u16, n);
+            there.add(serves((self.kinds.reach(k as u8) & TOTAL) as u16), n);
             units += u32::from(n);
         }
         (there, units)

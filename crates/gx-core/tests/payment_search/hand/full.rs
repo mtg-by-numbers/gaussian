@@ -530,6 +530,7 @@ fn sixty_eight_items_with_delve_and_tappers() {
         split: None,
         delve: 1u32 << 31,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (b, w, rep) = run_case(&seat, &state, &play, false);
@@ -591,6 +592,7 @@ fn thirty_six_and_37_kinds_unpaid() {
         split: None,
         delve: 0,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (b, w, rep) = run_case(&seat, &state, &play, false);

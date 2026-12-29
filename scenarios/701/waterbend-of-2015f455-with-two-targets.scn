@@ -1,0 +1,53 @@
+# A required waterbend cost of {5} beside {U}{U}, paid by 3 creatures and 2 mana; two targets chosen (CR 701.67a).
+scenario waterbend-of-2015f455-with-two-targets
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 2015f455-988e-444c-93df-23fab179ef87
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p1 battlefield "Stand-in Bear" as @h1
+card p1 battlefield "Stand-in Bear" as @h2
+card p1 battlefield "Stand-in Bear" as @h3
+mana p1 {U}{U}{C}{C}
+card p2 battlefield "Stand-in Ox" as @x
+card p3 battlefield "Stand-in Ox" as @y
+card p1 library "Stand-in Ox" as @l1
+card p1 library "Stand-in Ox" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+p1 choose target @x
+p1 choose target @y
+p1 convoke
+p1 choose @h1
+p1 choose @h2
+p1 choose @h3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x hand
+zone @y hand
+zone @l1 hand
+zone @l2 hand
+pool p1 0
+tapped @h3
+zone @s graveyard

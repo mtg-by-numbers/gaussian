@@ -192,7 +192,7 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
     let (seat, play) = (ask.seat, ask.play);
     let paid = units(ask, plan, plan.n.into(), &mut s)?;
     let (mut taps, mut gone): (Set, Set) = (0, 0);
-    let mut masks = Vec::new();
+    let (mut masks, mut capped) = (Vec::new(), 0);
     for (i, r) in seat
         .rows()
         .iter()
@@ -209,8 +209,15 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
         );
         must!(taps & 1 << r.obj == 0, "an object helps twice");
         taps |= 1 << r.obj;
-        masks.push(y.mask & 63);
+        // CR 701.67b: such a one pays a generic pip of a part of them.
+        if y.key == how::CAPPED {
+            capped += 1;
+            masks.push(0);
+        } else {
+            masks.push(y.mask & 63);
+        }
     }
+    must!(capped <= play.most, "{capped} help where {} may", play.most);
     for (p, &x) in play.own.iter().zip(&plan.own) {
         let there = p.set & s.there(p.from);
         must!(

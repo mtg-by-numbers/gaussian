@@ -24,6 +24,7 @@ use super::{
     Ctx, GameStore, Left, Met, StepError, costs, held, try_potential_into_without_life,
     try_potential_met,
 };
+use crate::control::cast::convoke;
 use crate::control::question::{self, ask, offered, reach, twice};
 use crate::legal::{class, code};
 use crate::mana::{self, Supply};
@@ -161,9 +162,43 @@ pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(!counted_twice(cx, (seat, slot, at), ab, af)
             || costs::could_tap_own(ab) && question::taps_own(cx, (seat, slot), ab));
     }
+    if let Some(n) = super::stages::helps(ab) {
+        return helped(cx, (seat, slot, at), (ab, n), af);
+    }
     Ok(at != 0
         && (!af.settled() && judged(cx, (seat, slot, at - 1), ab, af)
             || costs::could_tap_own(ab) && question::taps_own(cx, (seat, slot), ab)))
+}
+
+/// Whether the untapped artifacts and creatures that may help to pay for `n` generic mana of `ab`, at place
+/// `at` as [`pays_in`] has it, pay with the mana there is (CR 701.67a). The search says so, which knows what
+/// else each of them is wanted for; where it does not, their count.
+#[cold]
+#[inline(never)]
+pub(super) fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    (ab, n): (&Ability<'_>, u8),
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    if let Some(i) = at.checked_sub(1)
+        && let Some(ok) = offered::activation(cx, seat, (slot, i))
+    {
+        return Ok(ok);
+    }
+    full(cx, seat, af)?;
+    let Some((pot, _)) = &af.pot else {
+        return Ok(false);
+    };
+    let total = if reduces_each(ab) {
+        costs::reduce::cost(cx, seat, slot, ab)
+    } else {
+        ab.cost
+    };
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+    let who = (seat, ab.tap.then_some(slot));
+    let tp = convoke::TapPay::ability(n, (slot, ab.tap));
+    convoke::pays_slow_granted(cx, who, tp, pot, &total, admit)
 }
 
 /// Whether the walk pays for `ab`, at place `at` (its index plus one) of the object in `slot`, only
@@ -425,7 +460,8 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ///
 /// An ability whose total a reduction lowers (CR 601.2f, [`reduces_each`]) is
 /// never ruled out here: the cached potential could not pay the unreduced
-/// total and still pay the reduced one.
+/// total and still pay the reduced one. Nor is one that permanents may be tapped
+/// for ([`helped`]).
 ///
 /// # Why it is exact
 ///
@@ -456,6 +492,7 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         && !cx.env.restricted_mana
         && af.exact
         && !reduces_each(ab)
+        && super::stages::helps(ab).is_none()
         && af.pot.as_mut().is_some_and(|(pot, met)| {
             !met.taps_again()
                 && mana::lacks(pot, &ab.cost, 0)

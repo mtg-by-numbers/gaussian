@@ -774,7 +774,7 @@ fn judged_slow<
 ) -> bool {
     let helpers = core::mem::replace(&mut cx.env.helpers, u32::MAX);
     let prog = cx.env.derive.prog;
-    let helped = convoke::TapPay(card, face, true, grants).has(prog, true);
+    let helped = convoke::TapPay::of(prog, (card, face), true, grants).has(prog, true);
     let help = (helpers, super::delve::has_delve(prog, card, face));
     let worth = if helped {
         memo.helps(cx, (t, admit), help)

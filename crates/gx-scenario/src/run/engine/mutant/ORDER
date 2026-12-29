@@ -155,6 +155,7 @@ rules_scn_118_307::RulesScn118 + HOMES + SCOPED + PLAN
 eng_faces::EngFaces + HOMES + SCOPED + POINTS
 eng_backfill::EngBackfill + HOMES + SCOPED + POINTS
 eng_kick::EngKick + HOMES + SCOPED + POINTS
+eng_help::EngHelp + HOMES + SCOPED + POINTS
 eng_enter_if::EngEnterIf + HOMES + SCOPED + POINTS
 eng_addl::EngAddl + HOMES + SCOPED + POINTS
 eng_saga_lore::EngSagaLore + HOMES + SCOPED + POINTS

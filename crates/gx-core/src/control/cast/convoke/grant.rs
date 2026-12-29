@@ -3,6 +3,8 @@
 use gx_prog::casting::{Casting, MAX_PER_FACE, flag as cast_flag};
 use gx_prog::costmod::{CostMod, flag as mod_flag, grant};
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::spell::{GENERIC, Leg};
+use gx_prog::spell_legs::HELPED;
 use gx_state::{
     event::emit::Regions,
     journal::{FullLog, Journal},
@@ -16,7 +18,8 @@ use gx_view::derive::{Buffer, Program, View, ViewId};
 
 use super::super::costmods::typed::{source_ctl, source_face};
 use super::super::origin_sig::with_origin;
-use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+use super::super::{costs, stage, total};
+use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
 
 /// Engine point: static convoke grants are ignored (CR 702.51a).
 pub(in crate::control::cast) fn grant_ignored() -> bool {
@@ -33,17 +36,153 @@ pub(in crate::control::cast) fn grant_any_controller() -> bool {
     gx_state::mutant::on("granted-tap-pay-any-controller")
 }
 
-/// Printed and granted tap-pay state for one spell: `(card, face, printed, grants)`.
+/// What lets permanents be tapped to pay for one spell or ability.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct TapPay(pub u16, pub u8, pub bool, pub u8);
+pub(crate) struct TapPay {
+    /// The spell's card and face.
+    face: (u16, u8),
+    /// Whether that face's own records count.
+    printed: bool,
+    /// What a static ability gives it, [`grant`] bits.
+    grants: u8,
+    /// For how many generic mana an untapped artifact or creature each may still be tapped by a
+    /// [`HELPED`] part of its cost (CR 701.67a, 701.67b).
+    help: u8,
+    /// The permanent that the ability's own {T} needs, which so can't be tapped to help (CR 602.2b).
+    kept: Option<u16>,
+}
 
 impl TapPay {
+    /// That of a spell which is not begun, with the additional cost its face makes it pay.
+    pub(crate) fn of(prog: &dyn Program, face: (u16, u8), printed: bool, grants: u8) -> Self {
+        let own: &[Casting] = if printed {
+            prog.casting(face.0, face.1)
+        } else {
+            &[]
+        };
+        let due = own.iter().filter(|c| c.flags & cast_flag::ADDITIONAL != 0);
+        Self {
+            face,
+            printed,
+            grants,
+            help: due.map(|c| helped(&c.alt)).max().unwrap_or(0),
+            kept: None,
+        }
+    }
+
+    /// That of an ability, or of a cost that an instruction makes, with the part [`HELPED`] of `help`; `slot`
+    /// has its source, which `taps` as a part of the cost.
+    pub(crate) fn ability(help: u8, (slot, taps): (u16, bool)) -> Self {
+        // Engine point (CR 602.2b, wrong): that one helps too.
+        let kept = taps && !gx_state::mutant::on("source-tapped-to-help-too");
+        Self {
+            face: (0, 0),
+            printed: false,
+            grants: 0,
+            help,
+            kept: kept.then_some(slot),
+        }
+    }
+
+    /// Whether the permanent in `slot` is one that can't help.
+    pub(super) fn keeps(self, slot: usize) -> bool {
+        self.kept.is_some_and(|k| usize::from(k) == slot)
+    }
+
+    /// The same with the part `l` of its cost as well.
+    pub(crate) fn with(self, l: Option<&Leg>) -> Self {
+        let help = self.help.max(l.map_or(0, helped));
+        Self { help, ..self }
+    }
+
     pub(crate) fn has(self, prog: &dyn Program, delve: bool) -> bool {
-        self.3 != 0
-            || (self.2
-                && chars::casting_active(prog, self.0, self.1)
+        self.grants != 0
+            || self.help != 0
+            || (self.printed
+                && chars::casting_active(prog, self.face.0, self.face.1)
                     .any(|c| printed_tap_pay(c) || (delve && c.delve())))
     }
+
+    /// Whether the spell's own delve helps too (CR 702.66a).
+    pub(crate) fn delves(self, prog: &dyn Program) -> bool {
+        self.printed && super::super::delve::has_delve(prog, self.face.0, self.face.1)
+    }
+
+    /// The spell's card and face.
+    pub(crate) const fn face(self) -> (u16, u8) {
+        self.face
+    }
+
+    /// How many permanents that only a [`HELPED`] part lets help do so at most (CR 701.67b); 0 without
+    /// such a part.
+    pub(crate) fn most(self) -> u8 {
+        // Engine point (wrong): they pay for any generic mana of the total.
+        if self.help != 0 && gx_state::mutant::on("waterbend-pays-any-generic") {
+            return u8::MAX;
+        }
+        self.help
+    }
+
+    /// Whether [`Self::most`] is a limit where the total has `generic` generic mana.
+    pub(crate) fn capped(self, generic: u16) -> bool {
+        let n = self.most();
+        n != 0 && u16::from(n) < generic
+    }
+}
+
+/// How many generic mana permanents may help to pay for the cost part `l` ([`HELPED`]), 0 for any other.
+pub(in crate::control) fn helped(l: &Leg) -> u8 {
+    // Engine point (CR 701.67a, wrong): nothing is tapped to help.
+    if l.kind == HELPED && !gx_state::mutant::on("helpers-forgotten") {
+        l.n.min(255) as u8
+    } else {
+        0
+    }
+}
+
+/// [`helped`] of the part that the spell `o`, cast in frame `f`, pays (CR 601.2b: an additional cost the
+/// player chose to pay counts too).
+pub(in crate::control::cast) fn due<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> u8 {
+    let prog = cx.env.derive.prog;
+    let s = cx.g.regions().slots.get(usize::from(o.slot));
+    let own = s.map_or(&[][..], |s| prog.casting(s.card, s.face));
+    if own.iter().all(|r| r.alt.kind != HELPED) {
+        return 0;
+    }
+    costs::cost_leg(cx, f, o).map_or(0, |l| helped(&l))
+}
+
+/// Whom a [`HELPED`] part lets help, each for a generic mana: an artifact or creature (CR 701.67a). No other
+/// record names both.
+const HELPERS: u16 = 1 | 1 << 3;
+
+/// Whether a permanent of `types` helps by the record for [`HELPERS`] alone, if at all, so that it is one of
+/// those a payment has [`room`] for.
+pub(super) fn limited(recs: &[Casting], types: u16) -> bool {
+    // Engine point (CR 701.67b, wrong): one that improvises too is limited.
+    let any = gx_state::mutant::on("waterbend-limits-what-improvises");
+    let other = |r: &&Casting| r.per_types != HELPERS;
+    any || recs.iter().filter(other).all(|r| types & r.per_types == 0)
+}
+
+/// How many such permanents help at most ([`TapPay::most`]).
+pub(super) fn room(recs: &[Casting]) -> u8 {
+    let mine = recs.iter().find(|r| r.per_types == HELPERS);
+    mine.map_or(0, |r| r.pips[GENERIC])
+}
+
+/// Whether the casting record `c` lets permanents help to pay for its spell.
+pub(in crate::control::cast) fn helps(c: &Casting) -> bool {
+    c.tap_pay() || c.flags & cast_flag::ADDITIONAL != 0 && helped(&c.alt) != 0
 }
 
 /// Whether printed casting record `c` is a convoke or improvise record
@@ -64,8 +203,8 @@ pub(super) fn collect(prog: &dyn Program, tp: TapPay) -> ([Casting; MAX_PER_FACE
             (*d, n) = (r, n + 1);
         }
     };
-    if tp.2 {
-        chars::casting_active(prog, tp.0, tp.1)
+    if tp.printed {
+        chars::casting_active(prog, tp.face.0, tp.face.1)
             .filter(|c| printed_tap_pay(c))
             .for_each(|&c| push(c));
     }
@@ -75,11 +214,14 @@ pub(super) fn collect(prog: &dyn Program, tp: TapPay) -> ([Casting; MAX_PER_FACE
         per_types,
         ..Casting::NONE
     };
-    if tp.3 & grant::CONVOKE != 0 {
+    if tp.grants & grant::CONVOKE != 0 {
         push(mk(1 << 3, [1, 1, 1, 1, 1, 0, 0, 1]));
     }
-    if tp.3 & grant::IMPROVISE != 0 {
+    if tp.grants & grant::IMPROVISE != 0 {
         push(mk(1, [0, 0, 0, 0, 0, 0, 0, 1]));
+    }
+    if tp.help != 0 {
+        push(mk(HELPERS, [0, 0, 0, 0, 0, 0, 0, tp.most()]));
     }
     (recs, n)
 }
@@ -195,17 +337,31 @@ pub fn spell_records<G: GameStore>(
     let (c, f, p) = (s.card, s.face, s.status & status::FACE_DOWN == 0);
     collect(
         prog,
-        TapPay(c, f, p, grants_on_stack(&g.regions(), v, prog, o, None)),
+        TapPay::of(
+            prog,
+            (c, f),
+            p,
+            grants_on_stack(&g.regions(), v, prog, o, None),
+        ),
     )
 }
 
-/// [`TapPay`] of `Cast` frame `f` (`pull`: pull `Chars` when `has_cost_mods` is set).
+/// [`TapPay`] of the payment of frame `f` (`pull`: pull `Chars` when `has_cost_mods` is set). From the
+/// moment its total is locked the frame says what a [`HELPED`] part still allows ([`total::help`]).
 #[inline]
 pub(super) fn frame_info<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     pull: bool,
 ) -> Result<Option<TapPay>, StepError> {
+    if f.kind == FrameKind::Activate && f.pc == activate::stage::MANA {
+        let help = total::help(cx.g.regions().frames, f);
+        let ab = activate::frame_ability(cx, f).filter(|_| help != 0);
+        return Ok(ab.map(|ab| {
+            let slot = activate::costs::who(cx, f, &ab).1;
+            TapPay::ability(help, (slot, ab.tap))
+        }));
+    }
     if (!cx.env.has_casting && !cx.env.has_cost_mods) || f.kind != FrameKind::Cast {
         return Ok(None);
     }
@@ -226,5 +382,21 @@ pub(super) fn frame_info<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         let prog = cx.env.derive.prog;
         grants_on_stack(&cx.g.regions(), &cx.d.view(), prog, o, Some(from))
     };
-    Ok((p || grants != 0).then_some(TapPay(c, fa, p, grants)))
+    if !p && grants == 0 {
+        return Ok(None);
+    }
+    let help = if f.pc >= stage::MANA {
+        total::help(cx.g.regions().frames, f)
+    } else if p {
+        due(cx, f, o)
+    } else {
+        0
+    };
+    Ok(Some(TapPay {
+        face: (c, fa),
+        printed: p,
+        grants,
+        help,
+        kept: None,
+    }))
 }

@@ -56,7 +56,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that convoked a spell, carried onto its permanent) are one more per spell
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
-/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, the
+/// The tap-pay rows (`TAP_PAID`) are read only while the spell or ability is paid for, the
 /// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, the rows of a token
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters

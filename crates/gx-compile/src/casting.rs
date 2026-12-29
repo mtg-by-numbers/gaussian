@@ -590,8 +590,11 @@ fn additional_cost(
     let mut alt = None;
     for part in &c.parts {
         match part {
-            CostPart::Mana(m) if pips == [0; 8] && m.x == 0 && m.flex.is_empty() => {
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. }
+                if pips == [0; 8] && m.x == 0 && m.flex.is_empty() =>
+            {
                 pips = crate::layout::pips(m);
+                alt = crate::layout::parts::with_helpers(alt, part)?;
             }
             CostPart::Mana(_) => return Err(bad()),
             p if alt.is_none() && xlife::is_x(p) => alt = Some(xlife::leg(p, st)?),
@@ -617,8 +620,11 @@ fn optional_cost(
     let (mut pips, mut alt) = (None, None);
     for part in &c.parts {
         match part {
-            CostPart::Mana(m) if pips.is_none() && m.x == 0 && m.flex.is_empty() => {
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. }
+                if pips.is_none() && m.x == 0 && m.flex.is_empty() =>
+            {
                 pips = Some(crate::layout::pips(m));
+                alt = crate::layout::parts::with_helpers(alt, part)?;
             }
             CostPart::Mana(_) => return Err(why.into()),
             p if alt.is_none() => alt = Some(xlife::at_cast(p, st, why)?),

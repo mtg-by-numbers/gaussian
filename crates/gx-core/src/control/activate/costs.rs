@@ -1082,7 +1082,7 @@ pub(super) fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// The frame's activator, source slot, whether the source is no candidate for
 /// what the cost chooses ([`spent`]), and the source an enclosing activation keeps.
-pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,

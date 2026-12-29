@@ -12,7 +12,7 @@
 use gx_prog::spell::GENERIC;
 
 use super::Ask;
-use super::fit::{Parts, There, WANTS, Want, wants};
+use super::fit::{HELPED, Parts, There, WANTS, Want, capped, serves, wants};
 use super::unit::{at, bits};
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, OWN, Play, Power, Row, Seat, Set, State, Zone, how};
@@ -34,7 +34,7 @@ impl<'a> End<'a> {
     /// `gone`: what was there when it began and has left since.
     pub fn new(ask: &Ask<'a>, help: u64, gone: Set) -> Self {
         let (seat, play) = (ask.seat, ask.play);
-        let mut want = wants(&play.total);
+        let mut want = wants(play);
         for (w, p) in want.iter_mut().skip(8).zip(play.own) {
             if matches!(p.goes, Goes::Stays) {
                 *w = p.n.into();
@@ -73,9 +73,13 @@ impl<'a> End<'a> {
 
     /// What row `r` helps with: the wants its unit serves.
     pub fn helps(&self, r: &Row) -> u16 {
-        let types = self.seat.adds(r).map_or(0, |y| y.mask & !how::BITS);
-        let all = 1 << GENERIC | u16::from(types);
-        (0..=GENERIC)
+        let y = self.seat.adds(r).copied().unwrap_or_default();
+        let all = if y.key == how::CAPPED && capped(self.play).is_some() {
+            1 << HELPED
+        } else {
+            serves(1 << GENERIC | u16::from(y.mask & !how::BITS))
+        };
+        (0..WANTS)
             .filter(|&g| all >> g & 1 != 0 && at(&self.want, g) != 0)
             .fold(0, |w, g| w | 1 << g)
     }
@@ -110,7 +114,7 @@ impl<'a> End<'a> {
     /// The cards that pay for generic pips beside its own parts.
     pub fn delve(&self, s: &State) -> u16 {
         let cards = self.play.delve & s.yard;
-        if cards == 0 || at(&self.want, GENERIC) == 0 {
+        if cards == 0 || self.play.total[GENERIC] == 0 {
             return 0;
         }
         let yard = self.leaving(s, true);
@@ -125,7 +129,7 @@ impl<'a> End<'a> {
 
     /// Whether the mana `there` and what taps and is not in `took` pay all that is counted.
     fn counted(&self, s: &State, mut there: There, took: Set) -> bool {
-        there.add(1 << GENERIC, self.delve(s));
+        there.add(serves(1 << GENERIC), self.delve(s));
         for (_, w) in self.tappers(s).filter(|t| took >> t.0 & 1 == 0) {
             there.add(w, 1);
         }

@@ -119,7 +119,7 @@ pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(None);
     };
     let mut out = a.judged(&needs, of);
-    if f.kind == FrameKind::Cast && !matches!(of, Of::One(..)) {
+    if matches!(f.kind, FrameKind::Cast | FrameKind::Activate) && !matches!(of, Of::One(..)) {
         let help = Helped::of(a, needs);
         let convoke = cast::convoke::losing::all_lose(cx, f, seat, &help)?;
         let delve = cast::delve::losing::all_lose(cx, f, seat, &help)?;

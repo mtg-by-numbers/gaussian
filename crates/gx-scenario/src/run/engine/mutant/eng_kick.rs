@@ -21,6 +21,10 @@ group! {
     /// The search does not know of the creatures that a part taps for their power, and taps them for mana
     /// (CR 702.194a). Engine point `search-forgets-a-part-by-power` in `gx-core::control::question::packed`.
     SearchForgetsAPartByPower,
+    /// A creature with a power of 0 takes a place in the question about a part paid by power, which has room for
+    /// 32 objects (CR 107.1b, 702.194a). Engine point `a-creature-without-power-takes-room` in
+    /// `gx-core::control::activate::costs::power`.
+    PowerlessCreatureTakesRoom,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ChosenPartAskedApart, "chosen-part-asked-apart"),
     (M::SearchForgetsWhatAPartShows, "search-forgets-what-a-part-shows"),
     (M::SearchForgetsAPartByPower, "search-forgets-a-part-by-power"),
+    (M::PowerlessCreatureTakesRoom, "a-creature-without-power-takes-room"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -60,6 +65,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.194a"],
         &["a-creature-tapped-for-mana-is-not-tapped-for-teamwork"],
     ),
+    (
+        M::PowerlessCreatureTakesRoom,
+        &["702.194a"],
+        &["forty-creatures-without-power-pay-for-no-teamwork"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -68,4 +78,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenPartAskedApart, "gx-core::control::cast::required_cost"),
     (M::SearchForgetsWhatAPartShows, "gx-core::control::question::packed"),
     (M::SearchForgetsAPartByPower, "gx-core::control::question::packed"),
+    (M::PowerlessCreatureTakesRoom, "gx-core::control::activate::costs::power"),
 ];

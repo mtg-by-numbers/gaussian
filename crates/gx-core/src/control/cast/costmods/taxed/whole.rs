@@ -741,7 +741,8 @@ impl Search<'_> {
             Some(a) => a,
             None => {
                 let (seat, slot, card, face) = cast.who;
-                let tap = TapPay(card, face, cx.env.has_casting, cast.grants);
+                let (prog, printed) = (cx.env.derive.prog, cx.env.has_casting);
+                let tap = TapPay::of(prog, (card, face), printed, cast.grants);
                 let any = origin::top_permit::how(cx, seat, (slot, face))?;
                 let admit = admit::listing_spell(cx, (card, face), None) | any.admit();
                 let asked = question::listed(cx, seat, (slot, tap), admit, !cast.again);

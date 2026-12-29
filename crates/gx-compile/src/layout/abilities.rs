@@ -98,11 +98,12 @@ pub(crate) fn ability_row(
     let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
-            CostPart::Mana(m) => {
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. } => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
                 }
                 parts::announced(m, &mut legs);
+                legs.extend(parts::helpers(part)?);
             }
             CostPart::Tap => tap = true,
             CostPart::Untap => legs.push(parts::untap_leg()),

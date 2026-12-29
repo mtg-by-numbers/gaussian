@@ -626,7 +626,7 @@ pub(super) fn listing_pays_granted<
     let have = seat_life(cx.g, seat);
     let life = spare_life(cx, seat, have);
     let mut with_convoke;
-    let tp = super::convoke::TapPay(card, face, prog.has_casting(), grants);
+    let tp = super::convoke::TapPay::of(prog, (card, face), prog.has_casting(), grants);
     let (supply, gen_only) = if tp.has(prog, true) {
         with_convoke = *cells;
         let g = super::convoke::units_without(

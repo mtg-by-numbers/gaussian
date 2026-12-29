@@ -312,9 +312,13 @@ fn mana_part(
             legs.push(x_leg(mana.x));
             return Ok(());
         }
+        CostPart::Helped { .. } if scaled => {
+            return Err(crate::layout::parts::part_reason(part).into());
+        }
         // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
         CostPart::ManaAnyNumberOfTimes(m) if m.x > 0 => return Err("engine:pay X".into()),
         CostPart::Mana(m)
+        | CostPart::Helped { mana: m, .. }
         | CostPart::ManaChosenX(m)
         | CostPart::ManaCounted { mana: m, .. }
         | CostPart::ManaAnyNumberOfTimes(m) => m,
@@ -323,6 +327,7 @@ fn mana_part(
     for (d, s) in pips_of.iter_mut().zip(pips(m)) {
         *d = d.saturating_add(s);
     }
+    legs.extend(crate::layout::parts::helpers(part)?);
     // CR 107.3a, 118.12: "pays {X}", the X the resolving object
     // announced; the engine adds it to the generic part at payment.
     if m.x > 0 {
@@ -345,6 +350,7 @@ fn entry(
     for part in &x.cost.parts {
         match part {
             CostPart::Mana(_)
+            | CostPart::Helped { .. }
             | CostPart::ManaChosenX(_)
             | CostPart::ManaCounted { .. }
             | CostPart::ManaAnyNumberOfTimes(_) => mana_part(part, scaled, &mut p, &mut legs)?,

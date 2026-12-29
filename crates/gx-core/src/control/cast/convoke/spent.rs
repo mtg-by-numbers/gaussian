@@ -1,6 +1,6 @@
 //! `gx-core::control::cast::convoke::spent`: the permanents a payment tapped
-//! for convoke or improvise, which no mana ability may give up afterwards in
-//! the same payment (CR 601.2g, 601.2h, 702.51a, 702.126a).
+//! for convoke, improvise or waterbend, which no mana ability may give up afterwards in
+//! the same payment (CR 601.2g, 601.2h, 701.67a, 702.51a, 702.126a).
 //!
 //! Mana abilities are activated before the total cost is paid, and a convoke
 //! or improvise tap is part of paying it. A mana ability that sacrifices,
@@ -9,9 +9,9 @@
 //! mana ability that leaves the permanent where it is stays offered: making
 //! its mana first and tapping after is a legal order.
 //!
-//! The record is the spell's `CONVOKED` rows (creatures) and `TAP_PAID` rows
-//! (other permanents), read only once the `Cast` frame's reserve bit says a
-//! tap batch was delivered: a payment with no tap reads one byte.
+//! The record is the `CONVOKED` rows (creatures that convoked) and `TAP_PAID` rows
+//! (other permanents) of the spell or ability paid for ([`payer`]), read only once the
+//! frame's reserve bit says a tap batch was delivered: a payment with no tap reads one byte.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h).
 
@@ -21,23 +21,38 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::super::activate::{self, Bar};
-use super::super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+use super::super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, resolve};
 use super::super::reserve::tap_paid;
 use super::super::stage;
 use crate::marks::link::{CONVOKED, TAP_PAID, tag};
 
-/// The spell whose open payment `cf` has tapped permanents for convoke or
-/// improvise, as its object id; 0 when `cf` is no such `Cast` frame.
-pub(in crate::control) fn frame_owner<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
+/// The object whose rows name what the payment of frame `cf` tapped: the spell, the ability on the stack,
+/// or for a cost that an instruction makes the spell or ability that resolves (CR 118.12).
+pub(super) fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cf: FrameRef,
 ) -> u32 {
-    if cf.kind != FrameKind::Cast || cf.pc != stage::MANA || !tap_paid(cx, cf) {
+    if cf.kind == FrameKind::Cast {
+        return super::super::obj(cx, cf).to_u32();
+    }
+    match cx.frame(cf.below).filter(|b| b.kind == FrameKind::Resolve) {
+        Some(b) => cx.read(usize::from(b.at) + resolve::OBJ, 4) as u32,
+        None => activate::stack_obj(cx, cf).to_u32(),
+    }
+}
+
+/// [`payer`] of the open payment `cf` where it has tapped permanents for convoke, improvise or
+/// waterbend; else 0.
+fn frame_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cf: FrameRef,
+) -> u32 {
+    let open = match cf.kind {
+        FrameKind::Cast => cf.pc == stage::MANA,
+        FrameKind::Activate => cf.pc == activate::stage::MANA,
+        _ => false,
+    };
+    if !open || !tap_paid(cx, cf) {
         return 0;
     }
     // Engine point (CR 601.2g, 601.2h): a permanent tapped to pay may still be
@@ -45,7 +60,7 @@ pub(in crate::control) fn frame_owner<
     if gx_state::mutant::on("tap-paid-given-up-for-mana") {
         return 0;
     }
-    super::super::obj(cx, cf).to_u32()
+    payer(cx, cf)
 }
 
 /// [`frame_owner`] for a cost walk: the payment open on top of the stack (the
@@ -56,35 +71,31 @@ pub(in crate::control) fn frame_owner<
 pub(crate) fn walk_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> u32 {
-    if !cx.env.has_casting {
-        return 0;
-    }
     match cx.top() {
         Some(top) => owner(cx, top),
         None => 0,
     }
 }
 
-/// [`walk_owner`] for the payment of frame `cf`, itself a cast's or a mana ability's.
+/// [`walk_owner`] for the payment of frame `cf`, or the one around it that has tapped some.
 pub(in crate::control) fn owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mut cf: FrameRef,
 ) -> u32 {
-    if !cx.env.has_casting {
-        return 0;
-    }
+    let mut spell = frame_owner(cx, cf);
     // Each mana ability is paid inside the one below it.
-    while cf.kind == FrameKind::Activate {
+    while spell == 0 && cf.kind == FrameKind::Activate {
         cf = match cx.frame(cf.below) {
             Some(b) => b,
             None => return 0,
         };
+        spell = frame_owner(cx, cf);
         // Engine point (CR 601.2g): wrong, only the payment next to it is read.
         if gx_state::mutant::on("convoke-spent-one-payment-deep") {
             break;
         }
     }
-    frame_owner(cx, cf)
+    spell
 }
 
 /// The link tag of the object now in `si` (`marks::link::tag`).

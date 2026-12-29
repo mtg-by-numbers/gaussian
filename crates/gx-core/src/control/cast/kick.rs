@@ -16,7 +16,7 @@ use gx_view::derive::Program;
 use super::super::activate::{Met, pays_again, try_potential_met};
 use super::super::question::ask::Announced;
 use super::super::question::packed::{Of, Price};
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question, real};
 use super::{
     ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, flex, modes, origin,
     required_cost, total,
@@ -334,6 +334,9 @@ fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     rec: &Casting,
     p: &Pay,
 ) -> Result<bool, StepError> {
+    if super::convoke::helped(&rec.alt) != 0 {
+        return helped(cx, (seat, o, spell), rec, p.f);
+    }
     // The wrong engine (scoped point `KickerAskedByOneWalk`) looks once.
     let paid = if gx_state::mutant::on("kicker-asked-by-one-walk") {
         p.pays_extra(rec.pips)
@@ -348,6 +351,29 @@ fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let i = (0..2).find(|&i| at(cx.g, cx.env.derive.prog, o.slot, i).is_some_and(|r| has_part(&r)));
     let chosen = casting::kick::bit(i.unwrap_or(0));
     required_cost::together(cx, (p.f, seat, o), (&rec.alt, chosen), (p, &rec.pips))
+}
+
+/// Whether the kicker `rec`, which permanents may be tapped to help to pay for (CR 701.67a), can be paid in
+/// frame `f`: they help only once it is announced, so the cost is asked about with it announced.
+#[cold]
+#[inline(never)]
+fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, o, spell): (u8, ObjRef, &Spell<'_>),
+    rec: &Casting,
+    f: FrameRef,
+) -> Result<bool, StepError> {
+    let i = (0..2).find(|&i| at(cx.g, cx.env.derive.prog, o.slot, i) == Some(*rec));
+    let (addl, bit) = (f.at as usize + ADDL_AT, casting::kick::bit(i.unwrap_or(0)));
+    real::within(cx, |cx| {
+        let now = cx.read(addl, 2);
+        cx.set(addl, 2, now | u64::from(bit))?;
+        let Some(p) = Pay::build(cx, f, seat, spell, (o, true))? else {
+            return Ok(false);
+        };
+        let said = p.searched(cx, seat, &[0; 8]);
+        Ok(said.unwrap_or_else(|| p.pays_extra([0; 8])))
+    })
 }
 
 /// Read-only pricing context for kicker payability (CR 601.2f).

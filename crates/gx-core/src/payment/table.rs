@@ -185,6 +185,9 @@ pub mod how {
     /// No mana: a way to help pay the total (CR 702.51a, 702.126a). One unit pays one generic pip or
     /// one pip of a type in the mask, is never in the pool and pays no fee.
     pub const HELP: u8 = 3 << 6;
+    /// The [`super::Yield::key`] of such a way that only a part of the play's cost allows: it pays a
+    /// generic pip, and all of them together no more than [`super::Play::most`] (CR 701.67b).
+    pub const CAPPED: u16 = 1;
     /// The bits.
     pub const BITS: u8 = 3 << 6;
 }
@@ -195,7 +198,7 @@ pub mod how {
 pub struct Yield {
     /// Fixed mana words (`gx_state::event::mana`), 0 for none.
     pub words: [u32; 2],
-    /// The key of the `n` units, their type left 0.
+    /// The key of the `n` units, their type left 0. Of a way to help: 0, or [`how::CAPPED`].
     pub key: u16,
     /// Bits 0 to 5: the types a unit can have (W, U, B, R, G, C); bits 6 and 7: [`how`].
     pub mask: u8,
@@ -384,6 +387,9 @@ pub struct Play<'a> {
     /// The rows that may help it ([`how::HELP`]), a bit each: a seat's table can have rows for a
     /// play with convoke that help no other (CR 702.51a).
     pub help: u64,
+    /// The most generic pips that rows with [`how::CAPPED`] pay together; the largest number where
+    /// nothing limits them.
+    pub most: u8,
     /// Objects of the battlefield that still have to be there: its own cost does something to them
     /// that takes them nowhere (CR 118.3).
     pub keep: Set,

@@ -74,7 +74,7 @@ fn refused<
         return offered::cast(cx, seat, (slot, face, 0)) != Some(true);
     }
     let mut takes = legs.and_symbols(symbols);
-    let helped = recs.iter().any(Casting::tap_pay)
+    let helped = recs.iter().any(convoke::helps)
         || (MODS && memo.active.as_ref().is_some_and(|a| a.grants(prog)));
     takes.objects |= helped || recs.iter().any(Casting::delve);
     // CR 106.6: mana a mana ability costs may be mana only a creature tapped to help could make.
@@ -120,10 +120,10 @@ fn surely<
     if alone && memo.pays(&most, 0) {
         return true;
     }
-    let others = if recs.iter().any(Casting::tap_pay) {
+    let others = if recs.iter().any(convoke::helps) {
         let mut set: twice::Slots = [0; _];
-        let tp = convoke::TapPay(card, face, true, 0);
-        let all = convoke::each_help(cx, tp, seat, |s, pips| {
+        let tp = convoke::TapPay::of(cx.env.derive.prog, (card, face), true, 0);
+        let all = convoke::each_help(cx, tp, seat, |s, pips, _| {
             if let Some(w) = set.get_mut(usize::from(s / 32)) {
                 *w |= u32::from(pips >> 7) << (s % 32);
             }

@@ -34,7 +34,15 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(false);
     }
     let admit = crate::control::admit::cost_only(cx);
-    super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), admit)
+    let mut af = super::afford::Afford::new();
+    Ok(
+        super::afford::pays_with_admit(cx, seat, slot, ab, &mut af, admit)?
+            || match super::stages::helps(ab) {
+                // CR 701.67a: what is tapped to help pays too.
+                Some(n) => super::afford::helped(cx, (seat, slot, 0), (ab, n), &mut af)?,
+                None => false,
+            },
+    )
 }
 
 /// The most times `ab`'s energy legs can be paid by `seat`, or `None` when it

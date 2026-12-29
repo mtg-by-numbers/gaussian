@@ -972,7 +972,7 @@ fn pays_total<
             && super::convoke::pays_slow_granted(
                 cx,
                 (seat, Some(slot)),
-                super::convoke::TapPay(card, face, printed, grants),
+                super::convoke::TapPay::of(cx.env.derive.prog, (card, face), printed, grants),
                 memo.supply(),
                 total,
                 admit,

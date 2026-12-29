@@ -29,6 +29,7 @@ pub struct Table {
     pub near: Option<(u32, u8)>,
     pub delve: u32,
     help: u64,
+    most: u8,
     pub keep: u32,
     pub taps_only: bool,
 }
@@ -124,6 +125,7 @@ impl Table {
             split: None,
             delve: self.delve,
             help: self.help,
+            most: self.most,
             keep: self.keep,
         }
     }
@@ -149,6 +151,7 @@ impl Table {
             near: self.near,
             delve: self.delve,
             help: self.help,
+            most: self.most,
             keep: self.keep,
             ..Board::NONE
         };
@@ -234,6 +237,7 @@ impl Table {
             near: None,
             delve: 0,
             help: if d.often(90) { !0 } else { !1 },
+            most: u8::MAX,
             keep: 0,
             taps_only: d.often(15),
         };
@@ -245,7 +249,28 @@ impl Table {
         if dig {
             t.dig(d);
         }
+        t.cap(d);
         t
+    }
+
+    /// Some of what helps pays a generic pip of so many alone (CR 701.67a, 701.67b).
+    fn cap(&mut self, d: &mut Deck) {
+        let seat = &mut self.seat;
+        if seat.add[3].mask & how::BITS != how::HELP || d.often(50) {
+            return;
+        }
+        seat.add[4] = Yield {
+            key: how::CAPPED,
+            n: 1,
+            mask: how::HELP,
+            ..Yield::default()
+        };
+        seat.yields = 5;
+        for r in seat.row.iter_mut().filter(|r| r.add == 4) {
+            r.add += d.below(3).min(1);
+        }
+        self.most = d.below(4);
+        self.total[7] += d.below(4);
     }
 
     /// Cards in the graveyard that pay generic pips, and two parts that take from there too.
@@ -716,6 +741,7 @@ impl Table {
         with(&|t| (t.life, t.energy) = (0, 0));
         with(&|t| t.delve = 0);
         with(&|t| t.keep = 0);
+        with(&|t| t.most = u8::MAX);
         with(&|t| t.power = None);
         with(&|t| t.near = None);
         with(&|t| (t.seat.tap_open, t.seat.go_open) = (0, 0));
@@ -769,7 +795,7 @@ impl fmt::Display for Table {
         writeln!(f, "{:x?}", self.state)?;
         writeln!(
             f,
-            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} power {:?} near {:?} delve {:b} help {:x} keep {:b} taps only {}",
+            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} power {:?} near {:?} delve {:b} help {:x} most {} keep {:b} taps only {}",
             self.total,
             self.admit,
             self.fees,
@@ -781,6 +807,7 @@ impl fmt::Display for Table {
             self.near,
             self.delve,
             self.help,
+            self.most,
             self.keep,
             self.taps_only
         )

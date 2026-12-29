@@ -18,7 +18,8 @@
 pub enum Does {
     /// No part at all: a number without a kind.
     Unknown,
-    /// Nothing is paid: a limit on when, a change of the total, a note for the effect.
+    /// Nothing is paid: a limit on when, a change of the total, a note for the effect, another way to pay
+    /// some of the mana.
     Nothing,
     /// Nothing is paid: a condition that has to hold as the activation begins (CR 602.5b).
     Test,
@@ -114,8 +115,8 @@ pub mod flag {
     pub const TOUGHNESS: u16 = 1 << 4;
     /// Its mana value does.
     pub const MANA_VALUE: u16 = 1 << 5;
-    /// A number the player announces or the payment reads is kept on the ability's own stack
-    /// object (CR 107.3a).
+    /// A number the player announces or the payment reads (CR 107.3a), or what it taps to help
+    /// (CR 701.67a), is kept on the ability's own stack object.
     pub const KEEPS_X: u16 = 1 << 6;
     /// Crew's bonus counts in the power (CR 702.122a), as it does for no other such part.
     pub const CREW: u16 = 1 << 7;
@@ -265,7 +266,7 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 68;
+pub const COUNT: usize = 72;
 
 use flag::{ANYONE, CAST, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
 use from::{FIELD, HAND, YARD};
@@ -340,6 +341,7 @@ parts! {
     SACRIFICE_ALL = 65: Give All FIELD, Sacrificed, 0;
     TAP_POWER_PLAIN = 66: Tap Sum FIELD, Stays, OTHER | CAST;
     REVEAL = 67: Show Pick HAND, Stays, 0;
+    HELPED = 71: Nothing Nobody 0, Stays, KEEPS_X | CAST;
 }
 
 /// The entry of kind `k`; [`NONE`] for a number that names none.

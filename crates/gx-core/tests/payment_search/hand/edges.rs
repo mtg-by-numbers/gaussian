@@ -378,6 +378,7 @@ fn there_items_overflow_65() {
         split: None,
         delve: 0,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
@@ -549,6 +550,7 @@ fn limits_never_no() {
         split: None,
         delve: 0,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (b, w, _) = run_case(&seat, &st, &play_kinds_unpaid, false);
@@ -610,6 +612,7 @@ fn kinds_paid_bare_vs_plan() {
         split: None,
         delve: 0,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (b, w, _) = run_case(&seat, &st, &play_kinds_paid, false);
@@ -793,6 +796,56 @@ fn a_source_that_gives_life_pays_for_life() {
         };
         let (bare, with, plan) = run_case(&seat, &state, &play, false);
         let board = (rows, add, life, pool, g, owed);
+        assert_eq!((bare, with), (want, want), "{board:?}");
+        assert!(plan.is_none_or(|r| r == Ok(())), "{board:?}");
+    }
+}
+
+/// Objects that help with a part of the generic mana alone pay so much of it and no more, and leave the rest of
+/// it to those that help with any (CR 701.67a, 701.67b).
+#[test]
+fn help_for_a_part_of_the_generic_mana_pays_no_more_than_that_part() {
+    let mut seat = Seat::NONE;
+    (seat.key, seat.objs, seat.field) = (1, 4, 0b1111);
+    (seat.yields, seat.rows) = (2, 4);
+    let help = |key, mask| Yield {
+        words: [0; 2],
+        key,
+        mask: mask | how::HELP,
+        n: 1,
+    };
+    (seat.add[0], seat.add[1]) = (help(how::CAPPED, 0), help(0, 1 << W));
+    let state = State {
+        field: 0b1111,
+        ..State::default()
+    };
+    // How many of the four help with any, how many of the others may, and what is owed: {W} and generic.
+    let boards = [
+        (0, 3, (0, 3), Answer::Yes),
+        (0, 3, (0, 4), Answer::No),
+        (1, 3, (0, 4), Answer::Yes),
+        (1, 2, (0, 4), Answer::No),
+        (2, 2, (0, 4), Answer::Yes),
+        (1, 3, (1, 3), Answer::Yes),
+        (1, 3, (1, 4), Answer::No),
+        (0, 3, (1, 0), Answer::No),
+        (0, 0, (0, 1), Answer::No),
+    ];
+    for (any, most, (white, generic), want) in boards {
+        for (i, r) in (0u8..4).zip(&mut seat.row) {
+            *r = Row {
+                obj: i,
+                add: 1 + u8::from(i < any),
+                flags: flag::TAP,
+                ..Row::default()
+            };
+        }
+        let play = Play {
+            most,
+            ..empty_play([white, 0, 0, 0, 0, 0, 0, generic])
+        };
+        let (bare, with, plan) = run_case(&seat, &state, &play, false);
+        let board = (any, most, white, generic);
         assert_eq!((bare, with), (want, want), "{board:?}");
         assert!(plan.is_none_or(|r| r == Ok(())), "{board:?}");
     }

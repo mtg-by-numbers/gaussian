@@ -132,6 +132,7 @@ pub use sacrifice::list_paying_for;
 pub(crate) use sacrifice::losing::{Eats, Listed, all as all_eats, one as one_eats};
 pub(crate) use sacrifice::{try_list_paying_for_tap_pay, try_lists};
 pub(crate) use tap_cost::{TapCost, needs as needs_source};
+pub(in crate::control) use targets::stack_obj;
 pub use unit_pick::{Said, told};
 pub(in crate::control) use walk::any_mana_ability;
 pub(in crate::control) use walk::cost_mana;

@@ -94,7 +94,7 @@ pub(super) mod tap_leg;
 mod target_pay;
 mod targets;
 mod timing;
-mod total;
+pub(super) mod total;
 pub(crate) mod turn_bound;
 mod twice;
 mod walk;

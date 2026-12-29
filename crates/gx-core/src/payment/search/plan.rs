@@ -5,9 +5,10 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+use gx_prog::spell::GENERIC;
 use gx_state::event::mana;
 
-use super::fit::There;
+use super::fit::{HELPED, There, serves};
 use super::unit::{Bill, KINDS, TOTAL, at, bits, group, mask_of};
 use super::{Ask, Pos, Search};
 use crate::payment::step::May;
@@ -313,13 +314,13 @@ impl Search<'_, '_> {
         let (end, s) = (&self.end, &path.last);
         let mut there = There::EMPTY;
         for k in 0..KINDS {
-            let wants = (self.kinds.reach(k as u8) & TOTAL) as u16;
+            let wants = serves((self.kinds.reach(k as u8) & TOTAL) as u16);
             there.push(wants, at(&path.units, k));
         }
         out.power = end.strong(s, there).unwrap_or(0);
         let power = out.power;
         let tappers = || end.tappers(s).filter(|t| power >> t.0 & 1 == 0);
-        there.push(1 << gx_prog::spell::GENERIC, end.delve(s));
+        there.push(serves(1 << GENERIC), end.delve(s));
         for (_, wants) in tappers() {
             there.push(wants, 1);
         }
@@ -328,7 +329,7 @@ impl Search<'_, '_> {
             if i < KINDS {
                 let paid = Paid {
                     depth: path.n,
-                    group: g as u8,
+                    group: if g == HELPED { GENERIC } else { g } as u8,
                     kind: i as u8,
                     n,
                 };
@@ -340,7 +341,7 @@ impl Search<'_, '_> {
                     None => out.help |= self.helper(s, x, g),
                 }
             } else {
-                cards = n;
+                cards += n;
             }
         });
         let gone = end.leave(s).pick(ask.play.delve);

@@ -45,6 +45,9 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         debug_assert_eq!(cx.read(f.at as usize + PLAN, 8), 0);
     }
+    if let Some(n) = helps(ab) {
+        crate::control::cast::total::set_help(cx, f, n)?;
+    }
     // CR 605.3a: a mana ability begun with priority, or let in by a window,
     // that the pool does not pay has a window of its own ([`super::afford::fed`]).
     let pays = cost != [0; 8] || (!ab.mana && zero_mana(cx.env.derive.prog, ab));
@@ -61,6 +64,13 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         stage::PAY
     };
     cx.set_pc(f.at, next).map(|()| Flow::Continue)
+}
+
+/// How many generic mana of the cost of `ab` permanents may be tapped for ([`spell_legs::HELPED`], CR
+/// 701.67a, 701.67b).
+pub(super) fn helps(ab: &Ability<'_>) -> Option<u8> {
+    let n = ab.costs.iter().map(crate::control::cast::convoke::helped);
+    n.max().filter(|&n| n != 0)
 }
 
 /// Whether the cost of `ab`, whose total came to no mana, still has a mana payment, of
