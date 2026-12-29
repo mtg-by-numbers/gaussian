@@ -30,3 +30,10 @@ p1 op ADD_MANA p1 74496
 
 [expect]
 castable-face @card 1 inset
+
+[actions]
+p1 cast @card face 1 as inset
+
+[expect]
+zone @card stack
+pool p1 1
