@@ -1,0 +1,102 @@
+# A real creature (Oracle id 3f4d6f91-95ad-4687-8899-5a21a0abb49e) exiles up to two others and
+# brings them back at the next end step. Its own ability is one of a creature, so it draws a card;
+# a mana ability in the same turn does not draw, and one in the next turn does.
+scenario a-real-elf-draws-for-its-own-ability-and-again-in-the-next-turn
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag trigger activated mana oracle multiplayer
+def "Evidence Stand-in" oracle 3f4d6f91-95ad-4687-8899-5a21a0abb49e
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Clay Stand-in" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @e
+card p1 battlefield "Small Elf" as @one
+card p1 battlefield "Small Elf" as @two
+card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Clay Stand-in" as @golem
+card p2 battlefield "Grey Howler" as @far
+mana p1 {U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e ability 0
+
+[expect]
+offered choose @bear
+offered choose @one
+not-offered choose @e
+not-offered choose @far
+
+[actions]
+p1 choose target @bear
+p1 choose target @golem
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+zone @bear battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+zone @golem exile
+
+[actions]
+p1 activate @one ability 0
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+count p1 battlefield 5
+count p1 hand 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @two ability 0
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2

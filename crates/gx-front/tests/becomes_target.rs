@@ -174,11 +174,11 @@ fn a_player_who_becomes_the_target_lowers_with_what_targets_them() {
     assert!(format!("{of:?}").contains("Opponent"), "{of:?}");
 }
 
-/// CR 602.2, 605.1a, 606.1: an activated ability is heard only when the event says it is no mana ability: in
-/// its own words, in the "if" of the trigger, as a loyalty ability or as one with a target. A source that
-/// may be a card anywhere is refused.
+/// CR 602.2, 605.1a, 606.1: a mana ability is heard as any activated ability is, unless the event says that
+/// the ability is none, in its own words or as a loyalty ability. A source that may be a card anywhere is
+/// refused.
 #[test]
-fn an_activated_ability_is_heard_only_when_it_cannot_be_a_mana_ability() {
+fn an_activated_ability_may_be_a_mana_ability_unless_the_event_says_it_is_none() {
     let event = |abilities: &str| {
         format!(
             r#"{{"Activated":{{"abilities":{abilities},"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}}"#
@@ -192,21 +192,24 @@ fn an_activated_ability_is_heard_only_when_it_cannot_be_a_mana_ability() {
             r#"{{"kind":"AllOf","args":[{{"kind":"AbilityOf","args":{source}}},{not_mana}]}}"#
         ))
     };
-    let is_loyalty = |ev: &str| match lowered(ev, recipients) {
+    let heard = |ev: &str| match lowered(ev, recipients) {
         Ok(Ability::Triggered {
-            event: TriggerEvent::Activated { sort, .. },
+            event: TriggerEvent::Activated { sort, mana, .. },
             ..
-        }) => sort == Some(gx_ir::ability::AbilitySort::Loyalty),
+        }) => (sort, mana),
         other => panic!("the trigger lowers, got {other:?}"),
     };
-    assert!(is_loyalty(&event(r#"{"kind":"OnStack","args":"Loyalty"}"#)));
-    assert!(!is_loyalty(&event(not_mana)));
-    assert!(!is_loyalty(&of(here)));
-    for refused in [
-        event(r#"{"kind":"Any"}"#),
-        of(r#"{"kind":"CardType","args":"Creature"}"#),
-    ] {
-        let why = lowered(&refused, recipients).expect_err("a shape that may hear a mana ability");
-        assert!(why.contains("activated ability"), "{why}");
-    }
+    let loyalty = event(r#"{"kind":"OnStack","args":"Loyalty"}"#);
+    let of_any_sort = event(&format!(r#"{{"kind":"AbilityOf","args":{here}}}"#));
+    assert_eq!(
+        heard(&loyalty),
+        (Some(gx_ir::ability::AbilitySort::Loyalty), false)
+    );
+    assert_eq!(heard(&event(not_mana)), (None, false));
+    assert_eq!(heard(&of(here)), (None, false));
+    assert_eq!(heard(&of_any_sort), (None, true));
+    assert_eq!(heard(&event(r#"{"kind":"Any"}"#)), (None, true));
+    let anywhere = of(r#"{"kind":"CardType","args":"Creature"}"#);
+    let why = lowered(&anywhere, recipients).expect_err("a source that may be a card anywhere");
+    assert!(why.contains("source anywhere"), "{why}");
 }
