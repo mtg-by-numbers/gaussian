@@ -20,6 +20,7 @@ and the review reports (docs/reports/*.md).
         same rows for `carddb put support` in OUT/support-put.tsv (default OUT .spike/carddb,
         gitignored); never published by this tool
 """
+import concurrent.futures
 import json
 import os
 import re
@@ -867,6 +868,13 @@ def check():
 # ---------------------------------------------------------------- verbs
 
 
+# The snapshot's two cargo runs, in the dev profile (the ledger's wrong engines need debug assertions:
+# gx_state::mutant::LIVE). The ledger plays every scenario, and every wrong engine, on GX_RUN_THREADS
+# threads; no incremental builds, which sccache cannot share between checkouts.
+RUN_THREADS = min(32, len(os.sched_getaffinity(0)))
+RUN_ENV = {"CARGO_INCREMENTAL": "0", "GX_RUN_THREADS": str(RUN_THREADS)}
+
+
 def cargo(*args, env=None):
     p = subprocess.run(["cargo", *args], cwd=ROOT, capture_output=True, text=True,
                        env={**os.environ, **(env or {})})
@@ -907,13 +915,18 @@ def snapshot(args):
         return 2
     extra = counts = None
     if "--no-run" not in args:
-        led = cargo("run", "-q", "-p", "gx-scenario", "--bin", "gx-ledger", "--", "--out", LEDGER_TSV)
+        # Side by side: cargo builds them one after the other (one lock on target/), then both run at once.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            ledger_run = pool.submit(
+                cargo, "run", "-q", "-p", "gx-scenario", "--bin", "gx-ledger", "--", "--out", LEDGER_TSV, env=RUN_ENV)
+            census_test = pool.submit(
+                cargo, "test", "-q", "-p", "gx-compile", "--test", "tests", "--", "--nocapture", "--exact",
+                "census::census_ratchet", env=RUN_ENV)
+            led, cen = ledger_run.result(), census_test.result()
         print(led.stdout.strip())
         if led.returncode:
             print("analytics: the ledger run failed: no row written")
             return led.returncode
-        cen = cargo("test", "-q", "-p", "gx-compile", "--test", "tests", "--", "--nocapture", "--exact",
-                    "census::census_ratchet")
         if cen.returncode or "census: SKIP" in cen.stdout:
             print("analytics: the census failed or skipped: no row written")
             return cen.returncode or 1
