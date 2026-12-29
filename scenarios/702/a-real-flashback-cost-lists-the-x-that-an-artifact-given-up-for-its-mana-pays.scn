@@ -1,0 +1,50 @@
+# p1 has {R}{R}{R} and two colourless mana, and an artifact (Oracle id 32e5339e) that is given up for one
+# mana. For the flashback cost of {X}{R}{R}{R} of a sorcery (Oracle id ee9f0b29) the highest X is 3; it is
+# paid with the artifact (CR 601.2b, 601.2g, 702.34a).
+scenario a-real-flashback-cost-lists-the-x-that-an-artifact-given-up-for-its-mana-pays
+cites 702.34a
+source cr-rule 702.34a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Fire Call" oracle ee9f0b29-8a54-4cb8-8e2c-7bd67c2184ba
+def "Loose Gem" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+card p1 graveyard "Fire Call" as @s
+card p1 battlefield "Loose Gem" as @gem
+mana p1 {R}{R}{R}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as flashback
+
+[expect]
+decision p1 choose
+offered amount 0..3
+not-offered amount 4
+
+[actions]
+p1 choose 3
+p1 choose p3
+p1 activate @gem ability 3
+
+[expect]
+zone @s stack
+zone @gem graveyard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @s exile

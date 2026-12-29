@@ -12,9 +12,8 @@ use gx_ir::cost::CostPart;
 use gx_ir::filter::Zone;
 use gx_ir::flow::Cond;
 
-/// CR 702.34a, 118.3, 601.2h: a flashback cost with one supported non-mana leg
-/// and optional mana (`FlashCost::Cost`), never beside another non-alternative
-/// casting leg.
+/// CR 702.34a, 118.3, 601.2h: a flashback cost of mana (`FlashCost::Cost`), or of one supported
+/// non-mana leg and optional mana, never beside another non-alternative casting leg.
 pub(super) fn flashback_cost(
     c: &gx_ir::cost::Cost,
     st: &Subtypes,
@@ -26,6 +25,7 @@ pub(super) fn flashback_cost(
         .iter()
         .any(|r| !r.alternative() && (r.alt.kind != 0 || r.retrace() || r.jump_start()));
     let r = alternative(c, st)?;
+    let mana = r.alt.kind == 0;
     let ok = matches!(
         r.alt.kind,
         leg::LIFE
@@ -38,7 +38,7 @@ pub(super) fn flashback_cost(
             | sl::EXILE_FROM_GRAVEYARD
             | sl::RETURN_FROM_GRAVEYARD
     );
-    if conflict || !ok || r.alt.n == 0 {
+    if !mana && (conflict || !ok || r.alt.n == 0) {
         return Err("engine:flashback cost".into());
     }
     Ok(prog::Casting {
@@ -55,6 +55,9 @@ pub(super) fn beam_me_up(
     rows: &Rows,
 ) -> Result<prog::Casting, Refusal> {
     let r = flashback_cost(c, st, rows)?;
+    if r.alt.kind == 0 {
+        return Err("engine:flashback cost".into());
+    }
     // Wrong compile (CR 702.196a): the mana alone is paid.
     let alt = if crate::toggle::on("beam-up-return-dropped") {
         prog::Casting::NONE.alt

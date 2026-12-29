@@ -1,0 +1,24 @@
+# p1 has {R} and seven colourless mana. Both the mana cost and the evoke cost of a creature (Oracle id
+# 9e3303aa) have two hybrid symbols, which colourless mana does not pay: neither cast is offered (CR
+# 107.4e, 601.2h).
+scenario a-real-creature-is-not-castable-with-one-mana-of-its-colours-9e3303aa
+cites 702.74a 107.4e
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Twin Dawn" oracle 9e3303aa-2484-4832-86ac-f5ae290d02f1
+
+[setup]
+card p1 hand "Twin Dawn" as @s
+mana p1 {R}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @s
+not-castable @s

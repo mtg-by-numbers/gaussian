@@ -191,11 +191,12 @@ fn top_activate<G: EmitStore + ?Sized>(g: &mut G) -> Option<&[u8]> {
     r.frames.get(usize::from(f.at)..)
 }
 
-/// The source of the mana ability on top, and who activated it, when `{T}` is in its cost (CR 106.12).
-pub(crate) fn tapped_source<G: EmitStore + ?Sized>(
+/// The mana ability on top, which uses no stack: who activated it, its source, and whether `{T}` is in its
+/// cost (CR 605.1a, 605.3b).
+pub(crate) fn mana_source<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
-) -> Option<(u8, ObjRef)> {
+) -> Option<(u8, ObjRef, bool)> {
     use super::flag::{COST_ONLY, NO_STACK};
     let f = top_activate(g)?;
     let &[a, b] = f.get(super::ABILITY..super::ABILITY + 2)? else {
@@ -206,8 +207,18 @@ pub(crate) fn tapped_source<G: EmitStore + ?Sized>(
     let r = u16::from_le_bytes([a, b]);
     let ab =
         gx_view::act_sets::basic_ability_by_routine(r).or_else(|| prog.ability_by_routine(r))?;
-    (ab.tap && flags & (NO_STACK | COST_ONLY) == NO_STACK)
-        .then(|| (seat, ObjRef::from_u32(u32::from_le_bytes(src))))
+    (flags & (NO_STACK | COST_ONLY) == NO_STACK)
+        .then(|| (seat, ObjRef::from_u32(u32::from_le_bytes(src)), ab.tap))
+}
+
+/// The source of the mana ability on top, and who activated it, when `{T}` is in its cost (CR 106.12).
+pub(crate) fn tapped_source<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+) -> Option<(u8, ObjRef)> {
+    mana_source(g, prog)
+        .filter(|&(.., taps)| taps)
+        .map(|(seat, src, _)| (seat, src))
 }
 
 /// Runs the waiting "sacrifice" rows marked [`this::FOR_MANA`] that the

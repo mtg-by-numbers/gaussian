@@ -420,11 +420,10 @@ impl Pay {
         let base = total::with_generic(base, tax);
         let addl = cx.read(at_off + ADDL_AT, 2) as u16;
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
-        // CR 118.9: another cost holds no `{X}` of the mana cost.
-        let by_x = if fl & (flag::FREE | flag::ALT) == 0 {
-            costmods::by_x::by_x(cx, (f, o), spell, kicked)?.map(|b| (b, spell.x))
-        } else {
+        let by_x = if origin::pays_no_x(cx.g, cx.env.derive.prog, o.slot, fl) {
             None
+        } else {
+            costmods::by_x::by_x(cx, (f, o), spell, kicked)?.map(|b| (b, spell.x))
         };
         let (inc, red, only) = match &by_x {
             Some((b, _)) => b.at(0),
@@ -490,6 +489,15 @@ impl Pay {
         extra: Pips,
         mut judge: Option<&mut Announced>,
     ) -> Result<bool, StepError> {
+        let o = super::obj(cx, self.f);
+        // CR 107.4e, 601.2b: the walks leave out the symbols that are announced after this. Engine point: wrong,
+        // no one looks at them.
+        if !flex::to_come(cx, self.f, o).is_empty()
+            && !gx_state::mutant::on("symbols-to-come-unread")
+            && let Some(said) = self.searched(cx, seat, &extra)
+        {
+            return Ok(said);
+        }
         // The wrong engine (scoped point `AltAskedByOneWalk`) stops at the first walk.
         if self.pays_at_some_x(extra) {
             return Ok(true);

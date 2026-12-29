@@ -52,8 +52,8 @@ use crate::json::Value;
 use amount::mana_of;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost, Pips};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Destination, Mana};
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// The key of a one-entry object, and its value.
@@ -153,9 +153,11 @@ fn permission(p: &Value) -> Result<Casting, Refusal> {
         .ok_or_else(|| shape("flashback cost"))?;
     if matches!(parts, [one] if matches!(only(one), Some(("Mana" | "ManaCostOf", _)))) {
         return Ok(Casting::Flashback(
-            match mana_cost(cost, "flashback cost")? {
-                Some(pips) => FlashCost::Mana(pips),
-                None => FlashCost::Printed,
+            match mana_cost(cost, "flashback cost") {
+                Ok(Some(pips)) => FlashCost::Mana(pips),
+                Ok(None) => FlashCost::Printed,
+                // CR 107.3a, 107.4e: with `{X}` or a hybrid symbol it is no list of pips.
+                Err(_) => flashback_cost(parts)?,
             },
         ));
     }
@@ -198,7 +200,7 @@ fn supported_flashback_part(part: &CostPart) -> bool {
     }
 }
 
-/// A flashback cost with one supported non-mana leg and at most one mana
+/// A flashback cost with at most one supported non-mana leg and at most one mana
 /// part, in either order (CR 702.34a, 118.3); any other shape keeps
 /// `shape:flashback cost`.
 fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
@@ -210,7 +212,7 @@ fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
     for p in parts {
         match only(p) {
             Some(("Mana", syms)) if mana.is_none() => {
-                mana = Some(mana_part(syms).map_err(|_| bad())?)
+                mana = Some(super::ability::mana_cost(syms).map_err(|_| bad())?)
             }
             Some(("Life" | "Sacrifice" | "Discard" | "ChangeTapState" | "Move", _))
                 if leg.is_none() =>
@@ -224,11 +226,7 @@ fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
             _ => return Err(bad()),
         }
     }
-    let l = leg.ok_or_else(bad)?;
-    let parts = match mana {
-        Some(m) => vec![CostPart::Mana(m), l],
-        None => vec![l],
-    };
+    let parts = mana.map(CostPart::Mana).into_iter().chain(leg).collect();
     Ok(FlashCost::Cost(Box::new(Cost { parts })))
 }
 
@@ -249,7 +247,7 @@ fn per_target_additional(parts: &[Value], beyond: u8) -> Result<Casting, Refusal
     let mut life = false;
     for p in parts {
         match only(p) {
-            Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
+            Some(("Mana", syms)) => out.push(CostPart::Mana(super::ability::mana_cost(syms)?)),
             Some(("Life", n))
                 if !life && n.get("kind").and_then(Value::str) == Some("Constant") =>
             {
@@ -425,25 +423,6 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
     Ok(Casting::AdditionalCost(Box::new(c)))
 }
 
-/// The mana part of an alternative cost as a [`ManaCost`]: the same symbols
-/// [`symbols`] accepts, so a hybrid or Phyrexian pip keeps its refusal.
-fn mana_part(syms: &Value) -> Result<ManaCost, Refusal> {
-    let mut m = ManaCost::default();
-    for (c, n) in symbols(syms)? {
-        match c {
-            None => m.generic = m.generic.saturating_add(n),
-            Some(Mana::W) => m.pips[0] = m.pips[0].saturating_add(n),
-            Some(Mana::U) => m.pips[1] = m.pips[1].saturating_add(n),
-            Some(Mana::B) => m.pips[2] = m.pips[2].saturating_add(n),
-            Some(Mana::R) => m.pips[3] = m.pips[3].saturating_add(n),
-            Some(Mana::G) => m.pips[4] = m.pips[4].saturating_add(n),
-            Some(Mana::C) => m.pips[5] = m.pips[5].saturating_add(n),
-            Some(Mana::Chosen | Mana::Any) => return Err(shape("alternative cost parts")),
-        }
-    }
-    Ok(m)
-}
-
 /// The tap part of an alternative cost (CR 602.2b, 601.2h): one selection,
 /// `Exactly n` of a set the caster controls.
 fn tap_part(a: &Value) -> Result<CostPart, Refusal> {
@@ -512,7 +491,7 @@ pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
     let mut non_mana = 0u8;
     for p in parts {
         match only(p) {
-            Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
+            Some(("Mana", syms)) => out.push(CostPart::Mana(super::ability::mana_cost(syms)?)),
             Some(("ChangeTapState", a)) => {
                 non_mana = non_mana.saturating_add(1);
                 if non_mana > 1 {

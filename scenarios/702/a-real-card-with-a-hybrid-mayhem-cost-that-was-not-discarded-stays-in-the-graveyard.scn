@@ -1,0 +1,23 @@
+# A creature card (Oracle id b5b43d01) is in the graveyard of p1 without having been discarded: enough mana
+# for its mayhem cost and for its mana cost does not let p1 cast it (CR 702.187b).
+scenario a-real-card-with-a-hybrid-mayhem-cost-that-was-not-discarded-stays-in-the-graveyard
+cites 702.187b
+source cr-rule 702.187b
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Roof Raider" oracle b5b43d01-fce6-4a00-9c19-7a7e2a09d833
+
+[setup]
+card p1 graveyard "Roof Raider" as @s
+mana p1 {2}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s yard-cost
+not-offered cast @s

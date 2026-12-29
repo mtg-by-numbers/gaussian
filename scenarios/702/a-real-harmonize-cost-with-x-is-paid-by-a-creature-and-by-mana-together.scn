@@ -1,0 +1,51 @@
+# p1 has {G}{G}{G}{G}{1} and casts a sorcery (Oracle id 0259f063) for its harmonize cost with X = 4, by
+# tapping a creature of power 3: the creature pays three of the X and the last mana the fourth. A creature
+# card with mana value 5 is no choice (CR 702.180a, 601.2f).
+scenario a-real-harmonize-cost-with-x-is-paid-by-a-creature-and-by-mana-together
+cites 702.180a 107.3a 601.2f
+source cr-rule 702.180a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Wood Call" oracle 0259f063-3e3f-4e07-9066-f748d4819829
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Three Stand" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 graveyard "Wood Call" as @s
+card p1 battlefield "Three Stand" as @c
+card p1 library "Three Stand" as @four
+card p1 library "Five Stand" as @five
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+mana p1 {G}{G}{G}{G}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as harmonize x 4
+p1 choose @c
+
+[expect]
+tapped @c
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @four
+not-offered choose @five
+
+[actions]
+p1 choose @four
+
+[expect]
+zone @four battlefield
+zone @s exile

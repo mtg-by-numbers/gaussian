@@ -14,7 +14,9 @@
 
 use core::ops::Range;
 
-use super::packed::{self, Left, OTHER, Of, steps};
+use gx_prog::spell::FlexPip;
+
+use super::packed::{self, Left, OTHER, Of, Price, steps};
 use super::*;
 use crate::control::real;
 use crate::legal::{class, code};
@@ -55,7 +57,8 @@ pub(in crate::control) fn alternative<
 }
 
 /// Whether the cast of `spell`, face `face` of the card in `slot`, can be paid for. `spell` has the cost of
-/// the way it is cast, `way` as `required_cost::leg_of` has it. `there`: its own cost can be paid with what is
+/// the way it is cast, `symbols` what of it is still to be announced (CR 107.4e, 107.4f, 601.2b), `way` as
+/// `required_cost::leg_of` has it. `there`: its own cost can be paid with what is
 /// there now. Else it asks for more life, or for more cards of the graveyard, than there are, and a mana
 /// ability would have to give some first, which takes a total with mana in it (CR 601.2g, 119.4). `None`:
 /// not known. No other answer stands in for this one, so it is asked while a wrong engine is on too.
@@ -65,38 +68,47 @@ pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
-    (spell, way, there): (&gx_prog::spell::Spell<'_>, u8, bool),
+    (spell, symbols, way, there): (&gx_prog::spell::Spell<'_>, &[FlexPip], u8, bool),
 ) -> Option<bool> {
     let id = (slot, card, face);
     let (prices, more) = cast::question::prices(cx, seat, id).ok()??;
-    let mut sure = true;
+    let ways = twice::ways(symbols);
+    let mut sure = ways <= SYMBOLS;
     for price in prices {
-        let mut a = Asked::new();
-        (a.spares, a.packed) = (true, true);
-        let grants = cast::question::spell(cx, seat, id, (spell, price, way), &mut a).ok()?;
-        if a.q.total == [0; 8] {
-            if there {
-                return Some(true);
+        for nth in 0..ways.min(SYMBOLS) {
+            let mut a = Asked::new();
+            (a.spares, a.packed) = (true, true);
+            a.symbols = Some(twice::choices(symbols, nth));
+            let mut spell = *spell;
+            a.add_symbols(symbols.iter().copied(), &mut spell.cost)
+                .ok()?;
+            let life = u16::try_from(a.owed).unwrap_or(u16::MAX);
+            let grants = cast::question::spell(cx, seat, id, (&spell, price, way), &mut a).ok()?;
+            let total = a.q.total;
+            if total == [0; 8] && life == 0 {
+                if there {
+                    return Some(true);
+                }
+                // A target that adds to the cost puts mana into it.
+                sure &= !more;
+                continue;
             }
-            // A target that adds to the cost puts mana into it.
-            sure &= !more;
-            continue;
-        }
-        let of = Of::Spell {
-            total: a.q.total,
-            admit: a.q.admit,
-            way,
-            spell: (slot, card, face, grants),
-        };
-        // The card is there before a mana ability is used (CR 601.2a, 601.2g), wherever it comes from.
-        let said = cast::on_stack::with(cx, (slot, seat, face), |cx| steps::ask(cx, seat, of));
-        match said {
-            Ok(Some(Ok((said, _)))) => match said.told.answer {
-                Told::Yes => return Some(true),
-                Told::No => {}
-                Told::Limit(_) => sure = false,
-            },
-            _ => sure = false,
+            let of = Of::Spell {
+                price: Price { total, life },
+                admit: a.q.admit,
+                way,
+                spell: (slot, card, face, grants),
+            };
+            // The card is there before a mana ability is used (CR 601.2a, 601.2g), wherever it comes from.
+            let said = cast::on_stack::with(cx, (slot, seat, face), |cx| steps::ask(cx, seat, of));
+            match said {
+                Ok(Some(Ok((said, _)))) => match said.told.answer {
+                    Told::Yes => return Some(true),
+                    Told::No => {}
+                    Told::Limit(_) => sure = false,
+                },
+                _ => sure = false,
+            }
         }
     }
     sure.then_some(false)
@@ -179,7 +191,7 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut sure = true;
     for way in ways {
         let mut nth = 0;
-        while let Some(symbols) = packed::symbols(cx, code, nth) {
+        while let Some(symbols) = packed::symbols(cx, (code, way), nth) {
             if nth == SYMBOLS {
                 sure = false;
                 break;

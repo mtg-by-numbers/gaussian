@@ -756,7 +756,10 @@ pub(in crate::control::cast) fn listing_refuses<
     way: Way,
 ) -> Result<bool, StepError> {
     match memo.active.as_ref().filter(|a| a.taxes()) {
-        Some(active) if !spell.targets.is_empty() => whole::hopeless(cx, active, who, spell, way),
+        Some(active) if !spell.targets.is_empty() => {
+            let symbols = memo.symbols(cx.env.derive.prog, (who.2, who.3), way.printed_cost);
+            whole::hopeless(cx, active, who, (spell, symbols), way)
+        }
         _ => Ok(false),
     }
 }

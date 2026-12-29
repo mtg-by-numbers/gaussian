@@ -1,0 +1,42 @@
+# A permanent (Oracle id 09c96077) makes every spell cost {1} more. p1 has {R}{R} and casts a sorcery
+# (Oracle id 4dabba8c) for its harmonize cost of {X}{R}{R} with X = 2, by tapping a creature of power 3,
+# which pays the X and the tax: two cards are exiled (CR 118.9d, 601.2f, 702.180a).
+scenario a-real-tax-on-a-harmonize-cost-with-x-is-paid-by-the-tapped-creature
+cites 702.180a 601.2f
+source cr-rule 702.180a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Red Call" oracle 4dabba8c-0490-41ec-a03e-f7d0c9f0edb6
+def "Three Stand" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Tax Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 graveyard "Red Call" as @s
+card p1 battlefield "Three Stand" as @c
+card p3 battlefield "Tax Orb"
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as harmonize x 2
+p1 choose @c
+
+[expect]
+tapped @c
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 3
+count p1 library 6

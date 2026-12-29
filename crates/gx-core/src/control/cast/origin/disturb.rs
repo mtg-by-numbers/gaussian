@@ -12,7 +12,6 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
 use gx_prog::casting::Casting;
-use gx_prog::spell::Pips;
 use gx_state::event::emit::cast_as::TRANSFORMED;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -27,18 +26,8 @@ use crate::control::{Ctx, GameStore, StepError};
 pub(super) const FACE: u8 = 1;
 
 /// The disturb record of `card`, on its front face, while it is active.
-pub(in crate::control::cast) fn record(prog: &dyn Program, card: u16) -> Option<Casting> {
-    chars::casting_active(prog, card, 0)
-        .find(|c| c.disturb())
-        .copied()
-}
-
-/// The mana a spell cast transformed costs: the disturb cost (CR 118.9), or
-/// `None` for a card without disturb, which has no way to pay for that face.
-#[cold]
-#[inline(never)]
-pub(super) fn cost(prog: &dyn Program, card: u16) -> Option<Pips> {
-    record(prog, card).map(|c| c.pips)
+pub(in crate::control::cast) fn record(prog: &dyn Program, card: u16) -> Option<&Casting> {
+    chars::casting_active(prog, card, 0).find(|c| c.disturb())
 }
 
 /// Whether `seat` may cast the graveyard card `(slot, card)` for its disturb
@@ -66,10 +55,9 @@ pub(super) fn castable<
     } else {
         FACE
     };
-    let Some(mut spell) = prog.spell(card, face) else {
+    let Some(spell) = prog.spell(card, face).map(|s| rec.price(s)) else {
         return Ok(false);
     };
-    (spell.cost, spell.x) = (rec.pips, 0);
     memo.way = Some(Way::Yard(FACE, TRANSFORMED));
     let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, face);
     memo.way = None;

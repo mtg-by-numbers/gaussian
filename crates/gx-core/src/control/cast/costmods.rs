@@ -787,7 +787,7 @@ pub(super) struct PayOpt {
     pub command: bool,
     /// Face-down profile if casting face down (CR 708.2a, 708.4).
     pub face_down: Option<u8>,
-    /// Whether the spell's cost is its printed mana cost (so printed `flex_pips` apply).
+    /// Whether the spell's cost is its printed mana cost, with its hybrid and Phyrexian symbols.
     pub printed_cost: bool,
     /// The way it is cast, and the one mode whose own cost is in the cost given: which targets it
     /// may have (CR 601.2c, 700.2h).
@@ -1020,15 +1020,14 @@ pub(super) fn pays_as<
         || memo.active.as_ref().is_some_and(Active::per_zone);
     // CR 708.2a: a face-down spell has no colour, no name and costs {3}.
     let any = super::origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
-    if FLEX
-        && !opt.judge
+    let symbols = memo.symbols(cx.env.derive.prog, (card, face), opt.printed_cost);
+    if !opt.judge
         && opt.face_down.is_none()
-        && opt.printed_cost
         && let Some((ok, first)) = super::flex::listing_pays_granted(
             cx,
             seat,
             (slot, card, face),
-            spell,
+            (spell, symbols),
             memo.supply(),
             (&inc, &red, &only, any),
             (opt.command, grants),

@@ -24,8 +24,8 @@ use gx_view::derive::Program;
 use super::super::super::super::announce::{extra, mode_of};
 use super::super::super::super::modes::extra_of;
 use super::super::super::super::modes::pick::{Picked, Ranges};
-use super::super::super::super::origin::inactive_alt_mask_for;
 use super::super::super::super::origin::target_match::records;
+use super::super::super::super::origin::{inactive_alt_mask_for, pays_no_x};
 use super::super::super::super::{FLAGS, MAX_MODES, X_AT, flag, flex};
 use super::super::super::Active;
 use super::super::super::by_x::{ByX, XTop, tax_unread, with_x};
@@ -140,7 +140,7 @@ impl<'a> Asking<'a> {
             skip,
             off: 0,
             known: 0,
-            x: paid_x(cx, f, fl),
+            x: paid_x(cx, f, (o.slot, fl)),
             counts: prog.target_counts(spell.routine),
             number: cx.read(usize::from(f.at) + X_AT, 2) as usize,
             exact: false,
@@ -302,14 +302,14 @@ impl<'a> Asking<'a> {
 }
 
 /// The X the total of the cast in `f` has already (CR 107.3a), for which no target adds anything:
-/// 0 until it is announced. A target that needs a higher X adds the rest. In a cast for an
-/// alternative cost, or for free, no `{X}` of the mana cost is paid, whatever X is (CR 118.9).
+/// 0 until it is announced. A target that needs a higher X adds the rest. A cast that pays for no
+/// `{X}` pays nothing more, whatever X is (`origin::pays_no_x`).
 fn paid_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    fl: u8,
+    (slot, fl): (u16, u8),
 ) -> u8 {
-    if fl & (flag::ALT | flag::FREE) != 0 {
+    if pays_no_x(cx.g, cx.env.derive.prog, slot, fl) {
         return u8::MAX;
     }
     // Engine point (CR 107.3a, wrong): the X a target needs is added to a total that has it.
@@ -504,7 +504,6 @@ fn by_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     top: XTop,
 ) -> Result<XTop, StepError> {
     let prog = cx.env.derive.prog;
-    // In a cast for an alternative cost, or for free, no `{X}` is paid (CR 118.9).
     let fl = cx.read(usize::from(f.at) + FLAGS, 1) as u8;
     let reads = spell.targets.iter().any(|t| t.filter.reads_x());
     // Engine point (CR 601.2c, 601.2f, wrong): no X is asked about with the targets it has.
@@ -512,7 +511,7 @@ fn by_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || !reads
         || spell.x == 0
         || prog.target_counts(spell.routine) != 0
-        || fl & (flag::ALT | flag::FREE) != 0
+        || pays_no_x(cx.g, prog, o.slot, fl)
         || gx_state::mutant::on("target-tax-each-x-unread")
     {
         return Ok(top);

@@ -121,20 +121,20 @@ pub(super) fn elsewhere<
     (spell, way, printed): (&Spell<'_>, u8, bool),
 ) -> bool {
     let prog = cx.env.derive.prog;
-    let Some(l) = required_cost::leg_of(prog, cx.g, (slot, face), way) else {
-        return false;
-    };
-    let takes = Takes::default().and(&l);
-    // CR 119.4, 601.2g: a mana ability has to give life first, for mana that the cast costs. The search is
-    // not told the symbols of a printed cost (CR 107.4e), which could be all its mana.
-    let short = twice::beyond(cx.g, seat, takes.life);
-    if short && printed && !prog.flex_pips(card, face).is_empty()
-        || !short && !takes.shared(cx, seat, memo.met.as_ref())
-        || twice::count_alone()
-    {
+    let symbols = memo.symbols(prog, (card, face), printed);
+    let own = required_cost::leg_of(prog, cx.g, (slot, face), way);
+    if own.is_none() && symbols.is_empty() {
         return false;
     }
-    offered::spell(cx, seat, (slot, card, face), (spell, way, !short)) == Some(false)
+    let takes = own.iter().fold(Takes::default(), Takes::and);
+    // CR 119.4, 601.2g: a mana ability has to give life first, for mana that the cast costs.
+    let short = twice::beyond(cx.g, seat, takes.life);
+    let takes = takes.and_symbols(symbols);
+    if !short && !takes.shared(cx, seat, memo.met.as_ref()) || twice::count_alone() {
+        return false;
+    }
+    let cost = (spell, symbols, way, !short);
+    offered::spell(cx, seat, (slot, card, face), cost) == Some(false)
 }
 
 /// Whether plain sources surely pay the most that the cast could cost, beside what it `takes`: then

@@ -491,9 +491,14 @@ impl<G: Layout> Game<G> {
             {
                 Kind::Share
             }
-            // CR 601.2b: the way that a choice of costs is paid is announced.
+            // CR 601.2b: the way that a choice of costs is paid is announced, and so is
+            // the value of X.
             (Kind::Verb, Mutation::AnnounceIgnored)
-                if self.cast_choice_pending().unwrap_or(false) =>
+                if self.cast_choice_pending().unwrap_or(false)
+                    || matches!(
+                        gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
+                        Some(gx_core::control::cast::Asked::X)
+                    ) =>
             {
                 Kind::Announce
             }

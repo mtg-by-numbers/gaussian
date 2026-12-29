@@ -206,18 +206,22 @@ const ALT_TAP_MAX: u16 = 4;
 /// its one non-mana part becomes `alt` (up to [`ALT_TAP_MAX`] taps, else
 /// `engine:alt tap over 4`; or a single sacrifice, non-random discard, fixed
 /// life payment, or non-self move leg), and any other part or a second
-/// non-mana part refuses the face.
+/// non-mana part refuses the face. Its `{X}` and its hybrid and Phyrexian symbols (CR 107.3a, 107.4e,
+/// 107.4f) stand beside the mana ([`check_symbols`]).
 pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     use gx_prog::spell_legs;
     let mut pips: Pips = [0; 8];
     let mut alt = prog::Casting::NONE.alt;
     let mut has_leg = false;
+    let (mut x, mut symbols) = (0u8, Vec::new());
     for part in &c.parts {
         match part {
-            CostPart::Mana(m) if m.x == 0 && m.flex.is_empty() => {
+            CostPart::Mana(m) => {
                 for (d, s) in pips.iter_mut().zip(crate::layout::pips(m)) {
                     *d = d.saturating_add(s);
                 }
+                x = x.saturating_add(m.x);
+                symbols.extend(crate::mech::flex_pips(m));
             }
             CostPart::TapUntapped { .. } if !has_leg => {
                 alt = crate::layout::parts::leg(part, st)?;
@@ -261,8 +265,30 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
         flags: flag::ALTERNATIVE,
         pips,
         alt,
+        x,
+        symbols: prog::Symbols::of(&symbols).ok_or(SYMBOLS)?,
         ..Default::default()
     })
+}
+
+/// The refusal of a cost, paid in place of a mana cost, with symbols that the engine does not hold.
+const SYMBOLS: &str = "engine:symbols of another cost";
+
+/// Refuses the symbols of another cost ([`alternative`]) that the engine does not hold: other `{X}`
+/// than the mana cost has, as one number of them is in the mana value and in the total (CR 107.3a, 202.3e), and
+/// symbols beside a part that taps permanents or beside a required part (CR 118.8).
+fn check_symbols(row: &crate::layout::Row) -> Result<(), Refusal> {
+    let recs = &row.casting.records;
+    let beside = |c: &prog::Casting| c.flags & flag::ADDITIONAL != 0 || c.choice();
+    let odd = |r: &prog::Casting| {
+        let x = r.x != 0 && (r.x != row.x || r.alt.filter.reads_x());
+        let taps = r.alt.kind == leg::TAP_UNTAPPED || recs.iter().any(beside);
+        x || (!r.symbols.all().is_empty() && taps)
+    };
+    if recs.iter().any(odd) {
+        return Err(SYMBOLS.into());
+    }
+    Ok(())
 }
 
 /// Compiles the way to cast `x` of a face with the mana cost `own` into `row`: that cost is a part
@@ -623,10 +649,6 @@ fn choice(ways: &[gx_ir::cost::Cost], st: &Subtypes, rows: &mut Rows) -> Result<
     }
     for way in ways {
         let (pips, alt) = optional_cost(way, st, "engine:additional cost choice")?;
-        // CR 118.3, 701.20a: the list counts a card that is shown and then discarded for mana.
-        if alt.is_some_and(|l| l.kind == gx_prog::part::REVEAL) {
-            return Err("engine:additional cost reveal".into());
-        }
         rows.records.push(prog::Casting {
             flags: flag::CHOICE,
             pips,
@@ -780,11 +802,7 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
     if row.mech.foretell.is_some() && row.casting.records.iter().any(prog::Casting::alternative) {
         return Err("engine:foretell beside an alternative cost".into());
     }
-    // CR 107.4e, 118.8: a cast from a graveyard or a library asks for no way while a symbol is open.
-    let choice = |r: &prog::Casting| r.flags & flag::CHOICE != 0;
-    if !row.flex.is_empty() && row.casting.records.iter().any(choice) {
-        return Err("engine:cost choice beside a hybrid symbol".into());
-    }
+    check_symbols(row)?;
     xlife::check_alt(row)
 }
 

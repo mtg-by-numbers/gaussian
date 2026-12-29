@@ -137,7 +137,7 @@ pub(super) fn alternative<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     seat: u8,
     (slot, face): (u16, u8),
 ) -> Result<Asked, Skip> {
-    let id = (slot, face);
+    let id = (slot, face, 0);
     let mut a = over(cx, seat, None, |cx, a| {
         cast::question::alternative(cx, seat, id, a)
     })?;

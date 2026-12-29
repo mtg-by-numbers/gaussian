@@ -1,0 +1,30 @@
+# One card in hand is discarded for the hybrid symbol's {B}, the other for the additional cost.
+scenario two-hand-cards-are-the-discard-and-the-mana-of-a-hybrid-spell-in-a-graveyard
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag mana cost oracle
+def "Card A" oracle 72177c93-ed1f-47bd-99a6-ad229a292d46
+def "Card B" oracle 37827e84-9f5f-49ed-b939-0cf80dac82e7
+def "Card C" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card D" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @r
+card p1 graveyard "Card B" as @a
+card p1 battlefield "Card C" as @i
+card p1 hand "Card D" as @h
+card p2 battlefield "Card E" as @t
+card p1 hand "Card D" as @h2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited

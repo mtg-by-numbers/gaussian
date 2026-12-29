@@ -345,6 +345,11 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(purse.says(a))
 }
 
+/// How many ways there are to pay `symbols` (CR 107.4e, 107.4f): one where there are none.
+pub(super) fn ways(symbols: &[FlexPip]) -> usize {
+    symbols.iter().map(|p| usize::from(p.options())).product()
+}
+
 /// The `nth` way to pay `symbols`, two bits for each.
 pub(super) fn choices(symbols: &[FlexPip], mut nth: usize) -> u16 {
     let mut out = 0;

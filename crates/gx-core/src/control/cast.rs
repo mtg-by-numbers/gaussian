@@ -317,6 +317,22 @@ enum Way {
     Yard(u8, u8),
 }
 
+impl Way {
+    /// The hybrid and Phyrexian symbols of the cost that a cast of `card` this way pays, `face` the
+    /// one with the alternative cost ([`flex::symbols`]).
+    fn symbols(
+        self,
+        prog: &dyn gx_view::derive::Program,
+        (card, face): (u16, u8),
+    ) -> &[gx_prog::spell::FlexPip] {
+        let ((face, mode), alt) = match self {
+            Self::Alternative => ((face, 0), true),
+            Self::Yard(face, mode) => (question::named(face, mode), false),
+        };
+        flex::symbols(prog, (card, face, mode), alt)
+    }
+}
+
 /// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
