@@ -506,6 +506,13 @@ impl Drop for MonitorReport {
     }
 }
 
+/// Plays every wrong engine against the boards of `results`, side by side.
+fn proved(root: &Path, pin: &ledger::Pin, results: Vec<run::RunResult>) -> Vec<run::RunResult> {
+    run::prove_recording_with(results, &mut |_, _, _| {}, |m, path| {
+        run::run_mutant(root, pin, path, m)
+    })
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (args, _report) = match parse_args(&args) {
@@ -572,9 +579,7 @@ fn main() -> ExitCode {
     if args.alike {
         return alike(&root, &inputs.pin, &results, bad);
     }
-    let proved = run::prove_recording_with(results.clone(), &mut |_, _, _| {}, |m, path| {
-        run::run_mutant(&root, &inputs.pin, path, m)
-    });
+    let proved = proved(&root, &inputs.pin, results.clone());
     report(
         &proved
             .iter()
