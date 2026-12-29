@@ -19,7 +19,6 @@ use core::mem::offset_of;
 use core::ops::ControlFlow;
 
 use gx_prog::player_rule::{kind, permit};
-use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -30,10 +29,10 @@ use gx_view::derive::Program;
 
 use super::{
     FREE_HAND, GRAVE_TYPE, Kinds, TOP, TYPES_OF, castable, each_listed, each_turn, grant,
-    header_byte, open_types_listed, passes_face, unpaid,
+    header_byte, open_types_listed, passes_face, types_as, unpaid,
 };
 use crate::control::cast::faces::options;
-use crate::control::cast::{Listing, operand};
+use crate::control::cast::{Listing, costmods, operand};
 use crate::control::{Ctx, GameStore};
 use crate::legal::{Sink, class, code};
 
@@ -86,15 +85,55 @@ pub(super) fn others(prog: &dyn Program, card: (u16, bool)) -> impl Iterator<Ite
 }
 
 /// The permanent types of the options of `card` beside its printed cast, in a graveyard: for each
-/// its face, its mode and the type's place in [`TYPES_OF`] (CR 205.2a).
-fn typed(prog: &dyn Program, card: u16) -> impl Iterator<Item = (u8, u8, u8)> {
+/// its face, its mode and the type's place in [`TYPES_OF`] (CR 205.2a). `types` gives a face's.
+fn typed(
+    prog: &dyn Program,
+    card: u16,
+    types: impl Fn(u8) -> u16,
+) -> impl Iterator<Item = (u8, u8, u8)> {
     let all = others(prog, (card, true));
     let all = all.flat_map(move |(_, f, own)| {
-        let types = prog.face(card, f).types;
+        let types = types(f);
         let has = (0..).zip(TYPES_OF).filter(move |(_, t)| types & t != 0);
         has.map(move |(t, _)| (f, own, t))
     });
-    all.take(usize::from(TYPED_MAX))
+    all.take(usize::from(TYPED_MAX + TYPED))
+}
+
+/// The card types that each face of the card `(slot, card)` beside its printed one gives the spell
+/// `seat` would cast ([`types_as`]).
+fn types_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+) -> [u16; 3] {
+    let mut out = [0; 3];
+    for (_, f, _) in others(cx.env.derive.prog, (card, true)) {
+        if let Some(t) = out.get_mut(usize::from(f)) {
+            *t = types_as(cx, seat, (slot, card, f));
+        }
+    }
+    out
+}
+
+/// The operand's face nibble of place `at` in [`typed`]: past [`TYPED_MAX`] those of the printed
+/// face's types, which a card that is cast as a half only does not use ([`only_halves`]). A card of
+/// another layout has one further face, of [`TYPED_MAX`] permanent types at most.
+const fn typed_nibble(at: u8) -> u8 {
+    if at < TYPED_MAX {
+        TYPED + at
+    } else {
+        at - TYPED_MAX
+    }
+}
+
+/// The place that the nibble `face` names ([`typed_nibble`]), for a card cast as a half only or not.
+fn typed_place(face: u8, halves: bool) -> Option<u8> {
+    match face {
+        TYPED.. => face.checked_sub(TYPED).filter(|&at| at < TYPED_MAX),
+        _ if halves => Some(face + TYPED_MAX),
+        _ => None,
+    }
 }
 
 /// Whether `card`, in a graveyard, is a permanent spell in some way: as its printed face, face down
@@ -102,7 +141,10 @@ fn typed(prog: &dyn Program, card: u16) -> impl Iterator<Item = (u8, u8, u8)> {
 pub(super) fn permanent(prog: &dyn Program, card: u16) -> bool {
     prog.face(card, 0).types & TYPES_OF.iter().fold(0, |a, t| a | t) != 0
         || prog.has_face_down_cast(card)
-        || prog.layout(card) != layout::NORMAL && typed(prog, card).next().is_some()
+        || prog.layout(card) != layout::NORMAL
+            && typed(prog, card, |f| prog.face(card, f).types)
+                .next()
+                .is_some()
 }
 
 /// Whether the other face of `card` is cast for an alternative cost, which a cast without paying
@@ -126,22 +168,36 @@ pub(super) fn marked(prog: &dyn Program, card: (u16, bool), mark: u8) -> u8 {
 
 /// [`super::begin`] of the operand `(slot, face nibble, mode)`, the nibble of an option read off
 /// the card.
-pub(in crate::control::cast) fn begin<G: EmitStore + ?Sized>(
-    prog: &dyn Program,
-    g: &mut G,
+pub(in crate::control::cast) fn begin<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     (slot, face, mode): (u16, u8, u8),
 ) -> (u8, u8, u8, u8) {
-    let r = g.regions();
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
     let at = r.slots.get(usize::from(slot));
     let card = at.map(|s| (s.card, zone::kind(s.zone, r.n) == ZoneKind::Graveyard));
+    let halves = card.is_some_and(|(c, _)| only_halves(prog, c));
+    let place = (mode == GRAVE_TYPE)
+        .then(|| typed_place(face, halves))
+        .flatten();
+    // CR 205.2a: a type of another face, whose allowance `burn` spends.
+    if let Some(at) = place {
+        let t = card.and_then(|(c, _)| {
+            let types = types_of(cx, seat, (slot, c));
+            let of = |f: u8| types.get(usize::from(f)).copied().unwrap_or(0);
+            typed(prog, c, of).nth(usize::from(at))
+        });
+        return t.map_or((0, 0, 0, mode), |(f, own, t)| {
+            (f, t + 1, 0, if own == cast_as::NORMAL { mode } else { own })
+        });
+    }
     let (nibble, i) = match mode {
-        // CR 205.2a: a type of another face, whose allowance `burn` spends.
-        GRAVE_TYPE if (TYPED..TYPED + TYPED_MAX).contains(&face) => {
-            let t = card.and_then(|(c, _)| typed(prog, c).nth(usize::from(face - TYPED)));
-            return t.map_or((0, 0, 0, mode), |(f, own, t)| {
-                (f, t + 1, 0, if own == cast_as::NORMAL { mode } else { own })
-            });
-        }
         // CR 611.2c: as the card's other face, by a permission that grants a keyword.
         TOP if face == GRANTED => {
             let other = card.and_then(|c| option(prog, c, GRANTED_OPTION));
@@ -205,7 +261,7 @@ fn nibbles<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
-    (card, (i, face, own)): (u16, (u8, u8, u8)),
+    (slot, card, (i, face, own)): (u16, u16, (u8, u8, u8)),
     k: u8,
 ) -> [Option<u8>; 2] {
     let prog = cx.env.derive.prog;
@@ -215,6 +271,7 @@ fn nibbles<
     } else {
         face
     };
+    let would = costmods::as_spell(cx, seat, (slot, asked), None);
     // Engine point (CR 601.3e, 719.3): a prototyped spell is not offered by a permission that grants.
     let left_out =
         own == cast_as::PROTOTYPE && gx_state::mutant::on("granting-permit-skips-the-prototype");
@@ -232,7 +289,7 @@ fn nibbles<
             } else {
                 !covered
             };
-            if need && passes_face(prog, g, seat, (card, asked), None, s) {
+            if need && passes_face(prog, g, seat, (card, asked), would, s) {
                 if is_g {
                     grants = true;
                 } else {
@@ -295,7 +352,7 @@ pub(super) fn push<
         let Some(mut spell) = prog.spell(card, face) else {
             continue;
         };
-        let ways = nibbles(cx, memo, seat, (card, (i, face, own)), k);
+        let ways = nibbles(cx, memo, seat, (slot, card, (i, face, own)), k);
         if ways == [None; 2] {
             continue;
         }
@@ -341,7 +398,9 @@ fn yard<
     }
     // The face tested last: a face of two types is tested once.
     let mut last: Option<(u8, u8, bool)> = None;
-    for (at, (face, _, t)) in (TYPED..).zip(typed(prog, card)) {
+    let types = types_of(cx, seat, (slot, card));
+    let of = |f: u8| types.get(usize::from(f)).copied().unwrap_or(0);
+    for (at, (face, _, t)) in (0..).zip(typed(prog, card, of)) {
         let printed = prog.face(card, face);
         // CR 118.6: a face with no mana cost has none to pay.
         if printed.no_cost {
@@ -350,7 +409,7 @@ fn yard<
         let (open, ok) = match last {
             Some((f, open, ok)) if f == face => (open, ok),
             _ => {
-                let open = open_types_listed(cx, memo, seat, printed.types);
+                let open = open_types_listed(cx, memo, seat, of(face));
                 let ok = open != 0
                     && prog
                         .spell(card, face)
@@ -359,7 +418,12 @@ fn yard<
                 (open, ok)
             }
         };
-        if open & 1 << t != 0 && ok && !sink.push(code(class::CAST, operand(slot, at, GRAVE_TYPE)))
+        if open & 1 << t != 0
+            && ok
+            && !sink.push(code(
+                class::CAST,
+                operand(slot, typed_nibble(at), GRAVE_TYPE),
+            ))
         {
             return false;
         }

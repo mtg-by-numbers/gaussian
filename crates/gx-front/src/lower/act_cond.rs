@@ -623,8 +623,8 @@ fn counted_with(f: Filter, extra: fn(&Filter) -> bool) -> Result<Filter, Refusal
     Ok(f)
 }
 
-/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` and `REDUCE_IF`
-/// legs test, or those `extra` accepts.
+/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` legs test, or those
+/// `extra` accepts.
 fn only_testable(f: &Filter, extra: fn(&Filter) -> bool) -> Result<(), Refusal> {
     /// The leaves the leg tests; "another" is the source-exclusion atom
     /// (CR 109.2), which the leg's filter carries.

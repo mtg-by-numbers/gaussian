@@ -37,8 +37,7 @@ pub(super) fn once_ever(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 pub(super) fn power_up(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     once_ever(c, d)?;
     if let Some(a) = d.activated.last_mut() {
-        a.costs
-            .push(LegWord::ReduceIf(0, 0, FilterWords::default()));
+        a.costs.push(LegWord::LessByOwnCost);
     }
     Ok(())
 }

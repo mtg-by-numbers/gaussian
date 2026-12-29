@@ -680,8 +680,15 @@ fn checked_add_times(base: &Pips, step: &Pips, times: u8) -> Option<Pips> {
     Some(out)
 }
 
-/// Whether a spell with `unkicked_only` targets, or with modes of which it chooses "any number" once
-/// kicked, whose unkicked cast failed can still be cast kicked (CR 702.33d, 601.2b, 601.2c, 601.2f).
+/// `spell` as it is cast kicked, if it then asks for less than unkicked: a target of the unkicked spell alone goes, or
+/// "any number" of modes is none (CR 107.1c, 601.2c, 702.33d, 702.33g).
+pub(super) fn easier<'a>(prog: &dyn Program, spell: &Spell<'a>) -> Option<Spell<'a>> {
+    super::modes::several::modeless_kicked(prog, spell)
+        .or_else(|| announce::has_unkicked_only(spell).then_some(*spell))
+}
+
+/// Whether a card in a hand or a commander, whose unkicked cast failed, can still be cast kicked ([`easier`]; CR
+/// 702.33d, 601.2b, 601.2c, 601.2f). From elsewhere `origin::printed_testable_for` asks it with the cast.
 #[cold]
 #[inline(never)]
 pub(super) fn castable<
@@ -704,10 +711,7 @@ pub(super) fn castable<
     let Some(mut base) = (in_hand || command)
         .then(|| prog.spell(card, face))
         .flatten()
-        .and_then(|s| {
-            let bare = super::modes::several::modeless_kicked(prog, &s);
-            bare.or(announce::has_unkicked_only(&s).then_some(s))
-        })
+        .and_then(|s| easier(prog, &s))
     else {
         return Ok(false);
     };
@@ -763,7 +767,7 @@ pub(super) fn any_paid<
             ..*base
         };
         if (!has_part(rec) || required_cost::leg_payable(cx, obj, seat, &rec.alt)?)
-            && origin::printed_testable_for(cx, seat, (slot, card, face), &ks, memo, branch)?
+            && origin::testable_from(cx, seat, (slot, card, face), &ks, memo, branch)?
         {
             ok = true;
             break;

@@ -45,11 +45,9 @@ group! {
     /// The walks after the first forget the sacrifice, and take its creature
     /// for mana (CR 601.2h, 118.10).
     CastCostLegAgainUnkept,
-    /// The same for the sacrifice of a cost choice (CR 601.2h, 118.10).
-    CostChoiceSacrificeUnreserved,
-    /// The listing refuses a cost choice whose sacrifice leaves too little
-    /// mana, though its mana way can be paid (CR 601.2b).
-    CostChoiceSacrificeWayOnly,
+    /// The listing asks about the first way of a cost choice alone, though another
+    /// way can be paid (CR 601.2b).
+    CostChoiceFirstWayOnly,
     /// The activation listing counts a permanent its sacrifice or counters
     /// leg needs as mana too, when a mana ability would sacrifice it
     /// (CR 602.2b, 601.2h, 118.3).
@@ -91,14 +89,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::CastCostLegAsksOneWalk, "cast-cost-leg-asks-one-walk"),
     (M::CastCostLegAgainUnkept, "cast-cost-leg-again-unkept"),
-    (
-        M::CostChoiceSacrificeUnreserved,
-        "cost-choice-sacrifice-unreserved",
-    ),
-    (
-        M::CostChoiceSacrificeWayOnly,
-        "cost-choice-sacrifice-way-only",
-    ),
+    (M::CostChoiceFirstWayOnly, "cost-choice-first-way-only"),
     (M::ActCostLegUnreserved, "act-cost-leg-unreserved"),
     (
         M::ActReadSacrificeUnreserved,
@@ -174,7 +165,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CastSacrificeLegUnreserved,
         &["601.2h", "118.3"],
-        &["a-sacrificed-creature-is-not-also-its-mana"],
+        &[
+            "a-creature-another-source-sacrifices-is-not-also-the-chosen-sacrifice",
+            "a-creature-that-is-its-own-mana-is-not-also-the-chosen-sacrifice",
+            "a-sacrificed-creature-is-not-also-its-mana",
+        ],
     ),
     (
         M::CastCostLegAsksOneWalk,
@@ -190,15 +185,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-required-sacrifice-is-not-also-the-mana-beside-a-source-that-taps-it"],
     ),
     (
-        M::CostChoiceSacrificeUnreserved,
-        &["601.2h"],
-        &[
-            "a-creature-that-is-its-own-mana-is-not-also-the-chosen-sacrifice",
-            "a-creature-another-source-sacrifices-is-not-also-the-chosen-sacrifice",
-        ],
-    ),
-    (
-        M::CostChoiceSacrificeWayOnly,
+        M::CostChoiceFirstWayOnly,
         &["601.2h"],
         &["a-choice-of-costs-is-castable-when-the-creature-s-own-mana-pays-the-other-way"],
     ),
@@ -256,11 +243,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::required_cost",
     ),
     (
-        M::CostChoiceSacrificeUnreserved,
-        "gx-core::control::cast::required_cost",
-    ),
-    (
-        M::CostChoiceSacrificeWayOnly,
+        M::CostChoiceFirstWayOnly,
         "gx-core::control::cast::required_cost",
     ),
     (

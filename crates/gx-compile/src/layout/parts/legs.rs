@@ -4,11 +4,10 @@
 //! announced mana cost adds (CR 107.3a, 107.4e). Split out of `parts` with no
 //! change of behaviour; `parts` re-exports what its callers use.
 
-use gx_ir::cost::{CostPart, Many, PowerTap};
+use gx_ir::cost::{Cost, CostPart, Many, PowerTap};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
-use gx_ir::flow::Cond;
-use gx_ir::value::{Cmp, Value};
+use gx_ir::value::Value;
 use gx_prog::spell;
 
 use super::super::MAX_FLEX;
@@ -271,89 +270,21 @@ pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
     });
 }
 
-/// The leg of a change of an activation's generic mana (CR 601.2f, 118.7), for the two numbers the engine
-/// counts: {1} less for each permanent of the activator's that passes a filter, and N less while an
-/// opponent controls K or more. Any other number refuses.
-fn mana_change_leg(more: bool, by: &Value, st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    let why = || Refusal::from("engine:activation cost number");
-    if more {
-        return Err(why());
-    }
-    match by {
-        Value::Count(set) => {
-            let ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter: f,
-            } = &**set
-            else {
-                return Err(why());
-            };
-            let f = held(f).ok_or_else(why)?;
-            Ok(spell::Leg {
-                kind: spell::leg::REDUCE_EACH,
-                n: 1,
-                filter: filter::compile_with(&f, Site::Other, st, filter::fills::ACTIVATION)?,
-            })
-        }
-        Value::When(c, n) => {
-            let (Cond::OpponentCount(f, Cmp::Ge, Value::Fixed(k)), Value::Fixed(n)) = (&**c, &**n)
-            else {
-                return Err(why());
-            };
-            let byte = |n: i32| u8::try_from(n).ok().filter(|n| *n > 0).ok_or_else(why);
-            let (n, k) = (byte(*n)?, byte(*k)?);
-            Ok(spell::Leg {
-                kind: spell::leg::REDUCE_IF,
-                n: u16::from(n) | u16::from(k) << 8,
-                filter: filter::compile(&held(f).ok_or_else(why)?, Site::Other, st)?,
-            })
-        }
-        _ => Err(why()),
-    }
-}
-
-/// What a permanent of one player is past being theirs, which the leg asks by itself; `None` when `f`
-/// does not say that it is theirs, or asks for another zone or player beside it: the leg counts
-/// permanents alone (CR 109.2).
-fn held(f: &Filter) -> Option<Filter> {
-    let mut leaves = Vec::new();
-    clauses(f, &mut leaves);
-    let mine = Filter::Controller(Relation::You);
-    leaves.contains(&mine).then_some(())?;
-    let plain = [
-        mine,
-        Filter::Permanent,
-        Filter::Any,
-        Filter::Zone(Zone::Battlefield),
-    ];
-    leaves.retain(|x| !plain.contains(x));
-    if leaves.iter().any(places) {
-        return None;
-    }
-    Some(match leaves.len() {
-        0 => Filter::Any,
-        1 => leaves.pop()?,
-        _ => Filter::AllOf(leaves),
+/// The legs of the changes of an activation's generic mana in `cost` (CR 601.2f, 118.7): each says where in
+/// the ability's routine its number, one of `numbers`, is counted. No other cost has such a leg ([`leg`]).
+pub(crate) fn mana_changes(
+    cost: &Cost,
+    numbers: &[spell::CountRead],
+) -> impl Iterator<Item = spell::Leg> {
+    let more = cost.parts.iter().filter_map(|p| match p {
+        CostPart::ManaChange { more, .. } => Some(*more),
+        _ => None,
+    });
+    more.zip(numbers).map(|(more, n)| spell::Leg {
+        kind: spell::leg::MANA_CHANGE,
+        n: n.from | if more { spell::leg::MORE } else { 0 },
+        filter: gx_prog::filter::Filter::ANY,
     })
-}
-
-/// Whether `f` asks where an object is or who controls it, at any depth of its "and", "or" and "not".
-fn places(f: &Filter) -> bool {
-    match f {
-        Filter::Zone(_) | Filter::Controller(_) => true,
-        Filter::Not(x) => places(x),
-        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(places),
-        _ => false,
-    }
-}
-
-/// The clauses of `f`, nested `AllOf`s opened.
-fn clauses(f: &Filter, out: &mut Vec<Filter>) {
-    match f {
-        Filter::AllOf(v) => v.iter().for_each(|x| clauses(x, out)),
-        x => out.push(x.clone()),
-    }
 }
 
 /// Collect evidence `n` (CR 701.59a): exile graveyard cards of total mana value `n` or more.
@@ -438,9 +369,6 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::TapUntapped { .. } | CostPart::TapPower { .. } | CostPart::UntapTapped { .. } => {
             tap_leg(part, st)?
         }
-        // CR 601.2f, 118.7: not paid, but changes the mana cost's generic part
-        // (`gx-core::control::activate::costs::reduce`).
-        CostPart::ManaChange { more, by } => mana_change_leg(*more, by, st)?,
         // Seam M1-IR2 (M1S-1, M1T-3): built by those lanes.
         // CR 118.3, 602.2b, 400.3, 406.2: return a permanent the activator
         // controls to its owner's hand, or exile it, the activator choosing
@@ -470,13 +398,13 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::Blight(_)
         | CostPart::RemoveCountersFrom { .. }
         | CostPart::PutCountersOn { .. } => kw_leg(part, st)?,
-        CostPart::RevealCards {
-            count: Some(n),
-            filter: f,
-        } => reveal_leg(u16::from(*n), f, st)?,
         CostPart::MoveAll { set, to } => move_all_leg(set, *to, st)?,
         CostPart::OneOf(opts) => forage_leg(opts, st)?,
         CostPart::Behold(f) => behold_leg(f, st)?,
+        // CR 701.20a: any number of them is none at least.
+        CostPart::RevealCards { count, filter } => {
+            reveal_leg(count.map_or(0, u16::from), filter, st)?
+        }
         other => return Err(part_reason(other).into()),
     })
 }
@@ -547,7 +475,7 @@ fn put_minus_leg(f: &Filter, n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal
 
 /// `n` cards of the payer's hand shown to every player (CR 701.20a); 0 is any number, which only a price as
 /// a permanent enters may have (`crate::enter`).
-pub(crate) fn reveal_leg(n: u16, f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+fn reveal_leg(n: u16, f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     Ok(spell::Leg {
         kind: gx_prog::part::REVEAL,
         n,
@@ -599,6 +527,7 @@ fn remove_from_leg(
 /// graveyard or sacrificing one permanent, in either order, as `gx-front`
 /// lowers it. Any other choice of costs stays refused.
 fn forage_leg(opts: &[gx_ir::cost::Cost], st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let bad = || "engine:cost choice".to_owned();
     let one = |c: &gx_ir::cost::Cost| match &c.parts[..] {
         [p] => Some(p.clone()),
         _ => None,
@@ -622,13 +551,9 @@ fn forage_leg(opts: &[gx_ir::cost::Cost], st: &Subtypes) -> Result<spell::Leg, R
             count,
             to: Destination::Exile,
         },
-    )) = pair
-        .as_ref()
-        .map(|(a, b)| (a, b))
-        .ok_or(())
-        .or_else(|()| routine::m1p::addcost::not_built())?
+    )) = pair.as_ref().map(|(a, b)| (a, b)).ok_or_else(bad)?
     else {
-        return routine::m1p::addcost::not_built();
+        return Err(bad());
     };
     let own_yard = matches!(
         yard,
@@ -640,7 +565,7 @@ fn forage_leg(opts: &[gx_ir::cost::Cost], st: &Subtypes) -> Result<spell::Leg, R
     );
     let food = sacrifice_leg(set, 1, st)?;
     if !own_yard || *count == 0 || food.kind != spell::leg::SACRIFICE {
-        return routine::m1p::addcost::not_built();
+        return Err(bad());
     }
     Ok(spell::Leg {
         kind: gx_prog::spell_legs::FORAGE,
@@ -709,6 +634,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::ManaCostOf(_) => "engine:cost part mana cost of",
         CostPart::ManaCounted { .. } => "engine:cost part counted mana",
         CostPart::Helped { .. } => "engine:mana with helpers",
+        CostPart::ManaChange { .. } => "engine:activation cost number",
         _ => "engine:cost part other",
     }
 }
@@ -878,7 +804,8 @@ pub(crate) fn with_helpers(
     }
 }
 
-/// [`leg_x`] of a part among all the `parts` of its cost: `{Q}` untaps the source, so the source is not
+/// [`leg_x`] of a part among all the `parts` of an activation cost, or the leg of a part that only such a cost
+/// has: `{Q}` untaps the source, so the source is not
 /// tapped for a part that untaps others (CR 107.6, 601.2h, 701.26b).
 pub(crate) fn leg_among(
     part: &CostPart,
@@ -889,6 +816,9 @@ pub(crate) fn leg_among(
     let apart =
         parts.contains(&CostPart::Untap) && !crate::toggle::on("untap-takes-the-source-twice");
     match part {
+        CostPart::Untap => Ok(untap_leg()),
+        CostPart::Exert => Ok(exert_leg()),
+        CostPart::TapHost => Ok(tap_host_leg()),
         CostPart::UntapTapped {
             count,
             set:
@@ -911,7 +841,7 @@ pub(crate) fn leg_among(
 }
 
 /// `{Q}` (CR 107.6): untap the source as a cost, no decision.
-pub(crate) fn untap_leg() -> spell::Leg {
+fn untap_leg() -> spell::Leg {
     spell::Leg {
         kind: gx_prog::spell_legs::UNTAP_SELF,
         n: 1,
@@ -920,7 +850,7 @@ pub(crate) fn untap_leg() -> spell::Leg {
 }
 
 /// "Exert this" (CR 701.43a): the source is exerted as a cost, no decision.
-pub(crate) fn exert_leg() -> spell::Leg {
+fn exert_leg() -> spell::Leg {
     spell::Leg {
         kind: gx_prog::spell_legs::EXERT_SELF,
         n: 1,
@@ -929,7 +859,7 @@ pub(crate) fn exert_leg() -> spell::Leg {
 }
 
 /// "Tap enchanted creature" (CR 701.26a): the permanent the source is attached to.
-pub(crate) fn tap_host_leg() -> spell::Leg {
+fn tap_host_leg() -> spell::Leg {
     spell::Leg {
         kind: gx_prog::spell_legs::TAP_HOST,
         n: 0,

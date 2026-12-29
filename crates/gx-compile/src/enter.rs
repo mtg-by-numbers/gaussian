@@ -597,17 +597,10 @@ fn choice(c: Choose, e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Re
 /// The price `p` (CR 614.1c, 614.12a): a part of a cost that takes life, or objects its payer picks in one
 /// zone.
 fn price(p: &gx_ir::enter::Price, st: &Subtypes) -> Result<Price, Refusal> {
-    use gx_ir::cost::CostPart;
     use gx_ir::enter::Priced;
     use gx_prog::enter::price;
     use gx_prog::part::{self, Takes};
-    let part = match &p.part {
-        CostPart::RevealCards {
-            count: None,
-            filter,
-        } => crate::layout::parts::reveal_leg(0, filter, st)?,
-        other => crate::layout::parts::leg(other, st)?,
-    };
+    let part = crate::layout::parts::leg(&p.part, st)?;
     let of = part::of(part.kind);
     // One zone, or what a behold takes from two.
     let one = of.from.is_power_of_two() || part.kind == part::BEHOLD;

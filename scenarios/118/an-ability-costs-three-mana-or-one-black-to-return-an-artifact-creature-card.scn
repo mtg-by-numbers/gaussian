@@ -1,0 +1,61 @@
+# "{3}, {T} or {B}, {T}" is paid one way of two (CR 602.2b, 601.2b). One land pays for the second way and
+# three other lands for the first alone, and a way that cannot be paid is not offered (CR 118.3).
+scenario an-ability-costs-three-mana-or-one-black-to-return-an-artifact-creature-card
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Card A" oracle 076fa82d-2a62-4590-bff7-69f0d3bee647
+def "Creature B" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Other Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @b
+card p1 battlefield "Land" as @l
+card p1 battlefield "Other Land" as @o1
+card p1 battlefield "Other Land" as @o2
+card p1 battlefield "Other Land" as @o3
+card p1 graveyard "Creature B" as @x
+card p1 graveyard "Creature B" as @y
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+offered activate @a 1
+
+[actions]
+p1 activate @l
+p1 activate @a ability 1 target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a
+pool p1 0
+zone @x hand
+not-offered activate @b 1
+
+[actions]
+p1 activate @o1
+p1 activate @o2
+p1 activate @o3
+p1 activate @b ability 0 target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @b
+pool p1 0
+zone @y hand

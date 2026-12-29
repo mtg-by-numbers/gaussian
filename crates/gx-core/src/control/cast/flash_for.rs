@@ -64,7 +64,13 @@ pub(super) fn timely<
     (records, spell): (bool, &Spell<'p>),
     own: &mut Option<Spell<'p>>,
 ) -> Result<bool, StepError> {
-    Ok(memo.sorcery_ok(cx, seat, (card_face.0, card_face.1, None))?
+    let asked = super::flash::Asked {
+        slot,
+        card: card_face.0,
+        face: card_face.1,
+        down: None,
+    };
+    Ok(memo.sorcery_ok(cx, seat, asked)?
         || super::origin::exile_rule::flash(cx, seat, slot)
         || (records && listed(cx, (seat, slot), card_face, spell, own)?))
 }
@@ -126,7 +132,7 @@ pub(super) fn begin_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let open = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
         && stack_empty(cx.g)
         && main_phase(cx.g);
-    if open || super::flash::ok(cx, seat, (card, face))? {
+    if open || super::flash::ok(cx, seat, (slot, card, face))? {
         return Ok(0);
     }
     Ok(FLASH_FOR)

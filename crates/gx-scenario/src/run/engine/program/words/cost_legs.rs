@@ -193,8 +193,8 @@ pub(in super::super) fn legs(
             LegWord::RequiresControl(n, fw) => cr2_costs::requires(false, *n, fw, ids, m),
             LegWord::RequiresSameName(n, fw) => cr2_costs::requires(true, *n, fw, ids, m),
             LegWord::RequiresTotal(kind, n, fw) => cr2_costs::requires_total(*kind, *n, fw, ids, m),
-            LegWord::ReduceEach(per, fw) => cr2_costs::reduce_each(*per, fw, ids, m),
-            LegWord::ReduceIf(n, k, fw) => cr2_costs::reduce_if(*n, *k, fw, ids, m),
+            LegWord::ManaChange(n) => Ok(plain_leg(leg::MANA_CHANGE, *n)),
+            LegWord::LessByOwnCost => Ok(plain_leg(leg::LESS_BY_OWN_COST, 0)),
         })
         .collect::<Result<Vec<_>, String>>()?;
     if a.instant {

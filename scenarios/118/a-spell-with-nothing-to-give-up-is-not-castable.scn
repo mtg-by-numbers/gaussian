@@ -1,0 +1,25 @@
+# No creature and no other card in hand: neither way to pay "sacrifice a creature or discard a card" is there, whatever mana
+# there is, and the opponents' creatures don't help (CR 118.3, 118.8, 601.2b).
+scenario a-spell-with-nothing-to-give-up-is-not-castable
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle 6e760cfe-45b9-4a3f-b2e2-4ca6ec2bd13a
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p2 battlefield "Stand-in Bear" as @f1
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a

@@ -19,8 +19,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+use gx_prog::part::{self, Takes, from};
 use gx_prog::spell::{Ability, Leg, leg};
-use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -65,15 +65,9 @@ pub(in crate::control) struct Held {
 }
 
 /// Whether leg kind `k` takes, or needs there, a card of the payer's hand.
-pub(in crate::control) const fn wants_hand(k: u8) -> bool {
-    matches!(
-        k,
-        leg::DISCARD
-            | leg::DISCARD_RANDOM
-            | spell_legs::EXILE_FROM_HAND
-            | spell_legs::PUT_FROM_HAND_TOP
-            | spell_legs::BEHOLD
-    )
+pub(in crate::control) fn wants_hand(k: u8) -> bool {
+    let p = part::of(k);
+    p.from & from::HAND != 0 && matches!(p.takes, Takes::Pick | Takes::Random)
 }
 
 impl Held {

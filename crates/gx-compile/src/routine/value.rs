@@ -410,22 +410,20 @@ fn count_prefix(
     Ok(())
 }
 
-/// The ops that count each of `vs`, the numbers the cost of a spell asks for (CR 601.2f), behind the
-/// routine's end: the engine runs each alone (`Compiled::numbers`), with every register free.
+/// The ops that count each of `vs`, the numbers the cost of a spell or an activated ability asks for (CR
+/// 601.2f), behind the routine's end: the engine runs each alone (`Compiled::numbers`), with every register
+/// free, and reads register 0.
 pub(super) fn numbers(vs: &[Value], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let size = |n: usize| u16::try_from(n).map_err(|_| "compile:cost number size".to_owned());
     for v in vs {
         t.next = 0;
         let from = size(t.lines.len())?;
         let n = amount(v, c, t)?;
-        let reg = t.reg()?;
-        t.lines.push(format!("LOAD r{reg}, {n}"));
+        t.lines.push(format!("LOAD r0, {n}"));
         c.numbers.push(gx_prog::spell::CountRead {
-            start: 0,
             from,
             to: size(t.lines.len())?,
-            reg,
-            exact: false,
+            ..Default::default()
         });
     }
     Ok(())

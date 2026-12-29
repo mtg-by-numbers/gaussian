@@ -33,7 +33,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<Flow, StepError> {
-    let mut cost = costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    let mut cost = costs::reduce::total(cx, seat, slot, ab)?;
     if flex::any(ab) {
         flex::total(cx, f, ab, &mut cost);
     }

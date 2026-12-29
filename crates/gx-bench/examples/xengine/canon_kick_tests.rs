@@ -270,7 +270,7 @@ fn a_cast_from_exile_has_no_kicked_twin() {
     });
 }
 
-/// `#3437` (CR 601.2b, 118.8): a required additional cost paid one way of two
+/// `#3437` (CR 601.2b, 118.8): a required additional cost paid one way of several
 /// ("sacrifice a creature or pay {3}{B}") is answered by the adapter and posed
 /// to nobody, as the reference engine settles it from its payment: the
 /// leader takes the sacrifice, `CHOOSE 0`. It is no unencodable cast announce.
@@ -278,16 +278,22 @@ fn a_cast_from_exile_has_no_kicked_twin() {
 #[test]
 fn a_cost_paid_one_way_of_two_is_answered_unposed_by_the_sacrifice() {
     let mut book = DivBook::build(0, false);
-    book.castings = vec![Casting {
+    let way = Casting {
         flags: flag::CHOICE,
-        pips: [0; 8],
-        alt: gx_prog::spell::Leg {
-            kind: gx_prog::spell::leg::SACRIFICE,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        },
         ..Default::default()
-    }];
+    };
+    let sacrifice = gx_prog::spell::Leg {
+        kind: gx_prog::spell::leg::SACRIFICE,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    book.castings = vec![
+        Casting {
+            alt: sacrifice,
+            ..way
+        },
+        way,
+    ];
     with_session(&book, |sess, o| {
         // A cast of card 4 whose cost choice is asked: both ways are payable.
         let mut o = o;

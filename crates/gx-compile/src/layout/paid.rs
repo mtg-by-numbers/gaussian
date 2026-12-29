@@ -520,10 +520,10 @@ pub(super) fn object_leg(legs: &mut [spell::Leg]) -> bool {
 pub(super) fn object_read(
     c: crate::routine::Compiled,
     on: bool,
-    (legs, body, st): (&mut [spell::Leg], &Body, &crate::filter::Subtypes),
+    (legs, cost, body, st): (&mut [spell::Leg], &Cost, &Body, &crate::filter::Subtypes),
 ) -> Result<crate::routine::Compiled, Refusal> {
     if on && object_leg(legs) {
-        return crate::routine::compile_paid_object(body, st);
+        return crate::routine::compile_paid_object(body, cost, st);
     }
     Ok(c)
 }

@@ -1,6 +1,7 @@
 //! Layer 0 of a slot: the face's values and the store's identity, zone and
 //! status as `chars` seeds its entry.
 
+use super::trace::Would;
 use super::{ChEntry, ch_flag, chosen, colour_byte, copy, kw, seat_bit, set_field, sig};
 use crate::ce::{
     self,
@@ -63,14 +64,13 @@ pub(super) fn write_base(
     write_base_slot(f, prog, si, slot, sizes, e);
 }
 
-/// [`write_base`] with `status::FACE_DOWN` cleared on `si`: layer 0 as the
-/// permanent would stand if it were face up (CR 702.37e, 702.168d, 708.8).
+/// [`write_base`] of `si` as it would stand [`Would`]: face up, or as a spell.
 #[cold]
 #[inline(never)]
-pub(super) fn write_base_face_up(
+pub(super) fn write_base_would(
     f: &Facts<'_>,
     prog: &dyn Program,
-    si: usize,
+    (si, would): (usize, Would),
     sizes: bool,
     e: &mut ChEntry,
 ) {
@@ -79,8 +79,32 @@ pub(super) fn write_base_face_up(
         return;
     };
     let mut slot = raw;
-    slot.status &= !zone::status::FACE_DOWN;
+    match would {
+        Would::FaceUp => slot.status &= !zone::status::FACE_DOWN,
+        Would::Spell { by, face, down } => as_spell(&mut slot, f.n, (by, face, down)),
+    }
     write_base_slot(f, prog, si, &slot, sizes, e);
+}
+
+/// Makes `slot` the spell its card would be with its face `face` up, or the face-down profile
+/// `down`, cast by seat `by` with X at 0 (CR 601.2a, 601.3e, 708.4).
+fn as_spell(
+    slot: &mut gx_state::store::d01_store_identity_zones::Slot,
+    n: usize,
+    (by, face, down): (u8, u8, Option<u8>),
+) {
+    slot.zone = zone::stack(n);
+    slot.face = face;
+    slot.cast_x = 0;
+    slot.cast_as = gx_state::event::emit::cast_as::NORMAL;
+    slot.status &= !zone::status::FACE_DOWN;
+    slot.set_controller(by);
+    slot.ctl_base = 0;
+    if let Some(profile) = down {
+        slot.status |= zone::status::FACE_DOWN;
+        slot.cast_as = gx_state::event::emit::cast_as::FACE_DOWN;
+        slot.down = profile;
+    }
 }
 
 /// Engine points (CR 205.2a, 205.4a, 205.4d, 205.4g): wrong, layer 0 keeps

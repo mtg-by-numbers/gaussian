@@ -249,7 +249,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut paid, mut before) = (0u16, 0u16);
     // The total as it is locked later (`stages::total`).
     let slot = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32).slot;
-    let mut base = super::costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    let mut base = super::costs::reduce::total(cx, seat, slot, ab)?;
     for (i, p) in pips(ab, src).take(idx).enumerate() {
         // The life for these is in the question already ([`life_at`]).
         p.apply(opt(choices, i), &mut base, &mut before);

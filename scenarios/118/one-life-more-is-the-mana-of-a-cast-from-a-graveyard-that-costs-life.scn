@@ -1,0 +1,28 @@
+scenario one-life-more-is-the-mana-of-a-cast-from-a-graveyard-that-costs-life
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle 72177c93-ed1f-47bd-99a6-ad229a292d46
+def "Card 1" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card 2" oracle 026f4a4b-eedd-44e1-9d37-ca4fb8d6db98
+def "Card 3" oracle 776341cb-d2ec-423f-9250-92dc8bd8d503
+def "Card 4" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Card 0" as @r
+card p2 battlefield "Card 1" as @t
+card p1 battlefield "Card 2" as @p
+card p1 graveyard "Card 3" as @a
+card p1 battlefield "Card 4" as @m
+life p1 4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited

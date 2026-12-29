@@ -236,6 +236,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "mana-of-any-type-pays-for-a-higher-x",
             "mana-of-any-type-pays-for-a-higher-x-of-an-exiled-card",
             "two-mana-of-any-type-pay-two-coloured-symbols-that-a-reduction-leaves",
+            "a-real-evoke-card-in-a-hand-is-cast-for-its-evoke-cost-with-mana-of-any-type",
+            "a-real-evoke-spell-cast-with-mana-of-any-type-is-cast-for-its-evoke-cost-when-that-is-chosen",
+            "a-real-evoke-spell-cast-with-mana-of-any-type-is-cast-for-its-mana-cost-when-that-is-chosen",
+            "a-real-kicked-spell-is-offered-for-a-target-that-its-kicker-paid-with-mana-of-any-color-gives-it",
         ],
     ),
     (
@@ -246,7 +250,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnyManaAsksTheFront,
         &["609.4b"],
-        &["mana-of-any-type-for-creature-spells-does-not-pay-for-an-adventure"],
+        &[
+            "mana-of-any-type-for-creature-spells-does-not-pay-for-an-adventure",
+            "a-real-permission-for-creature-spells-does-not-pay-for-an-instant-half",
+            "a-real-permission-for-creature-spells-reads-the-face-that-is-cast",
+            "a-real-permission-for-creature-spells-leaves-an-instant-half-its-own-cost",
+        ],
     ),
     (
         M::HelpPaysAColouredSymbol,

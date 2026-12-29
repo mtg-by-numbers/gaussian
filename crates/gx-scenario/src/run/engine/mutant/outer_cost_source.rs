@@ -47,13 +47,13 @@ group! {
     /// around both needs (CR 118.3, 601.2g broken).
     OuterPaymentForgotten,
     /// A payment inside a payment does not count what the play around both still gives up for a
-    /// condition or a cost reduction (CR 602.5b, 601.2f broken).
+    /// condition (CR 602.5b broken).
     OuterSourceCountsForNothing,
     /// A payment inside a payment gives up a creature that is tapped for convoke further out
     /// (CR 601.2g, 118.3 broken).
     OuterTapForgotten,
-    /// A permanent tapped for convoke does not count for a condition or a cost reduction of a mana
-    /// ability in the same payment (CR 602.5b, 601.2f, 702.51a broken).
+    /// A permanent tapped for convoke does not count for a condition of a mana ability in the same
+    /// payment (CR 602.5b, 702.51a broken).
     TapPaidCountsForNothing,
     /// The payment of a mana ability inside a spell's payment lists the own sacrifice of a creature
     /// that the spell tapped for convoke (CR 601.2g, 601.2h broken).
@@ -179,11 +179,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::OuterSourceCountsForNothing,
-        &["602.5", "601.2f"],
-        &[
-            "a-condition-counts-the-source-that-the-play-around-the-payment-gives-up",
-            "a-cost-reduction-counts-the-source-that-the-play-around-the-payment-gives-up",
-        ],
+        &["602.5"],
+        &["a-condition-counts-the-source-that-the-play-around-the-payment-gives-up"],
     ),
     (
         M::OuterTapForgotten,
@@ -192,11 +189,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::TapPaidCountsForNothing,
-        &["602.5", "601.2f"],
-        &[
-            "a-condition-counts-a-creature-that-convoke-tapped",
-            "a-cost-reduction-counts-a-creature-that-convoke-tapped",
-        ],
+        &["602.5"],
+        &["a-condition-counts-a-creature-that-convoke-tapped"],
     ),
     (
         M::TapPaidSourceGivenUpInside,

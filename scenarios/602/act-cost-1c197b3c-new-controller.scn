@@ -1,0 +1,40 @@
+# CR 602.2b, 601.2f, 701.37a: p2 controls p1's 1c197b3c; p1's 2 power-4+ creatures (p2's opponent, not p2's own 4) set cost to {8}{B}{G}.
+scenario act-cost-1c197b3c-new-controller
+cites 602.2b 601.2f 701.37a
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 1c197b3c-f540-4766-aeaa-ae09d22214cb
+def "Small Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Cost Subject" as @src controller p2
+card p1 battlefield "Small Wurm" x 2
+card p2 battlefield "Small Wurm" x 4
+mana p2 {8}{B}{G}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p2 activate @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 0
+counter @src +1/+1 10
+monstrous @src

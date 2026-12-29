@@ -15,6 +15,7 @@ use super::super::activate::{ability_of, each, mana_mask};
 use super::super::cast::costmods::eased::Price;
 use super::listed::play_as;
 use super::listing::Purse;
+use super::packed::OTHER;
 use super::*;
 
 /// The most ways to pay its symbols a play is asked about with.
@@ -44,8 +45,8 @@ const COUNT: &[&str] = &[
     "act-read-sacrifice-unreserved",
     "act-tap-leg-unreserved",
     "cast-cost-leg-again-unkept",
+    "cast-sacrifice-leg-unreserved",
     "convoke-pays-mana-ability-cost",
-    "cost-choice-sacrifice-unreserved",
     "coupled-takers-beside-tap-pay",
     "hand-leg-takes-the-cost-card",
     "improvise-and-ability-both",
@@ -63,6 +64,11 @@ const COUNT: &[&str] = &[
 #[cfg(not(debug_assertions))]
 const COUNT: &[&str] = &[];
 
+/// Whether a wrong engine is on whose count pays with one thing twice, or decides alone.
+pub(in crate::control) fn count_alone() -> bool {
+    gx_state::mutant::on("listing-counts-one-thing-twice") || gx_state::mutant::one_of(COUNT)
+}
+
 /// What a play takes besides mana that a mana ability could take too.
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::control) struct Takes {
@@ -77,9 +83,10 @@ pub(in crate::control) struct Takes {
 impl Takes {
     /// These and what the cost part `l` takes.
     pub(in crate::control) fn and(mut self, l: &Leg) -> Self {
-        if mixed::takes(l.kind) {
+        // What is only shown or gets counters is taken too: it has to be there still (CR 701.4a, 701.20a).
+        if l.part().picked() {
             self.objects = true;
-            self.n = self.n.saturating_add(l.n.into());
+            self.n = self.n.saturating_add(l.picks().into());
         }
         if l.kind == leg::LIFE {
             self.life = self.life.saturating_add(l.n.into());
@@ -293,8 +300,7 @@ pub(in crate::control) fn refuses<
     price: Option<Price>,
     purse: &mut Purse,
 ) -> bool {
-    // Engine point (wrong): the count decides alone.
-    if gx_state::mutant::on("listing-counts-one-thing-twice") || gx_state::mutant::one_of(COUNT) {
+    if count_alone() {
         return false;
     }
     let ways = symbols
@@ -303,12 +309,12 @@ pub(in crate::control) fn refuses<
     let Some(ways) = ways.filter(|n| *n <= WAYS) else {
         return false;
     };
-    for way in 0..2 {
+    for way in 0..OTHER {
         for nth in 0..ways {
             let choices = choices(symbols, nth);
             match ask(cx, seat, code, (way, choices), price, purse) {
                 // A cost with no choice is paid one way.
-                Err(Skip::NoPlay) if way == 1 => return true,
+                Err(Skip::NoPlay) if way != 0 => return true,
                 Ok(Answer::No) => {}
                 // Engine point (wrong): what the judge does not know is a no.
                 Ok(Answer::Unknown(_)) if gx_state::mutant::on("listing-doubt-hides-a-play") => {}

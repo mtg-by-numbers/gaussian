@@ -1,0 +1,42 @@
+# 3 life don't pay "pay 5 life": the creature is the one way, and the spell is castable by it alone (CR 119.4, 601.2b).
+scenario a-creature-pays-where-the-life-is-too-low
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle e47d57dc-2e69-4939-8aec-077595f2ae05
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p1 hand "Card Under Test" as @b
+card p1 battlefield "Stand-in Bear" as @m
+card p2 battlefield "Stand-in Bear" as @f1
+card p2 battlefield "Stand-in Bear" as @f2
+mana p1 {W}{W}{B}{B}
+life p1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+
+[actions]
+p1 cast @a target @f1
+p1 choose @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @f1 graveyard
+life p1 3
+not-castable @b

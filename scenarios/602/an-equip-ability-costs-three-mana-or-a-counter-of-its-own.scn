@@ -1,0 +1,57 @@
+# "Equip—Pay {3} or remove a counter from this Equipment" is paid one way of two (CR 602.2b): without a
+# counter the mana alone pays.
+scenario an-equip-ability-costs-three-mana-or-a-counter-of-its-own
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Card A" oracle 204a5616-9f19-4d4c-aeb0-d1ec486b9ace
+def "Creature A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a counter charge 1
+card p1 battlefield "Land" as @l1
+card p1 battlefield "Land" as @l2
+card p1 battlefield "Land" as @l3
+card p1 battlefield "Creature A" as @x
+card p1 battlefield "Creature A" as @y
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+offered activate @a 1
+
+[actions]
+p1 activate @a ability 1 target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a charge 0
+power @x 2
+untapped @l1
+offered activate @a 0
+not-offered activate @a 1
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @a ability 0 target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @a @y
+pool p1 0

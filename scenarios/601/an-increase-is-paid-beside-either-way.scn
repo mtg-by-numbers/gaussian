@@ -1,0 +1,49 @@
+# What makes the spell cost more is paid beside either way, and with one mana too few for the {5} the discard is the one that is
+# left (CR 601.2b, 601.2f, 118.8).
+scenario an-increase-is-paid-beside-either-way
+cites 601.2b 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle 81b90905-fbc0-426a-a084-c3300533abb4
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+def "Stand-in Tax" oracle 0c6c5336-9233-4ab1-9d55-79f20be7ea57
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p1 hand "Card Under Test" as @b
+card p1 hand "Filler Card" as @f
+card p3 battlefield "Stand-in Tax" as @x
+card p2 battlefield "Stand-in Ox" as @f1
+card p2 battlefield "Stand-in Ox" as @f2
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose @f1
+p1 choose @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f1 graveyard
+pool p1 6
+not-castable @b

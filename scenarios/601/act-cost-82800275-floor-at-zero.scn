@@ -1,0 +1,35 @@
+# CR 601.2f, 602.2b: 10 pressure counters on 82800275 reduce ability 5's {8} to {0}, never below {0}.
+scenario act-cost-82800275-floor-at-zero
+cites 601.2f 602.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 82800275-1edf-4aa0-af9e-59dea82d7c6a
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src counter pressure 10
+card p2 battlefield "Plain Scorpion" as @tgt
+mana p1 {1}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 5
+
+[actions]
+p1 activate @src ability 5 target @tgt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src graveyard
+zone @tgt graveyard
+pool p1 1

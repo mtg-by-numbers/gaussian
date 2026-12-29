@@ -3,7 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell::{Ability, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -41,12 +41,7 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         return Err(Skip::Leg(spell_legs::MANA_COST_OF_SOURCE));
     }
     let least = least_x(cx, (seat, slot), ab)?;
-    let reduced = |l: &Leg| matches!(l.kind, leg::REDUCE_EACH | leg::REDUCE_IF);
-    let mut total = if ab.costs.iter().any(reduced) || costs::reduce::is_boast(ab) {
-        costs::reduce::cost(cx, seat, slot, ab)
-    } else {
-        ab.cost
-    };
+    let mut total = costs::reduce::total(cx, seat, slot, ab)?;
     xcost::add(ab, least, &mut total);
     a.add_symbols(flex::symbol_legs(ab), &mut total)?;
     let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;

@@ -16,11 +16,9 @@ mod craft_leg;
 mod legs;
 mod xtarget;
 pub(crate) use legs::sole;
-pub(super) use legs::{
-    announced, check_announced, check_counter_pick, check_untap, exert_leg, tap_host_leg, untap_leg,
-};
+pub(super) use legs::{announced, check_announced, check_counter_pick, check_untap};
 pub(crate) use legs::{
-    helpers, is_half_life, leg, leg_among, leg_x, part_reason, reveal_leg, self_leaving_last,
+    helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason, self_leaving_last,
     with_helpers,
 };
 pub(super) use xtarget::{
@@ -248,8 +246,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         // CR 702.193a, 702.193b: less by the source's own mana cost while it entered this turn;
         // paired with `spell_legs::ONCE_EVER` from `limits.once`.
         ActCond::PowerUp => Ok(spell::Leg {
-            kind: spell::leg::REDUCE_IF,
-            n: spell::leg::BY_OWN_COST,
+            kind: spell::leg::LESS_BY_OWN_COST,
+            n: 0,
             filter: gx_prog::filter::Filter::ANY,
         }),
         ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
@@ -333,7 +331,7 @@ pub(super) fn check_mana_limits(
         return Err("engine:max-per-turn mana ability".into());
     }
     // CR 702.193a: the mana potential reads a cost as it is written.
-    if mana && legs.iter().any(spell::leg::by_own_cost) {
+    if mana && legs.iter().any(|l| l.kind == spell::leg::LESS_BY_OWN_COST) {
         return Err("engine:power up mana ability".into());
     }
     Ok(())
@@ -422,7 +420,7 @@ pub(super) fn spell_modes(
             pick_modes(row, p, 0)?;
             row.mode_when = pick_when(p, st)?;
             // The cast is listed before a cost is declared: for the count of a spell without it. A paid "any
-            // number" can choose none, so that cast is asked about too (`gx-core`'s `kick::castable`).
+            // number" can choose none, so that cast is asked about too (`gx-core`'s `kick::easier`).
             if let Some(w) = row.mode_when.filter(|w| w.cond.kind == spell::cond::KICKED) {
                 row.mode_pick.min = w.otherwise.min;
             }

@@ -1,0 +1,52 @@
+# The ability of 626e8acc lets p1 cast 4236851b from the graveyard as it resolves. The only creature has mana value 5: the
+# spell can be cast kicked alone, so p1 is asked whether to cast it (CR 608.2g, 702.33d).
+scenario a-real-kicked-spell-is-cast-as-an-ability-resolves-for-the-target-that-its-kicker-gives-it
+cites 608.2g 702.33d
+source cr-rule 608.2g
+seats 4
+format commander
+tag cost kicker cast oracle multiplayer
+def "Stand-in Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Card Under Test" oracle 4236851b-5366-43a1-bde4-f525b4fbcbce
+def "Stand-in Walker" oracle 626e8acc-20da-496c-9a79-bfbf7529c01d
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @c counter loyalty 5
+card p1 graveyard "Card Under Test" as @x
+card p3 battlefield "Stand-in Ox" as @ox
+mana p1 {B}{B}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 2
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose yes
+p1 choose target @ox
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox graveyard
+zone @x exile

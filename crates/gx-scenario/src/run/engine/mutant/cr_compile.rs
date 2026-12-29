@@ -463,10 +463,9 @@ impl super::Mutation {
             // A real card that copies a spell makes none (CR 707.10), as the card table's does.
             Self::Copies(super::copies::M::SpellCopyLost) => Some("spell-copy-lost"),
             Self::Cr60(m) => cr_60_toggle(m),
-            // The activation cost reduction mutant (CR 601.2f, 118.7) drops a
-            // real card's generic reduction modifier (`gx-front::lower::lanes::m1_t2`).
-            Self::M1T2(super::m1_t2::M::ActivationReductionDropped) => {
-                Some("activation-reduction-dropped")
+            // "If an opponent controls two or more" (CR 102.2; `gx-compile::routine::players`).
+            Self::M1T3(super::m1_t3::M::OpponentsCountedTogether) => {
+                Some("opponents-counted-together")
             }
             // The rule-wide colour mutants (CR 105.2, 105.2c, 202.2) change the
             // colours the compiler gives a real face (`gx-compile::layout`), as

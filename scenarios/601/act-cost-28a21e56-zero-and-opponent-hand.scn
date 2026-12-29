@@ -1,0 +1,35 @@
+# CR 601.2f, ruling 2020-11-10: empty hand for p1 (4 cards in p2's hand) keeps 28a21e56 at {3}.
+scenario act-cost-28a21e56-zero-and-opponent-hand
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 28a21e56-b97f-487d-9a89-61c248192cec
+def "Plain Spell One" oracle 0544b707-ec67-43e3-a25d-fd7005ab673d
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p2 hand "Plain Spell One" x 4
+mana p1 {3}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+count p1 hand 3

@@ -45,8 +45,8 @@ pub(super) fn withholds(ab: &Ability<'_>) -> bool {
         [
             leg::FLEX_PIP,
             leg::X_MANA,
-            leg::REDUCE_EACH,
-            leg::REDUCE_IF,
+            leg::MANA_CHANGE,
+            leg::LESS_BY_OWN_COST,
             leg::REQUIRES_CONTROL,
             leg::REQUIRES_SAME_NAME,
             leg::ADD_COUNTERS_SELF,

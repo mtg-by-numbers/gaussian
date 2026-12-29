@@ -1,0 +1,87 @@
+# "Pay 5 life or pay {2}": the life leaves the mana alone, the mana the life (CR 601.2b, 118.8, 119.4). The spell sends a
+# single target elsewhere each time.
+scenario five-life-or-two-mana-is-paid-either-way
+cites 601.2b 118.8
+source cr-rule 118.8
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle c62b5c22-e058-436f-9575-a01cb2112829
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+def "Red Spell" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p1 hand "Card Under Test" as @b
+card p1 hand "Card Under Test" as @c
+card p2 hand "Red Spell" as @s
+card p2 hand "Red Spell" as @s2
+card p1 battlefield "Stand-in Ox" as @m
+card p3 battlefield "Stand-in Bear" as @x
+card p4 battlefield "Stand-in Bear" as @y
+mana p1 {R}{R}{R}{R}
+mana p2 {R}{R}
+life p1 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @m
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a
+
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x graveyard
+zone @m battlefield
+life p1 15
+pool p1 3
+
+[actions]
+p2 cast @s2 target @m
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b
+p1 choose 1
+p1 choose @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @y graveyard
+zone @m battlefield
+life p1 15
+pool p1 0

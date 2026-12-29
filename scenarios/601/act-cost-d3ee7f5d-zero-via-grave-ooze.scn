@@ -1,0 +1,41 @@
+# CR 601.2f, 700.8a, ruling 2020-09-25: Grave Ooze gains d3ee7f5d's ability with party 0 (p2 has 3 party types), costing {4}{U}.
+scenario act-cost-d3ee7f5d-zero-via-grave-ooze
+cites 601.2f 700.8a
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle d3ee7f5d-56b4-4d87-9642-dcd8449dfb45
+def "Grave Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Plain Cleric" oracle a4fed66f-ef3c-4547-8612-46e65d63ef1f
+def "Plain Cat Warrior" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Plain Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+
+[setup]
+card p1 battlefield "Grave Ooze" as @ooze
+card p1 graveyard "Cost Subject" as @src
+card p2 battlefield "Plain Cleric"
+card p2 battlefield "Plain Cat Warrior"
+card p2 battlefield "Plain Wizard"
+mana p1 {4}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @ooze 0
+
+[actions]
+p1 activate @ooze ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+power @ooze 5
+toughness @ooze 3

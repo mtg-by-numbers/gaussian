@@ -1,0 +1,40 @@
+# CR 601.2f, 601.2g, ruling 2020-09-25: party of 3 locks d3ee7f5d at {1}{U} before sacrificing the Cleric for {C}{C} leaves party 2.
+scenario act-cost-d3ee7f5d-locked-before-sac-party
+cites 601.2f 601.2g 602.2b 700.8a
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle d3ee7f5d-56b4-4d87-9642-dcd8449dfb45
+def "Plain Cleric" oracle a4fed66f-ef3c-4547-8612-46e65d63ef1f
+def "Plain Cat Warrior" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Bone Mill" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Plain Cleric" as @cleric
+card p1 battlefield "Plain Cat Warrior"
+card p1 battlefield "Bone Mill" as @altar
+mana p1 {U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @src hold-mana
+p1 activate @altar
+p1 choose @cleric
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cleric graveyard
+pool p1 1
+power @src 3
+toughness @src 3

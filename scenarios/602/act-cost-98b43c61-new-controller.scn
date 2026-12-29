@@ -1,0 +1,33 @@
+# CR 602.2b, 601.2f: p2 controls p1's 98b43c61 with 3 page counters on it, reducing p2's activation cost to {2}.
+scenario act-cost-98b43c61-new-controller
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 98b43c61-4563-4a29-8cf0-fb8b34f337ce
+
+[setup]
+card p1 battlefield "Cost Subject" as @src controller p2 counter page 3
+mana p2 {2}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p2 activate @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 0
+tapped @src
+count p2 hand 1

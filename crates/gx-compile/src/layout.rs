@@ -59,12 +59,12 @@ pub use keyword::{
 };
 pub(crate) mod paid;
 pub(crate) mod quality;
-mod split;
+pub(crate) mod split;
 mod statetrig;
 mod targeting;
 mod trigger;
 pub(crate) use again::row as again_row;
-pub use split::{is_none as is_could_none, mana_split};
+pub use split::{is_none as is_could_none, mana_split, several};
 pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
 use parts::spell_routine;

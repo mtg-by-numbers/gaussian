@@ -19,6 +19,12 @@ group! {
     /// The permanent whose ability costs {T} is tapped to help to pay for that ability first (CR 602.2b). Engine
     /// point `source-tapped-to-help-too`.
     SourceTappedToHelpToo,
+    /// Nothing is tapped to help to pay what is asked for as something resolves (CR 701.67a, 118.12). Engine
+    /// point `resolving-cost-takes-no-help`.
+    ResolvingCostTakesNoHelp,
+    /// Mana for abilities alone pays what is asked for as something resolves, which is no ability (CR 106.6).
+    /// Engine point `resolving-cost-takes-mana-for-abilities`.
+    ResolvingCostTakesManaForAbilities,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +33,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::WaterbendPaysAnyGeneric, "waterbend-pays-any-generic"),
     (M::WaterbendLimitsWhatImprovises, "waterbend-limits-what-improvises"),
     (M::SourceTappedToHelpToo, "source-tapped-to-help-too"),
+    (M::ResolvingCostTakesNoHelp, "resolving-cost-takes-no-help"),
+    (M::ResolvingCostTakesManaForAbilities, "resolving-cost-takes-mana-for-abilities"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -56,6 +64,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "waterbend-a1230e78-is-paid-by-artifacts-and-creatures",
         ],
     ),
+    (M::ResolvingCostTakesNoHelp, &["118.12"], RESOLVING),
+    (
+        M::ResolvingCostTakesManaForAbilities,
+        &["106.6"],
+        &[
+            "waterbend-of-3d28886c-is-one-short-with-mana-for-abilities",
+            "waterbend-ward-of-be922360-is-one-short-with-mana-for-abilities",
+        ],
+    ),
+];
+
+/// A cost that is paid as something resolves, with permanents.
+const RESOLVING: &[&str] = &[
+    "waterbend-of-3d28886c-is-paid-by-an-artifact-that-taps-a-creature-for-mana",
+    "waterbend-ward-of-be922360-is-paid-by-an-artifact-that-taps-a-creature-for-mana",
 ];
 
 /// Boards where something is offered only because permanents pay for a waterbend cost.
@@ -63,6 +86,7 @@ const HELPED: &[&str] = &[
     "waterbend-100771fd-is-paid-by-artifacts-and-creatures",
     "waterbend-201b8936-is-one-short-with-nineteen",
     "waterbend-201b8936-is-paid-by-twenty-permanents",
+    "waterbend-3d28886c-is-paid-by-creatures",
     "waterbend-520b2799-is-paid-by-artifacts-and-creatures",
     "waterbend-55adde23-is-one-short-where-a-helper-would-be-given-up",
     "waterbend-55adde23-is-paid-by-artifacts-and-creatures",
@@ -82,6 +106,7 @@ const HELPED: &[&str] = &[
     "waterbend-of-2015f455-with-no-target",
     "waterbend-of-2015f455-with-one-target",
     "waterbend-of-2015f455-with-two-targets",
+    "waterbend-ward-of-be922360-is-paid-by-artifacts-and-creatures",
 ];
 
 /// The module each engine point breaks.
@@ -90,4 +115,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::WaterbendPaysAnyGeneric, "gx-core::control::cast::convoke::grant"),
     (M::WaterbendLimitsWhatImprovises, "gx-core::control::cast::convoke::grant"),
     (M::SourceTappedToHelpToo, "gx-core::control::cast::convoke::grant"),
+    (M::ResolvingCostTakesNoHelp, "gx-core::control::activate::cost_only"),
+    (M::ResolvingCostTakesManaForAbilities, "gx-core::control::activate::cost_only"),
 ];

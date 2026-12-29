@@ -286,7 +286,7 @@ parts! {
     SACRIFICE_OTHER_POWER = 12: Give Pick FIELD, Sacrificed, OTHER | POWER | KEEPS_X;
     TAP_UNTAPPED = 13: Tap Pick FIELD, Stays, CAST;
     TAP_POWER = 14: Tap Sum FIELD, Stays, OTHER | CREW;
-    REDUCE_EACH = 15: Nothing Nobody FIELD, Stays, 0;
+    MANA_CHANGE = 15: Nothing Nobody 0, Stays, 0;
     ADD_COUNTERS_SELF = 16: Put Source FIELD, Stays, ONE;
     REMOVE_COUNTERS_SELF = 17: Take Source FIELD, Stays, ONE;
     MOVE = 18: Give Pick FIELD, Hand, UNASKED | CAST;
@@ -312,7 +312,7 @@ parts! {
         OTHER | MANA_VALUE | KEEPS_X;
     RETURN_FROM_GRAVEYARD = 37: Give Pick YARD, Hand, UNASKED | CAST;
     EXILE_FROM_HAND = 38: Give Pick HAND, Exile, CAST;
-    REDUCE_IF = 39: Nothing Nobody FIELD, Stays, 0;
+    LESS_BY_OWN_COST = 39: Nothing Nobody 0, Stays, 0;
     RECORD_PAID = 40: Nothing Nobody 0, Stays, KEEPS_X;
     DISCARD_HAND = 41: Give All HAND, Discarded, 0;
     COULD_PRODUCE = 42: Test Nobody FIELD, Stays, ANYONE;
@@ -324,7 +324,7 @@ parts! {
     SACRIFICE_X = 48: Give PickX FIELD, Sacrificed, KEEPS_X, as SACRIFICE;
     COLLECT_EVIDENCE = 49: Give Sum YARD, Exile, 0;
     BLIGHT = 50: Put Pick FIELD, Stays, ONE | CAST;
-    FORAGE = 51: Give Pick FIELD | YARD, Forage, 0;
+    FORAGE = 51: Give Pick FIELD | YARD, Forage, CAST;
     EXERT_SELF = 52: Exert Source FIELD, Stays, 0;
     REMOVE_COUNTERS_FROM = 53: Take Pick FIELD, Stays, ONE;
     MAX_PER_TURN = 54: Mark Nobody FIELD, Stays, 0;
@@ -340,7 +340,7 @@ parts! {
     REQUIRES_OPPONENT = 64: Test Nobody FIELD, Stays, 0;
     SACRIFICE_ALL = 65: Give All FIELD, Sacrificed, 0;
     TAP_POWER_PLAIN = 66: Tap Sum FIELD, Stays, OTHER | CAST;
-    REVEAL = 67: Show Pick HAND, Stays, 0;
+    REVEAL = 67: Show Pick HAND, Stays, CAST;
     EXILE_FROM_ANY_GRAVEYARD = 68: Give Pick YARD, Exile, ANYONE;
     UNTAP = 69: Untap Pick FIELD, Stays, 0;
     EXILE_GRAVEYARD = 70: Give All YARD, Exile, 0;

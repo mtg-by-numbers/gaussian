@@ -1,0 +1,49 @@
+# Waterbend {2} as a spell resolves, with an artifact that taps a creature for one mana and one creature: each of the two helps
+# (CR 701.67a, 118.12).
+scenario waterbend-of-3d28886c-is-paid-by-an-artifact-that-taps-a-creature-for-mana
+cites 701.67a 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 3d28886c-46bf-4d2e-a257-cb9016cc3573
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Stand-in Drum" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p1 hand "Stand-in Relic" as @d
+mana p1 {3}{U}
+card p1 battlefield "Stand-in Drum" as @r
+card p1 battlefield "Stand-in Bear" as @h1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 convoke
+p1 choose @r
+p1 choose @h1
+
+[expect]
+zone @d hand
+tapped @r
+tapped @h1
+zone @s graveyard

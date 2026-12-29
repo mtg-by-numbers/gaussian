@@ -745,7 +745,7 @@ pub(crate) struct Kind<'a> {
     anew: bool,
     /// The copy of a routine for a permanent that left as two cards ([`follow::for_both`]).
     both: bool,
-    /// The numbers the cost of the spell asks for ([`value::numbers`]).
+    /// The numbers the cost of the spell or ability asks for ([`value::numbers`]).
     numbers: &'a [gx_ir::value::Value],
 }
 
@@ -779,15 +779,37 @@ pub fn compile_activated(
 ) -> Result<Compiled, Refusal> {
     let kind = Kind {
         activated: true,
+        numbers: change(cost)?,
         ..Kind::default()
     };
     compile_tried(b, st, false, follow::paid_into(cost), kind)
 }
 
+/// The number by which the mana part of an ability's cost changes, if a part says so (CR 601.2f, 118.7).
+/// One that asks about a target, or about what the cost takes, refuses: it is not known before those are
+/// chosen, and the listing asks for the total.
+fn change(cost: &gx_ir::cost::Cost) -> Result<&[gx_ir::value::Value], Refusal> {
+    let mut changes = cost.parts.iter().filter_map(|p| match p {
+        gx_ir::cost::CostPart::ManaChange { by, .. } => Some(by),
+        _ => None,
+    });
+    let Some(by) = changes.next() else {
+        return Ok(&[]);
+    };
+    if changes.next().is_some() || targets::names_a_choice(by) {
+        return Err("engine:activation cost number".into());
+    }
+    Ok(core::slice::from_ref(by))
+}
+
 /// [`compile`] for an activated ability whose cost leg wrote the tapped
 /// object into choice word 0: the paid object's power is read from it as the
 /// routine runs (CR 400.7j, 608.2h).
-pub fn compile_paid_object(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
+pub fn compile_paid_object(
+    b: &Body,
+    cost: &gx_ir::cost::Cost,
+    st: &Subtypes,
+) -> Result<Compiled, Refusal> {
     compile_tried(
         b,
         st,
@@ -796,6 +818,7 @@ pub fn compile_paid_object(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal>
         Kind {
             paid_object: true,
             activated: true,
+            numbers: change(cost)?,
             ..Kind::default()
         },
     )

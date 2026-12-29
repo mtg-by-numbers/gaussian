@@ -154,6 +154,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     src: ObjRef,
     ab: &Ability<'_>,
 ) -> Result<Option<Flow>, StepError> {
+    // Engine point (CR 601.2f): the total is counted again as it is paid.
+    if gx_state::mutant::on("activation-total-counted-again") {
+        let t = super::costs::reduce::total(cx, seat, src.slot, ab)?;
+        cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(t))?;
+    }
     if asks(cx, f, src, ab)? {
         return Ok(Some(Flow::Decide(super::super::Ask {
             seat,

@@ -361,42 +361,6 @@ pub(super) fn link(
     Ok(())
 }
 
-/// One "costs `per` less for each ..." leg (CR 601.2f, 118.7). The wrong
-/// engine of M1T-2 counts nothing: the per-object amount is 0, so the whole
-/// mana cost is charged.
-pub(super) fn reduce_each(
-    per: u8,
-    fw: &FilterWords,
-    ids: &mut Ids,
-    m: Mutation,
-) -> Result<Leg, String> {
-    Ok(Leg {
-        kind: leg::REDUCE_EACH,
-        n: if m == Mutation::ActivationReductionDropped {
-            0
-        } else {
-            u16::from(per)
-        },
-        filter: words::words_filter(fw, 0, ids, m)?,
-    })
-}
-
-/// One "costs `n` less if an opponent controls `k` or more ..." leg (CR 601.2f,
-/// 118.7): `n` generic in the low byte, `k` in the high byte.
-pub(super) fn reduce_if(
-    n: u8,
-    k: u8,
-    fw: &FilterWords,
-    ids: &mut Ids,
-    m: Mutation,
-) -> Result<Leg, String> {
-    Ok(Leg {
-        kind: leg::REDUCE_IF,
-        n: u16::from(n) | u16::from(k) << 8,
-        filter: words::words_filter(fw, 0, ids, m)?,
-    })
-}
-
 /// One "activate only if you control ..." leg (CR 602.1b, 602.5): `same_name`
 /// asks for `n` permanents that share one name (CR 602.5b, 201.2).
 pub(super) fn requires(

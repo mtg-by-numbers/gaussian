@@ -140,7 +140,7 @@ pub(in crate::control::cast) fn announce<
     {
         return crate::control::cast::abandon(cx, f).map(Some);
     }
-    // CR 601.2b, 118.8: then a required cost paid one way of two.
+    // CR 601.2b, 118.8: then a required cost paid one way of several.
     crate::control::cast::required_cost::announce(cx, f, (o, seat), spell)
 }
 

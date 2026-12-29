@@ -6,7 +6,7 @@ source cr-rule 602.2b
 seats 2
 format duel
 tag activate cost mana
-def "Plain Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" reduce-each "artifact you-control another" 1
+def "Plain Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET; COUNT r0, #0" filter "artifact you-control another" cost-changes less 2
 def "Plain Gear" artifact
 def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
 

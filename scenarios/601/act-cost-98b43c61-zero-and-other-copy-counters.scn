@@ -1,0 +1,34 @@
+# CR 601.2f: 0 page counters on p1's 98b43c61 (2 charge counters on it, 3 page counters on p2's copy) keep cost at {5}.
+scenario act-cost-98b43c61-zero-and-other-copy-counters
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 98b43c61-4563-4a29-8cf0-fb8b34f337ce
+
+[setup]
+card p1 battlefield "Cost Subject" as @src counter charge 2
+card p2 battlefield "Cost Subject" as @other counter page 3
+mana p1 {5}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+count p1 hand 1

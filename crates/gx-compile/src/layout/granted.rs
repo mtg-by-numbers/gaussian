@@ -52,9 +52,9 @@ pub struct Granted {
 /// Compiles the ability a static or an effect grants onto `list` and returns
 /// the layer-6 ops that name it: each its index among the list's rows of its
 /// kind. A triggered ability and an activated ability compile. A mana ability
-/// with a choice of mana types is one ability per type, as a printed one is
-/// ([`super::mana_split`], CR 605.1a, 106.1), so it returns one op per type;
-/// any other ability returns one. Any other kind refuses by name. A
+/// with a choice of mana types is one ability per type, and a cost paid one way
+/// of several one per way, as a printed one is ([`super::several`]), so it
+/// returns one op for each; any other ability returns one. Any other kind refuses by name. A
 /// leaves-the-battlefield trigger compiles too: it looks back (CR 603.10a)
 /// through the pre-batch index, which the engine proves for a granted row in
 /// `gx-core/tests/granted_leaves_trigger.rs`.
@@ -269,7 +269,7 @@ pub(crate) fn grant_all(
     let rows = match a {
         Ability::Activated { cost, limits, body } => {
             super::parts::act_mode::not_granted(limits)?;
-            match super::mana_split(cost, limits, body, st)? {
+            match super::several(cost, limits, body, st)? {
                 Some(split) => {
                     let base = list
                         .iter()
@@ -281,14 +281,8 @@ pub(crate) fn grant_all(
                         .enumerate()
                         .map(|(idx, (c, b, id))| {
                             let mut r = ability_row(&c, limits, &b, st, id)?;
-                            r.mana_with_prev = idx > 0;
-                            for l in &mut r.legs {
-                                if l.kind == gx_prog::spell::leg::ONCE_PER_TURN
-                                    || l.kind == gx_prog::spell_legs::ONCE_EVER
-                                {
-                                    l.n = shared_once;
-                                }
-                            }
+                            r.mana_with_prev = r.mana && idx > 0;
+                            super::split::share(&mut r, shared_once)?;
                             Ok((Kind::Activated(Box::new(r)), b))
                         })
                         .collect::<Result<Vec<_>, Refusal>>()?

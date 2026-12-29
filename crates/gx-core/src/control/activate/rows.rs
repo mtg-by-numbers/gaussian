@@ -249,7 +249,7 @@ fn one_way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut fee = Fee::default();
     if ab.cost != [0; 8] {
-        fee.pips = costs::reduce::reduced_total(cx, seat, slot, ab)?;
+        fee.pips = costs::reduce::total(cx, seat, slot, ab)?;
     }
     let mut more = false;
     let add = adds(cx, (seat, slot), ab, board, (&mut row, &mut more))?;

@@ -34,10 +34,9 @@
 //!   ability (`LegWord::RequiresControl`), never paid.
 //! - `requires-same-name "FILTER" N`: as `activate-only-if-controls`, but the
 //!   N permanents must share one name (CR 602.5b, 201.2; `LegWord::RequiresSameName`).
-//! - `reduce-each "FILTER" N`: the last activated ability's mana cost is N
-//!   generic less for each permanent its controller controls that passes the
-//!   filter (CR 601.2f, 118.7): a reduction leg of that ability
-//!   (`LegWord::ReduceEach`), never paid.
+//! - `cost-changes less|more N`: the last activated ability costs less or more
+//!   generic mana by the number that its ops from op N, behind the routine's
+//!   end, leave in register 0 (CR 601.2f, 118.7; `LegWord::ManaChange`).
 //!
 //! `Def::cr2_costs` ([`Cr2CostsWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_costs`. Parsing is tooling: it
@@ -512,24 +511,25 @@ fn activate_only_if_total(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
-/// `reduce-each "FILTER" N` after an activated ability: its mana cost costs N
-/// generic less for each permanent its controller controls that passes the
-/// filter (CR 601.2f, 118.7).
-fn reduce_each(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+/// `cost-changes less|more N` after an activated ability (CR 601.2f, 118.7).
+fn cost_changes(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    let f = super::ability::filter_words(line, &c.string("a filter")?)?;
-    let per = u8::try_from(c.uint("a per-object amount")?)
+    let more = match c.word("less or more")? {
+        "less" => 0,
+        "more" => gx_prog::spell::leg::MORE,
+        w => return err(line, format!("cost-changes {w:?}")),
+    };
+    let Some(at) = u16::try_from(c.uint("the first op of the number")?)
         .ok()
-        .filter(|&n| (1..=super::ability::MAX_COST as u8).contains(&n))
-        .ok_or_else(|| Problem {
-            line,
-            msg: "reduce-each: an amount of 1 to 15".into(),
-        })?;
+        .filter(|n| n & gx_prog::spell::leg::MORE == 0)
+    else {
+        return err(line, "cost-changes: no such op");
+    };
     let Owner::Activated(i) = d.last else {
-        return err(line, "reduce-each follows an activated ability");
+        return err(line, "cost-changes follows an activated ability");
     };
     if let Some(a) = d.activated.get_mut(i) {
-        a.costs.push(LegWord::ReduceEach(per, f));
+        a.costs.push(LegWord::ManaChange(at | more));
     }
     Ok(())
 }

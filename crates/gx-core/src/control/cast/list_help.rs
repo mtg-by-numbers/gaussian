@@ -841,8 +841,8 @@ pub(super) fn pays_plain<
     spell: &Spell<'_>,
     red: &Pips,
 ) -> Result<bool, StepError> {
-    let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
-    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
+    let any = origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
+    let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
     let t = super::locked_total(spell, red);
     let ok = memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting

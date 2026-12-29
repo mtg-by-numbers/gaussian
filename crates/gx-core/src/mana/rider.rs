@@ -11,7 +11,7 @@ pub use gx_prog::mana_rider::{
     PERSIST_CLASS, PERSIST_COMBAT_CLASS, RIDER, ROW_MASK, Row, class, is_rider, persists, row_of,
 };
 
-use gx_prog::filter::Subtypes;
+use gx_prog::filter::{ObjectSubtypes, object_subtypes};
 use gx_prog::mana_rider as table;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, cast_as, ce_flag, dur, record_to_words};
@@ -117,20 +117,21 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let rows = prog.mana_riders();
     let spent = units_by_row(cells, take);
     let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
-    let (types, subs) = if down {
-        (prog.face_down(s.down).types, Subtypes::default())
-    } else {
-        (
-            prog.face(s.card, s.face).types,
-            prog.subtypes(s.card, s.face),
-        )
-    };
     cx.pull(ViewId::Chars)?;
     let ch = gx_view::chars::get(&cx.d.view(), usize::from(o.slot));
+    // What the spell is on the stack, after every effect on it (CR 613.1).
+    let (types, subs) = match &ch {
+        Some(e) => (gx_view::chars::types(e), gx_view::chars::subtypes(prog, e)),
+        None if down => (prog.face_down(s.down).types, ObjectSubtypes::default()),
+        None => (
+            prog.face(s.card, s.face).types,
+            object_subtypes(prog.subtypes(s.card, s.face)),
+        ),
+    };
     let creature = types & ty::CREATURE != 0;
     // Every creature type (CR 702.73a): a changeling, or a layer-4 grant.
     let all_types = ch.map_or_else(
-        || prog.face(s.card, s.face).keywords & gx_view::chars::kw::CHANGELING != 0,
+        || !down && prog.face(s.card, s.face).keywords & gx_view::chars::kw::CHANGELING != 0,
         |c| c.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
     );
     // The value on the stack, X counted; face down is 0 (CR 202.3e, 708.2).
@@ -153,10 +154,10 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                     creature
                         && row.arg != 0
                         && (subs.contains(&row.arg)
-                            || (!down && all_types && prog.is_creature_subtype(row.arg)))
+                            || (all_types && prog.is_creature_subtype(row.arg)))
                 }
                 table::SHARES_COMMANDER_TYPE => {
-                    creature && !down && shares_commander(cx, s.controller(), &subs, all_types)?
+                    creature && shares_commander(cx, s.controller(), &subs, all_types)?
                 }
                 table::MANA_VALUE_AT_LEAST => {
                     mv >= u8::try_from(row.arg).unwrap_or(u8::MAX) || mv_ignored
@@ -184,8 +185,8 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Whether a creature spell with the creature types `subs` (every one when `all`,
 /// CR 702.73a) shares a creature type with a commander `seat` owns, wherever each is
-/// (CR 903.3, 205.3m): a commander on the battlefield with its present types, any other
-/// with its printed ones, a face-down one with none (CR 708.2). Any one commander is enough.
+/// (CR 903.3, 205.3m), with the types it has there (CR 613.1), a face-down one with none of
+/// its own (CR 708.2). Any one commander is enough.
 fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -194,7 +195,7 @@ fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<bool, StepError> {
     use gx_state::event::emit::commander;
     let prog = cx.env.derive.prog;
-    // (slot, card, face, on the battlefield) of each commander index.
+    // (slot, card and face unless face down, on the battlefield) of each commander index.
     let mut found = [None; 2];
     {
         let r = cx.g.regions();
@@ -203,12 +204,11 @@ fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         for (i, s) in r.slots.iter().enumerate().take(hi) {
             let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
             if s.owner() == seat
-                && !down
                 && s.status & (status::TOKEN | status::COPY) == 0
                 && let Some(k) = commander::index_of(s.cmdr)
                 && let Some(slot) = found.get_mut(k)
             {
-                *slot = Some((i, s.card, s.face, s.zone == bf));
+                *slot = Some((i, (!down).then_some((s.card, s.face)), s.zone == bf));
             }
         }
     }
@@ -219,7 +219,7 @@ fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     );
     cx.pull(ViewId::Chars)?;
     let mine = |id: u16| id != 0 && prog.is_creature_subtype(id);
-    for (i, card, face, on) in found
+    for (i, up, on) in found
         .into_iter()
         .take(if first_only { 1 } else { 2 })
         .flatten()
@@ -227,15 +227,19 @@ fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         if bf_only && !on {
             continue;
         }
-        let entry = on.then(|| gx_view::chars::get(&cx.d.view(), i)).flatten();
+        let entry = gx_view::chars::get(&cx.d.view(), i);
         let (all_c, has) = match &entry {
             Some(e) => (
                 e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
                 gx_view::chars::subtypes(prog, e),
             ),
             None => (
-                prog.face(card, face).keywords & gx_view::chars::kw::CHANGELING != 0,
-                gx_prog::filter::object_subtypes(prog.subtypes(card, face)),
+                up.is_some_and(|(c, f)| {
+                    prog.face(c, f).keywords & gx_view::chars::kw::CHANGELING != 0
+                }),
+                up.map_or_else(ObjectSubtypes::default, |(c, f)| {
+                    object_subtypes(prog.subtypes(c, f))
+                }),
             ),
         };
         let types = |t: &[u16]| t.iter().any(|&id| mine(id));

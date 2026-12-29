@@ -180,7 +180,8 @@ fn idle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     let prog = cx.env.derive.prog;
     let at = plain::face_of(cx.g, &*cx.d, prog, s);
-    let waits = |o: &Ability<'_>| o.cost == ab.cost && !flex::any(o) && !super::reduces_each(o);
+    let waits =
+        |o: &Ability<'_>| o.cost == ab.cost && !flex::any(o) && !super::costs::reduce::moves(o);
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
@@ -358,7 +359,8 @@ fn word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .then(|| plain_word(prog, &other))
         .flatten();
     if w.is_none() && (taps || !other.tap) {
-        let costs = other.cost != [0; 8] && !flex::any(&other) && !super::reduces_each(&other);
+        let costs =
+            other.cost != [0; 8] && !flex::any(&other) && !super::costs::reduce::moves(&other);
         left.fed |= costs;
         left.open |= !costs;
     }

@@ -742,7 +742,7 @@ impl Search<'_> {
                 let (prog, printed) = (cx.env.derive.prog, cx.env.has_casting);
                 let tap = TapPay::of(prog, (card, face), printed, cast.grants);
                 let any = origin::top_permit::how(cx, seat, (slot, face))?;
-                let admit = admit::listing_spell(cx, (card, face), None) | any.admit();
+                let admit = admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
                 let asked = question::listed(cx, seat, (slot, tap), admit, !cast.again);
                 self.ask.insert(Asker::new(cast.of, asked))
             }

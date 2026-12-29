@@ -18,6 +18,7 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
 
@@ -500,12 +501,13 @@ impl Exec<'_> {
             .enumerate()
             .filter_map(|(i, x)| Some((i, x?)))
         {
+            let would = self.as_spell(g, d, (o, face), (pc, op))?;
             let asked = opts
                 .asked
-                .is_none_or(|f| self.face_passes(g, d, f, o, face));
+                .is_none_or(|f| self.face_passes(g, d, f, (o, face), would));
             if asked
                 && (opts.plays(prog, s.card, face)
-                    || self.face_castable(g, d, s.card, face, opts, (pc, op))?)
+                    || self.face_castable(g, d, (s.card, face, would), opts, (pc, op))?)
             {
                 mask |= 1 << i;
             }
@@ -531,6 +533,33 @@ impl Exec<'_> {
         Self::filter_at(routine, c, pc, op)
     }
 
+    /// What card `o` cast as `face` by the player who casts would be, in a game where its face does
+    /// not say it (CR 601.3e; [`gx_view::chars::as_spell`]).
+    fn as_spell<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (o, face): (u32, u8),
+        (pc, op): (u16, Opcode),
+    ) -> Result<Option<ChEntry>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        use gx_prog::side::{ZONE_SCOPE, flag};
+        if self.work.derive.prog.side_flags() & flag(ZONE_SCOPE) == 0 {
+            return Ok(None);
+        }
+        let spell = gx_view::chars::Would::Spell {
+            by: self.controller_seat(g, pc, op)?,
+            face,
+            down: None,
+        };
+        let slot = usize::from(ObjRef::from_u32(o).slot);
+        let w = &mut self.work.derive;
+        gx_view::chars::as_spell(&*g, d, &w.prog, &mut w.work, (slot, spell))
+            .map_err(|e| crate::exec::error::derive_err(pc)(e))
+    }
+
     /// Whether card `o` cast as `face` is a spell that passes `f`: its characteristics
     /// are that face's alone, the mana value too (CR 601.3e, 709.3a, 715.3a; [`super::face_value`]).
     #[inline(never)]
@@ -539,8 +568,8 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         f: &gx_prog::filter::Filter,
-        o: u32,
-        face: u8,
+        (o, face): (u32, u8),
+        would: Option<ChEntry>,
     ) -> bool
     where
         G::Derived: Buffer,
@@ -550,7 +579,7 @@ impl Exec<'_> {
         let Some(card) = g.regions().slots.get(si).map(|s| s.card) else {
             return false;
         };
-        let e = gx_view::chars::face_entry(prog, card, face);
+        let e = would.unwrap_or_else(|| gx_view::chars::face_entry(prog, card, face));
         self.entry_passes(g, d, f, o, &e)
     }
 
@@ -559,8 +588,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
-        card: u16,
-        face: u8,
+        (card, face, would): (u16, u8, Option<ChEntry>),
         opts: Cast<'_>,
         (pc, op): (u16, Opcode),
     ) -> Result<bool, ExecError>
@@ -584,7 +612,10 @@ impl Exec<'_> {
         // so do not pose the "may" choice or emit ExecError::Cast.
         let printed = prog.face(card, face);
         // CR 601.3e, 715.3a: the type asked for is that of the face being cast.
-        if !super::face_fits(opts.flags, printed.types) {
+        if !super::face_fits(
+            opts.flags,
+            would.map_or(printed.types, |e| gx_view::chars::types(&e)),
+        ) {
             return Ok(false);
         }
         if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)

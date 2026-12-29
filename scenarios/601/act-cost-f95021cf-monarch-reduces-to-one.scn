@@ -1,0 +1,35 @@
+# CR 601.2f, 602.2b, ruling 2023-06-16: p1 being the monarch reduces f95021cf's Equip {4} to {1}.
+scenario act-cost-f95021cf-monarch-reduces-to-one
+cites 601.2f 602.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle f95021cf-14c4-4792-8746-432bf9e7c1a9
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+monarch p1
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Plain Scorpion" as @c
+mana p1 {1}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+attached @src @c

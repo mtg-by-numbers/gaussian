@@ -10,14 +10,19 @@ use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
 use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::super::exile_permit;
 use super::{Src, each_listed, each_walk, passes_face};
-use crate::control::cast::Listing;
 use crate::control::cast::origin::spend::Spend;
+use crate::control::cast::{Listing, costmods};
 use crate::control::{Ctx, GameStore, StepError};
+
+/// A spell as a rule about mana asks for it: the card, the face it is cast with (one half of a card
+/// is asked for alone, CR 601.3e, 715.3a), and what it is where the printed face does not say it (CR 613.1).
+type Asked = (u16, u8, Option<ChEntry>);
 
 /// How `seat` may spend mana on what lies in `slot`, cast as its face `face`, or on the spell there (CR
 /// 609.4b): as a rule over it says, and as the permission that it is held under, or was cast by, does.
@@ -47,12 +52,25 @@ pub(in crate::control::cast) fn how<
     if by == Spend::Type || !prog.has_play_permits() {
         return Ok(by);
     }
+    let of = asked(cx, seat, (slot, card, face));
     cx.pull(ViewId::Chars)?;
     let mut out = by;
     let _ = each_walk(prog, cx.g, &cx.d.view(), seat, is_spend, |g, s| {
-        fold_spend(prog, g, seat, (card, face), s, &mut out)
+        fold_spend(prog, g, seat, of, s, &mut out)
     });
     Ok(out)
+}
+
+/// The spell `(slot, card, face)` of `seat` as a rule about mana asks for it.
+fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> Asked {
+    // Engine point (CR 716.3): wrong, the rule is asked of the front, whatever face is cast.
+    let front = gx_state::mutant::on("any-mana-asks-the-front");
+    let face = if front { 0 } else { face };
+    (card, face, costmods::as_spell(cx, seat, (slot, face), None))
 }
 
 /// [`how`] of the caster of spell `o`.
@@ -87,7 +105,7 @@ fn fold_spend<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     seat: u8,
-    of: (u16, u8),
+    (card, face, entry): Asked,
     s: &Src,
     out: &mut Spend,
 ) -> ControlFlow<()> {
@@ -96,10 +114,7 @@ fn fold_spend<G: EmitStore + ?Sized>(
     } else {
         Spend::of(s.n & permit::ANY_MANA != 0, s.n & permit::ANY_COLOUR != 0)
     };
-    // Engine point (CR 716.3): wrong, the rule is asked of the front, whatever face is cast.
-    let front = gx_state::mutant::on("any-mana-asks-the-front");
-    let of = if front { (of.0, 0) } else { of };
-    if how > *out && passes_face(prog, g, seat, of, None, s) {
+    if how > *out && passes_face(prog, g, seat, (card, face), entry, s) {
         *out = how;
         if *out == Spend::Type {
             return ControlFlow::Break(());
@@ -108,7 +123,7 @@ fn fold_spend<G: EmitStore + ?Sized>(
     ControlFlow::Continue(())
 }
 
-/// [`how`] for face `face` of `card` as a listing asks it: the rules it keeps, and the permission of the
+/// [`how`] for the card `(slot, card, face)` as a listing asks it: the rules it keeps, and the permission of the
 /// cast that it tests (`Listing::held`). One flag read for a program with no play permission.
 #[inline]
 pub(in crate::control::cast) fn listed<
@@ -122,12 +137,12 @@ pub(in crate::control::cast) fn listed<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
-    of: (u16, u8),
+    at: (u16, u16, u8),
 ) -> Result<Spend, StepError> {
     if !cx.env.derive.prog.has_play_permits() {
         return Ok(memo.held);
     }
-    Ok(memo.held.max(listed_spends(cx, memo, seat, of)?))
+    Ok(memo.held.max(listed_spends(cx, memo, seat, at)?))
 }
 
 /// What the rules say in [`listed`]. Out of line, so the
@@ -144,13 +159,14 @@ fn listed_spends<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
-    of: (u16, u8),
+    at: (u16, u16, u8),
 ) -> Result<Spend, StepError> {
     if memo.sources(cx, seat)?.is_empty() {
         return Ok(Spend::No);
     }
     let prog = cx.env.derive.prog;
     let mut out = Spend::No;
+    let of = asked(cx, seat, at);
     let _ = each_listed(cx, memo, seat, is_spend, |g, s| {
         fold_spend(prog, g, seat, of, s, &mut out)
     });

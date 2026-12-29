@@ -352,6 +352,10 @@ fn move_additional(set: &ObjSet, count: u8, to: Destination) -> bool {
 fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
     let bad = || shape("additional cost parts");
     let c = xcost::cost(cost).map_err(|_| bad())?;
+    // CR 601.2b: paid one way of several, each a cost of its own.
+    if let [CostPart::OneOf(_)] = &c.parts[..] {
+        return Ok(Casting::AdditionalCost(Box::new(c)));
+    }
     let (mut mana, mut other) = (0, 0);
     let (mut life_or_move, mut tap) = (false, false);
     for p in &c.parts {

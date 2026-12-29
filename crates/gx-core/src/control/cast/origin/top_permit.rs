@@ -57,6 +57,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, status};
 use gx_view::chars;
@@ -344,14 +345,41 @@ fn each_listed<
     ControlFlow::Continue(())
 }
 
-/// Whether `card` (and its derived CDA entry `entry`, when known) passes
+/// The entry a permission filter reads for the card in `slot` cast by `seat` as its face `face`:
+/// what the spell would be ([`super::super::costmods::as_spell`]), or the card's own, whose size and
+/// subtypes are those of the spell too; that one is its front face's (CR 712.8a), so a further face
+/// is read as printed.
+fn entry_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Option<ChEntry> {
+    let own = |cx: &Ctx<'_, '_, J, L, G, C>| chars::get(&cx.d.view(), usize::from(slot));
+    super::super::costmods::as_spell(cx, seat, (slot, face), None)
+        .or_else(|| (face == 0).then(|| own(cx)).flatten())
+}
+
+/// The card types of the spell that `seat` would cast the card `(slot, card)` as, with its face
+/// `face` up (CR 205.2a, 601.3e).
+fn types_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> u16 {
+    super::super::costmods::as_spell(cx, seat, (slot, face), None).map_or_else(
+        || cx.env.derive.prog.face(card, face).types,
+        |e| chars::types(&e),
+    )
+}
+
+/// Whether `card` (and its derived entry `entry`, when known) passes
 /// `src`'s permission filter as `seat`'s spell (CR 601.3, 607.2, 702.73a).
 fn passes<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     seat: u8,
     card: u16,
-    entry: Option<gx_state::store::d06_layers::ChEntry>,
+    entry: Option<ChEntry>,
     src: &Src,
 ) -> bool {
     passes_face(prog, g, seat, (card, 0), entry, src)
@@ -362,7 +390,7 @@ fn passes_face<G: EmitStore + ?Sized>(
     g: &mut G,
     seat: u8,
     (card, face): (u16, u8),
-    entry: Option<gx_state::store::d06_layers::ChEntry>,
+    entry: Option<ChEntry>,
     src: &Src,
 ) -> bool {
     let filter = &src.rule(prog).filter;
@@ -476,9 +504,11 @@ pub(super) fn offers<
             }
         }
     }
+    // Under an effect that reaches cards off the battlefield, the types are asked card by card.
+    let any = prog.side_flags() & gx_prog::side::flag(gx_prog::side::ZONE_SCOPE) != 0;
     if lim_zones & 4 != 0 || kinds.has(Kinds::GRAVE_TYPE) {
         for &s in slots(zone::graveyard(n)) {
-            if card_of(s).is_some_and(|c| lim_zones & 4 != 0 || faces::permanent(prog, c)) {
+            if card_of(s).is_some_and(|c| lim_zones & 4 != 0 || any || faces::permanent(prog, c)) {
                 walk.insert(s);
             }
         }
@@ -586,7 +616,7 @@ fn top_match<
     (slot, card): (u16, u16),
 ) -> (bool, bool) {
     let prog = cx.env.derive.prog;
-    let entry = chars::get(&cx.d.view(), usize::from(slot));
+    let entry = entry_as(cx, seat, (slot, 0));
     let (mut hit, mut grants) = (false, false);
     let _ = each_listed(
         cx,
@@ -652,7 +682,7 @@ fn push<
         let Some(mut spell) = prog.spell(card, 0) else {
             return true;
         };
-        let entry = chars::get(&cx.d.view(), usize::from(slot));
+        let entry = entry_as(cx, seat, (slot, 0));
         let hit = each_listed(
             cx,
             memo,
@@ -684,7 +714,8 @@ fn push<
         if prog.face(card, 0).no_cost {
             return true;
         }
-        let open = open_types_listed(cx, memo, seat, prog.face(card, 0).types);
+        let types = types_as(cx, seat, (slot, card, 0));
+        let open = open_types_listed(cx, memo, seat, types);
         if open == 0 || !castable(cx, seat, (slot, card, 0), &spell, memo, true) {
             return true;
         }

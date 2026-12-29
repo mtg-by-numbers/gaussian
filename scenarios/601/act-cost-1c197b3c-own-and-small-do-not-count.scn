@@ -1,0 +1,41 @@
+# CR 601.2f, 701.37a: p1's own power-4+ creatures and opponents' power-3 creatures do not reduce 1c197b3c below {10}{B}{G}.
+scenario act-cost-1c197b3c-own-and-small-do-not-count
+cites 601.2f 701.37a
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 1c197b3c-f540-4766-aeaa-ae09d22214cb
+def "Small Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Plain Warrior" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Small Wurm" x 2
+card p2 battlefield "Plain Warrior" x 2
+mana p1 {10}{B}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+counter @src +1/+1 10
+monstrous @src

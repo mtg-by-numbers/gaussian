@@ -1,0 +1,42 @@
+# CR 601.2f, 601.2g, ruling 2025-07-25: 4 differently named lands lock 53745903 at {6} before sacrificing one for {C}{C} leaves 3.
+scenario act-cost-53745903-locked-before-sac-land
+cites 601.2f 601.2g 602.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 53745903-de8f-42cf-a949-842e5831de30
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Vein Quarry" oracle 616d6013-24f4-4999-9bf3-5b0764e52fa6
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "White Field" tapped
+card p1 battlefield "Blue Isle" tapped
+card p1 battlefield "Black Bog" tapped
+card p1 battlefield "Vein Quarry" as @quarry
+mana p1 {5}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @src target p2 target p1 hold-mana
+p1 activate @quarry ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @quarry graveyard
+zone @src graveyard
+pool p1 1
+life p2 37
+life p1 43
+count p1 hand 3

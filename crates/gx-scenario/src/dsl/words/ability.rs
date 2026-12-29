@@ -164,11 +164,10 @@ pub enum LegWord {
     /// `activate-only-if-total power|powers|yard N "FILTER"` (CR 602.5b): the
     /// leg kind, the count and the filter; never paid.
     RequiresTotal(u8, u16, FilterWords),
-    /// `reduce-each "FILTER" N`: N generic less per permanent (CR 601.2f, 118.7).
-    ReduceEach(u8, FilterWords),
-    /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such; `power-up`, with
-    /// neither, less by the source's mana cost (`leg::BY_OWN_COST`, CR 702.193a).
-    ReduceIf(u8, u8, FilterWords),
+    /// `cost-changes less|more N`: the `n` of its `leg::MANA_CHANGE` (CR 601.2f, 118.7).
+    ManaChange(u16),
+    /// `power-up`: less by the source's mana cost (`leg::LESS_BY_OWN_COST`, CR 702.193a).
+    LessByOwnCost,
 }
 
 /// One `triggered EVENT [batch] [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a

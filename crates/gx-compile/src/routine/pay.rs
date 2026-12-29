@@ -232,13 +232,19 @@ fn counted_part_dropped(m: &gx_ir::cost::ManaCost) -> bool {
     m.x > 0 && crate::toggle::on("counted-payment-drops-fixed")
 }
 
-/// Why a cost that is paid as something resolves, a ward's too, has no part [`CostPart::Helped`]: whether what
-/// helps can pay it would be a count (`gx-core`'s `cost_only::ready`), which is not exact (CR 701.67a, 118.12).
-pub(crate) const HELPERS_LATER: &str = "engine:helpers pay as something resolves";
+/// The leg of the part `part` of `parts`, a cost that is paid as something resolves, a ward's too, for what
+/// helps to pay its mana (CR 701.67a). The offer asks about mana alone (`gx-core`'s `cost_only::ready`), so no other
+/// part stands beside it.
+pub(crate) fn helpers(part: &CostPart, parts: &[CostPart]) -> Result<Option<spell::Leg>, Refusal> {
+    match crate::layout::parts::helpers(part)? {
+        Some(_) if parts.len() != 1 => Err("engine:helpers beside another part".into()),
+        l => Ok(l),
+    }
+}
 
-/// The mana part `part` in the entry's `pips` and `legs`.
+/// The mana part `part` of `parts` in the entry's `pips` and `legs`.
 fn mana_part(
-    part: &CostPart,
+    (part, parts): (&CostPart, &[CostPart]),
     scaled: bool,
     pips_of: &mut Pips,
     legs: &mut Vec<spell::Leg>,
@@ -254,10 +260,13 @@ fn mana_part(
             legs.push(x_leg(mana.x));
             return Ok(());
         }
-        CostPart::Helped { .. } => return Err(HELPERS_LATER.into()),
+        CostPart::Helped { .. } if scaled => {
+            return Err(crate::layout::parts::part_reason(part).into());
+        }
         // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
         CostPart::ManaAnyNumberOfTimes(m) if m.x > 0 => return Err("engine:pay X".into()),
         CostPart::Mana(m)
+        | CostPart::Helped { mana: m, .. }
         | CostPart::ManaChosenX(m)
         | CostPart::ManaCounted { mana: m, .. }
         | CostPart::ManaAnyNumberOfTimes(m) => m,
@@ -266,6 +275,7 @@ fn mana_part(
     for (d, s) in pips_of.iter_mut().zip(pips(m)) {
         *d = d.saturating_add(s);
     }
+    legs.extend(helpers(part, parts)?);
     // CR 107.3a, 118.12: "pays {X}", the X the resolving object
     // announced; the engine adds it to the generic part at payment.
     if m.x > 0 {
@@ -291,7 +301,9 @@ fn entry(
             | CostPart::Helped { .. }
             | CostPart::ManaChosenX(_)
             | CostPart::ManaCounted { .. }
-            | CostPart::ManaAnyNumberOfTimes(_) => mana_part(part, scaled, &mut p, &mut legs)?,
+            | CostPart::ManaAnyNumberOfTimes(_) => {
+                mana_part((part, &x.cost.parts), scaled, &mut p, &mut legs)?;
+            }
             CostPart::Tap | CostPart::Untap => return Err("engine:pay tap".into()),
             // CR 118.6: the mana cost of the payment's source, which the engine adds as it is paid.
             CostPart::ManaCostOf(ObjRef::Source) => legs.push(spell::Leg {

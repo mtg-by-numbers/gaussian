@@ -1,0 +1,38 @@
+# CR 609.4b, 601.3e: the real creature (Oracle id 4f890d42) lets p1 spend mana of any type to cast creature spells.
+# The instant half of a creature card in hand is no creature spell, so two green sources do not pay for its {1}{U};
+# nor do they once a real half (Oracle id c8abde48) makes permanent spells enchantments.
+scenario a-real-permission-for-creature-spells-does-not-pay-for-an-instant-half
+cites 609.4b 601.3e
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast mana type faces oracle multiplayer
+def "Stand-in Keeper" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Room" oracle c8abde48-a07a-42a0-a43b-c357e6d9cad4
+def "Stand-in Hart" oracle 5005df36-a100-492d-89b9-e221793cfb56
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Keeper"
+card p1 hand "Stand-in Room" as @room
+card p1 hand "Stand-in Hart" as @s
+card p1 battlefield "Stand-in Forest" as @f0
+card p1 battlefield "Stand-in Forest" as @f1
+mana p1 {W}{C}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+not-castable-face @s 1 inset

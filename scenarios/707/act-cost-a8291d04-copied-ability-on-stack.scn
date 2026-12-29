@@ -1,0 +1,49 @@
+# CR 707.10, 601.2f: on p2's turn p1 pays {1} for a8291d04 and copies the ability to tap a second creature without paying again.
+scenario act-cost-a8291d04-copied-ability-on-stack
+cites 707.10 601.2f
+source cr-rule 707.10
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle a8291d04-240e-456b-8c86-1fb4eb460476
+def "Echo Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Echo Engine" as @copier
+card p2 battlefield "Plain Scorpion" as @t1
+card p2 battlefield "Plain Scorpion" as @t2
+await-ability @ab @src
+mana p1 {3}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @src ability 0 target @t1
+p1 activate @copier ability 0 target @ab
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @t2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p1 0
+tapped @t1
+tapped @t2

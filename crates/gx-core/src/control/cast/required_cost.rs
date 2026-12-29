@@ -1,6 +1,6 @@
 //! `gx-core::control::cast::required_cost`: a required additional cost with a
 //! discard or a sacrifice (CR 601.2b, 601.2h, 118.8, 118.3), or paid one way
-//! of two (CR 601.2b, 118.8).
+//! of several (CR 601.2b, 118.8).
 //!
 //! The face's `ADDITIONAL` casting record holds the part as its `alt` leg
 //! ([`gx_prog::spell::leg::DISCARD`] or `SACRIFICE`) beside the mana part in
@@ -14,23 +14,23 @@
 //! ([`tap_ok`]): the permanents the leg taps, or for a sacrifice the mana
 //! abilities that would sacrifice them first (CR 601.2g, 601.2h, 118.3).
 //!
-//! **A choice** ([`flag::CHOICE`], "sacrifice a creature or pay {3}{B}"): the
-//! caster announces which way it pays (CR 601.2b) at stage `ANNOUNCE`, after
-//! the alternative-cost question and before kickers ([`announce`], [`list`],
-//! [`answer`]): `CHOOSE 0` the record's sacrifice leg, `CHOOSE 1` its mana.
-//! Only a way the caster can pay is offered; with one, it is taken without a
-//! question. The answer is two bits of the frame's `addl` word past the kick
-//! flags ([`ASKED`], [`MANA`]): stage `TOTAL` adds the pips for the mana
-//! ([`pips`]), stage `COSTS` pays the leg for the sacrifice ([`of_slot`]). The
-//! listing ([`listed`]) offers the card when the sacrifice can be paid with
-//! the mana it leaves, else prices it with the mana added ([`tap_ok`]).
+//! **A choice** ([`flag::CHOICE`], "sacrifice a creature or pay {3}{B}") is one
+//! record for each way to pay it, in printed order, each with its mana and its
+//! part that is no mana ([`nth_way`]). The caster announces the way (CR 601.2b)
+//! at stage `ANNOUNCE`, after the alternative-cost question and before kickers
+//! ([`announce`], [`list`], [`answer`]): `CHOOSE i` the `i`-th. Only a way the
+//! caster can pay is offered; with one, it is taken without a question. The
+//! answer is two bits of the frame's `addl` word past the kick flags ([`said`]):
+//! stage `TOTAL` adds the way's mana ([`pips`]), stage `COSTS` pays its leg
+//! ([`of_slot`]). The listing asks about one way after another ([`ways`]) and
+//! reads each as any required cost ([`listed`]).
 //!
 //! Cost: a program with no casting record never reaches this module; a face
 //! with none pays one record scan.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::casting::{Casting, flag};
+use gx_prog::casting::{Casting, MAX_PER_FACE, flag};
 use gx_prog::part::Does;
 use gx_prog::spell::{Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
@@ -50,20 +50,48 @@ use crate::control::activate::{
 use crate::control::real;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
-/// A bit of the frame's `addl` word past the kick flags (`kick::MASK`): the
-/// cost choice was answered (CR 601.2b, 118.8).
-pub(super) const ASKED: u16 = 1 << 14;
-/// With [`ASKED`]: the caster pays the choice's mana, not its leg.
-pub(super) const MANA: u16 = 1 << 15;
+/// Where the frame's `addl` word, past the kick flags (`kick::MASK`), holds the way a cost choice is paid:
+/// its number and one more, 0 while it is not announced (CR 601.2b, 118.8).
+const WAY_AT: u32 = 14;
+const _: () = assert!(MAX_PER_FACE < 1 << (u16::BITS - WAY_AT));
 
-/// The leg of the required additional cost of face `face` of `card`, if any:
-/// a choice's only when `addl` took its sacrifice.
-fn of_face(prog: &dyn Program, card: u16, face: u8, addl: u16) -> Option<Leg> {
-    let sac = addl & (ASKED | MANA) == ASKED;
-    prog.casting(card, face)
-        .iter()
-        .find(|c| (c.flags & flag::ADDITIONAL != 0 || (sac && c.choice())) && c.alt.kind != 0)
-        .map(|c| c.alt)
+/// The way of a cost choice that is not announced.
+pub const UNSAID: u8 = u8::MAX;
+
+/// What `addl` holds once the `way`-th way is announced.
+const fn said(way: u8) -> u16 {
+    (way as u16 + 1) << WAY_AT
+}
+
+/// The way that `addl` holds, or [`UNSAID`].
+pub const fn way_of(addl: u16) -> u8 {
+    ((addl >> WAY_AT) as u8).wrapping_sub(1)
+}
+
+/// The `way`-th way to pay the cost choice among the casting records `recs`, in printed order; `None` past the
+/// last, and for a face without a choice (CR 601.2b, 118.8).
+pub fn nth_way(recs: &[Casting], way: u8) -> Option<&Casting> {
+    recs.iter().filter(|c| c.choice()).nth(way.into())
+}
+
+/// How many ways there are to pay the required cost of face `face` of `card`, each asked about by itself: one
+/// without a choice.
+pub(super) fn ways(prog: &dyn Program, (card, face): (u16, u8)) -> u8 {
+    // The wrong engine (point `cost-choice-first-way-only`) asks about no other way.
+    if gx_state::mutant::on("cost-choice-first-way-only") {
+        return 1;
+    }
+    let recs = prog.casting(card, face).iter();
+    recs.filter(|c| c.choice()).count().max(1) as u8
+}
+
+/// The part that is no mana of the required additional cost of face `face` of `card`, if any, a choice being
+/// paid the `way`-th way.
+fn of_face(prog: &dyn Program, card: u16, face: u8, way: u8) -> Option<Leg> {
+    let recs = prog.casting(card, face);
+    let always = recs.iter().filter(|c| c.flags & flag::ADDITIONAL != 0);
+    let mut legs = always.chain(nth_way(recs, way)).map(|c| c.alt);
+    legs.find(|l| l.kind != 0)
 }
 
 /// The leg of the required additional cost of the spell in `slot` (CR 601.2h),
@@ -76,7 +104,7 @@ pub(super) fn of_slot<G: EmitStore>(
 ) -> Option<Leg> {
     let (card, face) = card_of(g, slot)?;
     // CR 601.2c, 119.4: else a per-target record's life, for the targets chosen.
-    of_face(prog, card, face, addl).or_else(|| {
+    of_face(prog, card, face, way_of(addl)).or_else(|| {
         let o = ObjRef {
             slot,
             incarnation: 0,
@@ -100,18 +128,18 @@ pub(in crate::control) fn additional_leg<G: EmitStore>(
     slot: u16,
     face: u8,
 ) -> Option<Leg> {
-    leg_of(prog, g, (slot, face), false)
+    leg_of(prog, g, (slot, face), UNSAID)
 }
 
-/// [`additional_leg`], or with `choice` the leg of a choice of costs, for a cast that pays that way.
+/// [`additional_leg`] for a cast that pays a choice of costs the `way`-th way.
 pub(in crate::control) fn leg_of<G: EmitStore>(
     prog: &dyn Program,
     g: &mut G,
     (slot, face): (u16, u8),
-    choice: bool,
+    way: u8,
 ) -> Option<Leg> {
     let (card, _) = card_of(g, slot)?;
-    of_face(prog, card, face, if choice { ASKED } else { 0 })
+    of_face(prog, card, face, way)
 }
 
 fn card_of<G: EmitStore>(g: &mut G, slot: u16) -> Option<(u16, u8)> {
@@ -121,45 +149,40 @@ fn card_of<G: EmitStore>(g: &mut G, slot: u16) -> Option<(u16, u8)> {
         .map(|s| (s.card, s.face))
 }
 
-/// The cost-choice record of the spell in `slot`, if any.
-fn choice_of<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) -> Option<Casting> {
-    let (card, face) = card_of(g, slot)?;
-    prog.casting(card, face)
-        .iter()
-        .find(|c| c.choice())
-        .copied()
-}
-
-/// The mana the cost choice in `addl` adds to the total of the spell in
-/// `slot` (CR 601.2f, 118.8): the record's pips when the mana was chosen.
+/// The mana that the way in `addl` to pay a cost choice adds to the total of the spell in `slot` (CR 601.2f,
+/// 118.8).
 pub(super) fn pips<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl: u16) -> Pips {
-    if addl & MANA == 0 || gx_state::mutant::on("cost-choice-mana-unpaid") {
+    let way = way_of(addl);
+    if way == UNSAID || gx_state::mutant::on("cost-choice-mana-unpaid") {
         return [0; 8];
     }
-    choice_of(g, prog, slot).map_or([0; 8], |c| c.pips)
+    let recs = card_of(g, slot).map_or(&[][..], |(card, face)| prog.casting(card, face));
+    nth_way(recs, way).map_or([0; 8], |c| c.pips)
 }
 
-/// Whether `seat` can pay each way of the cost choice `c` of spell `o`: its
-/// sacrifice leg, and its mana on top of the total (CR 601.2b, 118.3).
-fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether `seat` can pay for the spell `o` the `way`-th way `c` of its cost choice: its mana on top of the
+/// total, and beside that its part that is no mana and the symbols of the mana cost (CR 601.2b, 118.3). `p` is
+/// what there is to pay with.
+fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    (o, seat): (ObjRef, u8),
-    spell: &Spell<'_>,
-    c: &Casting,
-) -> Result<(bool, bool), StepError> {
-    let pay = kick::Pay::build(cx, f, seat, spell, (o, false))?;
-    let sac = match &pay {
-        Some(p) => together(cx, (f, seat, o), (&c.alt, ASKED), (p, &[0; 8]))?,
-        None => leg_payable(cx, o, seat, &c.alt)?,
-    };
-    let mana = match pay {
+    (f, seat, o): (FrameRef, u8, ObjRef),
+    (way, c): (u8, &Casting),
+    p: Option<&kick::Pay>,
+) -> Result<bool, StepError> {
+    let mana = match p {
+        _ if c.pips == [0; 8] => true,
         // The wrong engine (scoped point `CostChoiceAskedByOneWalk`) looks once.
         Some(p) if gx_state::mutant::on("cost-choice-asked-by-one-walk") => p.pays_extra(c.pips),
         Some(p) => p.pays_total(cx, seat, c.pips)?,
         None => false,
     };
-    Ok((sac, mana))
+    // CR 107.4e: the walk leaves out the symbols that are announced after this.
+    let more = c.alt.kind != 0 || !super::flex::to_come(cx, f, o).is_empty();
+    match p {
+        _ if !mana || !more => Ok(mana),
+        Some(p) => together(cx, (f, seat, o), (&c.alt, said(way)), (p, &c.pips)),
+        None => leg_payable(cx, o, seat, &c.alt),
+    }
 }
 
 /// Whether the cast of `o` in frame `f` can be paid with part `l` too, once the caster says `answer`, and
@@ -199,16 +222,49 @@ fn refilled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(digs(l) && buries(cx, seat)?)
 }
 
-/// The cost choice of spell `o` still to be answered in frame `f`.
-fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+/// The casting records of spell `o` in frame `f`, if it has a cost choice that is not announced yet.
+fn pending<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'a, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
-) -> Option<Casting> {
-    if !cx.env.has_casting || cx.read(f.at as usize + ADDL_AT, 2) as u16 & ASKED != 0 {
+) -> Option<&'a [Casting]> {
+    if !cx.env.has_casting || way_of(cx.read(f.at as usize + ADDL_AT, 2) as u16) != UNSAID {
         return None;
     }
-    choice_of(cx.g, cx.env.derive.prog, o.slot)
+    let (card, face) = card_of(cx.g, o.slot)?;
+    let recs = cx.env.derive.prog.casting(card, face);
+    recs.iter().any(Casting::choice).then_some(recs)
+}
+
+/// The ways, a bit each, in which `seat` can pay the cost choice of spell `o` in frame `f`; `None` where none
+/// is still to be announced (CR 601.2b, 118.8).
+fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+    spell: &Spell<'_>,
+) -> Result<Option<u32>, StepError> {
+    let Some(recs) = pending(cx, f, o) else {
+        return Ok(None);
+    };
+    let p = kick::Pay::build(cx, f, seat, spell, (o, false))?;
+    let (mut way, mut out) = (0, 0);
+    while let Some(c) = nth_way(recs, way) {
+        out |= u32::from(pays(cx, (f, seat, o), (way, c), p.as_ref())?) << way;
+        way += 1;
+    }
+    Ok(Some(out))
+}
+
+/// Announces the `way`-th way to pay the cost choice of the cast in frame `f` (CR 601.2b).
+fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    way: u8,
+) -> Result<(), StepError> {
+    let at = f.at as usize + ADDL_AT;
+    let addl = cx.read(at, 2);
+    cx.set(at, 2, addl | u64::from(said(way)))
 }
 
 /// Whether the cast of `o` in frame `f` has a cost choice to announce.
@@ -220,31 +276,27 @@ pub(super) fn wants<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     pending(cx, f, o).is_some()
 }
 
-/// Stage `ANNOUNCE`'s cost choice (CR 601.2b, 118.8): asks it when both ways
-/// can be paid, takes the one that can without a question, and abandons the
-/// cast when neither can (CR 118.6).
+/// Stage `ANNOUNCE`'s cost choice (CR 601.2b, 118.8): asks it when more than
+/// one way can be paid, takes the one that can without a question, and abandons
+/// the cast when none can (CR 118.6).
 pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (o, seat): (ObjRef, u8),
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
-    let Some(c) = pending(cx, f, o) else {
+    let Some(open) = open(cx, f, (o, seat), spell)? else {
         return Ok(None);
     };
-    let bits = match options(cx, f, (o, seat), spell, &c)? {
-        (true, true) => return Ok(Some(ask(seat))),
-        (true, false) => ASKED,
-        (false, true) => ASKED | MANA,
-        (false, false) => return abandon(cx, f).map(Some),
-    };
-    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    cx.set(f.at as usize + ADDL_AT, 2, u64::from(addl | bits))?;
-    Ok(None)
+    match open.count_ones() {
+        0 => abandon(cx, f).map(Some),
+        1 => say(cx, f, open.trailing_zeros() as u8).map(|()| None),
+        _ => Ok(Some(ask(seat))),
+    }
 }
 
-/// Lists the ways to pay a pending cost choice: `CHOOSE 0` the sacrifice,
-/// `CHOOSE 1` the mana. `false` when none is pending.
+/// Lists the ways to pay a pending cost choice, `CHOOSE i` the `i`-th. `false`
+/// when none is pending.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -252,17 +304,17 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     spell: &Spell<'_>,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
-    let Some(c) = pending(cx, f, o) else {
+    let Some(mut left) = open(cx, f, (o, seat), spell)? else {
         return Ok(false);
     };
-    let (sac, mana) = options(cx, f, (o, seat), spell, &c)?;
-    let _ =
-        (!sac || sink.push(code(class::CHOOSE, 0))) && (!mana || sink.push(code(class::CHOOSE, 1)));
+    while left != 0 && sink.push(code(class::CHOOSE, left.trailing_zeros())) {
+        left &= left - 1;
+    }
     Ok(true)
 }
 
-/// Answers a pending cost choice (CR 601.2b): 0 the sacrifice, 1 the mana,
-/// each only when it can be paid. `false` when none is pending.
+/// Answers a pending cost choice with one of the ways that [`list`] names (CR
+/// 601.2b). `false` when none is pending.
 pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -270,37 +322,32 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     spell: &Spell<'_>,
     action: u32,
 ) -> Result<bool, StepError> {
-    let Some(c) = pending(cx, f, o) else {
+    let Some(open) = open(cx, f, (o, seat), spell)? else {
         return Ok(false);
     };
-    let (sac, mana) = options(cx, f, (o, seat), spell, &c)?;
-    let bits = match (class_of(action) == class::CHOOSE, arg_of(action)) {
-        (true, 0) if sac => ASKED,
-        (true, 1) if mana => ASKED | MANA,
-        _ => return Err(StepError::OutOfRange),
-    };
-    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    cx.set(f.at as usize + ADDL_AT, 2, u64::from(addl | bits))?;
-    Ok(true)
+    let way = arg_of(action);
+    if class_of(action) != class::CHOOSE || open.checked_shr(way).unwrap_or(0) & 1 == 0 {
+        return Err(StepError::OutOfRange);
+    }
+    say(cx, f, way as u8).map(|()| true)
 }
 
-/// The listing's required additional cost for `(card, face)` in `slot`
-/// (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; sets `*tap`
-/// when a required [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg, or a cost
-/// choice's sacrifice, still needs [`tap_ok`]'s check against the mana it leaves; for a
-/// cost choice whose leg cannot be paid, `own` takes `spell` with the choice's
-/// mana added, the cast's only way. Where only cards of the graveyard are wanting and a mana ability can
+/// The listing's required additional cost for `(card, face)` in `slot`, a cost choice paid the `way`-th way
+/// (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; sets `*tap` to `way`
+/// when a [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg still needs [`tap_ok`]'s check against the mana it
+/// leaves; where that way of a choice costs mana, `own` takes `spell` with it added. Where only cards of the
+/// graveyard are wanting and a mana ability can
 /// put one there, the search says whether the leg can be paid ([`refilled`]).
 ///
 /// A mana ability can give the life that is wanting first, if the cast costs mana (CR 119.4, 601.2g):
-/// whether one does, the search says. `ask` is `None` for a caller that asks it later (`twice::counted`),
-/// else it is asked here, and says whether the printed mana cost is paid.
+/// whether one does, the search says later (`twice::counted`, `twice::elsewhere`). `ask` is `None` for the
+/// printed cast, else it says whether the printed mana cost is paid.
 #[inline]
 pub(super) fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, card, face): (u8, u16, u16, u8),
-    spell: &Spell<'p>,
-    (own, tap, ask): (&mut Option<Spell<'p>>, &mut bool, Option<bool>),
+    (spell, way): (&Spell<'p>, u8),
+    (own, tap, ask): (&mut Option<Spell<'p>>, &mut Option<u8>, Option<bool>),
 ) -> Result<bool, StepError> {
     let recs = cx.env.derive.prog.casting(card, face);
     if !recs
@@ -309,7 +356,7 @@ pub(super) fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     {
         return Ok(true);
     }
-    listed_slow(cx, (seat, slot, card, face), spell, (own, tap, ask))
+    listed_slow(cx, (seat, slot, card, face), (spell, way), (own, tap, ask))
 }
 
 #[cold]
@@ -317,62 +364,48 @@ pub(super) fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, card, face): (u8, u16, u16, u8),
-    spell: &Spell<'p>,
-    (own, tap, ask): (&mut Option<Spell<'p>>, &mut bool, Option<bool>),
+    (spell, way): (&Spell<'p>, u8),
+    (own, tap, ask): (&mut Option<Spell<'p>>, &mut Option<u8>, Option<bool>),
 ) -> Result<bool, StepError> {
-    let mut short = false;
+    let prog = cx.env.derive.prog;
+    let recs = prog.casting(card, face);
+    if let Some(c) = nth_way(recs, way).filter(|c| c.pips != [0; 8]) {
+        *own = Some(with_mana(spell, c));
+    }
+    let Some(l) = of_face(prog, card, face, way) else {
+        return Ok(true);
+    };
+    let spell = own.as_ref().unwrap_or(spell);
     // The search is not told the symbols of a printed cost here (CR 107.4e): then it does not say.
-    let symbols = |p: &dyn Program| ask == Some(true) && !p.flex_pips(card, face).is_empty();
-    // Whether the search says that the cast is paid, though its leg cannot be yet.
-    let by_cards = |cx: &mut Ctx<'_, '_, J, L, G, C>, l: &Leg, choice: bool| {
-        if symbols(cx.env.derive.prog) || !refilled(cx, seat, l)? {
-            return Ok::<_, StepError>(false);
+    let symbols = ask == Some(true) && !prog.flex_pips(card, face).is_empty();
+    let mut short = false;
+    if refuses(cx, seat, slot, &l, &mut short)? {
+        // Whether the search says that the cast is paid, though its leg cannot be yet.
+        if symbols || !refilled(cx, seat, &l)? {
+            return Ok(false);
         }
         let said = match ask {
             None => offered::cast(cx, seat, (slot, face, 0)),
             // CR 118.9d: a cast for another cost, or from another zone, pays it too.
-            Some(_) => offered::spell(cx, seat, (slot, card, face), (spell, choice)),
+            Some(_) => offered::spell(cx, seat, (slot, card, face), (spell, way, false)),
         };
-        Ok(said == Some(true))
-    };
-    if refuses(cx, seat, slot, (card, face), &mut short)? {
-        let l = of_face(cx.env.derive.prog, card, face, 0);
-        return l.map_or(Ok(false), |l| by_cards(cx, &l, false));
+        return Ok(said == Some(true));
     }
-    if short
-        && !symbols(cx.env.derive.prog)
-        && match ask {
-            None => spell.cost == [0; 8],
-            Some(_) => offered::spell(cx, seat, (slot, card, face), (spell, false)) == Some(false),
-        }
-    {
+    // A mana ability gives life first only if there is mana to pay.
+    if short && ask.is_none() && !symbols && spell.cost == [0; 8] {
         return Ok(false);
     }
-    let recs = cx.env.derive.prog.casting(card, face);
-    let choice = recs.iter().find(|c| c.choice()).copied();
-    *tap = recs
-        .iter()
-        .find(|c| c.flags & flag::ADDITIONAL != 0 && c.alt.kind != 0)
-        .is_some_and(|c| match c.alt.kind {
-            leg::TAP_UNTAPPED => !recs.iter().any(Casting::tap_pay),
-            leg::SACRIFICE => !gx_state::mutant::on("cast-sacrifice-leg-unreserved"),
-            _ => false,
-        });
-    if let Some(c) = choice {
-        let o = slot_obj(cx, slot);
-        if leg_payable(cx, o, seat, &c.alt)? {
-            // The wrong engine (point `cost-choice-sacrifice-unreserved`) counts
-            // the creature sacrificed as mana too.
-            *tap |= c.alt.kind == leg::SACRIFICE
-                && !gx_state::mutant::on("cost-choice-sacrifice-unreserved");
-        } else if !by_cards(cx, &c.alt, true)? {
-            *own = Some(with_mana(spell, &c));
-        }
-    }
+    let keeps = match l.kind {
+        leg::TAP_UNTAPPED => !recs.iter().any(Casting::tap_pay),
+        // The wrong engine counts what is sacrificed as mana too.
+        leg::SACRIFICE => !gx_state::mutant::on("cast-sacrifice-leg-unreserved"),
+        _ => false,
+    };
+    *tap = keeps.then_some(way);
     Ok(true)
 }
 
-/// `spell` with the mana of its cost choice `c` in its total (CR 601.2f, 118.8).
+/// `spell` with the mana of the way `c` to pay its cost choice in its total (CR 601.2f, 118.8).
 fn with_mana<'p>(spell: &Spell<'p>, c: &Casting) -> Spell<'p> {
     let mut s = *spell;
     for (a, p) in s.additional.iter_mut().zip(c.pips) {
@@ -420,24 +453,21 @@ pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     Ok(costs::count(cx, o, seat, l)? >= blight_leg::owed(l))
 }
 
-/// Whether the card in `slot`, listed for `seat`, has a required additional cost
-/// the seat cannot pay: insufficient life or fewer legal candidates than the
+/// Whether `seat` cannot pay the part `l` of the required additional cost of the card in `slot`:
+/// insufficient life or fewer legal candidates than the
 /// leg asks (CR 601.2b, 118.3, 119.4). Life alone does not refuse it, but sets `*short` ([`listed`]).
 fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    (card, face): (u16, u8),
+    l: &Leg,
     short: &mut bool,
 ) -> Result<bool, StepError> {
-    let Some(l) = of_face(cx.env.derive.prog, card, face, 0) else {
-        return Ok(false);
-    };
     if gx_state::mutant::on("additional-cost-unchecked") {
         return Ok(false);
     }
     let o = slot_obj(cx, slot);
-    if leg_payable(cx, o, seat, &l)? {
+    if leg_payable(cx, o, seat, l)? {
         return Ok(false);
     }
     *short = l.kind == leg::LIFE && !super::super::pay::life_loss_prohibited(cx, seat, l.n.into())?;
@@ -461,10 +491,10 @@ pub(super) fn pay_first_or_tap<
     seat: u8,
     id: (u16, u16, u8),
     spell: &Spell<'_>,
-    tap: bool,
+    tap: Option<u8>,
 ) -> Result<bool, StepError> {
-    if CASTING && tap {
-        return pay_first_tap::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell);
+    if CASTING && let Some(way) = tap {
+        return pay_first_tap::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, (spell, way));
     }
     super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)
 }
@@ -484,11 +514,11 @@ fn pay_first_tap<
     memo: &mut super::Listing<MODS, FLEX>,
     seat: u8,
     id: (u16, u16, u8),
-    spell: &Spell<'_>,
+    (spell, way): (&Spell<'_>, u8),
 ) -> Result<bool, StepError> {
     let ok =
         super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)?
-            && (tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (false, true))?
+            && (tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, (spell, way), (false, true))?
                 || judged(cx, memo, seat, id, (spell, false))?);
     if !ok {
         memo.set_paid(id.1, id.2, false);
@@ -496,7 +526,8 @@ fn pay_first_tap<
     Ok(ok)
 }
 
-/// Inline fast-path gate over cold [`tap_ok`]: returns `true` at once unless `tap`.
+/// Inline fast-path gate over cold [`tap_ok`]: returns `true` at once unless `tap`, the way whose leg is to be
+/// asked about.
 #[inline(always)]
 pub(super) fn check_tap<
     J: Journal,
@@ -510,14 +541,14 @@ pub(super) fn check_tap<
     memo: &mut super::Listing<MODS, FLEX>,
     (seat, slot, card, face): (u8, u16, u16, u8),
     spell: &Spell<'_>,
-    (command, printed_cost, tap): (bool, bool, bool),
+    (command, printed_cost, tap): (bool, bool, Option<u8>),
 ) -> Result<bool, StepError> {
-    if !tap {
+    let Some(way) = tap else {
         return Ok(true);
-    }
+    };
     let id = (slot, card, face);
     Ok(
-        tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (command, printed_cost))?
+        tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, (spell, way), (command, printed_cost))?
             || (printed_cost && judged(cx, memo, seat, id, (spell, command))?),
     )
 }
@@ -576,9 +607,9 @@ fn judged<
 /// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`
 /// leaves `spell`'s mana cost payable once `l.n` untapped candidates are tapped
 /// together (CR 601.2b, 601.2g, 601.2h); for a [`leg::SACRIFICE`] leg, once
-/// `l.n` candidates are kept for it ([`kept`]). A cost choice whose sacrifice
-/// leaves too little mana is still paid with its own mana, no permanent kept
-/// (CR 601.2b, 118.10: one creature is the sacrifice or the mana, not both).
+/// `l.n` candidates are kept for it ([`kept`]). A cost choice is paid the
+/// `way`-th way (CR 601.2b, 118.10: one creature is the sacrifice or the mana,
+/// not both).
 #[cold]
 #[inline(never)]
 fn tap_ok<
@@ -592,31 +623,15 @@ fn tap_ok<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     id: (u16, u16, u8),
-    spell: &Spell<'_>,
+    (spell, way): (&Spell<'_>, u8),
     flags: (bool, bool),
 ) -> Result<bool, StepError> {
-    let (_, card, face) = id;
-    let prog = cx.env.derive.prog;
-    let part = |addl| {
-        of_face(prog, card, face, addl)
-            .filter(|l| matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE))
-    };
-    if let Some(l) = part(0) {
-        return leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l));
+    match of_face(cx.env.derive.prog, id.1, id.2, way) {
+        Some(l) if matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE) => {
+            leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l))
+        }
+        _ => Ok(true),
     }
-    let recs = prog.casting(card, face);
-    let (Some(l), Some(c)) = (part(ASKED), recs.iter().find(|c| c.choice())) else {
-        return Ok(true);
-    };
-    if leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l))? {
-        return Ok(true);
-    }
-    // The wrong engine (point `cost-choice-sacrifice-way-only`) prices no other way.
-    if gx_state::mutant::on("cost-choice-sacrifice-way-only") {
-        return Ok(false);
-    }
-    let paid = with_mana(spell, c);
-    pays_without::<_, _, _, _, MODS, FLEX>(cx, seat, id, &paid, flags, ([None; 4], None))
 }
 
 /// [`tap_ok`] for the leg `l` alone.
@@ -807,7 +822,7 @@ fn priced<
         return super::costmods::pays(cx, m, seat, id, spell, opt);
     }
     let red = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
-    let any = super::origin::top_permit::listed(cx, m, seat, (card, face))?;
+    let any = super::origin::top_permit::listed(cx, m, seat, id)?;
     if FLEX
         && printed_cost
         && let Some(ok) = super::flex::listing_pays(
@@ -822,7 +837,7 @@ fn priced<
     {
         return Ok(ok);
     }
-    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
+    let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
     let tax = if command {
         super::super::commander::tax(cx.g, slot)
     } else {

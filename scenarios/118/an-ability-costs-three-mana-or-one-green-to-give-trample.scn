@@ -1,0 +1,61 @@
+# "{3}, {T} or {G}, {T}" is paid one way of two (CR 602.2b, 601.2b). One land pays for the second way and
+# three other lands for the first alone, and a way that cannot be paid is not offered (CR 118.3).
+scenario an-ability-costs-three-mana-or-one-green-to-give-trample
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Card A" oracle 64d4bdc5-ff40-469d-bb25-82de0a49dfa4
+def "Creature A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Other Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @b
+card p1 battlefield "Land" as @l
+card p1 battlefield "Other Land" as @o1
+card p1 battlefield "Other Land" as @o2
+card p1 battlefield "Other Land" as @o3
+card p1 battlefield "Creature A" as @x
+card p1 battlefield "Creature A" as @y
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+offered activate @a 1
+
+[actions]
+p1 activate @l
+p1 activate @a ability 1 target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a
+pool p1 0
+has-keyword @x trample
+not-offered activate @b 1
+
+[actions]
+p1 activate @o1
+p1 activate @o2
+p1 activate @o3
+p1 activate @b ability 0 target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @b
+pool p1 0
+has-keyword @y trample

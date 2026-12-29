@@ -1,0 +1,48 @@
+# CR 601.2f, ruling 2022-04-29: 5 cards with only 4 distinct mana values in p1's graveyard (5 in p2's) keep b01e9ff2 at {3}{U}.
+scenario act-cost-b01e9ff2-four-mana-values-and-opponent-gy
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle b01e9ff2-865a-401e-a839-568cd4a0451d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Plain Soldier" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Plain Spell Two" oracle 0101f891-e54c-43e5-86f3-263d95060fcd
+def "Plain Warrior" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Small Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 graveyard "White Field"
+card p1 graveyard "Plain Soldier"
+card p1 graveyard "Plain Scorpion"
+card p1 graveyard "Plain Spell Two"
+card p1 graveyard "Plain Warrior"
+card p2 graveyard "White Field"
+card p2 graveyard "Plain Soldier"
+card p2 graveyard "Plain Scorpion"
+card p2 graveyard "Plain Warrior"
+card p2 graveyard "Small Wurm"
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+stack 0
