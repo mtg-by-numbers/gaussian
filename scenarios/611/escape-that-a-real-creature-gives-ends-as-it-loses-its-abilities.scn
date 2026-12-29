@@ -1,0 +1,43 @@
+# A creature that gives enchantment cards escape loses all abilities until end of turn: the cards have it no more
+# (CR 613.1f, 611.3a).
+scenario escape-that-a-real-creature-gives-ends-as-it-loses-its-abilities
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Lock Warden" oracle 37dc566e-a91a-448c-9967-b178a93ffb62
+def "Leaf Annex" oracle 0030578c-afaf-4072-a62b-2510bdceb64a
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+
+[setup]
+autopay
+card p1 battlefield "Lock Warden" as @giver
+card p1 graveyard "Leaf Annex" as @a
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 graveyard "Filler Card" as @y3
+card p2 hand "Bog Hex" as @k
+mana p1 {G}{G}{G}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a given-escape
+
+[actions]
+p1 pass
+p2 cast @k target @giver
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @giver battlefield
+not-castable-as @a given-escape

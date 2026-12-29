@@ -22,11 +22,30 @@ pub const fn class(k: u8) -> u8 {
     FIRST + k
 }
 
-/// The costs that are of no spell and no activated ability ([`Row::costs`]).
+/// The kinds of a cost that a row names beside its filters ([`Row::costs`]).
 pub mod cost {
-    /// A cost an instruction makes (CR 118.12), a tax of combat (CR 508.1h, 509.1d) or a special action (CR 116.2).
+    /// A cost of no spell and no activated ability: one an instruction makes (CR 118.12), a tax of combat (CR
+    /// 508.1h, 509.1d) or a special action (CR 116.2).
     pub const OTHER: u16 = 1;
-    /// Every such cost.
+    /// The cost to foretell a card (CR 702.143a).
+    pub const FORETELL: u16 = 1 << 1;
+    /// The cost to turn a permanent face up (CR 116.2b, 708.7).
+    pub const TURN_UP: u16 = 1 << 2;
+    /// The same for a permanent that is a creature.
+    pub const TURN_CREATURE_UP: u16 = 1 << 3;
+    /// The cost to unlock a door (CR 709.5e).
+    pub const DOOR: u16 = 1 << 4;
+    /// The cost of an equip ability (CR 702.6a).
+    pub const EQUIP: u16 = 1 << 5;
+    /// The cost to gain a level of a Class (CR 717.2a).
+    pub const CLASS_LEVEL: u16 = 1 << 6;
+    /// The cost of a power-up ability (CR 702.193a).
+    pub const POWER_UP: u16 = 1 << 7;
+    /// The cost of a spell cast for its disturb cost (CR 702.146a).
+    pub const DISTURB: u16 = 1 << 8;
+    /// Any cost with a {C} in it (CR 107.4c).
+    pub const COLOURLESS: u16 = 1 << 9;
+    /// Every cost of no spell and no ability: a prohibition, which names no cost of a spell or an ability.
     pub const ALL: u16 = u16::MAX;
 }
 
@@ -39,7 +58,7 @@ pub struct Row {
     pub abilities: Option<Filter>,
     /// Those sources may be in any zone (CR 109.2c, 113.7), else on the battlefield (CR 109.2).
     pub any_zone: bool,
-    /// The [`cost`] bits of the other costs it pays.
+    /// The [`cost`] bits of the costs it pays whatever its filters say.
     pub costs: u16,
 }
 

@@ -69,11 +69,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     match copy(a) {
         // A copy with a reader left over cannot lower: `shown_set` reads more of them.
         Ok(Some(c)) if left(&c) => None,
-        Ok(Some(c)) => Some(super::fold_credit::lowered(
-            a,
-            &c,
-            super::fold_credit::pick,
-        )),
+        Ok(Some(c)) => Some(super::fold_credit::lowered(a, &c, super::fold_credit::pick)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
@@ -93,19 +89,17 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return Some(cast(a));
     }
     match k {
-        OP | PAY_OP => Some(
-            player_ref(field(a, "player")).map(|player| {
-                Effect::Library(Box::new(Library::RevealTops {
-                    players: PlayerSet::One(player),
-                    n: gx_ir::value::Value::Fixed(1),
-                }))
-            }),
-        ),
-        LOOK_TOP => Some(
-            player_ref(field(a, "whose")).and_then(|whose| {
+        OP | PAY_OP => Some(player_ref(field(a, "player")).map(|player| {
+            Effect::Library(Box::new(Library::RevealTops {
+                players: PlayerSet::One(player),
+                n: gx_ir::value::Value::Fixed(1),
+            }))
+        })),
+        LOOK_TOP => {
+            Some(player_ref(field(a, "whose")).and_then(|whose| {
                 number(field(a, "count")).map(|n| Effect::LookAtTop { whose, n })
-            }),
-        ),
+            }))
+        }
         LOOK_HAND => Some(player_ref(field(a, "player")).map(Effect::LookAtHand)),
         BOTTOM => Some(
             lower_set(field(a, "objects"))
@@ -120,7 +114,9 @@ fn set(v: &Value) -> Answer<ObjSet> {
     match kind(v) {
         Some("Observed") if v.get(REVEALED).is_some() => Some(index(v).map(ObjSet::Moved)),
         Some("Matching") => {
-            let o = args(v).get("objects").filter(|o| o.get(REVEALED).is_some())?;
+            let o = args(v)
+                .get("objects")
+                .filter(|o| o.get(REVEALED).is_some())?;
             let f = args(v).get("filter").unwrap_or(&Value::Null);
             Some(index(o).and_then(|i| {
                 // Wrong lowering (scenario mutant, CR 701.20b): "still on top" read as "the
@@ -175,7 +171,10 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
     };
     let actor = a.get("actor").unwrap_or(&Value::Null);
     let by_you = kind(actor) == Some("One") && is_you(args(actor));
-    if !(plain_ok && by_you && a.get("action").and_then(Value::str) == Some("CastSpell") && ok_count)
+    if !(plain_ok
+        && by_you
+        && a.get("action").and_then(Value::str) == Some("CastSpell")
+        && ok_count)
     {
         return Err(shape("reveal top cast"));
     }
@@ -195,6 +194,7 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
     let eff = Effect::PlayCards(Box::new(PlayCards {
         set,
         copies: crate::lower::play::times(a)?,
+        by: PlayerRef::You,
         free: true,
         count: 1,
         into_exile: false,
@@ -384,7 +384,9 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
             r: src.r,
             at,
             take: src.take,
-            again: (src.fold_pick && k == src.j + 1).then_some(src.take).flatten(),
+            again: (src.fold_pick && k == src.j + 1)
+                .then_some(src.take)
+                .flatten(),
             zone: src.zone,
             hand_owner: src.hand_owner,
             bottom_ok: src.bottom_ok,
@@ -452,13 +454,17 @@ fn pick(ins: &[Value], k: usize, r: i64) -> Option<Value> {
         .filter(|o| kind(o) == Some("Selected") && args(o).int() == Some(res))?;
     let upto = is_const_one(c.get("count")?.get("UpTo")?);
     let from = c.get("objects").filter(|o| kind(o) == Some("Matching"))?;
-    let lib = args(from).get("objects").filter(|o| kind(o) == Some("InZone"))?;
+    let lib = args(from)
+        .get("objects")
+        .filter(|o| kind(o) == Some("InZone"))?;
     let seen = args(lib).get("objects").filter(|o| is_observed(o, r))?;
     let ok = upto
         && is_you(field(c, "player"))
         && args(lib).get("zone").and_then(Value::str) == Some("Library")
         && one.get("CanMoveTo")?.get("destination")? == dest
-        && m.get("qualifiers").and_then(Value::arr).is_some_and(<[Value]>::is_empty);
+        && m.get("qualifiers")
+            .and_then(Value::arr)
+            .is_some_and(<[Value]>::is_empty);
     if !ok {
         return None;
     }
@@ -476,7 +482,10 @@ fn pick(ins: &[Value], k: usize, r: i64) -> Option<Value> {
             ("qualifiers", Value::Arr(vec![])),
         ]),
     );
-    let inner = of("Effect", obj(&[("operation", mv), ("result", Value::Int(4_294_967_295))]));
+    let inner = of(
+        "Effect",
+        obj(&[("operation", mv), ("result", Value::Int(4_294_967_295))]),
+    );
     let maybe = of(
         "Optional",
         obj(&[
@@ -540,7 +549,9 @@ fn retarget(v: &Value, c: &Ctx<'_>) -> Option<Value> {
         node = with(&node, "args", with(args(&node), "filter", bare("Any")));
     } else if kind(v) == Some("Matching")
         && let Some(owner) = c.hand_owner
-        && let Some(flt) = args(v).get("filter").and_then(|f| strip_hand_owner(f, owner))
+        && let Some(flt) = args(v)
+            .get("filter")
+            .and_then(|f| strip_hand_owner(f, owner))
     {
         node = with(&node, "args", with(args(&node), "filter", flt));
     }
@@ -552,7 +563,8 @@ fn retarget(v: &Value, c: &Ctx<'_>) -> Option<Value> {
 fn earlier_number(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     let a = args(v);
     let empty = |k: &str| matches!(field(a, k), Value::Null);
-    if kind(v) != Some("Earlier") || !c.single || !["by", "filter", "result"].into_iter().all(empty) {
+    if kind(v) != Some("Earlier") || !c.single || !["by", "filter", "result"].into_iter().all(empty)
+    {
         return None;
     }
     let p = field(a, "measure").get("Of")?;
@@ -666,7 +678,10 @@ fn opt_wrap(op: Value, mut rest: Vec<Value>) -> Value {
     body.append(&mut rest);
     of(
         "Optional",
-        obj(&[("body", instrs(body)), ("decider", bare("AbilityController"))]),
+        obj(&[
+            ("body", instrs(body)),
+            ("decider", bare("AbilityController")),
+        ]),
     )
 }
 
@@ -724,7 +739,9 @@ fn pay_top_action(inst: &Value) -> Option<(i64, bool)> {
     let [part] = field(field(pa, "cost"), "parts").arr()? else {
         return None;
     };
-    let act = part.get("PlayerAction").filter(|a| is_you(field(a, "player")))?;
+    let act = part
+        .get("PlayerAction")
+        .filter(|a| is_you(field(a, "player")))?;
     let [only] = field(field(act, "body"), "instructions").arr()? else {
         return None;
     };
@@ -743,7 +760,9 @@ fn if_paid(inst: &Value, r: i64) -> Option<&[Value]> {
     let cond = field(a, "condition");
     (kind(cond) == Some("PaymentChosen")
         && args(cond).int() == Some(r)
-        && field(field(a, "otherwise"), "instructions").arr()?.is_empty())
+        && field(field(a, "otherwise"), "instructions")
+            .arr()?
+            .is_empty())
     .then(|| field(field(a, "then"), "instructions").arr())?
 }
 
@@ -800,7 +819,9 @@ fn rewrite_pay_leaf(v: &Value, is_look: bool, at: i64, moved: &[i64]) -> Option<
         let trans = kind(v) == Some("Query")
             && kind(o) == Some("Transition")
             && field(args(o), "phase").str() == Some("Before")
-            && field(args(o), "result").int().is_some_and(|r| moved.contains(&r));
+            && field(args(o), "result")
+                .int()
+                .is_some_and(|r| moved.contains(&r));
         if query_ok && ((moved.is_empty() && is_your_top_one(o)) || trans) {
             crate::fields::consume(o, "CR 701.20b: top card is the revealed card");
             return Some(with(v, "args", with(args(v), key, marked_obs(0, at))));
@@ -846,10 +867,16 @@ fn rewrite_pay_action(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     }) else {
         return Ok(None);
     };
-    let at = i64::try_from(results::start(&ins[..j])? + lead)
-        .map_err(|_| shape("reveal top source"))?;
-    crate::fields::consume(&ins[j], "CR 701.20a/e: optional top-card look/reveal action");
-    crate::fields::consume(field(args(&ins[j + 1]), "condition"), "CR 701.20a/e: action chosen");
+    let at =
+        i64::try_from(results::start(&ins[..j])? + lead).map_err(|_| shape("reveal top source"))?;
+    crate::fields::consume(
+        &ins[j],
+        "CR 701.20a/e: optional top-card look/reveal action",
+    );
+    crate::fields::consume(
+        field(args(&ins[j + 1]), "condition"),
+        "CR 701.20a/e: action chosen",
+    );
     let head = if is_look {
         of(
             LOOK_TOP,
@@ -902,7 +929,9 @@ fn strip_hand_owner(f: &Value, owner: &Value) -> Option<Value> {
         crate::fields::consume(f, why);
         return Some(bare("Any"));
     }
-    let parts = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten()?;
+    let parts = (kind(f) == Some("AllOf"))
+        .then(|| args(f).arr())
+        .flatten()?;
     if !parts.iter().any(own) {
         return None;
     }
@@ -934,12 +963,18 @@ fn reorder_bottom(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     if !ok {
         return None;
     }
-    crate::fields::consume(v, "CR 401.4: remaining looked-at cards to bottom in random order");
+    crate::fields::consume(
+        v,
+        "CR 401.4: remaining looked-at cards to bottom in random order",
+    );
     let set = of(
         "Matching",
         obj(&[
             ("filter", bare("Any")),
-            ("objects", with(&marked_obs(c.r, c.at), TOP, Value::Bool(true))),
+            (
+                "objects",
+                with(&marked_obs(c.r, c.at), TOP, Value::Bool(true)),
+            ),
         ]),
     );
     Some(of(BOTTOM, obj(&[("objects", set)])))

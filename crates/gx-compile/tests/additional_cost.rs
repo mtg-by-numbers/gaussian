@@ -390,6 +390,7 @@ fn every_release_additional_cost_face_compiles() {
     let st = Subtypes::default();
     let (mut found, mut compiled) = (0usize, 0usize);
     for l in cards.iter() {
+        st.next_judged();
         let has =
             l.card.abilities.iter().any(
                 |a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::AdditionalCost(_)) && !is_choice(c)),

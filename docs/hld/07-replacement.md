@@ -969,6 +969,14 @@ row keeps as its recipient (whom the damage was for is then a filter row). Damag
 anyway stays. A body row that only changes the amount is one of the static forms (multiply, add); "the
 next time" stages one `ShieldUse` with the first damage it changed, which ends it (CR 614.1a, 615.8).
 
+"The next time damage would be dealt to this creature" is all the damage of one time, whatever its sources; "the next
+time a source would deal damage" is that source's. The first is refused at compile: a prevention that covers a part of
+that damage can meet it source by source, and the order the player chose for all of it is not kept (CR 615.7, 616.1).
+An effect that names one object ("the next time target creature would deal combat damage") keeps that object as its
+row's recipient, and its definition calls it its own source; the text that follows the damage is of what made the
+effect (CR 113.7). It lasts when its maker has left the game, so one in place of damage that only its maker carries
+out is refused (CR 800.4b).
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |

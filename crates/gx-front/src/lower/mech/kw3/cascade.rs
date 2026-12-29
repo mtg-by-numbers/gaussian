@@ -64,6 +64,7 @@ pub(super) fn ripple_body(n: i32, of: ObjRef) -> Body {
         Effect::PlayCards(Box::new(PlayCards {
             set: shown(named),
             copies: None,
+            by: gx_ir::filter::PlayerRef::You,
             free: true,
             count: u8::MAX,
             into_exile: false,

@@ -46,7 +46,9 @@ pub(crate) mod spell_control;
 mod suspect;
 pub(crate) use grant::self_aura;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::{asked_flags, cast_among, cast_kept_card, copy_cards, play_cards};
+pub(crate) use play::{
+    NO_CAP, asked_flags, cast_among, cast_by, cast_kept_card, copy_cards, play_cards,
+};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -123,6 +125,9 @@ pub const CAST_FREE: u16 = 1;
 /// 608.2g): `begin_cast::check_may` poses `YES`/`NO` only when at least one
 /// face is legally and affordably castable.
 pub const CAST_MAY: u16 = 2;
+/// `CAST`'s `b` bit: `c` is the seat that casts and is asked, and there is no cap
+/// (`gx_core::exec::cast_flag::BY`, CR 608.2d, 608.2g).
+pub const CAST_BY: u16 = 4;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
 /// choice when there are two or more (`gx_core::exec::cast_flag::ONE`; CR 608.2g, 608.2d).
 pub const CAST_ONE: u16 = 64;

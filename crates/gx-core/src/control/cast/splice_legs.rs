@@ -97,12 +97,13 @@ pub(super) fn current<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     o: ObjRef,
     (main, beside): (Option<Leg>, Option<Leg>),
 ) -> Option<Leg> {
+    let own = beside.is_some_and(|l| super::costs::own_first(main.as_ref(), &l));
     match part(cx, f) {
         // Until its parts are paid, the cast's own cost is what its face asks for.
         0 if beside.is_none() || cx.read(f.at as usize + PART, 1) as u8 & PAYING == 0 => main,
-        0 if super::costs::own_first(main.as_ref()) => beside,
+        0 if own => beside,
         0 => main,
-        OWN if super::costs::own_first(main.as_ref()) => main,
+        OWN if own => main,
         OWN => beside,
         i => leg_of(cx.g, cx.env.derive.prog, o, usize::from(i) - 1),
     }

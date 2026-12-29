@@ -378,6 +378,8 @@ fn listed(f: &Filter) {
         | F::Paired { .. }
         | F::AttackedLastTurn { .. }
         | F::HasDealtDamage { .. }
+        | F::CreatedWith
+        | F::ThisTurn(_)
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
         | F::SharesWithSet(..)

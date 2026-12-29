@@ -8,6 +8,8 @@ group! {
     Cr701ManifestOwn;
     /// A manifested creature card turns face up for nothing (CR 701.40b).
     TurnUpFree,
+    /// Its hybrid and Phyrexian symbols are free (CR 701.40b, 107.4e).
+    TurnUpFlexDropped,
     /// A manifested card with morph turns up by its morph cost only (CR 701.40c).
     MorphManaWayUnoffered,
     /// A manifested card with disguise turns up by its disguise cost only (CR 701.40d).
@@ -19,6 +21,7 @@ group! {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::TurnUpFree, "manifest-turn-up-free"),
+    (M::TurnUpFlexDropped, "manifest-flex-dropped"),
     (
         M::MorphManaWayUnoffered,
         "manifest-morph-mana-way-unoffered",
@@ -42,6 +45,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-exile-spell-manifest-turns-up-for-its-cost"],
     ),
     (
+        M::TurnUpFlexDropped,
+        &["701.40b", "701.58b"],
+        &[
+            "a-real-manifested-creature-of-one-hybrid-symbol-turns-up-for-its-mana",
+            "a-real-cloaked-creature-of-hybrid-and-other-symbols-is-not-turned-up-for-the-other-alone",
+        ],
+    ),
+    (
         M::MorphManaWayUnoffered,
         &["701.40c"],
         &["a-real-manifested-morph-card-turns-up-for-its-mana-cost"],
@@ -58,6 +69,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::ManifestUnderItsOwner, "gx-core::exec::token_ops"),
     (M::TurnUpFree, "gx-core::control::special"),
+    (M::TurnUpFlexDropped, "gx-core::control::special"),
     (M::MorphManaWayUnoffered, "gx-core::control::special"),
     (
         M::DisguiseManaWayUnoffered,

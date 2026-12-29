@@ -16,6 +16,7 @@
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
 mod class;
+mod classed;
 mod different;
 mod each;
 mod persist;
@@ -27,6 +28,8 @@ use gx_ir::filter::{CardType, Filter};
 use gx_ir::mana::ManaMore;
 use gx_ir::value::Value;
 
+/// The five colours in W U B R G order (CR 105.1).
+const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
 /// The unit key's attribute nibble: the unit may pay generic pips
 /// (`gx_state::event::mana::GENERIC`).
 const GENERIC: u16 = 2;
@@ -73,15 +76,19 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     }
     let any_units = x.mana.iter().filter(|(m, _)| *m == Mana::Any).count();
     // One mana of any colour is split into one ability per colour first
-    // (`routine::mana_choices`, CR 605.1a): left here, it is no mana ability.
+    // (`routine::mana_choices`, CR 605.1a): left here, it is of no mana ability.
     // Multiple `(Mana::Any, 1)` entries are per-unit choices ("in any
     // combination of colours") compiled via `CHOOSE_VALUE` below.
-    if any_units == 1
-        || (any_units > 1 && (x.mana.len() != any_units || x.mana.iter().any(|&(_, n)| n != 1)))
+    if any_units >= 1
+        && (x.mana.len() != any_units || any_units > 1 && x.mana.iter().any(|&(_, n)| n != 1))
     {
         return Err("compile:mana any colour outside a mana ability".into());
     }
     let class = class::of(x.only.as_ref(), t.st)?;
+    if let [(Mana::Any, n)] = x.mana[..] {
+        // One colour for all of it, chosen as the effect resolves (CR 106.1, 608.2d).
+        return classed::pick(&FIVE, n, class, c, t);
+    }
     if any_units > 1 {
         return each_unit(any_units, class, c, t);
     }
@@ -175,7 +182,6 @@ fn rider_units(
 /// with restriction `class` (0 for unrestricted) via `CHOOSE_VALUE` (CR 106.1,
 /// 605.3b).
 fn each_unit(units: usize, class: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
     let d = t.reg()?;
     let e = t.reg()?;
     let mut offs = [0usize; 5];
@@ -270,7 +276,6 @@ fn counted_pick(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
     let n = super::amount(count, c, t)?;
     let shift = c.words.len();
     c.words.push(1 << 16);
@@ -331,6 +336,7 @@ pub(super) fn is_line(e: &Effect) -> bool {
             | Effect::AddManaDifferent(_)
             | Effect::AddManaDifferentMore(_)
             | Effect::AddManaPersists(..)
+            | Effect::AddManaOnly(..)
             | Effect::AddManaFor(..)
     )
 }
@@ -352,6 +358,12 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         Effect::AddManaDifferent(n) => different::line(*n, 0, c, t)?,
         Effect::AddManaDifferentMore(x) => different_more(x, c, t)?,
         Effect::AddManaPersists(inner, d) => persist::line(inner, *d, c, t)?,
+        Effect::AddManaOnly(made, only) => {
+            if class::chosen(only).is_some() {
+                return Err("compile:mana chosen type".into());
+            }
+            classed::line(made, class::of(Some(only), t.st)?, c, t)?;
+        }
         // CR 106.4: that player's pool, and that player's choice of the type.
         Effect::AddManaFor(who, made) => {
             let to = super::value::player(who, t)?;

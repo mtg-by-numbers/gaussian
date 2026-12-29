@@ -105,7 +105,7 @@ fn a_ban_names_what_it_bans() {
 /// The other costs mana is made for, each by its own name.
 #[test]
 fn a_purpose_is_a_cost_of_its_own() {
-    let purpose = |p: &str| lower(&format!(r#"{{"Purpose":{p}}}"#)).map(|o| o.purpose);
+    let purpose = |p: &str| lower(&format!(r#"{{"Purpose":{p}}}"#)).map(|o| o.purposes);
     let colourless = r#"{"CostContaining":{"kind":"Term","args":{"family":"ManaSymbol","form":"ManaCostC","operands":[]}}}"#;
     let creature = format!(r#"{{"TurnFaceUp":{CREATURE}}}"#);
     for (p, want) in [
@@ -116,10 +116,11 @@ fn a_purpose_is_a_cost_of_its_own() {
         (r#""ClassLevel""#, Purpose::ClassLevel),
         (r#""UnlockDoor""#, Purpose::UnlockDoor),
         (r#"{"AbilityKeyword":"Equip"}"#, Purpose::Equip),
+        (r#"{"AbilityKeyword":"PowerUp"}"#, Purpose::PowerUp),
         (colourless, Purpose::CostWithColourless),
         (&creature, Purpose::TurnFaceUp(Filter::Type(CardType::Creature))),
     ] {
-        assert_eq!(purpose(p), Ok(Some(want)), "{p}");
+        assert_eq!(purpose(p), Ok(vec![want]), "{p}");
     }
     for p in [r#""Cycling""#, r#"{"AbilityKeyword":"Cycling"}"#] {
         assert_eq!(purpose(p), Err("shape:mana purpose".into()), "{p}");

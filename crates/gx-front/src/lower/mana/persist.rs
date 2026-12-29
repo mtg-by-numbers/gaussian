@@ -24,15 +24,15 @@ pub(super) fn lower(a: &Value) -> Option<Result<Effect, Refusal>> {
         Some("EndOfCombat") => Duration::EndOfCombat,
         _ => return Some(Err(shape("mana persists duration"))),
     };
+    Some(super::made(&unrestricted(a)?).map(|e| Effect::AddManaPersists(Box::new(e), until)))
+}
+
+/// The `AddMana` arguments `a` without their restriction.
+pub(super) fn unrestricted(a: &Value) -> Option<Value> {
     let Value::Obj(fields) = a else { return None };
-    let plain = Value::Obj(
-        fields
-            .iter()
-            .map(|(k, v)| match k.as_str() {
-                "restriction" => (k.clone(), Value::Null),
-                _ => (k.clone(), v.clone()),
-            })
-            .collect(),
-    );
-    Some(super::made(&plain).map(|e| Effect::AddManaPersists(Box::new(e), until)))
+    let plain = fields.iter().map(|(k, v)| match k.as_str() {
+        "restriction" => (k.clone(), Value::Null),
+        _ => (k.clone(), v.clone()),
+    });
+    Some(Value::Obj(plain.collect()))
 }

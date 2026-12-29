@@ -19,6 +19,42 @@ pub const SNOW: usize = 6;
 /// Index of the generic pip in [`Pips`].
 pub const GENERIC: usize = 7;
 
+/// How many `{X}` symbols the number `n` of a [`leg::X_MANA`] counts: its low four bits.
+#[inline]
+#[must_use]
+pub const fn x_symbols(n: u16) -> u8 {
+    (n & 0xF) as u8
+}
+
+/// The one colour of mana that may be spent on that X, as its place in [`Pips`]; `None` for any mana (CR 107.3a,
+/// 106.6). Bits 4 to 7 of `n`, one more than the place; the high byte is the least X
+/// ([`crate::spell_legs::least_x`]).
+#[inline]
+#[must_use]
+pub const fn x_colour(n: u16) -> Option<u8> {
+    match (n >> 4 & 0xF) as u8 {
+        0 => None,
+        c => Some(c - 1),
+    }
+}
+
+/// The place in [`Pips`] that X of a [`leg::X_MANA`] with the number `n` is paid in: its colour's, else generic.
+#[inline]
+#[must_use]
+pub const fn x_place(n: u16) -> usize {
+    match x_colour(n) {
+        Some(c) => c as usize,
+        None => GENERIC,
+    }
+}
+
+/// The number of a [`leg::X_MANA`] of `symbols` `{X}` that only mana in the place `colour` of [`Pips`] pays.
+#[inline]
+#[must_use]
+pub const fn x_leg(symbols: u8, colour: u8) -> u16 {
+    symbols as u16 | (colour as u16 + 1) << 4
+}
+
 mod flex;
 mod idle;
 mod total;
@@ -631,6 +667,8 @@ pub mod ability_sort {
     pub const OUTLAST: u8 = 5;
     /// Equip (CR 702.6a).
     pub const EQUIP: u8 = 6;
+    /// Gaining a level of a Class (CR 717.2a): an ability no trigger names.
+    pub const CLASS_LEVEL: u8 = 8;
     /// A mana ability with `{T}` in its cost that made mana (CR 106.12a): seen as it resolves, never what
     /// `Program::ability_sort` gives.
     pub const TAPPED_FOR_MANA: u8 = 7;
@@ -708,9 +746,9 @@ pub mod this;
 
 mod cond_row;
 pub use cond_row::{
-    ATTACKS_TURN, BECAME_TAPPED, Cond, DONE_THIS_TURN, GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE,
-    TARGETED_TURN, first_tapped, first_targeted, first_time, mana_spent, obj_turn_nth, tally_nth,
-    turn_history,
+    ATTACKS_TURN, BECAME_TAPPED, BLOCKED, Cond, DONE_THIS_TURN, GOT_CHARGE, GOT_COUNTER,
+    GOT_PLUS_ONE, TARGETED_TURN, first_tapped, first_targeted, first_time, mana_spent,
+    obj_turn_nth, tally_nth, turn_history,
 };
 
 pub mod tally;

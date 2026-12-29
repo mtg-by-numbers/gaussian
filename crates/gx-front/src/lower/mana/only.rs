@@ -7,6 +7,7 @@ use super::super::filter::filter;
 use super::super::{Refusal, kind, shape};
 use super::field;
 use crate::json::Value;
+use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, Relation};
 use gx_ir::mana::{Only, Purpose, Sources};
 
@@ -37,7 +38,19 @@ pub(super) fn read(r: &Value) -> Option<Result<Only, Refusal>> {
     )
 }
 
-/// Adds the clause `c` to `only`. Two clauses of one kind have no place.
+/// The production of the `AddMana` arguments `a` with the restriction `only` on what it makes, for one that is no
+/// list of units: a choice of other than the five colours, or a count (CR 106.1, 106.4). `None` for any other.
+pub(super) fn wrapped(a: &Value, only: &Only) -> Option<Result<Effect, Refusal>> {
+    let made = super::made(&super::persist::unrestricted(a)?);
+    let of = match &made {
+        Ok(Effect::AddManaChoice { colours, .. }) => colours != &super::FIVE,
+        Ok(Effect::AddManaCounted { .. } | Effect::AddManaCountedEach { .. }) => true,
+        _ => false,
+    };
+    of.then(|| made.map(|e| Effect::AddManaOnly(Box::new(e), Box::new(only.clone()))))
+}
+
+/// Adds the clause `c` to `only`. Two clauses of spells, or two of abilities, have no place.
 fn clause(c: &Value, only: &mut Only) -> Result<(), Refusal> {
     let bad = || shape("mana restriction");
     let Some([(k, v)]) = c.obj() else {
@@ -56,7 +69,10 @@ fn clause(c: &Value, only: &mut Only) -> Result<(), Refusal> {
             };
             only.abilities.replace(from).is_some()
         }
-        "Purpose" => only.purpose.replace(purpose(v)?).is_some(),
+        "Purpose" => {
+            only.purposes.push(purpose(v)?);
+            false
+        }
         "Persists" => return Err(shape("mana persists")),
         "WhenSpent" | "SpentOn" | "SpentGives" => return Err(shape("mana when spent")),
         "SpendAs" => return Err(shape("spend as")),
@@ -85,7 +101,11 @@ fn purpose(v: &Value) -> Result<Purpose, Refusal> {
         Some("UnlockDoor") => Purpose::UnlockDoor,
         _ => match v.obj() {
             Some([(k, f)]) if k == "TurnFaceUp" => Purpose::TurnFaceUp(filter(f)?),
-            Some([(k, w)]) if k == "AbilityKeyword" && w.str() == Some("Equip") => Purpose::Equip,
+            Some([(k, w)]) if k == "AbilityKeyword" => match w.str() {
+                Some("Equip") => Purpose::Equip,
+                Some("PowerUp") => Purpose::PowerUp,
+                _ => return Err(shape("mana purpose")),
+            },
             Some([(k, t)]) if k == "CostContaining" && colourless(t) => Purpose::CostWithColourless,
             _ => return Err(shape("mana purpose")),
         },

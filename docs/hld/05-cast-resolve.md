@@ -828,6 +828,15 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   the other side: every spell but those it names, every ability, every other
   cost. Any filter the engine reads is a class, so a union, a supertype, a mana
   value, an owner and the zone a spell is cast from are no cases of their own.
+  A cost that a card names (to foretell, to turn a permanent or a creature face up,
+  to unlock a door, to equip, to gain a Class level, a power-up, a disturb cost, a
+  cost with {C} in it) is one bit of the row (`mana_only::cost`), and who pays says
+  which bits its cost has (`masks::spell_costs`, `ability_costs`, `other_costs`). A
+  program with a 65th wording is refused by name as it is linked (`compile:mana
+  subtypes`), never given the class of another; the census and the tables made of
+  every card judge each card with a table of its own (`Subtypes::next_judged`).
+  Any production can be restricted (`Effect::AddManaOnly`): a fixed one, a choice
+  of one type, a counted one.
   A payment's `admit` mask (a `u128`) holds the classes that pay for it, and one
   judge fills it (`control/admit/masks.rs`: `mask_of` for a spell, `source_mask`
   for an ability, `cost_mask` for any other cost), which the listing
@@ -2227,6 +2236,12 @@ instead (`Casting::symbols`, CR 118.9). The list tells the search every way to
 pay them, also for a cast from a graveyard or the library
 (`question::offered::spell`).
 
+Where only mana of one colour may be spent on the `{X}` of an activated ability (CR 107.3a, 106.6),
+bits 4 to 7 of the `X_MANA` leg's number name the colour (`spell::x_place`), and `activate::xcost` adds
+the announced X to that colour's place in the total, not to the generic part. The most X that is offered, the
+locked total and the payment then read one cost, and no unit of mana is judged twice. The rest of the cost is
+paid with any mana.
+
 An activated ability whose cost is its source's mana cost (CR 118.6, 202.1,
 602.2b; a granted encore paid with the card's own cost) carries the leg
 `spell_legs::MANA_COST_OF_SOURCE`. The decode of a granted ability
@@ -2343,6 +2358,16 @@ frame's `ability` word (`price::RETRACED`) and not by the cast-as mode, which st
 prototype's. The card discarded is a second part of the cost beside the face's own (`costs::own_legs`): of the
 two, a part of the hand that fewer cards can pay comes first (`costs::own_first`), and one card pays for one part
 (`given::both_paid`): a cost of the card's own, a buyback for example, is offered only if a card is left (CR 118.3).
+
+Escape, harmonize and mayhem that a card was given cost its own mana cost, so each face has them at that face's
+(`given::costed`, CR 702.138a, 702.180a, 702.187b): face nibbles 1 to 12 under `FLASHBACK`, three faces for escape
+with the fewest cards to exile, escape with the most, harmonize and mayhem. Each is an alternative cost, so no other
+one is asked for (CR 118.9a). On the stack the card has the ability no more, and the frame's `ability` word says what
+it is cast for (`price::HOW`): the number of cards escape exiles, 1 to 5, or one of the other two. The face keeps its
+own cast-as mode; with harmonize the mode is a given flashback's, which exiles the card. The spell's own cost is paid
+before the cards for escape are exiled, so a card discarded for it can be one of them (CR 601.2h), and the listing
+counts it unless it would be exiled instead (`escape::beside`, CR 614.6). The spell is designated as escaped only where its card prints escape too, as only such
+a card asks (CR 702.138b).
 
 For a face-down cast the question is what the card would be given once it is turned face down, a 2/2 creature card
 with no name and no subtypes (CR 601.3e, 702.37c): `given::given_down` asks a walk of the layers that commits

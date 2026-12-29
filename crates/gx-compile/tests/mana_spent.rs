@@ -206,3 +206,35 @@ fn enter_counter_per_kick_compiles_to_the_kicks_mode() {
     let row = layout::compile(&card, &Subtypes::default()).expect("card compiles");
     assert_eq!(row.enter.entry().counted().map(|c| c.cmp), Some(counted::KICKS));
 }
+
+/// CR 602.2b: the mana kept is the mana spent to cast the permanent, so its activated ability can't ask it
+/// ("if three colours of mana were spent to activate this ability").
+#[test]
+fn an_activated_ability_that_asks_the_mana_spent_on_its_source_refuses() {
+    use gx_ir::cost::{Cost, CostPart};
+    let body = Body {
+        effects: vec![gain(Value::Expr(Box::new(Expr::ManaSpentColours(
+            ObjRef::Source,
+        ))))],
+        ..Default::default()
+    };
+    let ability = Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Mana(ManaCost {
+                generic: 3,
+                ..Default::default()
+            })],
+        },
+        limits: Default::default(),
+        body,
+    };
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![ability],
+        ..Default::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default()).err(),
+        Some("engine:mana spent to activate".to_owned())
+    );
+}

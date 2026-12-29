@@ -27,7 +27,8 @@ use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone;
 use gx_view::ce::linked::{
-    Asker, COPIED, cards, old_tag_fits, origin_now, origin_of, owner_in_exile, tagged_in_exile,
+    Asker, COPIED, cards, is_tie, old_tag_fits, origin_now, origin_of, owner_in_place,
+    tagged_in_exile,
 };
 use gx_view::chars::chosen::Choices;
 use gx_view::chars::pairs::Cells;
@@ -39,8 +40,8 @@ use super::At;
 /// Words of the member bitmap: one bit per slot, and a tag's slot field is
 /// 12 bits wide ([`crate::trigger::link::tag`]).
 const MEMBER_WORDS: usize = 4096 / 64;
-/// Whether nothing can read the card link `rec` any more, `named` telling whether something that
-/// waits names an object of a tag: the card has left exile (CR 400.7), or the object that exiled it is
+/// Whether nothing can read the link `rec` any more, `named` telling whether something that
+/// waits names an object of a tag: the card has left exile, or the token the battlefield (CR 400.7), or the object that exiled or created it is
 /// gone and nothing waits that still asks for the cards exiled with it (CR 113.7a, 607.2a).
 pub(crate) fn is_over(
     cells: Cells<'_>,
@@ -52,7 +53,7 @@ pub(crate) fn is_over(
         s.is_some_and(|s| s.zone != zone::NONE && (s.incarnation & 0x000F == low || old_tag_fits()))
     };
     // The tag of the exiler, and whether it is still that object.
-    let (by, here) = if owner_in_exile(cells, rec).is_some() {
+    let (by, here) = if owner_in_place(cells, rec).is_some() {
         (rec.value, live(rec.value & 0x0FFF, rec.value >> 12))
     } else if tagged_in_exile(cells, rec).is_some() {
         let o = ObjRef::from_u32(rec.owner);
@@ -65,14 +66,14 @@ pub(crate) fn is_over(
 }
 
 /// Whether the row `rec` of [`LINK_ORIGIN`] or [`MADE_UNLINKED`] tells nothing any more (CR 400.7, 607.5): its owner is
-/// neither on the stack nor a card in exile that a card link still names.
+/// neither on the stack nor what a link still names: a card in exile or a token.
 pub(crate) fn origin_is_over(cells: Cells<'_>, rec: &LinkedAbilityRecord) -> bool {
     let (slots, links, free, n) = cells;
     let o = ObjRef::from_u32(rec.owner);
     let at = gx_state::store::resolve(slots, o).and_then(|si| slots.get(usize::from(si)));
     let of_it = |l: &LinkedAbilityRecord| {
-        let card = owner_in_exile(cells, l).or_else(|| tagged_in_exile(cells, l));
-        l.link <= crate::marks::link::CARD.1 && card == Some(o)
+        let card = owner_in_place(cells, l).or_else(|| tagged_in_exile(cells, l));
+        is_tie(l.link) && card == Some(o)
     };
     !at.is_some_and(|s| {
         s.zone == zone::stack(n)

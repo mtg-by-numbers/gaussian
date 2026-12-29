@@ -2,7 +2,7 @@
 
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Effect, Players, Recipient, Target, TargetKind};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::Seats;
@@ -91,7 +91,8 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             }
             Effect::MakePrinted(x) => {
                 let on = x.on.map(|p| Recipient::Players(PlayerSet::One(p)));
-                classify_recipient(on.as_ref(), targets, multi, player_arms);
+                let it = x.it.map(|o| Recipient::Objects(ObjSet::One(o)));
+                classify_recipient(on.or(it).as_ref(), targets, multi, player_arms);
             }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }

@@ -96,6 +96,7 @@ fn every_card_that_sets_a_chosen_type_reads_the_choice() {
             .any(|p| p.from_regs && matches!(p.op, Op::SetCreatureTypes(_)))
     };
     for l in run.cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let Ok(rows) = layout::compile_lowered(&faces, l.layout, &[], None, &st) else {
             continue;

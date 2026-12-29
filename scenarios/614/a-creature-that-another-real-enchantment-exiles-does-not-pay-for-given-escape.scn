@@ -1,0 +1,35 @@
+# An enchantment exiles every card that would go to a graveyard (CR 614.6). The creature sacrificed
+# for the spell's own cost is then none of the three that escape exiles, so with two others there is no cast; with
+# three there is.
+scenario a-creature-that-another-real-enchantment-exiles-does-not-pay-for-given-escape
+cites 614.6 702.138a
+source cr-rule 614.6
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Lock Warden" oracle 37dc566e-a91a-448c-9967-b178a93ffb62
+def "Taken Form" oracle e4fb97b5-0d4a-4c9a-bd51-42ff723b5854
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quiet Yard" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+autopay
+card p1 battlefield "Lock Warden" as @giver
+card p1 graveyard "Taken Form" as @a
+card p1 battlefield "Plain Cub" as @c
+card p2 battlefield "Quiet Yard" as @l
+card p2 battlefield "Moss Cub" as @host
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 hand "Plain Cub" as @h
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a given-escape

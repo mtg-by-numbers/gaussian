@@ -1,0 +1,25 @@
+# A real instant (Oracle id 132401fb-6754-4190-9c85-1e57e7f63ed6) has one target however often it
+# is kicked. With no creature on the battlefield it is not castable.
+scenario a-real-multikicked-spell-needs-its-first-target
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 132401fb-6754-4190-9c85-1e57e7f63ed6
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 battlefield "Plain Forest" as @forest
+mana p1 {G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+not-castable @spell

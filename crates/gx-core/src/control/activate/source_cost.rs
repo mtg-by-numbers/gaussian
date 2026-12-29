@@ -19,7 +19,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#total-cost-6012f).
 
-use gx_prog::spell::{Ability, FlexPip};
+use gx_prog::spell::{Ability, FlexPip, Leg};
+use gx_prog::spell_legs::{MANA_COST_OF_SOURCE, OF_ITS_CARD};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -31,15 +32,21 @@ use super::super::{Ctx, FrameRef, GameStore};
 
 /// The face whose mana cost the object in `slot` has: of a permanent as `chars::devotion::cost_face` reads
 /// its copiable values (CR 707.2), elsewhere the card's own printed face. `None` for an object with no mana
-/// cost, a face-down one's too (CR 118.6, 202.1b, 708.2).
+/// cost, a face-down one's too (CR 118.6, 202.1b, 708.2), unless `ab` turns it up for the cost printed on its card (CR
+/// 701.40b, 701.58b).
 fn face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
+    ab: &Ability<'_>,
 ) -> Option<(u16, u8)> {
     let prog = cx.env.derive.prog;
     let r = cx.g.regions();
     let si = usize::from(slot);
     let s = r.slots.get(si).copied()?;
+    let printed = |l: &Leg| l.kind == MANA_COST_OF_SOURCE && l.n == OF_ITS_CARD;
+    if ab.costs.iter().any(printed) {
+        return Some((s.card, 0));
+    }
     // Engine point (CR 707.2): wrong, a copy's mana cost is its own card's.
     if s.zone == zone::battlefield(r.n) && !gx_state::mutant::on("source-cost-of-a-copy-is-printed")
     {
@@ -67,7 +74,7 @@ pub(super) fn of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     gx_state::store::resolve(cx.g.regions().slots, src)?;
     let prog = cx.env.derive.prog;
-    let face = face(cx, src.slot)?;
+    let face = face(cx, src.slot, &ab)?;
     Some(with_source_cost(prog, Some(face), ab))
 }
 
@@ -92,7 +99,7 @@ pub(super) fn in_frame<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     let prog = cx.env.derive.prog;
     let slot = frame_slot(cx, f);
-    let face = face(cx, slot);
+    let face = face(cx, slot, &ab);
     with_source_cost(prog, face, ab)
 }
 
@@ -111,7 +118,7 @@ pub(super) fn flex<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     {
         return &[];
     }
-    face(cx, slot).map_or(&[], |(card, f)| prog.flex_pips(card, f))
+    face(cx, slot, ab).map_or(&[], |(card, f)| prog.flex_pips(card, f))
 }
 
 /// [`flex`] for the source of the `Activate` frame `f`.
@@ -136,5 +143,5 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    !has_source_cost(ab) || face(cx, slot).is_some()
+    !has_source_cost(ab) || face(cx, slot, ab).is_some()
 }

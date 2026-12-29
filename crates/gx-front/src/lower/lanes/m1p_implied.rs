@@ -280,6 +280,53 @@ fn merged(kept: &Value, specs: Vec<Value>, player: bool) -> Option<Value> {
     Some(Value::Obj(spec.collect()))
 }
 
+/// The ability `a` with each two words that share one limit ("up to three target creatures or creature
+/// cards in graveyards") made the one word they are (CR 115.1, 601.2c): objects of one kind and those of
+/// another, chosen in any mix, each two spec the next to the other and each with that same count.
+pub(super) fn one_limit(a: &Value) -> Option<Value> {
+    use super::m1_t4::{field_mut, inner};
+    let mut out = a.clone();
+    let args = field_mut(inner(&mut out)?, "args")?;
+    let list = field_mut(field_mut(args, "announcement")?, "targets")?;
+    let [first, second] = list.arr()? else {
+        return None;
+    };
+    let [limit] = second.get("constraints")?.arr()? else {
+        return None;
+    };
+    let plain = |k: &str| null(first.get(k)) && null(second.get(k));
+    if limit.get("SharesLimitWith").and_then(Value::int) != Some(0)
+        || first.get("count") != second.get("count")
+        || !empty(first.get("constraints"))
+        || !(plain("chooser") && plain("distribute") && plain("players"))
+    {
+        return None;
+    }
+    *list = Value::Arr(vec![merged(first, vec![first.clone(), second.clone()], false)?]);
+    both_words(field_mut(args, "body")?).then_some(out)
+}
+
+/// Makes each "those of both words" in `v` the first word, and says whether nothing in `v` names one alone.
+fn both_words(v: &mut Value) -> bool {
+    let word = |v: &Value, p: i64| kind(v) == Some("Targets") && args(v).int() == Some(p);
+    if kind(v) == Some("Union")
+        && let Some([a, b]) = args(v).arr()
+        && word(a, 0)
+        && word(b, 1)
+    {
+        *v = a.clone();
+        return true;
+    }
+    if matches!(kind(v), Some("Targets" | "Target")) {
+        return false;
+    }
+    match v {
+        Value::Arr(xs) => xs.iter_mut().all(both_words),
+        Value::Obj(m) => m.iter_mut().all(|(_, x)| both_words(x)),
+        _ => true,
+    }
+}
+
 /// What [`target_zone`] says of a spec of one player.
 const PLAYER: &str = "Player";
 

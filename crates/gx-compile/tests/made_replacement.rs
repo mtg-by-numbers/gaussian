@@ -14,7 +14,7 @@ use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{
-    BodyAct, BodyStep, DamageHow, MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo, RedirectTo, RiderThen,
+    BodyAct, BodyOn, BodyStep, BodyWhen, DamageBody, DamageHow, MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo, RedirectTo, RiderThen,
 };
 use gx_ir::value::Value;
 use gx_prog::op::disassemble;
@@ -27,6 +27,7 @@ fn all_damage() -> MadeReplacement {
         until: Duration::EndOfTurn,
         once: false,
         amount: None,
+        whole: false,
         chosen: None,
     }
 }
@@ -222,7 +223,7 @@ fn an_edit_is_the_code_of_a_printed_one() {
 fn a_printed_replacement_is_made_for_a_turn() {
     let made = |repl, on, once| {
         let until = Duration::EndOfTurn;
-        compile_effect(Effect::MakePrinted(Box::new(MadePrinted { repl, on, until, once })))
+        compile_effect(Effect::MakePrinted(Box::new(MadePrinted { repl, on, it: None, until, once, whole: false })))
     };
     let draw = |players, act| Repl::DrawInstead {
         players,
@@ -245,6 +246,33 @@ fn a_printed_replacement_is_made_for_a_turn() {
     assert_eq!(made(draw(other, BodyAct::Draw), None, false).err().as_deref(), why);
 }
 
+/// CR 614.6, 800.4b: an effect in place of damage lasts when its maker has left, so one that only its maker carries
+/// out refuses; a destruction needs nobody, and a prevention holds whatever becomes of the rest.
+#[test]
+fn an_effect_in_place_of_damage_does_not_need_its_maker() {
+    let made = |act, prevents, whole| {
+        let repl = Repl::DamageBody(Box::new(DamageBody {
+            sources: Filter::Any,
+            objects: Some(Filter::SameObject(ObjRef::Source)),
+            players: None,
+            kind: DamageClass::Any,
+            when: BodyWhen::Always,
+            prevents,
+            steps: vec![BodyStep { act, times: 0, fixed: 1, prevented: false }],
+        }));
+        let (it, until) = (Some(ObjRef::Target(0)), Duration::EndOfTurn);
+        let x = MadePrinted { repl, on: None, it, until, once: true, whole };
+        compile_effect(Effect::MakePrinted(Box::new(x)))
+    };
+    let mill = BodyAct::Mill(BodyOn::You);
+    let why = Some("engine:made replacement only its maker does");
+    assert_eq!(made(mill.clone(), false, false).err().as_deref(), why);
+    let r = made(mill.clone(), true, false).expect("compiles");
+    assert_eq!(r.created[0].affected, filter::SELF);
+    let why = Some("engine:next damage of one time replaced");
+    assert_eq!(made(mill, true, true).err().as_deref(), why);
+}
+
 /// CR 614.11: what is done in place of a draw to come may be a routine of its own. The body row names the row of the
 /// face that holds it, which no event triggers; one that reads a target of the spell refuses.
 #[test]
@@ -258,7 +286,7 @@ fn a_draw_to_come_is_replaced_by_a_routine() {
             optional: false,
         };
         let until = Duration::EndOfTurn;
-        compile_effect(Effect::MakePrinted(Box::new(MadePrinted { repl, on: None, until, once: true })))
+        compile_effect(Effect::MakePrinted(Box::new(MadePrinted { repl, on: None, it: None, until, once: true, whole: false })))
     };
     let life = |p| Effect::GainLife(PlayerSet::One(p), Value::Fixed(3));
     let r = made(vec![life(PlayerRef::You)]).expect("compiles");

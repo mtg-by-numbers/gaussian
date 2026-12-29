@@ -295,15 +295,11 @@ pub(in crate::chars) trait Board: Sized {
     #[cold]
     #[inline(never)]
     fn doors_among(&self, e: &CeEntry, ctl: u8, gate: &Filter) -> i32 {
-        use gx_state::facts::{DOOR_0, DOOR_1, get};
         let f = self.facts();
         let sum = Cell::new(0);
         self.gated(e, 0, ctl, Some(gate), |_, si| {
             let w = f.slot_facts.get(si).copied().unwrap_or(0);
-            let open = i32::from(get(w, DOOR_0) != 0) + i32::from(get(w, DOOR_1) != 0);
-            // Engine point (CR 709.5, wrong): a Room with both doors unlocked has one.
-            let one = gx_state::mutant::on("static-doors-count-rooms");
-            sum.set(sum.get() + if one { open.min(1) } else { open });
+            sum.set(sum.get() + gx_state::facts::open_doors(w).cast_signed());
             true
         });
         sum.get()

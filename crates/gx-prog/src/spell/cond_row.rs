@@ -114,6 +114,9 @@ pub const GOT_COUNTER: u16 = 1 << 2;
 pub const GOT_PLUS_ONE: u16 = 1 << 3;
 /// As [`GOT_COUNTER`]: a charge counter.
 pub const GOT_CHARGE: u16 = 1 << 4;
+/// The bit of [`DONE_THIS_TURN`] that says that the creature was declared as a blocker (CR 509.1g). Written
+/// only in a program with a filter that asks ([`crate::side::DONE_THIS_TURN`]).
+pub const BLOCKED: u16 = 1 << 6;
 /// "For the first time each turn" of the event's permanent (CR 603.2): `bit` of [`DONE_THIS_TURN`], which
 /// the row holds as its value, is not noted from an earlier time, as this one is noted after the rows are
 /// heard.

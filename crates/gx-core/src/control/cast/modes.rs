@@ -535,7 +535,8 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
     let each = spell.targets.iter().zip(t).enumerate().take(rg.end());
-    for (i, (spec, v)) in each.filter(|e| rg.has(e.0)) {
+    let word = super::run::word_place(prog, spell).filter(|_| cx.env.run_words);
+    for (i, (spec, v)) in each.filter(|e| rg.has(e.0) && word != Some(e.0)) {
         // CR 601.2c: an "up to" target left unchosen is no illegal target.
         if !target::legal(cx, spec, v, (by, o.to_u32()), colours)?
             && !(v == crate::exec::UNCHOSEN

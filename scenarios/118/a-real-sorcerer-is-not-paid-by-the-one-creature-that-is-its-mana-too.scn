@@ -1,0 +1,27 @@
+# A real creature (Oracle id b326ccd5-8ad2-441c-9d73-82ee6390dd36) costs four mana. Its player has
+# two and one Elemental, which can be sacrificed for two more. It can't be sacrificed and exiled:
+# the spell isn't castable.
+scenario a-real-sorcerer-is-not-paid-by-the-one-creature-that-is-its-mana-too
+cites 118.3 701.4a
+source cr-rule 118.3
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle b326ccd5-8ad2-441c-9d73-82ee6390dd36
+def "Burst Elemental" oracle 7779525d-080d-4669-bb65-af532bf0983e
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 battlefield "Burst Elemental" as @burst
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @burst
+not-castable @spell

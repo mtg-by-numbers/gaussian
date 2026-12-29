@@ -79,6 +79,12 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ) {
         return false;
     }
+    // CR 118.9a: so is an escape, harmonize or mayhem cost the card was given.
+    if super::super::price::how(cx, f.at.into()).is_some()
+        && !gx_state::mutant::on("given-cost-and-another")
+    {
+        return false;
+    }
     // CR 118.9a: {2} instead of the mana cost is an alternative cost.
     !super::exile_permit::for_two(cx.g, o.slot) && alt_cast::offered(cx, f, o)
 }
@@ -194,7 +200,7 @@ pub(in crate::control::cast) fn alt_answer<
     let fl = fl | flag::ALT_ASKED | if v == 1 { flag::ALT } else { 0 };
     cx.set(at + FLAGS, 1, u64::from(fl))?;
     if v == 1 {
-        designate_alt(cx, o)?;
+        designate_alt(cx, o, None)?;
     }
     Ok(true)
 }
@@ -284,9 +290,9 @@ fn cost_of(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> u8 {
 /// object's facts carry to the permanent through `facts::CARRY_MASK`.
 ///
 /// Limit: past madness, the cost is the one PRINTED on the face ([`cost_of`]), not the one the
-/// permission used names. A cost that another card grants (an escape for a card with a sneak cost of its
-/// own, a foretold card with an alternative cost) would be written as the printed one. No card that
-/// grants one to such a face compiles; the first that does has to carry its cost here.
+/// permission used names. One that another card grants is `given`, as an escape (`given::costed::mark`); a foretold
+/// card with an alternative cost would be written as the printed one. No card that makes one of such a face
+/// compiles.
 pub(in crate::control::cast) fn designate_alt<
     J: Journal,
     L: FullLog + ?Sized,
@@ -295,6 +301,7 @@ pub(in crate::control::cast) fn designate_alt<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
+    given: Option<u8>,
 ) -> Result<(), StepError> {
     if alt_paid_of(cx.g, o) {
         return Ok(());
@@ -302,6 +309,7 @@ pub(in crate::control::cast) fn designate_alt<
     let prog = cx.env.derive.prog;
     let slot = cx.g.regions().slots.get(usize::from(o.slot));
     let cost = slot.map_or(0, |s| match s.cast_as {
+        _ if let Some(cost) = given => cost,
         MADNESS => alt::MADNESS,
         // Engine point (CR 601.3): wrong, a cast by its own permission leaves no mark.
         super::YARD if !gx_state::mutant::on("own-yard-cast-not-marked") => alt::OWN_YARD,

@@ -193,6 +193,9 @@ pub struct MadeReplacement {
     pub until: crate::continuous::Duration,
     /// Its first use ends it: "the next time" (CR 615.8).
     pub once: bool,
+    /// That one use is all the damage of one time, whatever its sources are, not the damage of one of
+    /// them: "the next time damage would be dealt to this creature" (CR 614.1a, 616.1).
+    pub whole: bool,
     /// It is used up by that much damage: "the next N damage" (CR 615.7).
     pub amount: Option<crate::value::Value>,
     /// The damage sources its controller chooses the one source of the event among as the effect is made
@@ -210,10 +213,15 @@ pub struct MadePrinted {
     /// The one player the effect names, whom [`repl`](Self::repl) then calls an opponent; `None`
     /// when it names nobody but its controller.
     pub on: Option<crate::filter::PlayerRef>,
+    /// The one object the effect names as the effect is made, which [`repl`](Self::repl) then calls its own
+    /// source (CR 611.2c); `None` when it names none.
+    pub it: Option<crate::filter::ObjRef>,
     /// When it ends (CR 611.2a).
     pub until: crate::continuous::Duration,
     /// Its first use ends it: "the next time".
     pub once: bool,
+    /// That one use is all the damage of one time ([`MadeReplacement::whole`]).
+    pub whole: bool,
 }
 
 /// The event a [`MadeReplacement`] replaces.
@@ -362,6 +370,8 @@ pub enum BodyAct {
     /// The controller follows this text right after the damage of that time, whose amount is its event's
     /// (CR 615.5): it may ask a player and read what it did. The step is the only one of its body.
     Run(Box<crate::effect::Body>),
+    /// What the damage would be dealt to is destroyed (CR 701.8a).
+    Destroy,
 }
 
 /// A number read as the damage would be dealt (CR 614.6, 615.1).

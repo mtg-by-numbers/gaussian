@@ -81,7 +81,7 @@ pub const NOT_AMOUNTS: [(Opcode, &str); 30] = [
     (Opcode::Designate, "a designation's value"),
     (
         Opcode::Cast,
-        "a mana value cap, 0xFFFF for none, or with `FACE_FILTER` a filter",
+        "a mana value cap, 0xFFFF for none, with `FACE_FILTER` a filter, or with `BY` a seat",
     ),
     (
         Opcode::ChooseNumber,

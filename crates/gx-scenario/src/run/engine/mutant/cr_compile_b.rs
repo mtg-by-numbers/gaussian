@@ -115,6 +115,14 @@ group! {
     /// exiled card": one chosen as the ability resolves is not, so nothing
     /// returns (wrong, CR 607.2a).
     ChosenExileUnlinked,
+    /// Of the tokens an ability creates at once only the first is linked to the one that asks for those "created
+    /// with" its source (wrong, CR 607.2c).
+    OnlyFirstTokenLinked,
+    /// "Blocked this turn" holds only while the creature is blocking, and of one that was put onto the
+    /// battlefield blocking (wrong, CR 509.1g).
+    BlockedThisTurnIsBlocking,
+    /// "Controlled since the turn began" holds of every permanent (wrong, CR 302.6).
+    SinceTurnBeganIsAlways,
     /// The cards of a look put back on top or on the bottom skip the looker's
     /// order choice and stay in slot order (wrong, CR 401.4).
     LookOrderIgnored,
@@ -440,6 +448,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-card-chosen-from-the-hand-is-shuffled-into-the-library"],
     ),
     (
+        M::OnlyFirstTokenLinked,
+        &["607.2c"],
+        &["a-real-creature-exiles-both-tokens-it-created-where-one-is-doubled"],
+    ),
+    (
+        M::BlockedThisTurnIsBlocking,
+        &["509.1g"],
+        &[
+            "a-real-sacrifice-asks-for-what-blocked-though-it-left-combat",
+            "a-real-spell-shrinks-every-creature-that-blocked-though-one-left-combat",
+        ],
+    ),
+    (
+        M::SinceTurnBeganIsAlways,
+        &["302.6"],
+        &[
+            "a-real-creature-is-sacrificed-unless-it-attacked-or-came-this-turn",
+            "a-real-enchantment-asks-for-a-creature-controlled-since-the-turn-began",
+        ],
+    ),
+    (
         M::ChosenExileUnlinked,
         &["607.2a"],
         &[
@@ -696,6 +725,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::put_from_hand",
     ),
     (M::ChosenExileUnlinked, "gx-compile::routine::linked"),
+    (M::OnlyFirstTokenLinked, "gx-compile::routine::linked"),
+    (M::BlockedThisTurnIsBlocking, "gx-compile::filter"),
+    (M::SinceTurnBeganIsAlways, "gx-compile::filter"),
     (M::LookOrderIgnored, "gx-compile::routine::m1p_look"),
     (M::EveryCardTakeIsOptional, "gx-front::lower::library::look_read"),
     (M::MaySetAsksYesNo, "gx-compile::routine::flow"),
@@ -830,6 +862,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
         M::ChosenCardsLibraryUnshuffled => "chosen-cards-library-unshuffled",
         M::ChosenExileUnlinked => "chosen-exile-unlinked",
+        M::OnlyFirstTokenLinked => "created-with-links-the-first",
+        M::BlockedThisTurnIsBlocking => "blocked-this-turn-is-blocking",
+        M::SinceTurnBeganIsAlways => "since-turn-began-is-always",
         M::LookOrderIgnored => "look-order-ignored",
         M::EveryCardTakeIsOptional => "every-card-take-is-optional",
         M::MaySetAsksYesNo => "may-set-yes-no",

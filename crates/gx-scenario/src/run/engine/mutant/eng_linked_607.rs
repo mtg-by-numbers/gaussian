@@ -38,6 +38,8 @@ group! {
     ResolutionNameUnread,
     /// A filter for the cards exiled with the source takes every card in exile (wrong, CR 607.2a).
     ExiledWithAny,
+    /// A filter for the tokens created with the source takes every token (wrong, CR 607.2c).
+    CreatedWithAnyToken,
     /// A source that has left the battlefield has no card exiled with it (wrong, CR 607.2a, 113.7a).
     ExiledWithForgetsTheGone,
     /// The links of an exiler that has left end at once, though a trigger of it still waits (wrong, CR
@@ -87,6 +89,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EmblemForgetsChosenType, "emblem-forgets-chosen-type"),
     (M::ResolutionNameUnread, "name-of-the-resolution-unread"),
     (M::ExiledWithAny, "exiled-with-any"),
+    (M::CreatedWithAnyToken, "created-with-any-token"),
     (
         M::ExiledWithForgetsTheGone,
         "exiled-with-source-must-be-there",
@@ -250,6 +253,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::ExiledWithAny, &["607.2a"], EXILED_WITH),
+    (M::CreatedWithAnyToken, &["607.2c"], CREATED_WITH),
     (
         M::ExiledWithForgetsTheGone,
         &["607.2a"],
@@ -284,6 +288,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
 ];
 
+/// The boards where a token that something else made stands beside those the source created.
+const CREATED_WITH: &[&str] = &[
+    "two-real-creatures-of-a-kind-each-exile-only-the-tokens-they-created",
+    "a-real-creature-that-was-a-copy-for-a-turn-still-exiles-the-token-it-created",
+    "a-real-enchantment-destroys-forty-tokens-it-created-and-no-other",
+];
+
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ChoiceBorrowedFromAnother, "gx-core::chosen"),
@@ -295,6 +306,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EmblemForgetsChosenType, "gx-core::exec"),
     (M::ResolutionNameUnread, "gx-core::chosen"),
     (M::ExiledWithAny, "gx-core::facts"),
+    (M::CreatedWithAnyToken, "gx-core::facts"),
     (M::ExiledWithForgetsTheGone, "gx-core::facts"),
     (M::LinksOfAGoneExilerFreed, "gx-core::control::links"),
     (M::EndedLinksStay, "gx-core::control::links"),

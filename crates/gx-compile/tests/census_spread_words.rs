@@ -291,6 +291,7 @@ fn pass() -> Option<&'static Pass> {
         );
         let mut out = BTreeMap::new();
         for l in cards.iter() {
+            st.next_judged();
             let Some((words, printed, printed_modes)) = want.get(&l.oracle_id) else {
                 continue;
             };

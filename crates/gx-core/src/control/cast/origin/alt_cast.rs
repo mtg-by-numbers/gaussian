@@ -436,7 +436,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(None);
     }
     cx.set(at, 1, u64::from(fl | flag::ALT_ASKED | flag::ALT))?;
-    super::designate_alt(cx, o)?;
+    super::designate_alt(cx, o, None)?;
     Ok(None)
 }
 

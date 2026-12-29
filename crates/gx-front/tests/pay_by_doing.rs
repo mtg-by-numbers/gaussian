@@ -796,3 +796,29 @@ fn an_act_is_a_question_of_whether_it_can_be_done() {
         assert_eq!(ir.contains("then: [May(["), f.oracle_id == ASKED, "{ir}");
     }
 }
+
+/// CR 118.12, 608.2d: exiled cards put into their owners' graveyards are one choice of all of them and one
+/// move; from a zone that is not the exile, or a count that is no number, the payment stays refused.
+#[test]
+fn exiled_cards_put_into_graveyards_are_one_pick_and_one_move() {
+    let then = [of_you("Draw", 1)];
+    let from = |zone: &str| {
+        format!(
+            r#"{{"ExiledToGraveyard":{{"kind":"Zone","args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Shared":"{zone}"}}}}}}}}"#
+        )
+    };
+    let two = format!(
+        r#"{{"Repeated":{{"part":{},"times":{}}}}}"#,
+        from("Exile"),
+        constant(2)
+    );
+    for part in [from("Exile"), two] {
+        let ir = format!(
+            "{:?}",
+            lowered(&[pay(&part, true, YOU), if_paid(&then, &[])]).expect("lowers")
+        );
+        assert!(ir.contains("cond: Can(") && ir.contains("Exile"), "{ir}");
+    }
+    let stack = refused(&[pay(&from("Stack"), true, YOU), if_paid(&then, &[])]);
+    assert!(stack.contains("ExiledToGraveyard"), "{stack}");
+}

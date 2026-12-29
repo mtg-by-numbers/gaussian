@@ -67,6 +67,7 @@ fn cost_order_census() {
         mut total,
     ) = (0, 0, 0, 0, 0, 0, 0);
     for c in cards.iter() {
+        st.next_judged();
         let compiles = layout::compile(&c.card, &st).is_ok();
         for a in &c.card.abilities {
             let Ability::Activated { cost, .. } = a else {

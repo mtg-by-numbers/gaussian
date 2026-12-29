@@ -1,0 +1,46 @@
+# Two of 6e62d553-d0d0-400e-a423-f0c3c1fdc911 pay the whole {1}{C} that the trigger of
+# d69c8c55-6433-4cc5-bdc7-9722f121b8e2 asks for as it resolves (CR 106.6, 118.12; ruling of
+# 2016-01-22).
+scenario two-real-drones-pay-a-cost-with-c-as-a-trigger-resolves
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Drone" oracle 6e62d553-d0d0-400e-a423-f0c3c1fdc911
+def "Stand-in Bearer" oracle d69c8c55-6433-4cc5-bdc7-9722f121b8e2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Drone" as @d1
+card p1 battlefield "Stand-in Drone" as @d2
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Bearer" as @bearer
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bearer
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 activate @d1
+p1 activate @d2
+p2 choose @bear
+
+[expect]
+zone @bear graveyard
+pool p1 0

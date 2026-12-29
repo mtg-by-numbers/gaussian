@@ -16,7 +16,8 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::filter::{
-    CardType, ChosenQuality, Colour, ColourAmong, Filter, ObjRef, Prop, Relation, Supertype, Zone,
+    CardType, ChosenQuality, Colour, ColourAmong, Filter, ObjRef, Prop, Relation, Supertype,
+    TurnFact, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
@@ -381,6 +382,27 @@ fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
+/// A fact of an object in this turn.
+fn turn_fact_lit(fact: TurnFact, neg: bool) -> Lit {
+    let status = |b, off| sig_lit(sig::STATUS + b, off);
+    match fact {
+        // CR 509.1g: the turn's mark says it. Wrong toggle: only a creature that is blocking now.
+        TurnFact::Blocked if crate::toggle::on("blocked-this-turn-is-blocking") => {
+            status(status::BLOCKING, neg)
+        }
+        TurnFact::Blocked => Lit::Atom(
+            atom::DONE_THIS_TURN,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            gx_prog::spell::BLOCKED as i16,
+        ),
+        // CR 302.6: the bit says that they did not. Wrong toggle: whenever it came.
+        TurnFact::ControlledSinceItBegan if crate::toggle::on("since-turn-began-is-always") => {
+            status(status::PERMANENT, neg)
+        }
+        TurnFact::ControlledSinceItBegan => status(status::SICK, !neg),
+    }
+}
+
 /// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
@@ -450,6 +472,7 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 [h::ANY, h::COMBAT][usize::from(*combat)] as i16,
             )));
         }
+        Filter::ThisTurn(fact) => return Some(Ok(turn_fact_lit(*fact, neg))),
         // CR 702.95b.
         Filter::Paired { with_source } => {
             let bit = if *with_source {
@@ -692,6 +715,7 @@ pub(super) fn literal(
         // CR 122.1: a count of counters, read where the engine fills it.
         Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link, neg),
+        Filter::CreatedWith => crate::routine::linked::created_with(neg),
         // CR 508.7a, 506.4: the creature was declared against the controller.
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // Handled by `turn_history_lit` and `state_lit` above, or no one literal.
@@ -743,6 +767,7 @@ pub(super) fn literal(
         | Filter::EnteredFrom(_)
         | Filter::ManaWasSpent
         | Filter::HasDealtDamage { .. }
+        | Filter::ThisTurn(_)
         | Filter::AttackedLastTurn { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
@@ -957,6 +982,30 @@ fn of_a_target(pf: &pf::Filter, fills: u16) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Refuses a filter that asks for two of the marks one bit of a candidate holds, and a trigger's for the one it
+/// can't have.
+fn one_mark(pf: &pf::Filter, site: Site) -> Result<(), Refusal> {
+    // CR 508.1: one bit says that it attacked in the last turn of the player the filter names.
+    if pf.last_attack().is_some_and(|of| pf.last_attack_of(of ^ 1)) {
+        return Err("engine:filter last turns of two players".into());
+    }
+    // CR 120.2a, 510.2: the same bit says that it has dealt the damage the filter names.
+    // CR 607.2a, 607.2c, 509.1g: and that the filter's source exiled or created it, or that it blocked.
+    if pf.has_dealt().count_ones()
+        + pf.done_this_turn().count_ones()
+        + u32::from(pf.last_attack().is_some())
+        + pf.links_asked()
+        > 1
+    {
+        return Err("engine:filter two marks of one bit".into());
+    }
+    // CR 607.2c, 400.7: the row that says what created a token goes with it, and comes after it entered.
+    if site == Site::TriggerSubject && pf.exiled_with() == Some(gx_prog::enter::CREATED_WITH_LINK) {
+        return Err("engine:a trigger on a token created with the source".into());
+    }
+    Ok(())
+}
+
 /// [`compile_with`] with `sx` holding what the caller computed beforehand
 /// (a routine's registers, CR 608.2h).
 pub(crate) fn compile_in(
@@ -977,14 +1026,7 @@ pub(crate) fn compile_in(
     if shared.iter().filter(|x| **x).count() > 1 {
         return Err("engine:filter blocking two objects".into());
     }
-    // CR 508.1: one bit says that it attacked in the last turn of the player the filter names.
-    if pf.last_attack().is_some_and(|of| pf.last_attack_of(of ^ 1)) {
-        return Err("engine:filter last turns of two players".into());
-    }
-    // CR 120.2a, 510.2: the same bit says that it has dealt the damage the filter names.
-    if pf.has_dealt().count_ones() + u32::from(pf.last_attack().is_some()) > 1 {
-        return Err("engine:filter two marks of one bit".into());
-    }
+    one_mark(&pf, site)?;
     // CR 608.2c: one place holds the event's object or the one a register names, never both.
     if pf.held_register().is_some() && pf.reads_event_ref() {
         return Err("engine:filter shares with two objects".into());

@@ -57,6 +57,9 @@ pub const ACTS_ON: u8 = 15;
 /// No table: some filter asks whether a permanent has ever dealt damage
 /// ([`crate::filter::atom::HAS_DEALT`]), so the first damage of each is kept on it (CR 120.2a).
 pub const HAS_DEALT: u8 = 16;
+/// No table: some filter asks whether something happened to an object this turn
+/// ([`crate::filter::atom::DONE_THIS_TURN`]), so each declared blocker is marked (CR 509.1g).
+pub const DONE_THIS_TURN: u8 = 18;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;

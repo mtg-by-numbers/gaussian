@@ -23,8 +23,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Program;
 
 use super::super::price;
-use super::top_permit::faces::option;
-use super::{RETRACE, YARD};
+use super::{RETRACE, YARD, own_mode};
 use crate::control::{Ctx, GameStore};
 
 /// Face nibble marking a [`YARD`] cast operand as a retrace cast (plain yard
@@ -105,12 +104,7 @@ pub(in crate::control::cast) fn begin<G: EmitStore + ?Sized>(
     if as_ != RETRACE {
         return (face, as_, price::OWN);
     }
-    let card = g.regions().slots.get(usize::from(slot)).map(|s| s.card);
-    let own = card
-        .filter(|_| face != 0)
-        .and_then(|c| (0..3).find_map(|i| option(prog, (c, true), i).filter(|&(f, _)| f == face)))
-        .map(|(_, own)| own)
-        .filter(|&own| own != cast_as::NORMAL);
+    let own = own_mode(prog, g, (slot, face));
     (face, own.unwrap_or(RETRACE), price::RETRACED)
 }
 

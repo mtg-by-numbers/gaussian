@@ -248,6 +248,7 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::ConvokedSource
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
+        | Filter::ThisTurn(_)
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
         | Filter::ArrivedThisTurn(_)

@@ -159,7 +159,7 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
     let legs = card.map_or(&[][..], |c| cx.env.derive.prog.suspend_flex(c));
-    Ok(affordable_legs(cx, seat, (slot, cost, legs), pot)?.then_some(cost))
+    Ok(affordable_legs(cx, (seat, COST_KEY_SUSPEND), (slot, cost, legs), pot)?.then_some(cost))
 }
 
 /// Collects the hand slots that may hold a suspend, foretell, or plot card in

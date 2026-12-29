@@ -196,6 +196,7 @@ pub(crate) fn list_cards() -> Result<(), String> {
     let st = gx_compile::filter::Subtypes::default();
     let mut out = String::new();
     for l in all.iter().filter(|l| !l.is_meld_result()) {
+        st.next_judged();
         if let Ok(row) = gx_compile::layout::compile(&l.card, &st) {
             let id = gx_compile::layout::identity_of(&[&l.card]);
             out += &format!(

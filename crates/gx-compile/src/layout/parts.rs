@@ -19,7 +19,7 @@ pub(crate) use legs::sole;
 pub(super) use legs::{announced, check_announced, check_counter_pick, check_untap, least_x};
 pub(crate) use legs::{
     helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason, self_leaving_last,
-    with_helpers,
+    with_helpers, x_of,
 };
 pub(super) use xtarget::{
     ability_modal_targets, announces_x, has_x, modal_check, records_x, trigger_targets,
@@ -106,6 +106,7 @@ fn base(b: TargetBase) -> TargetKind {
         TargetBase::Player => TargetKind::Player,
         TargetBase::Object(z) => TargetKind::Object(z),
         TargetBase::Any => TargetKind::Any,
+        TargetBase::Either(a, b) => TargetKind::Either(a, b),
     }
 }
 
@@ -910,7 +911,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.targets = ts;
     // Read `up_to` from `&b.targets` before `kicked::promote` turned kicked-only
     // `UpTo` slots into `KickedOnly`, so kicked optional words keep their mask.
-    row.up_to = super::upto::mask(&b.targets) | extra;
+    row.up_to = super::upto::mask(&b.targets) & !super::upto::needed(b) | extra;
     row.counts = super::upto::counts(b)?;
     row.run_word = crate::routine::run_index(b);
     row.totals = super::upto::totals(b)?;

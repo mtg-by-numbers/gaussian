@@ -29,6 +29,9 @@ pub enum TargetBase {
     /// A creature, planeswalker or battle on the battlefield, or a player
     /// (CR 115.4, "any target"). With the filter `Filter::Permanent`, any permanent or a player.
     Any,
+    /// An object in either of two zones, as [`TargetKind::Either`] ("up to three target creatures or
+    /// creature cards in graveyards").
+    Either(Zone, Zone),
 }
 
 /// What one target may be (CR 115.1).

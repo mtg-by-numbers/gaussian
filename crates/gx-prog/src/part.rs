@@ -266,7 +266,7 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 73;
+pub const COUNT: usize = 74;
 
 use flag::{ANYONE, CAST, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
 use from::{FIELD, HAND, YARD};
@@ -346,6 +346,7 @@ parts! {
     EXILE_GRAVEYARD = 70: Give All YARD, Exile, 0;
     HELPED = 71: Nothing Nobody 0, Stays, KEEPS_X | CAST;
     REMOVE_COUNTERS_SELF_X = 72: Take Source FIELD, Stays, KEEPS_X, as REMOVE_COUNTERS_SELF;
+    BEHOLD_EXILE = 73: Give Pick FIELD | HAND, Exile, CAST;
 }
 
 /// The entry of kind `k`; [`NONE`] for a number that names none.

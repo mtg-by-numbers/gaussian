@@ -1,0 +1,55 @@
+# The mana of 0a0d25a8-4f28-453b-9270-4d449fe0ca65, as much as its power, pays for a creature
+# spell with mana value 4 or greater or with {X} in its mana cost, X zero as well, and for no
+# other (CR 106.6, 202.3e; ruling of 2024-07-26).
+scenario a-real-frogs-mana-pays-large-creature-spells-and-those-with-x
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Helga" oracle 0a0d25a8-4f28-453b-9270-4d449fe0ca65
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Hydra" oracle 38517711-e570-4337-b269-addcf8bfdd74
+def "Stand-in Mystic" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Trick" oracle 0ff78353-a26e-4b5a-948d-1c3b41d2dd1f
+
+[setup]
+card p1 battlefield "Stand-in Helga" as @h counter +1/+1 1
+card p1 hand "Stand-in Wurm" as @wurm
+card p1 hand "Stand-in Hydra" as @hydra
+card p1 hand "Stand-in Mystic" as @one
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Trick" as @trick
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @wurm
+castable @hydra
+not-castable @one
+not-castable @bear
+not-castable @trick
+
+[actions]
+p1 activate @h ability 4
+
+[expect]
+pool p1 4
+castable @wurm
+castable @hydra
+not-castable @one
+not-castable @bear
+not-castable @trick
+
+[actions]
+p1 cast @wurm
+
+[expect]
+zone @wurm stack
+pool p1 0

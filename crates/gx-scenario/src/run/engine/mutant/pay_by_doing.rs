@@ -49,6 +49,8 @@ group! {
     GainedAgainByItsControllerIsNothing,
     /// An act that can't be done is offered, or counts as done (wrong, CR 118.3, 118.12, 608.2d).
     ActAlwaysPossible,
+    /// Of two exiled cards an act puts into graveyards only one is put (wrong, CR 118.3, 608.2c).
+    PayByDoingExiledPutsOne,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -78,6 +80,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-choose-a-colour-of-another-seat-asks-only-its-controller",
             "a-real-golem-sleeps-on-when-its-price-was-refused",
             "a-real-opponent-who-draws-nothing-lets-the-spirit-grow",
+            "a-real-processor-that-declines-makes-nobody-discard",
         ],
     ),
     (
@@ -187,6 +190,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-return-costs-as-many-counters-as-the-mana-value",
             "a-real-elemental-heals-nobody-when-no-counter-comes-off",
             "a-real-automaton-with-one-counter-around-asks-nothing",
+            "a-real-processor-with-no-exiled-card-of-an-opponent-asks-nothing",
+            "a-real-processor-that-needs-two-exiled-cards-asks-nothing-for-one",
+        ],
+    ),
+    (
+        M::PayByDoingExiledPutsOne,
+        &["118.12"],
+        &[
+            "a-real-processor-puts-two-exiled-cards-into-two-graveyards",
+            "a-real-processor-that-needs-two-exiled-cards-asks-nothing-for-one",
+            "a-real-processor-counters-a-spell-for-two-exiled-cards",
         ],
     ),
 ];
@@ -241,6 +255,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::seam::gain_control",
     ),
     (M::ActAlwaysPossible, "gx-compile::routine::flow::may"),
+    (M::PayByDoingExiledPutsOne, "gx-front::lower::pay"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -262,5 +277,6 @@ pub const fn toggle(m: M) -> &'static str {
         }
         M::GainedAgainByItsControllerIsNothing => "gained-again-by-its-controller-is-nothing",
         M::ActAlwaysPossible => "act-always-possible",
+        M::PayByDoingExiledPutsOne => "pay-by-doing-exiled-puts-one",
     }
 }

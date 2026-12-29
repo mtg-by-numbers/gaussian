@@ -80,6 +80,12 @@ impl Subtypes {
         Ok(class(k as u8))
     }
 
+    /// Empties the rows of what restricted mana may be spent on, and nothing else: for one that judges card after
+    /// card, each as a program of its own would. Never between two cards of one program, whose classes would mix.
+    pub fn next_judged(&self) {
+        self.mana.borrow_mut().clear();
+    }
+
     /// Notes that rider `key` of the face being compiled has the granted trigger `k`
     /// (a haste rider has none; it is noted once).
     pub fn rider_note(&self, key: RiderKey, k: Option<u8>) {

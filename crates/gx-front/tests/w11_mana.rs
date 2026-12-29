@@ -231,8 +231,7 @@ fn a_restriction_outside_the_set_refuses_by_name() {
     // Persists beside another clause keeps its refusal (`mana_persists.rs` lowers it alone).
     let both = format!(r#"{{"Either":[{{"Persists":"EndOfTurn"}},{}]}}"#, cast(CREATURE));
     assert_eq!(lower(&two, &both), Err("shape:mana persists".into()));
-    // A choice of other than the five colours has no ability per type to
-    // carry the class.
+    // A choice of other than the five colours is no list of units: the restriction goes round it.
     let two_colours = format!(
         r#"{{"ChooseOne":[{},{}]}}"#,
         amount("White", 1),
@@ -240,7 +239,17 @@ fn a_restriction_outside_the_set_refuses_by_name() {
     );
     assert_eq!(
         lower(&two_colours, &cast(CREATURE)),
-        Err("shape:mana restricted choice".into())
+        Ok(Effect::AddManaOnly(
+            Box::new(Effect::AddManaChoice {
+                colours: vec![Mana::W, Mana::U],
+                amount: 1,
+                identity: false,
+            }),
+            Box::new(gx_ir::mana::Only {
+                spells: Some(Filter::Type(CardType::Creature)),
+                ..Default::default()
+            })
+        ))
     );
 }
 
@@ -327,7 +336,7 @@ fn a_haste_rider_outside_the_table_refuses_by_name() {
     by(spent_on("Red", 1, two, CREATURE, "EndOfTurn"), "shape:mana when spent");
     by(spent_on("Red", 1, "[]", CREATURE, "EndOfTurn"), "shape:mana when spent");
     by(spent_on("Red", 1, HASTE, CREATURE, "UntilNextTurn"), "shape:mana when spent");
-    by(spent_on("Chosen", 1, HASTE, CREATURE, "EndOfTurn"), "shape:mana restricted colour");
+    by(spent_on("Chosen", 1, HASTE, CREATURE, "EndOfTurn"), "shape:mana rider colour");
 }
 
 /// Mana for another player, or a restriction with no controller, keeps

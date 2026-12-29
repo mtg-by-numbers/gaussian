@@ -10,6 +10,7 @@ use core::mem::offset_of;
 
 use gx_prog::filter::{self, Candidate, FilterCx};
 use gx_prog::mana_only::{FIRST, ROWS, Row, cost};
+use gx_prog::spell::ability_sort;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::CastFrame;
@@ -44,6 +45,8 @@ pub(in crate::control) struct Of<'a> {
     pub(in crate::control) flashback: bool,
     /// What the X asked about adds to its mana value (CR 202.3e).
     pub(in crate::control) x: u8,
+    /// The [`cost`] kinds of what is paid.
+    pub(in crate::control) costs: u16,
 }
 
 impl Of<'_> {
@@ -80,6 +83,10 @@ impl Of<'_> {
         if self.flashback && !gx_state::mutant::on("mana-given-flashback-unread") {
             c.family |= f.family_byte(u16::from(filter::atom::family::FLASHBACK));
         }
+        // CR 708.4: a spell cast face down is face down, as the permanent it becomes.
+        if self.down.is_some() {
+            c.sig |= 1 << (filter::sig::STATUS + filter::status::FACE_DOWN);
+        }
         c.commander = self.commander;
         c.mana_value = c.mana_value.saturating_add(self.x);
         if let Some((zone, owner)) = self.from {
@@ -97,7 +104,7 @@ impl Of<'_> {
     }
 
     /// Its card types and subtypes, and whether it has every creature type (CR 702.73a, 708.2a).
-    fn kinds(&self, prog: &dyn Program) -> (u16, filter::ObjectSubtypes, bool) {
+    pub(super) fn kinds(&self, prog: &dyn Program) -> (u16, filter::ObjectSubtypes, bool) {
         let (card, face) = self.at;
         match (&self.entry, self.down) {
             (Some(e), _) => (
@@ -126,11 +133,82 @@ fn rows(prog: &dyn Program, pays: impl Fn(&Row) -> bool) -> u128 {
         .fold(0, |m, (k, _)| m | 1 << (usize::from(FIRST) + k))
 }
 
+/// Whether the row `r` names a kind of the cost of a spell or an ability in `costs`. A prohibition names none.
+fn named(r: &Row, costs: u16) -> bool {
+    // Engine point: a row that names a kind of cost pays any.
+    let costs = match gx_state::mutant::on("mana-named-cost-is-any") {
+        true => !0,
+        false => costs,
+    };
+    r.costs != cost::ALL && r.costs & costs != 0
+}
+
+/// The place of the {C} pips in a cost (`gx_prog::spell::Pips`).
+const C: usize = 5;
+
+/// [`cost::COLOURLESS`] for a cost of `pips` with a {C} in it (CR 107.4c), else 0.
+fn colourless(pips: &[u8]) -> u16 {
+    match pips.get(C) {
+        Some(&n) if n != 0 => cost::COLOURLESS,
+        _ => 0,
+    }
+}
+
+/// The [`cost`] kinds of casting the card and face `at` from the zone `from`, `paid` its total once that is
+/// known: a cast transformed from a graveyard of a card with disturb is for that cost (CR 702.146a).
+pub(super) fn spell_costs(
+    prog: &dyn Program,
+    (card, face): (u16, u8),
+    from: Option<u8>,
+    paid: &[u8],
+) -> u16 {
+    let yard = from == Some(crate::exec::zone_code::GRAVEYARD);
+    let turned = (yard && face != 0 && prog.has_casting())
+        .then(|| chars::casting_active(prog, card, 0).find(|c| c.disturb()))
+        .flatten();
+    let kinds = turned.map_or(0, |_| cost::DISTURB);
+    if paid.iter().any(|&n| n != 0) {
+        return kinds | colourless(paid);
+    }
+    let printed = turned.map(|c| c.pips);
+    let printed = printed.or_else(|| prog.spell(card, face).map(|s| s.cost));
+    kinds | printed.map_or(0, |p| colourless(&p))
+}
+
+/// The [`cost`] kinds of activating the ability with the routine `routine` for `paid` (CR 602.2b).
+pub(super) fn ability_costs(prog: &dyn Program, routine: u16, paid: &[u8]) -> u16 {
+    let sort = match prog.ability_sort(routine) {
+        ability_sort::EQUIP => cost::EQUIP,
+        ability_sort::CLASS_LEVEL => cost::CLASS_LEVEL,
+        ability_sort::POWER_UP => cost::POWER_UP,
+        _ => 0,
+    };
+    sort | colourless(paid)
+}
+
+/// The [`cost`] kinds of a cost of no spell and no ability: `key` says what is paid for
+/// (`crate::marks::routine`), `types` are the card types of its object.
+pub(super) fn other_costs(key: u16, types: u16, paid: &[u8]) -> u16 {
+    use crate::marks::routine::{COST_KEY, COST_KEY_DOOR, COST_KEY_FORETELL, COST_KEY_MANA};
+    let of = match key {
+        COST_KEY | COST_KEY_MANA if types & super::ty::CREATURE != 0 => {
+            cost::TURN_UP | cost::TURN_CREATURE_UP
+        }
+        COST_KEY | COST_KEY_MANA => cost::TURN_UP,
+        COST_KEY_FORETELL => cost::FORETELL,
+        k if k == COST_KEY_DOOR.0 || k == COST_KEY_DOOR.1 => cost::DOOR,
+        _ => 0,
+    };
+    cost::OTHER | of | colourless(paid)
+}
+
 /// The classes that pay for the spell `of` (CR 106.6, 601.2h).
 pub(super) fn mask_of(prog: &dyn Program, of: &Of<'_>) -> Result<u128, StepError> {
     // Engine point: a row pays for every spell.
     let any = gx_state::mutant::on("mana-row-pays-any-spell");
-    let pays = |r: &Row| any || (r.spells.as_ref()).is_some_and(|f| of.passes(prog, f));
+    let pays = |r: &Row| {
+        any || named(r, of.costs) || (r.spells.as_ref()).is_some_and(|f| of.passes(prog, f))
+    };
     let (types, subs, every) = of.kinds(prog);
     Ok(typed_bits(prog, types, &subs, every, false)?
         | u128::from(type_classes(Some(types), None, true))
@@ -150,8 +228,9 @@ pub(super) fn source_mask(prog: &dyn Program, of: &Of<'_>, on_bf: bool) -> Resul
         {
             return false;
         }
-        (on_bf || r.any_zone && !mutant::on("mana-any-zone-ignored"))
-            && (r.abilities.as_ref()).is_some_and(|f| of.passes(prog, f))
+        named(r, of.costs)
+            || (on_bf || r.any_zone && !mutant::on("mana-any-zone-ignored"))
+                && (r.abilities.as_ref()).is_some_and(|f| of.passes(prog, f))
     };
     let (types, subs, every) = of.kinds(prog);
     Ok(typed_source(prog, types, &subs, every, on_bf)?
@@ -166,7 +245,7 @@ pub fn cost_mask(prog: &dyn Program, of: u16) -> u128 {
     if gx_state::mutant::on("mana-prohibition-cost-ignored") {
         return 0;
     }
-    rows(prog, |r| r.costs & of != 0)
+    rows(prog, |r| r.costs == cost::ALL || named(r, of))
 }
 
 /// The classes that pay for an ability of the object with the `chars` entry `e`, whose given abilities are
@@ -187,6 +266,7 @@ pub fn ability_mask(
         commander: false,
         flashback: false,
         x: 0,
+        costs: 0,
     };
     source_mask(prog, &of, on_bf)
 }
@@ -205,9 +285,6 @@ pub fn frame_mask(
     let at = usize::from(f.at);
     let byte = |i: usize| frames.get(at + i).copied().unwrap_or(0);
     let activated = f.kind == FrameKind::Activate;
-    if activated && byte(offset_of!(CastFrame, flags)) & flag::COST_ONLY != 0 {
-        return Ok(cost_mask(prog, cost::OTHER));
-    }
     if !activated && f.kind != FrameKind::Cast {
         return Ok(0);
     }
@@ -218,15 +295,40 @@ pub fn frame_mask(
         byte(obj + 2),
         byte(obj + 3),
     ]));
-    let Some(s) = slots.get(usize::from(o.slot)) else {
+    let of = slots
+        .get(usize::from(o.slot))
+        .map(|s| (s, object(s, o.slot, v)));
+    // The total, all 0 before it is fixed (CR 601.2f).
+    let plan = at + offset_of!(CastFrame, plan);
+    let paid = frames.get(plan..plan + 8).unwrap_or(&[]);
+    let key = offset_of!(CastFrame, ability);
+    let key = u16::from_le_bytes([byte(key), byte(key + 1)]);
+    if activated && byte(offset_of!(CastFrame, flags)) & flag::COST_ONLY != 0 {
+        let types = of.map_or(0, |(_, of)| of.kinds(prog).0);
+        return Ok(cost_mask(prog, other_costs(key, types, paid)));
+    }
+    let Some((s, of)) = of else {
         return Ok(0);
     };
-    let of = object(s, o.slot, v);
     if activated {
-        return source_mask(prog, &of, on_battlefield(s, n));
+        let costs = ability_costs(prog, key, paid);
+        return source_mask(prog, &Of { costs, ..of }, on_battlefield(s, n));
     }
-    let from = Some((byte(offset_of!(CastFrame, from)), s.owner()));
-    mask_of(prog, &Of { from, x, ..of })
+    let from = byte(offset_of!(CastFrame, from));
+    let costs = match of.down {
+        Some(_) => 0,
+        None => spell_costs(prog, of.at, Some(from), paid),
+    };
+    let from = Some((from, s.owner()));
+    mask_of(
+        prog,
+        &Of {
+            from,
+            x,
+            costs,
+            ..of
+        },
+    )
 }
 
 /// The object in the slot row `s` of number `slot`, as `v` has it.
@@ -243,6 +345,7 @@ pub(super) fn object<'a>(s: &Slot, slot: u16, v: Option<&View<'a>>) -> Of<'a> {
         commander: chars::is_commander(s),
         flashback: s.cast_as == crate::control::cast::origin::given::CAST_AS,
         x: 0,
+        costs: 0,
     }
 }
 

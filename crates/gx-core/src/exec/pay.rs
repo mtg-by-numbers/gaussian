@@ -442,7 +442,11 @@ pub(crate) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     });
     let of = entry(cx, f, ask & 1).and_then(|(_, _, ab)| priced(cx, f, ab, n).1);
     let pool = mana::pool(cx.g, seat);
-    of.is_some_and(|ab| mana::plan(&pool, &ab.cost, admit::cost_only(cx)).is_some())
+    of.is_some_and(|ab| {
+        // What a resolution tells a player to pay is of no object.
+        let admit = admit::cost_only(cx, (u16::MAX, ab.effect.routine), &ab.cost);
+        mana::plan(&pool, &ab.cost, admit).is_some()
+    })
 }
 
 /// The pay family's choice in a resolution: the module docs' two phases.

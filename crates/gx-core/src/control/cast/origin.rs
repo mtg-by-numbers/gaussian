@@ -421,6 +421,19 @@ fn face_down_codes<
         || sink.push(code(class::CAST, operand(slot, retrace::DOWN, FACE_DOWN)))
 }
 
+/// The cast-as mode of its own that face `face` of the card in `slot`, cast from a graveyard, has on the stack:
+/// a half's, an inset's or a prototyped card's (CR 709.3, 716.3, 719.3).
+fn own_mode<G: gx_state::event::EmitStore + ?Sized>(
+    prog: &dyn gx_view::derive::Program,
+    g: &mut G,
+    (slot, face): (u16, u8),
+) -> Option<u8> {
+    let card = g.regions().slots.get(usize::from(slot))?.card;
+    let at = |i| top_permit::faces::option(prog, (card, true), i).filter(|&(f, _)| f == face);
+    let (_, own) = (0..3).filter(|_| face != 0).find_map(at)?;
+    (own != gx_state::event::emit::cast_as::NORMAL).then_some(own)
+}
+
 /// The next slot of four ascending walks (casting records, this turn's marks,
 /// impulse permits and the static permissions' offers), taken from each that
 /// holds it.
@@ -541,7 +554,8 @@ fn record_codes<
     if flash && !sink.push(code(class::CAST, operand(slot, 0, FLASHBACK))) {
         return false;
     }
-    if !own(cx, memo, sink) {
+    // CR 113.10: escape, harmonize and mayhem the card was given.
+    if !given::costed::push(cx, seat, (slot, card), sink, memo) || !own(cx, memo, sink) {
         return false;
     }
     // CR 702.81a, 702.133a: retrace and jump-start from the owner's graveyard (face nibbles 1 and 2).
@@ -597,7 +611,8 @@ fn flashback_castable<
     if !paid {
         // CR 702.180a: with a creature tapped, harmonize costs less.
         return if record.harmonize() {
-            harmonize::castable::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card), &spell)
+            let way = ((0, FLASHBACK), false);
+            harmonize::castable::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, 0), &spell, way)
         } else {
             Ok(false)
         };
@@ -1010,6 +1025,7 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .casting(card, face)
         .iter()
         .any(|c| !c.splice())
+        && !harmonize::given(cx, slot)
     {
         return Ok([0; 8]);
     }
@@ -1037,7 +1053,7 @@ pub(super) fn untargeted_reduction<
         *r = r.saturating_add(p);
     }
     let recs = cx.env.derive.prog.casting(card, face);
-    if recs.iter().any(gx_prog::casting::Casting::harmonize) {
+    if recs.iter().any(gx_prog::casting::Casting::harmonize) || harmonize::given(cx, slot) {
         harmonize::reduction(cx, slot, &mut red)?;
     }
     Ok(red)

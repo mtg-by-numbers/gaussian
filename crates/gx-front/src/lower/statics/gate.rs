@@ -211,23 +211,17 @@ pub(super) fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
     }
 }
 
-/// "Two or more unlocked doors among Rooms you control" (CR 709.5, 611.3a). The card data counts the
-/// Rooms that have an unlocked door; the text counts the doors, and a Room with both unlocked has two,
-/// so the condition is read as the text has it.
+/// "Two or more unlocked doors among Rooms you control" (CR 709.5, 611.3a), read as
+/// [`doors_of`](super::super::filter::doors_of) reads the number.
 pub(super) fn doors(c: &Value) -> Option<Result<StaticCond, Refusal>> {
     let (left, t) = (args(c).get("left")?, args(c).get("test")?);
-    let rooms = args(left);
-    let is = kind(c) == Some("Compare")
-        && kind(left) == Some("CountObjects")
-        && kind(rooms) == Some("Matching")
-        && args(rooms)
-            .get("filter")
-            .is_some_and(|f| kind(f) == Some("State") && args(f).str() == Some("UnlockedDoor"));
+    let rooms = super::super::filter::doors_of(args(left))?;
+    let is = kind(c) == Some("Compare") && kind(left) == Some("CountObjects");
     is.then(|| {
         let least = args(t);
         let n = args(least.get("value").unwrap_or(&Value::Null)).int();
         let n = n.and_then(|n| u8::try_from(n).ok()).filter(|n| *n < 128);
-        let set = super::super::filter::set(args(rooms).get("objects").unwrap_or(&Value::Null))?;
+        let set = super::super::filter::set(rooms)?;
         match (set, least.get("comparison").and_then(Value::str), n) {
             (
                 ObjSet::Zone {

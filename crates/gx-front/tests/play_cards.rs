@@ -125,7 +125,8 @@ fn free_cast_from_hand_lowers() {
     assert_eq!(
         body.effects,
         vec![Effect::May(vec![Effect::PlayCards(Box::new(PlayCards {
-copies: None,
+            copies: None,
+            by: gx_ir::filter::PlayerRef::You,
             set: expected_set,
             free: true,
             count: 1,

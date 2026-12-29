@@ -11,6 +11,7 @@ use crate::lower::casting::alternative;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart};
+use gx_ir::filter::ObjRef;
 
 /// The `Ability::Mechanic` names this module lowers.
 pub const MECHANICS: &[&str] = &["Mayhem", "Disturb", "Harmonize"];
@@ -33,7 +34,12 @@ fn yard_mana(name: &str, to: fn(Box<Cost>) -> Casting, x: &Value) -> Result<Abil
         return Err(refused());
     }
     match alternative(x.get("cost").unwrap_or(&Value::Null))? {
-        Casting::AlternativeCost(c) if matches!(c.parts.as_slice(), [CostPart::Mana(_)]) => {
+        Casting::AlternativeCost(c)
+            if matches!(
+                c.parts.as_slice(),
+                [CostPart::Mana(_) | CostPart::ManaCostOf(ObjRef::Source)]
+            ) =>
+        {
             Ok(Ability::Casting(Box::new(to(c))))
         }
         _ => Err(refused()),

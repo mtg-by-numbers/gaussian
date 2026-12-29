@@ -45,6 +45,11 @@ fn a_keyword_an_ability_gives_is_undone_saved_and_loaded() {
         "702/a-spell-with-given-retrace-discards-for-its-own-cost-too",
         "702/a-spell-with-given-retrace-is-cast-for-its-other-cost-and-a-land",
         "702/a-sorcery-given-jump-start-waits-for-a-main-phase-and-discards-for-both-costs",
+        "702/a-spell-with-given-escape-has-no-other-alternative-cost",
+        "702/a-spell-with-given-escape-sacrifices-first-and-exiles-that-card",
+        "702/a-real-creature-that-prints-escape-has-escaped-with-the-one-it-was-given-too",
+        "702/a-real-creature-gives-nonland-cards-mayhem-the-turn-they-are-discarded",
+        "702/a-real-creature-gives-one-sorcery-card-harmonize-and-a-creature-tapped-pays-for-it",
         "611/a-real-case-lets-the-creature-cards-in-a-graveyard-be-cast-until-end-of-turn",
     ] {
         each_action_undone_and_forked(name);

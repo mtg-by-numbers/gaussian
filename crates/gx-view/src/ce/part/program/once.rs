@@ -49,8 +49,8 @@ macro_rules! items {
             let _ = routine;
             false
         }
-        /// The sort of activated ability `routine` is (`gx_prog::spell::ability_sort`), read only while a
-        /// trigger hears activations. 0, none a trigger names, by default.
+        /// The sort of activated ability `routine` is (`gx_prog::spell::ability_sort`), read while a
+        /// trigger hears activations and for what restricted mana pays (CR 106.6). 0, none a trigger names, by default.
         fn ability_sort(&self, routine: u16) -> u8 {
             let _ = routine;
             0

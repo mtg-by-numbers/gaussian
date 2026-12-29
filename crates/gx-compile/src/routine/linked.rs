@@ -43,6 +43,9 @@ pub(super) const EXILE: u16 = 5;
 thread_local! {
     /// The link the face being compiled reads, set by [`face`].
     static FACE: Cell<Option<u8>> = const { Cell::new(None) };
+    /// Whether an ability of the face being compiled asks for the tokens created with it (CR 607.2c), set by
+    /// [`face`].
+    static CREATED: Cell<bool> = const { Cell::new(false) };
     /// The printed paragraph of the ability being compiled (CR 603.11), `0`
     /// when none is recorded: the paragraph's own link id, in place of the
     /// face's, for every link that ability reads or writes ([`mapped`]).
@@ -138,6 +141,7 @@ pub(super) fn mapped(n: u8) -> u8 {
 /// Holds the face's link until dropped, then restores the previous one.
 pub(crate) struct Face {
     link: Option<u8>,
+    created: bool,
     /// Dropped with the guard: restores the partner name ([`partner`]).
     _partner: partner::Held,
 }
@@ -145,6 +149,7 @@ pub(crate) struct Face {
 impl Drop for Face {
     fn drop(&mut self) {
         FACE.set(self.link);
+        CREATED.set(self.created);
     }
 }
 
@@ -154,6 +159,12 @@ pub(crate) fn face(c: &Card) -> Result<Face, Refusal> {
     refuse_hidden_pick(c)?;
     Ok(Face {
         link: FACE.replace(card_link(c.abilities.iter())),
+        created: CREATED.replace(
+            c.abilities
+                .iter()
+                .filter_map(body)
+                .any(super::targets::asks_created),
+        ),
         _partner: partner::hold(c),
     })
 }
@@ -469,6 +480,39 @@ pub(super) fn moved_kept(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Ref
         *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
     }
     Ok(())
+}
+
+/// Whether the tokens the face creates are linked to it: another ability of it asks for them (CR 607.2c).
+pub(super) fn links_created() -> bool {
+    CREATED.get()
+}
+
+/// Links each token in `set`, just created, to the ability's source (CR 607.2c).
+pub(super) fn created(set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let o = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("LINK r{o}, #{}", gx_prog::enter::CREATED_WITH_LINK));
+    // Test-only wrong compile (CR 607.2c, 614.1a): of several created at once only the first is linked.
+    if !crate::toggle::on("created-with-links-the-first") {
+        t.lines.push(format!("NEXT #{head}"));
+    }
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    Ok(())
+}
+
+/// The test of `Filter::CreatedWith` as one object's filter (CR 607.2c).
+pub(crate) fn created_with(neg: bool) -> Lit {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    Lit::Atom(
+        atom::EXILED_WITH,
+        op,
+        gx_prog::enter::CREATED_WITH_LINK as i16,
+    )
 }
 
 /// The test of `Filter::ExiledWith { link }` as one object's filter (CR 607.2a), of the link as

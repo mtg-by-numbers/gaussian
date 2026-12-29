@@ -1,0 +1,69 @@
+# p1's enchantment (Oracle id ea93acc8) has the next instant or sorcery spell that would damage p1 deal
+# that damage to its controller instead. An ability of p2's creature is no such spell. p2's instant damages
+# p2, and p3's instant later in the turn damages p1 again (CR 614.9).
+scenario a-real-enchantment-turns-only-the-next-spells-damage-on-its-caster
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag oracle replace damage multiplayer
+def "Even Shield" oracle ea93acc8-0c1f-42a2-bed3-f385d210d58f
+def "Spark Adept" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Quick Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Even Shield" as @shield
+card p2 battlefield "Spark Adept" as @spark
+card p2 hand "Quick Spark" as @b2
+card p3 hand "Quick Spark" as @b3
+mana p1 {1}
+mana p3 {R}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @shield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @spark target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 39
+life p2 40
+
+[actions]
+p1 pass
+p2 cast @b2 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 39
+life p2 37
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @b3 target p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 36
+life p3 40

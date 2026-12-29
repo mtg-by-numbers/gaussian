@@ -146,6 +146,7 @@ fn step(s: &BodyStep, rider: usize, run: &mut Option<u8>) -> Result<Step, Refusa
             let k = run.take().ok_or("engine:replacement body routine")?;
             (act::RUN, BodyOn::You, u16::from(k))
         }
+        BodyAct::Destroy => return Err("engine:destroyed instead of damaged".into()),
         BodyAct::Set => (act::SET, BodyOn::You, 0),
         BodyAct::ShuffleIn => (act::SHUFFLE_IN, BodyOn::Affected, 0),
         BodyAct::Heal => (act::HEAL, BodyOn::Affected, 0),

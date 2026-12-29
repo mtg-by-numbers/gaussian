@@ -3,15 +3,16 @@
 //! ability resolves. The two real printed shapes (a count of tapped lands the
 //! opponents control; a count of one subtype the controller controls) lower;
 //! a counted choice of one of the five colours, made once (`Mana::Any`, one
-//! ability per colour after the compile), lowers; a choice of other types, a
-//! choice for each unit, a counted restriction and a counted chosen colour
-//! refuse by name.
+//! ability per colour after the compile), lowers; a counted restriction goes round
+//! the count (`Effect::AddManaOnly`); a choice of other types, a choice for each
+//! unit and a counted chosen colour refuse by name.
 
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 use gx_ir::effect::{Effect, Mana};
+use gx_ir::filter::{CardType, Filter};
 use gx_ir::value::Value as Num;
 
 fn json(s: &str) -> Value {
@@ -154,8 +155,17 @@ fn a_counted_production_the_engine_cannot_carry_refuses() {
     );
     let restricted = r#"{"CastSpell":{"kind":"CardType","args":"Creature"}}"#;
     assert_eq!(
+        lower(&repeat("Once", ELVES, &any), restricted),
+        Err("shape:mana counted choice".into())
+    );
+    let plain = lower(&repeat("Once", ELVES, &unit("Red")), "null").expect("lowers");
+    let only = gx_ir::mana::Only {
+        spells: Some(Filter::Type(CardType::Creature)),
+        ..Default::default()
+    };
+    assert_eq!(
         lower(&repeat("Once", ELVES, &unit("Red")), restricted),
-        Err("shape:mana counted restriction".into())
+        Ok(Effect::AddManaOnly(Box::new(plain), Box::new(only)))
     );
     let chosen = r#"{"Amount":{"amount":{"kind":"Constant","args":1},"color":"Chosen"}}"#;
     assert_eq!(

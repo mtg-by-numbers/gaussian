@@ -290,6 +290,46 @@ fn step(k: &str, a: Value, r: i64) -> Value {
     )
 }
 
+/// The choice by `player` of `n` of `objects`.
+fn pick_of(n: &Value, objects: Value, player: &Value) -> Value {
+    object(vec![
+        ("constraints", Value::Arr(vec![])),
+        ("count", object(vec![("Exactly", n.clone())])),
+        ("objects", objects),
+        ("player", player.clone()),
+    ])
+}
+
+/// "Put two cards your opponents own from exile into their owners' graveyards": the choice among the
+/// exiled cards and the move of what was chosen, all at once (CR 118.3, 406.6, 608.2d). `r`, the payment's
+/// result, names the choice.
+fn act_of_exiled(part: &Value, (payer, r): (&Value, i64)) -> Option<Vec<Value>> {
+    let one = node("Constant", Value::Int(1));
+    let (part, n) = match part.get("Repeated") {
+        // Wrong lowering (scenario mutant): one card is put, however many the act names.
+        Some(x) if crate::toggle::on("pay-by-doing-exiled-puts-one") => (field(x, "part"), &one),
+        Some(x) => (field(x, "part"), field(x, "times")),
+        None => (part, &one),
+    };
+    let from = part.get("ExiledToGraveyard")?;
+    if kind(from) != Some("Zone")
+        || field(args(from), "scope").get("Shared")?.str() != Some("Exile")
+    {
+        return None;
+    }
+    let as_it_is = ["counters", "states"].map(|k| (k, Value::Arr(vec![])));
+    let to = object(vec![("OwnersGraveyard", object(as_it_is.into()))]);
+    let put = object(vec![
+        ("destination", to),
+        ("objects", node("Selected", Value::Int(r))),
+        ("qualifiers", Value::Arr(vec![])),
+    ]);
+    Some(vec![
+        step("ChooseObjects", pick_of(n, from.clone(), payer), r),
+        step("Move", put, u32::MAX.into()),
+    ])
+}
+
 /// "Remove a counter from each of two creatures you control": the choice among those that have one and
 /// the removal from what was chosen (CR 118.3, 122.1, 608.2d). `r`, the payment's result, names the choice.
 fn act_of_picks(removals: &Value, r: i64) -> Option<Vec<Value>> {
@@ -310,12 +350,7 @@ fn act_of_picks(removals: &Value, r: i64) -> Option<Vec<Value>> {
     ]);
     let both = vec![field(args(from), "filter").clone(), node("Counters", has)];
     let from = with(args(from), "filter", node("AllOf", Value::Arr(both)));
-    let pick = object(vec![
-        ("constraints", Value::Arr(vec![])),
-        ("count", object(vec![("Exactly", n.clone())])),
-        ("objects", node("Zone", from)),
-        ("player", field(sel, "player").clone()),
-    ]);
+    let pick = pick_of(n, node("Zone", from), field(sel, "player"));
     let chosen = node("Objects", node("Selected", Value::Int(r)));
     let off = with(&with(one, "selection", Value::Null), "recipients", chosen);
     let off = object(vec![("removals", Value::Arr(vec![off]))]);
@@ -339,7 +374,7 @@ fn where_it_went(x: &Value) -> Option<Value> {
 }
 
 /// The instructions a cost part of `payer` is when it is an act: a tap or an untap, counters taken off,
-/// a move, a sacrifice, a draw, counters put, or the action of a player.
+/// a move, exiled cards put into graveyards, a sacrifice, a draw, counters put, or the action of a player.
 fn act_steps(part: &Value, (payer, r): (&Value, i64)) -> Option<Vec<Value>> {
     let whole = |x: &Value| {
         let [sel] = field(x, "selections").arr()? else {
@@ -349,6 +384,9 @@ fn act_steps(part: &Value, (payer, r): (&Value, i64)) -> Option<Vec<Value>> {
         all.then(|| field(sel, "objects").clone())
     };
     let who = || node("One", payer.clone());
+    if let Some(steps) = act_of_exiled(part, (payer, r)) {
+        return Some(steps);
+    }
     let (k, a) = if let Some(x) = part.get("ChangeTapState") {
         let objects = whole(x).filter(|_| matches!(field(x, "symbol"), Value::Bool(false)))?;
         let tapped = field(x, "tapped").clone();

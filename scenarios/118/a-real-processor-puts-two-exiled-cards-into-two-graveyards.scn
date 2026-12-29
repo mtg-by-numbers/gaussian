@@ -1,0 +1,61 @@
+# A real creature (Oracle id 3159d289-b822-4657-919a-d712623e622e) puts two cards from exile into
+# their owners' graveyards, here of two players, and makes three tokens that are sacrificed for
+# mana. Both cards are chosen before the choice ends.
+scenario a-real-processor-puts-two-exiled-cards-into-two-graveyards
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger exile oracle multiplayer
+def "Evidence Stand-in" oracle 3159d289-b822-4657-919a-d712623e622e
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Clay Stand-in" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 hand "Evidence Stand-in" as @h
+card p1 exile "Ash Bear" as @own
+card p2 exile "Ash Bear" as @two
+card p3 exile "Clay Stand-in" as @three
+card p4 exile "Grey Howler" as @four
+mana p1 {C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+offered choose @two
+offered choose @three
+offered choose @four
+not-offered choose @own
+
+[actions]
+p1 choose @two
+
+[expect]
+offered choose @four
+not-offered choose @two
+not-offered choose done
+
+[actions]
+p1 choose @four
+
+[expect]
+zone @two graveyard
+zone @four graveyard
+zone @three exile
+count p2 graveyard 1
+count p4 graveyard 1
+count p1 battlefield 3
+zone @h stack

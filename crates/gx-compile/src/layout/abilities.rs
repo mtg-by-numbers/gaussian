@@ -108,10 +108,11 @@ pub(crate) fn ability_row(
                 legs.extend(parts::helpers(part)?);
             }
             CostPart::Tap => tap = true,
-            CostPart::ManaChange { .. } | CostPart::LeastX(_) => {}
+            CostPart::ManaChange { .. } | CostPart::LeastX(_) | CostPart::XOf(_) => {}
             other => legs.push(parts::leg_among(other, &cost.parts, st)?),
         }
     }
+    parts::x_of(cost, &mut legs)?;
     match &limits.cond {
         Some(ActCond::CouldProduce(f)) => legs.push(parts::could_produce(f, body, st)?),
         Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,

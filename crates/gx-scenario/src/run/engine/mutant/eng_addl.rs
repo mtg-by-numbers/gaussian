@@ -111,6 +111,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-sorcery-that-shows-a-creature-card-is-not-castable-without-one",
             "a-spell-with-nothing-to-discard-is-not-castable",
+            "a-real-warrior-is-not-castable-without-an-elf-of-its-player",
         ],
     ),
     (
@@ -169,6 +170,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-another-source-sacrifices-is-not-also-the-chosen-sacrifice",
             "a-creature-that-is-its-own-mana-is-not-also-the-chosen-sacrifice",
             "a-sacrificed-creature-is-not-also-its-mana",
+            "a-real-creature-that-is-its-own-mana-is-not-also-returned",
+            "a-real-creature-that-is-its-own-mana-is-not-also-exiled",
+            "a-real-creature-that-is-its-own-mana-does-not-also-get-the-counter",
+            "a-real-sorcerer-is-not-paid-by-the-one-creature-that-is-its-mana-too",
         ],
     ),
     (

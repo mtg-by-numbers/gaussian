@@ -13,6 +13,9 @@ group! {
     /// Mana for spells with flashback does not pay for one cast with a flashback it was given (wrong, CR 106.6,
     /// 702.34a). Point `mana-given-flashback-unread`.
     GivenFlashbackUnread,
+    /// Mana for one named cost, as an equip ability, pays any cost (wrong, CR 106.6). Point
+    /// `mana-named-cost-is-any`.
+    NamedCostIsAny,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -20,6 +23,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RowPaysAnySpell, "mana-row-pays-any-spell"),
     (M::AnswerOfAnotherCopy, "mana-answer-of-another-copy"),
     (M::GivenFlashbackUnread, "mana-given-flashback-unread"),
+    (M::NamedCostIsAny, "mana-named-cost-is-any"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -30,6 +34,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::RowPaysAnySpell,
     &["106.6"],
     &[
+            "a-real-acolytes-mana-pays-disturb-costs-instants-and-sorceries",
+            "a-real-ashlings-back-gives-mana-for-spells-of-value-four-or-more",
+            "a-real-augurs-mana-foretells-a-card-and-pays-instants-and-sorceries",
+            "a-real-boards-mana-pays-instants-sorceries-demons-and-spirits",
+            "a-real-class-lets-creatures-pay-instants-sorceries-and-class-levels",
+            "a-real-dragoons-mana-pays-equipment-spells-and-equip-abilities",
+            "a-real-drones-mana-pays-colorless-spells-abilities-and-costs-with-c",
+            "a-real-frogs-mana-pays-large-creature-spells-and-those-with-x",
+            "a-real-gossips-mana-pays-face-down-spells-and-turns-creatures-up",
+            "a-real-gossips-mana-turns-a-creature-face-up",
+            "a-real-lands-second-mana-pays-abilities-of-land-sources-only",
+            "a-real-lands-second-mana-pays-knight-and-equipment-spells-only",
+            "a-real-peepers-mana-pays-enchantments-doors-and-turning-up",
+            "a-real-peepers-mana-unlocks-a-door",
+            "a-real-ronins-life-pays-equipment-spells-and-equip-abilities-once-a-turn",
+            "a-real-stones-second-mana-pays-power-up-abilities-only",
+            "a-real-weavemasters-mana-pays-elf-spells-and-abilities-of-elves",
+            "a-real-zealots-second-mana-turns-permanents-face-up-only",
             "a-real-advisors-artifacts-pay-the-copy-on-an-adventure-listed-first",
             "a-real-advisors-artifacts-pay-the-copy-on-an-adventure-listed-last",
             "a-real-demons-mana-pays-the-graveyard-copy-and-not-the-one-in-the-hand",
@@ -94,6 +116,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-altars-mana-pays-a-spell-with-a-flashback-it-was-given",
             "a-real-altars-mana-pays-the-given-flashback-of-a-card-that-escapes",
         ],
+), (
+    M::NamedCostIsAny,
+    &["106.6"],
+    &[
+            "a-real-acolytes-mana-pays-disturb-costs-instants-and-sorceries",
+            "a-real-augurs-mana-does-not-turn-a-creature-face-up",
+            "a-real-augurs-mana-foretells-a-card-and-pays-instants-and-sorceries",
+            "a-real-class-lets-creatures-pay-instants-sorceries-and-class-levels",
+            "a-real-dragoons-mana-pays-equipment-spells-and-equip-abilities",
+            "a-real-drones-mana-pays-colorless-spells-abilities-and-costs-with-c",
+            "a-real-gossips-mana-pays-face-down-spells-and-turns-creatures-up",
+            "a-real-gossips-mana-turns-a-creature-face-up",
+            "a-real-peepers-mana-pays-enchantments-doors-and-turning-up",
+            "a-real-peepers-mana-unlocks-a-door",
+            "a-real-ronins-life-pays-equipment-spells-and-equip-abilities-once-a-turn",
+            "a-real-stones-second-mana-pays-power-up-abilities-only",
+            "a-real-zealots-second-mana-turns-permanents-face-up-only",
+        ],
 )];
 
 /// The module each engine point breaks.
@@ -101,4 +141,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RowPaysAnySpell, "gx-core::control::admit"),
     (M::AnswerOfAnotherCopy, "gx-core::control::cast"),
     (M::GivenFlashbackUnread, "gx-core::control::admit"),
+    (M::NamedCostIsAny, "gx-core::control::admit"),
 ];

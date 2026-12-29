@@ -23,6 +23,7 @@ pub(super) fn plain(k: TargetKind) -> TargetKind {
         TargetKind::UpTo(TargetBase::Player, _) => TargetKind::Player,
         TargetKind::UpTo(TargetBase::Object(z), _) => TargetKind::Object(z),
         TargetKind::UpTo(TargetBase::Any, _) => TargetKind::Any,
+        TargetKind::UpTo(TargetBase::Either(a, b), _) => TargetKind::Either(a, b),
         k => k,
     }
 }
@@ -34,7 +35,12 @@ pub(super) fn plain(k: TargetKind) -> TargetKind {
 /// count with neither (an "any number" word) is one place a run word reads.
 pub fn counts(b: &Body) -> Result<u16, Refusal> {
     let mut m = 0u16;
-    for c in &b.counts {
+    // One of exactly a number read from the game is bounded by no X (`CountRead::exact`).
+    for c in b
+        .counts
+        .iter()
+        .filter(|c| !exact(b, c) || crate::routine::run_index(b) == 0)
+    {
         let (lo, hi) = (
             usize::from(c.start),
             usize::from(c.start) + usize::from(c.places),
@@ -56,6 +62,21 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
         }
     }
     Ok(m)
+}
+
+/// Whether the word of count `c` takes exactly as many targets as a number `b` reads from the game.
+fn exact(b: &Body, c: &gx_ir::effect::TargetCount) -> bool {
+    c.min_x && !c.max_x && b.read.as_ref().is_some_and(|r| r.start == c.start)
+}
+
+/// The places of the run words of spell body `b` that need a target (CR 601.2c): one of exactly a number
+/// read from the game, which is at least one, so the spell is not cast with none.
+pub(super) fn needed(b: &Body) -> u16 {
+    if crate::toggle::on("kicked-word-needs-none") {
+        return 0;
+    }
+    let all = b.counts.iter().filter(|c| exact(b, c));
+    all.fold(0, |m, c| m | 1 << c.start.min(15))
 }
 
 /// The total caps of body `b` (CR 601.2c; `Program::target_totals`): each row

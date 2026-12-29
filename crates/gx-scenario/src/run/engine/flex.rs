@@ -67,8 +67,8 @@ impl<G: Layout> Game<G> {
     }
 
     /// The mana cost `a` pays and its symbols in printed order: the ability
-    /// `a` names, or the morph or disguise cost of a face-down permanent it
-    /// turns up (CR 702.37e, 702.168d).
+    /// `a` names, or the morph, disguise or mana cost of a face-down permanent it
+    /// turns up (CR 702.37e, 702.168d, 701.40b).
     fn symbols_of(&mut self, a: &Action) -> Option<(Pips, Vec<FlexPip>)> {
         let Some(Arg::Handle(h)) = a.args.first() else {
             return None;
@@ -79,7 +79,13 @@ impl<G: Layout> Game<G> {
             if s.status & status::FACE_DOWN == 0 {
                 return None;
             }
-            (self.prog.morph_cost(s.card)?, self.prog.morph_flex(s.card))
+            let by_mana = (a.args.iter()).any(|w| matches!(w, Arg::Word(w) if w == "mana"));
+            let Some(c) = self.prog.morph_cost(s.card).filter(|_| !by_mana) else {
+                // CR 701.40b, 701.58b: a manifested or cloaked card's mana cost.
+                let cost = self.prog.spell(s.card, 0)?.cost;
+                return Some((cost, self.prog.flex_pips(s.card, 0).to_vec()));
+            };
+            (c, self.prog.morph_flex(s.card))
         } else {
             let index = a.args.windows(2).find_map(|w| match w {
                 [Arg::Word(k), Arg::Int(i)] if k == "ability" => u8::try_from(*i).ok(),

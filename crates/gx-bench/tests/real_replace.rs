@@ -117,6 +117,7 @@ fn the_release_shapes_lower_and_compile() {
     let st = gx_compile::filter::Subtypes::default();
     let (mut prevent, mut gain, mut cards) = (0, 0, 0);
     for l in &all {
+        st.next_judged();
         let mut any = false;
         for a in &l.card.abilities {
             match a {

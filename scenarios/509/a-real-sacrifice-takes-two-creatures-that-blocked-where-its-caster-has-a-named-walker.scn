@@ -1,0 +1,68 @@
+# With a planeswalker of the kind the spell names (51eae7ff) an opponent sacrifices two creatures that attacked or blocked this turn
+# (daec03b6), of their choice: here two of three.
+scenario a-real-sacrifice-takes-two-creatures-that-blocked-where-its-caster-has-a-named-walker
+cites 509.1g 701.21a
+source cr-rule 509.1g
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Clear Verdict" oracle daec03b6-e3f8-4e44-9766-c64dc23fa3dc
+def "Grey Marshal" oracle 51eae7ff-fed9-4afe-8053-7690379449dd
+def "Old Shell" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+def "Cat Lord" oracle 49471b65-be9d-4ded-b2e5-dfc81b306b54
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Grey Marshal" as @p counter loyalty 4
+card p1 battlefield "White Land" x 2
+card p1 hand "Clear Verdict" as @v
+card p2 battlefield "Old Shell" as @x
+card p2 battlefield "Small Elf" as @y
+card p2 battlefield "Moss Bear" as @z
+card p2 battlefield "Small Elf" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @x @a
+p2 block @y @a
+p2 block @z @a
+p2 block done
+
+[expect]
+blocking @x
+blocking @y
+blocking @z
+
+[actions]
+p1 cast @v target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @x
+p2 choose @z
+
+[expect]
+zone @x graveyard
+zone @z graveyard
+zone @y battlefield
+zone @e battlefield
+zone @a battlefield

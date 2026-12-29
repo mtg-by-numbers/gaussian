@@ -21,7 +21,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Compiled, Text, results, sacrifice};
-use crate::effects::{CAST_ANY, CAST_FREE, CAST_ONE};
+use crate::effects::{CAST_ANY, CAST_FREE, CAST_ONE, NO_CAP};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Zone};
 use gx_ir::play::PlayCards;
@@ -113,6 +113,7 @@ fn cast_object(
         return Err("engine:play cards set".into());
     }
     let card = super::guards::resolve_obj(o, t)?;
+    let (by, cap) = crate::effects::cast_by(x, may, NO_CAP.into(), t)?;
     let pick = if any {
         sacrifice::free_pair(t, "play cards")?
     } else {
@@ -124,8 +125,8 @@ fn cast_object(
     t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
     t.lines.push(format!("SET_ADD s{pick}, {card}, #0"));
     crate::effects::copy_cards(x, pick, c, t)?;
-    let flags = asked | many(any, pick, t);
-    t.lines.push(format!("CAST s{pick}, #{flags}, #65535"));
+    let flags = asked | many(any, pick, t) | by;
+    t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
     Ok(())
 }
 
@@ -170,7 +171,7 @@ pub(super) fn cast(
         // CR 118.9, 608.2g: one cast of the card, the caster's choice.
         None => {
             let asked = crate::effects::asked_flags(x, may);
-            ("#65535".to_owned(), asked | CAST_ONE)
+            (NO_CAP.to_owned(), asked | CAST_ONE)
         }
         Some(v) => {
             let (cap, _) = super::m1p::reveal::cast_cap(Some(v), c, t)?;
@@ -179,6 +180,7 @@ pub(super) fn cast(
             (cap, crate::effects::asked_flags(x, true) | CAST_ONE)
         }
     };
+    let (by, cap) = crate::effects::cast_by(x, may, cap, t)?;
     if let Some(card) = one {
         t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
         t.lines.push(format!("SET_ADD s{pick}, r{card}, #0"));
@@ -186,7 +188,8 @@ pub(super) fn cast(
         t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
     }
     crate::effects::copy_cards(x, pick, c, t)?;
-    t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
+    t.lines
+        .push(format!("CAST s{pick}, #{}, {cap}", flags | by));
     Ok(())
 }
 

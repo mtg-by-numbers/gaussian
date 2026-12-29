@@ -217,6 +217,8 @@ pub enum CostPart {
         /// How much mana it changes by.
         by: crate::value::Value,
     },
+    /// Not paid: only mana of this colour may be spent on the {X} of this ability's cost (CR 107.3a, 106.6).
+    XOf(crate::effect::Mana),
     // M1S-1 (seam M1-IR2)
     /// Move `count` objects of `set` to `to`, its owner's zone (CR 118.3,
     /// 400.3); the activator picks which (CR 602.2b).

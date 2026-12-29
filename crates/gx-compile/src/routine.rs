@@ -1062,6 +1062,7 @@ fn compile_pass(
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }
+        created::link(list, i, &mut t)?;
         excess::after(i, &mut t)?;
         t.release(mark, &mut c);
         look_back::keep(&b.effects, i, &mut c, &mut t)?;
@@ -1072,6 +1073,7 @@ fn compile_pass(
     t.lines.push("RET".into());
     keyword_act::end_is_last(&t.lines)?;
     divided::check(&t.lines)?;
+    created::all_linked(&t.lines)?;
     players::check(&t.lines)?;
     word::place(&mut t.lines)?;
     word_library::place(&mut t.lines);

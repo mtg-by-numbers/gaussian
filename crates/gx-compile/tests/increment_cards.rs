@@ -24,6 +24,7 @@ fn real_increment_cards_compile() {
     let (mut ok, mut no) = (0, 0);
     let mut seen = 0;
     for l in cards.iter() {
+        st.next_judged();
         if !l.kinds.contains("Mechanic::Increment") {
             continue;
         }

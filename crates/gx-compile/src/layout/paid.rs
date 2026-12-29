@@ -496,7 +496,7 @@ fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Re
             }
         )
     });
-    let reads = body.effects.iter().any(|e| {
+    let reads = crate::walk::all(&body.effects).iter().any(|e| {
         matches!(
             e,
             Effect::AddManaCounted {

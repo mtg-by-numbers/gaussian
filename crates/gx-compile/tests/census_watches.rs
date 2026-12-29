@@ -112,6 +112,7 @@ fn the_four_decks_with_the_most_watches_fit_in_one_game() {
     );
     let (mut table, mut of) = (Vec::new(), BTreeMap::new());
     for l in cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

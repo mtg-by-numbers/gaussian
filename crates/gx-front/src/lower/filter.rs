@@ -849,6 +849,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("HasActivatedAbility") => super::family_filter::ability(a)?,
         // CR 607.2a: the ability's source exiled it.
         Some("ExiledWith" | "InSet") if link(v) => Filter::ExiledWith { link: 0 },
+        // CR 607.2c: the ability's source created it.
+        Some("CreatedWith") if kind(a) == Some("Source") => Filter::CreatedWith,
         Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
@@ -941,6 +943,16 @@ pub fn and(a: Filter, b: Filter) -> Filter {
     }
 }
 
+/// The Rooms of "unlocked doors among [Rooms]" (CR 709.5): the card data counts the Rooms `v` that have an
+/// unlocked door; the text counts the doors, and a Room with both unlocked has two, so it is read as the text has it.
+pub(super) fn doors_of(v: &Value) -> Option<&Value> {
+    let f = args(v).get("filter")?;
+    let doors = kind(v) == Some("Matching")
+        && kind(f) == Some("State")
+        && args(f).str() == Some("UnlockedDoor");
+    args(v).get("objects").filter(|_| doors)
+}
+
 /// Counts objects in `v`, summing arms of a `Union` only when every arm
 /// targets a distinct zone (guaranteed disjoint, no double counting).
 fn count_objects(v: &Value) -> Result<Num, Refusal> {
@@ -951,6 +963,10 @@ fn count_objects(v: &Value) -> Result<Num, Refusal> {
     }
     if let Some(n) = super::lanes::paid_cast::announced(v) {
         return Ok(n);
+    }
+    if let Some(rooms) = doors_of(v) {
+        let doors = gx_ir::arith::Expr::DoorsOf(set(rooms)?);
+        return Ok(Num::Expr(Box::new(doors)));
     }
     if kind(v) != Some("Union") {
         return Ok(Num::Count(Box::new(set(v)?)));

@@ -1,0 +1,50 @@
+# As the right door of 4f70b0ee-c24c-45fa-b878-9ba69266344f is unlocked, X counts doors and not
+# Rooms: two of 68bb76af-f933-430a-a66a-fe4a7d6be4e0, and one of its own, make a 3/3. The number
+# is counted once, so its other door, unlocked later, changes nothing (CR 709.5, 709.5c, 608.2h).
+scenario a-real-room-counts-each-unlocked-door-as-its-token-is-made
+cites 709.5
+source cr-rule 709.5
+seats 4
+format duel
+tag room token oracle multiplayer
+def "Stand-in Hall" oracle 4f70b0ee-c24c-45fa-b878-9ba69266344f
+def "Stand-in Room" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+
+[setup]
+card p1 battlefield "Stand-in Hall" as @hall
+card p1 battlefield "Stand-in Room" as @room
+card p1 battlefield "Stand-in Room" as @shut
+await @tok "Spirit"
+mana p1 {W}{W}{U}{R}{9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @room unlock-left
+p1 play @room unlock-right
+p1 play @hall unlock-right
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 4
+power @tok 3
+toughness @tok 3
+
+[actions]
+p1 play @hall unlock-left
+
+[expect]
+power @tok 3
+toughness @tok 3

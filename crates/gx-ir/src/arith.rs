@@ -320,6 +320,8 @@ pub enum Expr {
     /// (CR 122.1: "the number of +1/+1 counters on creatures you control"), each as it is now
     /// or, for a member of an event's group that left, as it last existed (CR 608.2h).
     CountersIn(Option<crate::effect::Counter>, ObjSet),
+    /// The unlocked doors of the objects of a set together, two of a Room with both unlocked (CR 709.5, 709.5c).
+    DoorsOf(ObjSet),
     // fam-conditions, appended
     /// How many players are of [`crate::players::Who`] (CR 603.4, 608.2h).
     PlayersWho(Box<crate::players::Who>),

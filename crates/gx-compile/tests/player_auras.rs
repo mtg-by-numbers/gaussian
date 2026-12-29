@@ -44,6 +44,7 @@ fn every_card_whose_text_enchants_a_player_is_one_and_no_other() {
     let st = Subtypes::default();
     let (mut read, mut said) = (BTreeSet::new(), BTreeSet::new());
     for l in run.cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let Ok(rows) = layout::compile_lowered(&faces, l.layout, &[], None, &st) else {
             continue;

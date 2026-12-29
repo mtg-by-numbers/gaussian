@@ -34,7 +34,7 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !parts_payable(cx, seat, slot, ab) {
         return Ok(false);
     }
-    let admit = crate::control::admit::cost_only(cx);
+    let admit = crate::control::admit::cost_only(cx, (slot, ab.effect.routine), &ab.cost);
     let mut af = super::afford::Afford::new();
     if super::afford::pays_with_admit(cx, seat, slot, ab, &mut af, admit)? {
         return Ok(true);
@@ -104,7 +104,8 @@ pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if !parts_payable(cx, seat, slot, ab) {
         return Ok(false);
     }
-    super::flex::pays(cx, seat, slot, ab, &mut super::afford::Afford::new())
+    let mut af = super::afford::Afford::new();
+    super::flex::pays(cx, seat, slot, (ab, true), &mut af)
 }
 
 /// [`ready`], or [`ready_flex`] when `ab` has a hybrid or Phyrexian symbol.

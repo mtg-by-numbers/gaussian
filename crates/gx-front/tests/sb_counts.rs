@@ -72,9 +72,36 @@ fn a_count_over_a_set_is_the_sum_over_its_objects() {
         panic!("{effects:?}");
     };
     assert!(
-        matches!(&**e, Expr::CountersIn(Some(Counter::PlusOne), ObjSet::Zone { .. })),
+        matches!(
+            &**e,
+            Expr::CountersIn(Some(Counter::PlusOne), ObjSet::Zone { .. })
+        ),
         "{e:?}"
     );
+}
+
+/// CR 709.5: the Rooms that have an unlocked door, as the card data counts them, are the unlocked doors of the
+/// Rooms; a count of the Rooms themselves stays one.
+#[test]
+fn unlocked_doors_are_counted_and_not_their_rooms() {
+    let rooms = r#"{"args":{"filter":{"args":"Room","kind":"Subtype"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
+    let doors = format!(
+        r#"{{"args":{{"filter":{{"args":"UnlockedDoor","kind":"State"}},"objects":{rooms}}},"kind":"Matching"}}"#
+    );
+    let count = |set: &str| {
+        let gain = format!(
+            r#"{{"args":{{"amount":{{"args":{set},"kind":"CountObjects"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"GainLife"}}"#
+        );
+        match lowered(&gain).expect("lowers").as_slice() {
+            [Effect::GainLife(_, n)] => n.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let Num::Expr(e) = count(&doors) else {
+        panic!("a number of doors");
+    };
+    assert!(matches!(&*e, Expr::DoorsOf(ObjSet::Zone { .. })), "{e:?}");
+    assert!(matches!(count(rooms), Num::Count(_)));
 }
 
 /// CR 701.10e: doubling one kind on the source puts as many again; doubling
@@ -98,7 +125,11 @@ fn doubling_one_kind_adds_as_many() {
     );
     assert_eq!(
         lowered(&double("null")).expect("lowers"),
-        vec![Effect::CountersWhole(ObjSet::One(ObjRef::Source), Counter::EachKind, false)]
+        vec![Effect::CountersWhole(
+            ObjSet::One(ObjRef::Source),
+            Counter::EachKind,
+            false
+        )]
     );
 }
 
@@ -118,7 +149,14 @@ fn doubling_one_kind_on_each_of_a_set_is_one_instruction() {
     assert_eq!((*counter, *remove), (Counter::PlusOne, false));
     let effects = lowered(&double("null")).expect("lowers");
     assert!(
-        matches!(&effects[..], [Effect::CountersWhole(ObjSet::Zone { .. }, Counter::EachKind, false)]),
+        matches!(
+            &effects[..],
+            [Effect::CountersWhole(
+                ObjSet::Zone { .. },
+                Counter::EachKind,
+                false
+            )]
+        ),
         "{effects:?}"
     );
 }

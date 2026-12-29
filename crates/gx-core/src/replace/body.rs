@@ -89,7 +89,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
             act::PUT | act::REMOVE => counters(rows, (at, &ev), e, (s, count, you))?,
             act::TOKENS => create(g, rows, (at, &ev), (s.what, count, you))?,
             act::DRAW => draws(g, ch, rows, &ev, count)?,
-            act::RUN => run(rows, &ev, e, (s.what, count, you))?,
+            act::RUN => run(rows, &ev, maker(g, e), (s.what, count, you))?,
             act::SHUFFLE_IN => shuffled(g, rows, &ev)?,
             act::MILL | act::EXILE_TOP => {
                 moved = top(g, rows, (at, &ev), (s, count, you), moved)?;
@@ -197,15 +197,23 @@ fn apart() -> bool {
     gx_state::mutant::on("replaced-damage-body-per-source")
 }
 
-/// The text of `e`, routine `what`, waits behind all the damage of that time for `you` to follow it: once, with
-/// the `count` of all of that damage as its amount (CR 615.5; [`super::drawn::behind`]).
+/// The object that entry `e` is an effect of (CR 113.7): for a shield row the one that made it, since the row keeps
+/// another.
+fn maker<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> u32 {
+    let row = g.regions().shields.get(usize::from(e.shield));
+    row.filter(|_| e.shield != super::NIL)
+        .map_or(e.source, |s| s.source)
+}
+
+/// The text of an effect of `from`, routine `what`, waits behind all the damage of that time for `you` to follow
+/// it: once, with the `count` of all of that damage as its amount (CR 615.5; [`super::drawn::behind`]).
 fn run(
     rows: &mut Rows<'_>,
     ev: &Event,
-    e: &ReplEntry,
+    from: u32,
     (what, count, you): (u16, u32, u8),
 ) -> Result<(), ReplError> {
-    let row = super::drawn::after_damage(ev.batch, (e.source, what), count, you);
+    let row = super::drawn::after_damage(ev.batch, (from, what), count, you);
     rows.result |= super::result::MODIFIED;
     let same = |r: &&mut Event| super::drawn::one_text(r, &row);
     match rows

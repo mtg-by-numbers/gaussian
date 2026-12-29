@@ -144,8 +144,10 @@ pub(in crate::lower) fn in_event<T>(a: &Value, f: impl FnOnce() -> T) -> T {
     }
 }
 
-/// The count expr of the lone target spec of the triggered ability `a` when it is exactly a number read
-/// from the game (CR 603.3d, 601.2c). It is lowered as a run word alone, which needs that many targets.
+/// The count expr of the lone target spec of `a` when it is exactly a number read from the game (CR 603.3d,
+/// 601.2c): any of a triggered ability, and of a spell one more than the times it was kicked (CR 702.33c),
+/// which the engine holds to the targets there are as the kicks are announced. It is lowered as a run word
+/// alone, which needs that many targets.
 fn exact(a: &Value) -> Option<Value> {
     let mut x = a.clone();
     let x = inner(&mut x)?;
@@ -153,7 +155,148 @@ fn exact(a: &Value) -> Option<Value> {
         return None;
     };
     let c = raw(raw(t, "count")?, "Exactly")?;
-    (raw(x, "kind")?.str()? == "Triggered" && raw(c, "kind")?.str()? != "Constant").then(|| c.clone())
+    let read = match raw(x, "kind")?.str()? {
+        "Triggered" => raw(c, "kind")?.str()? != "Constant",
+        "Spell" => alike(c, &kicked_count()),
+        _ => false,
+    };
+    read.then(|| c.clone())
+}
+
+/// The number "one, then another for each time this spell was kicked" (CR 702.33c).
+fn kicked_count() -> Value {
+    node("Add", Value::Arr(vec![node("Constant", Value::Int(1)), kicks()]))
+}
+
+/// The number of times this spell was kicked.
+fn kicks() -> Value {
+    node("TimesKicked", Value::Obj(vec![("kind".into(), Value::Str("Source".into()))]))
+}
+
+/// The spell `a` whose second word asks for as many more of the first word's objects as there were kicks, with
+/// the two made the one word they are (CR 601.2c, 702.33c): one spec is chosen again and again, and whatever is
+/// done to the first target is done to the others.
+fn one_kicked_word(a: &Value) -> Option<Value> {
+    let mut out = a.clone();
+    let x = inner(&mut out).filter(|x| raw(x, "kind").and_then(Value::str) == Some("Spell"))?;
+    let args = field_mut(x, "args")?;
+    let targets = field_mut(field_mut(args, "announcement")?, "targets")?;
+    let [first, more] = targets.arr()? else {
+        return None;
+    };
+    let mut one = first.clone();
+    *field_mut(&mut one, "count")? = more.get("count")?.clone();
+    *field_mut(&mut one, "slot")? = more.get("slot")?.clone();
+    let [of, other] = raw(raw(more, "filter")?, "args")?.arr()? else {
+        return None;
+    };
+    let is_first = node("SameObject", first_target());
+    *field_mut(&mut one, "filter")? = node(
+        "AllOf",
+        Value::Arr(vec![raw(first, "filter")?.clone(), node("Not", is_first)]),
+    );
+    let same = alike(&one, more) && alike(raw(first, "filter")?, of) && raw(other, "kind")?.str() == Some("Not");
+    let count = |t: &Value| raw(raw(t, "count")?, "Exactly").cloned();
+    let single = node("Constant", Value::Int(1));
+    if !same || !alike(&count(first)?, &single) || !alike(&count(more)?, &kicks()) {
+        return None;
+    }
+    let mut word = first.clone();
+    *field_mut(&mut word, "count")? = Value::Obj(vec![("Exactly".into(), kicked_count())]);
+    *targets = Value::Arr(vec![word]);
+    let body = field_mut(args, "body")?;
+    join(body);
+    // What is done to one of them alone is no act on the word.
+    (!names(body, "Target")).then_some(out)
+}
+
+/// Credits what [`one_kicked_word`] compared in `a` and left out of its copy: the filter of the second word,
+/// which is the first word's over again, and each place that names the first target or those of the second
+/// word, which are one set in the copy.
+fn credit_second_word(a: &Value) {
+    fn sets(v: &Value, of: &[Value], why: &'static str) {
+        if of.iter().any(|w| alike(v, w)) {
+            return crate::fields::consume(v, why);
+        }
+        match v {
+            Value::Obj(m) => m.iter().for_each(|(_, x)| sets(x, of, why)),
+            Value::Arr(xs) => xs.iter().for_each(|x| sets(x, of, why)),
+            _ => {}
+        }
+    }
+    let mut x = a;
+    while raw(x, "kind").and_then(Value::str) == Some("WithPresentation") {
+        x = raw(x, "args").and_then(|y| raw(y, "ability")).unwrap_or(&Value::Null);
+    }
+    let args = raw(x, "args");
+    let targets = args.and_then(|y| raw(raw(y, "announcement")?, "targets")?.arr());
+    if let Some([_, more]) = targets
+        && let Some(f) = raw(more, "filter")
+    {
+        crate::fields::consume(f, "CR 702.33c: the first word's filter, for another object of it for each kick");
+    }
+    if let Some(body) = args.and_then(|y| raw(y, "body")) {
+        let of = [node("One", first_target()), node("Targets", Value::Int(1))]
+            .map(|set| [node("Objects", set.clone()), set]);
+        let of = of.as_flattened();
+        sets(body, of, "CR 702.33c: the targets of both words are the one word's");
+    }
+}
+
+/// Whether `a` and `b` hold the same members, in whatever order.
+fn alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Obj(x), Value::Obj(y)) => {
+            let in_y = |(k, v): &(String, Value)| y.iter().any(|(n, w)| n == k && alike(v, w));
+            x.len() == y.len() && x.iter().all(in_y)
+        }
+        (Value::Arr(x), Value::Arr(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| alike(v, w))
+        }
+        _ => a == b,
+    }
+}
+
+/// The first target of a spell.
+fn first_target() -> Value {
+    let at = |k: &str| (k.into(), Value::Int(0));
+    node("Target", Value::Obj(vec![at("index"), at("slot")]))
+}
+
+/// Each two neighbours in `v` that do the same, one to the first target and one to those of the second word,
+/// made one that does it to the first word.
+fn join(v: &mut Value) {
+    fn swap(v: &mut Value, from: &Value, to: &Value) {
+        if alike(v, from) {
+            *v = to.clone();
+            return;
+        }
+        match v {
+            Value::Obj(m) => m.iter_mut().for_each(|(_, x)| swap(x, from, to)),
+            Value::Arr(xs) => xs.iter_mut().for_each(|x| swap(x, from, to)),
+            _ => {}
+        }
+    }
+    let set = |p| node("Targets", Value::Int(p));
+    if let Value::Arr(xs) = v {
+        let mut k = 1;
+        while k < xs.len() {
+            let (mut a, mut b) = (xs[k - 1].clone(), xs[k].clone());
+            swap(&mut a, &node("One", first_target()), &set(0));
+            swap(&mut b, &set(1), &set(0));
+            if a == b && a != xs[k - 1] && b != xs[k] {
+                xs[k - 1] = a;
+                xs.remove(k);
+            } else {
+                k += 1;
+            }
+        }
+    }
+    match v {
+        Value::Obj(m) => m.iter_mut().for_each(|(_, x)| join(x)),
+        Value::Arr(xs) => xs.iter_mut().for_each(join),
+        _ => {}
+    }
 }
 
 /// The triggered ability `a` of a permanent that becomes monstrous, its X the event's amount (CR 701.37c):
@@ -191,6 +334,15 @@ fn ability(a: &Value) -> Answer<Ability> {
         let lowered = crate::lower::ability::ability(&copy);
         if lowered.is_ok() {
             crate::fields::read_rewritten(since, a, &copy);
+        }
+        return Some(lowered);
+    }
+    if let Some(one) = one_kicked_word(a) {
+        let since = crate::fields::mark();
+        let lowered = ability(&one)?;
+        if lowered.is_ok() {
+            crate::fields::read_rewritten(since, a, &one);
+            credit_second_word(a);
         }
         return Some(lowered);
     }

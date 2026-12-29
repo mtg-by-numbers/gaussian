@@ -928,6 +928,9 @@ one link row on it (`HAS_DEALT`, 0x7FC3), staged behind the damage row in the sa
 for a program that asks (side flag 16); the filter atom `HAS_DEALT` reads it. It goes when the permanent does, not at a turn's
 end, and a full link pool never takes the row of a permanent that is there.
 
+That a creature was declared as a blocker this turn (CR 509.1g) is bit 6 of the turn's mark `DONE_THIS_TURN` (0x7E93), written for
+a program that asks (side flag 18) once every defending player has declared; the filter atom `DONE_THIS_TURN` reads it.
+
 What happened in an earlier turn ("if you lost life last turn", "if you haven't been dealt combat damage since your last turn",
 CR 500.1, 603.4) is one row a program keeps for each seat, `gx-prog::spell::tally::Kept`: over a count of one turn, a
 fixed tally or a watch, either the count of the turn just before (`span::LAST_TURN`) or whether there was any since the seat's own turn

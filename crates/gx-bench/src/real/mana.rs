@@ -33,17 +33,22 @@ pub struct RestrictedMana {
 
 /// Whether a routine's `ops` add a unit of a restriction class: an
 /// `ADD_MANA` whose constant is past the `adds` pairs (always class 0) and
-/// is a word with a class byte.
+/// is a word with a class byte, or whose counted amount may be made of one.
 fn restricted(ops: &[Op], adds: usize, words: &[u32]) -> bool {
     ops.iter().any(|&op| {
         let Some(ins) = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana) else {
             return false;
         };
-        matches!(ins.args.get(1), Some(Arg::Const(k))
-            if usize::from(*k)
+        let classed = |w: &u32| mana::class(mana::key_of(*w)) != 0;
+        match ins.args.get(1) {
+            Some(Arg::Const(k)) => usize::from(*k)
                 .checked_sub(adds)
                 .and_then(|i| words.get(i))
-                .is_some_and(|w| mana::class(mana::key_of(*w)) != 0))
+                .is_some_and(classed),
+            // A counted amount is made of the routine's words: one of them carries the class.
+            Some(Arg::Reg(_)) => words.iter().any(classed),
+            _ => false,
+        }
     })
 }
 

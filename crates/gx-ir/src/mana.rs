@@ -20,8 +20,8 @@ pub struct Only {
     pub spells: Option<Filter>,
     /// The sources whose abilities it may be spent to activate (CR 602.2b); `None` is none.
     pub abilities: Option<Sources>,
-    /// Another cost it may pay.
-    pub purpose: Option<Purpose>,
+    /// Other costs it may pay.
+    pub purposes: Vec<Purpose>,
     /// A prohibition (CR 118.12): it can't be spent on what the other places name, and pays
     /// anything else, every cost an instruction makes too.
     pub not: bool,
@@ -48,7 +48,7 @@ pub enum Purpose {
     Foretell,
     /// A disturb cost (CR 702.146a).
     Disturb,
-    /// The cost to gain a level of a Class (CR 716.2a).
+    /// The cost to gain a level of a Class (CR 717.2a).
     ClassLevel,
     /// The cost to unlock the door of a Room (CR 709.5e).
     UnlockDoor,
@@ -56,6 +56,8 @@ pub enum Purpose {
     TurnFaceUp(Filter),
     /// An equip ability (CR 702.6a).
     Equip,
+    /// A power-up ability (CR 702.193a).
+    PowerUp,
     /// A cost that contains {C} (CR 107.4c).
     CostWithColourless,
 }

@@ -20,7 +20,7 @@
 use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::part::{Does, from};
+use gx_prog::part::{Does, Part, from};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
@@ -153,8 +153,8 @@ pub(in crate::control) fn own_legs<
     }
 }
 
-/// The card that retrace or jump-start asks for beside the cost of the cast in frame `f` (CR 702.81a,
-/// 702.133a).
+/// What retrace, jump-start or an escape its card was given asks for beside the cost of the cast in frame `f` (CR
+/// 702.81a, 702.133a, 702.138a).
 pub(super) fn way_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -162,6 +162,7 @@ pub(super) fn way_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Option<Leg> {
     super::origin::retrace::leg(cx, f.at as usize)
         .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
+        .or_else(|| super::price::how(cx, f.at.into())?.leg())
 }
 
 /// Whether what the part `l` takes leaves the payer's hand.
@@ -172,7 +173,11 @@ pub(super) fn from_hand(l: &Leg) -> bool {
 
 /// Whether [`own_legs`] pays its first part before the other: a part of the hand that fewer cards can
 /// pay goes first, so the wider one does not take the card it needs (CR 601.2h).
-pub(super) fn own_first(main: Option<&Leg>) -> bool {
+pub(super) fn own_first(main: Option<&Leg>, beside: &Leg) -> bool {
+    // What the other part puts into the graveyard can be exiled for escape (CR 601.2h).
+    if beside.part().draws(gx_prog::part::from::YARD) {
+        return !gx_state::mutant::on("given-escape-exiles-first");
+    }
     // Engine point (CR 601.2h): wrong, a card is discarded before the one that is exiled for its colour.
     let kept =
         |l: &Leg| l.kind == leg::DISCARD || !gx_state::mutant::on("wide-discard-before-exile");
@@ -316,7 +321,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Wrong engines (points `behold-counts-itself`, `escape-counts-itself`): the
     // spell itself is a candidate for a behold leg, or for escape's exile leg.
     let itself = si == usize::from(o.slot)
-        && !(p.does == Does::Show && gx_state::mutant::on("behold-counts-itself"))
+        && !(beholds(p) && gx_state::mutant::on("behold-counts-itself"))
         && !(p.from == from::YARD && gx_state::mutant::on("escape-counts-itself"));
     if !there
         || (non_bf && itself)
@@ -359,6 +364,12 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cand.defender = crate::control::combat::defender_code(&r, &v, si, seat, &l.filter);
     cand.blocked_by = crate::control::combat::blocked_by_bits(&r, &l.filter, obj.to_u32(), &fx, 0);
     pf::test(&l.filter, &cand, &fx).then_some(obj)
+}
+
+/// Whether part `p` shows a card of the hand or beholds, to stay or to be exiled: what the wrong engines of
+/// CR 701.4a and 701.20a break.
+const fn beholds(p: Part) -> bool {
+    matches!(p.does, Does::Show) || p.from == from::FIELD | from::HAND
 }
 
 /// Whether what leg `l` does with the object in `si`, which `off` says is a card in a hand or graveyard, can't happen
@@ -412,7 +423,7 @@ pub(in crate::control) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let hand = zone::hand(usize::from(seat));
     for z in costs::zones(p, seat, r.n) {
         // Wrong engine (CR 701.4a): a behold leg reads no hand.
-        if z == hand && p.does == Does::Show && gx_state::mutant::on("cast-behold-no-hand") {
+        if z == hand && beholds(p) && gx_state::mutant::on("cast-behold-no-hand") {
             continue;
         }
         for &si in zone::segment(r.order, r.zones, r.index, z) {
@@ -820,8 +831,7 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 || (cx.env.has_casting
                     && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
                         .is_some_and(|l| !taps_first(&l))
-                        || super::origin::retrace::leg(cx, f.at as usize).is_some()
-                        || super::origin::jumpstart::leg(cx.g, o.slot).is_some()
+                        || way_leg(cx, f, o).is_some()
                         || super::origin::escape::leg(cx.g, prog, o.slot).is_some()
                         || flashback_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))))
         };

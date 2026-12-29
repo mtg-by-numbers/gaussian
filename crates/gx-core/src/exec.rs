@@ -147,6 +147,8 @@ pub struct Exec<'w> {
     /// Copies left without the objects paid for the original, the links pool full
     /// (`copy_to`); the caller adds them to `env.stalls`.
     pub(crate) unlinked: u32,
+    /// The player a `CAST` with `cast_flag::BY` names, while it runs or stands stopped (CR 608.2g).
+    pub(crate) caster: Option<u8>,
     /// The next flushed batch's entering objects lose all abilities as they enter (CR 614.12).
     arrival_no_abilities: bool,
     /// The staged rows hold a removal of counters that goes only with another event ([`counters::TIED`]).
@@ -199,6 +201,7 @@ impl<'w> Exec<'w> {
             batches: 0,
             drawn: None,
             unlinked: 0,
+            caster: None,
             result: 0,
             arrival_no_abilities: false,
             tied: false,

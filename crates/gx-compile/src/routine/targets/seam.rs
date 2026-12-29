@@ -226,7 +226,10 @@ fn planned(e: &Effect, seen: &mut Seen) {
         Effect::Pick(x) => pick(x, seen),
         // CR 700.3: who chooses a pile; the piles are the pick's.
         Effect::ChoosePile(x) => player_ref(x.by, seen),
-        Effect::Kept(_, e) => super::effect(e, seen),
+        // CR 608.2h: mana that stays or is restricted is made by the production inside.
+        Effect::Kept(_, e) | Effect::AddManaPersists(e, _) | Effect::AddManaOnly(e, _) => {
+            super::effect(e, seen)
+        }
         Effect::ChooseRest(x) => {
             if let RestChooser::Controls(p) = x.chooser {
                 player_ref(p, seen);
@@ -280,8 +283,6 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // SB-CHOOSE-CARDS: the chooser and the cards chosen among.
         Effect::ChooseCards(x) => picks(core::slice::from_ref(&**x), seen),
         Effect::ChooseCardsTogether(x) => picks(x, seen),
-        // CR 608.2h: the mana that stays is made by the production inside.
-        Effect::AddManaPersists(made, _) => super::effect(made, seen),
         Effect::AddManaFor(who, made) => {
             super::player_ref(*who, seen);
             super::effect(made, seen);

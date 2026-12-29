@@ -32,6 +32,71 @@ fn mana_spent_only_on_some_things_is_undone_saved_and_loaded() {
         "106/a-real-advisors-artifacts-pay-spells-from-anywhere-but-the-hand",
         "106/a-real-thiefs-mana-pays-spells-its-player-does-not-own",
         "106/a-real-sages-mana-pays-a-colourless-spell-and-any-ability",
+        "106/a-real-acolytes-mana-pays-disturb-costs-instants-and-sorceries",
+        "106/a-real-ashlings-back-gives-mana-for-spells-of-value-four-or-more",
+        "106/a-real-augurs-mana-does-not-turn-a-creature-face-up",
+        "106/a-real-augurs-mana-foretells-a-card-and-pays-instants-and-sorceries",
+        "106/a-real-boards-mana-pays-instants-sorceries-demons-and-spirits",
+        "106/a-real-champions-mana-pays-abilities-and-no-spell-or-special-action",
+        "106/a-real-class-lets-creatures-pay-instants-sorceries-and-class-levels",
+        "106/a-real-companions-mana-pays-noncreature-spells-only",
+        "106/a-real-conquerors-mana-counts-the-cards-drawn-this-turn",
+        "106/a-real-dragoons-mana-pays-equipment-spells-and-equip-abilities",
+        "106/a-real-drones-mana-pays-colorless-spells-abilities-and-costs-with-c",
+        "106/a-real-emperors-mana-pays-noncreature-spells-only",
+        "106/a-real-frogs-mana-pays-large-creature-spells-and-those-with-x",
+        "106/a-real-furnace-pays-artifact-spells-and-abilities-of-artifacts",
+        "106/a-real-gossips-mana-pays-face-down-spells-and-turns-creatures-up",
+        "106/a-real-gossips-mana-turns-a-creature-face-up",
+        "106/a-real-lands-second-mana-pays-abilities-of-land-sources-only",
+        "106/a-real-lands-second-mana-pays-knight-and-equipment-spells-only",
+        "106/a-real-leaders-frogs-make-mana-for-creature-spells-only",
+        "106/a-real-peepers-mana-pays-enchantments-doors-and-turning-up",
+        "106/a-real-peepers-mana-unlocks-a-door",
+        "106/a-real-ritual-of-a-sacrificed-creature-pays-creature-spells-only",
+        "106/a-real-ronins-life-pays-equipment-spells-and-equip-abilities-once-a-turn",
+        "106/a-real-stones-second-mana-pays-power-up-abilities-only",
+        "106/a-real-vehicles-four-mana-pay-abilities-only",
+        "106/a-real-weavemasters-mana-pays-elf-spells-and-abilities-of-elves",
+        "106/a-real-zealots-second-mana-turns-permanents-face-up-only",
+        "106/two-real-drones-pay-a-cost-with-c-as-a-trigger-resolves",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// Mana for a special action, or for no such cost, against a cost with hybrid symbols (`gx-core::control::activate::flex`;
+/// CR 106.6, 116.2b, 734.1).
+#[test]
+fn hybrid_costs_of_no_ability_are_undone_saved_and_loaded() {
+    for name in [
+        "106/a-real-gossips-mana-turns-up-a-creature-with-a-hybrid-disguise-cost",
+        "106/mana-for-abilities-does-not-pay-a-hybrid-cost-asked-for-as-a-trigger-resolves",
+        "106/mana-for-abilities-does-not-turn-up-a-hybrid-disguise",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// The announced X that only mana of one colour pays for (`gx-core::control::activate::xcost`; CR 107.3a, 734.1).
+#[test]
+fn an_x_of_one_colour_is_undone_saved_and_loaded() {
+    for name in [
+        "107/a-real-dragons-x-is-paid-with-red-mana-of-lands",
+        "107/a-real-pestilence-takes-only-black-mana-for-its-x",
+        "107/a-real-pestilence-with-no-black-mana-is-activated-for-zero",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// The doors a number counts, and the mana for doors and Rooms (`gx-state::facts::open_doors`; CR 709.5, 106.6,
+/// 734.1).
+#[test]
+fn counted_doors_and_their_mana_are_undone_saved_and_loaded() {
+    for name in [
+        "106/a-real-room-adds-red-mana-for-rooms-and-doors-in-the-first-main-phase",
+        "709/a-real-room-counts-each-unlocked-door-as-its-token-is-made",
     ] {
         each_action_undone_and_forked(name);
     }

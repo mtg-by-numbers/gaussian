@@ -1,0 +1,65 @@
+# A real creature (Oracle id fc76ec95-f001-44df-89b2-b0f1b10c8e11) that exiled the Merfolk it
+# beheld taps a creature and stuns it as it enters. The exiled permanent stays away meanwhile.
+scenario a-real-merfolk-that-beheld-taps-and-stuns-as-it-enters
+cites 701.4a 607.2q
+source cr-rule 701.4a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle fc76ec95-f001-44df-89b2-b0f1b10c8e11
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Evidence Stand-in" as @card
+card p1 battlefield "Evidence Stand-in" as @fish
+card p2 battlefield "Ash Bear" as @bear
+card p3 battlefield "Ash Bear" as @other
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @card
+offered choose @fish
+
+[actions]
+p1 choose @fish
+
+[expect]
+zone @fish exile
+# The leaves trigger of the beheld permanent, which exiled nothing, resolves first.
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+decision p1 choose
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bear
+counter @bear stun 1
+zone @fish exile

@@ -183,6 +183,9 @@ pub mod prop {
     /// How many creatures the permanent devoured as it entered (CR 702.82b), read once it has left too (CR
     /// 608.2h): the mark its devour keeps.
     pub const DEVOURED: u8 = 61;
+    /// How many doors of the permanent are unlocked (CR 709.5c), 0 for one that is no Room; one that has left
+    /// the battlefield has none.
+    pub const DOORS: u8 = 63;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

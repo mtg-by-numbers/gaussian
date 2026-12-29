@@ -25,6 +25,9 @@ group! {
     /// Mana for abilities alone pays what is asked for as something resolves, which is no ability (CR 106.6).
     /// Engine point `resolving-cost-takes-mana-for-abilities`.
     ResolvingCostTakesManaForAbilities,
+    /// A special action's cost, or one asked for as something resolves, is an ability's when it has a hybrid symbol
+    /// (CR 106.6, 116.2b). Engine point `hybrid-cost-is-an-abilitys`.
+    HybridCostIsAnAbilitys,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SourceTappedToHelpToo, "source-tapped-to-help-too"),
     (M::ResolvingCostTakesNoHelp, "resolving-cost-takes-no-help"),
     (M::ResolvingCostTakesManaForAbilities, "resolving-cost-takes-mana-for-abilities"),
+    (M::HybridCostIsAnAbilitys, "hybrid-cost-is-an-abilitys"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -71,6 +75,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "waterbend-of-3d28886c-is-one-short-with-mana-for-abilities",
             "waterbend-ward-of-be922360-is-one-short-with-mana-for-abilities",
+        ],
+    ),
+    (
+        M::HybridCostIsAnAbilitys,
+        &["106.6"],
+        &[
+            "a-real-gossips-mana-turns-up-a-creature-with-a-hybrid-disguise-cost",
+            "a-real-peepers-mana-turns-up-a-creature-with-a-hybrid-disguise-cost",
+            "a-real-zealots-mana-turns-up-a-creature-with-a-hybrid-disguise-cost",
+            "mana-for-abilities-alone-does-not-offer-a-hybrid-turn-up",
+            "mana-for-abilities-does-not-pay-a-hybrid-cost-asked-for-as-a-trigger-resolves",
+            "mana-for-abilities-does-not-turn-up-a-hybrid-disguise",
         ],
     ),
 ];
@@ -117,4 +133,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourceTappedToHelpToo, "gx-core::control::cast::convoke::grant"),
     (M::ResolvingCostTakesNoHelp, "gx-core::control::activate::cost_only"),
     (M::ResolvingCostTakesManaForAbilities, "gx-core::control::activate::cost_only"),
+    (M::HybridCostIsAnAbilitys, "gx-core::control::activate::flex"),
 ];

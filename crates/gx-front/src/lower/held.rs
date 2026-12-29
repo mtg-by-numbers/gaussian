@@ -43,6 +43,10 @@
 //!
 //! `7d309b18` may put the card it exiled onto the battlefield. It asks also for an Aura that nothing can hold,
 //! which can't be chosen (CR 608.2d). Off until that is tested before the question.
+//!
+//! `27e0948b`, `6316158c` and `fd06d110` give escape to spells with costs of their own that use the graveyard too:
+//! delve, a cost that exiles cards or X cards, an additional cost with a choice. Off until what the rest of a cost
+//! still needs is held back from every pick of the same cast (CR 118.3, 601.2h).
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -84,6 +88,9 @@ const AURA_UNHELD: &str = "compile:an Aura offered that nothing can hold (CR 608
 const MOVED_TWICE: &str =
     "engine:an object moved in place of a loss that would die with it (CR 704.3, 614.6)";
 
+/// The refusal of a card that gives escape to spells which may take cards of the graveyard for another cost.
+const GIVEN_ESCAPE: &str = "engine:granted escape beside other costs of the graveyard";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -105,6 +112,9 @@ const HELD: &[(&str, &str)] = &[
     ("fd26127d-6807-41e3-9dcf-20ef257d71d3", TOKEN_GONE),
     ("7d309b18-8dc5-41ee-888c-e275761029e7", AURA_UNHELD),
     ("472efb69-47c8-4c93-b60a-f6dba4364b8c", MOVED_TWICE),
+    ("27e0948b-9916-473b-8d8c-a51bdfbc7457", GIVEN_ESCAPE),
+    ("6316158c-2f66-4dc4-b78c-c6ff7c39bb77", GIVEN_ESCAPE),
+    ("fd06d110-417c-42f5-a7b2-fd032f631dd2", GIVEN_ESCAPE),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

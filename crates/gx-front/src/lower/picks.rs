@@ -48,6 +48,8 @@ pub(crate) fn up_to(who: Option<PlayerRef>, steps: &mut Vec<Effect>) -> Option<E
             pick.upto = !toggle::on("that-player-pick-forced");
             Some(Effect::ChooseCards(pick))
         }
+        // CR 608.2g: whoever casts is the one asked, by the list of what they can cast.
+        [Effect::PlayCards(x)] if x.by == chooser => Some(Effect::May(std::mem::take(steps))),
         _ => None,
     }
 }

@@ -57,6 +57,7 @@ fn every_modifier_over_targets_has_its_class() {
     let st = Subtypes::default();
     let mut found = Vec::new();
     for l in cards.iter() {
+        st.next_judged();
         if !l.card.abilities.iter().any(costs) {
             continue;
         }

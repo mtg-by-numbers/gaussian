@@ -149,7 +149,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttachedCountAsksNothing, "attached-count-asks-nothing"),
     (M::AttachedCountIsOne, "attached-count-is-one"),
     (M::SurveilForgetsTheGone, "surveil-forgets-the-gone"),
-    (M::DoorsCountRooms, "static-doors-count-rooms"),
+    (M::DoorsCountRooms, "doors-count-rooms"),
     (M::WouldBeSpellReadsPrinted, "would-be-spell-reads-printed"),
 ];
 
@@ -356,7 +356,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AttachedCountAsksNothing, &["608.2h"], &["a-real-trigger-draws-nothing-for-another-players-aura", "a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),
     (M::AttachedCountIsOne, &["608.2h"], &["a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),
     (M::SurveilForgetsTheGone, &["608.2h"], &["a-real-surveil-gives-back-the-card-it-put-away", "a-real-surveil-gives-back-a-card-worth-the-life-gained"]),
-    (M::DoorsCountRooms, &["709.5"], &["a-real-static-counts-both-doors-of-one-room"]),
+    (M::DoorsCountRooms, &["709.5"], &["a-real-room-counts-each-unlocked-door-as-its-token-is-made", "a-real-static-counts-both-doors-of-one-room"]),
     (
         M::WouldBeSpellReadsPrinted,
         &[
@@ -442,6 +442,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachedCountAsksNothing, "gx-core::trigger::carry"),
     (M::AttachedCountIsOne, "gx-core::trigger::carry"),
     (M::SurveilForgetsTheGone, "gx-core::exec::library::scry"),
-    (M::DoorsCountRooms, "gx-view::chars::scope::board"),
+    (M::DoorsCountRooms, "gx-state::facts"),
     (M::WouldBeSpellReadsPrinted, "gx-view::chars::trace"),
 ];

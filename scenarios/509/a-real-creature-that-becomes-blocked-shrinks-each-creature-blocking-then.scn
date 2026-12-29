@@ -1,0 +1,58 @@
+# As one or more creatures of a player become blocked, each blocking creature gets -1/-1 once (65d257c2), whatever it blocks. A
+# creature that does not block is not touched.
+scenario a-real-creature-that-becomes-blocked-shrinks-each-creature-blocking-then
+cites 509.3c
+source cr-rule 509.3c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Bog Reek" oracle 65d257c2-b3be-4244-a74c-bc4b5d7cedc3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Old Shell" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+autopay
+card p1 battlefield "Bog Reek" as @z
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Old Shell" as @w
+card p2 battlefield "Small Elf" as @x
+card p2 battlefield "Moss Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @a
+p2 block @x @b
+p2 block done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @w -1
+toughness @w 7
+zone @x graveyard
+power @o 2
+blocked @b

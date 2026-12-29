@@ -669,6 +669,28 @@ impl Row {
     }
 }
 
+/// "Mana spent to activate this ability" (CR 602.2b): what is kept is the mana spent to cast an object, so an
+/// activated ability that asks it of its source refuses, and so does a trigger that hears an ability activated.
+fn mana_to_activate(row: &Row) -> Result<(), Refusal> {
+    use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+    let own = |op: &Op| {
+        op.opcode == Opcode::Get as u8
+            && op.c as u8 == gx_prog::filter::prop::MANA_SPENT
+            && Instr::decode(*op).is_ok_and(|i| i.args.get(1) == Some(&Arg::Ctx(Ctx::Source)))
+    };
+    let heard = |t: &TriggerRow| {
+        let asks = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
+        matches!(t.on, spell::On::Activated(_))
+            && (gets(&t.ops, gx_prog::filter::prop::MANA_SPENT)
+                || asks(&t.cond)
+                || t.members.iter().any(asks))
+    };
+    if row.abilities.iter().any(|a| a.ops.iter().any(own)) || row.triggers.iter().any(heard) {
+        return Err("engine:mana spent to activate".into());
+    }
+    Ok(())
+}
+
 /// Whether `ops` read property `p` (`GET`).
 fn gets(ops: &[Op], p: u8) -> bool {
     let get = gx_prog::op::Opcode::Get as u8;
@@ -845,6 +867,7 @@ fn compile_rows(
     granted::finish(&mut row, granted)?;
     riders::finish(st, &mut row)?;
     riders::chosen_type(&row)?;
+    mana_to_activate(&row)?;
     row.mech.cast_from = row.reads_cast_from();
     routine::validate::finish_row(row.links_what_it_reads()?)
 }

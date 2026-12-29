@@ -95,6 +95,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7FC4",
+        "mirror of link::CREATED_WITH (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7F70",
         "mirror of link::PREPARED_COPY (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
@@ -318,6 +323,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-prog/src/enter.rs",
         "0x7FA8",
         "the link id of a pair, which marks::link::PAIRED reads (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FC4",
+        "the link id of what created a token, which marks::link::CREATED_WITH reads (gx-view has no gx-core edge)",
     ),
     (
         "gx-prog/src/enter.rs",

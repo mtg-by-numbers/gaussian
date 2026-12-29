@@ -68,6 +68,7 @@ fn watched_cards_for_7901_do_not_compile() {
     let mut control = false;
     let mut compiled = Vec::new();
     for l in run.cards.iter() {
+        st.next_judged();
         let watched = WATCHED.contains(&l.oracle_id.as_str());
         if !watched && l.oracle_id != CONTROL {
             continue;

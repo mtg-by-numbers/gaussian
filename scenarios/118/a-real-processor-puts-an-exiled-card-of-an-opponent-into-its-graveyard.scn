@@ -1,0 +1,66 @@
+# A real creature (Oracle id 197f3b17-ce21-430e-8e41-f5d02d5e3637) may put one card an opponent
+# owns from exile into that player's graveyard as it enters. A card its controller owns is no
+# choice, whoever's exile it lies beside. The card goes to its owner, and the target creature gets
+# -3/-3.
+scenario a-real-processor-puts-an-exiled-card-of-an-opponent-into-its-graveyard
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger exile oracle multiplayer
+def "Evidence Stand-in" oracle 197f3b17-ce21-430e-8e41-f5d02d5e3637
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Clay Stand-in" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 hand "Evidence Stand-in" as @h
+card p1 exile "Ash Bear" as @own
+card p2 exile "Ash Bear" as @two
+card p3 exile "Clay Stand-in" as @three
+card p4 battlefield "Grey Howler" as @howler
+card p2 battlefield "Clay Stand-in" as @golem
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+offered choose @two
+offered choose @three
+not-offered choose @own
+not-offered choose done
+
+[actions]
+p1 choose @three
+
+[expect]
+zone @three graveyard
+count p3 graveyard 1
+count p1 graveyard 0
+zone @two exile
+zone @own exile
+stats @golem 1 1
+count p1 stack 0

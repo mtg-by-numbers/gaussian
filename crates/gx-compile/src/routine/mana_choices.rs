@@ -5,6 +5,7 @@
 
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Effect, Mana};
+use gx_ir::mana::{ManaMore, Only};
 
 use crate::layout::MAX_ABILITIES as ABILITIES;
 
@@ -185,6 +186,29 @@ fn bundles(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     Ok(Some(out))
 }
 
+/// The place of the choice or count under a restriction in `b`, `b` without the restriction, and the restriction
+/// (CR 106.6); `None` for a body with no such production.
+fn restricted(b: &Body) -> Option<(usize, Body, &Only)> {
+    let (i, made, only) = b.effects.iter().enumerate().find_map(|(i, e)| match e {
+        Effect::AddManaOnly(made, only) => Some((i, made, only)),
+        _ => None,
+    })?;
+    let mut plain = b.clone();
+    *plain.effects.get_mut(i)? = (**made).clone();
+    Some((i, plain, only))
+}
+
+/// The production `made` under the restriction `only`.
+fn under(made: Effect, only: &Only) -> Effect {
+    match made {
+        Effect::AddMana(mana) => Effect::AddManaMore(Box::new(ManaMore {
+            mana,
+            only: Some(only.clone()),
+        })),
+        made => Effect::AddManaOnly(Box::new(made), Box::new(only.clone())),
+    }
+}
+
 /// The bodies of the mana abilities a body with a choice of mana types
 /// compiles to (CR 106.1, 605.1a): one per type in W U B R G C order, each
 /// with the choice replaced by that type, so the player chooses the type
@@ -196,6 +220,15 @@ fn bundles(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
 /// effect, which cannot be split into abilities (made at resolution, CR
 /// 608.2d: not built).
 pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
+    if let Some((i, plain, only)) = restricted(b) {
+        let mut split = mana_choices(&plain)?;
+        for (one, _) in split.iter_mut().flatten() {
+            if let Some(e) = one.effects.get_mut(i) {
+                *e = under(e.clone(), only);
+            }
+        }
+        return Ok(split);
+    }
     let all = crate::walk::all(&b.effects);
     let choices: Vec<_> = all
         .iter()

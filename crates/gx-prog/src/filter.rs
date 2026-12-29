@@ -74,6 +74,8 @@ pub mod status {
     /// An activated ability on the stack (CR 113.3b, 602.2a): set with [`ABILITY`] only,
     /// in the bit a creature's "blocked" would take, which nothing on the stack is.
     pub const ACTIVATED: u32 = 9;
+    /// It came under its controller's control since that player's last turn began (CR 302.6).
+    pub const SICK: u32 = 10;
     /// A spell on the stack, not an ability (CR 112.1).
     pub const SPELL: u32 = 11;
     /// An ability on the stack, not a spell (CR 113.1c, 405.1).

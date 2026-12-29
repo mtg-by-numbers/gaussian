@@ -381,7 +381,7 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
         Some(Ok(ab @ Ability::Casting(_)))
             if matches!(
                 mechanic_name(inner),
-                Some("Retrace" | "JumpStart" | "Escape")
+                Some("Retrace" | "JumpStart" | "Escape" | "Harmonize" | "Mayhem")
             ) =>
         {
             Ok(Change::GrantAbility(Box::new(ab)))

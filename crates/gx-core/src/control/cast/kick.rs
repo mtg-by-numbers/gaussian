@@ -290,7 +290,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
 }
 
-/// The most times `rec` can be paid, with what the targets then add (CR 601.2f, 702.33a, 702.33c).
+/// The most times `rec` can be paid, with what the targets then add (CR 601.2f, 702.33a, 702.33c) and with the
+/// creature that may be tapped for a cast with harmonize (CR 702.180a).
 fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, seat): (FrameRef, u8),
@@ -298,8 +299,29 @@ fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rec: &Casting,
     p: &Pay,
 ) -> Result<u8, StepError> {
+    let bare = most_now(cx, (f, seat), (o, spell), rec, p)?;
+    // Engine point (CR 702.180a, wrong): no creature is counted as an optional cost is announced.
+    if gx_state::mutant::on("harmonize-kicker-ignores-tap") {
+        return Ok(bare);
+    }
+    let ask = |cx: &mut Ctx<'_, '_, J, L, G, C>| match Pay::build(cx, f, seat, spell, (o, true))? {
+        Some(p) => most_now(cx, (f, seat), (o, spell), rec, &p),
+        None => Ok(0),
+    };
+    origin::harmonize::with_each(cx, f, bare, ask, u8::max)
+}
+
+/// [`most`] as the board is.
+fn most_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    (o, spell): (ObjRef, &Spell<'_>),
+    rec: &Casting,
+    p: &Pay,
+) -> Result<u8, StepError> {
     let n = if rec.multikicker() {
-        p.max_kicks(cx, seat, rec.pips)?
+        let n = p.max_kicks(cx, seat, rec.pips)?;
+        super::run::kicks(cx, (o, seat), spell, n)?
     } else {
         u8::from(can_pay_single(cx, seat, o, spell, rec, p)?)
     };

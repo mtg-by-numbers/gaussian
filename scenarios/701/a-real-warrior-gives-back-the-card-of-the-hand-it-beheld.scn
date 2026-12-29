@@ -1,0 +1,97 @@
+# A real creature (Oracle id 9cb7f23f-322d-4a87-b6c6-15b9d446aef3) is cast with an Elf card of the
+# hand beheld and exiled. Its player then draws a card for a creature spell, and gets the exiled
+# card back when the warrior dies.
+scenario a-real-warrior-gives-back-the-card-of-the-hand-it-beheld
+cites 701.4a 607.2q
+source cr-rule 701.4a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 9cb7f23f-322d-4a87-b6c6-15b9d446aef3
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Small Elf" as @elf
+card p1 hand "Ash Bear" as @bear
+card p2 hand "Dark Removal" as @kill
+mana p1 {G}{G}{G}{G}{G}{G}
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @elf
+not-offered choose @bear
+not-offered choose @spell
+
+[actions]
+p1 choose @elf
+
+[expect]
+zone @elf exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+count p1 hand 1
+
+[actions]
+p1 cast @bear
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+
+[actions]
+p1 pass
+p2 cast @kill target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spell graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf hand
+count p1 hand 2

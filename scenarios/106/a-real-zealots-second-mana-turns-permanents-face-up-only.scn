@@ -1,0 +1,46 @@
+# The two mana of any one color of 5146b291-1170-481f-a4b9-709dd5c4b09c turn a permanent face up
+# and pay for no spell, face down or face up, and for no ability (CR 106.6, 702.37e; ruling of
+# 2024-09-20).
+scenario a-real-zealots-second-mana-turns-permanents-face-up-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Zealot" oracle 5146b291-1170-481f-a4b9-709dd5c4b09c
+def "Stand-in Forcemage" oracle 245934d9-c7b7-4a97-9c56-7760d934ef27
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+def "Stand-in Lion" oracle 45b42694-9ee8-44f3-9de3-aa2c0f1b6a13
+
+[setup]
+card p1 battlefield "Stand-in Zealot" as @z
+card p1 battlefield "Stand-in Forcemage" as @down face-down
+card p1 battlefield "Stand-in Top" as @top
+card p1 hand "Stand-in Forcemage" as @card
+card p1 hand "Stand-in Lion" as @cat
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @down up
+
+[actions]
+p1 activate @z ability 9
+
+[expect]
+pool p1 3
+playable @down up
+not-castable @cat
+not-castable @card
+not-offered cast @card as face-down
+
+[actions]
+p1 play @down up
+
+[expect]
+face-up @down

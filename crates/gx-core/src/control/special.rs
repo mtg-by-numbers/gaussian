@@ -151,10 +151,10 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let prog = cx.env.derive.prog;
     let (cost, legs, mega) = match morph_cost(prog, up) {
         Some(c) if key == COST_KEY => (c, morph_legs(prog, up), is_megamorph(prog, up)),
+        // The frame adds the source's mana cost and symbols to such an ability (`activate::source_cost`).
+        _ if !mana_legs(prog, card).is_empty() => ([0; 8], mana_legs(prog, card), false),
         _ => (
-            // Engine point (CR 701.40b): a manifested creature card turns up
-            // for nothing.
-            if gx_state::mutant::on("manifest-turn-up-free") {
+            if turns_up_free() {
                 [0; 8]
             } else {
                 prog.spell(card, 0)?.cost
@@ -214,6 +214,30 @@ fn morph_legs(prog: &dyn gx_view::ce::part::Program, card: u16) -> &[Leg] {
         return &[];
     }
     prog.morph_flex(card)
+}
+
+/// Engine point (CR 701.40b): wrong, a manifested creature card turns up for nothing.
+fn turns_up_free() -> bool {
+    gx_state::mutant::on("manifest-turn-up-free")
+}
+
+/// The part of the cost that stands for the mana cost of `card`, a creature card manifested or cloaked face down, when
+/// that has hybrid or Phyrexian symbols, announced as an ability's (CR 107.4e, 107.4f, 701.40b, 701.58b).
+fn mana_legs(prog: &dyn gx_view::ce::part::Program, card: u16) -> &'static [Leg] {
+    static CARD: [Leg; 1] = [Leg {
+        kind: gx_prog::spell_legs::MANA_COST_OF_SOURCE,
+        n: gx_prog::spell_legs::OF_ITS_CARD,
+        filter: gx_prog::filter::Filter::ANY,
+    }];
+    // Engine point (CR 701.40b): wrong, the symbols are free.
+    if !prog.has_flex_pips()
+        || prog.flex_pips(card, 0).is_empty()
+        || gx_state::mutant::on("manifest-flex-dropped")
+        || turns_up_free()
+    {
+        return &[];
+    }
+    &CARD
 }
 
 /// Whether any permanent on the battlefield is currently face down.
@@ -370,7 +394,9 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if face.no_cost || !mana_way(made) {
         return Ok(None);
     }
-    Ok(prog.spell(s.card, 0).map(|sp| (sp.cost, &[][..])))
+    Ok(prog
+        .spell(s.card, 0)
+        .map(|sp| (sp.cost, mana_legs(prog, s.card))))
 }
 
 /// Whether a creature card face down turns up for its mana cost: only one that was manifested or cloaked (`made`,
@@ -382,16 +408,16 @@ fn mana_way(made: bool) -> bool {
 
 /// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
 /// or mana potential (cached across a listing in `pot`). A turn-face-up is a
-/// special action, no activated ability, so ability-only restrictions admit
-/// no unit for it and a prohibition of spells does (CR 106.6, 116.2b, 708.7),
+/// special action, no activated ability: what restricted mana pays for it the key `key` of its cost
+/// says (CR 106.6, 116.2b, 708.7),
 /// as the cost-only frame that pays it (`admit::cost_only`).
 fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    (seat, key): (u8, u16),
     (slot, cost): (u16, Pips),
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
-    let admit = super::admit::cost_only(cx);
+    let admit = super::admit::cost_only(cx, (slot, key), &cost);
     let cells = mana::pool(cx.g, seat);
     if mana::plan(&cells, &cost, admit).is_some() {
         return Ok(true);
@@ -439,7 +465,7 @@ fn turn_up_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (slot, cost, legs): (u16, Pips, &[Leg]),
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
-    affordable_legs(cx, seat, (slot, cost, legs), pot)
+    affordable_legs(cx, (seat, COST_KEY), (slot, cost, legs), pot)
 }
 
 /// [`affordable`] for a special action's cost with hybrid or Phyrexian
@@ -447,14 +473,14 @@ fn turn_up_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// assignment of them pays (CR 107.4e, 602.2b, 118.3).
 fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    (seat, key): (u8, u16),
     (slot, cost, legs): (u16, Pips, &[Leg]),
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
     if legs.is_empty() {
-        return affordable(cx, seat, (slot, cost), pot);
+        return affordable(cx, (seat, key), (slot, cost), pot);
     }
-    let ab = ability_for(cost, COST_KEY, legs, false);
+    let ab = ability_for(cost, key, legs, false);
     activate::cost_only::ready_flex(cx, seat, slot, &ab)
 }
 

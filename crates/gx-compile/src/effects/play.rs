@@ -1,12 +1,12 @@
 //! `gx-compile::effects::play`: "you may play/cast a card of a set" (CR 608.2g, 608.2d, 118.9).
 
 use super::{
-    CAST_ANY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY, CAST_ONE,
-    CAST_PERMANENT_FACE, CAST_SORCERY_FACE, filter_ref,
+    CAST_ANY, CAST_BY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY,
+    CAST_ONE, CAST_PERMANENT_FACE, CAST_SORCERY_FACE, filter_ref,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
-use gx_ir::filter::{CardType, Filter, ObjSet, Prop, SharedProp};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, Prop, SharedProp};
 use gx_ir::play::PlayCards;
 use gx_ir::value::{Cmp, Value};
 
@@ -235,6 +235,31 @@ pub(crate) fn asked_flags(x: &PlayCards, may: bool) -> u16 {
         | (u16::from(x.into_exile) * CAST_INTO_EXILE)
 }
 
+/// The flag and operand `c` of a `CAST` of `x` whose cap or filter is `cap`: the player the text
+/// names casts and is asked in the controller's place (CR 608.2d, 608.2g). `c` holds one of the two.
+/// Without `may` they cast "if able", and a cost they refuse to make mana for leaves the card uncast
+/// (CR 118.3c): not built for another player.
+pub(crate) fn cast_by(
+    x: &PlayCards,
+    may: bool,
+    cap: String,
+    t: &mut Text<'_>,
+) -> Result<(u16, String), Refusal> {
+    if x.by == PlayerRef::You {
+        return Ok((0, cap));
+    }
+    if !may {
+        return Err("engine:forced cast of another player".into());
+    }
+    if cap != NO_CAP || x.copies.is_some() {
+        return Err("engine:play cards actor".into());
+    }
+    Ok((CAST_BY, crate::routine::player(&x.by, t)?))
+}
+
+/// `CAST`'s `c` operand with no cap.
+pub(crate) const NO_CAP: &str = "#65535";
+
 /// Emits a [`gx_ir::play::PlayCards`] of the cards of a zone, of those exiled with the source or of
 /// the top of a library (CR 608.2g, 607.2a): [`cast_among`] of the cards that pass.
 pub(crate) fn play_cards(
@@ -294,6 +319,7 @@ pub(crate) fn cast_among(
     };
     let asked = asked_of(x, f);
     let (kind, cap) = face_operands(&asked, c, t)?;
+    let (by, cap) = cast_by(x, may, cap, t)?;
     // Scoped wrong compile (CR 702.60a): at most one of the cards is cast.
     let (count, times) = if any && crate::toggle::on("ripple-casts-one") {
         (CAST_ONE, 1)
@@ -302,7 +328,7 @@ pub(crate) fn cast_among(
     } else {
         (CAST_ONE, x.count)
     };
-    let flags = asked_flags(x, may) | count | kind;
+    let flags = asked_flags(x, may) | count | kind | by;
     // `CAST_ONE` empties the register, so each is asked of what is still there.
     for _ in 0..times {
         t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));

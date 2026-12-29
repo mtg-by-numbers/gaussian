@@ -95,7 +95,7 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
         status::TRANSFORMED == 1 << 7
             && status::ATTACKING == 1 << 8
             && status::BLOCKING == 1 << 9
-            && status::SICK == 1 << 6
+            && status::SICK << 4 == 1 << gx_prog::filter::status::SICK
             // The filter's status atoms: slot bit 2 lands at signature bit 2;
             // slot bit 7 lands at signature bit 6.
             && status::FACE_DOWN == 1 << gx_prog::filter::status::FACE_DOWN
