@@ -15,7 +15,7 @@ use gx_state::zone::{self, status};
 mod listed;
 mod modes;
 pub(in crate::control) use listed::{beside, listed, prices, spell};
-pub(in crate::control) use modes::{alternative, named, other};
+pub(in crate::control) use modes::{alternative, named, other, symbols};
 
 use super::super::activate::costs::power;
 use super::super::question::{Asked, Skip, Without, how, keyed, measures, mixed, passive};
@@ -83,9 +83,7 @@ pub(in crate::control) fn announced<
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let o = super::obj(cx, f);
-    let s = cx.g.regions().slots.get(usize::from(o.slot));
-    let (card, face) = s.map(|s| (s.card, s.face)).ok_or(Skip::NoPlay)?;
-    if !cx.env.derive.prog.flex_pips(card, face).is_empty() {
+    if !flex::slice(cx, f, o).is_empty() {
         return Err(Skip::Hybrid);
     }
     a.set_total(total, admit);

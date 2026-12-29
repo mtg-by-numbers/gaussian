@@ -1,0 +1,22 @@
+# p1 has {G}{W}{B} and {C}: neither the warp cost of a creature (Oracle id 522e8db5), a hybrid symbol of
+# blue and red, nor its mana cost can be paid (CR 107.4e, 601.2h).
+scenario a-real-warp-cost-of-a-hybrid-symbol-is-not-paid-with-another-colour
+cites 702.185a 107.4e
+source cr-rule 702.185a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Rift Envoy" oracle 522e8db5-857e-492f-afed-d60cd2ce3dcd
+
+[setup]
+card p1 hand "Rift Envoy" as @s
+mana p1 {G}{W}{B}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @s

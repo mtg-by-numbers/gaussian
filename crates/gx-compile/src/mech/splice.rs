@@ -92,7 +92,9 @@ fn pay(cost: &Cost, st: &Subtypes) -> Result<(gx_prog::spell::Pips, Leg), Refusa
         r.alt.kind,
         0 | leg::TAP_UNTAPPED | leg::SACRIFICE | leg::MOVE | EXILE_FROM_GRAVEYARD
     ) && (r.alt.kind == 0 || r.alt.n > 0)
-        && (r.alt.kind != 0 || r.pips != [0; 8]);
+        && (r.alt.kind != 0 || r.pips != [0; 8])
+        && r.x == 0
+        && r.symbols.all().is_empty();
     if !ok {
         return Err(bad());
     }

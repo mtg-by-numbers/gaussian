@@ -666,7 +666,8 @@ pub(super) fn x_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<XTop, StepError> {
     let most = x_max(cx, f, seat, (spell, o), just)?;
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
-    if spell.x == 0 || fl & (flag::FREE | flag::ALT) != 0 || !super::ban::bounds(cx, o.slot)? {
+    let no_x = super::origin::pays_no_x(cx.g, cx.env.derive.prog, o.slot, fl);
+    if spell.x == 0 || no_x || !super::ban::bounds(cx, o.slot)? {
         return Ok(most);
     }
     let least = x::first(cx, spell, (o.slot, seat, 0), (false, false))?;
@@ -790,10 +791,10 @@ fn x_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if fl & flag::FREE != 0 || super::origin::exile_permit::paid_two(cx.g, o.slot) {
         return Some(0.into());
     }
-    // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost, so
+    // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost: without an `{X}`,
     // only an X its own leg or a required additional cost reads is announced.
-    if fl & flag::ALT != 0 {
-        let prog = cx.env.derive.prog;
+    let prog = cx.env.derive.prog;
+    if super::origin::pays_no_x(cx.g, prog, o.slot, fl) {
         let alt_x = x::alt_leg(cx.g, prog, o.slot).is_some();
         if super::x_leg::announces(cx.g, prog, o.slot) {
             let m = super::x_leg::most(cx, o, seat);
@@ -804,13 +805,26 @@ fn x_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     None
 }
 
+/// The largest X that `seat` can pay in the cast of frame `f` ([`x_walked`]), with the creature it may tap
+/// for a cast with harmonize (CR 702.180a). `just` as in [`x_top`].
+pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    of: (&Spell<'_>, ObjRef),
+    just: Option<u16>,
+) -> Result<XTop, StepError> {
+    let bare = x_walked(cx, f, seat, of, just)?;
+    super::origin::harmonize::x_top(cx, f, bare, |cx| x_walked(cx, f, seat, of, just))
+}
+
 /// The largest X `seat` can pay on top of `spell`'s total and the commander
 /// tax (CR 107.3a, 601.2f, 903.8; 05 "X max"): payability is monotone in the
 /// generic count, so a binary search over the units the pool and its mana
 /// abilities could make. The total is the one stage `TOTAL` locks, with the
 /// battlefield's cost increases and reductions at X = 0 (CR 118.7); a
 /// seventeenth modifier is the same counted stall. `just` as in [`x_top`].
-pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn x_walked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
@@ -846,7 +860,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let chosen = required_cost::pips(cx.g, cx.env.derive.prog, o.slot, addl);
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
-    let flex_pay = flex::XPay::of(cx, seat, o)?;
+    let flex_pay = flex::XPay::of(cx, f, seat, o)?;
     let units = cells.units().saturating_add(u32::from(gen_only));
     let more_adds = [kick_sum, more, chosen];
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.

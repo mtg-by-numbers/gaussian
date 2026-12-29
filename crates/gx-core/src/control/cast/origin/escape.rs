@@ -12,7 +12,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
 use gx_prog::casting::Casting;
-use gx_prog::spell::{Leg, Pips, Spell};
+use gx_prog::spell::Leg;
 use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
@@ -57,7 +57,7 @@ pub(in crate::control::cast) fn cast_with<G: GameStore>(
     // CR 601.3, 118.9: a graveyard cast for a cost of its own is no escape. A mayhem cost is
     // designated as an alternative one all the same (CR 702.187b): "if its mayhem cost was paid".
     // Engine point (CR 702.187b): wrong, that cost leaves no mark.
-    let unmarked = |c: Casting| {
+    let unmarked = |c: &Casting| {
         c.yard_cost() && (!c.mayhem() || gx_state::mutant::on("mayhem-cost-not-marked"))
     };
     if s.cast_as == CAST_AS && record(prog, s.card, s.face).is_some_and(unmarked) {
@@ -71,21 +71,8 @@ pub(in crate::control::cast) fn cast_with<G: GameStore>(
 
 /// The face's escape record, or its graveyard cast for a cost of mana and one
 /// other part, if its permission is active (CR 702.138a, 601.3, 118.9).
-fn record(prog: &dyn Program, card: u16, face: u8) -> Option<Casting> {
-    chars::casting_active(prog, card, face)
-        .find(|c| c.legged() && !c.disturb())
-        .copied()
-}
-
-/// The mana the escape cast costs (CR 118.9: it replaces the mana cost).
-pub(super) fn cost(prog: &dyn Program, card: u16, face: u8, spell: &Spell<'_>) -> Option<Pips> {
-    let c = record(prog, card, face)?;
-    // The wrong engine (point `escape-printed-cost`) pays the printed cost.
-    Some(if gx_state::mutant::on("escape-printed-cost") {
-        spell.cost
-    } else {
-        c.pips
-    })
+pub(super) fn record(prog: &dyn Program, card: u16, face: u8) -> Option<&Casting> {
+    chars::casting_active(prog, card, face).find(|c| c.legged() && !c.disturb())
 }
 
 /// The exile leg for `slot` when cast with escape (CR 702.138a, 406.2).
@@ -126,7 +113,7 @@ pub(super) fn castable<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let (Some(mut spell), Some(rec)) = (prog.spell(card, 0), record(prog, card, 0)) else {
+    let (Some(spell), Some(rec)) = (prog.spell(card, 0), record(prog, card, 0)) else {
         return Ok(false);
     };
     let inc =
@@ -145,14 +132,13 @@ pub(super) fn castable<
     let yard = rec.alt.kind == spell_legs::EXILE_FROM_GRAVEYARD;
     // The cards still to come, walked once and only for an exile leg.
     let mut come = None;
-    let short = have < rec.alt.n && !short_now_enough_later(cx, seat, &rec, have, &mut come)?;
+    let short = have < rec.alt.n && !short_now_enough_later(cx, seat, rec, have, &mut come)?;
     // The cost of a mana ability can put other cards there too. Whether one payment makes enough of
     // them is for the judge alone to say (CR 601.2g, 601.2h).
     if short && !(yard && judged(cx, seat)?) {
         return Ok(false);
     }
-    spell.cost = rec.pips;
-    spell.x = 0;
+    let spell = rec.price(spell);
     // CR 601.2h, 118.3: a card the escape cost exiles pays no mana ability's
     // exile too, so the mana test holds `n` of those cards back, less the
     // cards a mana ability's own sacrifice puts there first (CR 601.2g).

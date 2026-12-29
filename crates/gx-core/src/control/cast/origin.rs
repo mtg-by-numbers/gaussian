@@ -47,6 +47,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
+use gx_prog::casting::Casting;
 use gx_prog::side;
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::emit::cast_as::TRANSFORMED;
@@ -586,10 +587,7 @@ fn flashback_castable<
     if printed.no_cost && printed_cost {
         return Ok(false);
     }
-    spell.cost = record.cost(spell.cost);
-    if spell.x != 0 && x_unpaid(prog, (card, 0, FLASHBACK)) {
-        spell.x = 0;
-    }
+    spell = record.price(spell);
     memo.way = (!printed_cost).then_some(super::Way::Yard(0, FLASHBACK));
     let paid = memo.with_leg(cx, (seat, slot, 0), &record.alt, |cx, memo| {
         printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
@@ -812,17 +810,13 @@ fn testable_here<
     memo: &mut Listing<MODS, FLEX>,
     branch: (bool, u8),
 ) -> Result<bool, StepError> {
-    let ways = if cx.env.has_casting {
-        super::required_cost::ways(cx.env.derive.prog, (at.1, at.2))
-    } else {
-        1
-    };
-    for way in 0..ways {
-        if testable_way(cx, seat, at, (spell, way), memo, branch)? {
-            return Ok(true);
-        }
+    if !cx.env.has_casting {
+        return testable_way(cx, seat, at, (spell, 0), memo, branch);
     }
-    Ok(false)
+    let id = (seat, at.0, at.1, at.2);
+    super::required_cost::any_way(cx, memo, id, |cx, memo, way| {
+        testable_way(cx, seat, at, (spell, way), memo, branch)
+    })
 }
 
 fn testable_way<
@@ -863,7 +857,8 @@ fn testable_way<
     // CR 601.2b, 118.3, 118.8, 118.9d: a required additional cost nothing can pay is no cast; the
     // mana of the way that is asked about is in the total before target and mana pricing.
     let (mut own, mut tap, id) = (None, None, (seat, slot, card, face));
-    let how = (&mut own, &mut tap, Some(printed_cost));
+    let symbols = memo.symbols(cx.env.derive.prog, (card, face), printed_cost);
+    let how = (&mut own, &mut tap, Some(symbols));
     if cx.env.has_casting
         && !gx_state::mutant::on("origin-additional-cost-unchecked")
         && !super::required_cost::listed(cx, id, (spell, way), how)?
@@ -900,6 +895,7 @@ fn walk_pays<
     (printed_cost, mode, tap): (bool, u8, Option<u8>),
 ) -> Result<bool, StepError> {
     let ((seat, slot, card, face), spell) = (id, &mut spell);
+    let at = (slot, card, face);
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
     if !super::candidates::feasible_branch(cx, spell, (slot, seat), (card, face), mode)?
         || !super::required_cost::check_tap(cx, memo, id, spell, (false, printed_cost, tap))?
@@ -927,18 +923,9 @@ fn walk_pays<
     let red = listed_reduction(cx, seat, slot, (card, face))?;
     // CR 609.4b: other mana may pay for some of the total, wherever the card is cast from.
     let any = top_permit::listed(cx, memo, seat, (slot, card, face))?;
-    if FLEX
-        && printed_cost
-        && let Some(ok) = super::flex::listing_pays(
-            cx,
-            seat,
-            (slot, card, face),
-            spell,
-            memo.supply(),
-            (&[0; 8], &red, &[0; 8], any),
-            false,
-        )
-    {
+    let symbols = memo.symbols(cx.env.derive.prog, (card, face), printed_cost);
+    let paid = (spell as &Spell<'_>, symbols);
+    if let Some(ok) = super::flex::listing_plain(cx, memo, seat, at, paid, &red, None) {
         return Ok(ok);
     }
     let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
@@ -1056,30 +1043,56 @@ pub(super) fn untargeted_reduction<
     Ok(red)
 }
 
-/// Whether a cast of face `face` of `card` in mode `mode` pays a cost without `{X}` in place of
-/// the mana cost, so that X is 0 for a spell with `{X}` (CR 107.3b, 118.9): a foretell or an
-/// escape cost, and a flashback cost that is not the card's own mana cost. The compile path
-/// refuses `{X}` in each of them.
-#[cold]
-#[inline(never)]
-pub(super) fn x_unpaid(
+/// The record whose cost a cast of face `face` of `card` in mode `mode`, for its alternative cost if
+/// `alt`, pays in place of the mana cost (CR 118.9); `None` where it pays the mana cost, or a cost that
+/// stands in no record.
+pub(super) fn instead(
     prog: &dyn gx_view::derive::Program,
     (card, face, mode): (u16, u8, u8),
-) -> bool {
+    alt: bool,
+) -> Option<&Casting> {
+    if alt {
+        return alt_record(prog, card, face).map(|(_, c)| c);
+    }
+    let c = match mode {
+        FLASHBACK => chars::casting_active(prog, card, face).find(|c| c.flashback()),
+        escape::CAST_AS => escape::record(prog, card, face),
+        TRANSFORMED => disturb::record(prog, card),
+        _ => None,
+    };
+    c.filter(|c| c.flags & gx_prog::casting::flag::PRINTED == 0)
+}
+
+/// Whether a cast of face `face` of `card` in mode `mode` pays a cost without `{X}` in place of
+/// the mana cost, so that X is 0 for a spell with `{X}` (CR 107.3b, 118.9). The compile path
+/// refuses `{X}` in a foretell cost.
+#[cold]
+#[inline(never)]
+pub(super) fn x_unpaid(prog: &dyn gx_view::derive::Program, id: (u16, u8, u8)) -> bool {
     // Engine point (CR 107.3b, wrong): X is announced for the mana cost, whatever is paid.
     if gx_state::mutant::on("yard-cost-announces-x") {
         return false;
     }
-    match mode {
-        FLASHBACK => {
-            let own =
-                |c: &gx_prog::casting::Casting| c.flags & gx_prog::casting::flag::PRINTED != 0;
-            let mut ways = chars::casting_active(prog, card, face);
-            ways.find(|c| c.flashback()).is_some_and(|c| !own(c))
-        }
-        foretell::CAST_AS | escape::CAST_AS => true,
-        _ => false,
+    // Engine point (CR 107.3a, wrong): the X of a flashback cost is taken as 0.
+    let unread = id.2 == FLASHBACK && gx_state::mutant::on("yard-cost-x-unread");
+    unread || id.2 == foretell::CAST_AS || instead(prog, id, false).is_some_and(|c| c.x == 0)
+}
+
+/// Whether the cast of the spell in `slot`, its frame's flags `fl`, pays for no `{X}` of the mana cost, whatever
+/// X is: it is free, or its alternative cost has none (CR 107.3b, 118.9).
+#[inline]
+pub(super) fn pays_no_x<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    fl: u8,
+) -> bool {
+    if fl & flag::ALT == 0 {
+        return fl & flag::FREE != 0;
     }
+    let s = g.regions().slots.get(usize::from(slot));
+    let c = s.and_then(|s| instead(prog, (s.card, s.face, s.cast_as), true));
+    c.is_none_or(|c| c.x == 0)
 }
 
 /// Takes the `{X}` out of `spell`, the one in `slot` on the stack, where the cost it is cast for
@@ -1141,34 +1154,22 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if as_ == MADNESS {
         return madness::cost(prog, card, face, spell);
     }
-    match as_ {
-        foretell::CAST_AS => return foretell::cost(prog, card, spell),
-        escape::CAST_AS => return escape::cost(prog, card, face, spell),
-        TRANSFORMED => return disturb::cost(prog, card),
-        _ if exile_permit::for_two(cx.g, o.slot) => {
-            return Some(exile_permit::pay_two(spell.cost));
-        }
-        _ => {}
+    if as_ == foretell::CAST_AS {
+        return foretell::cost(prog, card, spell);
     }
-    // CR 601.2b, 118.9: the alternative cost replaces the mana cost.
-    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0
-        && let Some((_, c)) = alt_record(prog, card, face)
-    {
-        return Some(c.cost(spell.cost));
+    if exile_permit::for_two(cx.g, o.slot) {
+        return Some(exile_permit::pay_two(spell.cost));
     }
-    let no_cost = prog.face(card, face).no_cost;
-    if as_ == FLASHBACK
-        && let Some(c) = chars::casting_active(prog, card, face).find(|c| c.flashback())
-    {
-        return (!(no_cost && c.flags & gx_prog::casting::flag::PRINTED != 0))
-            .then(|| c.cost(spell.cost));
+    // CR 601.2b, 118.9: another cost replaces the mana cost.
+    let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
+    if let Some(c) = instead(prog, (card, face, as_), alt) {
+        // The wrong engine (point `escape-printed-cost`) pays the printed cost.
+        let wrong = as_ == escape::CAST_AS && gx_state::mutant::on("escape-printed-cost");
+        return Some(if wrong { spell.cost } else { c.pips });
     }
-    // CR 601.3, 118.6, 702.81a: a yard permission, a this-turn one, and
-    // retrace cost the card's own mana cost, so a face with none is unpayable.
-    if as_ == YARD || as_ == TURN || as_ == RETRACE || as_ == JUMP_START {
-        return (!no_cost).then_some(spell.cost);
-    }
-    (!no_cost).then(|| super::fused_cost::paid(prog, card, as_, spell.cost))
+    // CR 601.3, 118.6, 702.34a, 702.81a: any other way costs the card's own mana cost, so a face with
+    // none is unpayable.
+    (!prog.face(card, face).no_cost).then(|| super::fused_cost::paid(prog, card, as_, spell.cost))
 }
 
 /// The zone a spell in slot `s` leaves the stack for instead of its owner's

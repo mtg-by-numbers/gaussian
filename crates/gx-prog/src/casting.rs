@@ -10,7 +10,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::spell::{Leg, Pips};
+use crate::spell::{FlexPip, Leg, Pips, Spell};
 
 /// The flag bits of `MAY_PLAY` that give a card in exile something it keeps while it is there,
 /// instead of a permission for the turn.
@@ -320,6 +320,42 @@ pub struct Casting {
     /// the first", `0` for "for each target"; CR 601.2c, 601.2f). Of a [`flag::ALTERNATIVE`] record,
     /// which has no such cost, the keyword of the cost ([`alt`]), 0 for none ([`Self::alt_cost`]).
     pub beyond: u8,
+    /// How many `{X}` the cost in [`Self::pips`] has besides (CR 107.3a).
+    pub x: u8,
+    /// Its hybrid and Phyrexian symbols (CR 107.4e, 107.4f).
+    pub symbols: Symbols,
+}
+
+/// The hybrid and Phyrexian symbols of a casting record's cost, in the order they are written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Symbols {
+    n: u8,
+    all: [FlexPip; Self::MAX],
+}
+
+impl Symbols {
+    /// The most that one record holds.
+    pub const MAX: usize = 4;
+    /// None.
+    pub const NONE: Self = Self {
+        n: 0,
+        all: [FlexPip::hybrid(0, 0); Self::MAX],
+    };
+
+    /// `symbols`; `None` when they are more than [`Self::MAX`].
+    #[must_use]
+    pub fn of(symbols: &[FlexPip]) -> Option<Self> {
+        let mut out = Self::NONE;
+        out.all.get_mut(..symbols.len())?.copy_from_slice(symbols);
+        out.n = symbols.len() as u8;
+        Some(out)
+    }
+
+    /// The symbols.
+    #[must_use]
+    pub fn all(&self) -> &[FlexPip] {
+        self.all.get(..usize::from(self.n)).unwrap_or(&[])
+    }
 }
 
 impl Default for Casting {
@@ -347,6 +383,8 @@ impl Casting {
         unpaid_targets: 0,
         paid_targets: 0,
         beyond: 0,
+        x: 0,
+        symbols: Symbols::NONE,
     };
 
     /// Whether the record says nothing itself: "cast this only if", whose condition stands
@@ -616,6 +654,21 @@ impl Casting {
             printed
         } else {
             self.pips
+        }
+    }
+
+    /// `spell` at the cost of this record: its mana and its `{X}` (CR 107.3a, 107.3b, 118.9).
+    #[must_use]
+    pub fn price<'a>(&self, spell: Spell<'a>) -> Spell<'a> {
+        let x = if self.flags & flag::PRINTED != 0 {
+            spell.x
+        } else {
+            self.x
+        };
+        Spell {
+            cost: self.cost(spell.cost),
+            x,
+            ..spell
         }
     }
 

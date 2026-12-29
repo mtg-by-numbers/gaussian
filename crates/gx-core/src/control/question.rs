@@ -18,6 +18,7 @@
 
 use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig, status as is};
 use gx_prog::op::spec::chars_field as cf;
+use gx_prog::part;
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, leg};
 use gx_prog::spell_legs;
 use gx_prog::static_cond::zone_bit;
@@ -846,24 +847,22 @@ pub(super) const fn keyed(l: &Leg) -> bool {
     l.filter.chars_reads & cf::CHARS_ABILITIES != 0
 }
 
-/// What leg kind `k` does to the objects it takes; `None` for a kind that takes none, or takes
-/// them in a way the judge does not hold.
-pub(in crate::control) const fn how(k: u8) -> Option<How> {
-    Some(match k {
-        leg::TAP_UNTAPPED => How::Tap,
-        leg::SACRIFICE
-        | leg::SACRIFICE_OTHER
-        | leg::SACRIFICE_OTHER_POWER
-        | leg::DISCARD
-        | spell_legs::SACRIFICE_POWER
-        | spell_legs::SACRIFICE_TOUGHNESS
-        | spell_legs::SACRIFICE_OTHER_TOUGHNESS
-        | spell_legs::SACRIFICE_MANA_VALUE
-        | spell_legs::SACRIFICE_OTHER_MANA_VALUE => How::Leave,
-        leg::MOVE | leg::MOVE_EXILE | spell_legs::EXILE_FROM_HAND => How::Exile,
-        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD => How::Yard,
-        _ => return None,
-    })
+/// What a part of kind `k` does to the objects its payer picks, by what `gx_prog::part` says of it; `None`
+/// for a kind that takes none, or takes them in a way the judge does not hold: from the battlefield or the
+/// graveyard as the payer likes ([`mixed`]), from another player's, or to a library.
+pub(in crate::control) fn how(k: u8) -> Option<How> {
+    use part::{Does, To, from};
+    let p = part::of(k);
+    if p.takes != part::Takes::Pick || p.has(part::flag::ANYONE) {
+        return None;
+    }
+    match (p.does, p.to) {
+        (Does::Tap, _) => Some(How::Tap),
+        (Does::Give, To::Sacrificed | To::Discarded) => Some(How::Leave),
+        (Does::Give, To::Hand | To::Exile) if p.from == from::YARD => Some(How::Yard),
+        (Does::Give, To::Hand | To::Exile) if !p.draws(from::YARD) => Some(How::Exile),
+        _ => None,
+    }
 }
 
 /// Whether a leg of kind `k` is no payment: a limit or a change of the total the caller has read.

@@ -118,7 +118,7 @@ fn the_graveyard_permission_is_one_record_with_its_number_beside_it() {
 }
 
 /// CR 601.2f, 118.8: "in addition to its other costs" is one record for the mana cost and the part
-/// together; CR 118.6: a card with no mana cost, or with {X} in it, has no such record.
+/// together, with the {X} of that mana cost (CR 107.3a); CR 118.6: a card with no mana cost has no such record.
 #[test]
 fn a_part_to_pay_besides_joins_the_mana_cost() {
     let mut card = lower::lower(&face()).expect("the permission lowers");
@@ -139,12 +139,17 @@ fn a_part_to_pay_besides_joins_the_mana_cost() {
     assert!(record.yard_cost() && !record.yard());
     assert_eq!(record.pips, [0, 0, 0, 0, 0, 0, 0, 1], "the printed {{1}}");
     assert_eq!((record.alt.kind, record.alt.n), (leg::DISCARD, 1));
-    let refused = |cost: Option<ManaCost>| {
+    let costing = |cost: Option<ManaCost>| {
         let mut c = card.clone();
         c.cost = cost;
-        compile(&c, &st).err().unwrap_or_default()
+        compile(&c, &st)
     };
-    assert_eq!(refused(None), "engine:yard cost");
+    let none = costing(None).err();
+    assert_eq!(none.as_deref(), Some("engine:yard cost"));
     let x = card.cost.map(|m| ManaCost { x: 1, ..m });
-    assert_eq!(refused(x), "engine:alternative cost");
+    let row = costing(x).expect("a cost with {X} compiles");
+    let [with_x] = row.casting.records[..] else {
+        panic!("not one record: {:?}", row.casting.records);
+    };
+    assert_eq!((record.x, with_x.x, row.x), (0, 1, 1));
 }

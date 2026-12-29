@@ -419,7 +419,7 @@ pub(in crate::control::cast) fn paid_two<G: GameStore>(g: &mut G, slot: u16) -> 
 }
 
 /// Whether the spell in `slot` was cast for {2} instead of its mana cost.
-pub(super) fn for_two<G: GameStore>(g: &mut G, slot: u16) -> bool {
+pub(in crate::control::cast) fn for_two<G: GameStore>(g: &mut G, slot: u16) -> bool {
     let mode = g.regions().slots.get(usize::from(slot)).map(|s| s.cast_as);
     mode.is_some_and(|m| m == HELD_CAST_AS_TWO || priced(g, (slot, m)) == price::TWO)
 }

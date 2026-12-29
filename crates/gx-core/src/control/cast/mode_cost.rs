@@ -126,17 +126,16 @@ fn plain<
     command: bool,
 ) -> Result<bool, StepError> {
     let any = origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
-    if FLEX
-        && let Some(ok) = super::flex::listing_pays(
-            cx,
-            seat,
-            (slot, card, face),
-            with,
-            memo.supply(),
-            (&[0; 8], red, &[0; 8], any),
-            command,
-        )
-    {
+    let symbols = memo.symbols(cx.env.derive.prog, (card, face), true);
+    if let Some(ok) = super::flex::listing_pays(
+        cx,
+        seat,
+        (slot, card, face),
+        (with, symbols),
+        memo.supply(),
+        (&[0; 8], red, &[0; 8], any),
+        command,
+    ) {
         return Ok(ok);
     }
     if command {

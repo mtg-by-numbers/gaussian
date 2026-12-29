@@ -907,11 +907,12 @@ This runs only while such a permanent is on the battlefield; without one, a spel
 source's mana value: "hexproof from" holds colours and card types, and a player has no
 protection from a quality.
 
-A cost paid in place of the mana cost holds only its own `{X}`. A flashback cost that is
-not the card's own mana cost, a foretell cost and an escape cost have none (the compile path
-refuses one): the spell's X is 0 (107.3b, 118.9). The cast's stages, the listing and a rule
-against casting read it as a spell without `{X}` (`cast::origin::x_unpaid`), so X is
-not asked for.
+A cost paid in place of the mana cost holds only its own `{X}` and its own hybrid and Phyrexian symbols: both stand in
+its casting record (`Casting::x`, `Casting::symbols`; 107.3a, 107.4e, 118.9). `cast::origin::instead` is the one lookup
+of the record that a cast pays instead, and `Casting::price` gives the spell its cost, for the list, the payment search
+and the locked total. Where the record has no `{X}` the spell's X is 0 (107.3b): `cast::origin::x_unpaid` says so, and X
+is not asked for. The symbols are announced as those of a mana cost are (`cast::flex::symbols`, below). The compile path
+refuses `{X}` in a foretell cost, and more than `Symbols::MAX` symbols in one record.
 
 A card with disturb is cast from its owner's graveyard as its back face (`cast::origin::disturb`;
 702.146a, 712.8c): the record is the front face's, the action names face 1 cast as `TRANSFORMED`, and
@@ -2158,6 +2159,8 @@ them together (`whole::begun`); with more it counts as nothing.
 A kicker, an entwine cost, a gift and an alternative cost come before the modes, and are asked
 about with each mode that could follow (`announced::optional`): a kicker or gift after which no
 targets can be paid for is not offered, and with one cost left the cast takes it unasked.
+Each of these questions counts the symbols that are announced after it, in every way they can be paid
+(`kick::Pay::searched`).
 A further mode is asked about together with the modes chosen before it, and what is announced after
 the modes with all of them (CR 700.2a, 700.2c).
 When that would leave out every choice, all are listed. An announced X counts in the mana
@@ -2219,6 +2222,10 @@ the caster has fewer than 2 remaining life, CR 118.3), stage 5 expands the
 chosen halves into the base `Pips` and `CostPlan.life` before increases and
 reductions apply (CR 118.7e, 118.7f), and stage 7 pays any locked life via
 `LoseLife`.
+A cast for another cost than the mana cost announces the symbols of that cost
+instead (`Casting::symbols`, CR 118.9). The list tells the search every way to
+pay them, also for a cast from a graveyard or the library
+(`question::offered::spell`).
 
 An activated ability whose cost is its source's mana cost (CR 118.6, 202.1,
 602.2b; a granted encore paid with the card's own cost) carries the leg

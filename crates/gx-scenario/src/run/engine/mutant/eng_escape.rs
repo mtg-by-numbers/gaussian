@@ -27,6 +27,8 @@ group! {
     HarmonizeTapMakesMana,
     /// A target whose tax only the tapped creature's power pays is not offered (CR 702.180a).
     HarmonizeTargetIgnoresTap,
+    /// The highest X does not count the creature that can be tapped (CR 107.3a, 702.180a).
+    HarmonizeXIgnoresTap,
     /// A copy of a spell was cast as the spell was: it escaped or was foretold too (CR 707.10, 702.138b, 702.143c).
     CopyWasCastToo,
 }
@@ -42,6 +44,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HarmonizeReducesNothing, "harmonize-tap-reduces-nothing"),
     (M::HarmonizeTapMakesMana, "harmonize-tap-makes-mana"),
     (M::HarmonizeTargetIgnoresTap, "harmonize-target-ignores-tap"),
+    (M::HarmonizeXIgnoresTap, "harmonize-x-ignores-tap"),
     (M::CopyWasCastToo, "copy-was-cast-too"),
 ];
 
@@ -114,6 +117,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-harmonize-spell-can-target-what-the-tapped-creature-pays-the-tax-of"],
     ),
     (
+        M::HarmonizeXIgnoresTap,
+        &["702.180a"],
+        &[
+            "a-real-harmonize-cost-with-x-of-three-paid-by-a-tapped-creature-exiles-x-cards",
+            "a-real-creature-tapped-for-harmonize-pays-for-the-x",
+        ],
+    ),
+    (
         M::CopyWasCastToo,
         &["707.10", "702.143c"],
         &[
@@ -136,5 +147,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HarmonizeReducesNothing, "gx-core::control::cast::origin"),
     (M::HarmonizeTapMakesMana, "gx-core::control::cast::origin"),
     (M::HarmonizeTargetIgnoresTap, "gx-core::control::cast::origin"),
+    (M::HarmonizeXIgnoresTap, "gx-core::control::cast::origin"),
     (M::CopyWasCastToo, "gx-state::facts"),
 ];

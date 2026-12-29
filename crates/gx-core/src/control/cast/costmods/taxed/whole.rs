@@ -243,13 +243,14 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     who: (u8, u16, u16, u8),
-    spell: &Spell<'_>,
+    (spell, flex): (&Spell<'_>, &[FlexPip]),
     way: Way,
 ) -> Result<bool, StepError> {
     // CR 601.2b, 702.174m: a gift costs nothing, so the spell with its promise may be payable.
     let gift = spell.gift && spell.targets.iter().any(|t| t.unkicked_only);
-    Ok(hopeless_as(cx, active, who, spell, (way, way.branch == 2))?
-        && (!gift || hopeless_as(cx, active, who, spell, (way, true))?))
+    let cost = (spell, flex);
+    Ok(hopeless_as(cx, active, who, cost, (way, way.branch == 2))?
+        && (!gift || hopeless_as(cx, active, who, cost, (way, true))?))
 }
 
 /// [`hopeless`] with the targets of a spell that has its optional extra (`extra`), or has not.
@@ -257,17 +258,12 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     who: (u8, u16, u16, u8),
-    spell: &Spell<'_>,
+    (spell, flex): (&Spell<'_>, &[FlexPip]),
     (way, extra): (Way, bool),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (seat, slot, card, face) = who;
     let alt = way.branch == 1;
-    let flex = if cx.env.flex_pips && way.printed_cost {
-        prog.flex_pips(card, face)
-    } else {
-        &[]
-    };
     let ways = flex
         .iter()
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));

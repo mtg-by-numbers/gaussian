@@ -570,7 +570,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         self.release();
         (self.shared, self.yard) = (outer, yard);
         self.clear_paid();
-        ok
+        let ok = ok?;
+        // CR 601.2a: a walk that `test` was the first to make still counts the card that is cast.
+        if !ok {
+            self.hold_hand(cx, seat)?;
+        }
+        Ok(ok)
     }
 
     /// Puts a walk that keeps the hand cards the cast asked about needs in place

@@ -52,6 +52,17 @@ impl XTop {
         x <= self.most && (usize::from(x) >= EACH || self.short >> x & 1 == 0)
     }
 
+    /// Each X of `self` or of `other`.
+    pub(in crate::control::cast) fn or(self, other: Self) -> Self {
+        let above = |most: u16| (!0u64).checked_shl(u32::from(most) + 1).unwrap_or(0);
+        let not = |t: Self| t.short | above(t.most);
+        let most = self.most.max(other.most);
+        Self {
+            most,
+            short: not(self) & not(other) & !above(most),
+        }
+    }
+
     /// With X = `x`, found payable another way.
     pub(in crate::control::cast) fn and(mut self, x: u16) -> Self {
         self.short &= !1u64.checked_shl(u32::from(x)).unwrap_or(0);

@@ -1,0 +1,37 @@
+# A permanent (Oracle id 09c96077) makes every spell cost {1} more. p1 casts a sorcery (Oracle id ee9f0b29)
+# for its flashback cost of {X}{R}{R}{R} with X = 2 and six mana: the sixth pays the tax and it deals 2
+# damage (CR 118.9d, 601.2f).
+scenario a-real-tax-is-added-to-a-flashback-cost-with-x
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Fire Call" oracle ee9f0b29-8a54-4cb8-8e2c-7bd67c2184ba
+def "Tax Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 graveyard "Fire Call" as @s
+card p3 battlefield "Tax Orb"
+mana p1 {R}{R}{R}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as flashback x 2 target p3
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38

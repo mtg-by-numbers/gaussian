@@ -126,19 +126,14 @@ fn card_test<
                 || memo.met.as_ref().is_some_and(|m| m.life_tight))
                 && twice::counted(cx, memo, seat, (slot, card, face), 0))
     } else {
-        // CR 601.2b, 118.8: a choice of costs is paid one way.
-        let (ways, mut way, mut ok) = (
-            required_cost::ways(cx.env.derive.prog, (card, face)),
-            0,
-            false,
-        );
-        while !ok && way < ways {
-            let id = (face, way);
-            ok = printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, id, memo, command)?
-                && !twice::counted(cx, memo, seat, (slot, card, face), way);
-            way += 1;
-        }
-        ok
+        let id = (seat, slot, card, face);
+        required_cost::any_way(cx, memo, id, |cx, memo, way| {
+            let way_of = (face, way);
+            Ok(
+                printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, way_of, memo, command)?
+                    && !twice::counted(cx, memo, seat, (slot, card, face), way),
+            )
+        })?
     };
     // CR 601.2b, 702.33d, 118.9: failing that, a kicked cast (for a spell
     // with unkicked-only targets) or an alternative cost.
@@ -457,11 +452,12 @@ fn printed<
         memo.fill_pot(cx, seat)?;
     }
     let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
-    if FLEX
-        && let Some(ok) =
-            flex::listing_plain(cx, memo, seat, (slot, card, face), &spell, &red, command)
-    {
-        return Ok(ok);
+    if FLEX {
+        let cost = (&spell, prog.flex_pips(card, face));
+        let id = (slot, card, face);
+        if let Some(ok) = flex::listing_plain(cx, memo, seat, id, cost, &red, Some(command)) {
+            return Ok(ok);
+        }
     }
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.

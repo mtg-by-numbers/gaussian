@@ -262,7 +262,7 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         };
         compulsory(cx, o, spell, &mut b);
         super::flex::apply_chosen(cx, f, o, &mut b);
-        if super::flex::reductions_skipped(cx, o) {
+        if super::flex::reductions_skipped(cx, f, o) {
             red = [0; 8];
             only = [0; 8];
             skipped = true;
@@ -284,9 +284,10 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // CR 601.2f, 601.3c: a flash-for surcharge is an additional cost, so it
     // stays when the mana cost is not paid (118.9).
     super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut base);
-    // CR 107.3a, 118.9: each `{X}` in the mana cost counts once per symbol; an
-    // alternative cost replaces the mana cost, so X is not paid as mana.
-    let x = if fl & flag::ALT != 0 && !gx_state::mutant::on("alt-x-charges-mana") {
+    // CR 107.3a, 118.9: each `{X}` in the cost counts once per symbol; an
+    // alternative cost without one is paid with no mana for X.
+    let no_x = super::origin::pays_no_x(cx.g, cx.env.derive.prog, o.slot, fl);
+    let x = if no_x && !gx_state::mutant::on("alt-x-charges-mana") {
         0
     } else {
         cx.read(at + X_AT, 2) * u64::from(spell.x)

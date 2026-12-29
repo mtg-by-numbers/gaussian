@@ -1,0 +1,25 @@
+# p1 has {G}{G}{G} and a creature of power 5. The harmonize cost {X}{G}{G}{G}{G} of a sorcery (Oracle id
+# 0259f063) has four green symbols that a tapped creature does not lower: it is not castable (CR 118.7a,
+# 702.180a).
+scenario a-real-harmonize-creature-does-not-pay-the-coloured-symbols-beside-an-x
+cites 702.180a 118.7a
+source cr-rule 702.180a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Wood Call" oracle 0259f063-3e3f-4e07-9066-f748d4819829
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 graveyard "Wood Call" as @s
+card p1 battlefield "Five Stand" as @c
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s harmonize

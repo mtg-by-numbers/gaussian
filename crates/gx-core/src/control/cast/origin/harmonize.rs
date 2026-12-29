@@ -33,6 +33,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
 
+use super::super::costmods::by_x::XTop;
 use super::super::costmods::taxed::Set;
 use super::super::{CURSOR, SEAT, SLOT_BASE, Way, convoke, obj, on_stack, reserve, stage, total};
 use super::{FLASHBACK, Listing, printed_testable};
@@ -271,6 +272,37 @@ pub(in crate::control::cast) fn refused<
     }
     let all = !done && out == bare && ask(cx, false)?.is_none();
     Ok((out != NONE && !all).then_some(out))
+}
+
+/// `bare`, each X the caster of frame `f` can pay for with no creature tapped, and each that `ask` says it
+/// can pay for with one tapped for the spell: X is announced first, and the creature's power comes off
+/// its mana too (CR 107.3a, 601.2b, 601.2f, 702.180a).
+pub(in crate::control::cast) fn x_top<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    bare: XTop,
+    ask: impl Fn(&mut Ctx<'_, '_, J, L, G, C>) -> Result<XTop, StepError>,
+) -> Result<XTop, StepError> {
+    // Engine point (CR 702.180a, wrong): no creature is counted as X is announced.
+    if !cx.env.has_casting || !cast_with(cx, f) || gx_state::mutant::on("harmonize-x-ignores-tap") {
+        return Ok(bare);
+    }
+    let (seat, o) = (cx.read(f.at as usize + SEAT, 1) as u8, obj(cx, f));
+    let (mut top, mut from) = (bare, 0);
+    while let Some(s) = next(cx, seat, from)? {
+        from = s + 1;
+        top = top.or(real::within(cx, |cx| {
+            choose(cx, o, s)?;
+            tap(cx, s)?;
+            ask(cx)
+        })?);
+    }
+    Ok(top)
 }
 
 /// Whether the caster of frame `f`, at stage `TOTAL`, is still to say which

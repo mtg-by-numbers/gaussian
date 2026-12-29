@@ -9,15 +9,16 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::casting::{Casting, flag as record};
+use gx_prog::spell::{FlexPip, Leg};
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::chars;
 use gx_view::derive::Program;
 
-use super::super::super::question::{Asked, Skip};
+use super::super::super::question::{Asked, Skip, packed};
 use super::super::super::{Ctx, GameStore, commander};
-use super::super::{mode_cost, origin, required_cost};
+use super::super::{flex, mode_cost, origin, required_cost};
 use super::listed::priced;
 
 /// The face and the mode the spell has for those a cast code names.
@@ -25,7 +26,20 @@ pub(in crate::control) const fn named(face: u8, mode: u8) -> (u8, u8) {
     let (face, mode) = origin::escape::begin(face, mode);
     let (face, mode) = origin::given::begin(face, mode);
     let (face, mode) = origin::retrace::named(face, mode);
+    let (face, mode) = origin::exile_permit::begin(face, mode);
     origin::jumpstart::begin(face, mode)
+}
+
+/// The hybrid and Phyrexian symbols of the cost that the cast code `(face, mode)` of `card` pays, paid the
+/// `way`-th way ([`packed::OTHER`]: its alternative cost; CR 107.4e, 107.4f, 118.9).
+pub(in crate::control) fn symbols(
+    prog: &dyn Program,
+    card: u16,
+    (face, mode): (u8, u8),
+    way: u8,
+) -> &[FlexPip] {
+    let (face, mode) = named(face, mode);
+    flex::symbols(prog, (card, face, mode), way == packed::OTHER)
 }
 
 /// The way a cast code names for `card`, in its player's hand or graveyard: its record, the face the
@@ -51,7 +65,7 @@ fn by(
         (f, origin::escape::CAST_AS) if yard => (Some(active(f, Casting::legged)?), f, false),
         (f, cast_as::TRANSFORMED) if yard => {
             let c = origin::disturb::record(prog, card).ok_or(Skip::NoPlay)?;
-            (Some(c), f, false)
+            (Some(*c), f, false)
         }
         (f, origin::RETRACE | origin::JUMP_START) if yard => (None, f, true),
         _ => return Err(Skip::Special),
@@ -72,15 +86,9 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let (card, (hand, yard, _)) = (s.card, super::cast_from(cx.g, seat, slot, a));
     let from = (face, mode);
     let as_ = named(face, mode).1;
-    let beside = origin::given::beside(as_);
-    if beside.is_some() && !origin::given::discards(cx, (slot, card), as_) {
-        return Err(Skip::NoPlay);
-    }
+    let beside = beside(cx, (slot, card), as_)?;
     let (rec, face, printed) = by(prog, card, from, (hand, yard))?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
-    if printed {
-        a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;
-    }
     let special = record::FLASH_FOR | record::PER_TARGET;
     let more = prog.casting(card, face);
     if more.iter().any(|c| c.flags & special != 0 || c.choice())
@@ -101,11 +109,7 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         own = Some(l);
     }
     if let Some(c) = rec {
-        spell.cost = if c.legged() {
-            c.pips
-        } else {
-            c.cost(spell.cost)
-        };
+        spell = c.price(spell);
         if c.alt.kind != 0 {
             if own.is_some() {
                 return Err(Skip::Special);
@@ -113,6 +117,8 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             own = Some(c.alt);
         }
     }
+    let symbols = symbols(prog, card, from, 0);
+    a.add_symbols(symbols.iter().copied(), &mut spell.cost)?;
     priced(
         cx,
         seat,
@@ -124,8 +130,22 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     .map(|_| ())
 }
 
-/// The cast of face `face` of the card in `slot` by its alternative cost (CR 118.9): that cost's mana,
-/// no `{X}` in it (CR 107.3b), and its other part as the cast's own cost.
+/// What the mode `as_` of a cast of the card `(slot, card)` asks for besides its cost (CR 702.81a, 702.133a).
+fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    id: (u16, u16),
+    as_: u8,
+) -> Result<Option<Leg>, Skip> {
+    let l = origin::given::beside(as_);
+    if l.is_some() && !origin::given::discards(cx, id, as_) {
+        return Err(Skip::NoPlay);
+    }
+    Ok(l)
+}
+
+/// The cast of the card in `slot` by its alternative cost, with the `face` and the `mode` its action names (CR
+/// 118.9): that cost's mana, its X at 0 (CR 107.3b), and its other part as the cast's own cost. From a graveyard it
+/// is paid with retrace or jump-start, beside the card that they discard (CR 118.9d, 702.81a, 702.133a).
 pub(in crate::control) fn alternative<
     J: Journal,
     L: FullLog + ?Sized,
@@ -134,14 +154,18 @@ pub(in crate::control) fn alternative<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, face): (u16, u8),
+    (slot, face, mode): (u16, u8, u8),
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied();
     let s = s.ok_or(Skip::NoPlay)?;
-    let (card, (hand, _, command)) = (s.card, super::cast_from(cx.g, seat, slot, a));
-    let rec = origin::alt_record(prog, card, face).filter(|_| hand || command);
+    let (card, (hand, yard, command)) = (s.card, super::cast_from(cx.g, seat, slot, a));
+    let from = (face, mode);
+    let (face, as_) = named(face, mode);
+    let beside = beside(cx, (slot, card), as_)?;
+    let here = hand || command || yard && beside.is_some();
+    let rec = origin::alt_record(prog, card, face).filter(|_| here);
     let (_, rec) = rec.ok_or(Skip::NoPlay)?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     // Another part of the cost, or one that depends on the targets, is not read beside it.
@@ -150,18 +174,20 @@ pub(in crate::control) fn alternative<
     if recs.iter().any(|c| c.flags & special != 0 || c.choice())
         || rec.has_alt_targets()
         || (cx.env.has_mode_costs && mode_cost::face(prog, card, face))
-        || !prog.flex_pips(card, face).is_empty()
         || required_cost::additional_leg(prog, cx.g, slot, face).is_some()
+        || beside.is_some() && rec.alt.kind != 0
     {
         return Err(Skip::Special);
     }
-    (spell.cost, spell.x) = (rec.cost(spell.cost), 0);
+    spell = rec.price(spell);
+    let symbols = symbols(prog, card, from, packed::OTHER);
+    a.add_symbols(symbols.iter().copied(), &mut spell.cost)?;
     let tax = if command {
         commander::tax(cx.g, slot)
     } else {
         0
     };
-    let own = (rec.alt.kind != 0).then_some(rec.alt);
+    let own = beside.or((rec.alt.kind != 0).then_some(rec.alt));
     priced(
         cx,
         seat,

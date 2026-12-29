@@ -176,7 +176,7 @@ fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> 
     let mut best: Option<Question> = None;
     for way in 0..=packed::OTHER {
         for nth in 0.. {
-            let symbols = on_copy(g, |cx| packed::symbols(cx, code, nth));
+            let symbols = on_copy(g, |cx| packed::symbols(cx, (code, way), nth));
             let Some(symbols) = symbols else { break };
             let of = Of::Play { code, way, symbols };
             // A no of one way is no matter while another may be a yes.

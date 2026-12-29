@@ -404,6 +404,22 @@ fn list_with<
 const MANY: u32 = 1 << 16;
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
+    /// The hybrid and Phyrexian symbols of the cost that is asked about: the printed one of face `face`
+    /// of `card`, or that of the other way to cast it ([`Self::way`]).
+    #[inline]
+    pub(super) fn symbols<'p>(
+        &self,
+        prog: &'p dyn gx_view::derive::Program,
+        (card, face): (u16, u8),
+        printed: bool,
+    ) -> &'p [gx_prog::spell::FlexPip] {
+        match self.way {
+            _ if printed && FLEX => prog.flex_pips(card, face),
+            Some(way) if !printed => way.symbols(prog, (card, face)),
+            _ => &[],
+        }
+    }
+
     #[cold]
     #[inline(never)]
     pub(super) fn take_afford(&mut self, af: &mut super::super::activate::Afford) {

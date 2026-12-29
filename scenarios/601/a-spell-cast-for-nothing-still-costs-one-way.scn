@@ -1,0 +1,55 @@
+# A spell that is cast without paying its mana cost still costs its additional cost, one way of the two (CR 118.8, 118.9d,
+# 601.2b): the card is discarded and the five lands stay untapped.
+scenario a-spell-cast-for-nothing-still-costs-one-way
+cites 601.2b
+source cr-rule 601.2b
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle 81b90905-fbc0-426a-a084-c3300533abb4
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+def "Stand-in Giant" oracle b1a3b2ab-d9f8-4a0a-b2e2-aaa9989b2e41
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @g
+card p1 hand "Card Under Test" as @a
+card p1 hand "Filler Card" as @f
+card p2 battlefield "Stand-in Ox" as @f1
+card p1 battlefield "Stand-in Peak" x 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose @f1
+p1 choose @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f graveyard
+zone @f1 graveyard

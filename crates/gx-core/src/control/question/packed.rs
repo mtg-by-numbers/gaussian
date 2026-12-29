@@ -70,8 +70,8 @@ pub enum Of {
     },
     /// The same and what the spell's own cost asks for besides, once it is on the stack (CR 118.8, 601.2a).
     Spell {
-        /// The locked total.
-        total: Pips,
+        /// The locked total, and the life that its symbols take (CR 107.4f).
+        price: Price,
         /// The restricted mana it admits.
         admit: u128,
         /// The way a choice of costs is paid (`cast::required_cost::leg_of`).
@@ -92,11 +92,11 @@ pub struct Price {
     pub life: u16,
 }
 
-/// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
-/// `None` past the last. A play without such symbols has one way, `Some(None)`.
+/// The `nth` way to pay the mana symbols of `code`, its cost paid the `way`-th way, that leave a choice (CR
+/// 107.4e, 107.4f, 601.2b); `None` past the last. A play without such symbols has one way, `Some(None)`.
 pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    code: u32,
+    (code, way): (u32, u8),
     nth: usize,
 ) -> Option<Option<u16>> {
     let prog = cx.env.derive.prog;
@@ -104,8 +104,7 @@ pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = match decode(code) {
         Action::Cast { slot, face, mode } => {
             let card = cx.g.regions().slots.get(usize::from(slot))?.card;
-            let (face, _) = cast::question::named(face, mode);
-            let all = prog.flex_pips(card, face);
+            let all = cast::question::symbols(prog, card, (face, mode), way);
             own.iter_mut().zip(all).for_each(|(to, p)| *to = *p);
             all.len()
         }
@@ -119,8 +118,7 @@ pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => 0,
     };
     let own = own.get(..n)?;
-    let ways = own.iter().map(|p| usize::from(p.options())).product();
-    (nth < ways).then(|| (n != 0).then(|| twice::choices(own, nth)))
+    (nth < twice::ways(own)).then(|| (n != 0).then(|| twice::choices(own, nth)))
 }
 
 /// The [`Of::Play::way`] of an alternative cost (CR 118.9): past every way of a cost choice.
@@ -202,13 +200,14 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok((a, None));
         }
         Of::Spell {
-            total,
+            price,
             admit,
             way,
             spell,
         } => {
             a.in_hand = false;
-            (a.q.total, a.q.admit) = (total, admit);
+            (a.q.total, a.q.admit) = (price.total, admit);
+            a.owes_life(price.life);
             cast::question::beside(cx, seat, (spell, way), &mut a)?;
             return Ok((a, None));
         }
@@ -237,9 +236,9 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     a.symbols = symbols;
     let card = match decode(code) {
-        Action::Cast { slot, face, .. } if way == OTHER => {
-            cast::question::alternative(cx, seat, (slot, face), &mut a)?;
-            Some((slot, face))
+        Action::Cast { slot, face, mode } if way == OTHER => {
+            cast::question::alternative(cx, seat, (slot, face, mode), &mut a)?;
+            Some((slot, cast::question::named(face, mode).0))
         }
         Action::Cast {
             slot,

@@ -1,0 +1,25 @@
+# The other card of its kind is shown as the cost is paid, so it cannot be discarded for {B} before.
+scenario a-card-discarded-for-mana-is-not-shown-for-the-cost-too
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card 1" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card 2" oracle 7243b935-73fc-47d2-ac65-ab390ed94f3f
+
+[setup]
+card p1 battlefield "Card 0" as @i
+card p1 battlefield "Card 1" as @l1
+card p1 hand "Card 2" as @a
+card p1 hand "Card 2" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a
