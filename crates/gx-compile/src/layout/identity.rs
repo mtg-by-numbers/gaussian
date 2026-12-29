@@ -117,21 +117,27 @@ fn granted_produced(changes: &[gx_ir::change::Change]) -> u8 {
     })
 }
 
-/// Whether `e` is a choice of any one colour of mana (CR 106.1): five lists, each one production,
-/// in the order W U B R G.
-fn any_one_colour(e: &gx_ir::effect::Effect) -> bool {
+/// How many effects are nested in `e` when it is a choice of any one colour of mana (CR 106.1):
+/// five lists in the order W U B R G, each with one production. What else a list does with its
+/// colour, such as ask who pays to stop it, prints no other symbol of its own.
+fn any_one_colour(e: &gx_ir::effect::Effect) -> Option<usize> {
     use gx_ir::effect::{Effect, Mana};
     let Effect::ChooseAmong(lists) = e else {
-        return false;
+        return None;
     };
-    let of = |l: &[Effect]| match l {
-        [Effect::AddMana(v)] => v.first().map(|(m, _)| *m),
-        [Effect::AddManaCounted { mana, .. }] => Some(*mana),
-        [Effect::AddManaMore(x)] => x.mana.first().map(|(m, _)| *m),
+    let of = |e: &Effect| match e {
+        Effect::AddMana(v) => v.first().map(|(m, _)| *m),
+        Effect::AddManaCounted { mana, .. } => Some(*mana),
+        Effect::AddManaMore(x) => x.mana.first().map(|(m, _)| *m),
         _ => None,
     };
-    let made = lists.iter().map(|l| of(l));
-    made.eq([Mana::W, Mana::U, Mana::B, Mana::R, Mana::G].map(Some))
+    let nested: Vec<_> = lists.iter().map(|l| crate::walk::all(l)).collect();
+    let made = nested.iter().map(|l| {
+        let mut made = l.iter().filter_map(|e| of(e));
+        made.next().filter(|_| made.next().is_none())
+    });
+    let all = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G].map(Some);
+    made.eq(all).then(|| nested.iter().map(Vec::len).sum())
 }
 
 /// [`abilities_produced`] of the token `face`. The symbols of a token that a rule defines stand in
@@ -152,9 +158,9 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
     let mut all = crate::walk::all(&body.effects).into_iter();
     while let Some(e) = all.next() {
         // CR 903.4: "choose a color, add that much mana of that color" prints no symbol. Its lists
-        // are the next five effects of the walk.
-        if !choices && any_one_colour(e) {
-            all.nth(4);
+        // are what the walk gives next.
+        if !choices && let Some(nested) = any_one_colour(e) {
+            all.by_ref().take(nested).for_each(drop);
             continue;
         }
         let types: Vec<Mana> = match e {

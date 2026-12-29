@@ -71,7 +71,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::VillainousBothOptions, &["701.55a"], &["a-villainous-choice-is-faced-one-seat-at-a-time"]),
     (M::ExchangeLifeHigherKeeps, &["701.12c"], &["exchange-life-totals-meets-in-the-middle"]),
     (M::TopPositionGoesToBottom, &["701.24g"], &["a-found-card-put-on-top-after-the-shuffle-is-on-top"]),
-    (M::SurveilIgnoresTopOrder, &["701.25a"], &["surveil-puts-the-chosen-cards-into-the-graveyard"]),
+    (M::SurveilIgnoresTopOrder, &["701.25", "701.25a"], &["surveil-puts-the-chosen-cards-into-the-graveyard"]),
     (M::EachSeatFromSeatZero, &["701.38a"], &["a-vote-goes-round-in-turn-order"]),
     (M::EachSeatFromSeatZero, &["701.55d"], &["a-villainous-choice-is-faced-in-apnap-order"]),
     (M::EachSeatFromSeatZero, &["121.2c"], &["several-seats-draw-in-turn-order-from-the-active-seat"]),

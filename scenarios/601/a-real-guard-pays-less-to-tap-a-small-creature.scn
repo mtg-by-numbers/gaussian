@@ -54,6 +54,11 @@ not-offered target @wurm
 
 [actions]
 p1 choose target @bear
+
+[expect]
+decision p1 priority
+
+[actions]
 p1 pass
 p2 pass
 p3 pass

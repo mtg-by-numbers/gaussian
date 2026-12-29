@@ -20,8 +20,6 @@ group! {
     RetraceFaceDownUnoffered,
     /// What gives a card a way to be cast is asked about its own face, for a cast face down (wrong, CR 601.3e).
     GivenWayReadsTheFace,
-    /// The discard that any card pays comes before the exile of a card of the hand (wrong, CR 601.2h).
-    WideDiscardBeforeExile,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -33,7 +31,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OneCardPaysTwoDiscards, "one-card-pays-two-discards"),
     (M::RetraceFaceDownUnoffered, "retrace-face-down-unoffered"),
     (M::GivenWayReadsTheFace, "given-way-reads-the-face-under-it"),
-    (M::WideDiscardBeforeExile, "wide-discard-before-exile"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -105,11 +102,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-land-card-with-morph-has-retrace-face-down-where-nonland-cards-are-given-it",
         ],
     ),
-    (
-        M::WideDiscardBeforeExile,
-        &["702.133a"],
-        &["a-card-exiled-for-an-alternative-cost-is-chosen-before-the-one-jump-start-discards"],
-    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -121,5 +113,4 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneCardPaysTwoDiscards, "gx-core::control::cast::origin"),
     (M::RetraceFaceDownUnoffered, "gx-core::control::cast::origin"),
     (M::GivenWayReadsTheFace, "gx-core::control::cast::origin"),
-    (M::WideDiscardBeforeExile, "gx-core::control::cast::costs"),
 ];

@@ -24,6 +24,9 @@ card p4 library "Filler Card" x 12
 turn p1 main1
 priority p1
 
+[expect]
+offered activate @b 0
+
 [actions]
 p1 activate @b
 
@@ -33,6 +36,11 @@ not-offered target @bear
 
 [actions]
 p1 choose target @wurm
+
+[expect]
+decision p1 priority
+
+[actions]
 p1 pass
 p2 pass
 p3 pass

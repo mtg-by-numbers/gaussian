@@ -418,6 +418,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.16c"],
         &["a-real-player-with-protection-from-everything-sheds-a-curse"],
     ),
+(M::UnspentManaDoesNotChange, &["500.5"], &["a-real-artifact-keeps-unspent-mana-as-colourless-from-step-to-step", "a-real-idol-keeps-mana-and-a-hand-of-any-size"]),
 (M::ChangedManaLosesItsRestriction, &["106.6"], &["a-real-restriction-stays-with-unspent-mana-that-changes"]),
 (M::CopiedSpellCountsAsCast, &["101.2"], &["a-real-copy-of-a-spell-that-cant-be-countered-was-not-cast-and-is-countered"]),
 (M::HarmlessDamageTakesLife, &["120.3b", "118.3b"], &["a-real-monarchs-life-stays-what-it-was-through-damage", "a-real-monarch-pays-and-loses-life-though-damage-takes-none"]),

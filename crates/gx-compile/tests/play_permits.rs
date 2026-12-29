@@ -357,9 +357,9 @@ fn a_permission_over_exile_compiles_to_one_rule() {
     }
 }
 
-/// CR 611.3a: "during your turn" is a bit of the rule, alone or beside one condition that is a row.
+/// CR 611.3a: "during your turn" is a bit of the rule, alone or beside conditions, which are rows.
 #[test]
-fn a_permission_over_exile_holds_in_its_players_turn_and_under_one_condition() {
+fn a_permission_over_exile_holds_in_its_players_turn_and_under_conditions() {
     use gx_front::ir::statics::StaticCond;
     use gx_prog::player_rule::{from_exile as bit, gate};
     let compile = |cond| {
@@ -386,8 +386,13 @@ fn a_permission_over_exile_holds_in_its_players_turn_and_under_one_condition() {
         assert_eq!(row.repl_conds.len(), rows);
         assert_eq!(gate::index(n), (rows == 1).then_some(0));
     }
+    // Two conditions are three rows, the first of which says that both must hold.
     let two = StaticCond::All(vec![history(), StaticCond::LifeAtLeast(3)]);
-    assert_eq!(compile(two).err(), Some("engine:player rule scope".to_owned()));
+    let row = compile(two).unwrap();
+    let head = row.repl_conds[0].0;
+    assert_eq!((head.kind, head.value), (gx_prog::spell::cond::ALL_OF, 2));
+    assert_eq!(row.repl_conds.len(), 3);
+    assert_eq!(gate::index(row.player_rules[0].n), Some(0));
 }
 
 /// A rule given for a turn packs a kind below 16 (`gx-core::marks::turn_rule`), so an effect that makes

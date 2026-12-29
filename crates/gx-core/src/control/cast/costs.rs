@@ -173,11 +173,8 @@ pub(super) fn from_hand(l: &Leg) -> bool {
 /// Whether [`own_legs`] pays its first part before the other: a part of the hand that fewer cards can
 /// pay goes first, so the wider one does not take the card it needs (CR 601.2h).
 pub(super) fn own_first(main: Option<&Leg>) -> bool {
-    // Engine point (CR 601.2h): wrong, a card is discarded before the one that is exiled for its colour.
-    let kept =
-        |l: &Leg| l.kind == leg::DISCARD || !gx_state::mutant::on("wide-discard-before-exile");
     main.is_some_and(|l| {
-        from_hand(l) && l.part().picked() && l.filter != pf::Filter::ANY && kept(l)
+        from_hand(l) && l.part().picked() && l.filter != pf::Filter::ANY
     })
         // Engine point (CR 601.2h): wrong, the wide part takes the land the other one asks for.
         || gx_state::mutant::on("wide-discard-paid-first")
