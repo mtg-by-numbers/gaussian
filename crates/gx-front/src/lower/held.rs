@@ -26,6 +26,10 @@
 //! `705a1985` and `0887dc95` have an ability that counts its own activations. An object keeps such a count for
 //! four of its abilities in a turn; the fifth, on a creature that was given five of them, would stop the game
 //! (CR 602.2, 113.2c). Off until the count belongs to the ability and not to a place on the object.
+//!
+//! `0727ce6a` deals its damage to its controller and to a target, which may be that player too. The card data
+//! names the two as one union, whose members are each dealt the damage once. The rules do not say whether a
+//! player named twice is dealt it once or twice (CR 120.3a, 608.2c). Off until that is known.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -57,6 +61,10 @@ const HELD: &[(&str, &str)] = &[
     ("e7c5a568-3855-4a20-9edf-01a8a6a4ba97", SUBTYPE_ADDED),
     ("705a1985-ed39-4a4b-812e-a677170b596e", COUNTED_ABILITY),
     ("0887dc95-3e75-4f72-bf05-4067d3785376", COUNTED_ABILITY),
+    (
+        "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37",
+        "rules:damage to one player named twice: the rules do not say (CR 120.3a, 608.2c)",
+    ),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.
