@@ -53,6 +53,7 @@ use gx_ir::effect::Destination;
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::{Dest, ExileStop, Library, Rest};
 use gx_ir::value::Value;
+use gx_prog::enter::acts;
 use gx_prog::filter::prop;
 
 /// `MOVE`'s and `MOVE_SET`'s zone operand: the hand.
@@ -168,17 +169,24 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         t.lines
             .push(format!("GET r{yes}, r{o}, #{}", prop::MANA_VALUE));
     }
-    match cap {
+    match &cap {
         None if whole || bottom => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
         // The loop's counter is spent; only the wrong-compile branch reuses it.
-        Some(v) => cast_leg(o, i, &v, *to == Dest::Zone(Destination::Hand), t),
+        Some(v) => cast_leg(o, i, v, *to == Dest::Zone(Destination::Hand), t),
     }
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
-    move_rest(*rest, exile, &seat, c, t)
+    // CR 701.57a: to the hand, and the rest on the bottom at random; any other such loop is no discover.
+    let number = cap.filter(|_| !bottom && *rest == Rest::Bottom);
+    move_rest(*rest, exile, &seat, c, t)?;
+    match number {
+        // CR 701.57b: they have discovered once all of it is done.
+        Some(n) => crate::routine::acts::did_with(&seat, acts::DISCOVERED, &n, t),
+        None => Ok(()),
+    }
 }
 
 /// Writes whether the card in register `o` ends the loop into `yes`: it passes the filter, or the

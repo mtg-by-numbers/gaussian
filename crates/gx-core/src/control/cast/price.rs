@@ -11,6 +11,8 @@
 
 use core::mem::offset_of;
 
+use gx_prog::player_rule::enters;
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -18,7 +20,8 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 
 use super::{H, OBJ};
 use crate::control::kind::FrameKind;
-use crate::control::{Ctx, GameStore, frame_at};
+use crate::control::{Ctx, GameStore, StepError, frame_at};
+use crate::marks::link;
 
 /// No permission changes the cost, or the mode says how.
 pub(super) const OWN: u16 = 0;
@@ -31,6 +34,9 @@ pub(super) const TWO: u16 = 3;
 
 /// Beside the price: the permanent the spell becomes gains haste until end of turn (CR 611.2c).
 pub(super) const GAINS_HASTE: u16 = 0x100;
+/// Beside the price: what the permission has the permanent enter with, the bits of
+/// `gx_prog::player_rule::enters` from here up (CR 614.1c, 614.1d).
+const ENTERS: u16 = 9;
 /// The bits of the price itself.
 const PRICE: u16 = 0xFF;
 
@@ -41,6 +47,44 @@ pub(super) fn put(body: &mut [u8; CastFrame::SIZE - H], price: u16) {
     if let Some(b) = body.get_mut(AT - H..AT - H + 2) {
         b.copy_from_slice(&price.to_le_bytes());
     }
+}
+
+/// Adds to the new frame at the top what its permission has the permanent enter with.
+pub(super) fn give_enters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    enters: u8,
+) -> Result<(), StepError> {
+    let at = usize::from(cx.g.regions().control.top) + AT;
+    let w = cx.read(at, 2) as u16 | u16::from(enters) << ENTERS;
+    cx.set(at, 2, u64::from(w))
+}
+
+/// Marks `spell`, now on the stack, with what the frame at `at` says its permanent enters with: the
+/// rows the entering path reads (CR 614.1c). The marks are the spell's own (CR 400.7, 707.10).
+pub(super) fn mark_enters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    spell: ObjRef,
+) -> Result<(), StepError> {
+    let w = (cx.read(at + AT, 2) as u16 >> ENTERS) as u8;
+    if w == 0 {
+        return Ok(());
+    }
+    for (bit, id) in [
+        (enters::TAPPED, link::ENTERS_TAPPED),
+        (enters::FINALITY, link::ENTERS_WITH_FINALITY),
+    ] {
+        // Engine point (CR 614.1c): wrong, the permission's rider is forgotten.
+        if w & bit == 0 || gx_state::mutant::on("permit-enters-forgotten") {
+            continue;
+        }
+        let b = cx.batch()?;
+        let ev = Event::new(K::LinkSet, b)
+            .with_a(spell.to_u32())
+            .with_b(u32::from(id) | 1 << 16);
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
 }
 
 /// The price of the spell being cast in `slot`: [`OWN`] when no cast frame is open for it.

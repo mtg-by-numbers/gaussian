@@ -42,6 +42,7 @@ const FONT_GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: SUB_ANGEL,
     flags: 0,
+    ..Grant::NONE
 }];
 
 const FIXED_GRANTS: [Grant; 1] = [Grant {
@@ -52,6 +53,7 @@ const FIXED_GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: 0,
     flags: 0,
+    ..Grant::NONE
 }];
 
 const RELIC_PER_GRANTS: [Grant; 1] = [Grant {
@@ -62,6 +64,7 @@ const RELIC_PER_GRANTS: [Grant; 1] = [Grant {
     per_types: ARTIFACT,
     per_subtype: 0,
     flags: 0,
+    ..Grant::NONE
 }];
 
 const HUGE_GRANTS: [Grant; 1] = [Grant {
@@ -72,6 +75,7 @@ const HUGE_GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: 0,
     flags: 0,
+    ..Grant::NONE
 }];
 
 const DEFENSE_GRANTS: [Grant; 1] = [Grant {
@@ -82,6 +86,7 @@ const DEFENSE_GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: 0,
     flags: 0,
+    ..Grant::NONE
 }];
 
 struct Book {

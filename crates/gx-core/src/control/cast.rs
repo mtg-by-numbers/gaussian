@@ -740,6 +740,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if price::gains_haste(cx, at) {
         mana::rider::gains_haste(cx, new)?;
     }
+    price::mark_enters(cx, at, new)?;
     cx.set(at + N_TGT, 1, announce::targets_for(spell, 0) as u64)?;
     let next = splice::Ops(cx).next_stage(f, o, spell, seat)?;
     cx.set_pc(f.at, next)?;
@@ -775,10 +776,12 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if fl & flag::COMMITTED == 0 && !uncast {
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
-        // carry mask when it resolves into a permanent.
+        // carry mask when it resolves into a permanent. So does a spell that was
+        // a foretold card, whatever it is cast for (CR 702.143c).
         if fl & flag::ALT != 0
             || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
             || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
+            || origin::foretell::was(cx.g, o)
         {
             origin::designate_alt(cx, o)?;
         }

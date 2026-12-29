@@ -63,3 +63,17 @@ fn a_condition_no_flag_serves_refuses() {
         Err("engine:attack where condition".into())
     );
 }
+
+/// An effect that keeps a player's creatures from attacking its controller compiles to a check about the
+/// creatures of the players the effect is about, not of the seat that made it (CR 508.1c, 611.2c).
+#[test]
+fn an_effect_on_attacks_is_about_the_creatures_of_its_players() {
+    let rule = Rule::CantAttackYou {
+        walkers: false,
+        owner: false,
+    };
+    let c = gx_compile::combat::attack_where_effect(&rule, &Subtypes::default()).unwrap();
+    assert_eq!(c.kind, Kind::CantAttackYou);
+    assert_eq!(c.scope, CheckScope::ThatPlayers);
+    assert_ne!(c.flags & flags::OR_PLANESWALKERS, flags::OR_PLANESWALKERS);
+}

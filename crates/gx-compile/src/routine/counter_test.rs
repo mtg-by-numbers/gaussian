@@ -12,7 +12,8 @@
 //! object refuses
 //! `engine:counter test of a gone object`, never a wrong answer. An
 //! attachment-state test (CR 700.9) follows the same rule and refuses
-//! `engine:attachment state of a gone object`; so does one of a kind of ability, for
+//! `engine:attachment state of a gone object`, but for the source of a trigger, whose
+//! last-known row keeps the three answers ([`kept_as_worn`]); so does one of a kind of ability, for
 //! the last-known row keeps that an effect gave abilities and not which.
 
 use super::{Refusal, Text};
@@ -62,6 +63,17 @@ pub(crate) fn worn_in_filter(f: &Filter) -> bool {
     }
 }
 
+/// Whether the last-known row of a permanent that left answers all that `f` asks of what was on it: whether it
+/// was equipped, enchanted, modified, and none of what was attached (CR 608.2h, 700.9).
+fn kept_as_worn(f: &Filter) -> bool {
+    match f {
+        Filter::HasAttached(_) => false,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(kept_as_worn),
+        Filter::Not(x) => kept_as_worn(x),
+        _ => !in_filter(f) && !kind_in_filter(f) && !base_in_filter(f),
+    }
+}
+
 /// Whether `f` asks for a kind of ability an effect may have given (CR 113.10).
 fn kind_in_filter(f: &Filter) -> bool {
     use KeywordFamily::{Activated, ActivatedNotMana, ManaAbility};
@@ -93,7 +105,8 @@ pub(super) fn moves(line: &str) -> bool {
 
 /// Refuses a `TEST` of filter `f` on `o` when `o` may have left its zone: a
 /// target after a line that can move an object or beside another target, or
-/// an object that is not a target nor the one the source is attached to.
+/// an object that is not a target nor the one the source is attached to, nor
+/// a trigger's source asked what its row keeps ([`kept_as_worn`]).
 /// `targets` is how many targets the enclosing body announces.
 pub(super) fn guard(
     o: ObjRef,
@@ -115,6 +128,8 @@ pub(super) fn guard(
     let live = match o {
         ObjRef::Target(_) => targets == 1 && !lines.iter().any(|l| moves(l)),
         ObjRef::AttachedToSource => true,
+        // CR 113.7a, 608.2h: the row is written as it leaves, for an ability that had triggered.
+        ObjRef::Source => super::follow::source_live() && kept_as_worn(f),
         _ => false,
     };
     if live { Ok(()) } else { Err(refused.into()) }

@@ -419,6 +419,7 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     FIRST_TURNS,
     DISTINCT_POWERS,
     DEFENDER_COUNTERS,
+    DISTINCT_TYPES,
 ];
 
 /// The name of `kind` in [`ALL`].

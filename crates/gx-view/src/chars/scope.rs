@@ -544,10 +544,16 @@ impl Walk<'_, '_> {
         let slot = self.f.slots.get(e.src as u16 as usize)?;
         let ctl = effect_controller(self.f, self.walk, e);
         let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+        // A count of counters names no card type; no trial changes them.
+        let types = if mask & static_cond::COUNTERS_ON_THEM == 0 {
+            mask
+        } else {
+            0
+        };
         let have = if n == 0 {
             0
         } else {
-            self.count_over(mask, 1, ctl, 0, over, win)
+            self.count_over(types, 1, ctl, 0, over, win)
         };
         Some((have, i32::from(n)))
     }

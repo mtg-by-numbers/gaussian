@@ -7,11 +7,13 @@
 //! `gx-compile::statics::gate`.
 
 use super::super::act_cond::cards;
+use super::super::counter::ANY;
 use super::super::filter::{and, filter};
+use super::super::players::who::measure_of;
 use super::super::{Refusal, args, kind, shape};
 use super::{SELF_TYPES, negate};
 use crate::json::Value;
-use gx_ir::arith::{DistinctProp, Expr, History};
+use gx_ir::arith::{DistinctProp, Expr, History, WatchEdge};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::statics::StaticCond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -55,6 +57,8 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
     Ok(match e {
         // CR 119.1: "you have at least `n` life".
         Expr::Life(PlayerRef::You) => StaticCond::LifeAtLeast(n),
+        // CR 309.7: "you've completed a dungeon".
+        Expr::DungeonsCompleted(PlayerRef::You) => StaticCond::DungeonsCompleted(n),
         // CR 700.5: the controller's devotion to the colours of the mask.
         Expr::Devotion(mask) => StaticCond::DevotionAtLeast(*mask, n),
         // CR 205.2a, 709.4: the card types among every card of your graveyard.
@@ -78,6 +82,8 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
         // (`gx-core::control::question::steady`), and beside one it takes unknown, it refuses
         // plays that are right.
         Expr::Distinct(_, DistinctProp::ManaValues) => return Err(shape("static mana values")),
+        // CR 122.1: "two or more counters among creatures you control", of every kind.
+        Expr::CountersIn(None, set) => return counters_among(set, n),
         // CR 500.4: the seat's own tally of this turn.
         Expr::TurnHistory(who, h)
             if *who == you || crate::toggle::on("sacrifice-history-every-seat") =>
@@ -86,9 +92,27 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
         }
         // CR 500.4: this turn's count of an event over objects of a kind.
         Expr::Watched { edge, filter } => StaticCond::Watched(*edge, filter.clone(), n),
+        // CR 120.2b: "an opponent was dealt damage": one of them was, whatever they were dealt together.
+        Expr::WatchedBy {
+            who: who @ PlayerSet::Opponents(PlayerRef::You),
+            edge: edge @ (WatchEdge::CombatDamage | WatchEdge::NoncombatDamage),
+            filter,
+        } if n == 1 => {
+            let one = StaticCond::Watched(*edge, filter.clone(), n);
+            StaticCond::SomePlayer(*who, Box::new(one))
+        }
+        // "You did this or that this turn": one of the counts is not none.
+        Expr::Add(this, that) if n == 1 && watched(this) && watched(that) => {
+            StaticCond::Any(vec![at_least(this, 1)?, at_least(that, 1)?])
+        }
         Expr::TurnHistory(..) => return Err(shape("static turn history players")),
         _ => return Err("Condition::Compare".to_owned()),
     })
+}
+
+/// Whether `v` is the controller's count of an event this turn (CR 500.4).
+fn watched(v: &Num) -> bool {
+    matches!(v, Num::Expr(e) if matches!(**e, Expr::Watched { .. }))
 }
 
 /// The controller's tally `h` of this turn, at least `n` (CR 500.4, 611.3a).
@@ -118,6 +142,19 @@ fn own_cards(set: &ObjSet) -> Option<(Zone, Filter)> {
     }
 }
 
+/// "More cards in hand than each opponent" (CR 402.3), when that is what "`left` over `most`" says.
+pub(super) fn most_in_hand(left: &Num, most: &Expr) -> Option<StaticCond> {
+    let Expr::AmongPlayers(true, theirs, PlayerSet::Opponents(PlayerRef::You)) = most else {
+        return None;
+    };
+    let Num::Count(set) = left else {
+        return None;
+    };
+    let same = || measure_of(left.clone()).is_ok_and(|own| own == *theirs);
+    (own_cards(set) == Some((Zone::Hand, Filter::Any)) && same())
+        .then_some(StaticCond::MostCardsInHand)
+}
+
 /// At least `n` objects in `set`: cards of the controller's own graveyard or hand, or permanents.
 pub(super) fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
     match own_cards(set) {
@@ -135,6 +172,28 @@ pub(super) fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
             filter,
         } => permanents(filter, n),
         _ => Err(shape("static count")),
+    }
+}
+
+/// At least `n` counters of any kind on permanents of a kind, all together (CR 122.1). The filter asks
+/// for a counter, so what the condition reads of a permanent is said by it.
+fn counters_among(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
+    let one = Filter::Counters {
+        kind: ANY,
+        cmp: Cmp::Ge,
+        value: Num::Fixed(1),
+    };
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Err(shape("static counters"));
+    };
+    match permanents(&and(filter.clone(), one), n)? {
+        StaticCond::ControlsWhere { filter, n } => Ok(StaticCond::CountersAmong { filter, n }),
+        _ => Err(shape("static counters")),
     }
 }
 

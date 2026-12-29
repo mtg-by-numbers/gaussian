@@ -1,0 +1,63 @@
+# p1 copies an Aura spell three times (Oracle id 34da0b06). It gains 3 life as it enters (Oracle id
+# 43a86d36) and targets a land that no other Aura can enchant (Oracle id 4627691c). No copy becomes
+# a token on the battlefield and the card goes to the graveyard (CR 303.4i): no life is gained.
+scenario real-copies-of-an-aura-spell-that-cant-enchant-their-target-are-not-created
+cites 303.4i
+source cr-rule 303.4i
+seats 4
+format commander
+tag attach prohibition copy oracle multiplayer
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Seal" oracle 4627691c-4ed4-4add-9cc3-2e019be2f9fd
+def "Stand-in Gift" oracle 43a86d36-9653-4498-a533-8b30b919cdbf
+def "Stand-in Myriad" oracle 34da0b06-565f-4964-b8bc-dd106278e086
+
+[setup]
+card p1 battlefield "Stand-in Forest" as @forest
+card p1 battlefield "Stand-in Seal" as @seal attached @forest
+card p1 battlefield "Stand-in Myriad" as @m counter indestructible 1
+card p1 hand "Stand-in Gift" as @gift
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift target @forest
+p1 activate @m ability 0 target @gift
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @gift graveyard
+count p1 graveyard 1
+count p1 battlefield 3
+life p1 40
+attached @seal @forest

@@ -91,11 +91,38 @@ pub const PROLIFERATED: u8 = 22;
 /// it has, after the last of them; none when every roll was ignored (CR 706.6). `seat` the player who
 /// rolled, `b` the highest result (CR 706.2). Appended.
 pub const ROLLED: u8 = 31;
+/// A player searched their own library (CR 701.23a), also a part of it alone (701.23f) and also when nothing was
+/// found: `seat` the player. Written as the search begins, only in a program that hears it
+/// (`gx_prog::side::ACTS_ON`). Appended.
+pub const SEARCHED: u8 = 23;
+/// A player discovered (CR 701.57b), once the whole process is done. `b` the number of it. Appended.
+pub const DISCOVERED: u8 = 24;
+/// A creature evolved (CR 702.100b): a +1/+1 counter was put on it as its evolve ability resolved. `a` the creature
+/// and `seat` its ability's controller. Appended.
+pub const EVOLVED: u8 = 25;
+/// A player investigated (CR 701.16a), once for each time. Appended.
+pub const INVESTIGATED: u8 = 27;
+/// A player won a clash (CR 701.30d), written once the clash ends. Appended.
+pub const WON_CLASH: u8 = 28;
+/// A player gave a gift (CR 702.174c): a spell with its gift cost paid, or the gift ability of a permanent,
+/// resolved. Appended.
+pub const GAVE_GIFT: u8 = 29;
+/// A player chose a creature as their Ring-bearer (CR 701.54a), also the one that was. Appended.
+pub const CHOSE_BEARER: u8 = 30;
+/// A creature crewed a Vehicle (CR 702.122b): one `Act` for each creature tapped for the cost of a crew ability, in
+/// the batch of the taps. `a` the creature, `b` the Vehicle and `seat` who activates it. As the other acts of one
+/// object on another, written only in a program that hears one (`gx_prog::side::ACTS_ON`). Appended.
+pub const CREWS: u8 = 32;
+/// A creature saddled a permanent (CR 702.171c): as [`CREWS`], for the cost of a saddle ability. Appended.
+pub const SADDLES: u8 = 33;
+/// A creature enlisted another (CR 702.154c): `a` the attacker, `b` the creature tapped for its enlist cost and
+/// `seat` the attacking player. Appended.
+pub const ENLISTS: u8 = 34;
 
 /// Whether `k` is an act that a program records with the one `DESIGNATE` id for the acts of a player:
-/// the kinds from 23 on that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
+/// the kinds from 23 to [`ROLLED`] that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
 pub fn recorded(k: u8) -> bool {
-    k > PROLIFERATED && ALL.iter().any(|&(id, _)| id == k)
+    k > PROLIFERATED && k <= ROLLED && ALL.iter().any(|&(id, _)| id == k)
 }
 
 /// Whether the amount of act `k` is its event's `b`: a scry's or surveil's cards (CR 701.22d, 701.25d), or
@@ -157,4 +184,14 @@ pub const ALL: &[(u8, &str)] = &[
     (DRAW_ROUTINE, "DRAW_ROUTINE"),
     (PROLIFERATED, "PROLIFERATED"),
     (ROLLED, "ROLLED"),
+    (SEARCHED, "SEARCHED"),
+    (DISCOVERED, "DISCOVERED"),
+    (EVOLVED, "EVOLVED"),
+    (INVESTIGATED, "INVESTIGATED"),
+    (WON_CLASH, "WON_CLASH"),
+    (GAVE_GIFT, "GAVE_GIFT"),
+    (CHOSE_BEARER, "CHOSE_BEARER"),
+    (CREWS, "CREWS"),
+    (SADDLES, "SADDLES"),
+    (ENLISTS, "ENLISTS"),
 ];

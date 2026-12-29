@@ -15,10 +15,8 @@
 //! and `EffectSubjects::Players`), so this module answers before either. It
 //! answers only for a rule it lowers: additional land plays, hexproof for the
 //! controller (CR 702.11c), spells cast as though they had flash this turn
-//! (CR 601.3e, `Rule::FlashSpells`, the spell filter kept), and, lasting the
-//! rest of the game (`Indefinite`), no maximum hand size (CR 402.2,
-//! [`Effect::GameRule`]). Every other rule or duration keeps today's refusals,
-//! and so does any player but the controller.
+//! (CR 601.3e, `Rule::FlashSpells`, the spell filter kept). Every other rule or
+//! duration is an ability the player has for that time ([`seat_ability`]) or refuses.
 //!
 //! Hexproof also lowers with `UntilNextTurn` of the controller (CR 611.2a,
 //! 500.1) to [`Effect::TurnRuleUntilYourNextTurn`]; a land-play rule with that
@@ -31,6 +29,7 @@
 use super::{ban, subject};
 use crate::json::Value;
 use crate::lower::filter::player_set;
+use crate::lower::lanes::m1_thisway::with;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::Ability;
 use gx_ir::continuous::Duration;
@@ -46,8 +45,7 @@ fn controller(affected: &Value) -> bool {
 }
 
 /// The one rule the change names: `AdditionalLandPlays` (its count),
-/// `GrantKeyword` of hexproof, `SpellTiming` flash (its spell filter) or
-/// `HandSize` unlimited (the last two of a name the second item carries).
+/// `GrantKeyword` of hexproof or `SpellTiming` flash (its spell filter).
 fn named(c: &Value) -> Option<(&str, &Value)> {
     if kind(c) != Some("PlayerRule") {
         return None;
@@ -62,7 +60,6 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
         [(k, v)] if k == "SpellTiming" && v.get("timing").and_then(Value::str) == Some("Flash") => {
             v.get("spells").map(|f| (k.as_str(), f))
         }
-        [(k, v)] if k == "HandSize" && v.str() == Some("Unlimited") => Some((k.as_str(), v)),
         _ => None,
     }
 }
@@ -157,12 +154,6 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// `Players(One(AbilityController))`.
 fn you() -> Value {
-    let node = |k: &str, a: Value| {
-        Value::Obj(vec![
-            ("args".into(), a),
-            ("kind".into(), Value::Str(k.into())),
-        ])
-    };
     let one = node(
         "One",
         Value::Obj(vec![(
@@ -170,7 +161,20 @@ fn you() -> Value {
             Value::Str("AbilityController".into()),
         )]),
     );
-    Value::Obj(vec![("Players".into(), one)])
+    keyed("Players", one)
+}
+
+/// The node of kind `k` with the arguments `a`.
+fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("args".into(), a),
+        ("kind".into(), Value::Str(k.into())),
+    ])
+}
+
+/// The object with the one key `k`.
+fn keyed(k: &str, v: Value) -> Value {
+    Value::Obj(vec![(k.into(), v)])
 }
 
 /// Whether some node of `v` is of kind `k`.
@@ -181,6 +185,77 @@ fn names(v: &Value, k: &str) -> bool {
         Value::Obj(m) => m.iter().any(|(_, x)| names(x, k)),
         _ => false,
     }
+}
+
+/// The effects of an instruction that says two things or more that players can't do for a time, one for
+/// each (CR 101.2, 611.2a), and of one that says whom their creatures can't attack: a rule about those
+/// creatures, which are found as attackers are declared (CR 508.1c, 611.2c). `None` for any other.
+pub(in crate::lower) fn apart(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let a = args(op);
+    let changes = a.get("changes").and_then(Value::arr)?;
+    let players = a.get("affected").and_then(|x| x.get("Players"))?;
+    fn banned(c: &Value) -> Option<Option<(&str, &Value)>> {
+        super::prohibited(c).map(super::only)
+    }
+    if kind(op) != Some("CreateContinuousEffect") || !changes.iter().all(|c| banned(c).is_some()) {
+        return None;
+    }
+    let attacks = |c: &Value| matches!(banned(c), Some(Some(("AttackInto" | "AttackWith", _))));
+    if changes.len() < 2 && !changes.iter().any(attacks) {
+        return None;
+    }
+    let one = |c: &Value| {
+        let (c, x) = match banned(c)? {
+            Some(("AttackInto", to)) => (to, None),
+            Some(("AttackWith", of)) => (of, Some(of)),
+            _ => return Some(with(a, "changes", Value::Arr(vec![c.clone()]))),
+        };
+        let action = match x {
+            Some(_) => Value::Str("Any".into()),
+            None => keyed(kind(c)?, args(c).clone()),
+        };
+        let attack = keyed("Prohibit", keyed("Attack", action));
+        let rule = node("Rule", attack);
+        let who = node("ControlledBy", players.clone());
+        let creature = x.cloned();
+        let creature = creature.unwrap_or_else(|| node("CardType", Value::Str("Creature".into())));
+        let zone = Value::Obj(vec![
+            (
+                "filter".into(),
+                node("AllOf", Value::Arr(vec![creature, who])),
+            ),
+            ("kind".into(), Value::Str("Permanent".into())),
+            (
+                "scope".into(),
+                keyed("Shared", Value::Str("Battlefield".into())),
+            ),
+        ]);
+        let a = with(a, "affected", keyed("Objects", node("Zone", zone)));
+        Some(with(&a, "changes", Value::Arr(vec![rule])))
+    };
+    let lower = |c: &Value| {
+        let copy = with(op, "args", one(c)?);
+        let since = crate::fields::mark();
+        let r = crate::lower::ability::effect(&copy);
+        if r.is_ok() {
+            crate::fields::read_rewritten(since, op, &copy);
+            crate::fields::consume(
+                c,
+                "CR 101.2, 611.2a: each ban is lowered as an effect of its own",
+            );
+            crate::fields::consume(
+                players,
+                "CR 508.1c: the players whose creatures can't attack",
+            );
+        }
+        Some(r)
+    };
+    // Wrong on purpose under the toggle: the first ban is the whole instruction.
+    let n = match crate::toggle::on("ban-of-two-keeps-the-first") {
+        true => 1,
+        false => changes.len(),
+    };
+    changes.iter().take(n).map(lower).collect()
 }
 
 /// One `Operation` by kind: `CreateContinuousEffect` over the controller with
@@ -349,7 +424,7 @@ fn controllers(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     let d = a.get("duration").unwrap_or(&Value::Null);
     let until = crate::lower::effects::your_next_turn(d);
     if k != "CreateContinuousEffect"
-        || !(d.str() == Some("EndOfTurn") || d.str() == Some("Indefinite") || until)
+        || !(d.str() == Some("EndOfTurn") || until)
         || kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source")
         || !matches!(
             a.get("evaluation").and_then(Value::str),
@@ -363,10 +438,6 @@ fn controllers(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     };
     let (name, n) = named(change)?;
-    // The hand size lasts the rest of the game; every other rule, the turn.
-    if (name == "HandSize") != (d.str() == Some("Indefinite")) {
-        return None;
-    }
     // A key this module does not read would lower a broader rule: refuse by shape.
     if let Err(e) = crate::lower::statics::check_keys(
         a,
@@ -380,9 +451,6 @@ fn controllers(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
         ],
     ) {
         return Some(Err(e));
-    }
-    if name == "HandSize" {
-        return Some(Ok(Effect::GameRule(Rule::NoMaxHandSize)));
     }
     if name == "SpellTiming" {
         // CR 601.3e: the rule is for the turn alone.

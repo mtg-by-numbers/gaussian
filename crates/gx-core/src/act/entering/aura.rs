@@ -3,7 +3,7 @@
 //! (CR 303.4g).
 //!
 //! An Aura spell enters attached to its target (CR 608.3c: the resolution
-//! stages an `Attach` row beside the move). Any other move of an Aura card
+//! asks [`fits`] and stages an `Attach` row beside the move). Any other move of an Aura card
 //! onto the battlefield carries no `Attach` row; when no permanent on the
 //! battlefield and no player is legal for its enchant ability (the attach
 //! legality of `gx_view::sba_cand::attach::host_fits`: its enchant

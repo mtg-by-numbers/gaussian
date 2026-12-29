@@ -36,7 +36,8 @@ fn bits(
         let [equipment, aura] = *kinds.get_or_insert_with(|| prog.attachment_subtypes());
         let (equips, enchants) = (
             has_subtype(prog, &e, equipment),
-            has_subtype(prog, &e, aura),
+            // Engine point (CR 303.4): wrong, a permanent that an Aura is attached to isn't enchanted.
+            has_subtype(prog, &e, aura) && !gx_state::mutant::on("enchanted-permanent-reads-bare"),
         );
         if equips {
             out |= worn::EQUIPPED | worn::MODIFIED;
@@ -138,6 +139,17 @@ fn host_bits_entry(types: u16, he: &ChEntry, you: u8) -> u8 {
         host::OPPONENT
     };
     out
+}
+
+/// The [`worn`] bits of the live object in slot `si`, controlled by `you`, whatever is asked of it.
+pub fn worn_now(
+    (v, prog): (&View<'_>, &dyn Program),
+    store: (&[Slot], &[CounterCell]),
+    (si, you): (usize, u8),
+) -> u8 {
+    get(v, si).map_or(0, |host| {
+        bits((&|x| get(v, x), prog), store, (si, you), &host)
+    })
 }
 
 /// Fills `c.worn` and `c.host` for the live object in slot `si` (filter

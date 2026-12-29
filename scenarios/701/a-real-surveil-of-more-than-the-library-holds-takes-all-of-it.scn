@@ -1,0 +1,64 @@
+# Card A (Oracle id f27889b9) with twelve artifacts on p1's side and nine cards in p1's library: p1 surveils all nine. Four
+# go to the graveyard at one time, five stay in the order p1 names, and p1 draws the three on top. Card B (Oracle id
+# 1692f19e) hears one surveil.
+scenario a-real-surveil-of-more-than-the-library-holds-takes-all-of-it
+cites 701.25d
+source cr-rule 701.25d
+seats 4
+format commander
+tag surveil library trigger oracle multiplayer
+def "Stand-in Files" oracle f27889b9-40d9-4cc7-b8af-8716c53c44f5
+def "Stand-in Bauble" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Vamp" oracle 1692f19e-4906-4808-965f-5f0284004f55
+
+[setup]
+card p1 hand "Stand-in Files" as @files
+card p1 battlefield "Stand-in Bauble" x 12
+card p1 battlefield "Stand-in Vamp" as @vamp
+mana p1 {U}{4}
+card p1 library "Filler Card" as @a
+card p1 library "Filler Card" as @b
+card p1 library "Filler Card" as @c
+card p1 library "Filler Card" as @d
+card p1 library "Filler Card" as @e
+card p1 library "Filler Card" as @f
+card p1 library "Filler Card" as @g
+card p1 library "Filler Card" as @h
+card p1 library "Filler Card" as @i
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @files
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 choose @i
+p1 choose @e
+p1 choose @a
+p1 choose done
+p1 choose @h
+p1 choose @c
+p1 choose @g
+p1 choose @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @e graveyard
+zone @i graveyard
+zone @h hand
+zone @c hand
+zone @g hand
+library p1 @d @f
+count p1 library 2
+counter @vamp +1/+1 1

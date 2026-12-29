@@ -8,6 +8,7 @@
 //! | `PlayerRule::UntapLimit`, a constant amount | `Rule::UntapLimit(n, f)` | 502.3 |
 //! | `PlayerRule::DamageLifeFloor` a constant | `Rule::DamageFloor(n)` | 614.1, 120.3a |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
+//! | `PlayerRule::HandSize` `Set` a number | `Rule::HandSizeIs(v)` | 402.2, 613.11 |
 //! | `PlayerRule::Decides` how creatures block | `Rule::DecidesBlocks` | 509.1a |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::ActivationGrant` of loyalty abilities ([`loyalty`]) | `Rule::LoyaltyMay` | 606.3 |
@@ -290,8 +291,11 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         Some(("HandSize", s)) if s.str() == Some("Unlimited") => {
             Change::Rule(Box::new(Rule::NoMaxHandSize))
         }
-        // CR 402.2: "is reduced by", "is increased by". A size that is set refuses: the last effect
-        // that sets it would win (CR 613.7), and no row says when it began.
+        Some(("HandSize", s)) if matches!(only(s), Some(("Set", _))) => {
+            let n = s.get("Set").unwrap_or(&Value::Null);
+            Change::Rule(Box::new(Rule::HandSizeIs(crate::lower::filter::number(n)?)))
+        }
+        // CR 402.2: "is reduced by", "is increased by".
         Some(("HandSize", s)) => Change::Rule(Box::new(Rule::HandSizeBy(hand_change(s)?))),
         Some(("Prohibit", v)) => Change::Rule(Box::new(match only(v) {
             Some(("Activate", x)) => {

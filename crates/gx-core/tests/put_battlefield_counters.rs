@@ -31,7 +31,7 @@ type Dv = n4::Derived;
 const ZERO: u16 = 601;
 const RELIC: u16 = 602;
 const GRANT: u16 = 603;
-const GRANT_ONE: [Grant; 1] = [Grant { types_any: CREATURE, subtype: 0, counter: counter::PLUS_ONE, n: 1, per_types: 0, per_subtype: 0, flags: 0 }];
+const GRANT_ONE: [Grant; 1] = [Grant { types_any: CREATURE, subtype: 0, counter: counter::PLUS_ONE, n: 1, per_types: 0, per_subtype: 0, flags: 0, ..Grant::NONE }];
 
 struct Book;
 impl Program for Book {

@@ -86,6 +86,7 @@ fn row_payload<'a, G: EmitStore>(
                 .map(Some)
                 .ok_or(StepError::Derive)
         }
+        Some(K::CeAdd) if changed::is_made(ev) => Ok(None),
         Some(K::CeAdd) => {
             let rec = payload
                 .get(at..)
@@ -127,7 +128,7 @@ fn shared_with(slots: &[Slot], rows: &[Event], pay: &[u16], i: usize, w: &[u16])
     for (j, prev) in head.iter().enumerate() {
         if prev.kind == K::ZoneMove as u8 {
             last_mv = Some(prev);
-        } else if prev.kind == K::CeAdd as u8 && changed::is(prev) {
+        } else if prev.kind == K::CeAdd as u8 && changed::is(prev) && !changed::is_made(prev) {
             let a = prev.a as usize;
             let pw = a.checked_add(RECORD_WORDS).and_then(|e| pay.get(a..e));
             if let Some((pmv, pw)) = last_mv.zip(pw)
@@ -156,7 +157,9 @@ pub(super) fn put_rows<G: EmitStore>(
     let mut p = 0;
     for (i, ev) in rows.rows().iter().enumerate() {
         let mut ev = *ev;
-        if ev.kind != K::PatchAdd as u8 && (ev.kind >= 128 || (PAYLOAD_LO >> ev.kind) & 1 == 0) {
+        let words =
+            ev.kind == K::PatchAdd as u8 || ev.kind < 128 && (PAYLOAD_LO >> ev.kind) & 1 != 0;
+        if !words || changed::is_made(&ev) {
             put(body, rows_at + 16 * i, &ev.to_bytes());
             continue;
         }

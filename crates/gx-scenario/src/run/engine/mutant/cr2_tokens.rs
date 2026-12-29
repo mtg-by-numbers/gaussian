@@ -40,7 +40,7 @@ group! {
     /// Turning a face-down permanent face up leaves it face down
     /// (CR 708.8).
     TurnedUpStaysDown,
-    /// A face-down permanent that leaves the battlefield is not revealed:
+    /// A face-down permanent that leaves the battlefield, or lies there as the game ends, is not revealed:
     /// only its controller knows what it was (CR 708.9).
     LeavingStaysHidden,
     /// A face-down permanent that leaves the battlefield is revealed with its
@@ -315,6 +315,14 @@ impl super::hooks::Hooks for M {
                 }
             }
             M::LeavingStaysHidden => {
+                // CR 708.9: the end of the game shows them, too.
+                let over = {
+                    use gx_state::store::d13_multiplayer::SeatHeader;
+                    let at = core::mem::offset_of!(SeatHeader, flags);
+                    let f = &g.g.regions().header.seat_fields;
+                    f.get(at)
+                        .is_some_and(|f| f & gx_state::event::verify::GAME_OVER != 0)
+                };
                 let left: Vec<(usize, u8)> = {
                     let now = g.g.regions().slots;
                     b.slots
@@ -322,7 +330,7 @@ impl super::hooks::Hooks for M {
                         .zip(now.iter())
                         .enumerate()
                         .filter(|(_, (was, is))| {
-                            was.status & status::FACE_DOWN != 0 && is.zone != was.zone
+                            was.status & status::FACE_DOWN != 0 && (over || is.zone != was.zone)
                         })
                         .map(|(i, (was, _))| (i, was.owner()))
                         .collect()

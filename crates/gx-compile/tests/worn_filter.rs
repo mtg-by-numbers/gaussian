@@ -97,11 +97,10 @@ fn static_scope_compiles_attachment_state() {
     }
 }
 
-/// "If it is equipped" tested in a routine compiles for a lone target nothing
-/// moved first and for the object the source is attached to; for the source,
-/// a second target, or a target after a move it refuses by name, since the
-/// chain of attachments of an object that left is gone and its last-known row
-/// keeps none (CR 608.2h, 700.9).
+/// "If it is equipped" tested in a routine compiles for a lone target nothing moved first and for the object
+/// the source is attached to; for the source of a body that is no trigger's, a second target, or a target after a
+/// move it refuses by name, since the chain of attachments of an object that left is gone. A trigger's source has
+/// the answers in its last-known row (CR 608.2h, 700.9).
 #[test]
 fn a_test_of_a_gone_object_refuses() {
     let gone = Err("engine:attachment state of a gone object".to_owned());

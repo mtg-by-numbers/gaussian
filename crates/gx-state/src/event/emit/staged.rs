@@ -83,6 +83,7 @@ const STAGED_TABLE: [bool; 256] = {
 pub(super) fn stages(kind: K, ev: &Event) -> bool {
     STAGED_TABLE.get(kind as usize).copied().unwrap_or(false)
         && !(kind == K::FramePush && ev.a == NO_BODY)
+        && !(kind == K::CeAdd && ev.flags() & super::ce::ADD_MADE != 0)
 }
 
 /// The generator an `Rng` `Shuffle` folds from, taken before its fold
@@ -142,6 +143,7 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::FramePush if ev.a != NO_BODY => {
             Some((((ev.c() >> 8) & 0xfff) as usize * 8).saturating_sub(frame::HEADER) / 2)
         }
+        K::CeAdd if ev.flags() & super::ce::ADD_MADE != 0 => None,
         K::CeAdd => {
             let locked = super::ce::record_from_words(staged)
                 .and_then(|rec| super::ce::scope::set(rec.scope))

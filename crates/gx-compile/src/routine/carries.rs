@@ -51,6 +51,9 @@ pub fn carries_group(on: &On) -> bool {
         | On::BlockersDeclared
         | On::Unblocked
         | On::Unattached
+        | On::Attached
+        | On::ObjectActs(_)
+        | On::Designated(_)
         | On::ControlChange
         | On::CreatesToken
         | On::PlaysLand

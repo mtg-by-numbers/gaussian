@@ -53,6 +53,7 @@ const fn grant(types_any: u16, subtype: u16, counter: u8, n: u8) -> Grant {
         per_types: 0,
         per_subtype: 0,
         flags: 0,
+        ..Grant::NONE
     }
 }
 

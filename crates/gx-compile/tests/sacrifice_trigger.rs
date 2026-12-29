@@ -70,6 +70,7 @@ fn the_row_hears_a_mill_of_its_seat_relation() {
         let ev = TriggerEvent::Mills {
             players,
             cards: Filter::Any,
+            by_player: false,
         };
         let row = layout::trigger_row(&ev, &body(), &st).expect("the row compiles");
         assert_eq!((row.on, row.seat), (On::Mills, want));

@@ -1,0 +1,86 @@
+# Card A (Oracle id ccf13531) scries as many cards as its power, seven. p2 has seen the top three with card B (Oracle id
+# e744dbb6), and p1 plays with the top card of their library revealed (card C, Oracle id 5f1e8aa2). Two cards go to the
+# bottom in the order p1 names, five back on top. Until the last answer everyone sees the old top card and p2 none of the
+# others (CR 401.2); after it everyone sees the new one, and p2 knows none of the seven.
+scenario a-real-scry-of-seven-orders-both-ends-out-of-sight
+cites 701.22a 401.2
+source cr-rule 701.22a
+seats 4
+format commander
+tag scry library visibility oracle multiplayer
+def "Stand-in Thopter" oracle ccf13531-60bd-4ebd-9a5b-68e2d05ce620
+def "Stand-in Look" oracle e744dbb6-2d56-462a-8d49-d79c73944048
+def "Stand-in Goblin" oracle 5f1e8aa2-6b85-4e2e-92e4-876470447d6f
+
+[setup]
+card p1 hand "Stand-in Thopter" as @thopter
+card p1 battlefield "Stand-in Goblin" as @goblin
+card p2 hand "Stand-in Look" as @look
+mana p2 {U}
+card p1 library "Filler Card" as @a
+card p1 library "Filler Card" as @b
+card p1 library "Filler Card" as @c
+card p1 library "Filler Card" as @d
+card p1 library "Filler Card" as @e
+card p1 library "Filler Card" as @f
+card p1 library "Filler Card" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @look target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @c
+p2 choose @b
+p2 choose no
+
+[expect]
+library p1 @a @b @c @d @e @f @g
+known @b p2
+known @c p2
+
+[actions]
+p2 op MOVE @thopter battlefield
+p2 op ADD_COUNTERS @thopter +1/+1 3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @b
+p1 choose @f
+p1 choose done
+p1 choose @g
+p1 choose @e
+
+[expect]
+known @a p3
+not-known @b p2
+not-known @c p2
+not-known @g p2
+
+[actions]
+p1 choose @a
+p1 choose @c
+p1 choose @f
+
+[expect]
+library p1 @g @e @a @c @d
+count p1 library 16
+known @g p3
+not-known @a p2
+not-known @b p2
+not-known @c p2
+known @b p1
+
+[actions]
+p2 op MILL p1 14
+
+[expect]
+library p1 @f @b

@@ -27,6 +27,7 @@
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //! | `ObjectProperty` of `Loyalty` of `Source` or `Target` | `Expr::CountersOn` of its loyalty counters | 306.5c, 122.1 |
 //! | `TimesResolvedThisTurn`, or `Game` of `ResolutionsThisTurn` | `Expr::TimesResolved` (this ability's resolutions this turn, now included) | 603.7h |
+//! | `TimesActivatedThisTurn` | `Expr::TimesActivated` (this ability's activations this turn) | 602.2, 602.5b |
 //! | `ConvokeCount` of `Source` | `Expr::ConvokeCount` (an entry's counter amount) | 702.51c |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
@@ -145,7 +146,8 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "PlayerNumber" => player_number(args(v))?,
         // CR 603.7h: the times this ability has resolved this turn, now included.
         "TimesResolvedThisTurn" | "Game" => Ok(of_the_game(v)?),
-        "ChosenNumber" => Ok(Expr::ChosenNumber), // CR 607.2d, 608.2d
+        "TimesActivatedThisTurn" => Ok(Expr::TimesActivated), // CR 602.2, 602.5b
+        "ChosenNumber" => Ok(Expr::ChosenNumber),             // CR 607.2d, 608.2d
         "StartingLife" => Ok(Expr::StartingLife(player_ref(args(v)).ok()?)),
         "ObjectProperty" => Ok(object_property(args(v))?),
         "CastX" | "EventActivationX" => Ok(event_x(v)?),

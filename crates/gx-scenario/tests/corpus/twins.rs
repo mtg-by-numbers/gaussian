@@ -470,3 +470,31 @@ fn no_seat_can_tell_which_card_a_replaced_draw_drew() {
         assert!(c.leak.is_none(), "{board}: {:?}", c.leak);
     }
 }
+
+/// CR 402.3, 614.11 (#7825): a card is drawn and a later draw of the same batch has its player discard. Only that player
+/// can tell whether the discarded card is the one just drawn or one held before: the copies of the others are the same.
+#[test]
+fn no_seat_can_tell_that_the_discarded_card_was_just_drawn() {
+    let root = ledger::root().expect("repo root");
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let board = "a-real-card-drawn-and-then-discarded-by-one-replaced-draw";
+    let text = std::fs::read_to_string(root.join(format!("scenarios/121/{board}.scn"))).expect("scenario");
+    // Both cards start in the library. One goes to the hand first and the other is drawn: `@l0`, which is discarded,
+    // is the one just drawn in the first game and the one held before in the second.
+    let from = "card p1 hand \"Filler Card\" as @h2\n";
+    let top = "card p1 library \"Filler Card\" as @l0\n";
+    assert!(text.contains(from) && text.contains(top));
+    let game = |held: &str| {
+        let start = text.split("[expect]").next().unwrap_or_default();
+        let start = start.replace(from, "").replace(top, &(from.replace(" hand ", " library ") + top));
+        let start = start.replace("p1 activate @bell", &format!("p1 op MOVE {held} hand\np1 activate @bell"));
+        dsl::parse(&start).unwrap_or_else(|e| panic!("{e:?}"))
+    };
+    let told = twin::told(&game("@h2"), &game("@l0")).expect("plays");
+    for (seat, what) in told.iter().enumerate().skip(1) {
+        assert!(what.is_empty(), "p{} can tell that the discarded card was just drawn: {what}", seat + 1);
+    }
+    assert!(!told[0].is_empty(), "p1 knows which of the two is in the hand");
+}

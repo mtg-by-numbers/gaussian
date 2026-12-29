@@ -1,0 +1,49 @@
+# Four seats. A creature (5e7e1b23-ac4b-4f95-9388-feb099d6779f) is tapped to crew a Vehicle: its ability waits above the crew
+# ability and resolves first.
+scenario a-real-creature-that-crews-gives-the-vehicle-haste-first
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Speed" oracle 5e7e1b23-ac4b-4f95-9388-feb099d6779f
+def "Card Wagon" oracle 0f1ada92-538b-40cb-9bf3-5c415f5325e6
+
+[setup]
+card p1 battlefield "Card Speed" as @c
+card p1 battlefield "Card Wagon" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @c
+
+[expect]
+tapped @c
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+has-keyword @x haste
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @x haste
+power @x 3

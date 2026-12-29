@@ -51,6 +51,7 @@ fn reads(e: &Effect) -> bool {
         | Effect::Destroy(on)
         | Effect::DestroyNoRegen(on)
         | Effect::Regenerate(on)
+        | Effect::RemoveDamage(on)
         | Effect::CantBeRegenerated(on)
         | Effect::Move(on, _) => matches!(on, ObjSet::Created(_) | ObjSet::NotCreated(_)),
         Effect::Continuous(x) => matches!(

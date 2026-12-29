@@ -1,0 +1,47 @@
+# CR 723.1, 723.2: a real 3/3 preparation creature (Oracle id
+# f3ed157f-a09b-405f-aec4-0e7a81d80fc8) becomes prepared on its controller's
+# upkeep if not already prepared. Casting the copy of its {2}{R/G} prepare
+# spell unprepares it and creates a Heartwood artifact token.
+scenario real-upkeep-prepare-heartwood-f3ed157f
+cites 723.1 723.2
+source cr-rule 723.2
+seats 2
+format duel
+tag oracle prepare upkeep token
+def "Stand-in Prep" oracle f3ed157f-a09b-405f-aec4-0e7a81d80fc8
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Prep" as @prep
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Stand-in Forest" as @g1
+card p1 battlefield "Stand-in Forest" as @g2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+prepared @prep
+
+[actions]
+p1 pass-to p1 main1
+p1 cast @prep as prepared
+p1 choose 0
+p1 activate @r1
+p1 activate @r2
+p1 activate @g1
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+not-prepared @prep
+token @hw "Heartwood"
+has-type @hw artifact

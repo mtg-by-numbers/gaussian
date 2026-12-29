@@ -65,6 +65,7 @@ pub(in crate::control) mod life;
 pub(super) use identity_life::of as identity_amount;
 mod lost;
 mod loyalty;
+pub(crate) use loyalty::tally::activated_this_turn;
 pub(super) use loyalty::uses_this_turn;
 mod moved;
 pub(super) mod outer;
@@ -122,9 +123,11 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 /// Whether `ab` carries a leg that records a number on its own stack object
 /// ([`power_x`], CR 400.7j; the announced X, `super::xcost`, CR 107.3a): the
 /// frame keeps that object in [`targets`] for it, as it does for an ability
-/// with targets.
+/// with targets. A counted one ([`loyalty::counted`]) notes on it which count is its own.
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| l.part().has(flag::KEEPS_X))
+    ab.costs
+        .iter()
+        .any(|l| l.part().has(flag::KEEPS_X) || loyalty::counted(l))
 }
 
 /// Whether leg kind `k` takes objects the activator chooses.
@@ -269,8 +272,9 @@ pub(super) fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     grant::asker(cx, slot, ab.effect.routine, at)
 }
 
-/// Refuses, as a counted stall, the linked ability `ab` at place `at` of the permanent in `slot` that an
-/// effect gave and [`grant_key`] cannot tell from its own (CR 607.5).
+/// Refuses, as a counted stall, the ability `ab` at place `at` of the permanent in `slot` that an effect gave
+/// and [`grant_key`] cannot tell from another: one that is linked (CR 607.5), or one that reads how often it
+/// was activated ([`loyalty::counted`]; CR 113.2c).
 pub(super) fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, at): (u16, u8),
@@ -284,7 +288,7 @@ pub(super) fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let prog = cx.env.derive.prog;
     let face = super::plain::face_of(cx.g, &*cx.d, prog, slot);
     let own = face.map_or(0, |(card, f)| gx_view::act_sets::own_count(prog, card, f));
-    if at > own && ab.is_linked() {
+    if at > own && (ab.is_linked() || ab.costs.iter().any(loyalty::counted)) {
         return Err(grant::untold());
     }
     Ok(())

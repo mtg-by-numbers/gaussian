@@ -1,0 +1,55 @@
+# The half cast from the graveyard (Oracle id ed8184f8-f6a7-4f97-9f4e-bf72077af754) has a card name chosen as it resolves, any name; the card
+# is exiled and the ban stays (rulings of 2017-04-18). It is on opponents alone.
+scenario a-real-aftermath-half-bars-a-name-chosen-as-it-resolves
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag keyword multiplayer oracle cast choice name aftermath
+def "Fail Half" oracle ed8184f8-f6a7-4f97-9f4e-bf72077af754
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 graveyard "Fail Half" as @half
+card p1 hand "Growth" as @own
+card p1 battlefield "Moss Bear" as @bear
+card p2 hand "Growth" as @g2
+card p2 hand "Spark" as @s2
+card p3 hand "Growth" as @g3
+mana p1 {W}{G}
+mana p2 {G}{R}
+mana p3 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @half face 2 as aftermath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Growth"
+
+[expect]
+zone @half exile
+offered cast @own
+
+[actions]
+p1 pass
+
+[expect]
+not-offered cast @g2
+offered cast @s2
+
+[actions]
+p2 pass
+
+[expect]
+decision p3 priority
+not-offered cast @g3

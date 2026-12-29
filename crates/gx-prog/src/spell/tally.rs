@@ -217,6 +217,19 @@ pub const fn found_after_leaving(id: u16) -> bool {
     OF_THE_PLAYER & (1 << ((id & 0xFF) as u32 % 64)) != 0
 }
 
+/// Whether the count `id` of a player who left the game is still found, where "an opponent" is asked (CR
+/// 800.4i): of a program's watches `of` and rows kept of earlier turns `kept`, or a fixed tally.
+pub fn found_of_one_who_left(id: u16, of: &[Watch], kept: &[Kept]) -> bool {
+    let id = id & 0xFF;
+    // What is kept of an earlier turn is found as the tally it was kept from is.
+    let row = (id.checked_sub(KEPT_FROM)).and_then(|k| kept.get(usize::from(k)));
+    let id = row.map_or(id, |row| row.of);
+    match id.checked_sub(WATCH_FROM) {
+        None => found_after_leaving(id),
+        Some(k) => (of.get(usize::from(k))).is_some_and(|w| edge::of_the_player(w.edge)),
+    }
+}
+
 /// Whether a read of tally `id` is one the id allows: a mask of seats
 /// ([`MASKS`]) is read only with [`BIT_COUNT`], and no other id carries it.
 pub fn readable(id: u16) -> bool {
@@ -279,6 +292,7 @@ pub mod edge {
                 | SURVEILLED
                 | CYCLED
                 | UPKEEP_BEGAN
+                | INVESTIGATED
         )
     }
 
@@ -334,6 +348,8 @@ pub mod edge {
     pub const CYCLED: u8 = 19;
     /// An upkeep step began (CR 503.1), counted for the active player; the filter is any.
     pub const UPKEEP_BEGAN: u8 = 20;
+    /// A player investigated (CR 701.16a); the filter is any.
+    pub const INVESTIGATED: u8 = 22;
     /// The flag of the edge of an object that moved between two zones ([`moved`]).
     pub const MOVED: u8 = 0x40;
     /// The zone codes of [`moved`], `gx_state::zone::ZoneKind`'s numbers.
@@ -522,7 +538,7 @@ pub const BIT_COUNT: u16 = 0x1000;
 /// attacked in the declare attackers step it is now (CR 702.121a, 508.1), not in
 /// the turn's other combats.
 pub const THIS_COMBAT: u16 = 0x8000;
-/// A flag on a [`super::cond::TURN_HISTORY`] row's id: the row holds when
+/// A flag on a [`super::cond::TURN_HISTORY`] row's id, of a trigger or a static: the row holds when
 /// some opponent of the controller has a tally that compares as the row says
 /// ("if an opponent lost life this turn", CR 102.2). One who left the game
 /// counts for their own history ([`found_after_leaving`], CR 800.4a, 800.4i).

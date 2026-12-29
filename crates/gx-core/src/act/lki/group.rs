@@ -17,13 +17,13 @@ use gx_state::event::emit::{
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::{Lki, Slot};
+use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::zone;
 use gx_view::derive::{Buffer, Program, View};
 
 use super::pending::{LkiWords, has_pending, used_pending};
 use super::target::Packed;
-use super::{canon_chars, is_object_move, left, slot_kicks};
+use super::{canon_chars, is_object_move, left};
 use crate::act::ActError;
 
 /// The event-group members of one batch that are captured before it, each once however many triggers wait for
@@ -167,40 +167,33 @@ pub(super) fn group_watching<B: ?Sized>(
 }
 
 /// Builds the staged `Lki` image words of departing event-group member
-/// `src_slot` before `ZoneMove` `ev` runs, with canonical `chars` bytes and
+/// `p` before `ZoneMove` `ev` runs, with canonical `chars` bytes and
 /// `new_ref = 0` so a forward trigger never tracks the member into its new
 /// public zone (CR 400.7e, 608.2h, 702.33d), and its facts word when it has one
 /// (D-ARCH1).
-pub(super) fn pack_group_lki(
-    ev: &Event,
-    src_slot: &Slot,
-    raw: &[u8],
-    host: u32,
-    controller: u8,
-    facts: u64,
-) -> (LkiWords, bool) {
+pub(super) fn pack_group_lki(ev: &Event, p: &Packed<'_>) -> (LkiWords, bool) {
     let mut rec = Lki::ZERO;
     rec.old = ev.a;
-    rec.from = src_slot.zone;
+    rec.from = p.slot.zone;
     rec.to = if is_object_move(ev) {
         zone::unpack_dest(ev.c()).0
     } else if kind_of(ev.kind) == Some(K::PhaseOut) {
-        src_slot.zone // It goes to no other zone (CR 702.26d).
+        p.slot.zone // It goes to no other zone (CR 702.26d).
     } else {
         zone::NONE
     };
     // CR 400.7e: forward-trigger group members departing after the trigger
     // event must NOT track into their new public zone.
     rec.new_ref = ObjRef::NONE.to_u32();
-    rec.bits_owner = src_slot.bits_owner;
-    rec.attached = host;
-    rec.chars_copy.copy_from_slice(raw);
-    canon_chars(&mut rec.chars_copy, slot_kicks(src_slot));
-    rec.set_controller(controller);
+    rec.bits_owner = p.slot.bits_owner;
+    rec.attached = p.host;
+    rec.chars_copy.copy_from_slice(p.raw);
+    canon_chars(&mut rec.chars_copy, p.kept);
+    rec.set_controller(p.ctl);
     let mut words = [0u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
     bytes_to_words(&lki_to_bytes(&rec), &mut words);
-    words[TRIG_LKI_WORDS..].copy_from_slice(&gx_state::facts::to_words(facts));
-    (words, facts != 0)
+    words[TRIG_LKI_WORDS..].copy_from_slice(&gx_state::facts::to_words(p.facts));
+    (words, p.facts != 0)
 }
 
 /// Whether the group of a trigger, or none, waits for what is last known of `obj` ([`group_has`]).
@@ -261,7 +254,7 @@ pub(super) fn record_group<B: ?Sized>(
     let Some(room) = out.get_mut(*n) else {
         return false;
     };
-    let (lki_words, facts) = pack_group_lki(ev, p.slot, p.raw, p.host, p.ctl, p.facts);
+    let (lki_words, facts) = pack_group_lki(ev, p);
     *room = GroupSnap {
         old: ev.a,
         lki_words,
@@ -317,7 +310,7 @@ where
             let r = g.regions();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
             let holders = (has_pending(r.pending.len(), r.pending_free), prog, &v);
-            if let Some(p) = super::packed(&r, &v, ev, true) {
+            if let Some(p) = super::packed(&r, (&v, prog), ev, true) {
                 record_group(&r, stack, holders, ev, &p, &mut one, &mut n);
             }
         }

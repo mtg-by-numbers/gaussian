@@ -106,7 +106,7 @@ const DISCOVER: &str = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r
 
 /// CR 701.57a, 118.9, 601.2: every card taken is exiled; the found card may be
 /// cast without paying its mana cost (mana value at most the limit), else goes
-/// to the hand; the rest go from exile to the bottom in a random order.
+/// to the hand; the rest go from exile to the bottom in a random order. The act and its number are recorded last.
 #[test]
 fn discover_exiles_every_card_casts_free_else_hand_and_bottoms_the_rest() {
     let b = body(vec![reveal(
@@ -115,7 +115,10 @@ fn discover_exiles_every_card_casts_free_else_hand_and_bottoms_the_rest() {
         Rest::Bottom,
         Some(Value::Fixed(5)),
     )]);
-    let text = format!("{DISCOVER}; MOVE_SET s1, #1024, #1024; RET");
+    let text = format!(
+        "{DISCOVER}; MOVE_SET s1, #1024, #1024; LOAD r3, #5; MUL r3, r3, #256; ADD r3, r3, #24; \
+         DESIGNATE ctx.controller, #35, r3; RET"
+    );
     assert_eq!(ops_of(&b), want(&text));
 }
 
@@ -175,7 +178,8 @@ fn discover_of_a_computed_number_reads_it_once_and_clamps_it() {
         TAKE_TOP s0, ctx.controller, r2; FOR_EACH_IN r3, s0, #19; TEST r4, #0, r3; \
         MOVE r3, #5, #0; SET_ADD s1, r3, #0; JUMP_IF_NOT r4, #8; SET_ADD s1, r3, #1; \
         GET r4, r3, #3; SET_ADD s0, r3, #0; CAST s0, #3, r1; MOVE r3, #1, #0; \
-        MOVE_SET s1, #1024, #1024; RET";
+        MOVE_SET s1, #1024, #1024; MUL r5, r1, #256; ADD r5, r5, #24; \
+        DESIGNATE ctx.controller, #35, r5; RET";
     assert_eq!(ops, want(text));
 }
 
@@ -224,7 +228,8 @@ fn the_found_cards_mana_value_reads_the_kept_register() {
     )]);
     b.effects.push(Effect::GainLife(you, found.clone()));
     let text = format!(
-        "{DISCOVER}; MOVE_SET s1, #1024, #1024; SUB r3, #10, r2; MAX r3, r3, #0; \
+        "{DISCOVER}; MOVE_SET s1, #1024, #1024; LOAD r3, #5; MUL r3, r3, #256; ADD r3, r3, #24; \
+         DESIGNATE ctx.controller, #35, r3; SUB r3, #10, r2; MAX r3, r3, #0; \
          GAIN_LIFE ctx.controller, r3; RET"
     );
     assert_eq!(ops_of(&b), want(&text));

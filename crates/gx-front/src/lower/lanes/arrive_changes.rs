@@ -207,7 +207,7 @@ fn counters_on(arrival: &Value, counters: &[Value], idx: usize) -> Result<Vec<Ef
 }
 
 /// The effects of the arrival's `changes` on the objects the effect at `idx` makes, as they enter (CR 611.2e, 613.1).
-fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
+pub(crate) fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
     // Wrong engine (scenario mutant, CR 611.2e): it enters as its card says and nothing more.
     if crate::toggle::on("arrival-changes-missing") {
         return Ok(Vec::new());

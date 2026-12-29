@@ -64,6 +64,27 @@ fn use_limits(limits: &gx_ir::ability::Limits, legs: &mut Vec<spell::Leg>) {
     }
 }
 
+/// An ability whose text asks how often it was activated this turn (CR 602.2) counts its uses as
+/// they are paid. One that is limited to a number each turn keeps another record: refused.
+fn count_uses(
+    ops: &[gx_prog::op::d02_ir_program_filters::Op],
+    legs: &mut Vec<spell::Leg>,
+) -> Result<(), Refusal> {
+    use gx_prog::spell_legs::{COUNT_ONLY, MAX_PER_COUNT, MAX_PER_TURN};
+    if !gx_prog::spell::names_activations(ops) {
+        return Ok(());
+    }
+    if legs.iter().any(|l| l.kind == MAX_PER_TURN) {
+        return Err("engine:activations of a limited ability".into());
+    }
+    legs.push(spell::Leg {
+        kind: MAX_PER_TURN,
+        n: MAX_PER_COUNT | COUNT_ONLY,
+        filter: gx_prog::filter::Filter::ANY,
+    });
+    Ok(())
+}
+
 pub(crate) fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: &gx_ir::ability::Limits,
@@ -124,6 +145,7 @@ pub(crate) fn ability_row(
     let loyalty = parts::loyalty(cost);
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
     let c = paid::object_read(c, !mana && paid, (&mut legs, body, st))?;
+    count_uses(&c.ops, &mut legs)?;
     parts::check_mana_limits(&legs, mana, limits)?;
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
@@ -292,6 +314,23 @@ fn rows_after(c: &Card, idx: usize, st: &Subtypes) -> usize {
         .sum()
 }
 
+/// An entry modifier (CR 614.1c): what the face enters with, and what it makes of others as they enter.
+fn entry(
+    x: &gx_ir::enter::Entry,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
+) -> Result<(), Refusal> {
+    crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
+    let to = (&mut row.effects.spell, &mut row.repl_filters);
+    row.enter.others_become(x, st, to)?;
+    if let Some(c) = &x.copy {
+        let given = &c.except.add_abilities;
+        row.enter.copy_given = crate::effects::copy_ops(given, st, granted)?;
+    }
+    Ok(())
+}
+
 /// The static `s` of a face as its layer part and what else it says: "gets +0/+2 and can't be the target of
 /// spells" is a layer part and a rule (CR 115.1, 613.1); the events that can't happen are rows of the face
 /// (CR 614.17).
@@ -407,13 +446,7 @@ pub(super) fn abilities<'a>(
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
             // entry grant of this face, not a layer part.
             Ability::Static(s) => layer_static(s, st, row, granted)?,
-            Ability::Enter(x) => {
-                crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
-                if let Some(c) = &x.copy {
-                    let given = &c.except.add_abilities;
-                    row.enter.copy_given = crate::effects::copy_ops(given, st, granted)?;
-                }
-            }
+            Ability::Enter(x) => entry(x, st, row, granted)?,
             Ability::Anchored { word, ability } => anchored(*word, ability, st, row, &mut trig)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => crate::casting::of_face(x, c.cost.as_ref(), st, row)?,
@@ -517,9 +550,7 @@ fn repl_row(
         return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
     }
     // CR 614.11: what is done in place of a draw is a row of the face that no event triggers.
-    let run = crate::replace::drawn::run(r)
-        .map(|b| crate::routine::reflexive::row(b, None, st, granted))
-        .transpose()?;
+    let run = crate::replace::drawn::routine_row(r, st, granted).transpose()?;
     let mut pf = crate::replace::ProgFilters::with_conds(
         st,
         &mut row.repl_filters,

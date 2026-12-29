@@ -1,0 +1,29 @@
+# Oracle id 74e3243b-6707-4769-8767-7cf2ef71009a: during your turn only.
+scenario a-real-the-small-creature-is-not-offered-in-another-turn
+cites 122.1h
+source cr-rule 122.1h
+seats 2
+format duel
+tag cast zones counters oracle
+def "Card B" oracle 74e3243b-6707-4769-8767-7cf2ef71009a
+def "Card W" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Card L" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card L" as @p1l0
+card p1 battlefield "Card L" as @p1l1
+card p1 battlefield "Card L" as @p1l2
+card p1 battlefield "Card L" as @p1l3
+card p1 battlefield "Card B" as @src
+card p1 graveyard "Card W" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+
+[expect]
+not-castable-as @w grave-limited

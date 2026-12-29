@@ -53,11 +53,13 @@ const ENTER_CHANGED: &[&str] = &[
     "9d2460c3-8eeb-4f35-b6f6-748c478664c7",
     "a59b854c-0e04-4581-b9d3-1516263d7ace",
     "aeec05f1-43ea-4012-82d8-cded5494535d",
+    "afeba4d7-b659-4fb1-84dd-27704fbb2621",
     "b03d6bc2-d9f1-4d03-b1b3-77993bec6547",
     "b047cd3f-9129-41cc-8b91-b0dc970f5068",
     "b3de29cb-7d7d-4566-b5bf-37e571bd5d78",
     "b48a149c-aead-43b2-a99e-c964d6d28aa0",
     "b6f52260-9ad5-4024-acf9-d77f3c08c872",
+    "bc0daba2-c51c-44b0-a4a3-806f2acd9aa6",
     "be5138fd-3e92-42b9-93c5-311e66bd443f",
     "c0ebc1df-51ea-413b-bb88-7666a53ad783",
     "c4b6dd8f-cdef-413a-a820-ec47e168b3bd",
@@ -109,7 +111,8 @@ fn a_group_that_enters_with_other_card_types_lowers() {
 }
 
 /// CR 611.2e: the release has no verb, so the cards read as "is" or "has" are listed. Read the text
-/// of a card that is new here: one that says "becomes" or "gains" must not be.
+/// of a card that is new here: one that says "becomes" or "gains" must not be, unless it says so of what
+/// another permanent makes of it "as it enters" (CR 614.12).
 #[test]
 fn every_card_whose_permanents_enter_changed_is_listed() {
     let Some(dir) = ogram::default_dir() else {

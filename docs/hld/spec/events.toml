@@ -460,7 +460,7 @@ ordinal = 48
 name = "CeAdd"
 group = "effect"
 writes = ["CE", "TIMESTAMP"]
-payload = [{ operand = "c", width = 24, means = "ce record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }, { operand = "flags", width = 4, means = "keep the staged stamp 1" }]
+payload = [{ operand = "c", width = 24, means = "ce record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }, { operand = "flags", width = 4, means = "keep the staged stamp 1; no staged record, the row is it: `a` the object, `b` the parts 2" }]
 names = "611.2"
 
 [[kind]]

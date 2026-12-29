@@ -1,0 +1,65 @@
+# CR 603.2, 608.2: a real {5}{G} enchantment (Oracle id
+# f633c16d-d943-421c-ad18-af35db9ec9fc) creates a 3/3 Beast when a creature
+# spell is cast (before it resolves, ruling 2024-11-08), puts three +1/+1
+# counters on a target creature when a noncreature spell is cast, and gains 3
+# life on landfall.
+scenario real-cast-noncreature-counters-f633c16d
+cites 122.1a
+source cr-rule 122.1a
+seats 2
+format duel
+tag oracle trigger token counter life landfall
+def "Stand-in Bounty" oracle f633c16d-d943-421c-ad18-af35db9ec9fc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mox" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bounty" as @bty
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Mox" as @mox
+card p1 hand "Stand-in Forest" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast creature: 3/3 Beast trigger resolves BEFORE @bear does.
+p1 cast @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear stack
+token @beast "3/3 Beast"
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+
+[actions]
+# Cast noncreature: puts three +1/+1 counters on @beast.
+p1 cast @mox
+p1 choose target @beast
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @beast +1/+1 3
+power @beast 6
+
+[actions]
+# Play land: landfall gains 3 life.
+p1 play @land
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

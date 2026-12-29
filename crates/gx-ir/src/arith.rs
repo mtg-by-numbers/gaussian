@@ -340,6 +340,12 @@ pub enum Expr {
     // small causes, appended (D-LABEL append)
     /// A player's speed, 0 to 4; 0 for a player who has none (CR 702.179b, 702.179f).
     Speed(PlayerRef),
+    // numbers, appended (D-LABEL append)
+    /// The number of times this ability has been activated this turn (CR 602.2, 602.5b), as it
+    /// resolves: counted as it is activated, so one that was countered or waits on the stack is
+    /// one of them and a copy is not (CR 707.10). One count for each ability of each source
+    /// object (CR 400.7). Only the body of an activated ability reads it.
+    TimesActivated,
 }
 
 /// The turns [`Expr::Earlier`] looks back on.
@@ -421,6 +427,8 @@ pub enum WatchEdge {
     /// A card a player cycled (CR 702.29a, 702.29c), typecycling included (CR 702.29f), as it was in their
     /// hand.
     Cycled,
+    /// A player investigated (CR 701.16a), each time they did.
+    Investigated,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

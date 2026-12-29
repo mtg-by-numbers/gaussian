@@ -32,7 +32,7 @@
 //! `SCRY` and `SURVEIL` answer in set register `s0` (the cards picked, then
 //! each position of an order), so the routine asks for one set register
 //! through the `SET_OP s0, s0, #0` that clears it after the op. They take
-//! a constant amount of 0 to 6 for you (`engine:scry amount`), and never
+//! any amount, and never
 //! follow a search in the same body (`engine:scry after search`: they would
 //! overwrite the found cards in `s0`).
 
@@ -825,27 +825,6 @@ pub(in crate::routine) fn put_found(
     Ok(())
 }
 
-/// The most cards one scry or surveil looks at (`gx-core::exec::library`).
-const LOOK_MAX: i32 = 6;
-
-/// The most `n` can be, for a number with a known end: a constant, a party's size (CR 700.8a) or
-/// what a die showed (CR 706.2).
-fn most(n: &Value, t: &Text<'_>) -> Option<i32> {
-    match n {
-        Value::Fixed(k) => Some(*k),
-        Value::Expr(x) if matches!(**x, Expr::PartySize(_) | Expr::Speed(_)) => Some(4),
-        Value::Bound(id) => {
-            let r = t.bound_values.iter().rev().find(|b| b.0 == *id)?.1;
-            // The last line that writes the register is the roll itself, with no modifier after it.
-            let to = format!("r{r},");
-            let line = (t.lines.iter().rev()).find(|l| l.split(' ').nth(1) == Some(&to))?;
-            let sides = line.strip_prefix("ROLL ")?.split(' ').nth(1)?;
-            sides.strip_prefix('#')?.strip_suffix(',')?.parse().ok()
-        }
-        _ => None,
-    }
-}
-
 /// Compiles a `SCRY` or `SURVEIL` of `n` for `who` (CR 701.22, 701.25).
 fn look(
     who: &PlayerRef,
@@ -855,9 +834,6 @@ fn look(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let name = op.to_lowercase();
-    if !most(n, t).is_some_and(|k| (0..=LOOK_MAX).contains(&k)) {
-        return Err(format!("engine:{name} amount"));
-    }
     if !c.adds.is_empty() {
         return Err(format!("engine:{name} in a mana ability"));
     }

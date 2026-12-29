@@ -81,7 +81,7 @@ fn rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         |r, src| {
             if in_turn(r, seat, active) {
                 if seen == nth {
-                    hit = Some((*r, src));
+                    hit = Some((*r, src.slot));
                 }
                 seen += 1;
             }

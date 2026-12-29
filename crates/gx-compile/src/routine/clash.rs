@@ -92,16 +92,28 @@ pub(super) fn line(win: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result
     v.push(format!(
         ":x2 MOVE_SET s{chosen}, #{LIBRARY_BOTTOM}, #{cause}"
     ));
-    v.push(format!("LT r{mv}, r{theirs}, r{mine}"));
+    // CR 701.30d: the opponent clashes too, and wins with the greater value.
+    v.push(format!("LT r{mv}, r{mine}, r{theirs}"));
     resolve(&mut v, base)?;
     t.lines.extend(v);
+    let lost = hole(t);
+    won(&format!("r{opp}"), t);
+    let on = t.pc();
+    fill(t, lost, format!("JUMP_IF_NOT r{mv}, #{on}"));
+    t.lines.push(format!("LT r{mv}, r{theirs}, r{mine}"));
     let skip = hole(t);
+    won("ctx.controller", t);
     t.release(mark, c);
     super::created::lines(win, c, t)?;
     let end = t.pc();
     fill(t, skip, format!("JUMP_IF_NOT r{mv}, #{end}"));
     fill(t, none, format!("JUMP_IF_NOT r{mv}, #{end}"));
     Ok(())
+}
+
+/// Records that `who` won the clash, which has ended (CR 701.30d).
+fn won(who: &str, t: &mut Text<'_>) {
+    super::acts::did(who, gx_prog::enter::acts::WON_CLASH, t);
 }
 
 /// Resolves the `:label` prefixes and `@label` operands of `v` into the

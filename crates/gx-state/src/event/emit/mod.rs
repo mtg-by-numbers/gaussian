@@ -79,9 +79,10 @@ pub use attach::{
 };
 pub use cast::{mana, stack_word};
 pub use ce::{
-    ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LEAVES_OUT, LOCKED_FREE_TARGET, RECORD_WORDS,
-    dur, flag as ce_flag, leaving_out, left_out, record_from_bytes, record_from_words,
-    record_layer, record_to_bytes, record_to_words, scope as ce_scope,
+    ADD_KEEP_TS as CE_ADD_KEEP_TS, ADD_MADE as CE_ADD_MADE, CE_FREE_TARGET, LEAVES_OUT,
+    LOCKED_FREE_TARGET, RECORD_WORDS, dur, flag as ce_flag, leaving_out, left_out,
+    record_from_bytes, record_from_words, record_layer, record_to_bytes, record_to_words,
+    scope as ce_scope,
 };
 pub use combat::{
     COMBAT_ENDS, HAD_TO_ATTACK as DECLARE_HAD_TO, at as combat_at,
@@ -89,8 +90,8 @@ pub use combat::{
     row_flag as combat_flag,
 };
 pub use control::{
-    CONTROL_KINDS, DECISION_PENDING, NO_BODY, REDACTED_RESOLVE, emit_control, frame, frame_bytes,
-    frame_set, set_decision, withhold_rows,
+    CONTROL_KINDS, DECISION_PENDING, NO_BODY, REDACTED_RESOLVE, Row, emit_control, frame,
+    frame_bytes, frame_set, set_decision, withhold_rows,
 };
 pub use derived::{
     ANY_READ, CE_RECORDS, CHARS_READS, DerivedRegions, FRESH_WORD, OWED_READS, OWED_VIEWS,

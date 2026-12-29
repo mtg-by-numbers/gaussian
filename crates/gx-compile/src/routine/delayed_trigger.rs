@@ -116,7 +116,7 @@ fn hold(reg: u8, cards: &[String], t: &mut Text<'_>) {
     t.lines.extend(cards.iter().map(add));
 }
 
-/// Holds `TargetBecame`, `EventDestination`, or `Returned` in a delayed-trigger set register.
+/// Holds `TargetBecame`, `EventDestination`, `Returned` or the source's host in a delayed-trigger set register.
 fn hold_followed(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
     if t.batched {
         return Err("engine:held set".into());
@@ -133,6 +133,11 @@ fn hold_followed(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Re
         return Ok(set);
     }
     let reg = super::sacrifice::free_set(t, "delay")?;
+    // Wrong compile (scenario mutant, CR 603.7c): the trigger does not know the source's host.
+    if o == ObjRef::AttachedToSourceLki && crate::toggle::on("held-host-empty") {
+        hold(reg, &[], t);
+        return Ok(reg);
+    }
     if let Some(cards) = super::follow::both_cards(&ObjSet::One(o), t)? {
         hold(reg, &cards, t);
         return Ok(reg);
@@ -185,7 +190,10 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
         }
         // CR 603.7c, 400.7, 713.8c: the object(s) a move made.
         Some(ObjSet::One(
-            o @ (ObjRef::TargetBecame(_) | ObjRef::EventDestination | ObjRef::Returned(_)),
+            o @ (ObjRef::TargetBecame(_)
+            | ObjRef::EventDestination
+            | ObjRef::Returned(_)
+            | ObjRef::AttachedToSourceLki),
         )) => Some(hold_followed(*o, c, t)?),
         // CR 400.7, 603.7c, 713.8c: the card(s) the source became, kept as they are now.
         Some(ObjSet::One(ObjRef::SourceBecame)) if !t.batched => {

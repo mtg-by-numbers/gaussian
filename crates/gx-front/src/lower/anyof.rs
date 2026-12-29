@@ -406,11 +406,9 @@ fn class(e: &TriggerEvent) -> Class {
         // alternative pair of these is never provably disjoint (CR 508.1, 508.3a, 603.2c).
         T::Attacks(_) | T::AttacksAlone(_) => Other(0),
         T::AttacksDefender { .. } | T::AttacksEnchanted { .. } => Other(0),
-        T::AttacksWith { .. }
-        | T::AttacksTogether { .. }
-        | T::AttacksPlayer { .. }
-        | T::AttacksEachDefender { .. }
-        | T::AttacksEnchantedPlayer { .. } => Other(0),
+        T::AttacksWith { .. } | T::AttacksTogether { .. } => Other(0),
+        T::AttacksPlayer { .. } | T::AttacksEachDefender { .. } => Other(0),
+        T::AttacksEnchantedPlayer { .. } => Other(0),
         T::Blocks(_) | T::BlocksAttacker(_) => Other(1),
         // CR 509.3d: a block pair read from the attacker's side.
         T::BecomesBlockedBy(_) => Other(33),
@@ -426,10 +424,8 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 701.26b: becoming untapped is its own occurrence.
         T::BecomesUntapped(_) => Other(42),
         // CR 601.2: a cast that must target is the same cast event.
-        T::Cast { .. }
-        | T::CastGiven { .. }
-        | T::CastTargeting { .. }
-        | T::CastTargetingOnly { .. } => Other(3),
+        T::Cast { .. } | T::CastGiven { .. } => Other(3),
+        T::CastTargeting { .. } | T::CastTargetingOnly { .. } => Other(3),
         T::Draws(_) => Other(4),
         T::GainsLife(_) => Other(5),
         T::LosesLife(_) => Other(6),
@@ -460,12 +456,18 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.10d: a control change is its own occurrence.
         T::ControlChange { .. } => Other(29),
         // CR 701.37a, 701.50f: becoming monstrous and conniving are each their own occurrence.
+        T::BecomesRenowned(_) => Other(104),
+        T::Evolves(_) => Other(105),
         T::BecomesMonstrous(_) => Other(30),
         T::Connives(_) => Other(31),
         // CR 701.43, 701.43d: exerting is its own occurrence.
         T::ExertedAsAttacks | T::Exerts { .. } => Other(32),
         // CR 701.14a: each fighting creature is its own occurrence.
         T::Fights(_) => Other(33),
+        // CR 701.3a, 701.3d: one move of an attachment is both at once, and what it was on may leave.
+        T::BecomesAttached { .. } | T::BecomesUnattached(_) => Class::Moves,
+        // CR 603.2: each deed is its own occurrence.
+        T::ActsOn { deed, .. } => Other(100 + *deed as u8),
         // CR 702.122e: becoming crewed is its own occurrence.
         T::Crewed(_) => Other(34),
         // CR 708.8: turning face up is its own occurrence.
@@ -495,7 +497,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::Surveils(_) => Other(39),
         T::Explores(_) => Other(40),
         // CR 603.2: each deed is its own occurrence.
-        T::Does(deed, _) => Other(46 + *deed as u8),
+        T::Does(deed, _) => Other(110 + *deed as u8),
         // CR 702.110b: exploiting a creature is its own occurrence.
         T::Exploits(_) => Other(41),
         // CR 107.14: getting energy is its own occurrence.

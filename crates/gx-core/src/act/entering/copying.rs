@@ -259,7 +259,7 @@ where
 }
 
 /// A free record index no staged `CeAdd` row of `rows` already claims.
-fn free_record<G: EmitStore + ?Sized>(g: &mut G, staged: &[Event]) -> Option<usize> {
+pub(super) fn free_record<G: EmitStore + ?Sized>(g: &mut G, staged: &[Event]) -> Option<usize> {
     let r = g.regions();
     (0..r.ce.len()).find(|&k| {
         r.ce_free

@@ -519,6 +519,7 @@ pub(crate) const fn alt_code(k: AltCost) -> u8 {
         AltCost::Escape => prog::alt::ESCAPE,
         AltCost::Mayhem => prog::alt::MAYHEM,
         AltCost::Madness => prog::alt::MADNESS,
+        AltCost::Foretell => prog::alt::FORETELL,
     }
 }
 
@@ -795,6 +796,11 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
         && (row.modes < 2 || row.mode_pick.surcharge != [0; 8])
     {
         return Err("engine:entwine".into());
+    }
+    // One field says that a spell was a foretold card or which alternative cost it was cast for (CR
+    // 702.143c, 118.9), and a foretold card may be cast for either.
+    if row.mech.foretell.is_some() && row.casting.records.iter().any(prog::Casting::alternative) {
+        return Err("engine:foretell beside an alternative cost".into());
     }
     xlife::check_alt(row)
 }

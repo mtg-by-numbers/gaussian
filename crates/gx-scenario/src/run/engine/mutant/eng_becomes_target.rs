@@ -217,8 +217,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BecomesTargetOfAnything,
-        &["603.1"],
-        &["a-trigger-on-becoming-the-target-of-a-spell-does-not-hear-an-ability"],
+        &["603.1", "603.2e"],
+        &[
+            "a-trigger-on-becoming-the-target-of-a-spell-does-not-hear-an-ability",
+            "a-real-creature-hears-only-its-players-auras-on-its-players-creatures",
+        ],
     ),
     (
         M::TargetedTurnNotWritten,

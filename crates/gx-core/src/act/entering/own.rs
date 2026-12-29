@@ -100,6 +100,8 @@ fn staged_remove_all_slow(
     }
     rows.iter().any(|r| {
         r.kind == K::CeAdd as u8
+            // What a permanent makes of others takes no abilities (`gx-compile::enter::becomes`).
+            && !super::changed::is_made(r)
             && payload
                 .get(r.a as usize..)
                 .and_then(gx_state::event::emit::record_from_words)
@@ -671,7 +673,7 @@ pub(super) fn granted<G: EmitStore + Source>(
         &mut grant::Granters<'_>,
         &mut grant::Counters,
     ),
-    (si, me, at, down, own): Where,
+    (si, me, mut at, down, own): Where,
     ev: &Event,
 ) -> Result<(usize, bool), ReplError>
 where
@@ -685,6 +687,9 @@ where
         return Ok((at, false));
     };
     super::retype::project(g, d, pcx, &mut ent, si, (ev, rows.rows()))?;
+    if gs.make_something() {
+        at = grant::become_so((g, d, pcx), rows, gs, (&mut ent, si, at), ev)?;
+    }
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
     // not asked again. Each instance of riot or unleash works separately
     // (CR 702.136b, 702.98a).

@@ -86,6 +86,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         entering(enter, x)?
     } else if event.get("Measured").is_some() || event.get("EachPoint").is_some() {
         super::replace_body::repl(event, x)?
+    } else if let Some(object) = event.get("Object") {
+        super::replace_draw::destroyed(object, x)?
     } else if let Some(zone) = event.get("ZoneChange") {
         super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -102,17 +104,21 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
                 .map(|p| Ability::Replacement(Repl::PutCounters(Box::new(p)))),
         );
     } else {
-        let player = event.get("Player")?;
-        if field(player, "event").str() == Some("GetEnergy") {
-            get_energy_times(player, x)?
-        } else {
-            gain_life_plus(player, x)
-                .or_else(|| super::replace_less::gain_instead(player, x))
-                .or_else(|| super::replace_less::lose_times(player, x))
-                .or_else(|| super::replace_draw::repl(player, x))?
-        }
+        of_player(event.get("Player")?, x)?
     };
     Some(Ok(Ability::Replacement(r)))
+}
+
+/// What a player would do or lose is changed: the `Player` event `player`.
+fn of_player(player: &Value, x: &Value) -> Option<Repl> {
+    if field(player, "event").str() == Some("GetEnergy") {
+        return get_energy_times(player, x);
+    }
+    gain_life_plus(player, x)
+        .or_else(|| super::replace_less::gain_instead(player, x))
+        .or_else(|| super::replace_less::lose_times(player, x))
+        .or_else(|| super::replace_draw::repl(player, x))
+        .or_else(|| super::replace_draw::loss(player, x))
 }
 
 /// What enters is changed, for as long as the effect is there (CR 614.1c, 614.1d, 614.12): an `Enter` of

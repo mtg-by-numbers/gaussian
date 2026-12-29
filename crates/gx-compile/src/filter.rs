@@ -81,6 +81,9 @@ pub enum Site {
     /// A watch of the spells cast (CR 601.2i): what [`Site::Other`] is, and the zone the spell
     /// was cast from and the cost it was cast for are read as it becomes cast.
     CastWatch,
+    /// An object as it enters the battlefield (CR 614.12): what [`Site::Other`] is, and the zone
+    /// its spell was cast from is read.
+    Entering,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
@@ -582,7 +585,7 @@ fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
         // CR 601.2a, 601.2f, 601.2i: the zone a spell is cast from, read only where a cost is set and
         // as the spell becomes cast.
         Filter::CastFrom(z) => {
-            if !matches!(site, Site::SpellCost | Site::CastWatch) {
+            if !matches!(site, Site::SpellCost | Site::CastWatch | Site::Entering) {
                 return Err("engine:cast from filter site".into());
             }
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)

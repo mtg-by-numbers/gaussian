@@ -1,0 +1,80 @@
+# Four seats. Each player searches for two basic lands. p2 has one and p3 has one: in turn order both leave it,
+# and p1 and p4 have none. All of them have searched, and p1's creature (08b13e1f-27ca-40a8-b5ed-88ac933d24bf)
+# triggers for each of the three opponents.
+scenario a-real-search-that-finds-nothing-is-heard
+cites 701.23i
+source cr-rule 701.23i
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card All" oracle 07db0374-3297-49c3-886d-a6bb42f7bb18
+def "Card Oghma" oracle 08b13e1f-27ca-40a8-b5ed-88ac933d24bf
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Oghma" as @c
+card p2 hand "Card All" as @s
+mana p2 {4}{G}{G}
+card p2 library "Card Wood" as @k
+card p3 library "Card Wood" as @m
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+tape shuffle p2 13 12 11 10 9 8 7 6 5 4 3 2 1
+tape shuffle p3 13 12 11 10 9 8 7 6 5 4 3 2 1
+tape shuffle p4 12 11 10 9 8 7 6 5 4 3 2 1
+tape shuffle p1 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @k
+offered choose done
+
+[actions]
+p2 choose done
+
+[expect]
+decision p3 choose
+offered choose @m
+
+[actions]
+p3 choose done
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+count p2 library 13
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p1 43
+count p1 hand 3

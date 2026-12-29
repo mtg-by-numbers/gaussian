@@ -92,6 +92,11 @@ pub(crate) const fn amount(row: &Event) -> u32 {
     row.b >> AMOUNT
 }
 
+/// The object whose event never happened as the routine `row` is run in its place; 0 for none.
+pub(crate) const fn replaced(row: &Event) -> u32 {
+    row.c()
+}
+
 /// Whether `r` stands for the routine of `row` after damage: one effect of one player.
 pub(super) fn one_text(r: &Event, row: &Event) -> bool {
     is_routine(r)

@@ -8,9 +8,12 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::event::emit::act_kind;
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::zone;
 use gx_view::derive::Buffer;
 
 use super::super::{ExecError, Regs};
@@ -82,8 +85,12 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         owner_of(cx, f, last, regs).ok_or_else(|| exec_error(e, last))?
     };
     let names = head & crate::exec::library::HEAD_NAMES != 0;
+    let looks = cards.is_some() || within.is_some();
     // CR 701.23a: a search of several zones names them in its header.
     let area = zones::Area::of(head, (seat, owner));
+    if !looks && owner == seat && area.is_none_or(|a| has_library(&a, seat)) {
+        searched(cx, seat, (f, last))?;
+    }
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: if pair.is_some() || names {
@@ -118,6 +125,65 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// Whether the zones a search names hold the library of `seat` (CR 701.23a).
+fn has_library(a: &zones::Area, seat: u8) -> bool {
+    a.zones.contains(&zone::library(usize::from(seat)))
+}
+
+/// Observes that `seat` searches their library (CR 701.23a), in a program that hears it: a batch of its own,
+/// as an activation is (`trigger::activated`), and no event is written.
+fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (f, last): (FrameRef, u16),
+) -> Result<(), StepError> {
+    let heard = crate::act::acts_on::heard(cx.env.derive.prog);
+    if !heard || goes_on(cx, f, last) || gx_state::mutant::on("search-not-heard") {
+        return Ok(());
+    }
+    let row = Event::new(K::Act, 0)
+        .with_seat(seat)
+        .with_cause(act_kind::SEARCHED);
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let env = &mut *cx.env;
+    crate::trigger::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &[row])
+        .map_err(crate::trigger::step_error)
+}
+
+/// Whether the `SEARCH` at `last` goes on with one before it: an effect that searches more than once before
+/// it shuffles searches the library only once (CR 701.23h). A search that a jump may have passed over, the
+/// other branch of a choice, is none that happened.
+fn goes_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+) -> bool {
+    // Engine point (CR 701.23h): wrong, each instruction is a search of its own.
+    if gx_state::mutant::on("each-search-is-its-own") {
+        return false;
+    }
+    // Engine point (CR 608.2c): wrong, the branch that was not taken counts as carried out.
+    let every = gx_state::mutant::on("untaken-branch-searched");
+    let (mut searched, mut passed_to) = (false, 0);
+    for k in 0..last {
+        let Some(i) = posed_instr(cx, f, k) else {
+            continue;
+        };
+        match (i.op, i.args) {
+            (Opcode::Search, _) => searched |= every || passed_to <= k,
+            (Opcode::Shuffle, _) => searched = false,
+            (Opcode::Jump, [Arg::Imm(to), ..])
+            | (Opcode::JumpIf | Opcode::JumpIfNot, [_, Arg::Imm(to), _])
+            | (
+                Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::ForEachIn | Opcode::Follow,
+                [_, _, Arg::Imm(to)],
+            ) if to <= last => passed_to = passed_to.max(to),
+            _ => {}
+        }
+    }
+    searched
 }
 
 /// The owner of the library that the `SEARCH` at `last` searches for its controller

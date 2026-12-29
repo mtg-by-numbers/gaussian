@@ -32,7 +32,7 @@ fn asks(code: u8) -> Touch {
 
 #[test]
 fn every_condition_the_layers_ask_says_what_it_reads() {
-    for code in cond::NONE + 1..=cond::HAS_DESIGNATION {
+    for code in cond::NONE + 1..=cond::DUNGEONS_DONE {
         let g = gate(code);
         let asked = !matches!(g.when, When::Elsewhere) && code != cond::COMPOUND;
         let says = g.reads.slot | g.reads.own | g.reads.seat != 0 || g.reads.active;
@@ -66,6 +66,9 @@ fn a_condition_of_another_player_feels_only_what_leaves_the_battlefield() {
     let cast = Touch::at(zone_bit::HAND | zone_bit::STACK);
     assert!(hand(false).meets(cast) && !hand(true).meets(cast));
     assert!(hand(true).meets(row(leg::SACRIFICE).changes()));
+    // CR 402.3: "more cards in hand than each opponent" asks the hand of the one who pays too.
+    let most = |theirs| cond::touch(cond::HAND_AT_LEAST, cond::MORE_THAN_EACH_OPPONENT, None, theirs);
+    assert!(most(false).meets(cast) && most(true).meets(cast));
     let untapped = |theirs| cond::touch(cond::SOURCE_UNTAPPED, 0, None, theirs);
     assert!(untapped(false).meets(TAPS) && !untapped(true).meets(TAPS));
 }

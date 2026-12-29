@@ -12,6 +12,12 @@ group! {
     MayhemCostNotMarked,
     /// Any alternative cost paid is taken for the one that is asked for (wrong, CR 118.9).
     AltPaidAnyCost,
+    /// A spell forgets that its card was a foretold one (wrong, CR 702.143c).
+    ForetoldIsForgotten,
+    /// A card that asks whether it was kicked twice takes one kick (wrong, CR 702.33d).
+    KickedTwiceAsksOneKick,
+    /// A cost paid in an earlier turn counts as paid this turn (wrong, CR 702.190a).
+    CostPaidThisTurnAnyTurn,
     /// Parts to pay in addition to the other costs are paid in place of the mana cost (CR 118.8).
     AddedInsteadOfManaCost,
     /// A permission to cast the card from the graveyard under a condition holds always (CR 601.3).
@@ -24,10 +30,12 @@ group! {
     ExileOwnByYards,
 }
 
-/// The engine points: `gx-state::facts` reads the first, `cast/origin/escape.rs` the second, `cast/origin/yard.rs` the others.
+/// The engine points: `gx-state::facts` reads the first, `cast/origin/escape.rs` the second, `cast/origin/yard.rs` the exile
+/// ones, `cast/origin/foretell.rs` the foretold one.
 pub const POINTS: &[(M, &str)] = &[
     (M::AltPaidAnyCost, "alt-paid-any-cost"),
     (M::MayhemCostNotMarked, "mayhem-cost-not-marked"),
+    (M::ForetoldIsForgotten, "foretold-is-forgotten"),
     (M::ExileOwnAnybodys, "exile-own-anybodys"),
     (M::ExileOwnFaceDown, "exile-own-face-down"),
     (M::ExileOwnByYards, "exile-own-by-yards"),
@@ -37,7 +45,9 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::LegDropped => Some("yard-cost-leg-dropped"),
-        M::MayhemCostNotMarked | M::AltPaidAnyCost => None,
+        M::KickedTwiceAsksOneKick => Some("kicked-twice-asks-one-kick"),
+        M::CostPaidThisTurnAnyTurn => Some("cost-paid-this-turn-any-turn"),
+        M::MayhemCostNotMarked | M::AltPaidAnyCost | M::ForetoldIsForgotten => None,
         M::AddedInsteadOfManaCost => Some("yard-own-cost-dropped"),
         M::ConditionDropped => Some("yard-condition-dropped"),
         M::ExileOwnAnybodys | M::ExileOwnFaceDown | M::ExileOwnByYards => None,
@@ -104,6 +114,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-dashed-creature-that-copies-a-blitz-one-draws-no-card-as-it-dies",
         ],
     ),
+    (
+        M::ForetoldIsForgotten,
+        &["702.143c"],
+        &[
+            "a-real-instant-looks-at-two-cards-only-if-it-was-foretold",
+            "a-real-sorcery-returns-each-creature-of-the-type-only-if-it-was-foretold",
+        ],
+    ),
+    (
+        M::KickedTwiceAsksOneKick,
+        &["702.33d"],
+        &["a-real-creature-kicked-once-deals-damage-once-and-kicked-twice-two-times"],
+    ),
+    (
+        M::CostPaidThisTurnAnyTurn,
+        &["702.190a"],
+        &["a-real-sneak-cost-counts-as-paid-only-in-the-turn-it-was-paid"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -111,6 +139,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LegDropped, "gx-compile::casting::yard"),
     (M::MayhemCostNotMarked, "gx-core::control::cast::origin::escape"),
     (M::AltPaidAnyCost, "gx-state::facts"),
+    (M::ForetoldIsForgotten, "gx-core::control::cast::origin::foretell"),
+    (M::KickedTwiceAsksOneKick, "gx-front::lower::flow"),
+    (M::CostPaidThisTurnAnyTurn, "gx-front::lower::flow"),
     (M::AddedInsteadOfManaCost, "gx-compile::casting::yard"),
     (M::ConditionDropped, "gx-compile::casting::yard"),
     (M::ExileOwnAnybodys, "gx-core::control::cast::origin::yard"),

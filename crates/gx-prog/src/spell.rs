@@ -212,6 +212,13 @@ pub fn names_other(ops: &[Op]) -> bool {
     gets(ops, crate::filter::prop::EVENT_OTHER)
 }
 
+/// Whether the text `ops` of an activated ability asks how often it was activated this turn (CR
+/// 602.2): only such an ability is counted, by its cost part `spell_legs::COUNT_ONLY`.
+#[must_use]
+pub fn names_activations(ops: &[Op]) -> bool {
+    gets(ops, crate::filter::prop::ACTIVATED_THIS_TURN)
+}
+
 /// Whether `ops` hold a `GET` of property `prop`.
 fn gets(ops: &[Op], prop: u8) -> bool {
     ops.iter().any(|w| {
@@ -602,9 +609,38 @@ pub enum On {
     Shuffles,
     /// A player wins a coin flip (CR 705.2): the `Chance` of a coin that was called and came up as called. Appended.
     WinsFlip,
+    /// An object becomes attached to a permanent (CR 701.3a): its `Attach`. The subject is what is attached, the
+    /// other object of the event what it is attached to. Appended.
+    Attached,
+    /// An object does the act of this `act_kind`, one of [`acts_on`] (CR 702.122b, 702.154c, 702.171c): an `Act`
+    /// whose subject is that object, and whose other object is the one it does it to, if any. Appended.
+    ObjectActs(u8),
+    /// A player or an object gets this designation, which it did not have (CR 726.1, 702.112b): the `Designate` of it,
+    /// by the seat relation for a player's. Appended.
+    Designated(u8),
     /// A player does the act of this `act_kind`, one from 23 on (CR 603.2): the `Act` row that
     /// [`crate::enter::DESIGNATE_ACT`] records, `seat` the player and `b` its amount. Appended.
     Acts(u8),
+}
+
+/// The designations of [`On::Designated`], with the ids of `gx-state` (held equal by `gx-scenario`).
+pub mod designated {
+    /// The monarch (CR 726.1).
+    pub const MONARCH: u8 = 0;
+    /// Renowned (CR 702.112b).
+    pub const RENOWNED: u8 = 13;
+}
+
+/// The action ids of [`On::ObjectActs`], those of `gx_state::event::emit::act_kind` (held equal by `gx-core`).
+pub mod acts_on {
+    /// It crews a Vehicle (CR 702.122b).
+    pub const CREWS: u8 = 32;
+    /// It saddles a permanent (CR 702.171c).
+    pub const SADDLES: u8 = 33;
+    /// It enlists a creature (CR 702.154c).
+    pub const ENLISTS: u8 = 34;
+    /// It evolves (CR 702.100b): an act on no other object.
+    pub const EVOLVED: u8 = 25;
 }
 
 /// Sorts of activated abilities (`Program::ability_sort`), 0 for one no trigger names, and the word of

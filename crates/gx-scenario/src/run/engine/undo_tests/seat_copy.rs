@@ -101,3 +101,55 @@ fn the_cards_about_to_be_milled_are_in_no_seats_copy() {
         assert_eq!(named(&back.frames), 0, "p{}", seat + 1);
     }
 }
+
+/// The player is asked which permission they use before the card moves. No other seat's copy names
+/// the card then: not its slot, nor its face (CR 400.2, 401.2, 402.3, 601.2a).
+#[test]
+fn a_card_still_in_hand_or_library_is_named_in_no_other_seats_copy() {
+    use core::mem::offset_of;
+    use gx_blob::{CodecError, Invalid, StoreCodec};
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    let mut back = Box::new(n4::Store::EMPTY);
+    for name in [
+        "a-real-permission-is-named-before-a-free-cast-from-the-hand",
+        "a-real-permission-is-named-before-a-cast-from-the-top",
+    ] {
+        let root = crate::ledger::root().expect("the repository's files");
+        let text = std::fs::read_to_string(root.join(format!("scenarios/601/{name}.scn")));
+        let sc = dsl::parse(&text.expect("the scenario file")).expect("the scenario parses");
+        let (mut e, acts, _) = game(&sc).expect("a game");
+        e.apply(acts.first().expect("the cast")).expect("the cast");
+        let whole = save(&mut e);
+        // The card and face the cast frame of a game names.
+        let named = |g: &mut n4::Store| {
+            let r = g.regions();
+            let at = usize::from(r.control.top);
+            let obj = at + offset_of!(CastFrame, obj);
+            let slot = r.frames.get(obj..obj + 4).expect("the frame");
+            (
+                slot.to_vec(),
+                r.frames.get(at + offset_of!(CastFrame, face)).copied(),
+            )
+        };
+        load(&mut e, &whole);
+        let (slot, _) = named(&mut four(&mut e).g);
+        assert_ne!(slot, [0; 4], "{name}: the card is named");
+        load(&mut e, &copy_of(&whole, 0));
+        assert_eq!(
+            named(&mut four(&mut e).g).0,
+            slot,
+            "{name}: the caster is asked about it"
+        );
+        for seat in 1..4 {
+            let copy = copy_of(&whole, seat);
+            let refused = Err(CodecError::Invalid(Invalid::RedactedResolve));
+            assert_eq!(back.decode(&copy), refused, "{name}: seat {seat}");
+            back.decode_view(&copy).expect("a copy to look at");
+            assert_eq!(
+                named(&mut back),
+                (vec![0; 4], Some(0)),
+                "{name}: seat {seat}"
+            );
+        }
+    }
+}

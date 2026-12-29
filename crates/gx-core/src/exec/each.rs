@@ -117,6 +117,7 @@ pub(crate) fn number(e: &gx_state::store::d06_layers::ChEntry, p: u8) -> Option<
         prop::TOUGHNESS => chars::size_of(e, true) as i32 as u32,
         prop::MANA_VALUE => u32::from(e.mana_value),
         prop::COLOR_COUNT => colour_count::of(e),
+        prop::NAMES => e.name,
         _ => return None,
     })
 }
@@ -742,7 +743,7 @@ impl Exec<'_> {
         if p == prop::CHOSEN {
             return Ok(crate::chosen::value(g, self.stack_obj, v, arg).map(u32::from));
         }
-        if matches!(p, prop::GIVEN_BY | prop::EVENT_OTHER) {
+        if crate::trigger::BESIDE.contains(&p) {
             return Ok(crate::trigger::beside(g, self.stack_obj, p));
         }
         if p == prop::PARTY {

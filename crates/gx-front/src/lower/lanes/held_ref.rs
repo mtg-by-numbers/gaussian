@@ -6,6 +6,7 @@
 //! | `One(Target)`, `Targets(i)` | `One(Target(i))` | `ObjSet::Held` |
 //! | the union a word of several targets became | `Union` of one `Target` each | `ObjSet::Held` |
 //! | `One(EventSubject)`, a block pair's other creature | `One(EventSubject)` | `ObjSet::Held` |
+//! | `One(AttachedToCurrentOrLastKnown(Source))` | `One(AttachedToSourceLki)` | `ObjSet::Held` |
 //! | permanents that are "that creature" or the source | `Union` of the two | `ObjSet::Held` |
 //! | the same object named by a member (`object`, `source`) or inside `ControllerOf` or `SameObject`, when it is the only object kept | the same | `ObjRef::EventSubject`: the trigger's group is what it holds |
 //! | the event's object of a trigger on the source's own event, in a body [`keep`] does not take | nothing | the source |
@@ -38,6 +39,8 @@ fn outer_object(v: &Value) -> Option<ObjRef> {
         "EventSubject" => Some(ObjRef::EventSubject),
         // CR 509.3d: "that creature" of a block pair is the pair row's subject.
         "BlockPair" => obj_ref(v).ok().filter(|o| *o == ObjRef::EventSubject),
+        // CR 608.2h: what the source was attached to as it left.
+        "AttachedToCurrentOrLastKnown" => obj_ref(v).ok().filter(|o| *o == ObjRef::AttachedToSourceLki),
         _ => None,
     }
 }

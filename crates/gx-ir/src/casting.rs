@@ -68,6 +68,8 @@ pub enum AltCost {
     Mayhem,
     /// CR 702.35a.
     Madness,
+    /// CR 702.143c: the card was foretold, whatever was paid to cast it.
+    Foretell,
 }
 
 /// One way to cast, for the card that has it.

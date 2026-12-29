@@ -265,7 +265,7 @@ pub(super) fn seat_ability(
     if let Some(x) = events {
         event_ban(&x, c, t)?;
     }
-    rest.map_or(Ok(()), |x| crate::effects::seat::line(&x, t))
+    rest.map_or(Ok(()), |x| crate::effects::seat::line(&x, c, t))
 }
 
 /// Compiles a [`SeatAbility`] that says an event can't happen to some players (CR 101.2, 119.7): the rows a

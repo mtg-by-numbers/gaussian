@@ -209,6 +209,7 @@ fn fixed(o: &Value) -> bool {
                 | "Target"
                 | "AttachedTo"
                 | "AttachedToCurrentOrLastKnown"
+                | "BlockPair"
                 | "EventSubject"
                 | "Result"
                 | "SourceOf"

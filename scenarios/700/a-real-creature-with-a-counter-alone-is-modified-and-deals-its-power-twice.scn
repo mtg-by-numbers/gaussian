@@ -1,0 +1,45 @@
+# Four seats. A real creature (0727ce6a-aae2-4ddc-9e6c-b18011c5bd37) with a +1/+1 counter attacks: it is modified, and deals its
+# power to p1 and to p3.
+scenario a-real-creature-with-a-counter-alone-is-modified-and-deals-its-power-twice
+cites 700.9
+source cr-rule 700.9
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Ian" oracle 0727ce6a-aae2-4ddc-9e6c-b18011c5bd37
+
+[setup]
+card p1 battlefield "Card Ian" as @w counter +1/+1 1
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+p1 choose target p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stack 0
+life p1 37
+life p3 37

@@ -29,7 +29,7 @@ mod caused;
 mod view;
 
 pub(crate) use arms::source_cast_x;
-pub(crate) use view::{holds_view, holds_view_for};
+pub(crate) use view::{holds_view, holds_view_for, number_view};
 pub(crate) mod compare;
 mod counter_nth;
 mod damage;

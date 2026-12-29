@@ -16,7 +16,7 @@
 //!
 //! Applied sets hold numbers of index entries, and the routine moves cards, which numbers them anew. So the
 //! rows right behind the `Act` row say what each applied effect is ([`name`]), in the order of the numbers;
-//! the row's `c` counts them. [`crate::replace::drawn`] reads them for a draw the routine makes itself, which
+//! the row's flags count them. [`crate::replace::drawn`] reads them for a draw the routine makes itself, which
 //! is the replaced draw changed (CR 614.5).
 //!
 //! Design: [07-replacement.md](../../../../../docs/hld/07-replacement.md) ("Draw").
@@ -76,7 +76,7 @@ fn write(rows: &mut Rows<'_>, cursor: usize, entries: &Entries) -> Result<(), ac
         rows.insert_plain(cursor, row)?;
     }
     let ev = rows.ev.get_mut(cursor).ok_or(ReplError::Staging)?;
-    *ev = ev.with_c(n as u32);
+    *ev = ev.with_flags(n as u8);
     Ok(())
 }
 
@@ -105,7 +105,7 @@ fn key(ev: &Event) -> u128 {
 /// The effects named behind the `Act` row `at`, numbered as they are in `all`, ascending.
 fn entries(rows: &[Event], at: usize, all: &Bits) -> Entries {
     let (mut out, mut left) = (Entries::EMPTY, *all);
-    let n = rows.get(at).map_or(0, |e| e.c() as usize);
+    let n = rows.get(at).map_or(0, |e| usize::from(e.flags()));
     for ev in rows.iter().skip(at + 1).take(n) {
         let Some(old) = repl_index::first(&left) else {
             break;
@@ -142,6 +142,14 @@ pub(crate) fn amount<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
     waiting(g)
         .and_then(|f| super::cursor_event(g, f))
         .map_or(0, |ev| drawn::amount(&ev))
+}
+
+/// The object whose event never happened as the routine runs that resolves now (CR 614.6).
+#[cold]
+#[inline(never)]
+pub(crate) fn replaced<G: EmitStore + ?Sized>(g: &mut G) -> Option<u32> {
+    let ev = waiting(g).and_then(|f| super::cursor_event(g, f))?;
+    Some(drawn::replaced(&ev)).filter(|&o| o != 0)
 }
 
 /// Whether the top frame is a `Resolve` or a `Replace` frame, of more than one: a routine's draw is made from there. The
@@ -260,6 +268,8 @@ fn put_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !used_after() {
         use_shields(cx, f)?;
     }
+    let below = cx.frame(f.below);
+    super::super::sba::followed(cx, below)?;
     let b = cx.batch()?;
     let push = Event::new(K::PushAbility, b)
         .with_seat(ev.seat())
@@ -325,7 +335,7 @@ fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<act::Acted, act::ActError> {
     let (batch, cursor) = load(cx, f, rows).map_err(act::ActError::Frame)?;
     let named = entries(rows.rows(), cursor, &union(rows, cursor));
-    let n = rows.ev.get(cursor).map_or(0, |e| e.c() as usize);
+    let n = rows.ev.get(cursor).map_or(0, |e| usize::from(e.flags()));
     let cursor = if drawn::written() {
         cursor + n + 1
     } else {
@@ -421,7 +431,7 @@ mod tests {
             let done = write(&mut rows, 0, &two(place));
             assert_eq!(done.is_ok(), fits, "room for {room} rows, place {place}");
             if fits {
-                assert_eq!(rows.ev[0].c(), 2);
+                assert_eq!(rows.ev[0].flags(), 2);
                 assert_eq!(key(&rows.ev[1]), effect(of(7, 1), 0));
                 assert_eq!(key(&rows.ev[2]), effect(of(8, 1), 1));
             }

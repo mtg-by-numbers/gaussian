@@ -92,12 +92,12 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::GrantActivatedOf(a) => (layer::L6, Op::GrantActivatedOf, a, 0, 0),
         COp::GrantStatic(i) => grant(Op::GrantStatic, g.statics + u16::from(i)),
         // CR 611.2a, 613.10: a player's, of no layer the walk of the objects runs.
-        COp::SeatStatic(i) => (
+        COp::SeatStatic(i, kept) => (
             layer::PLAYER,
             Op::GrantStatic,
             u64::from(g.statics + u16::from(i)),
-            0,
-            0,
+            i16::from(gx_compile::effects::X_REGS.0),
+            i16::from(kept),
         ),
         COp::RingBearer(_) | COp::Suspect(_) => (layer::RULES, Op::Rule, 0, 0, 0),
     }

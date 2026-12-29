@@ -221,8 +221,8 @@ fn another_timing_still_refuses() {
     assert!(effect_of(&only).is_err());
 }
 
-/// "You have no maximum hand size for the rest of the game" lowers to the rule
-/// for the game (CR 402.2, 611.2a); for the turn alone it is an ability the player has until then.
+/// "You have no maximum hand size for the rest of the game" is an ability the
+/// player has that never ends (CR 402.2, 611.2a); for the turn alone it is one until then.
 #[test]
 fn no_maximum_hand_size_lasts_the_game() {
     let hand = land_plays(1, "LiveObjects")
@@ -231,10 +231,64 @@ fn no_maximum_hand_size_lasts_the_game() {
             r#"{"HandSize": "Unlimited"}"#,
         )
         .replace("EndOfTurn", "Indefinite");
-    assert_eq!(
-        effect_of(&hand),
-        Ok(vec![Effect::GameRule(Rule::NoMaxHandSize)])
-    );
+    assert_eq!(given(&hand), Some((Rule::NoMaxHandSize, Duration::Indefinite)));
     let turn = hand.replace("Indefinite", "EndOfTurn");
     assert_eq!(given(&turn), Some((Rule::NoMaxHandSize, Duration::EndOfTurn)));
+}
+
+/// Two bans of one instruction are two effects, each for the same players and time (CR 101.2, 611.2a), and
+/// a ban on attacking the controller is about the creatures of those players (CR 508.1c, 611.2c).
+#[test]
+fn two_bans_of_one_instruction_are_two_effects() {
+    let bans = |second: &str| {
+        let first = r#"{"args": {"Prohibit": {"CastSpell": {"filter": {"kind": "Any"}, "from": null}}}, "kind": "PlayerRule"}"#;
+        let one = r#"{
+        "args": {"AdditionalLandPlays": {"Exactly": {"args": 1, "kind": "Constant"}}},
+        "kind": "PlayerRule"
+    }"#;
+        let json = land_plays(1, "LiveObjects")
+            .replace(one, &format!("{first}, {second}"))
+            .replace(r#""kind": "One"}},"#, r#""kind": "OpponentsOf"}},"#);
+        assert!(json.contains("OpponentsOf"), "it is about the opponents");
+        assert!(json.contains("Prohibit"), "the sample's change is replaced");
+        json
+    };
+    let activate = r#"{"args": {"Prohibit": {"Activate": {"Not": "Mana"}}}, "kind": "PlayerRule"}"#;
+    let made = effect_of(&bans(activate)).expect("lowers");
+    assert_eq!(made.len(), 2);
+    assert!(made.iter().all(|e| matches!(e, Effect::SeatAbility(x) if x.until == Duration::EndOfTurn)));
+
+    let into = r#"{"args": {"Prohibit": {"AttackInto": {"args": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "Players"}}}, "kind": "PlayerRule"}"#;
+    let made = effect_of(&bans(into)).expect("lowers");
+    let [Effect::SeatAbility(_), Effect::Continuous(x)] = made.as_slice() else {
+        panic!("a ban on casting and one on attacks: {made:?}");
+    };
+    let rule = Rule::CantAttackYou {
+        walkers: false,
+        owner: false,
+    };
+    assert_eq!(x.changes, vec![Change::Rule(Box::new(rule))]);
+    assert!(matches!(x.on, gx_ir::effect::Recipient::Live(_)));
+
+    // A second change that is no ban keeps the instruction whole, and refused.
+    let land = r#"{"args": {"HandSize": "Unlimited"}, "kind": "PlayerRule"}"#;
+    assert!(effect_of(&bans(land)).is_err());
+}
+
+/// "Spells with that spell's mana value" names the spell of a cast trigger (CR 603.2): with no such spell the
+/// ban is refused, and so is one about another shared quality.
+#[test]
+fn a_ban_on_a_shared_mana_value_needs_the_spell_cast() {
+    let ban = |property: &str| {
+        let one = r#"{"AdditionalLandPlays": {"Exactly": {"args": 1, "kind": "Constant"}}}"#;
+        let shares = format!(
+            r#"{{"args": {{"property": "{property}", "with": {{"kind": "EventSubject"}}}}, "kind": "Shares"}}"#
+        );
+        let cast = format!(r#"{{"Prohibit": {{"CastSpell": {{"filter": {shares}, "from": null}}}}}}"#);
+        let json = land_plays(1, "LiveObjects").replace(one, &cast);
+        assert!(json.contains("Shares"), "the sample's change is replaced");
+        effect_of(&json)
+    };
+    assert!(ban("ManaValues").is_err());
+    assert!(ban("Colors").is_err());
 }

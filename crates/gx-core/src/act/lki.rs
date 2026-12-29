@@ -26,12 +26,14 @@
 //! moves an object and no source LKI is owed. The snapshot buffer lives only
 //! in the cold capture path.
 
+use gx_prog::filter::atom::worn;
 use gx_state::event::emit::{FIGHTS, KeptCells, ability_host_row, kind_of, source_lki_cause};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
+use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
@@ -84,7 +86,7 @@ const DIRTY_START: usize = 28;
 const DIRTY_END: usize = 32;
 
 /// Byte offset of `ChEntry.changed`: unused as a dirty mask in an LKI copy, so
-/// it carries the departing object's `cast_flags & kick::MASK` (CR 702.33d).
+/// it carries the departing object's `cast_flags & kick::MASK` (CR 702.33d) and its [`kept_worn`] bits.
 const CHANGED_OFFSET: usize = core::mem::offset_of!(ChEntry, changed);
 
 /// The kick bits of slot `s` (`cast_flags & kick::MASK` for a non-ability
@@ -94,24 +96,49 @@ pub(crate) fn slot_kicks(s: &gx_state::store::d01_store_identity_zones::Slot) ->
     gx_view::chars::paid_options(s)
 }
 
-/// Writes `kicks` (`cast_flags & kick::MASK`) into the `changed` bytes of a
-/// 56-byte `ChEntry` LKI copy (`lki.toml`, CR 702.33d).
-#[inline]
-fn write_copy_kicks(copy: &mut [u8], kicks: u16) {
-    if let Some(dst) = copy.get_mut(CHANGED_OFFSET..CHANGED_OFFSET + 2) {
-        dst.copy_from_slice(&(kicks & gx_prog::casting::kick::MASK).to_le_bytes());
+/// Where the [`worn`] bits of a permanent stand in the `changed` field of its LKI copy, past the kick bits.
+const WORN_SHIFT: u32 = 10;
+/// What such a copy tells of the permanent as it left: that it was equipped, enchanted, modified (CR 700.9).
+const WORN_KEPT: u8 = worn::EQUIPPED | worn::ENCHANTED | worn::MODIFIED;
+const _: () = assert!(gx_prog::casting::kick::MASK >> WORN_SHIFT == 0);
+
+/// What the `changed` field of the LKI copy of the permanent in slot `s` keeps, before the batch that takes it
+/// away: its kick bits, and whether it is equipped, enchanted, modified (CR 608.2h). What was attached to it may
+/// be gone, or be something else, by the time that is asked.
+fn kept_word<B: ?Sized>(
+    r: &emit::Regions<'_, B>,
+    at: (&gx_view::derive::View<'_>, &dyn Program),
+    (si, s, ctl): (usize, &gx_state::store::d01_store_identity_zones::Slot, u8),
+) -> u16 {
+    let kicks = slot_kicks(s);
+    let asked = at.1.side_flags() & gx_prog::side::flag(gx_prog::side::WORN_KEPT) != 0;
+    if !asked || s.zone != zone::battlefield(r.n) {
+        return kicks;
     }
+    let bits = chars::worn_now(at, (r.slots, r.counter_spill), (si, ctl)) & WORN_KEPT;
+    kicks | u16::from(bits) << WORN_SHIFT
+}
+
+/// The [`worn`] bits the LKI copy `e` of a permanent that left keeps (CR 608.2h).
+pub(crate) fn kept_worn(e: &ChEntry) -> u8 {
+    // Engine point (CR 608.2h): wrong, nothing was attached to what has left.
+    if gx_state::mutant::on("left-source-was-bare") {
+        return 0;
+    }
+    (e.changed >> WORN_SHIFT) as u8 & WORN_KEPT
 }
 
 /// Makes a 56-byte `ChEntry` LKI copy canonical: zeroes the derived dirty
-/// counters `gen` and `changed`, then writes `kicks` into `changed`
-/// (CR 608.2h, 702.33d).
+/// counters `gen` and `changed`, then writes `kept` ([`kept_word`], or the
+/// kick bits alone) into `changed` (CR 608.2h, 702.33d).
 #[inline]
-pub(crate) fn canon_chars(copy: &mut [u8], kicks: u16) {
+pub(crate) fn canon_chars(copy: &mut [u8], kept: u16) {
     if let Some(dirty) = copy.get_mut(DIRTY_START..DIRTY_END) {
         dirty.fill(0);
     }
-    write_copy_kicks(copy, kicks);
+    if let Some(dst) = copy.get_mut(CHANGED_OFFSET..CHANGED_OFFSET + 2) {
+        dst.copy_from_slice(&kept.to_le_bytes());
+    }
 }
 
 /// Pre-batch slot state recorded in phase 2 for one batch row: zone, owner
@@ -610,23 +637,25 @@ fn live_host(
 /// for.
 fn packed<'a, B: ?Sized>(
     r: &'a emit::Regions<'_, B>,
-    v: &'a gx_view::derive::View<'_>,
+    (v, prog): (&'a gx_view::derive::View<'_>, &dyn Program),
     ev: &Event,
     ctl: bool,
 ) -> Option<target::Packed<'a>> {
     let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))?;
     let at = usize::from(si);
     let slot = r.slots.get(at)?;
+    let holder = if ctl {
+        chars::get(v, at).map_or(slot.controller(), |ch| ch.controller())
+    } else {
+        0
+    };
     Some(target::Packed {
         si,
         slot,
         raw: v.chars.get(ChEntry::SIZE * at..ChEntry::SIZE * (at + 1))?,
         host: live_host(r.slots, slot),
-        ctl: if ctl {
-            chars::get(v, at).map_or(slot.controller(), |ch| ch.controller())
-        } else {
-            0
-        },
+        ctl: holder,
+        kept: kept_word(r, (v, prog), (at, slot, holder)),
         facts: r.facts.get(at).copied().unwrap_or(0),
     })
 }
@@ -635,15 +664,13 @@ fn packed<'a, B: ?Sized>(
 /// whether it has such a word (CR 608.2h); the words `with_snapshots` stages for the same move.
 pub(super) fn departing<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
-    d: &D,
+    (d, prog): (&D, &dyn Program),
     ev: &Event,
 ) -> Option<(pending::LkiWords, bool)> {
     let v = d.view();
     let r = g.regions();
-    let p = packed(&r, &v, ev, true)?;
-    Some(pack_pending_lki(
-        ev, p.si, p.slot, p.raw, p.host, p.ctl, p.facts,
-    ))
+    let p = packed(&r, (&v, prog), ev, true)?;
+    Some(pack_pending_lki(ev, &p))
 }
 
 /// Captures pre-batch `ChEntry` and `Lki` snapshots for every stack ability,
@@ -703,7 +730,7 @@ where
             if !leaves && !member && !(tail.is_some() && is_target_departure(ev)) {
                 continue;
             }
-            let Some(packed) = packed(&r, &v, ev, capture_ctl) else {
+            let Some(packed) = packed(&r, (&v, pcx.prog), ev, capture_ctl) else {
                 continue;
             };
             if leaves {

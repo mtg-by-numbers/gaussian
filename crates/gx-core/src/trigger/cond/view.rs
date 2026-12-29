@@ -20,15 +20,24 @@ pub(crate) fn holds_view<G: EmitStore + Source + ?Sized>(
     holds_view_for(g, v, prog, c, ctl, source, None)
 }
 
-pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
+/// The number that `c` compares, for `you` and the object `source`: how many different values the
+/// objects its filter names have (CR 402.2, 613.11). Any other condition compares none a rule asks for.
+pub(crate) fn number_view<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
     c: &Cond,
-    ctl: u8,
-    source: u32,
-    actor: Option<u8>,
-) -> bool {
+    (you, source): (u8, u32),
+) -> i32 {
+    let cx = context(g, c, you, source);
+    distinct::property(c.kind).map_or(0, |p| {
+        distinct::number(g, (v, prog), &c.filter, &cx, p) as i32
+    })
+}
+
+/// How the filter of `c` reads the game: `ctl` is "you" and `source` the object with the condition.
+#[inline]
+fn context<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, source: u32) -> FilterCx {
     let att = c.filter.reads_attached() || c.kind == cond::ATTACHED;
     let attached = if att {
         super::super::attached_of(g.regions().slots, source)
@@ -50,6 +59,20 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
     if c.filter.reads_defending() {
         cx.defending = crate::control::combat::defended::defending_of_source(g, source);
     }
+    cx
+}
+
+pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    ctl: u8,
+    source: u32,
+    actor: Option<u8>,
+) -> bool {
+    let cx = context(g, c, ctl, source);
+    let attached = cx.attached;
     debug_assert!(
         cond::OUTSIDE_TRIGGER.contains(&c.kind),
         "condition kind {} outside a trigger",
@@ -77,7 +100,9 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         cond::STEP => super::step_row(g, c, ctl),
         cond::FIRST_TURNS => super::first_turns(g, c, ctl),
         cond::PARTY_SIZE => super::own_total(g, v, prog, c, ctl),
-        cond::DISTINCT_COLOURS | cond::DISTINCT_POWERS => distinct::holds(g, v, prog, c, &cx),
+        cond::DISTINCT_COLOURS | cond::DISTINCT_POWERS | cond::DISTINCT_TYPES => {
+            distinct::holds(g, v, prog, c, &cx)
+        }
         cond::ACTIVE => {
             let seat = if c.value & 2 != 0 { actor } else { Some(ctl) };
             seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))

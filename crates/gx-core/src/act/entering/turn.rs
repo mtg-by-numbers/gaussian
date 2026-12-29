@@ -130,7 +130,7 @@ where
     all.iter_mut().zip(fixed).for_each(|(to, c)| *to = c);
     if let Some(c) = e.counted() {
         let you = chars::controller_at(&d.view(), si).unwrap_or(seat);
-        all[0].1 = counted_over(g, d, pcx, c, (you, Some(si)))?;
+        all[0].1 = counted_over(g, d, pcx, c, (you, ev.a, Some(si)))?;
     }
     for (id, n) in all.into_iter().filter(|&(_, n)| n != 0) {
         insert_counter(rows, at, ev.batch, ev.a, seat, (id, n))?;

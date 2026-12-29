@@ -23,9 +23,9 @@ mod size;
 use super::filter::{card_type, colour, number, player_set, subtype, supertype};
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits};
+use gx_ir::ability::{Ability, Limits, PlayerDeed};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::filter::{CardType, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::tokens::{CreateTokens, TokenFace};
@@ -507,21 +507,24 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         _ => return Err("engine:token controller".into()),
     };
+    // Each time is one act of the player (CR 701.16a).
     let once = || {
-        Effect::CreateTokens(Box::new(CreateTokens {
+        let did = KeywordAct::Did(who, PlayerDeed::Investigates);
+        let clue = Effect::CreateTokens(Box::new(CreateTokens {
             count: Num::Fixed(1),
             who,
             face: clue_face(),
-        }))
+        }));
+        [clue, Effect::KeywordAct(Box::new(did))]
     };
     let n = match count {
         Num::Fixed(0) => return Ok(Vec::new()),
         Num::Fixed(n) if (1..=MAX_INVESTIGATE_TIMES).contains(&n) => n,
         Num::Fixed(_) => return Err("engine:investigate count".into()),
-        n if seats.is_none() => return Ok(vec![Effect::Repeat(n, vec![once()])]),
+        n if seats.is_none() => return Ok(vec![Effect::Repeat(n, once().into())]),
         _ => return Err("engine:investigate count".into()),
     };
-    let makes: Vec<Effect> = (0..n).map(|_| once()).collect();
+    let makes: Vec<Effect> = (0..n).flat_map(|_| once()).collect();
     Ok(match seats {
         // CR 101.4: the players choose in APNAP order, then each step's
         // actions happen simultaneously, so a seat set gets one batched
@@ -531,7 +534,7 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 Effect::ForEachPlayer(Box::new(ForEach {
                     binding: SYNTHETIC_BINDING,
                     seats,
-                    body: vec![once()],
+                    body: once().into(),
                 }))
             })
             .collect(),

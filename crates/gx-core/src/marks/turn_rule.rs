@@ -1,6 +1,5 @@
 //! The rules a resolving effect gave a seat (CR 611.2a): the rows of
-//! [`link::TURN_RULE`] (the turn, or until the seat's next turn) and of
-//! [`link::GAME_RULE`] (the rest of the game).
+//! [`link::TURN_RULE`] (the turn, or until the seat's next turn).
 
 use super::{link, used_rows};
 use crate::control::combat::ty;
@@ -118,14 +117,6 @@ pub fn sum<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8, kind: u8
             return rows.max().unwrap_or(0);
         }
         rows.sum()
-    })
-}
-
-/// Whether `seat` has a row of `kind` that lasts the rest of the game
-/// ([`link::GAME_RULE`], CR 611.2a).
-pub fn game<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8, kind: u8) -> bool {
-    numbers(g, link::GAME_RULE, (seat, kind), |rows| {
-        rows.next().is_some()
     })
 }
 

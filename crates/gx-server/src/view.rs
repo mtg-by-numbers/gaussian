@@ -39,8 +39,9 @@ mod numbers;
 mod operand;
 
 pub use ask::write_ask;
+pub(crate) use ask::{About, write_share};
 pub use numbers::Numbers;
-pub(crate) use numbers::{code_of, told_order};
+pub(crate) use numbers::{code_of, told_order, unknown_order};
 
 /// Status bits every seat sees (`gx-view::seat_view`).
 pub use gx_view::seat_view::PUBLIC_STATUS;
@@ -292,9 +293,7 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
         o.obj();
         zone_members(o, z);
         o.arr_at("objs");
-        if z != zone::stack(n) {
-            numbers::by_number(&mut slots, |&s| f.hidden(s));
-        }
+        f.listed(z, &mut slots);
         for slot in slots {
             o.obj();
             object(o, f, usize::from(slot));
@@ -499,48 +498,75 @@ fn commander_row(o: &mut Out, f: &mut For<'_>, s: usize) {
     }
 }
 
+/// Which events tell of several objects at once. The engine writes those in slot order, or in that of the combat rows,
+/// which tells hidden ones apart (CR 708.5): `numbers::run` orders them by the reader's numbers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Together {
+    /// The order is the game's own, as on the stack (CR 405.2), or no object is named.
+    Alone,
+    /// Those of one player, who declares all of them at once (CR 508.1, 509.1).
+    Declared,
+    /// Those of one batch and kind.
+    Batch,
+    /// Those of one batch, of any of these kinds: damage dealt at once and what it does (CR 120.3, 510.2).
+    Harm,
+    /// The changes of control of one batch, with the look at a face-down permanent that follows each (CR 708.5).
+    Taken,
+    /// Those in a row on hidden objects of one owner; moves of one batch to a zone that has no order.
+    Unseen,
+}
+
 /// The wire name of an event kind seats are sent, `None` for the kinds no
 /// seat is sent (frame bookkeeping, effect records, designations, history:
 /// engine internals or values a hidden choice may carry).
 pub const fn wire_name(k: K) -> Option<&'static str> {
+    match told_as(k) {
+        Some((name, _)) => Some(name),
+        None => None,
+    }
+}
+
+/// [`wire_name`], and how events of the kind that come several at once are told: a kind seats are sent has to say it.
+pub(crate) const fn told_as(k: K) -> Option<(&'static str, Together)> {
+    use Together::{Alone, Batch, Declared, Harm, Taken, Unseen};
     Some(match k {
-        K::ZoneMove => "move",
-        K::Draw => "draw",
-        K::Shuffle => "shuffle",
-        K::Reveal => "reveal",
-        K::LookAt => "look",
-        K::Tap => "tap",
-        K::Untap => "untap",
-        K::PhaseOut => "phase_out",
-        K::PhaseIn => "phase_in",
-        K::TurnFaceUp => "face_up",
-        K::TurnFaceDown => "face_down",
-        K::SetFace => "set_face",
-        K::Attach => "attach",
-        K::Unattach => "unattach",
-        K::ControlChange => "control",
-        K::AddCounters => "add_counters",
-        K::RemoveCounters => "remove_counters",
-        K::GainLife => "gain_life",
-        K::LoseLife => "lose_life",
-        K::MarkDamage => "mark_damage",
-        K::DamageDealt => "damage",
-        K::AddMana => "add_mana",
-        K::SpendMana => "spend_mana",
-        K::EmptyPool => "empty_pool",
-        K::PushSpell => "cast",
-        K::PushAbility => "ability",
-        K::PopStack => "resolve",
-        K::CastCommitted => "cast_done",
-        K::TurnBegin => "turn",
-        K::StepBegin => "step",
-        K::PriorityTo => "priority",
-        K::DeclareAttacker => "attack",
-        K::DeclareBlocker => "block",
-        K::RemoveFromCombat => "leave_combat",
-        K::Chance => "chance",
-        K::SeatLeaves => "seat_leaves",
-        K::GameOver => "game_over",
+        K::ZoneMove => ("move", Unseen),
+        K::Draw => ("draw", Unseen),
+        K::Shuffle => ("shuffle", Alone),
+        K::Reveal => ("reveal", Unseen),
+        K::LookAt => ("look", Unseen),
+        K::Tap => ("tap", Batch),
+        K::Untap => ("untap", Batch),
+        K::PhaseOut => ("phase_out", Batch),
+        K::PhaseIn => ("phase_in", Batch),
+        K::TurnFaceUp => ("face_up", Batch),
+        K::TurnFaceDown => ("face_down", Unseen),
+        K::SetFace => ("set_face", Batch),
+        K::Attach => ("attach", Batch),
+        K::Unattach => ("unattach", Batch),
+        K::ControlChange => ("control", Taken),
+        K::AddCounters => ("add_counters", Harm),
+        K::RemoveCounters => ("remove_counters", Harm),
+        K::GainLife => ("gain_life", Harm),
+        K::LoseLife => ("lose_life", Harm),
+        K::MarkDamage => ("mark_damage", Harm),
+        K::DamageDealt => ("damage", Harm),
+        K::AddMana => ("add_mana", Alone),
+        K::SpendMana => ("spend_mana", Alone),
+        K::EmptyPool => ("empty_pool", Alone),
+        K::PushSpell => ("cast", Alone),
+        K::PushAbility => ("ability", Alone),
+        K::PopStack => ("resolve", Alone),
+        K::CastCommitted => ("cast_done", Alone),
+        K::TurnBegin => ("turn", Alone),
+        K::StepBegin => ("step", Alone),
+        K::PriorityTo => ("priority", Alone),
+        K::DeclareAttacker => ("attack", Declared),
+        K::DeclareBlocker => ("block", Declared),
+        K::RemoveFromCombat => ("leave_combat", Batch),
+        K::Chance => ("chance", Alone),
+        K::SeatLeaves => ("seat_leaves", Alone),
+        K::GameOver => ("game_over", Alone),
         _ => return None,
     })
 }

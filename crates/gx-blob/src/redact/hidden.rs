@@ -9,7 +9,7 @@ use core::mem::offset_of;
 use super::{Layout, PUBLIC_STATUS, hidden, payload, put, u16_at};
 use crate::codec::{CodecError, Writer};
 use crate::schema::Wire as _;
-use gx_state::event::emit::{REPLACE_KIND, frame as fr, withhold_rows};
+use gx_state::event::emit::{REPLACE_KIND, Row, frame as fr, withhold_rows};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, slot_at};
 use gx_state::store::d04_control_stack::Control;
@@ -61,15 +61,20 @@ fn names_hidden(v: u32, slots: &[u8], seat: u8, n: usize) -> bool {
         })
 }
 
-/// Whether the object that the row of a move or a draw names by `v` is a hidden library or hand card, before the move or
-/// after it, or has left the game since: the slot tells which card it is (CR 400.2, 400.7, 800.4a).
-fn tells_hidden(v: u32, slots: &[u8], seat: u8, n: usize) -> bool {
+/// Whether the row that does `does` with the object `v` tells `seat` a hidden card. A move or a draw does by the slot when
+/// that is a hidden library or hand card, before it or after it, or has left the game since (CR 400.2, 400.7, 800.4a), and
+/// a draw that is done to all but who drew, wherever the card went.
+fn tells_hidden(v: u32, does: Row, slots: &[u8], seat: u8, n: usize) -> bool {
     let r = ObjRef::from_u32(v);
     let at = usize::from(r.slot) * slot_at::SIZE;
     let gone = |s: &[u8]| s.get(slot_at::ZONE) == Some(&zone::NONE);
+    let moved = |s: &[u8]| u16_at(s, slot_at::INCARNATION) != r.incarnation;
     r.incarnation != 0
-        && (slots.get(at..at + slot_at::SIZE))
-            .is_some_and(|s| gone(s) || hidden_lib_or_hand(s, seat, n))
+        && does != Row::Names
+        && (slots.get(at..at + slot_at::SIZE)).is_some_and(|s| {
+            let drawn = matches!(does, Row::Draws(who) if who != seat);
+            gone(s) || hidden_lib_or_hand(s, seat, n) || drawn && moved(s)
+        })
 }
 
 /// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card.
@@ -105,8 +110,8 @@ pub(super) fn blank_rows(
             break;
         };
         told |= kind == REPLACE_KIND
-            && withhold_rows(f, slots.len() / slot_at::SIZE, |v, moves| {
-                names_hidden(v, slots, seat, n) || moves && tells_hidden(v, slots, seat, n)
+            && withhold_rows(f, slots.len() / slot_at::SIZE, |v, does| {
+                names_hidden(v, slots, seat, n) || tells_hidden(v, does, slots, seat, n)
             });
         if below == fr::NONE_BELOW {
             break;

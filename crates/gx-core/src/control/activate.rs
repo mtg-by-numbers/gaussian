@@ -96,6 +96,7 @@ pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub(in crate::control) use bar::{owed, pays_tapped};
 pub use consts::{flag, stage};
+pub(crate) use costs::activated_this_turn;
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};
 pub(crate) use hand::any as hand_or_yard;

@@ -158,15 +158,39 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
 pub(super) fn resolve_regs(
     first: &Part,
     (a, b, live_scope): (u16, gx_prog::op::Arg, bool),
-    seats: usize,
+    (seats, bad): (usize, super::super::ExecError),
     read: impl Fn(gx_prog::op::Arg) -> Result<Option<u32>, super::super::ExecError>,
     part_regs: impl FnOnce() -> Result<Option<[i16; 3]>, super::super::ExecError>,
 ) -> Result<Option<[i16; 3]>, super::super::ExecError> {
-    if live_scope {
-        live_scope_regs(first, (a, b), seats, read)
+    // CR 508.1c: a live check about one player's creatures has the player among the part's registers.
+    let own = first.from_regs && first.layer != layer::PLAYER;
+    if live_scope && !own {
+        live_scope_regs(first, (a, b), (seats, bad), read)
     } else {
         part_regs()
     }
+}
+
+/// The number or the name that the record of a player's ability keeps (`gx_prog::player_rule::kept`):
+/// `None` for an object without a name or a value that wasn't found, so nothing is made. A number that
+/// the register can't hold is the error `bad`, never a smaller one.
+fn kept(
+    first: &Part,
+    bad: super::super::ExecError,
+    read: &impl Fn(gx_prog::op::Arg) -> Result<Option<u32>, super::super::ExecError>,
+) -> Result<Option<u16>, super::super::ExecError> {
+    use gx_prog::player_rule::kept::{NAME, NUMBER, SECOND_NAME};
+    let Some(v) = read(gx_prog::op::Arg::Reg(first.p as u8))? else {
+        return Ok(None);
+    };
+    let [one, two] = gx_prog::table::name::each(v);
+    let name = |id: u32| u16::try_from(id).ok().filter(|&id| id != 0);
+    Ok(match first.t as u8 {
+        NUMBER => Some(u16::try_from(v).map_err(|_| bad)?),
+        NAME => name(one),
+        SECOND_NAME => name(two),
+        _ => None,
+    })
 }
 
 /// Dynamic seat and excluded-object registers for a live rules-only effect
@@ -176,14 +200,21 @@ pub(super) fn resolve_regs(
 pub(super) fn live_scope_regs(
     first: &Part,
     (a, b): (u16, gx_prog::op::Arg),
-    seats: usize,
+    (seats, bad): (usize, super::super::ExecError),
     read: impl Fn(gx_prog::op::Arg) -> Result<Option<u32>, super::super::ExecError>,
 ) -> Result<Option<[i16; 3]>, super::super::ExecError> {
     use gx_view::chars::ch_flag::{RULE_LIVE_EXCLUDE, RULE_LIVE_SEAT};
     // CR 611.2a: the player who has the static ability is the operand.
     if first.layer == layer::PLAYER {
-        let seat = read(b)?.filter(|&v| (v as usize) < seats);
-        return Ok(seat.map(|v| [0, 0, v as i16]));
+        let Some(seat) = read(b)?.filter(|&v| (v as usize) < seats) else {
+            return Ok(None);
+        };
+        // CR 608.2h, 611.2d: what the ability asks about is found once, as the effect is made.
+        let kept = match first.from_regs {
+            true => kept(first, bad, &read)?,
+            false => Some(0),
+        };
+        return Ok(kept.map(|v| [v as i16, 0, seat as i16]));
     }
     if first.op != Op::Rule {
         return Ok(Some([0; 3]));

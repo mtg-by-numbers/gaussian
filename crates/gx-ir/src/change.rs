@@ -182,4 +182,12 @@ pub enum Change {
     /// Layer 6: loses the keyword as [`Change::LoseKeyword`] does, and can't have or gain it
     /// (CR 113.11). Appended under D-LABEL.
     CantHaveKeyword(Keyword),
+    /// What the permanents cast by the [`Change::PlayLimited`] beside this one enter with (CR
+    /// 614.1c, 614.1d, 122.1h). Appended under D-LABEL.
+    CastEnters {
+        /// Tapped.
+        tapped: bool,
+        /// With a finality counter.
+        finality: bool,
+    },
 }

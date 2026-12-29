@@ -35,7 +35,9 @@ pub fn row(
 ) -> Result<(On, u8, &Filter), Refusal> {
     let (players, cards) = match ev {
         TriggerEvent::Discarded { players, cards, .. } => (players, cards),
-        TriggerEvent::Mills { players, cards } => return Ok((On::Mills, seat_of(players)?, cards)),
+        TriggerEvent::Mills { players, cards, .. } => {
+            return Ok((On::Mills, seat_of(players)?, cards));
+        }
         _ => return Err("engine:discard event".into()),
     };
     // Wrong compile (scenario mutant): any player's discard is the row's.
@@ -53,6 +55,9 @@ pub fn this_bits(ev: &TriggerEvent) -> u8 {
     match ev {
         // Wrong compile (scenario mutant): once for them all.
         TriggerEvent::Discarded {
+            by_player: true, ..
+        }
+        | TriggerEvent::Mills {
             by_player: true, ..
         } if !crate::toggle::on("discards-of-each-player-as-one") => this::PER_PLAYER,
         // Wrong compile (scenario mutant): a cycle row with no mark hears every discard.
@@ -74,6 +79,9 @@ pub fn unbatched(ev: &TriggerEvent, nth: bool) -> Result<(), Refusal> {
             cycled,
             ..
         } if *cycled || nth => Err("engine:discard batch".into()),
+        TriggerEvent::Mills {
+            by_player: true, ..
+        } if nth => Err("engine:mill batch".into()),
         _ => Ok(()),
     }
 }

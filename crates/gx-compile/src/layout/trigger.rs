@@ -143,7 +143,14 @@ fn check_routine(
     manatrig::row_shape((c, ev), targets, for_mana)?;
     routine::counters_lki(ev, grouped, c)?;
     routine::cast_x(ev, body, c)?;
-    routine::group_pick(ev, c)
+    routine::group_pick(ev, c)?;
+    // CR 608.2h: a source that left keeps whether it was equipped, but only so many of what was on it, and
+    // nothing of a token that is gone too: a count of them could end the game.
+    let holds = |of: fn(&gx_prog::filter::Filter) -> bool| super::reads::in_words(&c.words, of);
+    if holds(|f| f.reads_worn()) && holds(|f| f.reads_attached()) {
+        return Err("engine:attachment state of a source beside what is attached to it".into());
+    }
+    Ok(())
 }
 
 pub(super) fn trigger_row_with(
@@ -152,7 +159,7 @@ pub(super) fn trigger_row_with(
     st: &Subtypes,
     (held, once_ix): (bool, Option<u8>),
 ) -> Result<TriggerRow, Refusal> {
-    let (row, limited) = (routine::reflexive::take_in_row(), once_body(body)?);
+    let ((row, in_place), limited) = (routine::reflexive::take_in_row(), once_body(body)?);
     opening_body(ev, body)?;
     if limited && (held || once_ix.is_none_or(|i| i >= gx_prog::spell::cond::ONCE_TAKEN_N)) {
         return Err("engine:once each turn outside a face's trigger".into());
@@ -182,7 +189,7 @@ pub(super) fn trigger_row_with(
     parts::mode_watch(body, mode_when.as_mut(), &mut c.watches, st)?;
     check_routine((ev, body), &mut c, targets.len(), (batch, nth, for_mana))?;
     let reads = reflex_marks((ev, body, &targets), (&on, batch, held, row))?;
-    check_event_reads(ev, &c, (&on, seat), (batch, held || row))?;
+    check_event_reads(ev, &c, (&on, seat), (batch, held || row, in_place))?;
     // The group of a held delayed trigger is its held members (`gx-core::trigger::held`), no batch.
     let group = (c.reads_group || reads) && !held && !row;
     let (on, counters) = counters::grouped(ev, on, (group, counters))?;
@@ -239,7 +246,7 @@ pub(super) fn trigger_row_with(
 }
 
 /// The filter over the event's other object (side table `TRIGGER_OTHER`; CR 603.2): the
-/// spell or ability a permanent becomes the target of. A delayed trigger has no row there.
+/// spell or ability a permanent becomes the target of, or what an object becomes attached to or does something to. A delayed trigger has no row there.
 fn other_object(
     ev: &TriggerEvent,
     held: bool,
@@ -252,12 +259,19 @@ fn other_object(
         | TriggerEvent::PlayerBecomesTarget {
             of: Filter::Any, ..
         } => Ok(None),
-        TriggerEvent::BecomesTarget { .. } | TriggerEvent::PlayerBecomesTarget { .. } if held => {
+        TriggerEvent::BecomesTarget { .. }
+        | TriggerEvent::PlayerBecomesTarget { .. }
+        | TriggerEvent::BecomesAttached { .. }
+        | TriggerEvent::ActsOn { .. }
+            if held =>
+        {
             Err("engine:event's other object in a delayed trigger".into())
         }
         TriggerEvent::BecomesTarget { of, .. } | TriggerEvent::PlayerBecomesTarget { of, .. } => {
             filter::compile(of, Site::Other, st).map(Some)
         }
+        TriggerEvent::BecomesAttached { hosts: of, .. }
+        | TriggerEvent::ActsOn { others: of, .. } => filter::compile(of, Site::Other, st).map(Some),
         _ => Ok(None),
     }
 }
@@ -363,7 +377,7 @@ fn check_event_reads(
     ev: &TriggerEvent,
     c: &routine::Compiled,
     (on, seat): (&On, u8),
-    (batch, held): (bool, bool),
+    (batch, held, in_place): (bool, bool, bool),
 ) -> Result<(), Refusal> {
     let damage_groups = dmgtrig_groups(ev, batch);
     // CR 303.4, 603.2: a step row about the enchanted object's controller names
@@ -385,7 +399,9 @@ fn check_event_reads(
     if c.reads_event_subject && batch && !one_declarer {
         return Err("engine:event subject on a batch trigger".into());
     }
-    if gx_prog::spell::names_other(&c.ops) && (batch || held || !names_another(ev)) {
+    // CR 614.6: the text in place of an object's event names that object.
+    let names = in_place || !(batch || held) && names_another(ev);
+    if gx_prog::spell::names_other(&c.ops) && !names {
         return Err("engine:event's other object of this trigger".into());
     }
     Ok(())
@@ -398,7 +414,10 @@ fn names_another(ev: &TriggerEvent) -> bool {
         TriggerEvent::Damage(d) => d.per == gx_ir::dmgtrig::Per::SourceRecipient,
         TriggerEvent::BecomesTarget { .. }
         | TriggerEvent::PlayerBecomesTarget { .. }
-        | TriggerEvent::Activated { .. } => true,
+        | TriggerEvent::Activated { .. }
+        | TriggerEvent::BecomesAttached { .. }
+        | TriggerEvent::BecomesUnattached(_)
+        | TriggerEvent::ActsOn { .. } => true,
         _ => false,
     }
 }
@@ -416,7 +435,9 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             _ if library::excepts(ev) => this::FROM_ZONE,
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
-            TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
+            TriggerEvent::Discarded { .. } | TriggerEvent::Mills { .. } => {
+                crate::discard::this_bits(ev)
+            }
             TriggerEvent::CountersPut { .. } | TriggerEvent::EachCounterPut { .. } => {
                 counters::put_bits(ev, batch || group, nth)
             }
@@ -506,7 +527,8 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
         // CR 603.10b, 702.26a, 702.26c: the phasing permanent is the event's subject.
         T::PhasesOut(f) | T::PhasesIn(f) => (turned(ev), seat::ANY, f),
-        T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
+        T::BecomesAttached { .. } | T::BecomesUnattached(_) | T::ActsOn { .. } => pair_parts(ev)?,
+        T::BecomesRenowned(_) | T::Evolves(_) | T::BecomesMonstrous(_) => became(ev)?,
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
         T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
             keyword_parts(ev)?
@@ -523,16 +545,11 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::BecomesTarget { .. } | T::PlayerBecomesTarget { .. } | T::Activated { .. } => {
             targeting::parts(ev)?
         }
-        // CR 700.13: the criminal is the `Act` row's seat; no object.
-        T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
         // CR 700.14: the spender is the `Act` row's seat; no object.
         T::Expends { players, n } => (On::Expend(*n), seat_of(players)?, &ANY),
-        // CR 603.2: who does it is the event's seat; no object.
-        T::Does(deed, p) => (deed_on(*deed), seat_of(p)?, &ANY),
-        // CR 700.17: the chooser is the `Act` row's seat; no object.
-        T::FacesDilemma(p) => (On::Dilemma, seat_of(p)?, &ANY),
-        // CR 107.14: the seat that gets the energy is the row's seat relation.
-        T::GetsEnergy(p) => (On::GetsEnergy, seat_of(p)?, &ANY),
+        T::CommitsCrime(_) | T::Does(..) | T::FacesDilemma(_) | T::GetsEnergy(_) => {
+            player_parts(ev)?
+        }
         T::Room { .. } | T::OpeningHand { .. } => (inert(ev), seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         // CR 701.9a, 702.29c, 701.17a: who discards or mills is the row's seat relation.
@@ -584,6 +601,44 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
     })
 }
 
+/// The row of what a player does: the player is the event's seat, and it names no object (CR 603.2).
+fn player_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    let (on, p) = match ev {
+        // CR 700.13: the criminal.
+        TriggerEvent::CommitsCrime(p) => (On::CommitsCrime, p),
+        TriggerEvent::Does(deed, p) => (deed_on(*deed), p),
+        // CR 700.17: the chooser.
+        TriggerEvent::FacesDilemma(p) => (On::Dilemma, p),
+        // CR 107.14: the seat that gets the energy.
+        TriggerEvent::GetsEnergy(p) => (On::GetsEnergy, p),
+        _ => unreachable!(),
+    };
+    Ok((on, seat_of(p)?, &ANY))
+}
+
+/// The row of what one permanent becomes or does, the event's subject (CR 701.37a, 702.112b, 702.100b).
+fn became(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    use gx_prog::spell::{acts_on, designated};
+    let (on, f) = match ev {
+        TriggerEvent::BecomesRenowned(f) => (On::Designated(designated::RENOWNED), f),
+        TriggerEvent::Evolves(f) => (On::ObjectActs(acts_on::EVOLVED), f),
+        TriggerEvent::BecomesMonstrous(f) => (On::BecomesMonstrous, f),
+        _ => unreachable!(),
+    };
+    Ok((on, seat::ANY, f))
+}
+
+/// The row of an event between two objects, about the first (CR 701.3a, 701.3d, 702.122b).
+fn pair_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    let (on, objects) = match ev {
+        TriggerEvent::BecomesAttached { objects, .. } => (On::Attached, objects),
+        TriggerEvent::BecomesUnattached(f) => (On::Unattached, f),
+        TriggerEvent::ActsOn { deed, objects, .. } => (acts_on(*deed), objects),
+        _ => unreachable!(),
+    };
+    Ok((on, seat::ANY, objects))
+}
+
 /// The event of a player's deed (CR 603.2).
 fn deed_on(deed: PlayerDeed) -> On {
     match deed {
@@ -592,7 +647,8 @@ fn deed_on(deed: PlayerDeed) -> On {
         PlayerDeed::CompletesDungeon => On::CompletesDungeon,
         PlayerDeed::Shuffles => On::Shuffles,
         PlayerDeed::WinsFlip => On::WinsFlip,
-        PlayerDeed::RollsDice => On::Acts(gx_prog::enter::acts::ROLLED),
+        PlayerDeed::BecomesMonarch => On::Designated(gx_prog::spell::designated::MONARCH),
+        _ => crate::routine::acts::kind_of(deed).map_or(On::Room, On::Acts),
     }
 }
 
@@ -687,6 +743,17 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // The source's own attack; `atkwith::cond` counts the declaration.
         T::AttacksTogether { this, .. } => (On::Attacks, seat::ANY, this),
         _ => unreachable!(),
+    })
+}
+
+/// The event of a creature's `deed` to another object.
+fn acts_on(deed: gx_ir::ability::ObjectDeed) -> On {
+    use gx_ir::ability::ObjectDeed as D;
+    use gx_prog::spell::acts_on as id;
+    On::ObjectActs(match deed {
+        D::Crews => id::CREWS,
+        D::Saddles => id::SADDLES,
+        D::Enlists => id::ENLISTS,
     })
 }
 

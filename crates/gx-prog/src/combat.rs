@@ -162,6 +162,8 @@ pub enum Scope {
     /// Any creature attacking the source's controller or a planeswalker that
     /// player controls (CR 508.1h).
     AttackingYouOrYours = 8,
+    /// Creatures controlled by the player an effect names, whom its record holds (CR 611.2a, 109.4).
+    ThatPlayers = 9,
 }
 
 /// One combat requirement or cost check of a face.

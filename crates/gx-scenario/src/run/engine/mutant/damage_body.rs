@@ -57,6 +57,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-trades-counters-for-tokens-as-its-damage-is-prevented",
             "a-real-angel-shuffles-the-creature-it-fights-into-its-owners-library",
             "a-real-instant-makes-tokens-for-all-the-combat-damage-of-one-time",
+            "a-real-doctor-has-a-creature-lose-its-counters-instead-of-being-destroyed",
+            "a-real-red-aura-is-sacrificed-instead-of-its-land",
+            "a-real-instant-has-a-player-draw-seven-instead-of-losing",
         ],
     ),
     (

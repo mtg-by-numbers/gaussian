@@ -1,0 +1,54 @@
+# Four seats. p2's spell (69a37af8-6bcd-42b3-b788-0a357e742cc0) divides its damage between p1 and a real creature of p1's
+# (6933a7bf-10ed-46c8-a49c-ce200bce3eea) that is not enchanted. Each of the two became a target: two triggers, a card for each.
+scenario a-real-creature-hears-each-of-two-targets-of-one-spell-its-player-and-itself
+cites 700.1
+source cr-rule 700.1
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card Rayne" oracle 6933a7bf-10ed-46c8-a49c-ce200bce3eea
+def "Card Split" oracle 69a37af8-6bcd-42b3-b788-0a357e742cc0
+
+[setup]
+card p1 battlefield "Card Rayne" as @w
+card p2 hand "Card Split" as @k
+mana p2 {1}{R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @k
+p2 choose target p1
+p2 choose target @w
+p2 choose 1
+p2 choose 1
+p1 order 0
+
+[expect]
+stack 3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+stack 2
+count p1 hand 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+stack 1
+count p1 hand 2

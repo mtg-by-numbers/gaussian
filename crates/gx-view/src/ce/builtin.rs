@@ -90,18 +90,20 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
     }
     if routine == BUILTIN_ENTRY_COPY_ROUTINE {
         // CR 707.2, 613.2a: the copiable values sit in the record's registers, as a compiled
-        // copy effect leaves them; no routine runs.
-        return (part == 0).then_some(part::Part {
-            ext: 0,
-            layer: layer::L1A,
-            op: part::Op::Copy,
-            arg: 0,
-            p: 0,
-            t: 1,
-            from_regs: true,
-            cda: false,
-            filter: part::Filter::SELF,
-        });
+        // copy effect leaves them; no routine runs. Engine point: wrong, the permanent stays itself.
+        return (part == 0 && !gx_state::mutant::on("entry-copy-values-lost")).then_some(
+            part::Part {
+                ext: 0,
+                layer: layer::L1A,
+                op: part::Op::Copy,
+                arg: 0,
+                p: 0,
+                t: 1,
+                from_regs: true,
+                cda: false,
+                filter: part::Filter::SELF,
+            },
+        );
     }
     let p = prog.part(routine, part)?;
     Some(if gx_state::mutant::LIVE {

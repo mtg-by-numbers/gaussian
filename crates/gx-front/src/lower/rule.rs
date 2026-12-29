@@ -150,6 +150,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::DamageFloor(_)
         | Rule::UntapLimit(..)
         | Rule::HandSizeBy(_)
+        | Rule::HandSizeIs(_)
         | Rule::CantBeRegenerated
         | Rule::CantHappen(_)
         | Rule::DecidesBlocks

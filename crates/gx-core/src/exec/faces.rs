@@ -6,7 +6,7 @@
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
-use crate::marks::link::LINK_ORIGIN;
+use crate::marks::link::{ACT_TALLY_GRANT_N, LINK_ORIGIN};
 use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
@@ -434,11 +434,7 @@ impl Exec<'_> {
         if let Some(effect) = made {
             self.stage(crate::chosen::unlinked_row(new.to_u32(), effect, 0), pc)?;
         }
-        // CR 707.10, 607.5: and it is of the same card.
-        let origin = crate::marks::origin(&g.regions(), orig.obj.to_u32(), LINK_ORIGIN);
-        if !gx_state::mutant::on("copied-ability-forgets-its-origin") {
-            self.stage_origin(new.to_u32(), (LINK_ORIGIN, origin), pc)?;
-        }
+        self.stage_same_ability(g, new.to_u32(), orig.obj.to_u32(), pc)?;
         self.stage_paid_objects(g, o, orig.obj, pc)?;
         if orig.spliced(g) {
             self.stage_spliced(g, o, orig.obj, pc)?;
@@ -458,6 +454,30 @@ impl Exec<'_> {
             self.count_as_cast::<J, L, G>(g, d, log, o.slot, pc)?;
         }
         self.finish_copy(g, a, o.slot, ask, pc)
+    }
+
+    /// Says of `new`, the copy of the ability `orig`, that it is the same one: of the same card (CR 707.10,
+    /// 607.5), and with the same count of activations (CR 113.2c).
+    fn stage_same_ability<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        new: u32,
+        orig: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        if gx_state::mutant::on("copied-ability-forgets-its-origin") {
+            return Ok(());
+        }
+        let origin = crate::marks::origin(&g.regions(), orig, LINK_ORIGIN);
+        self.stage_origin(new, (LINK_ORIGIN, origin), pc)?;
+        let count = crate::marks::link_value(g, orig, ACT_TALLY_GRANT_N);
+        if count == 0 {
+            return Ok(());
+        }
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(new)
+            .with_b(u32::from(ACT_TALLY_GRANT_N) | u32::from(count) << 16);
+        self.stage(ev, pc)
     }
 
     /// The wrong engine of `copy-spell-counts-as-cast`: the copy in `slot`

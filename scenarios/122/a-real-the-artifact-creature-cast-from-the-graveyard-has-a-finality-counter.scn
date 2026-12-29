@@ -1,0 +1,53 @@
+# Oracle id 523c244b-7292-40c7-8b12-27106fffe63f: the permanent keeps the counter the permission gave, and is exiled when destroyed.
+scenario a-real-the-artifact-creature-cast-from-the-graveyard-has-a-finality-counter
+cites 122.1h
+source cr-rule 122.1h
+seats 2
+format duel
+tag cast zones counters oracle
+def "Card A" oracle 523c244b-7292-40c7-8b12-27106fffe63f
+def "Card M" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Card D" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Card R" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Card S" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card L" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card L" as @p1l0
+card p1 battlefield "Card L" as @p1l1
+card p1 battlefield "Card S" as @p1s0
+card p1 battlefield "Card S" as @p1s1
+card p1 battlefield "Card S" as @p1s2
+card p1 battlefield "Card A" as @src
+card p1 graveyard "Card M" as @m
+card p1 graveyard "Card M" as @n
+card p1 graveyard "Card R" as @r
+card p1 hand "Card D" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @m grave-limited
+castable-as @n grave-limited
+not-castable-as @r grave-limited
+
+[actions]
+p1 cast @m as grave-limited
+p1 pass
+p2 pass
+
+[expect]
+zone @m battlefield
+counter @m finality 1
+not-castable-as @n grave-limited
+
+[actions]
+p1 cast @d target @m
+p1 pass
+p2 pass
+
+[expect]
+zone @m exile

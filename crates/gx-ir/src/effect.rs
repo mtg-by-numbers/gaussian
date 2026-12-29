@@ -27,7 +27,7 @@ pub struct SeatAbility {
 }
 
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use crate::value::Value;
+use crate::value::{Cmp, Value};
 
 mod counter;
 pub use counter::*;
@@ -256,6 +256,8 @@ pub enum Effect {
     /// 614.8): the next time it would be destroyed this turn, it is tapped, its
     /// damage removed and it leaves combat instead. Appended variant (D-AP6).
     Regenerate(ObjSet),
+    /// All damage marked on each object of the set is removed (CR 120.6).
+    RemoveDamage(ObjSet),
     /// Each object of the set can't be regenerated this turn (CR 701.19c): no regeneration shield of it
     /// is applied, whenever it was made. The set is fixed as the instruction is followed.
     CantBeRegenerated(ObjSet),
@@ -742,8 +744,6 @@ pub enum Effect {
     /// The controller has a rule until their next turn begins (CR 611.2a, 500.1): as
     /// [`Effect::TurnRule`], outlasting the turn. Only `Rule::Hexproof` is lowered.
     TurnRuleUntilYourNextTurn(crate::rule::Rule),
-    /// The controller has a rule for the rest of the game (#2732; CR 611.2a, 402.2).
-    GameRule(crate::rule::Rule),
     /// A player has a static ability about players for a time ([`SeatAbility`]).
     SeatAbility(Box<SeatAbility>),
     /// The controller changes the targets of a spell or ability on the stack (CR 115.7).
@@ -886,6 +886,37 @@ pub enum Effect {
     /// One player flips coins, one after the other (CR 705.1); what is counted of them is read as
     /// `Value::Bound` of [`Flips::WON`] and [`Flips::LOST`], of the latest such flips.
     FlipCoins(Box<Flips>),
+    /// One player rolls dice as one instruction (CR 706.1), whose results are read as the
+    /// `Value::Bound`s of [`Dice::keep`].
+    RollDice(Box<Dice>),
+}
+
+/// Dice that one player rolls in one instruction ([`Effect::RollDice`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Dice {
+    /// The player who rolls (CR 706.1).
+    pub who: PlayerRef,
+    /// The sides of each die (CR 706.1a).
+    pub sides: u16,
+    /// How many dice, read once before the first (CR 608.2h).
+    pub times: Value,
+    /// What is kept of the results, each under a bound value's id (CR 706.4).
+    pub keep: Vec<(u8, Kept)>,
+}
+
+/// What is kept of the results of [`Dice`]; a roll that is ignored counts for none (CR 706.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kept {
+    /// The result of the die at this place, of a fixed number of dice.
+    Nth(u8),
+    /// The sum of the results.
+    Total,
+    /// How many different results there are.
+    Different,
+    /// How many results compare so with a number.
+    Matching(Cmp, u16),
+    /// How many results are odd (`true`) or even.
+    Odd(bool),
 }
 
 /// Coins that one player flips ([`Effect::FlipCoins`]).

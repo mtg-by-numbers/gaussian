@@ -53,6 +53,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-made-next-time-double-damage-ends-with-the-first-combat-damage",
             "a-real-enchantment-gains-life-in-place-of-the-next-draw-of-the-turn",
+            "a-real-instant-has-a-player-draw-seven-instead-of-losing",
         ],
     ),
 ];

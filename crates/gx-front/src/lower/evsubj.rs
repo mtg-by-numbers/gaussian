@@ -53,6 +53,8 @@ std::thread_local! {
     /// The block pair the body belongs to, as `(it is a "blocks" row, its
     /// creature is the source alone)` (CR 509.3a, 509.3d); [`pair`].
     static PAIR: Cell<Option<(bool, bool)>> = const { Cell::new(None) };
+    /// What the attachment the event is about is put on or comes off ([`host`]).
+    static HOST: Cell<Option<ObjRef>> = const { Cell::new(None) };
     /// Whether the body belongs to a "whenever enchanted player is attacked"
     /// trigger, whose event player is the enchanted player (CR 508.3b, 303.4).
     static ENCHANTED_ATTACKED: Cell<bool> = const { Cell::new(false) };
@@ -323,9 +325,29 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
         _ => None,
     };
     let before = PAIR.with(|c| c.replace(pair));
+    let host = HOST.with(|c| c.replace(host_of(ev)));
     let out = enchanted_scope(ev, f);
+    HOST.with(|c| c.set(host));
     PAIR.with(|c| c.set(before));
     out
+}
+
+/// What an attachment is put on or comes off, or a creature does something to, as the body of `ev` names it (CR
+/// 603.2). Of one that comes off that is what the source was attached to as it did (CR 603.10c), whatever it is on
+/// by now.
+fn host_of(ev: &TriggerEvent) -> Option<ObjRef> {
+    match ev {
+        TriggerEvent::BecomesAttached { .. } | TriggerEvent::ActsOn { .. } => {
+            Some(ObjRef::EventOther)
+        }
+        TriggerEvent::BecomesUnattached(f) if is_self_source(f) => Some(ObjRef::AttachedToSource),
+        _ => None,
+    }
+}
+
+/// "That creature" in the body of "whenever this becomes attached to a creature" ([`host_of`]).
+pub(crate) fn host() -> Option<ObjRef> {
+    HOST.with(Cell::get)
 }
 
 /// Runs `f` with [`enchanted_attacked`] set when `ev` is the enchanted player's attack.
@@ -413,6 +435,18 @@ pub(crate) fn subject_left() -> bool {
 /// (reads live-or-LKI controller from the event group, CR 608.2h).
 pub fn in_obj_body() -> bool {
     IN_OBJ_BODY.with(Cell::get)
+}
+
+/// Runs `f`, the lowering of a text that names an object beside its event's ([`in_target_body`]).
+pub(super) fn beside<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            IN_TARGET_BODY.with(|c| c.set(self.0));
+        }
+    }
+    let _back = Back(IN_TARGET_BODY.with(|c| c.replace(true)));
+    f()
 }
 
 /// Whether the body being lowered is a becomes-a-target trigger's, whose

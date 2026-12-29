@@ -1,0 +1,123 @@
+# CR 715.2, 712.15, 603.2: a real {1}{R}{W} double-faced creature (Oracle id
+# f4629329-a79b-4460-a1bc-9ae0f59adf5a) loots up to two cards on entry and
+# transforms for {3}{R}{W}, {T} into a 4/4 Saga Phoenix with flying, lifelink,
+# and chapter I dealing 2 damage to each opponent.
+scenario real-dfc-loot-transform-saga-f4629329
+cites 715.2
+source cr-rule 715.2
+seats 4
+format commander
+tag oracle dfc saga transform trigger multiplayer
+def "Stand-in Bird" oracle f4629329-a79b-4460-a1bc-9ae0f59adf5a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Bird" as @bird
+card p1 hand "Stand-in Bear" as @card1
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p1 battlefield "Stand-in Plains" as @w1
+card p1 battlefield "Stand-in Plains" as @w2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{R}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bird
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @bird battlefield
+decision p1 choose
+[actions]
+# Loot 1 card: discard @card1, draw 1.
+p1 choose @card1
+
+[expect]
+zone @card1 graveyard
+count p1 hand 1
+
+[actions]
+# Wait a turn so @bird is not summoning sick, then transform into Saga Phoenix.
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @bird pay @r1 pay @r2 pay @r3 pay @w1 pay @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @bird
+counter @bird lore 1
+has-keyword @bird flying
+has-keyword @bird lifelink
+life p2 38
+life p3 38
+life p4 38
+life p1 46
+
+[actions]
+# Next turn of p1: the second lore counter, chapter II deals 2 to each opponent.
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bird lore 2
+life p2 36
+life p3 36
+life p4 36
+life p1 52
+
+[actions]
+# The turn after: chapter III returns @card1, then Phoenix returns front face up.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @card1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card1 battlefield
+zone @bird battlefield
+life p2 36
+front-face-up @bird

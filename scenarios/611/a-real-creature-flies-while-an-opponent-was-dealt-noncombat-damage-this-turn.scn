@@ -1,0 +1,114 @@
+# CR 102.2, 120.2b, 611.3a, 800.4i: damage to p1 is damage to an opponent for the creature of p2 alone. Then p4 is dealt some and
+# leaves the game: they still were, and p1's creature, new this turn, attacks. In p1's next turn there is combat
+# damage only, and nothing flies.
+scenario a-real-creature-flies-while-an-opponent-was-dealt-noncombat-damage-this-turn
+cites 611.3a 800.4i
+source cr-rule 611.3a
+seats 4
+format commander
+tag static history damage oracle multiplayer
+def "Word Duelist" oracle e1ffb884-a89e-4e2a-9beb-8bd5838b6a94
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Word Duelist" as @mine sick
+card p2 battlefield "Word Duelist" as @theirs
+card p1 battlefield "Pinger" as @ping
+card p3 battlefield "Pinger" as @ping3
+card p1 battlefield "Bear" as @bear
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-keyword @mine flying
+not-keyword @theirs flying
+
+[actions]
+p1 activate @ping
+p1 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+not-keyword @mine flying
+not-keyword @mine haste
+has-keyword @theirs flying
+has-keyword @theirs haste
+
+[actions]
+p1 pass
+p2 pass
+p3 activate @ping3
+p3 choose target p4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p4 39
+has-keyword @mine flying
+has-keyword @mine haste
+
+[actions]
+p4 concede
+
+[expect]
+has-keyword @mine flying
+has-keyword @mine haste
+has-keyword @theirs flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 attackers
+offered attack @mine p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @mine flying
+not-keyword @theirs flying
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 38
+not-keyword @mine flying
+not-keyword @theirs flying

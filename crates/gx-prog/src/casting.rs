@@ -264,6 +264,9 @@ pub mod alt {
     pub const ESCAPE: u8 = 14;
     /// Mayhem (CR 702.187a).
     pub const MAYHEM: u8 = 15;
+    /// Foretell: the card was a foretold one, whatever was paid to cast it (CR 702.143c). No face has
+    /// foretell and another alternative cost.
+    pub const FORETELL: u8 = 16;
     /// Madness (CR 702.35a), the last value the field holds.
     pub const MADNESS: u8 = 31;
 

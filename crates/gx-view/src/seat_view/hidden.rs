@@ -4,7 +4,7 @@
 //! 12 "Redact").
 
 use super::{PUBLIC_STATUS, hidden};
-use gx_state::event::emit::{REDACTED_RESOLVE, REPLACE_KIND, frame, withhold_rows};
+use gx_state::event::emit::{REDACTED_RESOLVE, REPLACE_KIND, Row, frame, withhold_rows};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::store::d04_control_stack::Control;
@@ -47,13 +47,19 @@ fn names_hidden(v: u32, slots: &[Slot], seat: u8, n: usize) -> bool {
             .is_some_and(|s| s.incarnation == r.incarnation && hidden_lib_or_hand(s, seat, n))
 }
 
-/// Whether the object that the row of a move or a draw names by `v` is a hidden library or hand card, before the move or
-/// after it, or has left the game since: the slot tells which card it is (CR 400.2, 400.7, 800.4a).
-fn tells_hidden(v: u32, slots: &[Slot], seat: u8, n: usize) -> bool {
+/// Whether the row that does `does` with the object `v` tells `seat` a hidden card. A move or a draw does by the slot when
+/// that is a hidden library or hand card, before it or after it, or has left the game since (CR 400.2, 400.7, 800.4a), and
+/// a draw that is done to all but who drew, wherever the card went.
+fn tells_hidden(v: u32, does: Row, slots: &[Slot], seat: u8, n: usize) -> bool {
     let r = ObjRef::from_u32(v);
     r.incarnation != 0
-        && (slots.get(usize::from(r.slot)))
-            .is_some_and(|s| s.zone == zone::NONE || hidden_lib_or_hand(s, seat, n))
+        && does != Row::Names
+        && (slots.get(usize::from(r.slot))).is_some_and(|s| {
+            let drawn = matches!(does, Row::Draws(who) if who != seat);
+            s.zone == zone::NONE
+                || hidden_lib_or_hand(s, seat, n)
+                || drawn && s.incarnation != r.incarnation
+        })
 }
 
 /// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card.
@@ -80,8 +86,8 @@ pub fn redact_rows(frames: &mut [u8], control: &mut Control, slots: &[Slot], sea
             break;
         };
         if kind == REPLACE_KIND
-            && withhold_rows(f, slots.len(), |v, moves| {
-                names_hidden(v, slots, seat, n) || moves && tells_hidden(v, slots, seat, n)
+            && withhold_rows(f, slots.len(), |v, does| {
+                names_hidden(v, slots, seat, n) || tells_hidden(v, does, slots, seat, n)
             })
         {
             control.flags |= REDACTED_RESOLVE;

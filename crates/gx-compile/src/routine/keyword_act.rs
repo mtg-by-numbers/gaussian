@@ -88,6 +88,8 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
         KeywordAct::BecomeCrewed => become_crewed(t),
         KeywordAct::Exploit => chosen::exploit(c, t),
+        KeywordAct::Did(p, deed) => super::acts::line(p, *deed, t),
+        KeywordAct::Evolve(n) => super::acts::evolve(n, c, t),
         KeywordAct::Suspect(s) => suspect::suspect(s, c, t),
         KeywordAct::Unsuspect(s) => suspect::unsuspect(s, c, t),
         KeywordAct::AttachChosen { .. } => super::attach::chosen(a, false, c, t),
@@ -343,6 +345,7 @@ fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     t.lines.push(String::new());
     t.lines
         .push(format!("ADD_EFFECT #{part}, r{o}, #{WHILE_CONTROLLED}"));
+    super::acts::did(&seat, gx_prog::enter::acts::CHOSE_BEARER, t);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {

@@ -17,7 +17,7 @@ use gx_prog::spell::{
     Ability, Cond, FlexPip, ModePick, Pips, Spell, Timing, Trigger, tally::Clamp,
 };
 use gx_view::ce::part::features::Features;
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, attach};
 use gx_view::chars::ch_flag;
 use gx_view::repl_index::ReplDef;
 
@@ -64,6 +64,10 @@ impl OracleBook {
         if self.mutation == Mutation::SpellTargetsDropped {
             s.targets = &[];
         }
+        // CR 303.4a: a real Aura spell has no target either.
+        if self.mutation == Mutation::AuraUntargeted && f.attach == attach::AURA {
+            s.targets = &[];
+        }
         s
     }
     /// `CostLegsDropped` (CR 602.2b): the ability's cost parts besides its mana
@@ -103,6 +107,8 @@ impl OracleBook {
                 gx_prog::spell::On::Countered => gx_prog::spell::On::Shuffles,
                 gx_prog::spell::On::GainLife => gx_prog::spell::On::Discard,
                 gx_prog::spell::On::Discard => gx_prog::spell::On::GainLife,
+                // A card that leaves a graveyard is read as a permanent that enters.
+                gx_prog::spell::On::LeaveGraveyard => gx_prog::spell::On::Enter,
                 on => on,
             };
         }
@@ -207,13 +213,18 @@ impl Program for OracleBook {
         // ability, so a real card's second equip ability is never listed.
         if i > 0
             && self.mutation == Mutation::Attach(mutant::attach::M::EquipFirstOnly)
-            && self.book.face(card, face).attach == gx_view::ce::part::attach::EQUIPMENT
+            && self.book.face(card, face).attach == attach::EQUIPMENT
         {
             return None;
         }
-        self.book
-            .ability(card, face, i)
-            .map(|a| self.mutate_ability(a))
+        let mut a = self.mutate_ability(self.book.ability(card, face, i)?);
+        // CR 702.6a: a real Equipment's abilities are activated at any time.
+        if self.mutation == Mutation::EquipAnyTime
+            && self.book.face(card, face).attach == attach::EQUIPMENT
+        {
+            a.effect.timing = Timing::Instant;
+        }
+        Some(a)
     }
 
     fn printed_ability_masks(&self, card: u16, face: u8) -> Option<([u8; 3], u8)> {
@@ -379,6 +390,10 @@ impl Program for OracleBook {
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         let mut p = self.book.part(routine, part)?;
+        // CR 707.2: a real copy takes none of the copiable values.
+        if self.mutation == Mutation::CopyValuesLost && p.op == gx_view::ce::part::Op::Copy {
+            return None;
+        }
         if self.mutation == Mutation::Cr2Layers(mutant::cr2_layers::M::ColoursDropped)
             && matches!(
                 p.op,

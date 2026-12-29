@@ -181,7 +181,7 @@ pub(crate) struct PreReads {
 }
 
 /// The register holding the answer of `Is(o, f)` that the prologue already
-/// read ([`pre_test`]), or else the source's counter test (`counter_test`).
+/// read ([`pre_test`]), or else the source's counters (`counter_test`).
 pub(super) fn answered(
     o: ObjRef,
     f: &gx_ir::filter::Filter,

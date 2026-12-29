@@ -16,6 +16,7 @@ use crate::cost::ManaCost;
 use crate::effect::Counter;
 use crate::filter::{Filter, ObjRef, PlayerRef};
 use crate::keyword::Keyword;
+use crate::value::Value;
 
 /// What a creature that blocks [`Rule::BlocksDespite`] an evasion ability reads as other than it is
 /// (CR 609.4).
@@ -169,6 +170,8 @@ pub enum Rule {
     CantPlayLands,
     /// The seat's maximum hand size is this much larger, or smaller when negative (CR 402.2).
     HandSizeBy(i8),
+    /// The seat's maximum hand size is this number, as it is at each moment (CR 402.2, 613.11).
+    HandSizeIs(Value),
     /// The object can't be the target of the spells and abilities the filter passes (CR 115.1, 101.2).
     CantBeTargeted(Filter),
     /// Damage that would leave the seat with less life than this leaves it with this much instead (CR
@@ -343,6 +346,7 @@ impl Rule {
             Self::NoLegendRule => (33, 0),
             Self::CantPlayLands => (34, 0),
             Self::HandSizeBy(n) => (35, i32::from(*n)),
+            Self::HandSizeIs(_) => (35, hash_of(self)),
             Self::CantBeTargeted(_) => (36, 0),
             Self::DamageFloor(n) => (37, i32::from(*n)),
             Self::UntapLimit(..) => (38, 0),

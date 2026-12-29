@@ -15,10 +15,6 @@
 //! a sixth legal target would be refused (CR 601.2c). Off until such a mode's word is a run word
 //! (`modeword::run_mode`).
 //!
-//! `4627691c` lets no other Aura enchant its land. An Aura spell that targets the land still enters and is
-//! put away at the next check, so its "enters" ability triggers; it has to go from the stack to the
-//! graveyard (CR 303.4g). Off until the entry of an Aura spell asks what an entry by an effect asks.
-//!
 //! `b187aeeb` has the controller of a source draw cards in place of its damage. A mana ability can deal that
 //! damage while a cost is paid (CR 605.3b, 615.5), and what stands in place of such a draw may need a routine
 //! or an answer, which nothing can give there: the game stops. Off until a draw in a payment can be replaced.
@@ -26,16 +22,16 @@
 //! `e7c5a568` returns a creature as an artifact of one subtype. The card data sets the card type and adds the
 //! subtype, so an artifact creature keeps its own artifact types (CR 205.1a: the new one replaces them). Off
 //! until a subtype beside a set card type is set too.
+//!
+//! `705a1985` and `0887dc95` have an ability that counts its own activations. An object keeps such a count for
+//! four of its abilities in a turn; the fifth, on a creature that was given five of them, would stop the game
+//! (CR 602.2, 113.2c). Off until the count belongs to the ability and not to a place on the object.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
 
 /// The refusal of a card with a mode whose target word stops at fewer targets than are legal.
 const MODE_WORD: &str = "shape:any number of targets in a triggered mode";
-
-/// The refusal of a card that keeps other Auras off, which an Aura spell does not ask yet.
-const AURA_SPELL: &str =
-    "engine:an Aura spell enters attached to what can't be enchanted (CR 303.4g)";
 
 /// The refusal of a card whose damage becomes draws, also while a cost is paid.
 const DRAWS_IN_A_PAYMENT: &str =
@@ -45,6 +41,10 @@ const DRAWS_IN_A_PAYMENT: &str =
 const SUBTYPE_ADDED: &str =
     "card data:a subtype beside a set card type is added, not set (CR 205.1a)";
 
+/// The refusal of a card that counts the activations of its own ability.
+const COUNTED_ABILITY: &str =
+    "engine:a fifth ability of one object that counts its activations (CR 602.2, 113.2c)";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -52,10 +52,11 @@ const HELD: &[(&str, &str)] = &[
         "rules:choose both with one legal mode: the rules do not say (CR 603.3c, 603.3d)",
     ),
     ("3c0fe71c-bee1-41d3-aeb5-1723028eedde", DATA),
-    ("4627691c-4ed4-4add-9cc3-2e019be2f9fd", AURA_SPELL),
     ("faffc9fb-32b3-4015-8c3f-e6b45002c050", MODE_WORD),
     ("b187aeeb-5cf5-4b73-a3ef-f39188d2ba33", DRAWS_IN_A_PAYMENT),
     ("e7c5a568-3855-4a20-9edf-01a8a6a4ba97", SUBTYPE_ADDED),
+    ("705a1985-ed39-4a4b-812e-a677170b596e", COUNTED_ABILITY),
+    ("0887dc95-3e75-4f72-bf05-4067d3785376", COUNTED_ABILITY),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

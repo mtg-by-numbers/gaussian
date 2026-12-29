@@ -1,0 +1,81 @@
+# At the beginning of combat on an opponent's turn they may exile a card from their graveyard (Oracle id
+# a96d24f1-7670-4cb2-9971-5dd1b4c67957). The second player doesn't: their creatures can't attack the enchantment's controller this turn, but can
+# attack its planeswalker. The third exiles one and may attack. The fourth has no card and may not.
+scenario a-real-enchantment-keeps-an-opponent-who-exiles-no-card-from-attacking
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag keyword multiplayer oracle ban combat
+def "Slow Web" oracle a96d24f1-7670-4cb2-9971-5dd1b4c67957
+def "Stand-in Walker" oracle 1d37b453-f10c-42f2-8390-626a8a8eb27c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Slow Web" as @web
+card p1 battlefield "Stand-in Walker" as @walk counter loyalty 3
+card p2 battlefield "Moss Bear" as @b2
+card p2 graveyard "Growth" as @g2
+card p3 battlefield "Moss Bear" as @b3
+card p3 graveyard "Growth" as @g3
+card p4 battlefield "Moss Bear" as @b4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose no
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @g2 graveyard
+not-offered attack @b2 p1
+offered attack @b2 p3
+offered attack @b2 @walk
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose yes
+p3 choose @g3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @g3 exile
+offered attack @b3 p1
+
+[actions]
+p3 attack done
+p3 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 attackers
+not-offered attack @b4 p1
+offered attack @b4 p2

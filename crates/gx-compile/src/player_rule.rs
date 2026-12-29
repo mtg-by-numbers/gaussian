@@ -10,6 +10,7 @@
 //! |---|---|---|---|
 //! | `Rule::NoMaxHandSize` | [`kind::HAND_SIZE`] | 402.2 | built |
 //! | `Rule::HandSizeBy(n)` | [`kind::HAND_SIZE`], `n` | 402.2 | built |
+//! | `Rule::HandSizeIs(v)` | [`kind::HAND_SIZE_IS`], `n`, or [`kind::HAND_SIZE_LESS`] a count | 402.2, 613.11 | built (0 to 31; a condition too; any other number refuses `engine:hand size number`) |
 //! | `Rule::CantActivateSome(which, f)` | [`kind::CANT_ACTIVATE`], the sources in the filter | 602.5 | built |
 //! | `Rule::LoyaltyMay(l, f)` | [`kind::LOYALTY_GRANT`], `n` a [`loyalty`], the permanents in the filter | 606.3 | built (a condition too) |
 //! | `Rule::CantCrew` | [`kind::CANT_CREW`], the creatures in the filter | 702.122d | built |
@@ -46,7 +47,7 @@ use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
-use gx_prog::player_rule::{PlayerRule, from_exile, kind, loyalty, ward, whom};
+use gx_prog::player_rule::{PlayerRule, from_exile, gate, kind, loyalty, ward, whom};
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
 const fn of_kind(kind: u8, n: u8) -> PlayerRule {
@@ -55,6 +56,16 @@ const fn of_kind(kind: u8, n: u8) -> PlayerRule {
         n,
         ..PlayerRule::NONE
     }
+}
+
+/// What the permanents cast by the permission beside it enter with (CR 614.1c, 614.1d).
+fn enters_rule(tapped: bool, finality: bool) -> PlayerRule {
+    use gx_prog::player_rule::enters;
+    let bit = |on: bool, b: u8| if on { b } else { 0 };
+    of_kind(
+        kind::PLAY_LIMITED_ENTERS,
+        bit(tapped, enters::TAPPED) | bit(finality, enters::FINALITY),
+    )
 }
 
 /// The player rule a seat rule or a flash grant compiles to (CR 402.2, 305.2,
@@ -71,6 +82,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 ..PlayerRule::NONE
             },
             Rule::HandSizeBy(n) => of_kind(kind::HAND_SIZE, *n as u8),
+            Rule::HandSizeIs(v) => hand_size(v)?,
             // The amount shares its byte with the condition (`gate`).
             Rule::DamageFloor(n) if (1..32).contains(n) => of_kind(kind::DAMAGE_FLOOR, *n),
             Rule::UntapLimit(n, f) if (1..32).contains(n) => PlayerRule {
@@ -136,6 +148,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             }
         }
         Change::PlayRevealed { .. } | Change::LookFaceDown => shown_rule(c, whom::CONTROLLER),
+        Change::CastEnters { tapped, finality } => enters_rule(*tapped, *finality),
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
@@ -397,6 +410,12 @@ pub fn seat_static(
             return permit_while(s, st, face);
         }
         row(s, st, &mut face.player_rules)?;
+        // The count that is taken away stands in the condition ([`counts`]), and there is none.
+        if (face.player_rules.iter())
+            .any(|r| r.what() == kind::HAND_SIZE_LESS && gate::of(r).is_none())
+        {
+            return Err(HAND_SIZE_NUMBER.to_owned());
+        }
     }
     Ok(())
 }
@@ -413,6 +432,7 @@ fn takes_condition(c: &Change) -> bool {
                 | Rule::DamageFloor(_)
                 | Rule::UntapLimit(..)
                 | Rule::LoyaltyMay(..)
+                | Rule::HandSizeIs(_)
         ),
         Change::FlashFor(_) => true,
         c => crate::routine::m1p::permit::is_permit(c),
@@ -441,16 +461,22 @@ fn permit_while(
         cond: None,
         ..s.clone()
     };
-    if !free.changes.iter().all(takes_condition) {
+    let rider = |c: &Change| matches!(c, Change::CastEnters { .. });
+    if !free.changes.iter().all(|c| rider(c) || takes_condition(c)) {
         return refused();
     }
     // "Once during each of your turns" is a bit of the limited permission.
     if s.cond == Some(StaticCond::DuringYourTurn)
-        && let [Change::PlayLimited { your_turn, .. }] = free.changes.as_mut_slice()
+        && let [Change::PlayLimited { your_turn, .. }, riders @ ..] = free.changes.as_mut_slice()
+        && riders.iter().all(rider)
     {
         *your_turn = true;
         row(&free, st, &mut face.player_rules)?;
         return Ok(());
+    }
+    // What the permanents enter with is kept under no other condition: its rule has no gate.
+    if free.changes.iter().any(rider) {
+        return refused();
     }
     let from = face.player_rules.len();
     row(&free, st, &mut face.player_rules)?;
@@ -474,6 +500,11 @@ fn permit_while(
         }
         _ => return refused(),
     };
+    for x in &free.changes {
+        if !counts(x, &c, st)? {
+            return Err(HAND_SIZE_NUMBER.to_owned());
+        }
+    }
     for r in face.player_rules.iter_mut().skip(from) {
         r.n = gx_prog::player_rule::gate::with(r.n, face.repl_conds.len())
             .ok_or("engine:conditional replacement rows")?;
@@ -545,6 +576,16 @@ pub(crate) fn seat_cond(
             };
             at_least(Value::Count(Box::new(yours)), *n, st)
         }
+        // CR 205.2a: "four or more card types among cards in your graveyard".
+        StaticCond::YardTypesAtLeast(n) => {
+            let yard = ObjSet::Zone {
+                zone: Zone::Graveyard,
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                filter: Filter::Card,
+            };
+            let types = Expr::Distinct(yard, gx_ir::arith::DistinctProp::CardTypes);
+            at_least(Value::Expr(Box::new(types)), *n, st)
+        }
         _ => Err("engine:player rule scope".to_owned()),
     }
 }
@@ -612,6 +653,47 @@ fn unconditional(s: &StaticAbility, st: &Subtypes) -> Result<PlayerRule, Refusal
         }
     }
     Ok(rule)
+}
+
+/// The rule that sets a maximum hand size to `v` (CR 402.2): a number, or one less a count that the
+/// condition of the rule makes too ([`counts`]).
+fn hand_size(v: &gx_ir::value::Value) -> Result<PlayerRule, Refusal> {
+    use gx_ir::arith::Expr;
+    use gx_ir::value::Value;
+    let (kind, n) = match v {
+        Value::Fixed(n) => (kind::HAND_SIZE_IS, *n),
+        Value::Expr(e) => match &**e {
+            Expr::Sub(Value::Fixed(n), Value::Expr(x)) if matches!(**x, Expr::Distinct(..)) => {
+                (kind::HAND_SIZE_LESS, *n)
+            }
+            _ => return Err(HAND_SIZE_NUMBER.to_owned()),
+        },
+        _ => return Err(HAND_SIZE_NUMBER.to_owned()),
+    };
+    let n = u8::try_from(n).ok().filter(|&n| gate::plain(n) == n);
+    Ok(of_kind(kind, n.ok_or(HAND_SIZE_NUMBER)?))
+}
+
+/// The reason for a maximum hand size of a number no row holds.
+const HAND_SIZE_NUMBER: &str = "engine:hand size number";
+
+/// Whether the condition row `c` compares the number that the change `x` takes away from a maximum hand
+/// size ([`kind::HAND_SIZE_LESS`]), or `x` takes none away: "as long as there are four or more card types
+/// among cards in your graveyard, seven minus the number of those card types".
+fn counts(x: &Change, c: &gx_prog::spell::Cond, st: &Subtypes) -> Result<bool, Refusal> {
+    use gx_ir::arith::Expr;
+    use gx_ir::value::Value;
+    let Change::Rule(r) = x else {
+        return Ok(true);
+    };
+    let Rule::HandSizeIs(Value::Expr(e)) = &**r else {
+        return Ok(true);
+    };
+    let Expr::Sub(_, taken) = &**e else {
+        return Ok(false);
+    };
+    let own = at_least(taken.clone(), 1, st)?;
+    Ok((own.kind, &own.filter) == (c.kind, &c.filter))
 }
 
 /// The bits of the players `who` ([`whom`]), relative to the controller of the rule's source.
@@ -748,6 +830,8 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
     let read = matches!(
         rule.kind,
         kind::HAND_SIZE
+            | kind::HAND_SIZE_IS
+            | kind::HAND_SIZE_LESS
             | kind::EXTRA_LANDS
             | kind::CANT_PLAY_LANDS
             | kind::UNTAP_LIMIT

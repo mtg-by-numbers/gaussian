@@ -1,4 +1,4 @@
-scenario a-real-two-copies-of-one-permission-are-not-asked
+scenario a-real-two-copies-of-one-permission-are-each-named
 cites 601.3
 source cr-rule 601.3
 seats 4
@@ -25,6 +25,13 @@ priority p1
 
 [actions]
 p1 cast @l10 as top-limited
+
+# Either may leave and the other stay, so the player says whose use is spent (CR 601.2a).
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @e
 
 [expect]
 zone @l10 stack

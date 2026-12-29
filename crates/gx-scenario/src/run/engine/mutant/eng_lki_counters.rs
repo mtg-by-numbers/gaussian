@@ -18,6 +18,11 @@ group! {
     /// board when the source is gone, not what was attached to it as it left
     /// (CR 113.7a, 608.2h).
     CountAttachedReadsLiveBoard,
+    /// A source that left before its trigger resolves was neither equipped, enchanted nor modified
+    /// (wrong, CR 608.2h, 700.9).
+    LeftSourceWasBare,
+    /// A permanent on the battlefield with an Aura attached is not enchanted (wrong, CR 303.4).
+    EnchantedPermanentReadsBare,
     /// A count of what was attached to a gone source takes an attached card
     /// that changed zones since for a new object in its slot, and leaves it
     /// out where the rule counts it (CR 400.7, 608.2h).
@@ -48,6 +53,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LkiCountersDropped, "lki-counters-dropped"),
     (M::CountAllKindsFirstOnly, "count-all-kinds-first-only"),
     (M::CountAttachedReadsLiveBoard, "count-attached-reads-live-board"),
+    (M::LeftSourceWasBare, "left-source-was-bare"),
+    (M::EnchantedPermanentReadsBare, "enchanted-permanent-reads-bare"),
     (M::CountAttachedIncarnationOnly, "count-attached-incarnation-only"),
     (M::AttachedAsItLeftIsTheNewObject, "attached-as-it-left-is-the-new-object"),
     (M::EachKindDoublesFirstOnly, "each-kind-doubles-first-only"),
@@ -71,6 +78,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-sacrificed-source-keeps-the-counters-it-last-had",
             "a-sacrificed-source-passes-a-counter-test-it-last-met",
+            "a-real-lone-attacker-that-died-is-surveilled-for-with-the-counters-it-had",
         ],
     ),
     (
@@ -84,6 +92,33 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-count-of-what-was-attached-reads-last-known-information",
             "a-count-of-what-was-attached-counts-one-that-left-since",
+        ],
+    ),
+    (
+        M::EnchantedPermanentReadsBare,
+        &["303.4"],
+        &[
+            "a-real-enchanted-creature-attacks-and-exiles-a-permanent",
+            "a-real-enchanted-creature-makes-a-token-at-the-upkeep-of-every-player",
+        ],
+    ),
+    (
+        M::LeftSourceWasBare,
+        &["608.2h"],
+        &[
+            "a-real-creature-enchanted-by-a-bestowed-aura-leaves-and-exiles-its-target",
+            "a-real-creature-enchanted-by-an-aura-token-that-is-gone-too-draws-two",
+            "a-real-creature-enchanted-by-an-aura-token-that-is-gone-too-exiles-its-target",
+            "a-real-creature-modified-by-a-bestowed-aura-leaves-and-deals-its-damage",
+            "a-real-creature-modified-by-an-aura-token-that-is-gone-too-deals-its-damage",
+            "a-real-creature-modified-by-its-players-aura-alone-dies-and-deals-its-damage",
+            "a-real-creature-modified-by-its-players-aura-alone-is-returned-and-deals-its-damage",
+            "a-real-creature-that-died-with-its-aura-in-response-still-draws-the-additional-card",
+            "a-real-enchanted-creature-that-phased-out-with-its-aura-draws-two",
+            "a-real-tapped-creature-enchanted-by-a-bestowed-aura-leaves-and-makes-its-token",
+            "a-real-tapped-creature-that-leaves-together-with-its-aura-makes-its-token",
+            "a-real-enchanted-creature-returned-at-the-upkeep-still-makes-its-token",
+            "a-real-tapped-creature-enchanted-by-an-aura-token-that-is-gone-too-makes-its-token",
         ],
     ),
     (
@@ -161,6 +196,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::CountAllKindsFirstOnly, "gx-core::exec::counters"),
     (M::CountAttachedReadsLiveBoard, "gx-core::exec::each"),
+    (M::LeftSourceWasBare, "gx-core::act::lki"),
+    (M::EnchantedPermanentReadsBare, "gx-view::chars::worn"),
+    // The row of 303.4 names first where the enchant ability is compiled.
+    (M::EnchantedPermanentReadsBare, "gx-compile::keyword"),
     (M::CountAttachedIncarnationOnly, "gx-core::exec::each"),
     (M::AttachedAsItLeftIsTheNewObject, "gx-core::exec::each"),
     (M::EachKindDoublesFirstOnly, "gx-core::exec::seat_ops"),

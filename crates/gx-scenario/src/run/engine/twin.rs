@@ -385,6 +385,23 @@ fn check_reorder_point(e: &mut CoreEngine, seats: u8, line: u32, out: &mut Compa
     false
 }
 
+/// Plays `a` and `b` and says for every seat how its blobs of the two last states differ: the first lines, empty when they
+/// are the same.
+pub fn told(a: &Scenario, b: &Scenario) -> Result<Vec<String>, String> {
+    let (x, y) = (seats(a)?, seats(b)?);
+    let mut e = CoreEngine::new();
+    e.setup(a).map_err(|r| format!("{r:?}"))?;
+    Ok((x.iter().zip(&y))
+        .map(|(x, y)| {
+            if x == y {
+                String::new()
+            } else {
+                differences(&e, &x.0, &y.0)
+            }
+        })
+        .collect())
+}
+
 /// Plays `sc` and gives every seat's blob of the state it ends in, each with whether a question is
 /// open in it.
 pub fn seats(sc: &Scenario) -> Result<Vec<(Vec<u8>, bool)>, String> {

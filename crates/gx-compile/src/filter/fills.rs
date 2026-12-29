@@ -62,6 +62,8 @@ pub const SCOPE: u16 =
 /// A replacement's affected filter, as the event is probed (CR 614.1): the
 /// probe reads no attachment and no combat state.
 pub const REPLACEMENT: u16 = MADE | needs::CHOSEN;
+/// What a grant to an object that enters asks of it (CR 614.1c, 614.12): the kind of card too.
+pub const ENTERING: u16 = REPLACEMENT | family::AT_COUNT;
 /// The same of a replacement an effect made, whose maker may be gone with its choice.
 pub const MADE: u16 = counters::AT_SCOPE | needs::MARK;
 /// The source of combat damage, live as it is dealt (CR 510.2): its counters,

@@ -1,0 +1,40 @@
+# Four seats. p3 is the monarch and p2 becomes it: p1's creature (0d95ee14-9ff0-4d7f-be56-361a500ce36f) hears its own player alone.
+scenario a-real-creature-does-not-hear-another-player-become-the-monarch
+cites 726.3
+source cr-rule 726.3
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Crown" oracle 1cb71772-592d-4dd1-91af-816933af760c
+def "Card Lich" oracle 0d95ee14-9ff0-4d7f-be56-361a500ce36f
+
+[setup]
+card p1 battlefield "Card Lich" as @c
+card p2 hand "Card Crown" as @a
+card p2 battlefield "Card Bear" as @w
+mana p2 {3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 op DESIGNATE p3 monarch 1
+p2 cast @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+monarch p2
+not-designated p3 monarch
+stack 0
+zone @w battlefield

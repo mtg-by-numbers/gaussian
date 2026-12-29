@@ -227,7 +227,7 @@ fn expand_entering_ce(
     for ev in rows.ev.iter_mut().take(rows.n) {
         if ev.kind == K::ZoneMove as u8 {
             last_mv = Some(*ev);
-        } else if ev.kind == K::CeAdd as u8 && changed::is(ev) {
+        } else if ev.kind == K::CeAdd as u8 && changed::is(ev) && !changed::is_made(ev) {
             let a = ev.a as usize;
             let a_end = a.checked_add(RECORD_WORDS).filter(|&e| e <= p).ok_or(bad)?;
             if a >= hi {

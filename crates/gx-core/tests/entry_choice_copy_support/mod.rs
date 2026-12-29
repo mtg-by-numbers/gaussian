@@ -122,6 +122,7 @@ const GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: 0,
     flags: 0,
+    ..Grant::NONE
 }];
 
 fn bf_artifacts_you_control() -> ProgFilter {

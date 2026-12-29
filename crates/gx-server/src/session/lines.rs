@@ -50,12 +50,7 @@ impl<P: Program> Session<P> {
         }
         self.drop_told();
         match self.state.clone() {
-            State::Posed(p) => {
-                if !self.quiet(p.decision.answerer) {
-                    let line = self.decision_line(&p);
-                    self.push(p.decision.answerer, line);
-                }
-            }
+            State::Posed(_) => self.pose_again(),
             State::Over | State::Halt(_) => {
                 for s in 0..N as u8 {
                     let line = self.over_line(s);
@@ -66,6 +61,17 @@ impl<P: Program> Session<P> {
                     self.watch_out.push(line);
                 }
             }
+        }
+    }
+
+    /// Writes the posed decision to its seat.
+    pub(super) fn pose_again(&mut self) {
+        let State::Posed(p) = self.state.clone() else {
+            return;
+        };
+        if !self.quiet(p.decision.answerer) {
+            let line = self.decision_line(&p);
+            self.push(p.decision.answerer, line);
         }
     }
 
@@ -135,6 +141,8 @@ impl<P: Program> Session<P> {
     pub(super) fn decision_line(&mut self, p: &Posed) -> String {
         let d = p.decision;
         let seat = d.answerer;
+        let (p, about) = self.as_shared(p);
+        let p = &p;
         let mut o = Out::new();
         self.header(&mut o, "decision", seat);
         o.int("tag", i64::from(self.tag().unwrap_or(0)));
@@ -155,6 +163,9 @@ impl<P: Program> Session<P> {
                 nums: &self.nums,
             };
             view::write_ask(&mut o, &mut f, pulled.then_some(&ch), &self.prog, p);
+            if let Some(a) = &about {
+                view::write_share(&mut o, &mut f, a);
+            }
             o.arr_at("options");
             for c in view::told_order(&mut f, p) {
                 view::write_option(&mut o, &mut f, &self.prog, c, p.topic);

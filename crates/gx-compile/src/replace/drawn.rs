@@ -4,12 +4,13 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
-use super::{ProgFilters, ReplDef, class, filter, flags, kind, less, qual, routine};
+use super::{ProgFilters, ReplDef, Subtypes, class, filter, flags, kind, less, qual, routine};
 use crate::filter::Refusal;
-use gx_ir::ability::{DrawnInstead, Repl};
+use crate::layout::granted::Granted;
+use gx_ir::ability::{DrawnInstead, Repl, Replaced};
 use gx_ir::effect::Body;
-use gx_ir::filter::PlayerSet;
 use gx_ir::shield::BodyAct;
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 pub use gx_prog::repl::drawn::{AND_LOSE, WIN};
 
 /// The most cards one replaced draw may become.
@@ -49,7 +50,8 @@ pub(crate) fn run(r: &Repl) -> Option<&Body> {
         Repl::DrawInstead {
             instead: DrawnInstead::Run(b),
             ..
-        } => Some(b),
+        }
+        | Repl::TextInstead(_, b) => Some(b),
         Repl::DamageBody(x) => x.steps.iter().find_map(|s| match &s.act {
             BodyAct::Run(b) => Some(&**b),
             _ => None,
@@ -58,15 +60,68 @@ pub(crate) fn run(r: &Repl) -> Option<&Body> {
     }
 }
 
-/// The row that has `instead` in place of each draw of `players`; `later`, of none that is the
+/// The row of the routine of `r` ([`run`]), `None` when it has none of its own.
+pub(crate) fn routine_row(
+    r: &Repl,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Option<Result<u8, Refusal>> {
+    let body = run(r)?;
+    let mut row = || crate::routine::reflexive::row(body, None, st, granted);
+    Some(match r {
+        Repl::TextInstead(Replaced::Destroyed(_), _) => crate::routine::reflexive::in_place(row),
+        _ => row(),
+    })
+}
+
+/// Whether the text of the row `t` does something to the permanent it belongs to, or keeps something with it
+/// (CR 607.2a), so that two such permanents are not one effect twice (CR 616.1). Its controller and the
+/// object that the replaced event is about are read through it and are no state of its own.
+pub(crate) fn spends_its_own(t: &crate::layout::TriggerRow) -> bool {
+    use gx_prog::filter::prop::{CONTROLLER, EVENT_OTHER};
+    let plain = |i: &Instr| {
+        let of = |p| i.args[2] == Arg::Imm(u16::from(p));
+        i.op == Opcode::Get && (of(CONTROLLER) || of(EVENT_OTHER))
+    };
+    let ops = t.ops.iter().filter_map(|&op| Instr::decode(op).ok());
+    ops.filter(|i| !plain(i))
+        .any(|i| i.op == Opcode::Link || i.args.contains(&Arg::Ctx(Ctx::Source)))
+}
+
+/// The row that has a routine of its own in place of `of` (CR 614.6); a concession is no loss that is replaced
+/// (CR 104.3a).
+fn text(of: &Replaced, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
+    let k = pf.run.take().ok_or("engine:routine in place of an event")?;
+    let (kind, zq, qualifier, affected) = match of {
+        Replaced::YourLoss => (kind::SEAT_LEAVES, 0, qual::LOST, filter::YOU),
+        Replaced::Destroyed(f) => (kind::ZONE_MOVE, super::DIE, qual::DESTROYED, pf.code(f)?),
+    };
+    Ok(ReplDef {
+        kind,
+        zq,
+        qualifier,
+        class: class::OTHER,
+        flags: 0,
+        routine: super::body::run(k, pf)?,
+        affected,
+        source: filter::ANY,
+    })
+}
+
+/// The row of `r`: a text in place of an event ([`text`]), or one that has `instead` in place of each draw of
+/// `players`; `later`, of none that is the
 /// first of its player's own draw step; `optional`, when the player chooses so. `out` is the face's rows so far.
-pub(super) fn def(
-    players: &PlayerSet,
-    (later, optional): (bool, bool),
-    instead: &DrawnInstead,
-    out: &[ReplDef],
-    pf: &mut ProgFilters<'_>,
-) -> Result<ReplDef, Refusal> {
+pub(super) fn def(r: &Repl, out: &[ReplDef], pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
+    let (players, later, optional, instead) = match r {
+        Repl::DrawInstead {
+            players,
+            later,
+            instead,
+            optional,
+        } => (players, *later, *optional, instead),
+        Repl::TextInstead(of, _) => return text(of, pf),
+        _ => return Err("engine:replaced draw".into()),
+    };
     let routine = match instead {
         DrawnInstead::Step(s) => super::body::number(false, core::slice::from_ref(s), out, pf)?,
         DrawnInstead::Run(_) => {

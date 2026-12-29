@@ -58,6 +58,9 @@ group! {
     /// An effect that puts an Aura onto the battlefield attached to an
     /// object it can't legally enchant lets it enter (CR 303.4i).
     PutAttachedAuraIllegalHostEnters,
+    /// An Aura spell enters attached to a target that can't be enchanted by it, and goes away at the
+    /// next check (CR 303.4i).
+    AuraSpellHostUnasked,
     /// A token created attached to a host enters with no host row, so it
     /// enters unattached (CR 701.7a, 303.4f).
     TokenEntersUnattached,
@@ -101,6 +104,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PutAttachedAuraIllegalHostEnters,
         "put-attached-aura-illegal-host-enters",
     ),
+    (M::AuraSpellHostUnasked, "aura-spell-host-unasked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -151,6 +155,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::StaticRegenerationIgnored,
         &["701.19b"],
         &["a-static-regeneration-replaces-every-destruction"],
+    ),
+    (
+        M::AuraSpellHostUnasked,
+        &["303.4i"],
+        &[
+            "a-real-aura-spell-on-a-land-no-other-aura-may-enchant-never-enters",
+            "a-real-commander-aura-spell-that-cant-enchant-its-target-goes-home",
+            "real-copies-of-an-aura-spell-that-cant-enchant-their-target-are-not-created",
+            "a-real-aura-spell-on-a-guarded-creature-land-leaves-its-guard-there",
+        ],
     ),
     (
         M::AuraHostPermanentsOnly,
@@ -237,6 +251,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
     (M::AuraHostNotChosen, "gx-core::act::entering::aura"),
     (M::AuraHostPermanentsOnly, "gx-core::act::entering::aura"),
+    (M::AuraSpellHostUnasked, "gx-core::control::resolve::finish"),
+    // The row of 303.4i names the other place that asks the same question.
+    (
+        M::AuraSpellHostUnasked,
+        "gx-core::exec::library::put_attached",
+    ),
     (M::AuraCopyHostNotChosen, "gx-core::act::entering::aura"),
     (M::TokenCopyHostNotChosen, "gx-core::act::entering::aura"),
     (M::TokenCopyHostNotChosen, "gx-core::control::choose"),

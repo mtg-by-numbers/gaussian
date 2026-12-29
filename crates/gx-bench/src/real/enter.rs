@@ -36,7 +36,11 @@ impl Entries {
         let by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
         let any = by_card.iter().any(Entry::any);
         let any_sizes = lists_sizes(&by_card);
-        let grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();
+        let mut grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();
+        for (card, list) in (1u16..).zip(&mut grants) {
+            let made = list.iter_mut().filter_map(|g| g.becomes.as_mut());
+            made.for_each(|(routine, _)| *routine = card);
+        }
         let any_grants = grants.iter().any(|g| !g.is_empty());
         let turned: Vec<Entry> = rows.iter().map(|r| r.enter.turned()).collect();
         let any_turned = turned.iter().any(Entry::any);

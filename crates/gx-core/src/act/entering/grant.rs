@@ -38,7 +38,7 @@
 
 use super::exceptions::Exceptions;
 use gx_prog::enter::{Grant, grant_flags};
-use gx_prog::filter::{FilterCx, ObjectSubtypes, test};
+use gx_prog::filter::{FilterCx, ObjectSubtypes, sig, test};
 use gx_prog::spell::tally;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -47,7 +47,7 @@ use gx_view::ce::part::{Program, copy_val};
 use gx_view::chars::{self, ch_flag, has_subtype, values_patched};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 
-use crate::replace::ReplError;
+use crate::replace::{ReplError, Rows};
 
 /// Entering counters for one object: up to [`KINDS`] distinct
 /// `(counter_id, amount)` pairs, unused cells `(0, 0)` after the used ones.
@@ -58,6 +58,9 @@ pub(super) type Counters = [(u8, u16); KINDS];
 /// The distinct counter kinds one entering object can receive in one entry
 /// (its own entry's and every grant's, CR 122.6, 614.1c).
 pub(super) const KINDS: usize = 8;
+
+/// The signature's bit of an object that is face down (CR 708.2a).
+const FACE_DOWN: u128 = 1 << (sig::STATUS + gx_prog::filter::status::FACE_DOWN);
 
 /// Accumulates `amount` of counter kind `kind` into `out`, merging equal
 /// kinds (saturating `u16`; CR 122.6: one event puts them all). A kind past
@@ -102,6 +105,8 @@ pub(crate) struct Entering {
     /// Whether it is a token the move creates (CR 111.1): a granted choice
     /// for "creatures that aren't tokens" skips it.
     token: bool,
+    /// Whether it enters face down (CR 708.2a); a token that copies a face-down permanent does not.
+    down: bool,
 }
 
 impl Entering {
@@ -145,6 +150,10 @@ impl Entering {
             e.flags |= ch_flag::SUBTYPES;
             e.flags |= u8::from(self.changeling) * ch_flag::ALL_CREATURE_TYPES;
         }
+        if self.down {
+            let s = u128::from_le_bytes(e.signature) | FACE_DOWN;
+            e.signature = s.to_le_bytes();
+        }
         e.set_controller(self.ctl);
         e
     }
@@ -174,6 +183,12 @@ impl Entering {
         self
     }
 
+    /// The same, face down if `down` (CR 708.2a).
+    const fn lying(mut self, down: bool) -> Self {
+        self.down = down;
+        self
+    }
+
     /// Face `face` of `card`, or a face-down profile (`copy_val::PROFILE`; CR 708.2a, 701.58a: a 2/2
     /// creature with no subtypes, changeling included), with copy exceptions `patch`, under `ctl`.
     fn face<G: EmitStore + ?Sized>(
@@ -192,6 +207,7 @@ impl Entering {
             face: (card, face),
             seen: None,
             token: false,
+            down: false,
         }
     }
 }
@@ -237,11 +253,17 @@ fn passes_row<G: EmitStore + ?Sized>(
         source,
         ..FilterCx::default()
     };
-    test(
-        f,
-        &chars::candidate(prog, &ent.entry(prog), me, f, None),
-        &fx,
-    )
+    let as_it_enters = ent.entry(prog);
+    let mut c = chars::candidate(prog, &as_it_enters, me, f, None);
+    chars::fill_family(&mut c, f, &[], prog, &as_it_enters);
+    // CR 601.2a: the spell it was says where it was cast from; what was not cast says nothing.
+    if f.reads_cast_from() && !gx_state::mutant::on("entry-grant-cast-unread") {
+        let from = gx_state::facts::get(crate::facts::of(g, None, me), gx_state::facts::ZONE);
+        if let Some(z) = from.checked_sub(1) {
+            c.sig |= 1u128 << (sig::CAST_FROM + z as u32);
+        }
+    }
+    test(f, &c, &fx)
 }
 
 /// What the object slot `si` enters as for `ZoneMove` `ev` (CR 614.12):
@@ -326,7 +348,8 @@ fn printed_info<G: EmitStore + ?Sized>(
     } else {
         super::meld::face(rows, ev).unwrap_or((slot.card, super::enter_face_of(ev, slot)))
     };
-    Some(Entering::face((g, prog), shown, (Exceptions::NONE, ctl)))
+    let down = shown.1 & copy_val::PROFILE != 0;
+    Some(Entering::face((g, prog), shown, (Exceptions::NONE, ctl)).lying(down))
 }
 
 /// What `ev` puts onto the battlefield as it would exist there (CR 614.12, 701.7b).
@@ -413,13 +436,20 @@ impl<'a> Granters<'a> {
         per: [[None; PER_CELLS]; GRANTERS],
     };
 
+    /// Whether some granter makes what enters something besides ([`become_so`]).
+    #[inline]
+    pub(super) fn make_something(&self) -> bool {
+        let list = self.list.iter().take(self.n);
+        list.flat_map(|x| x.grants).any(|gr| gr.becomes.is_some())
+    }
+
     /// Reads, once and before the batch is written (CR 614.12), the amount of
     /// each grant that reads its granter: its toughness or its counters of the
     /// kind it adds (CR 614.1c, 208.1, 122.1).
     fn read_own_amounts<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
-        prog: &dyn Program,
+        pcx: &mut PullCx<'_>,
         d: &mut G::Derived,
     ) -> Result<(), ReplError>
     where
@@ -433,13 +463,17 @@ impl<'a> Granters<'a> {
                 continue;
             };
             for (k, gr) in grants.iter().enumerate() {
-                if gr.flags & grant_flags::GRANTER_AMOUNT == 0 {
+                let si = usize::from(slot);
+                if gr.flags & grant_flags::GRANTER_AMOUNT == 0 && gr.counted().is_none() {
                     continue;
                 }
-                let si = usize::from(slot);
-                let v = if gr.flags & grant_flags::TALLY != 0 {
+                let v = if let Some(c) = gr.counted() {
+                    let source = crate::chosen::obj_of(g, si).unwrap_or(0);
+                    let n = super::granted_amount(g, d, pcx, c, (ctl, source))?;
+                    u16::from(gr.n).saturating_mul(n)
+                } else if gr.flags & grant_flags::TALLY != 0 {
                     // CR 500.4, 614.12: the granter's controller's tally, before the batch.
-                    u16::from(gr.n).saturating_mul(tally_of(g, prog, ctl, gr.per_types))
+                    u16::from(gr.n).saturating_mul(tally_of(g, pcx.prog, ctl, gr.per_types))
                 } else if gr.flags & grant_flags::GRANTER_TOUGHNESS != 0 {
                     let t = chars::toughness(&d.view(), si).unwrap_or(0).max(0);
                     u16::try_from(t).unwrap_or(0)
@@ -531,7 +565,7 @@ impl<'a> Granters<'a> {
                 };
             }
         }
-        out.read_own_amounts(g, pcx.prog, d)?;
+        out.read_own_amounts(g, pcx, d)?;
         Ok(out)
     }
 }
@@ -598,6 +632,98 @@ fn count_per(
     n
 }
 
+/// Whether grant `gr` of `granter` reaches the object `me` that enters as `ent` (CR 614.1c, 614.12).
+/// No recorded choice reaches nothing: the grant names no subtype of its own (CR 607.2).
+fn reaches<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (ent, me): (&Entering, u32),
+    (granter, gr): (&Granter<'_>, &Grant),
+) -> bool {
+    if gr.reads_chosen_type() && granter.chosen == 0 {
+        return false;
+    }
+    let subtype = if gr.reads_chosen_type() {
+        granter.chosen
+    } else {
+        gr.subtype
+    };
+    let reached = match gr.row() {
+        Some(k) => passes_row(g, prog, ch, (ent, me), (granter.slot, k)),
+        None => matches_entering(ent, prog, gr, subtype),
+    };
+    reached && !(gr.flags & grant_flags::NONTOKEN != 0 && ent.token)
+}
+
+/// Stages at `at` what the permanents of `granters` make the object of the move `ev` (slot `si`) besides as
+/// it enters ([`Grant::becomes`]; CR 614.1c, 614.12), and reads `ent` anew under it; returns the row after.
+/// What one makes of it can bring it under the next (CR 616.1f), so the granters are asked again until none
+/// is left that reaches it, each once (CR 614.5). They only add to what it is, so any order ends the same.
+#[cold]
+#[inline(never)]
+pub(super) fn become_so<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    granters: &Granters<'_>,
+    (ent, si, mut at): (&mut Entering, usize, usize),
+    ev: &Event,
+) -> Result<usize, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let me = super::made_ref_of(g, ev, si);
+    let mut used = [0u8; GRANTERS];
+    // Engine point (CR 614.12, wrong): the object enters as it is.
+    if gx_state::mutant::on("entry-becomes-nothing") {
+        return Ok(at);
+    }
+    loop {
+        let mut found = None;
+        'all: for (gi, granter) in granters.list.iter().take(granters.n).enumerate() {
+            for (k, gr) in grants_of(granter).take(8) {
+                let free = used.get(gi).is_some_and(|u| u & (1 << k) == 0);
+                let Some(what) = gr.becomes.filter(|_| free && granter.ctl == ent.ctl) else {
+                    continue;
+                };
+                if reaches(g, pcx.prog, &d.view(), (ent, ev.a), (granter, gr)) {
+                    found = Some((gi, k, what));
+                    break 'all;
+                }
+            }
+        }
+        let Some((gi, k, (routine, part))) = found else {
+            return Ok(at);
+        };
+        if let Some(u) = used.get_mut(gi) {
+            *u |= 1 << k;
+        }
+        let layer = pcx
+            .prog
+            .part(routine, part)
+            .ok_or(ReplError::Staging)?
+            .layer;
+        let free = super::copying::free_record(g, rows.rows()).ok_or(ReplError::Staging)?;
+        let obj = (me, ent.ctl, ev.batch);
+        super::insert(
+            rows,
+            at,
+            super::changed::made(obj, (routine, part), (layer, free)),
+        )?;
+        at += 1;
+        super::retype::project(g, d, pcx, ent, si, (ev, rows.rows()))?;
+        // Engine point (CR 616.1f, wrong): what it became brings no other effect with it.
+        if gx_state::mutant::on("entry-becomes-once") {
+            return Ok(at);
+        }
+    }
+}
+
+/// The grants of `granter`, by number.
+fn grants_of<'a>(granter: &Granter<'a>) -> impl Iterator<Item = (usize, &'a Grant)> {
+    granter.grants.iter().enumerate()
+}
+
 /// The "as it enters" choices battlefield grants pose to an entering object,
 /// one for each instance of riot or unleash (CR 702.136b, 702.98a); read ahead
 /// is redundant when repeated (CR 702.155c).
@@ -661,16 +787,11 @@ where
         ..Asked::default()
     };
     for gi in 0..granters.n {
-        let Some(&Granter {
-            ctl,
-            slot,
-            chosen,
-            grants,
-        }) = granters.list.get(gi)
-        else {
+        let Some(&granter) = granters.list.get(gi) else {
             continue;
         };
-        for (k, gr) in grants.iter().enumerate() {
+        let ctl = granter.ctl;
+        for (k, gr) in grants_of(&granter) {
             // Engine point (CR 614.12, 113.10): a granted choice reaches the
             // objects of every seat, not only the granter's controller's.
             let any_seat = gr.flags & grant_flags::CHOICE != 0
@@ -678,24 +799,7 @@ where
             if ctl != ent.ctl && !any_seat {
                 continue;
             }
-            // No recorded choice grants nothing: the grant names no subtype
-            // of its own (CR 607.2), so it names nothing at all.
-            if gr.n == 0 || (gr.reads_chosen_type() && chosen == 0) {
-                continue;
-            }
-            let subtype = if gr.reads_chosen_type() {
-                chosen
-            } else {
-                gr.subtype
-            };
-            let reached = match gr.row() {
-                Some(k) => passes_row(g, prog, &ch, (ent, me), (slot, k)),
-                None => matches_entering(ent, prog, gr, subtype),
-            };
-            if !reached {
-                continue;
-            }
-            if gr.flags & grant_flags::NONTOKEN != 0 && ent.token {
+            if gr.n == 0 || !reaches(g, prog, &ch, (ent, me), (&granter, gr)) {
                 continue;
             }
             if gr.flags & grant_flags::CHOICE != 0 && !asked.pose(gr.flags, ent, prog) {
@@ -711,7 +815,7 @@ where
                     None => count_per(bf, r.slots, &ch, prog, ctl, gr),
                 };
                 u16::from(gr.n).saturating_mul(c)
-            } else if gr.flags & grant_flags::GRANTER_AMOUNT != 0 {
+            } else if gr.flags & grant_flags::GRANTER_AMOUNT != 0 || gr.counted().is_some() {
                 granters
                     .per
                     .get(gi)

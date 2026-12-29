@@ -115,6 +115,7 @@ const fn expected_negatable(code: u8) -> bool {
             | sc::CONTROLS_AT_LEAST
             | sc::LIFE_AT_LEAST
             | sc::HAS_DESIGNATION
+            | sc::DUNGEONS_DONE
             | sc::LIFE_OVER_START
             | sc::DURING_YOUR_TURN
             | sc::YARD_AT_LEAST

@@ -393,6 +393,8 @@ impl Exec<'_> {
         self.fill_lki_host(g, d, (&mut c, f), (o, cx.controller), pc)?;
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, o);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, o);
+        // CR 700.9, 608.2h: what was attached to it, and its counters, as it left.
+        c.worn |= crate::act::lki::kept_worn(&e);
         // CR 702.51a: a departed member has the face it had.
         gx_view::chars::fill_family(&mut c, f, &[], prog, &e);
         crate::filter_cx::shared::fill_departed(&mut c, f, g, (&d.view(), prog), (&e, &cx)); // CR 109.3

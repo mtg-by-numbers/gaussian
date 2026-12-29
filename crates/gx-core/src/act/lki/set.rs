@@ -53,7 +53,7 @@ impl<const N: usize> SetStage<N> {
             return Ok(());
         }
         let dst = self.snaps.get_mut(self.n).ok_or(ReplError::Staging)?;
-        dst.lki_words = super::pending::pack_image(ev, p.si, p.slot, p.raw, p.host, p.ctl);
+        dst.lki_words = super::pending::pack_image(ev, p);
         self.n += 1;
         Ok(())
     }

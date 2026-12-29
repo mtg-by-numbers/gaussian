@@ -1,0 +1,49 @@
+# A creature that enters as a copy of a Bear is a Bear and a Mutant; the change is no part of what is copied, so a copy of
+# that one made where the master is gone is no Mutant (CR 614.12, 707.2, 616.1c).
+scenario a-copy-enters-as-a-mutant-with-counters-of-a-real-master
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter type copy oracle
+def "Growth Master" oracle afeba4d7-b659-4fb1-84dd-27704fbb2621
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mirror Shape" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Exile Blade" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+
+[setup]
+card p1 battlefield "Growth Master" as @gm
+card p1 battlefield "Bear" as @b0
+card p1 hand "Mirror Shape" as @m1
+card p1 hand "Mirror Shape" as @m2
+card p1 hand "Exile Blade" as @ex
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m1
+p1 pass
+p2 pass
+p1 choose @b0
+
+[expect]
+subtype @m1 Bear
+subtype @m1 Mutant
+counter @m1 +1/+1 2
+
+[actions]
+p1 cast @ex target @gm
+p1 pass
+p2 pass
+p1 cast @m2
+p1 pass
+p2 pass
+p1 choose @m1
+
+[expect]
+subtype @m2 Bear
+not-subtype @m2 Mutant
+counter @m2 +1/+1 0

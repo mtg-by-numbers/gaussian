@@ -61,8 +61,10 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// card, a card type and odd or even are links, and a seat's copy numbers its face-down cards anew; 10: a card's
 /// word says which alternative cost was paid and whether it was milled or discarded this turn, an effect may leave
 /// keywords out, the seats in whose last turn a creature attacked are a link, and blockers may be declared by
-/// another player).
-pub const HISTORY_REV: u16 = 10;
+/// another player; 11: a last-known row says whether its object was equipped, enchanted or modified, a rule for the
+/// rest of the game is an effect and no mark, the counters and the tapped state a spell enters with are links, and a
+/// check of state-based actions may stand after a text that took the place of one).
+pub const HISTORY_REV: u16 = 11;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

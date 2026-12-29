@@ -1,0 +1,77 @@
+// group: EngStaticSeats + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::eng_static_seats`: wrong engines for a static that asks for a
+//! dungeon its controller completed (CR 309.7), for more cards in hand than each opponent
+//! (402.3), for the counters on a group of permanents (122.1) and for what an opponent did or was dealt
+//! this turn (102.2, 800.4i). Each variant turns on a cold
+//! `gx_state::mutant::on` point in `gx-view`. Debug builds only.
+
+group! {
+    EngStaticSeats;
+    /// A dungeon that any player completed counts.
+    DungeonOfAnyPlayer,
+    /// As many cards as an opponent holds are enough.
+    HandTieIsMost,
+    /// One opponent with fewer cards is enough.
+    MoreThanOneOpponent,
+    /// Each permanent with a counter counts once, whatever it holds.
+    CountersCountPermanents,
+    /// The counters of the one permanent with the most count, not all of them together.
+    CountersOfOnePermanent,
+    /// What happened to an opponent this turn is asked of the static's controller.
+    OpponentIsController,
+    /// An opponent who left the game was dealt no damage this turn.
+    LeaverForgotten,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::DungeonOfAnyPlayer, "static-dungeon-of-any-player"),
+    (M::HandTieIsMost, "most-in-hand-with-a-tie"),
+    (M::MoreThanOneOpponent, "most-in-hand-of-two"),
+    (
+        M::CountersCountPermanents,
+        "static-counters-count-permanents",
+    ),
+    (
+        M::CountersOfOnePermanent,
+        "static-counters-of-one-permanent",
+    ),
+    (
+        M::OpponentIsController,
+        "static-opponent-history-reads-controller",
+    ),
+    (M::LeaverForgotten, "static-history-forgets-who-left"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+const DUNGEON: &str = "a-real-static-asks-whether-its-controller-completed-a-dungeon";
+const HANDS: &str = "a-real-static-asks-for-more-cards-in-hand-than-each-opponent";
+const EMPTY: &str = "a-real-static-asks-nothing-of-equal-hands-of-no-cards";
+const KINDS: &str = "a-real-defender-attacks-while-creatures-hold-two-counters-of-any-kind";
+const FLIES: &str = "a-real-creature-flies-while-an-opponent-was-dealt-noncombat-damage-this-turn";
+const LEFT: &str = "a-real-creature-attacks-though-the-opponent-who-was-dealt-damage-left";
+const EACH: &str = "two-real-creatures-with-a-counter-each-let-a-defender-attack";
+
+/// Claim-scoped engine points: CR ids and the scenario stems each must kill.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::DungeonOfAnyPlayer, &["309.7"], &[DUNGEON]),
+    (M::HandTieIsMost, &["611.3a"], &[HANDS, EMPTY]),
+    (M::MoreThanOneOpponent, &["611.3a"], &[HANDS]),
+    (M::CountersCountPermanents, &["611.3a"], &[KINDS]),
+    (M::CountersOfOnePermanent, &["611.3a"], &[EACH]),
+    (M::OpponentIsController, &["611.3a"], &[FLIES, LEFT]),
+    (M::LeaverForgotten, &["800.4i"], &[FLIES, LEFT]),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::DungeonOfAnyPlayer, "gx-view::chars::scope::board"),
+    (M::HandTieIsMost, "gx-view::chars::scope::board"),
+    (M::MoreThanOneOpponent, "gx-view::chars::scope::board"),
+    (M::CountersCountPermanents, "gx-view::chars::scope::board"),
+    (M::CountersOfOnePermanent, "gx-view::chars::scope::board"),
+    (M::OpponentIsController, "gx-view::chars::scope::board"),
+    (M::LeaverForgotten, "gx-view::chars::scope::board"),
+];

@@ -7,13 +7,16 @@
 //! every part must sit in layer 6 or later, when what the leaves read is final (CR 613.1,
 //! 613.8): a static that would write what a leaf reads refuses `engine:static tree layer`.
 
-use super::{Op, PartRow, StaticCond, cond, cond_arg, cond_gate, gate};
+use super::{
+    Op, PartRow, StaticCond, cond, cond_arg, cond_gate, gate, history, name_watch, of_this_turn,
+};
 use crate::filter::{Refusal, Subtypes};
 use crate::rule;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 use gx_prog::cond_tree::{Group, Node, Tree};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 use gx_prog::op::spec::facet;
+use gx_prog::spell::tally::Watch;
 use gx_prog::static_cond::{Compound, Leaf, When, zone_bit};
 use gx_prog::touch::Touch;
 
@@ -46,6 +49,8 @@ pub(super) struct Gate {
     pub filter: Option<gx_prog::filter::Filter>,
     /// The tree of a `COMPOUND` row.
     pub tree: Option<Box<CondTree>>,
+    /// The watches that the row or the leaves of the tree count.
+    pub watches: Vec<Watch>,
 }
 
 /// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`. A tree that
@@ -92,7 +97,8 @@ fn any_gate(
     flags: u8,
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
-    let Some(t) = tree(c, parts, st)? else {
+    let mut watches = Vec::new();
+    let Some(t) = tree(c, parts, &mut watches, st)? else {
         return row(c, parts, flags, st);
     };
     // One row that says the same is less to decide; a filter past its room or reads leaves the tree.
@@ -103,6 +109,7 @@ fn any_gate(
         arg: (0, 0),
         filter: None,
         tree: Some(Box::new(t)),
+        watches,
     }))
 }
 
@@ -113,7 +120,9 @@ fn row(
     flags: u8,
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
-    let (cond, arg) = cond_arg(c, parts.is_empty(), flags, st)?;
+    let (cond, mut arg) = cond_arg(c, parts.is_empty(), flags, st)?;
+    let mut watches = Vec::new();
+    c.map_or(Ok(()), |c| name_watch(c, &mut arg, &mut watches, st))?;
     // What nothing says the reads of would be in doubt beside every payment (CR 601.2g).
     if unknown(cond) {
         return Err("engine:static condition reads unknown state".to_owned());
@@ -127,6 +136,7 @@ fn row(
         arg,
         filter: cond_gate(c, parts, st)?,
         tree: None,
+        watches,
     })
 }
 
@@ -221,6 +231,7 @@ fn counts(parts: &[PartRow], keywords: u64) -> bool {
 fn tree(
     c: Option<&StaticCond>,
     parts: &[PartRow],
+    watches: &mut Vec<Watch>,
     st: &Subtypes,
 ) -> Result<Option<CondTree>, Refusal> {
     let Some(c) = c.filter(|c| is_tree(c, st)) else {
@@ -237,11 +248,8 @@ fn tree(
         st,
         nodes: Vec::new(),
         leaves: Vec::new(),
+        watches,
     };
-    // A row lists one watch beside it, and a leaf has no place for one.
-    if any_leaf(c, &|x| !matches!(super::cond_watch(Some(x), st), Ok(None))) {
-        return Err("engine:static tree watch".to_owned());
-    }
     b.push(c, false)?;
     let tree = Tree::new(&b.nodes).ok_or("engine:static tree size")?;
     Ok(Some(CondTree {
@@ -266,6 +274,7 @@ fn unpaid(p: &PartRow) -> bool {
 /// whose row has no place for the flag.
 fn is_tree(c: &StaticCond, st: &Subtypes) -> bool {
     match c {
+        c if of_this_turn(c) => false,
         StaticCond::All(_) | StaticCond::Any(_) | StaticCond::SomePlayer(..) => true,
         StaticCond::Not(x) => {
             let flagless = |code| cond::gate(code).when == When::Walk && !cond::negatable(code);
@@ -280,6 +289,7 @@ struct Builder<'a> {
     st: &'a Subtypes,
     nodes: Vec<Node>,
     leaves: Vec<Leaf>,
+    watches: &'a mut Vec<Watch>,
 }
 
 impl Builder<'_> {
@@ -294,6 +304,7 @@ impl Builder<'_> {
                     .push(if all { Node::All(n) } else { Node::Any(n) });
                 v.iter().try_for_each(|x| self.push(x, each))
             }
+            c if !each && of_this_turn(c) => self.leaf(c, each),
             StaticCond::SomePlayer(set, x) => {
                 let group = match set {
                     PlayerSet::Opponents(PlayerRef::You) => Group::Opponents,
@@ -302,10 +313,7 @@ impl Builder<'_> {
                 };
                 // CR 800.4i: what a player did this turn stands after they left the game, and the
                 // walk asks only the players who are still in it.
-                let did = |c: &StaticCond| {
-                    matches!(c, StaticCond::TurnHistory(..) | StaticCond::Watched(..))
-                };
-                if any_leaf(x, &did) {
+                if any_leaf(x, &history) {
                     return Err("engine:static tree player history".to_owned());
                 }
                 self.nodes.push(Node::SomePlayer(group));
@@ -333,7 +341,8 @@ impl Builder<'_> {
     }
 
     fn leaf(&mut self, c: &StaticCond, each: bool) -> Result<(), Refusal> {
-        let (code, arg) = cond_arg(Some(c), false, 0, self.st)?;
+        let (code, mut arg) = cond_arg(Some(c), false, 0, self.st)?;
+        name_watch(c, &mut arg, self.watches, self.st)?;
         let g = cond::gate(code);
         // A row the walk does not decide, or one nothing says what wakes, is no leaf; and a
         // count that reaches the flag of a negation would read as one.

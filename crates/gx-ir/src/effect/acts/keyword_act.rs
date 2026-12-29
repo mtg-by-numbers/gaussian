@@ -193,6 +193,11 @@ pub enum KeywordAct {
     /// Each permanent of the set becomes saddled until the end of the turn (CR 702.171a,
     /// 702.171b).
     BecomeSaddled(ObjSet),
+    /// The player did this act (CR 603.2): what a trigger on the act hears, and nothing else happens.
+    Did(PlayerRef, crate::ability::PlayerDeed),
+    /// `n` +1/+1 counters are put on the ability's source, which evolves when one or more are (CR 702.100a,
+    /// 702.100b).
+    Evolve(Value),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

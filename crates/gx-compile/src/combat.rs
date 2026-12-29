@@ -712,6 +712,19 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
     })
 }
 
+/// The check a [`Rule::CantAttackYou`] of a resolved effect compiles to: on the creatures of the player
+/// whom its record holds (CR 508.1c, 611.2a).
+pub fn attack_where_effect(x: &Rule, st: &Subtypes) -> Result<Check, Refusal> {
+    let any = IrScope::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: IrFilter::Type(gx_ir::filter::CardType::Creature),
+    });
+    let mut c = attack_where(x, &any, 0, st)?;
+    c.scope = CheckScope::ThatPlayers;
+    Ok(c)
+}
+
 /// The check a [`Rule::CantAttackYou`], [`Rule::CantBlockUnless`] or [`Rule::CantAttackUnless`]
 /// (`CantAttackIf`) over the
 /// static scope `sc` compiles to (CR 508.1c, 802.3a), gated by `flags`

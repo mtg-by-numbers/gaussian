@@ -142,7 +142,24 @@ fn is_single_sac(players: PlayerSet, objects: &ObjSet) -> bool {
         }
         _ => false,
     };
-    single_self || single_host || held || single_target
+    // CR 701.21a, 603.10c: "sacrifice that permanent", what the source came off, by you.
+    let came_off = *objects == ObjSet::One(ObjRef::AttachedToSource)
+        && players == PlayerSet::One(PlayerRef::You);
+    single_self || single_host || held || single_target || came_off
+}
+
+/// Whether every object of the set is sacrificed, with nothing to choose (CR 701.21a): one object,
+/// the one that the event is about ("that player sacrifices that creature"), or what everybody
+/// picked, or left, each by the player who controls it (CR 608.2c).
+fn is_whole_sac(a: &Value, players: PlayerSet, objects: &ObjSet) -> bool {
+    let subject = *objects == ObjSet::EventGroup
+        && kind(field(a, "objects")) == Some("One")
+        && matches!(
+            players,
+            PlayerSet::One(PlayerRef::EventSubject | PlayerRef::ActivePlayer)
+        );
+    let kept = matches!(objects, ObjSet::Moved(KEPT..)) && players == PlayerSet::All;
+    subject || kept || is_single_sac(players, objects)
 }
 
 /// A `Sacrifice` operation (CR 701.21a, 101.4): players sacrifice permanents
@@ -155,18 +172,7 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
     if objects == ObjSet::EventGroup && super::evsubj::subject_is_source() {
         objects = ObjSet::One(ObjRef::Source);
     }
-    if is_single_sac(players, &objects) && field(a, "choose").is_null() {
-        return Ok(Effect::Sacrifice {
-            players,
-            set: objects,
-            one: false,
-        });
-    }
-    // CR 701.21a, 608.2c: what everybody picked, or left, each by the player who controls it.
-    if matches!(objects, ObjSet::Moved(KEPT..))
-        && players == PlayerSet::All
-        && field(a, "choose").is_null()
-    {
+    if field(a, "choose").is_null() && is_whole_sac(a, players, &objects) {
         return Ok(Effect::Sacrifice {
             players,
             set: objects,

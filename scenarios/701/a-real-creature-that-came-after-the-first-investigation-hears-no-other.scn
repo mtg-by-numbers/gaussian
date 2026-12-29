@@ -1,0 +1,41 @@
+# Four seats. p1 investigates, and then a creature (5ff4ef34-acb9-46c3-8530-f4b093807066) enters: the next time is not the
+# first of the turn.
+scenario a-real-creature-that-came-after-the-first-investigation-hears-no-other
+cites 701.16a
+source cr-rule 701.16a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Clue" oracle 221240c5-3c97-438c-b906-2508eacf190f
+def "Card Twice" oracle 5ff4ef34-acb9-46c3-8530-f4b093807066
+
+[setup]
+card p1 hand "Card Twice" as @c
+card p1 battlefield "Card Bear" as @v
+card p1 hand "Card Clue" as @a
+card p1 hand "Card Clue" as @z
+mana p1 {G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @c battlefield
+p1 cast @z target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 2 artifact

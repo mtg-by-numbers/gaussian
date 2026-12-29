@@ -1,0 +1,33 @@
+# Each token of one event is made a Mutant and gets the counters (CR 614.12, 111.1, 111.10).
+scenario two-tokens-enter-as-mutants-with-counters-of-a-real-master
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter type token oracle
+def "Growth Master" oracle afeba4d7-b659-4fb1-84dd-27704fbb2621
+def "Pair Maker" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Growth Master" as @gm
+card p1 hand "Pair Maker" as @pair
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+await @s1 "Soldier"
+await @s2 "Soldier"
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+
+[expect]
+subtype @s1 Mutant
+subtype @s2 Mutant
+subtype @s1 Soldier
+counter @s1 +1/+1 2
+counter @s2 +1/+1 2
+power @s2 3

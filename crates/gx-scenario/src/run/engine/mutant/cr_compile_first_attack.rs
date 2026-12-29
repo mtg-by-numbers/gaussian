@@ -67,6 +67,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BatchIsOnceEachTurn,
+        &["701.16a"],
+        &["a-real-creature-that-came-after-the-first-investigation-hears-no-other"],
+    ),
+    (
+        M::BatchIsOnceEachTurn,
         &["701.9a"],
         &["a-real-first-discard-of-the-turn-may-come-before-the-trigger-was-there"],
     ),

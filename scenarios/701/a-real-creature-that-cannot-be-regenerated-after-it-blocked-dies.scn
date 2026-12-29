@@ -1,0 +1,80 @@
+# Each creature that blocks this one (Oracle id 1e3b97d2-8fda-4510-9697-f36ca9ca2ab0) can't be regenerated this turn: its shield does
+# nothing. The third troll did not block and is regenerated.
+scenario a-real-creature-that-cannot-be-regenerated-after-it-blocked-dies
+cites 701.19c
+source cr-rule 701.19c
+seats 4
+format commander
+tag keyword multiplayer oracle ban regenerate
+def "Cold Cohort" oracle 1e3b97d2-8fda-4510-9697-f36ca9ca2ab0
+def "Knit Troll" oracle 6ecc61ff-719a-405d-b02a-01607729d05c
+def "Green Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 battlefield "Cold Cohort" as @cohort
+card p2 battlefield "Knit Troll" as @t1
+card p2 battlefield "Knit Troll" as @t2
+card p2 battlefield "Knit Troll" as @t3
+card p2 battlefield "Green Elf" as @e1
+card p2 battlefield "Green Elf" as @e2
+card p2 battlefield "Green Elf" as @e3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cohort p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @t1 @cohort
+p2 block @t2 @cohort
+p2 block done
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @t1
+p2 activate @e1
+p2 choose done
+p2 activate @t2
+p2 activate @e2
+p2 choose done
+p2 activate @t3
+p2 activate @e3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @t1
+p1 op DESTROY @t2
+p1 op DESTROY @t3
+
+[expect]
+zone @t1 graveyard
+zone @t2 graveyard
+zone @t3 battlefield
+tapped @t3

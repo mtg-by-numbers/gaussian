@@ -15,9 +15,9 @@ use gx_front::census::Schema;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
-use gx_ir::ability::{Ability, ActCond};
+use gx_ir::ability::{Ability, ActCond, PlayerDeed};
 use gx_ir::arith::Expr;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{Filter, PlayerRef, Prop, SeatDesignation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
@@ -303,7 +303,7 @@ fn the_monarch_test_names_the_player_it_asks() {
 const INVESTIGATE_EACH: &str = r#"{"args":{"operation":{"args":{"action":{"Investigate":{"times":HAND_COUNT}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}"#;
 
 /// CR 701.16a, 608.2h: the count is bound once, then each Clue is its own
-/// creation, made when the count reaches it; none when it is 0.
+/// creation, made when the count reaches it; none when it is 0. Each time is an act of its own (701.16a).
 #[test]
 fn investigating_once_for_each_lowers_to_a_repeat_of_one_creation() {
     let ins = INVESTIGATE_EACH.replace("HAND_COUNT", HAND_COUNT);
@@ -321,7 +321,9 @@ fn investigating_once_for_each_lowers_to_a_repeat_of_one_creation() {
     };
     assert!(matches!(**e, Expr::OpponentsWithMore(_)));
     assert!(
-        matches!(&once[..], [Effect::CreateTokens(k)] if k.count == Num::Fixed(1)),
+        matches!(&once[..], [Effect::CreateTokens(k), Effect::KeywordAct(act)]
+            if k.count == Num::Fixed(1)
+                && **act == KeywordAct::Did(PlayerRef::You, PlayerDeed::Investigates)),
         "{once:?}"
     );
 }

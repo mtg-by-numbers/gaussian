@@ -43,6 +43,12 @@ group! {
     RevealedTotalIsTheGreatest,
     /// Each token created passes the test asked of it (wrong, CR 608.2h).
     CreatedTestIgnored,
+    /// A delayed trigger does not hold what its source was attached to (wrong, CR 603.7c).
+    HeldHostEmpty,
+    /// The object an event is about is sacrificed whoever controls it by then (wrong, CR 701.21a).
+    EventObjectSacrificedByAnyone,
+    /// An ability an effect gave is not found among more than sixteen given ones (wrong, CR 602.5c).
+    GivenAbilityLostAmongMany,
 }
 
 /// The `crate::toggle::on` name of a variant that breaks the front end or the compiler.
@@ -60,6 +66,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AttachEachForced => "attach-each-forced",
         M::RevealedTotalIsTheGreatest => "revealed-total-is-the-greatest",
         M::CreatedTestIgnored => "created-test-ignored",
+        M::HeldHostEmpty => "held-host-empty",
+        M::EventObjectSacrificedByAnyone => "event-object-sacrificed-by-anyone",
         _ => return None,
     })
 }
@@ -72,6 +80,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OneNameForARoom, "door-names-one-for-each-room"),
     (M::LostAreTheLiving, "lost-players-are-the-living"),
     (M::CycledXReadsZero, "cycled-x-reads-zero"),
+    (M::GivenAbilityLostAmongMany, "given-ability-lost-among-many"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -210,6 +219,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-token-copy-that-is-a-creature-stays-as-it-is"],
     ),
+    (
+        M::HeldHostEmpty,
+        &["603.7c"],
+        &["a-real-equipment-sacrificed-as-a-cost-takes-its-bearer-at-the-end-step"],
+    ),
+    (
+        M::EventObjectSacrificedByAnyone,
+        &["701.21a"],
+        &["a-real-aura-takes-no-creature-that-another-player-took"],
+    ),
+    (
+        M::GivenAbilityLostAmongMany,
+        &["602.5c"],
+        &["a-real-once-each-turn-ability-stays-used-among-more-than-sixteen-others"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -232,4 +256,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachEachForced, "gx-compile::routine::attach"),
     (M::RevealedTotalIsTheGreatest, "gx-compile::routine::results"),
     (M::CreatedTestIgnored, "gx-compile::routine::created"),
+    (M::HeldHostEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::EventObjectSacrificedByAnyone, "gx-compile::routine::sacrifice"),
+    (
+        M::GivenAbilityLostAmongMany,
+        "gx-core::control::activate::costs::grant",
+    ),
 ];

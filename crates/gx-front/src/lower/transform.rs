@@ -11,7 +11,7 @@
 use super::{args, kind};
 use crate::json::Value;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{Arrival, Designation, Filter, KeywordFamily, Prop, Zone};
+use gx_ir::filter::{Arrival, Designation, Filter, KeywordFamily, ObjRef, Prop, Zone};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The filter an `ObjectFilter::State` atom `v` lowers to, or `None` for any
@@ -100,6 +100,10 @@ pub fn history(v: &Value) -> Option<Filter> {
                 return Some(Filter::ArrivedThisTurn(Arrival::Discarded));
             }
             _ => {}
+        }
+        // CR 120.3, 603.10a: dealt damage by this object.
+        if (ev.get("DamagedBy")).is_some_and(|by| kind(by) == Some("Source")) {
+            return Some(Filter::WasDealtDamageBy(ObjRef::Source));
         }
     }
     if win == "ThisGame"

@@ -99,6 +99,8 @@ impl Side {
                         .iter()
                         .any(Filter::reads_zone),
                 ),
+                (side::WORN_KEPT, !rows.iter().any(Row::tests_worn)),
+                (side::ACTS_ON, !rows.iter().any(Row::hears_acts_on)),
             ]);
         s.flags = empty.fold(0, |w, (t, none)| if none { w } else { w | side::flag(t) });
         Ok(s)

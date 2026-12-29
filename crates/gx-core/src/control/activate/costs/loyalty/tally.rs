@@ -11,8 +11,11 @@
 //! `LinkSet` of an existing (owner, id) rewrites the value, so each use after
 //! the first is one event and two rows hold any count. Only a
 //! `spell_legs::MAX_PER_TURN` leg with `MAX_PER_COUNT` reads or writes them;
+//! with `COUNT_ONLY` nothing is limited, and the ability itself reads the count as
+//! it resolves ([`activated_this_turn`]);
 //! a fixed most keeps the `ACT_COUNT` marks. The turn sweep frees both rows.
 
+use gx_state::event::emit::EmitStore;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -52,13 +55,14 @@ fn index(link: u16, first: u16) -> Option<u16> {
 /// The tally of ability `routine` (or its `grant`, CR 602.5c) on the object in
 /// `slot`, `None` for an empty slot.
 fn scan<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> Option<Tally> {
+    let incarnation = g.regions().slots.get(usize::from(slot))?.incarnation;
+    let owner = ObjRef { slot, incarnation };
+    Some(of(g, owner.to_u32(), routine, grant))
+}
+
+/// [`scan`] of the object `owner`, which may be gone: its rows stay until the turn ends.
+fn of<G: EmitStore + ?Sized>(g: &mut G, owner: u32, routine: u16, grant: u16) -> Tally {
     let r = g.regions();
-    let s = r.slots.get(usize::from(slot))?;
-    let owner = ObjRef {
-        slot,
-        incarnation: s.incarnation,
-    }
-    .to_u32();
     let (key_base, n_base, key_val) = ids(routine, grant);
     let mut t = Tally {
         slot: None,
@@ -82,7 +86,27 @@ fn scan<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> Option<
         .slot
         .and_then(|j| counts.get(usize::from(j)).copied())
         .unwrap_or(0);
-    Some(t)
+    t
+}
+
+/// How often the activated ability on the stack `on` was activated this turn (CR 602.2): the tally
+/// its cost keeps ([`gx_prog::spell_legs::COUNT_ONLY`]), on its source as it is or last was. A copy
+/// of the ability reads the same count, and is not in it (CR 707.10). `None` for anything else.
+pub(crate) fn activated_this_turn<G: EmitStore + ?Sized>(g: &mut G, on: u32) -> Option<u32> {
+    use gx_state::event::push_ability::ACTIVATED;
+    let r = g.regions();
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(on))?;
+    let s = r.slots.get(usize::from(si))?;
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED == 0 {
+        return None;
+    }
+    let (src, routine) = (s.stack_source, s.stack_ability);
+    // CR 113.2c: a given ability reads the count of its own grant.
+    let n = match crate::marks::link_value(g, on, ACT_TALLY_GRANT_N) {
+        0 => of(g, src, routine, 0).uses,
+        j => crate::marks::link_value(g, src, ACT_TALLY_GRANT_N + (j - 1)),
+    };
+    Some(u32::from(n))
 }
 
 /// How many times the ability `routine` (or its `grant`, CR 602.5c) of `slot`'s
@@ -95,12 +119,14 @@ pub(in super::super) fn uses<G: GameStore>(g: &mut G, slot: u16, routine: u16, g
 /// 602.5b, 602.5c): the count was read as the ability was begun (`limit_spent`),
 /// so this only records one more use. It fails only when the source already has
 /// [`ACT_TALLY_SLOTS`] other count-limited abilities used this turn, or the
-/// tally is full.
+/// tally is full. With `only` nothing limits the ability (`COUNT_ONLY`), so that is the counted stall, and
+/// one that was given notes which slot is its own, for [`activated_this_turn`]: a row `ACT_TALLY_GRANT_N` on
+/// the ability on the stack, valued with the slot plus one.
 pub(in super::super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    (routine, grant): (u16, u16),
+    (routine, grant, only): (u16, u16, bool),
     next: u8,
 ) -> Result<Paid, StepError> {
     // CR 113.7a, 602.2b: as in `pay_once_ever`, a sacrificed source has no
@@ -112,7 +138,11 @@ pub(in super::super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         Some(t) => {
             let free = (0..ACT_TALLY_SLOTS).find(|j| t.taken & (1 << j) == 0);
             let (Some(j), Some(n)) = (t.slot.or(free), t.uses.checked_add(1)) else {
-                return Ok(Paid::Fail);
+                return if only {
+                    Err(super::super::grant::untold())
+                } else {
+                    Ok(Paid::Fail)
+                };
             };
             Some((t.slot.is_none(), j, n))
         }
@@ -124,6 +154,10 @@ pub(in super::super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             set(cx, b, src, key_base + j, key_val)?;
         }
         set(cx, b, src, n_base + j, n)?;
+        if only && grant != 0 {
+            let o = super::super::super::targets::stack_obj(cx, f);
+            set(cx, b, o, ACT_TALLY_GRANT_N, j + 1)?;
+        }
     }
     Ok(Paid::On(Flow::Continue))
 }

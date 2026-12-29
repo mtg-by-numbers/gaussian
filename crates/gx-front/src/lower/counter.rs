@@ -243,7 +243,7 @@ pub fn object_kind(k: &Value) -> Result<Counter, Refusal> {
 }
 
 /// The kind byte of a counters atom that counts every kind (`gx_prog::filter::atom::ANY_COUNTER`).
-const ANY: u8 = 0xff;
+pub(super) const ANY: u8 = 0xff;
 
 /// The counter-pool id of a counter kind (CR 122.1), as the compiler's
 /// `routine::counter::of` names it; `gx-compile` tests the two agree.
@@ -388,10 +388,11 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
         return e;
     }
     let count = match (amount, &on) {
-        (Value::Str(s), ObjSet::One(o)) if s == "All" => {
+        (Value::Str(s), ObjSet::One(o)) if s == "All" && *o != ObjRef::EventOther => {
             Num::Expr(Box::new(Expr::CountersOn(Some(k), *o)))
         }
-        // Each object of a set loses every counter of the kind it has (CR 122.1).
+        // Each object of a set loses every counter of the kind it has (CR 122.1), and so does the one a text
+        // is followed about in place of its event: it is still there (CR 614.6).
         (Value::Str(s), _) if s == "All" => {
             return Ok(Effect::CountersWhole(on, k, true));
         }

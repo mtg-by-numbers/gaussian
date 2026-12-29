@@ -17,3 +17,16 @@ fn a_face_cast_at_another_price_is_undone_saved_and_loaded_while_it_is_paid() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// What was paid, and that a card was foretold, are read after the cast and stay with the spell and
+/// the permanent (CR 702.143c, 702.190a, 702.33d): taken back, forked, saved and loaded alike.
+#[test]
+fn how_a_spell_was_cast_is_undone_forked_and_saved() {
+    for name in [
+        "702/a-real-instant-looks-at-two-cards-only-if-it-was-foretold",
+        "702/a-real-sneak-cost-counts-as-paid-only-in-the-turn-it-was-paid",
+        "702/a-real-creature-kicked-once-deals-damage-once-and-kicked-twice-two-times",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

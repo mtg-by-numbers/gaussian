@@ -245,6 +245,11 @@ fn line_fixed(
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
+    // CR 701.21a: what the source is or was attached to, by you, if you control it.
+    if *set == ObjSet::One(ObjRef::AttachedToSource) && *players == PlayerSet::One(PlayerRef::You) {
+        let host = super::host_lki(t)?;
+        return fixed_obj(players, &host, false, t).map(|_| ());
+    }
     // CR 113.10, 701.21a: a target or the object that gave the ability, by whoever controls it
     // now; one that is gone is not moved (CR 400.7).
     if let ObjSet::One(o @ (ObjRef::Target(_) | ObjRef::GrantingObject)) = *set {
@@ -254,6 +259,17 @@ fn line_fixed(
         }
         t.lines.push(format!("MOVE {obj}, #3, #2"));
         return Ok(());
+    }
+    // CR 603.2, 701.21a: the object the event is about, while that player controls it.
+    if *set == ObjSet::EventGroup && t.trigger {
+        return super::evmember::each(c, t, |_, t, m| {
+            // Wrong compile (scenario mutant, CR 701.21a): whoever controls it.
+            if crate::toggle::on("event-object-sacrificed-by-anyone") {
+                t.lines.push(format!("MOVE {m}, #3, #2"));
+                return Ok(());
+            }
+            fixed_obj(players, m, false, t).map(|_| ())
+        });
     }
     if *set == ObjSet::Held && t.held {
         match players {
@@ -413,7 +429,9 @@ fn fixed_obj(
     let own =
         obj == "ctx.self" && *players == PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source));
     let by = match *players {
-        PlayerSet::One(p @ (PlayerRef::You | PlayerRef::EventSubject)) => p,
+        PlayerSet::One(
+            p @ (PlayerRef::You | PlayerRef::EventSubject | PlayerRef::ActivePlayer),
+        ) => p,
         _ if own => PlayerRef::You,
         _ => return Err("engine:sacrifice players".into()),
     };
@@ -703,6 +721,11 @@ fn counted_one(pick: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
 /// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).
 pub(super) fn regenerate(o: &str) -> String {
     format!("REGENERATE {o}, #0")
+}
+
+/// The op that removes all damage marked on one object: as much as there can be (CR 120.6).
+pub(super) fn heal(o: &str) -> String {
+    format!("REMOVE_DAMAGE {o}, #{}", i16::MAX)
 }
 
 /// The op for one object that can't be regenerated this turn (CR 701.19c).

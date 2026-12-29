@@ -165,7 +165,7 @@ An option is its stable `id` plus a structured description: what it does
 | `n`, `own` | a `choose` option's operand, and the owner of the object numbered `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
 | `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n`. With `gone` 1 (additive, #7116) it is a source of damage that has ceased to exist (CR 609.7a): `card`, `own` and `ctl` are its last known information, and `o` is the number of the ability on the stack that refers to it |
 | `operand` on a `choose` decision | what a non-object option's `n` means (additive, #2437): `colour` (0 to 4, W U B R G), `player` (a seat), `damage` (an amount), `as-unblocked` (1: the attacker assigns its combat damage as though it weren't blocked, 0: not; CR 609.4), `type` (a subtype id), `name` (a name index), `word` (a word index); a client labels each option by it. A decision in an APNAP round over objects also lists `picked` (CR 101.4b), which the client shows |
-| `about`, `later` on a `choose` decision | where a number is chosen for each of several objects (CR 608.2d), the object this question is about, and how many are asked about after it; of a total shared out, the largest `n` offered leaves one for each of those |
+| `about`, `later` on a `choose` decision | where a number is chosen for each of several objects (CR 608.2d), the object this question is about, and how many are asked about after it; of a total shared out, the largest `n` offered leaves one for each of those. For an amount of combat damage (`operand` `damage`, CR 510.1c, 510.1d) `about` is the creature or planeswalker that takes it, `later` how many come after it in the division, and `given` lists who has how much of it so far, each `{"obj":object,"n":amount}` |
 | `src` on `order` | the pending trigger's source object (CR 603.3b) |
 
 </details>
@@ -230,8 +230,13 @@ A slot keeps its card for the whole game, and slots are given in deck order, so 
 shown a card once which card lies face down later (CR 400.2, 402.3, 406.3, 708.5). So every recipient (each seat, and
 the public spectator) is told its own number for an object (`view::Numbers`):
 
-- An object it knows when the object is first there (CR 400.7) is numbered by its slot. One it does not know gets a
-  number past every slot and below 4,080, drawn from the game's seed and `mask`, the recipient, the slot, the incarnation and a count.
+- An object it knows when the object is first there (CR 400.7) is numbered by its slot, until a card of that player
+  that it knew is hidden from it. Each card of that player that it sees from then on gets a drawn number, or its slot
+  would tell whether that card or an equal one is seen again. What it knew all along, as a commander that never left the
+  public zones, keeps its number, and a token gets its slot. One it does not know gets a number
+  past every slot and below 4,080, drawn from the game's seed and `mask`, the recipient, the slot, the
+  incarnation and a count. Once that object is gone the number is free, and another object often gets it: the same
+  number later says nothing about the two being one card.
 - The number stays while it is that object: a permanent turned face down where all saw it is still that permanent. A
   card hidden again in a library, and a hidden card of a library that is shuffled, gets another. So do all hidden
   cards of a hand after an event names one there, and when one that was known there is hidden again.
@@ -239,8 +244,12 @@ the public spectator) is told its own number for an object (`view::Numbers`):
   or a library, and where several objects arrived face down at once.
 - The engine works on several objects in slot order, which would tell their slots apart. So hidden objects of a view are
   listed by number among their places, and so are events in a row on hidden objects of one owner. Attacks and blocks
-  declared together, and permanents tapped, damaged or the like at once, come by number whether known or hidden, as do
-  the options on objects where one of them names a hidden object.
+  declared together, and permanents tapped, damaged, taken over or the like at once, come by number when one of them is
+  hidden or is another player's with a drawn number, as do the options on objects, what was picked and the blockers of an attacker.
+  Open (#7947): a reader's own card with a drawn number keeps the place of its slot. If one of two equal cards was exiled face
+  down out of its library and the other shuffled into it, that place says which of them it drew.
+  `view::told_as` says it of each kind. So do objects that came to a zone at once, in the events and in the view's list.
+  A graveyard is listed in its own order (CR 404.2).
 - `attacker_row` is such a place too: the rows of the attackers are dealt out by their numbers. A client finds the
   attacker by the option's `attacker`, not by counting `attack` events.
 - An option's `id` and `n` hold the number in the slot's place. The session finds the posed option with that id for that

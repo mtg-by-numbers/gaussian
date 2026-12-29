@@ -106,10 +106,7 @@ impl Active {
                 continue;
             }
             let prog = cx.env.derive.prog;
-            let Some(&c) = prog
-                .combat_checks(row.card, row.face)
-                .get(usize::from(row.chk))
-            else {
+            let Some(c) = super::effect_block::check_of(prog, &row) else {
                 continue;
             };
             if !passes(cx, &c.who, u, (row.ctl, row.slot)) {

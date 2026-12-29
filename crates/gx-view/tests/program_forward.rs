@@ -331,6 +331,7 @@ const SAMPLE_GRANTS: [gx_prog::enter::Grant; 1] = [gx_prog::enter::Grant {
     per_types: 0,
     per_subtype: 7,
     flags: 0,
+    ..gx_prog::enter::Grant::NONE
 }];
 
 const SAMPLE_PICK: gx_prog::spell::ModePick = gx_prog::spell::ModePick {

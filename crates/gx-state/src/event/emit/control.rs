@@ -52,12 +52,23 @@ pub const DECISION_PENDING: u8 = 1;
 /// seat's copy (12 "Redact"); the copy may be inspected, never played on from.
 pub const REDACTED_RESOLVE: u8 = 1 << 1;
 
+/// What a staged row does with an object it names ([`withhold_rows`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Row {
+    /// It names the object as it is.
+    Names,
+    /// It moves the object, which is another one afterwards (CR 400.7).
+    Moves,
+    /// This seat draws it: only that seat knows which card it was, wherever the card is since (CR 402.3).
+    Draws(u8),
+}
+
 /// Zeroes the staged rows of the `Replace` frame `f` (header included) of a store of `slots` slots, with
 /// the runs and the payload after them, when they tell of a card that `hides` says is hidden: a row
-/// names it (`hides` is told whether the row moves the object, which then is another one, CR 400.7), or the
+/// names it (`hides` is told what the row does with the object, [`Row`]), or the
 /// payload holds an order of a library (CR 400.2, 401.2). Packed rows are not read, they always go. Returns whether the
 /// rows went; such a frame cannot be stepped ([`REDACTED_RESOLVE`]).
-pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32, bool) -> bool) -> bool {
+pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32, Row) -> bool) -> bool {
     use core::mem::offset_of;
     // The two applied sets of the generated frame are drawn at four seats (07-replace-frame.toml).
     let drawn = offset_of!(ReplaceFrame, cand) - offset_of!(ReplaceFrame, applied);
@@ -75,10 +86,14 @@ pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32, bool) -> bo
     let tells = |b: &[u8; 16]| {
         let ev = Event::from_bytes(b);
         let order = K::Shuffle.mask() | K::LibraryOrder.mask() | K::LibraryRandomBottom.mask();
-        let moves = matches!(ev.event_kind(), Some(K::ZoneMove | K::Draw));
+        let does = match ev.event_kind() {
+            Some(K::Draw) => Row::Draws(ev.seat()),
+            Some(K::ZoneMove) => Row::Moves,
+            _ => Row::Names,
+        };
         ev.event_kind().is_some_and(|k| order & k.mask() != 0)
-            || hides(ev.a, moves)
-            || hides(ev.b, false)
+            || hides(ev.a, does)
+            || hides(ev.b, Row::Names)
     };
     let told = packed || rest.as_chunks::<16>().0.iter().take(k).any(tells);
     if told {

@@ -1,0 +1,45 @@
+# Four seats. A creature (7b7e622c-815a-44a0-88ff-62bbe8dd5582) evolves: each other creature of p1 with a +1/+1 counter gets
+# one more, and those without one get none.
+scenario a-real-creature-that-evolves-puts-counters-on-the-others-with-one
+cites 702.100b
+source cr-rule 702.100b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Krasis" oracle 7b7e622c-815a-44a0-88ff-62bbe8dd5582
+
+[setup]
+card p1 battlefield "Card Krasis" as @c
+card p1 battlefield "Card Bear" counter +1/+1 1 as @w
+card p1 battlefield "Card Bear" as @v
+card p1 hand "Card Giant" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+counter @w +1/+1 2
+counter @v +1/+1 0
+stack 0

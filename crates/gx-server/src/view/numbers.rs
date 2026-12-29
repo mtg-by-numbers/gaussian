@@ -3,10 +3,16 @@
 //! A slot keeps its card for the whole game and is given in deck order, so the slot of a card that lies
 //! face down would tell a seat that was shown it before which card it is (CR 400.2, 402.3, 406.3, 708.5).
 //! An object the recipient knows when it is first there is named by its slot; a hidden one gets a number past every
-//! slot, drawn from the game's seed, and keeps it while it is that object (CR 400.7). A card that is hidden again in a
-//! library, or shuffled with others there, gets another. So do all hidden cards of a hand once an event named one
-//! there or a known one is hidden there again: the one the recipient was told of can't be found by its number, nor by
-//! the others'.
+//! slot, drawn from the game's seed, and keeps it while it is that object (CR 400.7). Once a card of a player that
+//! the recipient knew is hidden from it, each card of that player that it sees from then on gets a drawn number
+//! too: by the slot it could be told whether that card or an equal one is seen again. What it knew all along keeps
+//! its number from zone to zone. A card that is hidden again in a library, or shuffled with others there, gets
+//! another. So do all hidden cards of a hand once an event named one there or a known one is hidden there again:
+//! the one the recipient was told of can't be found by its number, nor by the others'.
+//!
+//! The engine names several objects of one time in slot order. That order would tell the slot of one with a drawn number
+//! beside others, known or not, so they are told in the order of the numbers ([`run`], [`For::apart`]). A graveyard
+//! keeps the order it has in the game (CR 404.2).
 //!
 //! Each recipient's numbers go on with what it is told: event by event as its message is written ([`Numbers::follow`]),
 //! then up to the game as it stands ([`Numbers::catch_up`]). While rows wait for a recipient (`session::held`) its numbers
@@ -22,7 +28,7 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, ZoneKind};
 use gx_view::seat_view;
 
-use super::{ALL, For, PUBLIC, is_sent, knows, visible};
+use super::{ALL, For, PUBLIC, Together, is_sent, knows, told_as, visible};
 use crate::posed::Posed;
 use crate::record::Happened;
 use crate::session::{N, St};
@@ -51,6 +57,8 @@ struct Entry {
     known: bool,
     /// How often its number was drawn.
     draws: u16,
+    /// When it came to its zone ([`Told::time`]).
+    came: u32,
 }
 
 impl Entry {
@@ -61,6 +69,7 @@ impl Entry {
         zone: u8::MAX,
         known: false,
         draws: 0,
+        came: 0,
     };
 }
 
@@ -70,6 +79,10 @@ struct Told {
     /// What the numbers are drawn from.
     key: u64,
     slots: Vec<Entry>,
+    /// The players of whom a card that the recipient knew was hidden from it.
+    lost: u8,
+    /// Counts what was told, all that happened at once as one.
+    time: u32,
 }
 
 /// Every recipient's numbers: the seats, then the public spectator. [`ALL`] knows every object, so it is told slots.
@@ -98,6 +111,11 @@ const fn mix(x: u64) -> u64 {
 /// Seat `q`'s bit.
 fn bit(q: u8) -> u8 {
     1u8.checked_shl(u32::from(q)).unwrap_or(0)
+}
+
+/// Whether the number `n` was drawn, and isn't the slot.
+const fn drawn(n: u16) -> bool {
+    n != NONE && n as usize >= SLOTS
 }
 
 /// The slot an event's operand names.
@@ -161,51 +179,55 @@ fn kept_secret(z: u8) -> bool {
 /// The slot, the incarnation and the owner of the one object `h` names, when `who` does not know it: the engine
 /// writes several cards put face down at once in slot order.
 fn unseen(h: &Happened, who: u8) -> Option<(u16, u16, u8)> {
-    let one = matches!(
-        h.ev.event_kind(),
-        Some(K::ZoneMove | K::Draw | K::TurnFaceDown | K::LookAt | K::Reveal)
-    );
+    let one = together(h) == Together::Unseen;
     let s = h.objs[0].filter(|s| one && seat_view::live(s, N) && !knows(s, h.left, who))?;
     Some((h.ev.a as u16, s.incarnation, s.owner()))
 }
 
-/// Whether `b`, right after `a`, tells the same of another permanent at the same time: the engine writes those in
-/// slot order, or in that of the combat rows.
+/// How `h` is told beside others of its time.
+fn together(h: &Happened) -> Together {
+    let told = h.ev.event_kind().and_then(told_as);
+    told.map_or(Together::Alone, |t| t.1)
+}
+
+/// Whether `b`, in a row with `a`, tells the same of another object at the same time ([`Together`]).
 fn at_once(a: &Happened, b: &Happened) -> bool {
-    let same = a.ev.event_kind() == b.ev.event_kind() && a.ev.seat() == b.ev.seat();
+    let same = a.ev.event_kind() == b.ev.event_kind();
     let batch = a.ev.batch != 0 && a.ev.batch == b.ev.batch;
-    // CR 120.3, 510.2: damage dealt at once, and what it does to each creature and player.
-    let harm = K::MarkDamage.mask()
-        | K::DamageDealt.mask()
-        | K::LoseLife.mask()
-        | K::GainLife.mask()
-        | K::AddCounters.mask()
-        | K::RemoveCounters.mask();
-    let harms = |h: &Happened| h.ev.event_kind().is_some_and(|k| harm & k.mask() != 0);
-    if batch && harms(a) && harms(b) {
-        return true;
+    match together(a) {
+        Together::Alone => false,
+        Together::Unseen => same && batch && unordered(a) && unordered(b),
+        Together::Declared => same && a.ev.seat() == b.ev.seat(),
+        Together::Batch => same && batch,
+        Together::Harm => batch && together(b) == Together::Harm,
+        Together::Taken => {
+            // The look is a batch of its own, right behind the change of control.
+            let look = b.ev.event_kind() == Some(K::LookAt);
+            same && batch || look && b.objs[0].is_some_and(|s| !kept_secret(s.zone))
+        }
     }
-    match a.ev.event_kind() {
-        // CR 508.1, 509.1: a player declares all of them at once.
-        Some(K::DeclareAttacker | K::DeclareBlocker) => same,
-        Some(K::Tap | K::Untap | K::PhaseOut | K::PhaseIn | K::RemoveFromCombat) => same && batch,
-        _ => false,
-    }
+}
+
+/// Whether `h` moves an object to a zone whose objects have no order in the game.
+fn unordered(h: &Happened) -> bool {
+    let to = zone::kind(zone::unpack_dest(h.ev.c()).0, N);
+    let ordered = matches!(
+        to,
+        ZoneKind::Library | ZoneKind::Graveyard | ZoneKind::Stack
+    );
+    h.ev.event_kind() == Some(K::ZoneMove) && !ordered
 }
 
 /// How many of `rows` from the first are told in the order of their numbers: those of [`at_once`], or those in a
 /// row on hidden objects of one owner, each as one object.
 fn run(rows: &[Happened], who: u8) -> usize {
-    let once = rows
-        .windows(2)
-        .take_while(|w| at_once(&w[0], &w[1]))
-        .count();
-    if once > 0 {
-        return once + 1;
-    }
+    let Some((first, others)) = rows.split_first() else {
+        return 0;
+    };
+    let once = 1 + others.iter().take_while(|h| at_once(first, h)).count();
     let of = |h: &Happened| unseen(h, who);
-    let Some(first) = rows.first().and_then(of) else {
-        return 1;
+    let Some(first) = of(first) else {
+        return once;
     };
     let fits = |k: usize| {
         let x = rows.get(k).and_then(of).filter(|x| x.2 == first.2);
@@ -214,7 +236,7 @@ fn run(rows: &[Happened], who: u8) -> usize {
             before.into_iter().all(|y| y.0 != x.0 || y.1 == x.1)
         })
     };
-    1 + (1..rows.len()).take_while(|&k| fits(k)).count()
+    once.max(1 + (1..rows.len()).take_while(|&k| fits(k)).count())
 }
 
 impl Told {
@@ -249,13 +271,22 @@ impl Told {
         // A rollback may give an incarnation twice: the zone tells the two apart.
         let new = e.num == NONE || s.incarnation != e.inc || s.zone != e.zone;
         let lost = !new && e.known && !known && kept_secret(s.zone);
+        if e.num != NONE && e.known && !known {
+            self.lost |= bit(s.owner());
+        }
+        // An object that was never hidden: nobody asks which of several it is.
+        let met = e.num == NONE || e.known;
+        let by_slot = known && self.lost & bit(s.owner()) == 0;
         if new && e.num != NONE && !kept_secret(e.zone) && e.was == NONE {
             e.was = e.num;
         }
         (e.inc, e.zone, e.known) = (s.incarnation, s.zone, known);
-        if new && known {
+        if new {
+            e.came = self.time;
+        }
+        if new && (by_slot || known && e.num == NONE) {
             e.num = i as u16;
-        } else if new || lost {
+        } else if new && !(known && met) || lost {
             self.draw(i);
         }
         let hand = zone::kind(s.zone, N) == ZoneKind::Hand;
@@ -293,6 +324,9 @@ impl Told {
         if h.ev.event_kind() == Some(K::Shuffle) {
             let library = |z: u8| zone::kind(z, N) == ZoneKind::Library && z / 3 == h.ev.seat();
             for e in self.slots.iter_mut().filter(|e| library(e.zone)) {
+                if e.known {
+                    self.lost |= bit(h.ev.seat());
+                }
                 e.known = false;
             }
             self.mixed(|e| library(e.zone));
@@ -307,6 +341,8 @@ impl Numbers {
         let told = |r: usize| Told {
             key: mix(mix(mix(seed) ^ mask) ^ r as u64),
             slots: vec![Entry::EMPTY; SLOTS],
+            lost: 0,
+            time: 0,
         };
         Self {
             to: core::array::from_fn(told),
@@ -338,6 +374,7 @@ impl Numbers {
             let (now, later) = rest.split_at(run(rest, who).min(rest.len()));
             rest = later;
             let to = &mut self.to[r];
+            to.time += 1;
             let hands = now.iter().fold(0, |m, h| m | to.event(h, who));
             // Several that were put down in one message can't be told apart.
             for h in now.iter().filter(|_| down.len() > 1) {
@@ -357,9 +394,16 @@ impl Numbers {
             // The kinds one behind another, as the engine wrote the first of each.
             let kind = |h: &Happened| now.iter().position(|x| x.ev.kind == h.ev.kind);
             let secret = |h: &Happened| {
-                let entry = |x: (usize, _)| self.entry(who, x.0 as u16);
-                let mut of = names(h).into_iter().flatten().filter_map(entry);
-                of.any(|e| !e.known)
+                // Then, or at the end of the run: a look follows what was told of the card before it.
+                let mut of = names(h).into_iter().flatten();
+                of.any(|(i, s)| {
+                    let e = self.entry(who, i as u16);
+                    let hid = |s: &Slot| {
+                        let drawn = e.is_some_and(|e| drawn(e.num)) && s.owner() != who;
+                        seat_view::live(s, N) && (drawn || !knows(s, h.left, who))
+                    };
+                    s.as_ref().is_some_and(hid) || e.is_some_and(|e| !e.known)
+                })
             };
             if now.iter().any(secret) {
                 told.sort_by_key(|h| (kind(h), place(h, h.ev.a), place(h, h.ev.b), h.ev.c()));
@@ -377,6 +421,7 @@ impl Numbers {
         let Some(to) = row(who).and_then(|r| self.to.get_mut(r)) else {
             return;
         };
+        to.time += 1;
         let mut hands = 0;
         for i in 0..SLOTS {
             let known = visible(g, i, who);
@@ -439,6 +484,40 @@ impl For<'_> {
         let vis = visible(self.g, usize::from(slot), self.seat);
         (!vis).then(|| self.nums.num(self.seat, slot))
     }
+
+    /// Whether the place of the object in `slot` among others would tell the recipient what its number does not: it
+    /// is hidden, or its number was drawn. Open (#7947): its own known cards keep their place, though that can tell it
+    /// something too. One of two equal cards is exiled face down out of its library, the other shuffled into it; which
+    /// of them it draws later, the place beside a card of known slot says. Native bots see the same order.
+    pub(super) fn apart(&mut self, slot: u16) -> bool {
+        let drawn = drawn(self.nums.num(self.seat, slot));
+        let s = self.g.slots.get(usize::from(slot));
+        drawn && s.is_some_and(|s| s.owner() != self.seat) || self.hidden(slot).is_some()
+    }
+
+    /// Puts `slots` in the order of their numbers when one of them is [`apart`](Self::apart).
+    pub(super) fn arrange(&mut self, slots: &mut [u16]) {
+        if slots.len() > 1 && slots.iter().any(|&s| self.apart(s)) {
+            slots.sort_by_key(|&s| self.nums.num(self.seat, s));
+        }
+    }
+
+    /// The objects `slots` of the zone `z`, which the game lists as they came, in the order the recipient is told
+    /// them: those that came at once by their numbers, and the hidden ones among their places.
+    pub(super) fn listed(&mut self, z: u8, slots: &mut [u16]) {
+        let kind = zone::kind(z, N);
+        if kind == ZoneKind::Stack {
+            return;
+        }
+        if kind != ZoneKind::Graveyard {
+            let (nums, who) = (self.nums, self.seat);
+            let came = |s: u16| nums.entry(who, s).map(|e| e.came);
+            for at_once in slots.chunk_by_mut(|&a, &b| came(a) == came(b)) {
+                self.arrange(at_once);
+            }
+        }
+        by_number(slots, |&s| self.hidden(s));
+    }
 }
 
 /// The slots action code `code` names, each with its place in the operand.
@@ -497,6 +576,31 @@ pub(super) fn told_row(f: &mut For<'_>, row: u32) -> u32 {
     told.unwrap_or(row)
 }
 
+/// The places of `slots` in the order of the numbers `seat` is told for them; `None` when their places tell it
+/// nothing its numbers do not ([`For::apart`]).
+pub(crate) fn unknown_order(
+    g: &mut St,
+    nums: &Numbers,
+    seat: u8,
+    slots: &[u16],
+) -> Option<Vec<usize>> {
+    let told = |g: &mut St, s: u16| {
+        let own = g
+            .slots
+            .get(usize::from(s))
+            .is_some_and(|x| x.owner() == seat);
+        visible(g, usize::from(s), seat) && (own || !drawn(nums.num(seat, s)))
+    };
+    if slots.iter().all(|&s| told(g, s)) {
+        return None;
+    }
+    let mut of: Vec<(u16, usize)> = (slots.iter().map(|&s| nums.num(seat, s)))
+        .zip(0..)
+        .collect();
+    of.sort_unstable();
+    Some(of.into_iter().map(|x| x.1).collect())
+}
+
 /// The posed option seat `seat` was told as `id`: `None` when it was told no such one.
 pub(crate) fn code_of(g: &mut St, nums: &Numbers, seat: u8, p: &Posed, id: u32) -> Option<u32> {
     let mut defs = super::Defs::default();
@@ -510,8 +614,8 @@ pub(crate) fn code_of(g: &mut St, nums: &Numbers, seat: u8, p: &Posed, id: u32) 
     codes.find(|&c| told_code(&mut f, c, p.topic) == id)
 }
 
-/// The posed options in the order the recipient is told them. The engine lists them in slot order, so where one names
-/// an object the recipient does not know, those on objects are put in the order of their numbers.
+/// The posed options in the order the recipient is told them. The engine lists them in slot order, so where the place
+/// of one would tell more than its number ([`For::apart`]), those on objects are put in the order of their numbers.
 pub(crate) fn told_order(f: &mut For<'_>, p: &Posed) -> Vec<u32> {
     let mut codes = p.codes.clone();
     if p.decision.kind == gx_core::control::DecisionKind::Mulligan {
@@ -525,11 +629,11 @@ pub(crate) fn told_order(f: &mut For<'_>, p: &Posed) -> Vec<u32> {
         Action::Block { attacker_row, .. } => super::combat::attacker(f.g, attacker_row),
         _ => None,
     };
-    let unknown = codes.iter().any(|&c| {
+    let apart = codes.iter().any(|&c| {
         let of = [slot(f, c), attacker(f, c)];
-        of.into_iter().flatten().any(|s| f.hidden(s).is_some())
+        of.into_iter().flatten().any(|s| f.apart(s))
     });
-    if unknown {
+    if apart {
         by_number(&mut codes, |&c| {
             let s = slot(f, c)?;
             let of = attacker(f, c).map_or(0, |a| f.num(usize::from(a)));
