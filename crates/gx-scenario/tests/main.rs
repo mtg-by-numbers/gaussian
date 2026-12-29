@@ -138,6 +138,7 @@ files! {
     vizier_cast_forms = "vizier_cast_forms.rs",
     vizier_choice = "vizier_choice.rs",
     vizier_costs = "vizier_costs.rs",
+    vizier_counts = "vizier_counts.rs",
     vizier_discards = "vizier_discards.rs",
     vizier_drive = "vizier_drive.rs",
     vizier_edges = "vizier_edges.rs",

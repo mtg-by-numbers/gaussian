@@ -11,6 +11,9 @@ use crate::run::Refusal as RunRefusal;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 use gx_state::event::EventKind;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// What a [`Driver`] keeps between the answers of a library ordering.
 #[derive(Debug, Default)]
@@ -20,7 +23,14 @@ pub(super) struct State {
     /// A game that is being driven to find out where an answer leads: it
     /// asks nothing of its own.
     pub(super) probing: bool,
+    /// The answers of [`Driver::stays_in_library`], shared by a game and every fresh one driven from it.
+    stays: Stays,
 }
+
+/// The action, the seat and the whole game state a question was asked in.
+type Asked = (usize, usize, Vec<u8>);
+
+type Stays = Rc<RefCell<BTreeMap<Asked, bool>>>;
 
 /// A loop of single-card answers that is being collected.
 #[derive(Debug)]
@@ -151,9 +161,26 @@ impl Driver<'_> {
     /// one) looks like the first answer of a loop, and the loop it may
     /// precede is a decision of its own. A fresh game is driven to this
     /// action and answers it as it stands.
+    ///
+    /// A fresh game passes the earlier actions of this one, so without the
+    /// kept answers it would ask again at each of them and drive a game for
+    /// each: the number of games would double with every such answer.
     #[cold]
     #[inline(never)]
     fn stays_in_library(&mut self, by: usize) -> bool {
+        let Ok(state) = self.blob() else {
+            return self.probe_stays(by);
+        };
+        let key = (self.at, by, state);
+        let known = self.library.stays.borrow().get(&key).copied();
+        known.unwrap_or_else(|| {
+            let stays = self.probe_stays(by);
+            self.library.stays.borrow_mut().insert(key, stays);
+            stays
+        })
+    }
+
+    fn probe_stays(&mut self, by: usize) -> bool {
         let value = match self.case.actions.get(self.at) {
             Some(Act::Choose { value, .. }) => value,
             Some(Act::ChooseOrdered {
@@ -217,7 +244,7 @@ impl Driver<'_> {
             return Ok(());
         }
         // Only cards that began the game in a library were put there from it.
-        let start = Driver::new(self.case, self.salt)?.read()?;
+        let start = self.fresh()?.read()?;
         let from_library = handles.iter().all(|h| {
             start.zones.iter().any(|(z, _, os)| {
                 *z == crate::dsl::Zone::Library && os.iter().any(|o| o.handles.contains(h))
@@ -351,7 +378,7 @@ impl Driver<'_> {
 
     /// A fresh game driven to this action.
     fn replayed(&self) -> Option<Self> {
-        let mut probe = Driver::new(self.case, self.salt).ok()?;
+        let mut probe = self.fresh().ok()?;
         // The actions of a loop that is being collected have not been sent.
         for (i, a) in self.case.actions[..self.at].iter().enumerate() {
             probe.act(i, a).ok()?;
@@ -385,5 +412,15 @@ impl Driver<'_> {
             return Ok(());
         }
         self.choose_many(at, by, picks)
+    }
+}
+
+impl Driver<'_> {
+    /// A new game of this case, which keeps what was already found out about
+    /// its actions.
+    pub(super) fn fresh(&self) -> Result<Self, Refusal> {
+        let mut d = Driver::new(self.case, self.salt)?;
+        d.library.stays = Rc::clone(&self.library.stays);
+        Ok(d)
     }
 }

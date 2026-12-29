@@ -171,7 +171,7 @@ impl Driver<'_> {
     /// `assert_replay` at action `at`: a fresh game driven through the
     /// actions before it must hold the same state, blob for blob.
     pub(super) fn assert_replay(&mut self, at: usize) -> Result<(), Refusal> {
-        let mut again = Driver::new(self.case, self.salt)?;
+        let mut again = self.fresh()?;
         for (i, a) in self.case.actions[..at].iter().enumerate() {
             again.act(i, a)?;
         }
@@ -182,7 +182,7 @@ impl Driver<'_> {
         }
     }
 
-    fn blob(&mut self) -> Result<Vec<u8>, Refusal> {
+    pub(super) fn blob(&mut self) -> Result<Vec<u8>, Refusal> {
         match self.eng.state_blob() {
             Some(Ok(b)) => Ok(b),
             Some(Err(e)) => Err(Refusal::fault(format!("the state blob: {e}"))),

@@ -90,6 +90,8 @@ pub enum Options {
     SomeOf,
     /// An amount the instruction takes as it is (CR 107.1b).
     Amount,
+    /// How many counters of one kind to remove or move, from `0` (CR 122.1, 122.5).
+    Counters,
     /// An amount to pay, `0` paying nothing (CR 118.12, 107.14).
     Payment,
     /// Which player or planeswalker a creature attacks (CR 508.4).
@@ -260,6 +262,16 @@ impl CoreEngine {
         }
     }
 
+    /// Whether something may be paid as `handle`'s card enters (CR 614.1c, 614.12a).
+    pub fn priced_entry(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.priced_entry(handle),
+            Some(Either::N4(g)) => g.priced_entry(handle),
+            Some(Either::N8(g)) => g.priced_entry(handle),
+            None => false,
+        }
+    }
+
     /// The subtypes of the cards that may be revealed as the card `handle` names
     /// enters (CR 614.12); empty for any other card.
     pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
@@ -390,6 +402,14 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
+    fn priced_entry(&mut self, handle: &str) -> bool {
+        let at = self.live_slot(handle).or_else(|| self.follow(handle));
+        let slot = at.and_then(|i| self.g.regions().slots.get(i).copied());
+        match (&self.prog, slot) {
+            (super::Prog::Real(book), Some(s)) => book.priced(s.card),
+            _ => false,
+        }
+    }
     fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
         let at = self.live_slot(handle).or_else(|| self.follow(handle));
         let slot = at.and_then(|i| self.g.regions().slots.get(i).copied());

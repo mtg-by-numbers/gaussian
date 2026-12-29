@@ -94,7 +94,7 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, Refusal> {
                 Tok::Str(s)
             }
             '$' | '@' => {
-                let end = ident_end(b, i);
+                let end = alias_end(b, i);
                 if end == i {
                     return Err(Refusal::invalid(format!("empty name at byte {start}")));
                 }
@@ -139,6 +139,16 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, Refusal> {
         Some((' ', all)) if stack.is_empty() => Ok(all),
         _ => Err(Refusal::invalid("an unclosed group")),
     }
+}
+
+/// The end of an object's name: its grammar has letters, digits and `_`, and the suite's own runner
+/// also takes a `-` between two of them. `$a->$b` stays a name and an arrow.
+fn alias_end(b: &[u8], from: usize) -> usize {
+    let mut end = ident_end(b, from);
+    while end > from && b.get(end) == Some(&b'-') && ident_end(b, end + 1) > end + 1 {
+        end = ident_end(b, end + 1);
+    }
+    end
 }
 
 fn ident_end(b: &[u8], from: usize) -> usize {
@@ -221,7 +231,22 @@ pub fn items(toks: &[Tok]) -> Vec<&[Tok]> {
 
 #[cfg(test)]
 mod tests {
-    use super::lex;
+    use super::{Tok, lex};
+
+    #[test]
+    fn a_name_may_have_a_hyphen_and_an_arrow_ends_it() {
+        let toks = lex("$ms-m2 -> $b_1->$c - 1;");
+        assert!(toks.is_err(), "a lone hyphen is no token");
+        let toks = lex("$ms-m2->$b_1 -3;").expect("lexes");
+        let want = [
+            Tok::Alias("ms-m2".into()),
+            Tok::Sym("->"),
+            Tok::Alias("b_1".into()),
+            Tok::Int(-3),
+            Tok::Sym(";"),
+        ];
+        assert_eq!(toks, want);
+    }
 
     #[test]
     fn comments_run_to_the_end_of_their_line() {

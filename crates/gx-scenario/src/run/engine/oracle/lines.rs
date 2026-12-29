@@ -612,6 +612,12 @@ fn entry_lines(e: &gx_front::ir::enter::Entry) -> usize {
     n.max(1)
 }
 
+/// Whether `c` has something its controller may pay as it enters (CR 614.12a).
+pub(super) fn priced(c: &gx_front::ir::card::Card) -> bool {
+    use gx_front::ir::ability::Ability;
+    (c.abilities.iter()).any(|a| matches!(a, Ability::Enter(e) if e.price.is_some()))
+}
+
 /// The subtypes named in "as this enters, you may reveal a ... card from your hand", whatever hangs
 /// on it (CR 614.1c, 614.12); empty without such a line.
 pub(super) fn shown_to_enter(text: &str) -> Vec<String> {

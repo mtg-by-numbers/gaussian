@@ -19,6 +19,7 @@ impl Driver<'_> {
                     | Act::Pass(_)
                     | Act::Choose { .. }
                     | Act::ChooseMany { .. }
+                    | Act::ChooseWord { .. }
                     | Act::Checkpoint
             )
         );

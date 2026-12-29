@@ -8,7 +8,7 @@ mod read;
 pub(super) use read::{resolve_dest, resolve_obj, source_slot};
 
 use super::*;
-use gx_state::event::tally;
+use gx_state::event::{mana, tally};
 use gx_state::zone::status;
 use gx_view::derive::Buffer;
 
@@ -286,6 +286,7 @@ impl<G: Layout> Game<G> {
         (face, modes): (u8, usize),
         x: Option<u32>,
     ) -> Result<(), Refusal> {
+        use gx_prog::spell::FlexKind;
         use gx_view::ce::part::Program;
         let floating = self.pool_units(usize::from(seat)) > 0;
         let Ok(slot) = self.slot_of(handle) else {
@@ -304,7 +305,9 @@ impl<G: Layout> Game<G> {
         let Some(spell) = self.prog.spell(card, face) else {
             return Ok(());
         };
-        if !self.prog.flex_pips(card, face).is_empty() {
+        // The other symbols than two-colour hybrids have no one normal cost.
+        let flex: Vec<_> = self.prog.flex_pips(card, face).to_vec();
+        if flex.iter().any(|p| p.kind != FlexKind::Hybrid) {
             return Ok(());
         }
         let extra_modes = modes.saturating_sub(1);
@@ -316,23 +319,60 @@ impl<G: Layout> Game<G> {
         let Some((units, pips)) = unique_normal_pips(&spell, extra_modes, surcharge, x) else {
             return Ok(());
         };
-        if units.iter().all(|&n| n == 0) || self.potential_pays(seat, &pips)? {
+        if flex.is_empty() && units.iter().all(|&n| n == 0) {
             return Ok(());
         }
-        let units = if floating {
-            let Some(missing) = self.missing_units(seat, units) else {
-                return Ok(());
-            };
-            missing
-        } else {
-            units
+        let Some(units) = self.least_missing(seat, (units, pips), &flex, floating)? else {
+            return Ok(());
         };
+        if !flex.is_empty() && self.prog.has_mana_spent() {
+            return Err(not_impl(
+                "which colour pays a hybrid symbol, where a card asks what was spent",
+            ));
+        }
         self.add_mana_units(seat, units)?;
         self.control(|g, d, log, env| {
             let mut cx =
                 gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             gx_core::control::priority::after_injected(&mut cx)
         })
+    }
+
+    /// What `seat` lacks of the cost `units` (`pips` without its generic part) with the two-colour hybrid
+    /// symbols `flex`. Either colour pays one (CR 107.4e): `None` where one choice of halves can be paid.
+    /// Else the choice that lacks least, of equals the one with the most first colours at the front.
+    fn least_missing(
+        &mut self,
+        seat: u8,
+        (units, pips): ([u8; mana::TYPES], gx_prog::spell::Pips),
+        flex: &[gx_prog::spell::FlexPip],
+        floating: bool,
+    ) -> Result<Option<[u8; mana::TYPES]>, Refusal> {
+        let mut least: Option<[u8; mana::TYPES]> = None;
+        for halves in 0..1u32 << flex.len().min(8) {
+            let (mut units, mut pips) = (units, pips);
+            for (i, p) in flex.iter().enumerate() {
+                let half = usize::from(if halves >> i & 1 == 0 { p.a } else { p.b });
+                units[half] += 1;
+                pips[half] += 1;
+            }
+            if self.potential_pays(seat, &pips)? {
+                return Ok(None);
+            }
+            let missing = if floating {
+                let Some(missing) = self.missing_units(seat, units) else {
+                    return Ok(None);
+                };
+                missing
+            } else {
+                units
+            };
+            let sum = |u: &[u8; mana::TYPES]| u.iter().map(|&n| u32::from(n)).sum::<u32>();
+            if least.is_none_or(|l| sum(&missing) < sum(&l)) {
+                least = Some(missing);
+            }
+        }
+        Ok(least)
     }
 
     fn blob(&mut self) -> Result<Vec<u8>, Refusal> {

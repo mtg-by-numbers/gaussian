@@ -72,6 +72,8 @@ pub struct OracleBook {
     /// Per def row, the subtypes of the cards that may be revealed for it as
     /// it enters (`lines::shown_to_enter`).
     shown: Vec<Vec<String>>,
+    /// Per def row, whether something may be paid as it enters (CR 614.1c, 614.12a).
+    priced: Vec<bool>,
     /// Per def row, what its text says of the choices it asks for.
     asks: Vec<Asks>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
@@ -120,6 +122,12 @@ impl OracleBook {
         (usize::from(card).checked_sub(1))
             .and_then(|r| self.shown.get(r))
             .map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether something may be paid as `card` enters.
+    pub(super) fn priced(&self, card: u16) -> bool {
+        let row = usize::from(card).checked_sub(1);
+        row.and_then(|r| self.priced.get(r)) == Some(&true)
     }
 
     /// What the text of the card with the routine of `of` says of the choices it asks for.
@@ -680,6 +688,7 @@ pub(super) fn build(
             face_names,
             printed_loyalty,
             shown: opened.shown(&cards),
+            priced: cards.iter().map(|l| lines::priced(&l.card)).collect(),
             asks: (cards.iter())
                 .map(|l| (opened.face_text(l, 0)).map_or_else(Asks::default, lines::asks))
                 .collect(),
@@ -699,7 +708,7 @@ fn faces_with_pt(l: &Lowered) -> Vec<bool> {
 /// Maps every card face and token `Face::name` id in `book` to its printed
 /// name (CR 201.2, 111.4): front faces from `cards`, split halves from their
 /// `" // "` name, Prototype and Bestow extra faces from their front name, and
-/// token faces as the book numbers them (`RealBook::token_names`).
+/// token faces as the book numbers them (`RealBook::token_names`), then the names an effect gives.
 fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32, String> {
     use gx_front::ir::card::Layout;
     let mut out = BTreeMap::new();
@@ -731,6 +740,9 @@ fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32
             out.entry(book.face(id, face as u8).name)
                 .or_insert_with(|| name.clone());
         }
+    }
+    for (name, id) in book.other_names() {
+        out.entry(u32::from(*id)).or_insert_with(|| name.clone());
     }
     out
 }

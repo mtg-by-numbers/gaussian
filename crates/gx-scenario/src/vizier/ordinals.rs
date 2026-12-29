@@ -33,6 +33,12 @@ pub(super) fn offers(p: &PendingChoice, slot: usize) -> bool {
     p.choices.iter().any(|&c| slot_of(p, c) == Some(slot))
 }
 
+/// Whether `p` asks what a permanent's entry is paid with: the objects count on from 1 for
+/// nothing (CR 614.12a).
+pub(super) fn priced(p: &PendingChoice) -> bool {
+    p.done && p.entry == Some(EntryAsk::Price)
+}
+
 impl Driver<'_> {
     /// The `state` alias of the object in `slot`.
     pub(super) fn state_alias(&mut self, slot: usize) -> Option<String> {
@@ -70,7 +76,9 @@ impl Driver<'_> {
         let Some(order) = self.suite_order(&p) else {
             return Ok(given.to_vec());
         };
+        let skip = u32::from(priced(&p));
         let place = |n: u32| {
+            let n = n.checked_sub(skip)?;
             let code = order.get(n.checked_sub(1)? as usize)?;
             let at = p.choices.iter().position(|c| c == code)?;
             u32::try_from(at + 1).ok()
@@ -91,8 +99,7 @@ impl Driver<'_> {
         let Some(order) = self.suite_order(p) else {
             return Ok(None);
         };
-        // What a permanent's entry may be paid with is counted on from 1 for nothing (CR 614.12a).
-        let nothing = p.done && p.entry == Some(EntryAsk::Price);
+        let nothing = priced(p);
         if nothing && n == 1 {
             return Ok(Some((Arg::Word("done".into()), None)));
         }
