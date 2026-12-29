@@ -81,7 +81,8 @@ fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         c.words
             .push(u32::from(1 | u16::from(ty) << 8 | attr << 12) | u32::from(n) << 16);
         c.adds.push((ty, 0));
-        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+        t.lines
+            .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
     }
     Ok(())
 }
@@ -113,7 +114,8 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         let off = c.words.len();
         c.words.push(u32::from(key) | u32::from(n) << 16);
         c.adds.push((ty, 0));
-        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+        t.lines
+            .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
     }
     Ok(())
 }
@@ -267,7 +269,8 @@ fn rider_units(
         let off = c.words.len();
         c.words.push(u32::from(key) | u32::from(n) << 16);
         c.adds.push((ty, 0));
-        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+        t.lines
+            .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
     }
     Ok(())
 }
@@ -289,8 +292,9 @@ fn each_unit(units: usize, class: u8, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     for _ in 0..units {
         t.lines.push(format!(
-            "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-            gx_prog::op::OPTION_BASE + 5
+            "CHOOSE_VALUE r{d}, #{}, {}",
+            gx_prog::op::OPTION_BASE + 5,
+            t.mana_seat()
         ));
         let mut ends = Vec::with_capacity(4);
         for (i, &off) in offs.iter().enumerate() {
@@ -301,7 +305,8 @@ fn each_unit(units: usize, class: u8, c: &mut Compiled, t: &mut Text<'_>) -> Res
                 t.lines.push(String::new());
                 at
             });
-            t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+            t.lines
+                .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
             if let Some(at) = skip {
                 let end_jump = t.pc();
                 t.lines.push(String::new());
@@ -354,7 +359,7 @@ pub(super) fn counted(
     t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
-    t.lines.push(format!("ADD_MANA ctx.controller, r{w}"));
+    t.lines.push(format!("ADD_MANA {}, r{w}", t.mana_seat()));
     Ok(())
 }
 
@@ -388,8 +393,9 @@ fn counted_pick(
     t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-        gx_prog::op::OPTION_BASE + 5
+        "CHOOSE_VALUE r{d}, #{}, {}",
+        gx_prog::op::OPTION_BASE + 5,
+        t.mana_seat()
     ));
     let mut ends = Vec::with_capacity(4);
     for (i, &base) in bases.iter().enumerate() {
@@ -400,7 +406,7 @@ fn counted_pick(
             at
         });
         t.lines.push(format!("ADD r{u}, r{w}, k@F{base}"));
-        t.lines.push(format!("ADD_MANA ctx.controller, r{u}"));
+        t.lines.push(format!("ADD_MANA {}, r{u}", t.mana_seat()));
         if let Some(at) = skip {
             ends.push(t.pc());
             t.lines.push(String::new());
@@ -429,6 +435,7 @@ pub(super) fn is_line(e: &Effect) -> bool {
             | Effect::AddManaDifferent(_)
             | Effect::AddManaDifferentMore(_)
             | Effect::AddManaPersists(..)
+            | Effect::AddManaFor(..)
     )
 }
 
@@ -449,6 +456,14 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         Effect::AddManaDifferent(n) => different::line(*n, 0, c, t)?,
         Effect::AddManaDifferentMore(x) => different_more(x, c, t)?,
         Effect::AddManaPersists(inner, d) => persist::line(inner, *d, c, t)?,
+        // CR 106.4: that player's pool, and that player's choice of the type.
+        Effect::AddManaFor(who, made) => {
+            let to = super::value::player(who, t)?;
+            t.mana_to = (!crate::toggle::on("mana-for-the-controller")).then_some(to);
+            let done = line_of(made, c, t);
+            t.mana_to = None;
+            done?;
+        }
         _ => return Err("compile:not a mana line".into()),
     }
     Ok(())

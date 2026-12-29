@@ -16,7 +16,7 @@ use gx_front::ir::enter::{Entry, Price, Priced};
 use gx_front::ir::effect::{Body, ChooseCards, Destination, Effect};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::keyword::Keyword;
-use gx_front::ir::library::{Dest, Library, Rest, Take};
+use gx_front::ir::library::{Chosen, Dest, Library, Rest, Take};
 use gx_front::ir::players::{ForEach, Seats};
 use gx_front::ir::secret::Secret;
 use gx_front::ir::value::Value as Num;
@@ -69,6 +69,9 @@ const HIDEOUT: u16 = 17;
 const EACH_TOSS: u16 = 18;
 /// A free sorcery: each player secretly chooses a number from 0 to 9, then those numbers are revealed.
 const SECRETS: u16 = 19;
+
+/// A free sorcery: search your library for an artifact card, you may put it onto the battlefield, then shuffle.
+const SEEK: u16 = 20;
 
 fn card(types: CardType, generic: u8, abilities: Vec<Ability>) -> Lowered {
     Lowered {
@@ -263,6 +266,26 @@ fn book() -> RealBook {
         ],
         ..Default::default()
     });
+    let seek = Ability::Spell(Body {
+        effects: vec![
+            Effect::Library(Box::new(Library::Search {
+                searcher: PlayerRef::You,
+                owner: PlayerRef::You,
+                filter: Filter::Type(CardType::Artifact),
+                max: 1,
+                exact: false,
+                into: 0,
+            })),
+            Effect::May(vec![Effect::Library(Box::new(Library::Put {
+                from: Chosen::Selected(0),
+                to: Dest::Battlefield,
+                tapped: false,
+                controller: PlayerRef::You,
+            }))]),
+            Effect::Library(Box::new(Library::Shuffle(me()))),
+        ],
+        ..Default::default()
+    });
     let creature = CardType::Creature;
     RealBook::of(&[
         &card(creature, 9, vec![]),
@@ -284,6 +307,7 @@ fn book() -> RealBook {
         &hideout,
         &card(CardType::Sorcery, 0, vec![each_toss]),
         &card(CardType::Sorcery, 0, vec![secrets]),
+        &card(CardType::Sorcery, 0, vec![seek]),
     ])
     .unwrap_or_else(|e| panic!("{e}"))
 }
@@ -315,6 +339,18 @@ fn answer_for_land(a: &Ask) -> Answer {
     )
 }
 
+/// The same, but an artifact card that a search may find is taken.
+fn answer_finding(a: &Ask) -> Answer {
+    let found = (a.options.iter()).find(|o| o.card == Some(i64::from(RELIC)) && a.kind == "choose");
+    found.map_or_else(
+        || answer(a),
+        |o| Answer {
+            tag: a.tag,
+            ids: vec![o.id],
+        },
+    )
+}
+
 /// A game in which seat 0's library is all [`PLAIN`] but for `cards` (place, card).
 fn deal_alone(cards: &[(usize, u16)]) -> Session<RealBook> {
     let mut libraries = vec![vec![PLAIN; 40]; N];
@@ -334,7 +370,7 @@ fn deal_alone(cards: &[(usize, u16)]) -> Session<RealBook> {
         }),
         ..Default::default()
     };
-    Session::new(book(), vec![String::new(); 19], setup).unwrap_or_else(|e| panic!("{e}"))
+    Session::new(book(), vec![String::new(); 20], setup).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The same with a spectator.
@@ -430,6 +466,15 @@ fn a_question_about_cards_looked_at_leaves_no_trace() {
 fn a_question_about_a_card_to_put_from_the_hand_leaves_no_trace() {
     let put = (0, PUT);
     same("put", &[put, (3, RELIC)], &[put], 1);
+}
+
+/// A player need not find a card of the kind they search for (CR 701.23b): who declines to find one, or to put onto
+/// the battlefield the one they found, looks the same as who has none in the library.
+#[test]
+fn a_question_about_a_card_to_find_in_the_library_leaves_no_trace() {
+    let seek = (0, SEEK);
+    same("not found", &[seek, (20, RELIC)], &[seek], 1);
+    same_by(answer_finding, "found, not put", &[seek, (20, RELIC)], &[seek], 2);
 }
 
 #[test]

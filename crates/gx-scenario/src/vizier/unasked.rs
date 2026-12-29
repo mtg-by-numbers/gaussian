@@ -6,7 +6,7 @@ use super::Driver;
 use crate::dsl::Zone;
 use crate::run::engine::{GameRead, ObjectRead};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::Act;
+use gx_oracle::vizier::case::{Act, PickList};
 
 /// The objects on the battlefield.
 fn battlefield(read: &GameRead) -> impl Iterator<Item = &ObjectRead> {
@@ -60,6 +60,57 @@ impl Driver<'_> {
 
     fn resolved(&self) -> u32 {
         self.eng.auto_choice_log().map_or(0, |(_, r)| r)
+    }
+
+    /// Notes an ability of `$x` that was put on the stack with no question, the case saying
+    /// it has no target, before the case says which counter it would have put.
+    pub(super) fn note_no_target(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let none = |p: &PickList| matches!(p, PickList::Targets(t) if t.is_empty());
+        let (by, empty) = match a {
+            Act::Pass(_) | Act::ChooseNumber { .. } => return Ok(()),
+            Act::ChooseMany { by, picks } | Act::ChooseOrdered { by, picks } => (*by, none(picks)),
+            _ => (0, false),
+        };
+        self.auto_choice.no_target = None;
+        let rest = self.case.actions.get(at + 1..).unwrap_or_default();
+        let next = rest.iter().find(|a| !matches!(a, Act::Pass(_)));
+        let Some(Act::ChooseNumber {
+            by: b,
+            of,
+            n: 1 | 2,
+        }) = next
+        else {
+            return Ok(());
+        };
+        if !empty || *b != by || self.pending_choice()?.is_some() {
+            return Ok(());
+        }
+        let read = self.read()?;
+        let mut stack = read.zones.iter().filter(|z| z.0 == Zone::Stack);
+        let top = stack.next().and_then(|z| z.2.first()).map(|o| o.slot);
+        let of_slot = self.handles.get(of).and_then(|h| self.eng.handle_slot(h));
+        if of_slot.is_some() && top.and_then(|s| self.eng.ability_source(s)) == of_slot {
+            self.auto_choice.no_target = Some(of.clone());
+        }
+        Ok(())
+    }
+
+    /// Whether the number for `of` is the kind of counter for an ability that had no target
+    /// (CR 608.2d): the engine asks nothing where nothing could be put, and it has resolved.
+    pub(super) fn counter_for_no_target(&mut self, of: &str) -> Result<bool, Refusal> {
+        if self.auto_choice.no_target.as_deref() != Some(of) || self.pending_choice()?.is_some() {
+            return Ok(false);
+        }
+        let read = self.read()?;
+        let resolved = read
+            .zones
+            .iter()
+            .all(|z| z.0 != Zone::Stack || z.2.is_empty());
+        if resolved {
+            self.auto_choice.no_target = None;
+            eprintln!("passed over: ${of}'s counter kind, not asked with no target (CR 608.2d)");
+        }
+        Ok(resolved)
     }
 
     /// Whether `word` is the call of a coin `by` flipped, heads or tails (CR 705.2):

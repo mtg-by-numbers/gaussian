@@ -126,7 +126,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RoutineDrawStartsUnapplied,
         &["614.5"],
-        &["a-real-replaced-draw-is-not-replaced-twice-by-one-effect"],
+        &["a-real-replaced-draw-is-not-replaced-twice-by-one-effect", "a-real-enchantment-has-each-explore-begin-with-a-scry", "a-player-chooses-between-two-real-effects-on-an-explore"],
     ),
     (
         M::DrawRoutineRowsWritten,

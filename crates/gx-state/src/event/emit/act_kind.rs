@@ -118,6 +118,11 @@ pub const SADDLES: u8 = 33;
 /// A creature enlisted another (CR 702.154c): `a` the attacker, `b` the creature tapped for its enlist cost and
 /// `seat` the attacking player. Appended.
 pub const ENLISTS: u8 = 34;
+/// A player or a permanent is about to do a keyword action that an effect has something in place of (CR 614.1a):
+/// `a` the permanent that would explore or connive, 0 for a player who would scry, `seat` its controller or that
+/// player, and `c` the replacement qualifier of the action with the number of cards above its low byte. Never
+/// written: it is staged alone, only where such an effect is there. Appended.
+pub const ABOUT_TO: u8 = 36;
 
 /// Whether `k` is an act that a program records with the one `DESIGNATE` id for the acts of a player:
 /// the kinds from 23 to [`ROLLED`] that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
@@ -194,4 +199,5 @@ pub const ALL: &[(u8, &str)] = &[
     (CREWS, "CREWS"),
     (SADDLES, "SADDLES"),
     (ENLISTS, "ENLISTS"),
+    (ABOUT_TO, "ABOUT_TO"),
 ];

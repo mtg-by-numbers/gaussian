@@ -1,0 +1,114 @@
+# p1 casts a sorcery (Oracle id ad5ff61f) on nine creature cards with total power 10 and copies it (Oracle id a1f55890). Any
+# candidate that leaves the other picks an answer within the total may be a new target of the copy, also one that another
+# pick has; one with so much power that none is left may not (CR 707.10c, 115.7e, 601.2c). The copy returns its nine, the
+# sorcery then the one left.
+scenario a-real-copy-of-a-nine-target-total-takes-new-targets-that-keep-to-it
+cites 707.10c 601.2c
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy cast target choose oracle
+def "Stand-in Reunion" oracle ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Husk" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Stand-in Giant" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 hand "Stand-in Reunion" as @reunion
+card p1 hand "Echo Charm" as @echo
+card p1 graveyard "Moss Bear" as @b1
+card p1 graveyard "Moss Bear" as @b2
+card p1 graveyard "Moss Bear" as @b3
+card p1 graveyard "Moss Bear" as @b4
+card p1 graveyard "Moss Bear" as @b5
+card p1 graveyard "Moss Bear" as @b6
+card p1 graveyard "Stand-in Husk" as @z1
+card p1 graveyard "Stand-in Husk" as @z2
+card p1 graveyard "Stand-in Husk" as @z3
+card p1 graveyard "Stand-in Husk" as @z4
+card p1 graveyard "Stand-in Giant" as @giant
+mana p1 {5}{W}{W}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reunion
+p1 choose target @b1
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+p1 choose target @b5
+
+[expect]
+offered target @z1
+not-offered target @b6
+not-offered target @giant
+offered choose done
+
+[actions]
+p1 choose target @z1
+p1 choose target @z2
+p1 choose target @z3
+p1 choose target @z4
+p1 cast @echo target @reunion
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @b1
+offered target @b2
+offered target @b6
+offered target @z1
+not-offered target @giant
+
+[actions]
+p1 choose target @b6
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+p1 choose target @b5
+
+[expect]
+offered target @z1
+not-offered target @b1
+
+[actions]
+p1 choose target @z1
+p1 choose target @z2
+p1 choose target @z3
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b6 battlefield
+zone @b2 battlefield
+zone @b5 battlefield
+zone @z1 battlefield
+zone @z4 battlefield
+zone @b1 graveyard
+zone @reunion stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 battlefield
+zone @giant graveyard

@@ -20,7 +20,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone;
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{PART, Paid, cant_give, event, gives_watched};
+use super::{PART, Paid, Whose, cant_give, event, gives_watched};
 
 /// How many cards `seat` holds.
 pub(super) fn hand_len<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -43,6 +43,7 @@ pub(super) fn hand_len<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    whose: Whose,
 ) -> bool {
     // Engine point (CR 118.3): wrong, an empty hand cannot pay it.
     if gx_state::mutant::on("discard-hand-needs-a-card") && hand_len(cx, seat) == 0 {
@@ -63,7 +64,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                     .get(usize::from(si))
                     .is_some_and(|s| !zone::no_card(s, r.n))
             });
-            !card.is_some_and(|si| cant_give(cx, (leg::DISCARD, 1), usize::from(si), seat))
+            !card.is_some_and(|si| cant_give(cx, (leg::DISCARD, 1), usize::from(si), (seat, whose)))
         })
 }
 
@@ -76,7 +77,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     ab: &Ability<'_>,
     (seat, nx): (u8, u8),
 ) -> Result<Paid, StepError> {
-    if !payable(cx, seat) {
+    if !payable(cx, seat, Whose::Now) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;

@@ -234,6 +234,25 @@ pub(super) fn stack_mana_value(
     }
 }
 
+/// The mana value of the spell with entry `e` cast for `x`, whole: the entry holds no more than 255 (CR 202.3e, 107.3).
+/// `x` is `None` of an object that is no spell on the stack. Known limit: a spell that left the stack is known by its
+/// entry alone, so its value stays at 255 for a trigger that still waits (CR 608.2h).
+pub fn whole_mana_value(
+    prog: &dyn Program,
+    patches: &[gx_state::store::d11_copy_faces::Patch],
+    e: &ChEntry,
+    x: Option<u32>,
+) -> u32 {
+    let held = u32::from(e.mana_value);
+    // Engine point (CR 202.3e): wrong, a mana value is 255 at most.
+    if held != u32::from(u8::MAX) || gx_state::mutant::on("mana-value-stops-at-255") {
+        return held;
+    }
+    let of_x = x.map_or(0, |x| x.saturating_mul(x_times(prog, e.copy).into()));
+    let face = u32::from(super::own_mana_value(prog, patches, e.copy));
+    held.max(face.saturating_add(of_x))
+}
+
 /// A slot's `cast_as` byte for a spell cast for its alternative cost from
 /// the graveyard (`gx_core::control::cast::origin::FLASHBACK`, CR 118.9).
 const FLASHBACK: u8 = 8;

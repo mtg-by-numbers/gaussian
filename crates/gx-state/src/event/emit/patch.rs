@@ -142,7 +142,8 @@ const ROW_SIZE: u32 = 1 << 24;
 
 /// The `b` of the `PatchAdd` row that makes patch `b`, for what reads the batch before it is written: the template,
 /// or a size, whose patch has no template, as two bytes; and the parent above them. A number past a byte is the
-/// nearest that fits. The fold reads the payload alone.
+/// nearest that fits. The fold reads the payload, but of a row with [`super::CE_ADD_MADE`], which has none: a mark
+/// that a replacement adds to a creation it changed (CR 707.8a).
 pub fn patch_row(b: &PatchBody) -> u32 {
     let byte = |n: i16| u32::from(n.clamp(-128, 127) as i8 as u8);
     let low = match b.size {
@@ -271,10 +272,16 @@ impl<B: MarkOps> Regions<'_, B> {
             parent,
             template,
             size,
-        } = payload
-            .get(ev.a as usize..)
-            .and_then(patch_body_from_words)
-            .ok_or(bad)?;
+        } = if ev.flags() & super::ce::ADD_MADE != 0 {
+            patch_from_row(ev).map(|p| PatchBody {
+                parent: p.parent,
+                template: p.template,
+                size: None,
+            })
+        } else {
+            payload.get(ev.a as usize..).and_then(patch_body_from_words)
+        }
+        .ok_or(bad)?;
         let (power, toughness) = size.unwrap_or((0, 0));
         self.patch_hold_save(parent, K::PatchAdd, ev.batch)?;
         self.save_patch(row, ev.batch)?;

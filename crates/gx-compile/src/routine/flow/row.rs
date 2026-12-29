@@ -449,6 +449,7 @@ pub(crate) fn caused(
         CausedBy::You => i16::from(seat::YOU),
         CausedBy::Opponent => i16::from(seat::OPPONENT),
         CausedBy::EventPlayer => cond::CAUSED_BY,
+        CausedBy::AnythingButPlay => cond::CAUSED_UNPLAYED,
     };
     // Test-only wrong compile: whatever the cause is.
     let f = f.filter(|_| !crate::toggle::on("caused-by-any-spell"));

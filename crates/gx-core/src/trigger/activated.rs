@@ -68,19 +68,24 @@ pub(crate) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     observe(cx, (source, stack_obj.to_u32()), seat, sort)
 }
 
-/// Observes the row of an ability of `source`, `on_stack` there or 0, as a batch of its own.
-fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The row of the ability of `source`, `on_stack` there or 0, that `seat` activated.
+pub(super) fn row((source, on_stack): (u32, u32), seat: u8, sort: u8) -> Event {
+    Event::new(K::Act, 0)
+        .with_a(source)
+        .with_b(on_stack)
+        .with_c(u32::from(sort))
+        .with_seat(seat)
+        .with_cause(act_kind::ACTIVATED)
+}
+
+/// Observes the [`row`] of an ability as a batch of its own.
+pub(super) fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (source, on_stack): (u32, u32),
     seat: u8,
     sort: u8,
 ) -> Result<(), StepError> {
-    let row = Event::new(K::Act, 0)
-        .with_a(source)
-        .with_b(on_stack)
-        .with_c(u32::from(sort))
-        .with_seat(seat)
-        .with_cause(act_kind::ACTIVATED);
+    let row = row((source, on_stack), seat, sort);
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let env = &mut *cx.env;
     super::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &[row])

@@ -342,6 +342,23 @@ fn stage_record<G: EmitStore + Source>(
     Ok(true)
 }
 
+/// A free patch id that no row of the batch takes.
+pub(crate) fn new_patch<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &Rows<'_>,
+) -> Result<u8, ReplError> {
+    let mut taken = [0u32; 4];
+    for r in rows.rows() {
+        if r.event_kind() == Some(K::PatchAdd)
+            && let Some(i) = r.c().checked_sub(1)
+            && let Some(w) = taken.get_mut(i as usize / 32)
+        {
+            *w |= 1 << (i % 32);
+        }
+    }
+    crate::exec::faces::free_patch_id(g, &taken).ok_or(ReplError::Staging)
+}
+
 /// Makes the record at `first`, that of the last answer, name the exceptions `template` too: they are part of
 /// what the copy is (CR 707.9a, 707.9b), over those the copied permanent has. The row that makes them goes in
 /// before the move at `mi`, as with a token that enters with some; whether one did. A record of an earlier
@@ -360,16 +377,7 @@ fn stage_exceptions<G: EmitStore + ?Sized>(
         return Ok(false);
     }
     let v = rows.rows().get(first).ok_or(ReplError::Staging)?.b;
-    let mut taken = [0u32; 4];
-    for r in rows.rows() {
-        if r.event_kind() == Some(K::PatchAdd)
-            && let Some(i) = r.c().checked_sub(1)
-            && let Some(w) = taken.get_mut(i as usize / 32)
-        {
-            *w |= 1 << (i % 32);
-        }
-    }
-    let id = crate::exec::faces::free_patch_id(g, &taken).ok_or(ReplError::Staging)?;
+    let id = new_patch(g, rows)?;
     let body = PatchBody {
         parent: copy_val::patch(v),
         template,

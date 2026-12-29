@@ -89,6 +89,7 @@ pub(super) fn terms(x: &PlayTerms, c: &mut Compiled, t: &Text<'_>) -> Result<Per
             GrantUntil::NextTurnCombatEnds => until::END_OF_COMBAT_ON_YOUR_NEXT_TURN,
             GrantUntil::AnotherExiled => until::ANOTHER_IS_EXILED,
             GrantUntil::TurnsExilerAttacked => until::TURNS_ITS_EXILER_ATTACKED,
+            GrantUntil::WhileSourceControlled => until::ITS_EXILER_IS_CONTROLLED,
         },
         cast_only: x.cast_only,
         price: match x.price {
@@ -116,7 +117,9 @@ pub(super) fn terms(x: &PlayTerms, c: &mut Compiled, t: &Text<'_>) -> Result<Per
 pub(super) fn reads_exiler(x: &PlayTerms) -> bool {
     matches!(
         x.until,
-        GrantUntil::AnotherExiled | GrantUntil::TurnsExilerAttacked
+        GrantUntil::AnotherExiled
+            | GrantUntil::TurnsExilerAttacked
+            | GrantUntil::WhileSourceControlled
     )
 }
 

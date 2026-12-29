@@ -47,10 +47,14 @@ pub(super) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     who: Who,
 ) -> bool {
     match l.kind {
-        spell_legs::DISCARD_HAND => !discard_hand::payable(cx, who.0),
+        spell_legs::DISCARD_HAND => {
+            let whose = event::whose(cx, (who.1, l));
+            !discard_hand::payable(cx, who.0, whose)
+        }
         // A view that cannot be pulled proves no prohibition.
         spell_legs::SACRIFICE_ALL => set(cx, l, who).is_ok_and(|set| {
-            !members(&set, 0).all(|si| moved::sacrifice_payable(cx, who.0, si as u16))
+            let whose = event::whose(cx, (who.1, l));
+            !members(&set, 0).all(|si| moved::sacrifice_payable(cx, who.0, si as u16, whose))
         }),
         _ => false,
     }

@@ -36,11 +36,16 @@ count p1 exile 1
 p1 op DESTROY @y
 
 [expect]
+count p2 battlefield 1
+
+[actions]
+p1 pass
+
+[expect]
 stack 0
 count p1 exile 1
 
 [actions]
-p1 pass
 p2 cast @z target @x
 p2 pass
 p3 pass

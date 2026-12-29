@@ -358,6 +358,7 @@ impl Driver<'_> {
         self.name_made(a)?;
         self.pay_before_answer(at, a)?;
         let held = self.holds_choice_payment(at, a);
+        self.note_no_target(at, a)?;
         let res = match a {
             _ if self.answer_form(a)? => Ok(()),
             Act::Pass(p) => self.pass(*p),

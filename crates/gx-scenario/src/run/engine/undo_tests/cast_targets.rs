@@ -34,3 +34,30 @@ fn a_look_at_targets_from_the_stack_leaves_no_trace() {
         "601/a-real-spell-in-exile-is-offered-for-a-target-that-shrinks-as-it-is-cast",
     );
 }
+
+/// A permission to cast a card from another zone leaves it an alternative cost of its own (CR 118.9): a sneak cost paid
+/// from a graveyard, and an evoke cost from the top of a library.
+#[test]
+fn a_cards_own_cost_paid_by_permission_is_undone_forked_and_saved() {
+    each_action_undone_and_forked(
+        "702/a-real-sneak-card-is-cast-from-the-graveyard-in-the-declare-blockers-step",
+    );
+    each_action_undone_and_forked(
+        "702/a-real-evoke-card-is-cast-from-the-top-of-the-library-for-its-evoke-cost-alone",
+    );
+}
+
+/// The cost that a target adds or takes off is asked for with the card on the stack (CR 601.2a, 601.2f), and that
+/// look leaves nothing behind.
+#[test]
+fn a_cost_by_a_target_that_changes_with_the_cast_is_undone_forked_and_saved() {
+    each_action_undone_and_forked(
+        "601/a-real-spell-in-a-graveyard-is-offered-at-the-lower-cost-of-a-target-that-loses-shroud-as-it-is-cast",
+    );
+    each_action_undone_and_forked(
+        "601/a-real-spell-in-a-graveyard-is-not-offered-when-only-the-target-with-an-added-cost-is-left-as-it-is-cast",
+    );
+    each_action_undone_and_forked(
+        "601/a-real-spell-that-costs-less-for-a-white-target-is-offered-for-one-that-its-cast-makes-legal",
+    );
+}

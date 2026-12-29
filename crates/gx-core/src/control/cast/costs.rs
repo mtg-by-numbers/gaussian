@@ -324,7 +324,7 @@ fn cant_happen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         spell_legs::FORAGE => leg::SACRIFICE,
         k => k,
     };
-    costs::cant_give(cx, (gives, l.n), si, seat)
+    costs::cant_give(cx, (gives, l.n), si, (seat, costs::Whose::Own))
 }
 
 /// Whether some replacement watches the event that pays leg `l`, so that
@@ -596,7 +596,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let check = watched(cx, &l)?;
     let obj = fits(cx, o, seat, &l, usize::from(si), check).ok_or(StepError::OutOfRange)?;
     let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
-    let ev = match event::of(cx, (l.kind, l.n), obj, super::several::by(o, seat)) {
+    let ev = match event::paying(cx, (l.kind, l.n), obj, super::several::by(o, seat)) {
         Some(ev) if l.part().does != Does::Show => ev,
         // CR 701.4a: what is shown stays where it is.
         shown => return super::behold_leg::behold(cx, f, shown),

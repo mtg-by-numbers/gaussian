@@ -1,0 +1,44 @@
+# 19becb14 has flashback {3}{B} from be2b3954 and costs {3} less for a white target. 9d3931a2 is white and has
+# protection from black with seven cards in p1's graveyard; once 19becb14 is on the stack there are six (CR 601.2a,
+# 601.2c), and it may be chosen, for {B} (CR 601.2f).
+scenario a-real-spell-that-costs-less-for-a-white-target-is-offered-for-one-that-its-cast-makes-legal
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast targeting cost oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Curse" oracle 19becb14-3774-4732-b792-d2d0e5a94b35
+def "Late Bird" oracle 9d3931a2-baba-4e6e-b923-44df00900e51
+def "Back Fire" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+
+[setup]
+card p1 battlefield "Back Fire"
+card p1 battlefield "Late Bird" as @c
+card p1 graveyard "White Curse" as @s
+card p1 graveyard "Ash Bear" x 6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s given-flashback
+
+[actions]
+p1 cast @s as given-flashback target @c
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard

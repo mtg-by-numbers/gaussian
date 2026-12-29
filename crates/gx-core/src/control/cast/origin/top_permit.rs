@@ -64,7 +64,7 @@ use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 
 use super::super::{Listing, SlotWalk, header_byte, operand};
 use super::spend::Spend;
-use super::{FREE_HAND, GRAVE_TYPE, TOP, printed_testable};
+use super::{FREE_HAND, GRAVE_TYPE, TOP, own_ways, printed_testable};
 use crate::control::{Ctx, GameStore, StepError, player_rules};
 use crate::legal::{Sink, class, code};
 use crate::marks::{link::PERMIT_TYPES as TYPES, used_rows};
@@ -641,8 +641,8 @@ fn push<
             return true;
         }
         // The printed hybrid and Phyrexian symbols are paid as the cost's own (CR 107.4e).
-        let printed_cost = !gx_state::mutant::on("permit-top-skips-flex");
-        let ok = castable(cx, seat, (slot, card, 0), &spell, memo, printed_cost);
+        let own = !gx_state::mutant::on("permit-top-skips-flex");
+        let ok = castable(cx, seat, (slot, card, 0), &spell, memo, own);
         // CR 611.2c: a rule that grants a keyword is cast in its own mode.
         return !ok
             || (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
@@ -699,7 +699,8 @@ fn push<
 }
 
 /// Whether the card may be cast now as the face `at` names by the permission, the printed cast's
-/// tests with `spell`'s cost (CR 601.2f, 601.2g, 601.3).
+/// tests with `spell`'s cost (CR 601.2f, 601.2g, 601.3): `own` when the permission leaves the cost to the card
+/// ([`own_ways`]).
 fn castable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -713,13 +714,16 @@ fn castable<
     (slot, card, face): (u16, u16, u8),
     spell: &gx_prog::spell::Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
-    printed_cost: bool,
+    own: bool,
 ) -> bool {
     let printed = cx.env.derive.prog.face(card, face);
     if printed.types & super::super::UNCASTABLE != 0 {
         return false;
     }
-    printed_testable(cx, seat, (slot, card), spell, memo, printed_cost, face).unwrap_or(false)
+    if own {
+        return own_ways(cx, seat, (slot, card, face), spell, memo);
+    }
+    printed_testable(cx, seat, (slot, card), spell, memo, false, face).unwrap_or(false)
 }
 
 /// What a cast operand's face nibble and mode make of its frame: the face the

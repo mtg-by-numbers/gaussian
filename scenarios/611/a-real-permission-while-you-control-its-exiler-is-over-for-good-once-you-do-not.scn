@@ -1,0 +1,97 @@
+# A real creature (Oracle id e1626880) dealt combat damage to a player and exiled the top card of its controller's
+# library, to be played while they control it. They may in later turns. Another player takes the creature, and then
+# they can't; they get it back, and still can't (CR 611.2b). The card it exiles after that is another permission.
+scenario a-real-permission-while-you-control-its-exiler-is-over-for-good-once-you-do-not
+cites 611.1 607.2a
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger combat exile cast duration control oracle multiplayer
+def "Stand-in Sergeant" oracle e1626880-0fa3-441a-9978-b293fc87c418
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Dread Beast" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Sergeant" as @one
+card p4 battlefield "Dread Beast" as @beast
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @aid
+card p1 library "Quick Aid" as @next
+card p1 library "Quick Aid" as @last
+card p1 library "Quick Aid" as @late
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aid exile
+castable-impulse @aid
+
+[actions]
+p1 pass-to p4 upkeep
+p4 pass
+
+[expect]
+castable-impulse @aid
+
+[actions]
+p1 op EXCHANGE_CONTROL @one @beast
+
+[expect]
+not-castable-impulse @aid
+
+[actions]
+p1 op EXCHANGE_CONTROL @one @beast
+
+[expect]
+zone @aid exile
+not-castable-impulse @aid
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @last exile
+castable-impulse @last
+not-castable-impulse @aid

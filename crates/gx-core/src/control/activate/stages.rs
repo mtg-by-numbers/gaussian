@@ -295,7 +295,8 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 106.12a: the pool before the routine runs is what its mana is
     // measured against, for the "tapped for mana" triggers below; with none
     // in the program `tap_for_mana` does nothing, so neither is read.
-    let heard = ab.tap && cx.env.derive.prog.has_mana_trigger();
+    let asked = gx_prog::rare::MANA_TRIGGER | gx_prog::rare::ACTIVATED;
+    let heard = ab.tap && cx.env.derive.prog.rare() & asked != 0;
     let pool = heard.then(|| crate::mana::pool(cx.g, seat));
     // `ctx.active` is the active seat (CR 102.1), not the priority holder.
     let active = crate::control::step::active(cx.g);
@@ -351,6 +352,13 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             }
             cx.set(at + CURSOR, 1, u64::from(pc))?;
             cx.set(at + PART, 1, u64::from(iter))?;
+            // Engine point (CR 106.12a): the mana made before the choice is forgotten.
+            if let Some(pool) = pool
+                && !gx_state::mutant::on("mana-before-a-replacement-choice-forgotten")
+            {
+                let made = earlier | mana_trigger::produced(cx.g, seat, &pool);
+                cx.set(at + super::HEARD, 1, u64::from(made))?;
+            }
             return Ok(Flow::Continue);
         }
         Err(e) => return stopped(cx, f, e, (pc, earlier), pool.map(|p| (seat, p))),
@@ -361,6 +369,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // continues.
     if let Some(pool) = pool {
         let produced = earlier | mana_trigger::produced(cx.g, seat, &pool);
+        crate::trigger::tapped::heard(cx, src, seat, produced != 0)?;
         if produced != 0 && cx.env.derive.prog.has_mana_trigger() {
             // The rows run in a stage of their own, so one that chooses a type
             // can stop for the option and go on from it.

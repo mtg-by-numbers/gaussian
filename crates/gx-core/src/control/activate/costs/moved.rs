@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore};
-use super::cant_give;
+use super::{Whose, cant_give};
 
 /// Whether a cost of `ab` takes its own source away as it is paid: sacrificed
 /// as "this" (CR 701.21a) or moved to its owner's hand or to exile (CR 118.3,
@@ -100,6 +100,7 @@ pub(super) fn sacrifice_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    whose: Whose,
 ) -> bool {
     if cx.pull(ViewId::Chars).is_err() {
         return true;
@@ -111,5 +112,5 @@ pub(super) fn sacrifice_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if taken && !gx_state::mutant::on("payment-sacrifices-taken-source") {
         return false;
     }
-    !cant_give(cx, (leg::SACRIFICE, 1), usize::from(slot), seat)
+    !cant_give(cx, (leg::SACRIFICE, 1), usize::from(slot), (seat, whose))
 }

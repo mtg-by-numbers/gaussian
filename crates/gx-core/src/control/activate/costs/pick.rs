@@ -23,7 +23,7 @@ use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ctx, FrameKind, GameStore, player_rules};
 use super::super::SLOT_WORDS;
 use super::outer::{self, Further};
-use super::{Outer, POOL_LEGS, event, tap, yard};
+use super::{Outer, POOL_LEGS, Whose, event, tap, yard};
 
 /// Who pays: the activator, the source slot, whether the source is removed
 /// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
@@ -51,6 +51,8 @@ struct FitCtx {
     /// Some replacement watches the event that pays the leg, so it may be one
     /// that can't happen to a candidate (CR 614.17b); asked once, not for each.
     watched: bool,
+    /// Who causes that event.
+    whose: Whose,
 }
 
 fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -112,6 +114,11 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         event::gives_watched(cx, l.kind)
     };
+    let whose = if watched && !taps {
+        event::whose(cx, (me, l))
+    } else {
+        Whose::Now
+    };
     let spent = if taps { 0 } else { tapped_to_pay(cx, l) };
     let further = around(cx, me, l);
     let exclude_me = no_me || p.has(flag::OTHER);
@@ -129,6 +136,7 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         p,
         taps,
         watched,
+        whose,
     }
 }
 
@@ -218,7 +226,7 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
-    if fcx.watched && !fcx.taps && event::cant_give(cx, (l.kind, l.n), si, who.0) {
+    if fcx.watched && !fcx.taps && event::cant_give(cx, (l.kind, l.n), si, (who.0, fcx.whose)) {
         return false;
     }
     let prog = cx.env.derive.prog;

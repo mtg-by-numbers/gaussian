@@ -21,6 +21,8 @@ group! {
     LandThatCantEnterOffered,
     /// "Creature cards in graveyards can't enter" reads the permanent the card would be, not the card (CR 712.6a).
     ZoneBanReadsThePermanent,
+    /// A face-down entry skips reading the card as it lies in its zone under a zone-card ban (CR 101.2, 614.17).
+    FaceDownZoneBanSkipsCard,
     /// A maximum hand size that is changed is no maximum (CR 402.2).
     ChangedHandSizeIsNone,
     /// Of two rules that set a maximum hand size the older one counts (CR 613.11).
@@ -83,6 +85,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LandPlayBanUnread, "land-play-ban-unread"),
     (M::LandThatCantEnterOffered, "land-that-cant-enter-offered"),
     (M::ZoneBanReadsThePermanent, "zone-ban-reads-the-permanent"),
+    (M::FaceDownZoneBanSkipsCard, "face-down-zone-ban-skips-card"),
     (M::ChangedHandSizeIsNone, "changed-hand-size-is-none"),
     (M::OldestHandSizeCounts, "oldest-hand-size-counts"),
     (
@@ -218,6 +221,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-land-card-in-a-graveyard-is-no-creature-card-though-lands-on-the-battlefield-are",
             "a-card-returned-from-a-graveyard-is-read-as-it-lies-there",
         ],
+    ),
+    (
+        M::FaceDownZoneBanSkipsCard,
+        &["101.2", "614.17"],
+        &["a-creature-card-in-a-graveyard-cannot-return-face-down-as-a-land"],
     ),
     (M::ChangedHandSizeIsNone, &["402.2"], &[HAND]),
     (M::ExemptLegendStillCounted, &["704.5j"], &[TOKENS]),
@@ -400,6 +408,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LandThatCantEnterOffered, "gx-core::control::land"),
     (
         M::ZoneBanReadsThePermanent,
+        "gx-core::replace::program_filter",
+    ),
+    (
+        M::FaceDownZoneBanSkipsCard,
         "gx-core::replace::program_filter",
     ),
     (M::ChangedHandSizeIsNone, "gx-core::control::player_rules"),

@@ -319,7 +319,7 @@ fn lower_alt(
     let (paid_targets, printed) = branch_parts(field(x, "paid"), "cost branch fields")?;
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "cost branch fields")?;
     let (targets, prefix, shift) = alt_targets(&paid_targets, &unpaid_targets)?;
-    // CR 608.2c, 702.96a: "each [object] ... those" reads the group of the paid text.
+    // CR 608.2c, 702.96a: "each [object] ... those" reads the group of the text that is used.
     let marked = super::result_set::body(printed)?;
     let paid_body = marked.as_ref().unwrap_or(printed);
     let paid_shifted = (shift > 0).then(|| shift_from(paid_body, prefix as i64, shift as i64));
@@ -332,7 +332,12 @@ fn lower_alt(
     if let Some(m) = &marked {
         crate::fields::read_rewritten(since, printed, m);
     }
-    let unpaid = program(unpaid_body)?;
+    let since = crate::fields::mark();
+    let single = super::result_set::body(unpaid_body)?;
+    let unpaid = program(single.as_ref().unwrap_or(unpaid_body))?;
+    if let Some(m) = &single {
+        crate::fields::read_rewritten(since, unpaid_body, m);
+    }
     // Scoped wrong lowering (CR 702.148): the cleaved spell keeps its text.
     if name == "cleave" && crate::toggle::on("cleave-keeps-text") {
         paid = unpaid.clone();

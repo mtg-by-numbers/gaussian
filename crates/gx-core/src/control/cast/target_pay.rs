@@ -86,7 +86,7 @@ fn plain_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
 ) -> Result<bool, StepError> {
     let mut memo = Listing::<true, FLEX>::new();
     let seat = who.1;
-    let red = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
+    let red = super::origin::untargeted_reduction(cx, seat, slot, (card, face))?;
     run(cx, f, who, (recs, spell), sink, |cx, more| {
         let mut own = red;
         for (r, p) in own.iter_mut().zip(more) {

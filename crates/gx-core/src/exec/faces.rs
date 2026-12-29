@@ -21,7 +21,7 @@ use gx_view::ce::part::{Face, copy_val};
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
-mod mark;
+pub(crate) mod mark;
 mod size;
 pub(in crate::exec) mod turn;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};

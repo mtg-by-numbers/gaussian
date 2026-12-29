@@ -91,3 +91,11 @@ fn an_aura_that_cannot_return_is_undone_forked_and_saved() {
         each_action_undone_and_forked(board);
     }
 }
+
+/// A card that can't be manifested goes from the library to the graveyard (CR 701.40f, 701.62a).
+#[test]
+fn a_card_that_cannot_be_manifested_is_undone_forked_and_saved() {
+    each_action_undone_and_forked(
+        "701/a-real-card-that-cannot-be-manifested-goes-to-the-graveyard-with-the-other",
+    );
+}

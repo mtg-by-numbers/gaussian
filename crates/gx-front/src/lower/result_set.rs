@@ -521,7 +521,11 @@ pub(in crate::lower) fn body(b: &Value) -> Swap<Value> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, x) in out.iter_mut().enumerate() {
-        if let Some(new) = map_node(x, &mut |n| affected(ins, j, n))? {
+        let mut read = |n: &Value| match super::results::resolve(ins, j, n)? {
+            None => affected(ins, j, n),
+            marked => Ok(marked),
+        };
+        if let Some(new) = map_node(x, &mut read)? {
             *x = new;
             changed = true;
         }

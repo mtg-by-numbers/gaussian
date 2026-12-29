@@ -35,6 +35,7 @@ p4 pass
 zone @three hand
 
 [actions]
+p3 choose @three
 p4 choose @four
 
 [expect]

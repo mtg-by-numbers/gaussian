@@ -116,6 +116,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "cards-picked-for-different-names-have-no-name-of-a-split-card-among-them",
             "a-split-card-is-picked-by-the-mana-value-of-both-halves",
             "a-real-search-finds-cards-of-different-names-only",
+            "a-real-death-puts-permanent-cards-of-total-mana-value-four-onto-the-battlefield",
             "a-creature-of-each-power-is-chosen-and-the-others-are-destroyed",
             "creatures-of-different-powers-are-picked-one-of-each-power",
             "cards-of-different-mana-values-return-one-of-each",

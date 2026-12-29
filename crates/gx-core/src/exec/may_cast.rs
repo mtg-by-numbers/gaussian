@@ -117,12 +117,31 @@ impl Exec<'_> {
             return Ok(());
         }
         let seat = Self::seat(g, who, pc, op)?;
+        let held = |p: (&Permit, u16)| p.0.until == until::ITS_EXILER_IS_CONTROLLED;
+        if self.permit_row(g, Self::imm(i)).is_some_and(held) && !self.holds_source(g, seat) {
+            return Ok(());
+        }
         let ev = self.permission(g, (obj, seat), Self::imm(i), (pc, op))?;
         let another = |p: (&Permit, u16)| p.0.until == until::ANOTHER_IS_EXILED;
         if self.permit_row(g, Self::imm(i)).is_some_and(another) {
             self.end_earlier(g, (obj, (ev.b >> 16) as u16), pc)?;
         }
         self.stage(ev, pc)
+    }
+
+    /// Whether "for as long as you control this" begins for `seat` (CR 611.2b): the source is theirs, and has
+    /// been since the ability triggered.
+    #[cold]
+    fn holds_source<G: EmitStore>(&self, g: &mut G, seat: u8) -> bool {
+        let source = self.ctx_of(Ctx::Source);
+        // Engine point (CR 611.2b): wrong, nobody asks as the ability resolves.
+        gx_state::mutant::on("permit-begins-without-its-exiler")
+            || permit::controls(&g.regions_ref(), seat, source)
+                && !crate::act::while_over::is_over(
+                    g,
+                    self.stack_obj,
+                    gx_state::event::emit::dur::WHILE_CONTROLLED,
+                )
     }
 
     /// Ends the permissions with the mark `value`, one player's, on the cards but `obj` that the source of

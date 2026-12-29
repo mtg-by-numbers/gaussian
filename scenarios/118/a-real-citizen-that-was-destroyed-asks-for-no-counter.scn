@@ -1,0 +1,29 @@
+scenario a-real-citizen-that-was-destroyed-asks-for-no-counter
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger mana cost oracle
+def "Shared Citizen" oracle e11839d5-99fe-4cc8-802e-be669ad274ee
+
+[setup]
+card p1 battlefield "Shared Citizen" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass-to p2 main1
+p1 op DESTROY @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+stack 0
+pool p2 0

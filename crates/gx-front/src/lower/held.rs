@@ -42,8 +42,8 @@
 //! `7d309b18` may put the card it exiled onto the battlefield. It asks also for an Aura that nothing can hold,
 //! which can't be chosen (CR 608.2d). Off until that is tested before the question.
 //!
-//! `eef50ef8` comes back after it was sacrificed for its own cost. When a rule exiles it instead, it is not found
-//! and stays in exile, and it should come back (CR 400.7j). Off until the cost keeps what the card became.
+//! `5f143d87` may play a card for as long as its player controls it, and has two faces. No board has shown yet that
+//! the permission lasts as it transforms and ends as it leaves (CR 611.2b, 701.27a). Off until one does.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -76,9 +76,14 @@ const TOKEN_GONE: &str = "engine:a reveal of the library a token went into (CR 1
 /// The refusal of a card that offers to put an Aura that nothing can hold.
 const AURA_UNHELD: &str = "compile:an Aura offered that nothing can hold (CR 608.2d)";
 
-/// The refusal of a card that follows itself from a cost only into the graveyard.
-const COST_EXILED: &str =
-    "engine:a card exiled as it was sacrificed for its cost is lost (CR 400.7j)";
+/// The refusal of a card with two faces whose permission lasts while it is controlled, until boards show it.
+const PERIOD_OF_TWO_FACES: &str =
+    "engine:a permission that lasts while a card with two faces is controlled (CR 611.2b)";
+
+/// The refusal of a creature that its own text moves in place of a loss: where it would die at the same time, a
+/// player chooses which move it makes (its ruling of 2017-02-09), and the text is followed after all of the check.
+const MOVED_TWICE: &str =
+    "engine:an object moved in place of a loss that would die with it (CR 704.3, 614.6)";
 
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
@@ -99,7 +104,8 @@ const HELD: &[(&str, &str)] = &[
     ("ec5dc165-c760-4060-99fb-ec50f87374cb", COUNTERS_BANNED),
     ("fd26127d-6807-41e3-9dcf-20ef257d71d3", TOKEN_GONE),
     ("7d309b18-8dc5-41ee-888c-e275761029e7", AURA_UNHELD),
-    ("eef50ef8-958b-4f5c-b261-16926d9fe672", COST_EXILED),
+    ("5f143d87-35fb-40e3-94ae-f85cfff9adb5", PERIOD_OF_TWO_FACES),
+    ("472efb69-47c8-4c93-b60a-f6dba4364b8c", MOVED_TWICE),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

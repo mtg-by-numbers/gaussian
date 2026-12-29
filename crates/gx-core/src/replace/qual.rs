@@ -52,6 +52,9 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     if ev.event_kind() != Some(K::ZoneMove) {
         return own_row_ok(g, e, ev);
     }
+    if e.qualifier == qual::CREATED_FIRST {
+        return super::copy_host::first(g, e, ev);
+    }
     if matches!(e.qualifier, qual::UNCAST | qual::UNCAST_CARD) {
         return uncast(g, ev, e.qualifier == qual::UNCAST_CARD);
     }
@@ -104,6 +107,11 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
         Some(r) => r.causes & cause != 0,
         None if e.qualifier == qual::LATER_DRAW => {
             ev.event_kind() == Some(K::Draw) && super::drawn::later(g, ev)
+        }
+        None if (qual::EXPLORES..=qual::SCRIES).contains(&e.qualifier) => {
+            // Engine point (CR 614.1a): wrong, whichever action it is.
+            let any = gx_state::mutant::on("keyword-action-of-any-kind");
+            super::drawn::is_about_to(ev) && (any || ev.c() & 0xFF == u32::from(e.qualifier))
         }
         None if e.qualifier == qual::DRAWN_BEFORE => {
             ev.event_kind() == Some(K::Draw) && super::drawn::after_one(g, ev)

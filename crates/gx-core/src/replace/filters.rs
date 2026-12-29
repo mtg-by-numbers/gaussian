@@ -52,6 +52,11 @@ pub fn affected(ev: &Event) -> Affected {
             Affected::Seat(ev.b.trailing_zeros() as u8)
         }
         Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
+        // A keyword action that is about to be done, of a permanent or of a player.
+        Some(K::Act) if super::drawn::is_about_to(ev) => match ev.a {
+            0 => Affected::Seat(ev.seat()),
+            o => Affected::Obj(o),
+        },
         // The one designation of an object that an entry asks for (`qual::SUSPECTED`, CR 701.60a).
         Some(K::Designate) if super::qual::suspects(ev) => Affected::Obj(ev.a),
         Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {

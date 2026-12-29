@@ -1,0 +1,57 @@
+# p1 casts a spell for X = 3 (Oracle id 562d71b9) that returns creature cards that each have a different
+# mana value of X or less. Of two cards with mana value 2 only one can be a target, one with 3 beside it,
+# and never one with 5 (CR 601.2c, 202.3).
+scenario a-real-spell-returns-cards-that-each-have-a-different-mana-value
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag mana value graveyard x target oracle
+def "Stand-in Dawn" oracle 562d71b9-1646-474e-9293-55da6947a758
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Rogue" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Stand-in Troll" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Stand-in Giant" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 hand "Stand-in Dawn" as @dawn
+card p1 graveyard "Moss Bear" as @bear
+card p1 graveyard "Stand-in Rogue" as @rogue
+card p1 graveyard "Stand-in Troll" as @troll
+card p1 graveyard "Stand-in Giant" as @giant
+mana p1 {3}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dawn x 3
+
+[expect]
+offered target @bear
+offered target @rogue
+offered target @troll
+not-offered target @giant
+
+[actions]
+p1 choose target @rogue
+
+[expect]
+not-offered target @bear
+offered target @troll
+
+[actions]
+p1 choose target @troll
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rogue battlefield
+zone @troll battlefield
+zone @bear graveyard
+zone @giant graveyard

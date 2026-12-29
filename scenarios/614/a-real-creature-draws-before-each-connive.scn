@@ -1,0 +1,62 @@
+# Four seats. Card B (Oracle id bec686dd-a9ea-4db5-bc20-8e40420b9a9b) has a creature p1 controls connive at the start of p1's combat: p1 draws a card first,
+# then it connives, once (CR 614.5, 614.6, 701.50a). An opponent's creature (Oracle id 4e60c38c) connives as ever.
+scenario a-real-creature-draws-before-each-connive
+cites 614.6 614.5
+source cr-rule 614.6
+seats 4
+format commander
+tag replace keyword oracle multiplayer
+def "Card B" oracle bec686dd-a9ea-4db5-bc20-8e40420b9a9b
+def "Alley Schemer" oracle 4e60c38c-cbf5-4ff7-8fff-634f7e3086cc
+
+[setup]
+card p1 battlefield "Card B" as @b2
+card p1 library "Filler Card" as @a
+card p1 library "Filler Card" as @b
+card p1 library "Filler Card" as @c
+card p1 library "Filler Card" x 5
+card p2 hand "Alley Schemer" as @theirs
+card p2 library "Filler Card" as @d
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p2 op MOVE @theirs battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d hand
+count p1 hand 0
+decision p2 choose
+
+[actions]
+p2 choose @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+zone @b hand
+zone @c library
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a graveyard
+counter @b2 +1/+1 1
+count p1 hand 1

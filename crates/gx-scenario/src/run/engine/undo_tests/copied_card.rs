@@ -12,6 +12,7 @@ fn copies_of_a_card_with_the_choice_open_are_undone_saved_and_loaded() {
         "707/a-real-sorcery-copies-an-exiled-card-three-times-and-each-copy-is-cast-or-not",
         "707/a-real-copy-that-waits-in-exile-is-no-target-exiled-card",
         "707/real-copies-that-wait-in-exile-are-not-counted-as-cards",
+        "707/a-real-double-faced-copys-token-waits-for-the-answer-to-another-aura",
     ] {
         each_action_undone_and_forked(name);
     }

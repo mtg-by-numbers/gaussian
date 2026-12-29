@@ -88,6 +88,8 @@ pub enum GrantUntil {
     /// While the card stays in exile, in each turn that the player attacked with the creature whose
     /// ability exiled it (CR 508.1k, 607.2a).
     TurnsExilerAttacked,
+    /// For as long as the player controls the ability's source, which exiled the card (CR 611.2b).
+    WhileSourceControlled,
 }
 
 /// What a cast by a permission costs (CR 118.9, 609.4b).

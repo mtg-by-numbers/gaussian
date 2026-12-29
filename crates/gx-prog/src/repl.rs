@@ -105,6 +105,14 @@ pub mod qual {
     pub const SACRIFICED: u8 = PUT_BY_EFFECT + 1;
     /// Cause `Exile` only (CR 701.13a), any zones.
     pub const EXILED: u8 = SACRIFICED + 1;
+    /// A permanent would explore (CR 701.44a).
+    pub const EXPLORES: u8 = 38;
+    /// A permanent would connive (CR 701.50a).
+    pub const CONNIVES: u8 = 39;
+    /// A player would scry at least one card (CR 701.22a).
+    pub const SCRIES: u8 = 40;
+    /// [`CREATED`], of the first tokens the player creates in the turn (CR 614.1a, 111.2).
+    pub const CREATED_FIRST: u8 = 41;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).
@@ -277,6 +285,8 @@ pub mod routine {
     pub const TOKEN_THAT_MANY: u16 = 0x200;
     /// The bits of a token rider's argument that are the rider index.
     pub const TOKEN_INDEX: u16 = 0x1FF;
+    /// A [`TOKEN_SWAP`] index that is no face: a copy of the permanent the source is attached to (CR 707.2).
+    pub const COPY_OF_HOST: u16 = 0x1FF;
     /// [`TOKEN_SWAP`] with [`TOKEN_THAT_MANY`]: "instead create one of each" of
     /// several faces, one replacement effect (CR 614.1a, 614.5). The low six bits
     /// are the first face's rider index, the three above them how many follow.
@@ -333,6 +343,10 @@ pub mod routine {
         } else {
             None
         }
+    }
+    /// Whether routine id `id` swaps in copies of the source's host ([`COPY_OF_HOST`]): it takes no face.
+    pub const fn copies_host(id: u16) -> bool {
+        form(id) == REPEAT && arg(id) == TOKEN_SWAP | COPY_OF_HOST
     }
     /// Whether routine id `id` is a [`REPEAT`] token rider.
     pub const fn is_token_rider(id: u16) -> bool {

@@ -1,0 +1,49 @@
+# A real creature (Oracle id f064fc04) exiles a creature card from a graveyard.
+# When it does, a Symbiote gets counters equal to the toughness of that card, 5 (CR 603.12, 608.2c).
+scenario a-real-exiled-creature-card-gives-its-toughness-in-counters
+cites 603.3d 608.2h
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Venom" oracle f064fc04-28fb-423f-a4f3-bb567c71168f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Symb" oracle 7c3ff360-461a-44f3-a8f2-eb061b149cf5
+def "Stand-in Horror" oracle 1e53032e-fe14-4424-86ee-f69336f049fe
+
+[setup]
+card p1 battlefield "Stand-in Venom" as @v
+card p1 battlefield "Stand-in Bear" as @no
+card p2 battlefield "Stand-in Symb" as @s
+card p3 graveyard "Stand-in Horror" as @x
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+offered choose @s
+offered choose @v
+not-offered choose @no
+
+[actions]
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @s +1/+1 5
+counter @v +1/+1 0

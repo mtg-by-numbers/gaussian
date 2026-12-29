@@ -68,6 +68,9 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
+    if let Some(r) = super::replace_dies::instead(x) {
+        return Some(Ok(Ability::Replacement(r)));
+    }
     if field(x, "active").str() != Some("Battlefield") {
         return None;
     }
@@ -87,7 +90,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     } else if event.get("Measured").is_some() || event.get("EachPoint").is_some() {
         super::replace_body::repl(event, x)?
     } else if let Some(object) = event.get("Object") {
-        super::replace_draw::destroyed(object, x)?
+        super::replace_draw::of_object(object, x)?
     } else if let Some(zone) = event.get("ZoneChange") {
         super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -104,18 +107,23 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
                 .map(|p| Ability::Replacement(Repl::PutCounters(Box::new(p)))),
         );
     } else {
-        of_player(event.get("Player")?, x)?
+        of_player(event, x)?
     };
     Some(Ok(Ability::Replacement(r)))
 }
 
-/// What a player would do or lose is changed: the `Player` event `player`.
-fn of_player(player: &Value, x: &Value) -> Option<Repl> {
+/// What a player would do or lose is changed: a `Player` event, or the first tokens they create in a turn.
+fn of_player(event: &Value, x: &Value) -> Option<Repl> {
+    if let Some(first) = event.get("FirstEachTurn") {
+        return super::token_may::first(first.get("Tokens")?, x);
+    }
+    let player = event.get("Player")?;
     gain_life_plus(player, x)
         .or_else(|| super::replace_less::gain_instead(player, x))
         .or_else(|| super::replace_less::lose_times(player, x))
         .or_else(|| super::replace_draw::repl(player, x))
         .or_else(|| super::replace_draw::loss(player, x))
+        .or_else(|| super::replace_draw::scry(player, x))
         .or_else(|| deed(player, x))
 }
 

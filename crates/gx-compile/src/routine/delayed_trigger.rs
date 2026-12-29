@@ -31,7 +31,7 @@ use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent, Waits};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_prog::delayed;
 
 /// Whether `ev` is a regular event a delayed record can watch (CR 603.7):
@@ -152,6 +152,30 @@ fn hold_followed(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Re
     Ok(reg)
 }
 
+/// The card(s) the source became, each in its register, dead for one that is not there. An activated
+/// ability finds what its cost moved in the public zone it went to, which a replacement may have made
+/// exile in place of the graveyard (CR 400.7j, 614.6).
+fn source_cards(t: &mut Text<'_>) -> Result<Vec<String>, Refusal> {
+    let named = t.became;
+    // Wrong compile (scenario mutant, CR 400.7j): only the zone the cost names is looked in.
+    let elsewhere = !t.trigger
+        && named == Zone::Graveyard
+        && !crate::toggle::on("held-cost-card-in-the-graveyard-only");
+    let mut cards = Vec::new();
+    for zone in [Some(named), elsewhere.then_some(Zone::Exile)]
+        .into_iter()
+        .flatten()
+    {
+        t.became = zone;
+        match super::follow::both_cards(&ObjSet::One(ObjRef::SourceBecame), t)? {
+            Some(both) => cards.extend(both),
+            None => cards.push(super::follow::source_destination(t)?),
+        }
+    }
+    t.became = named;
+    Ok(cards)
+}
+
 /// The register of the set a delayed trigger holds (CR 603.7c), if it holds one.
 fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
     if let Some(r) = d.hold.as_ref().and_then(super::results::plain) {
@@ -203,12 +227,8 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
                 t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
                 return Ok(Some(reg));
             }
-            if let Some(cards) = super::follow::both_cards(&ObjSet::One(ObjRef::SourceBecame), t)? {
-                hold(reg, &cards, t);
-                return Ok(Some(reg));
-            }
-            let src = super::follow::source_destination(t)?;
-            hold(reg, &[src], t);
+            let cards = source_cards(t)?;
+            hold(reg, &cards, t);
             Some(reg)
         }
         // CR 400.7j, 603.7c: what the payment made of the object it moved; an

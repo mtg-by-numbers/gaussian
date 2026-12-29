@@ -5,6 +5,7 @@ use super::{CoreEngine, Either, Game, Layout};
 use crate::run::Refusal;
 use gx_core::control::{DecisionKind, FrameKind, resolve};
 use gx_core::legal::{class, class_of};
+use gx_core::trigger::keyword::ENLIST_PUMP;
 use gx_state::event::stack_word;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
@@ -18,6 +19,17 @@ impl CoreEngine {
             Some(Either::N2(g)) => g.trigger_order_sources(),
             Some(Either::N4(g)) => g.trigger_order_sources(),
             Some(Either::N8(g)) => g.trigger_order_sources(),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// For each of [`Self::trigger_order_sources`], whether it is enlist's pump (CR 702.154a):
+    /// the keyword's ability, which its card prints before what it does on enlisting.
+    pub fn trigger_order_pumps(&mut self) -> Result<Vec<bool>, Refusal> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.trigger_order_pumps(),
+            Some(Either::N4(g)) => g.trigger_order_pumps(),
+            Some(Either::N8(g)) => g.trigger_order_pumps(),
             None => Ok(Vec::new()),
         }
     }
@@ -37,6 +49,22 @@ impl CoreEngine {
 
 impl<G: Layout> Game<G> {
     fn trigger_order_sources(&mut self) -> Result<Vec<usize>, Refusal> {
+        self.waiting_triggers(
+            |source, _| usize::from(ObjRef::from_u32(source).slot),
+            usize::MAX,
+        )
+    }
+
+    fn trigger_order_pumps(&mut self) -> Result<Vec<bool>, Refusal> {
+        self.waiting_triggers(|_, ability| ability == ENLIST_PUMP, false)
+    }
+
+    /// `read` of the source and ability of each trigger on offer to be ordered.
+    fn waiting_triggers<T: Copy>(
+        &mut self,
+        read: impl Fn(u32, u16) -> T,
+        gone: T,
+    ) -> Result<Vec<T>, Refusal> {
         let Some(dec) = self
             .pending()?
             .filter(|d| d.kind == DecisionKind::TriggerOrder)
@@ -51,7 +79,7 @@ impl<G: Layout> Game<G> {
             .map(|c| {
                 r.pending
                     .get((c & 0x00ff_ffff) as usize)
-                    .map_or(usize::MAX, |p| usize::from(ObjRef::from_u32(p.source).slot))
+                    .map_or(gone, |p| read(p.source, p.ability))
             })
             .collect())
     }

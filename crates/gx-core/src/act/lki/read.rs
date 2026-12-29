@@ -313,6 +313,27 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
             let l = target::held_target_lki(g, obj)?;
             Some(chars::from_bytes(&l.chars_copy))
         })
+        .or_else(|| {
+            let about = crate::control::replace::replaced(g)? == obj;
+            about.then(|| gone(g, obj)).flatten()
+        })
+}
+
+/// The permanent `obj` as it last existed, while anything on the stack or waiting refers to it: whose keyword action
+/// an effect takes the place of, and who controlled it (CR 608.2h, 701.44c).
+#[cold]
+#[inline(never)]
+pub(crate) fn gone<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<ChEntry> {
+    // Engine point (CR 701.44c): wrong, what left is nobody's.
+    if gx_state::mutant::on("gone-permanent-acts-for-nobody") {
+        return None;
+    }
+    let r = g.regions();
+    let free = r.lki_free;
+    let row = r.lki.iter().enumerate();
+    row.filter(|(k, l)| l.old == obj && !gx_state::zone::bit(free, *k))
+        .map(|(_, l)| chars::from_bytes(&l.chars_copy))
+        .next()
 }
 
 /// Owner of a departed ability source, delayed named subject, or event-group

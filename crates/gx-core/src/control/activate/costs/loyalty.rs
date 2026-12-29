@@ -288,9 +288,7 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // An "only once" or per-grant mark is one row for each ability/grant (the
     // value is its routine or grant key), so a second ability's use leaves the
     // first one's spent (CR 602.5b, 602.5c, 702.177).
-    let ev = if link == ACT_ONCE
-        || link == ACT_ONCE_GRANT
-        || link == ACT_ONCE_TURN_GRANT
+    let ev = if link == ACT_ONCE_TURN_GRANT
         || (ACT_COUNT..ACT_COUNT + MAX_PER_TURN_N).contains(&link)
         || (ACT_COUNT_GRANT..ACT_COUNT_GRANT + MAX_PER_TURN_N).contains(&link)
     {
@@ -399,15 +397,15 @@ fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Paid::On(Flow::Continue))
 }
 
-/// Whether `slot`'s object has activated the ability `routine` once already,
-/// "activate only once" (CR 602.5b): a live [`ACT_ONCE`] row on that object
+/// How often `slot`'s object has activated the ability `routine`,
+/// "activate only once" (CR 602.5b): the live [`ACT_ONCE`] rows on that object
 /// (its `ObjRef` names the incarnation, so a new object has none, CR 400.7), or,
-/// for an ability an effect granted (`grant` not 0), the [`ACT_ONCE_GRANT`] row of
+/// for an ability an effect granted (`grant` not 0), the [`ACT_ONCE_GRANT`] rows of
 /// that grant (CR 602.5c).
-pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> bool {
+pub(super) fn uses_ever<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> u16 {
     let r = g.regions();
     let Some(s) = r.slots.get(usize::from(slot)) else {
-        return false;
+        return 0;
     };
     let owner = ObjRef {
         slot,
@@ -416,17 +414,43 @@ pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16
     .to_u32();
     // Wrong engine (CR 602.5b): the mark is never found, so the limit is void.
     if gx_state::mutant::on("once-ever-mark-ignored") {
-        return false;
+        return 0;
     }
     crate::marks::used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))
-        .any(|rec| {
+        .filter(|rec| {
             rec.owner == owner
                 && match grant {
                     0 => rec.link == ACT_ONCE && rec.value == routine,
                     _ => rec.link == ACT_ONCE_GRANT && rec.value == grant,
                 }
         })
+        .count() as u16
+}
+
+/// How many more uses than one the rules give `seat` of the "activate only once" ability `routine` of `slot`: only
+/// a power-up ability has any (CR 702.193a).
+#[cold]
+#[inline(never)]
+fn uses_more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    routine: u16,
+) -> u16 {
+    use super::super::super::player_rules::loyalty_times;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    // Engine point (CR 702.193a): wrong, no rule gives another use.
+    if prog.ability_sort(routine) != spell::ability_sort::POWER_UP
+        || gx_state::mutant::on("power-up-again-unread")
+    {
+        return 0;
+    }
+    let more = loyalty_times(prog, cx.g, &v, at, loyalty::POWER_UP_AGAIN);
+    // Engine point (CR 702.193a): wrong, however many rules there are, they give one use.
+    if gx_state::mutant::on("power-up-again-only-once") {
+        return more.min(1);
+    }
+    more
 }
 
 /// How many times the ability `routine` of `slot`'s object was activated this
@@ -501,7 +525,10 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             };
             uses >= super::requires::max_uses(cx, seat, slot, l)
         }
-        _ => spent(cx.g, slot, super::once_ever_key(l.n, routine), grant),
+        _ => {
+            let used = uses_ever(cx.g, slot, super::once_ever_key(l.n, routine), grant);
+            used > 0 && used > uses_more(cx, (seat, slot), routine)
+        }
     }
 }
 
@@ -537,7 +564,11 @@ pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         _ => {
             let key = super::once_ever_key(l.n, routine);
-            pay_once_ever(cx, f, src, (key, grant), next)
+            // CR 602.5b: how often a power-up ability may be activated was read as it was begun.
+            let prog = cx.env.derive.prog;
+            let again = prog.has_loyalty_grants()
+                && prog.ability_sort(routine) == spell::ability_sort::POWER_UP;
+            pay_once_ever(cx, f, src, (key, grant, again), next)
         }
     }
 }
@@ -579,12 +610,13 @@ fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Pays an "activate only once" restriction leg on `src` (CR 602.5b): writes
-/// the object-lifetime mark for the ability `routine`, or for its grant.
+/// the object-lifetime mark for the ability `routine`, or for its grant. An ability that rules
+/// let be used `again` was asked about before, and each use has a mark of its own.
 fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    (routine, grant): (u16, u16),
+    (routine, grant, again): (u16, u16, bool),
     next: u8,
 ) -> Result<Paid, StepError> {
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
@@ -596,17 +628,31 @@ fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !live && gx_state::mutant::on("once-ever-gone-source-fails") {
         return Ok(Paid::Fail);
     }
-    if live && spent(cx.g, src.slot, routine, grant) {
+    let used = if live {
+        uses_ever(cx.g, src.slot, routine, grant)
+    } else {
+        0
+    };
+    if used > 0 && !again {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
     if !live {
         return Ok(Paid::On(Flow::Continue));
     }
-    match grant {
-        0 => mark(cx, src, ACT_ONCE, Some(routine))?,
-        g => mark(cx, src, ACT_ONCE_GRANT, Some(g))?,
-    }
+    let (link, value) = match grant {
+        0 => (ACT_ONCE, routine),
+        g => (ACT_ONCE_GRANT, g),
+    };
+    let ev = Event::new(K::LinkSet, cx.batch()?)
+        .with_a(src.to_u32())
+        .with_b(u32::from(link) | (u32::from(value) << 16))
+        .with_cause(if used > 0 {
+            gx_state::event::emit::LINK_APPEND
+        } else {
+            gx_state::event::emit::LINK_BY_VALUE
+        });
+    cx.emit_with(&ev, &[])?;
     Ok(Paid::On(Flow::Continue))
 }
 

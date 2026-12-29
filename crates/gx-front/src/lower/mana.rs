@@ -654,24 +654,44 @@ fn counted_amount(am: &Value) -> Option<Effect> {
     })
 }
 
+/// "That player adds {G}": the same production for `who`, who also chooses its type (CR 106.4). Only mana
+/// whose types and restriction say nothing about the ability's controller.
+fn for_player(a: &Value, who: PlayerRef) -> Result<Effect, Refusal> {
+    let made = made(a)?;
+    let plain = |e: &Effect| match e {
+        Effect::AddMana(v) => v.iter().all(|(m, _)| *m != Mana::Chosen),
+        Effect::AddManaChoice { identity, .. } => !identity,
+        Effect::AddManaCounted { mana, .. } => !matches!(mana, Mana::Any | Mana::Chosen),
+        _ => false,
+    };
+    let ok = match &made {
+        Effect::AddManaPersists(inner, _) => plain(inner),
+        other => plain(other),
+    };
+    if !ok {
+        return Err(shape("add mana"));
+    }
+    Ok(Effect::AddManaFor(who, Box::new(made)))
+}
+
 /// Lower an `AddMana` operation's arguments (`super::ability::effect`).
 pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
+    match player_set(field(a, "players"))? {
+        PlayerSet::One(PlayerRef::You) => made(a),
+        PlayerSet::One(who) => for_player(a, who),
+        _ => Err(shape("add mana")),
+    }
+}
+
+/// What an `AddMana` of the arguments `a` adds, whoever gets it.
+fn made(a: &Value) -> Result<Effect, Refusal> {
     if let Some(r) = persist::lower(a) {
         return r;
     }
-    if !matches!(
-        player_set(field(a, "players"))?,
-        PlayerSet::One(PlayerRef::You)
-    ) || !null(a.get("restriction"))
-    {
+    if !null(a.get("restriction")) {
         // A restriction on spending the mana: the mana family, else today's
         // refusal.
-        if !null(a.get("restriction"))
-            && let Some(r) = restriction(a)
-        {
-            return r;
-        }
-        return Err(shape("add mana"));
+        return restriction(a).unwrap_or_else(|| Err(shape("add mana")));
     }
     let m = field(a, "mana");
     let list = if let Some(am) = m.get("Amount") {

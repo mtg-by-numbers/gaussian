@@ -1,9 +1,8 @@
 //! `gx-front::lower::player_rule::caused`: what some spells and abilities can't cause a player to do (CR 101.2,
 //! 614.17): `PlayerRule::CantBeCaused`, an act and the spells and abilities that can't cause it.
 //!
-//! Lowered: a sacrifice of any permanents or of those a filter names, a discard, and the exile of permanents a
-//! filter names. Refused by name: a search (`shape:caused search`), and any other act or member
-//! (`shape:caused act`).
+//! Lowered: a discard, and the exile of permanents a filter names. Refused by name: a sacrifice, a search
+//! (`shape:caused search`), and any other act or member (`shape:caused act`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -40,8 +39,8 @@ fn act(v: &Value) -> Result<Act, Refusal> {
             if s.get("paying").is_some_and(|p| !p.is_null()) {
                 return Err(shape("caused act"));
             }
-            // Refused by name: a mana ability activated while such a spell resolves would count as caused by it.
-            Err(shape("sacrifice that can't be caused, beside a cost"))
+            // Refused by name: a price paid as a permanent enters is offered and paid under two causes.
+            Err(shape("sacrifice that can't be caused, beside a price"))
         }
         _ => Err(shape("caused act")),
     }

@@ -243,7 +243,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TargetsMatchIgnored,
         &["601.2f"],
-        &["a-reduction-read-from-the-chosen-target"],
+        &["a-real-spell-is-paid-in-full-for-the-untapped-creature-it-targets"],
     ),
     (
         M::TargetStageIgnoresCostRoute,

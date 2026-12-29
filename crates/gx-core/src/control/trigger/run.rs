@@ -22,7 +22,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use super::super::cast::candidates::upto;
+use super::super::cast::candidates::{total, upto};
 use super::super::cast::count;
 use super::super::cast::run::{self, Run};
 use super::targets::{BASE, Stage};
@@ -102,6 +102,14 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             return Ok(Some(Stage::Moved));
         }
         return done(cx).map(Some);
+    }
+    // CR 601.2c, 603.3d: a total that leaves no candidate ends an open word unasked, as it ends a spell's.
+    if r.open
+        && total::run_asks(cx, (top.0, r.place))
+        && upto::only_done(|sink| enumerate(cx, top, i, sink).unwrap_or(Ok(())))?
+    {
+        cx.set_pc(f.at, BASE + r.total as u16)?;
+        return Ok(Some(Stage::Moved));
     }
     // CR 601.2c, 603.3d: an open word always has `DONE`, another a target left, so the pick is asked.
     Ok(Some(Stage::Ask(top.1.0)))

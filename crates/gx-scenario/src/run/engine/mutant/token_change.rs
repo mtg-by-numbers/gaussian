@@ -51,6 +51,12 @@ group! {
     /// Two replacement effects are taken for one ability twice when the cards of their sources are
     /// one card, whatever each is a copy of (wrong, CR 616.1, 707.2).
     CopiesAlikeByOwnCard,
+    /// "The first time you would create tokens each turn" is every time (wrong, CR 614.1a).
+    FirstEveryTime,
+    /// A face-down permanent is not copied (wrong, CR 707.2, 708.2a).
+    FaceDownHostNotCopied,
+    /// A token copy of a double-faced card that is a copy has that card's own faces (wrong, CR 707.8a).
+    HostCopyFacesForgotten,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -71,6 +77,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DoubledWithoutCounters, "doubled-token-without-counters"),
     (M::RiderTokenOfOwnCard, "rider-token-of-own-card"),
     (M::CopiesAlikeByOwnCard, "copies-alike-by-own-card"),
+    (M::FirstEveryTime, "first-tokens-every-time"),
+    (M::FaceDownHostNotCopied, "face-down-host-not-copied"),
+    (M::HostCopyFacesForgotten, "host-copy-faces-forgotten"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -78,6 +87,27 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::FaceDownHostNotCopied,
+        &["708.2a"],
+        &["a-real-aura-copies-a-face-down-host-as-it-lies"],
+    ),
+    (
+        M::HostCopyFacesForgotten,
+        &["707.8a"],
+        &[
+            "a-real-aura-copies-a-double-faced-host-that-is-a-copy",
+            "a-real-double-faced-copys-token-waits-for-the-answer-to-another-aura",
+        ],
+    ),
+    (
+        M::FirstEveryTime,
+        &["614.1a", "614.4"],
+        &[
+            "a-real-aura-copies-its-host-for-the-first-tokens-of-the-turn-alone",
+            "a-real-equipment-that-came-after-the-first-tokens-waits-for-the-next-turn",
+        ],
+    ),
     (
         M::CopiesAlikeByOwnCard,
         &["616.1", "707.5"],
@@ -206,4 +236,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DoubledWithoutCounters, "gx-core::replace"),
     (M::RiderTokenOfOwnCard, "gx-core::replace"),
     (M::CopiesAlikeByOwnCard, "gx-core::replace"),
+    (M::FirstEveryTime, "gx-core::replace::copy_host"),
+    (M::FaceDownHostNotCopied, "gx-core::replace::copy_host"),
+    (M::HostCopyFacesForgotten, "gx-core::replace::copy_host"),
 ];

@@ -9,7 +9,7 @@ use gx_state::event::emit::{CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN, enter_face
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::zone::Cause;
-use gx_view::ce::part::Program;
+use gx_view::ce::part::{Program, copy_val};
 use gx_view::derive::{Source, View};
 use gx_view::repl_index::{self, Bits, EMPTY, ReplIndex, flags, routine};
 
@@ -139,8 +139,15 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     let (Some(src), Some(seat)) = (slot_of(g, e.source), controller_of(g, ch, e.source)) else {
         return Ok(());
     };
-    let token = super::rider::token_of(g, prog, ch, (e, src), arg & routine::TOKEN_INDEX);
-    if token == 0 || crate::exec::each::left(g, seat) {
+    // The copiable values the token has: a face of the program, or the host's.
+    let made = if routine::copies_host(e.routine) {
+        super::copy_host::value(g, prog, ch, rows, src)?
+    } else {
+        super::rider::token_of(g, prog, ch, (e, src), arg & routine::TOKEN_INDEX).into()
+    };
+    // A face-down host has no card, only the values of what lies face down (CR 708.2a).
+    let token = copy_val::card(made);
+    if made == 0 || crate::exec::each::left(g, seat) {
         return Ok(());
     }
     // Engine point (CR 614.1a, wrong): the rider's token is never made.
@@ -148,7 +155,7 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         return Ok(());
     }
     if arg & routine::TOKEN_MASK == routine::TOKEN_SWAP {
-        return swap(g, (prog, ch, e, token, seat), (idx, rows), at);
+        return swap(g, (prog, ch, e, made, seat), (idx, rows), at);
     }
     // "That many": one more token for each creation row the entry meets (CR
     // 614.1a); the rows are the event's, read before any extra joins them.
@@ -232,14 +239,14 @@ fn sibling_faces(idx: &ReplIndex<'_>, e: &ReplEntry) -> Bits {
     faces
 }
 
-/// A swap rider: row `at` becomes the rider's `token`, its count, slot and
+/// A swap rider: row `at` becomes a token with the values `made`, its count, slot and
 /// flags kept but a size or copy patch, which was the old token's. An
 /// optional swap is one choice for the event: every creation row the entry
 /// meets becomes the token, not only the one it was asked at, and the
 /// replacement's other faces are used up with it (CR 614.1a, 614.5, 616.1).
 fn swap<G: EmitStore + Source + ?Sized>(
     g: &mut G,
-    (prog, ch, e, token, seat): (&dyn Program, &View<'_>, &ReplEntry, u16, u8),
+    (prog, ch, e, made, seat): (&dyn Program, &View<'_>, &ReplEntry, u32, u8),
     (idx, rows): (&ReplIndex<'_>, &mut Rows<'_>),
     at: usize,
 ) -> Result<(), ReplError> {
@@ -255,10 +262,14 @@ fn swap<G: EmitStore + Source + ?Sized>(
         if i != at && (!met || only) {
             continue;
         }
-        let swapped = row
-            .with_a((row.a & 0xFFFF) | u32::from(token) << 16)
-            .with_b(u32::from(token) | u32::from(seat) << 24)
-            .with_flags(row.flags() & !CREATE_PATCH);
+        let flags = row.flags() & !CREATE_PATCH;
+        let swapped = row.with_a((row.a & 0xFFFF) | (made & 0xFFFF) << 16);
+        // As `exec::faces` lays a creation out: a patch stands in the owner's place.
+        let swapped = if copy_val::patch(made) == 0 {
+            (swapped.with_b(made | u32::from(seat) << 24)).with_flags(flags)
+        } else {
+            (swapped.with_b(made).with_seat(seat)).with_flags(flags | CREATE_PATCH)
+        };
         if let Some(r) = rows.ev.get_mut(i) {
             *r = super::rider::for_move_of(swapped, &row);
         }

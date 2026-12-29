@@ -1,0 +1,37 @@
+# The active player gets two mana for each opponent of the controller who lost life, the active player among them.
+scenario a-real-tyrant-gives-the-active-player-mana-for-its-own-opponents-who-lost-life
+cites 106.4
+source cr-rule 106.4
+seats 4
+format commander
+tag trigger mana oracle
+def "Shared Tyrant" oracle f1c303d8-6d77-4bc6-82d1-2a409a6f2cfd
+
+[setup]
+card p1 battlefield "Shared Tyrant"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 op LOSE_LIFE p2 1
+p2 op LOSE_LIFE p3 1
+p2 op LOSE_LIFE p1 1
+p2 pass-to p2 main2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 4
+pool p1 0
+
+[actions]
+p2 pass-to p2 end
+
+[expect]
+pool p2 0

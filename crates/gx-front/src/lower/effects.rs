@@ -732,7 +732,8 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
     let ok = kind(ch) == Some("SetController")
         && match kind(args(ch)) {
             Some("Target") => true,
-            Some("EventSubject") => super::atkdef::reads_attacking_player(),
+            // CR 603.2: the player the event is about, whoever controls the source by then.
+            Some("EventSubject") => true,
             // CR 608.2h: who controls the object, or last controlled it.
             Some("ControllerOf") => true,
             // CR 506.2: the active player of the combat phase.

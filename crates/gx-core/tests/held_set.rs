@@ -337,6 +337,11 @@ impl World {
             &[],
         )
         .unwrap();
+        self.pending_groups()
+    }
+
+    /// The event group of every pending trigger, in the order of their rows.
+    fn pending_groups(&self) -> Vec<Vec<ObjRef>> {
         used_rows(&self.g.pending_free, self.g.pending.len())
             .map(|i| {
                 let p = self.g.pending[i];
@@ -391,6 +396,22 @@ impl World {
             other => panic!("expected decision, got {other:?}"),
         }
     }
+}
+
+/// CR 603.12, 608.2c: each REFLEX of one resolution takes along the live objects of the set register
+/// its second operand names, as they are then. Whether there is a trigger is the guard before it.
+#[test]
+fn reflex_takes_its_set_along() {
+    let mut w = World::new();
+    let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
+    let many: Vec<ObjRef> = (0..40).map(|_| w.put(FILL, 0, zone::exile(4))).collect();
+    let part = delayed::PART;
+    let asm = format!(
+        "REFLEX #{part}, #1\nSET_OP s0, s0, #0\nREFLEX #{part}, #1\nSET_ADD s0, ctx.self, #0\n\
+         REFLEX #{part}, #1\nREFLEX #{part}\nRET"
+    );
+    w.run_delay(src, 0, &many, &asm).unwrap();
+    assert_eq!(w.pending_groups(), [many, vec![], vec![src], vec![]]);
 }
 
 #[test]

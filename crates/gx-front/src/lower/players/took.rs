@@ -18,8 +18,8 @@
 //! "The greatest number of cards a player discarded this way" after each player discards their hand
 //! is the most cards in one hand before the first discard ([`most_discarded`]).
 //!
-//! A discard by all, then something done to those who can't: the players with a card in hand are kept
-//! before the discard, and the later instruction acts for the others.
+//! A discard by all, then something done to those who can't: a player who could not discard is kept, and the
+//! later instruction acts for those.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -419,10 +419,35 @@ fn keep(who: &Value) -> Value {
     node("Effect", obj(&[("operation", op)]))
 }
 
+/// `v` with each condition "the looped player did not do `res`" as "the player was kept", and "did" as the
+/// opposite: the kept players are those who couldn't.
+fn replace_short(v: &Value, res: i64, hits: &mut usize) -> Value {
+    let took =
+        |v: &Value| kind(v) == Some("PlayerTook") && field(args(v), "result").int() == Some(res);
+    let kept = |v: &Value| node("KeptPlayer", field(args(v), "player").clone());
+    if kind(v) == Some("Not") && took(args(v)) {
+        *hits += 1;
+        return kept(args(v));
+    }
+    if took(v) {
+        *hits += 1;
+        return node("Not", kept(v));
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_short(x, res, hits)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_short(x, res, hits)).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// The body whose loop has each player discard a card, for a later instruction done to the ones who
-/// can't: the players with a card in hand are kept first, then all of them discard at once (CR
-/// 101.4, 608.2h, 701.9b). A player can't discard a card only when they have none. `None` for any
-/// other cost: what a player can sacrifice is not told by a count.
+/// can't: each player picks, those who could not are kept, and then all the picks are discarded at once (CR
+/// 101.4, 608.2h, 701.9b). A player with no card can't, nor one whom an effect keeps from it (CR 101.2). `None`
+/// for any other cost.
 fn rewrite_empty(ins: &[Value]) -> Option<Result<Vec<Value>, Refusal>> {
     let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
     let [pay] = field(field(args(&ins[i]), "body"), "instructions").arr()? else {
@@ -447,7 +472,7 @@ fn rewrite_empty(ins: &[Value]) -> Option<Result<Vec<Value>, Refusal>> {
     let (did, mut hits) = (res.int()?, 0usize);
     let after: Vec<Value> = ins[i + 1..]
         .iter()
-        .map(|x| replace_kept(x, did, &mut hits))
+        .map(|x| replace_short(x, did, &mut hits))
         .collect();
     if hits == 0 {
         return None;
@@ -456,36 +481,14 @@ fn rewrite_empty(ins: &[Value]) -> Option<Result<Vec<Value>, Refusal>> {
     if !matches!(field(cost, "random"), Value::Null | Value::Bool(false)) {
         return Some(Err(shape("each player discards at random")));
     }
-    let whose = node("One", who.clone());
-    let hand = obj(&[("players", whose), ("zone", Value::Str("Hand".into()))]);
-    let hand = obj(&[
-        ("filter", obj(&[("kind", Value::Str("Any".into()))])),
-        ("kind", Value::Str("Card".into())),
-        ("scope", obj(&[("Players", hand)])),
-    ]);
-    let least = obj(&[
-        ("comparison", Value::Str("GreaterOrEqual".into())),
-        ("value", one.clone()),
-    ]);
-    let has = obj(&[
-        ("left", node("CountObjects", node("Zone", hand))),
-        ("test", node("Compare", least)),
-    ]);
-    // One discard by all of them, each of their own choice.
-    let all = field(args(&ins[i]), "players").clone();
-    let discard = obj(&[("amount", one.clone()), ("players", all)]);
-    let steps = vec![when(node("Compare", has), keep(who))];
+    let short = node("Not", node("PaymentChosen", Value::Int(0)));
+    let steps = vec![pay.clone(), when(short, keep(who))];
     let steps = obj(&[("instructions", Value::Arr(steps))]);
     let mut out = ins[..i].to_vec();
     out.push(node(
         "ForEachPlayer",
         set_field(args(&ins[i]), "body", steps)?,
     ));
-    out.push(node(
-        "Effect",
-        set_field(args(pay), "operation", node("Discard", discard))?,
-    ));
-    crate::fields::read(cost);
     out.extend(after);
     Some(Ok(out))
 }

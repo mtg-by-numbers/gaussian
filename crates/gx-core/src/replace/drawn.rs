@@ -160,6 +160,12 @@ pub(crate) const fn stop(cursor: usize) -> Phase1 {
     }
 }
 
+/// Whether `ev` is a keyword action that is about to be done (CR 614.1a), or one whose place a text took.
+#[inline(always)]
+pub(crate) fn is_about_to(ev: &Event) -> bool {
+    ev.kind == K::Act as u8 && ev.cause == act_kind::ABOUT_TO
+}
+
 /// Adds to row `cursor`, the event `ev`, when it is a draw with candidates `cand`, what was applied to the
 /// draw in whose place the routine runs that makes it (CR 614.5). Whether that takes a candidate away.
 #[inline(always)]
@@ -169,7 +175,7 @@ pub(super) fn inherits<G: EmitStore + ?Sized>(
     rows: &mut Rows<'_>,
     (cursor, ev, cand): (usize, &Event, &Bits),
 ) -> bool {
-    ev.kind == K::Draw as u8
+    (ev.kind == K::Draw as u8 || is_about_to(ev))
         && crate::control::replace::resolves(g)
         && inherited(g, idx, rows, (cursor, cand))
 }

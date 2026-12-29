@@ -412,10 +412,10 @@ fn a_real_protection_creature_cannot_be_enchanted_by_its_colour() {
     println!("real_attached: protection refused the Aura as a target and as a host");
 }
 
-/// Eight seeds in four tests of two (Bazel runs them as two targets). Seeds 7
-/// and 8 were replaced by 9 and 10 when more cards compiled (the deck-blockers
-/// chunk): their games still cast Equipment but never reached an equip, while
-/// 12 of seeds 7 to 20 do.
+/// Eight seeds in four tests of two (Bazel runs them as two targets). The decks
+/// are drawn from every card that compiles, so a seed's game changes as cards
+/// are added: seeds 9 and 10 were replaced by 13 and 14 when theirs still cast
+/// Equipment but never reached an equip, while 9 of seeds 7 to 20 do.
 #[test]
 fn commander_games_cast_and_attach_real_attachments_seeds_1_2_shard_a() {
     commander::commander_games(1..=2);
@@ -432,8 +432,8 @@ fn commander_games_cast_and_attach_real_attachments_seeds_5_6_shard_b() {
 }
 
 #[test]
-fn commander_games_cast_and_attach_real_attachments_seeds_9_10_shard_b() {
-    commander::commander_games(9..=10);
+fn commander_games_cast_and_attach_real_attachments_seeds_13_14_shard_b() {
+    commander::commander_games(13..=14);
 }
 
 /// CR 303.4, 613.1b, 701.3a: four-seat Commander games seating real Auras

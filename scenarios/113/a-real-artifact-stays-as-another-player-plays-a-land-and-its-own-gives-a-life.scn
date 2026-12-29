@@ -1,0 +1,50 @@
+# Four seats. p2 plays a land and casts a spell: the artifact of p1 (9344ae2e) stays, and p1 gains 1 life for {2}.
+scenario a-real-artifact-stays-as-another-player-plays-a-land-and-its-own-gives-a-life
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Tear" oracle 9344ae2e-cb2e-400d-9157-e8158ce31813
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Tear" as @a
+card p2 hand "Card Wood" as @g
+card p2 hand "Card Bear" as @k
+mana p2 {1}{G}
+mana p1 {2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 play @g
+p2 cast @k
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @a
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+stack 1
+zone @a battlefield

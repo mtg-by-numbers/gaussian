@@ -49,6 +49,10 @@ pub struct Body {
     /// The player who chooses some of the targets in place of the controller (CR 601.2c, 603.3d);
     /// `None` when the controller chooses them all.
     pub chooser: Option<TargetChooser>,
+    /// Of a reflexive trigger: the event its text names is the instruction it follows, so its event group is
+    /// the objects that instruction moved or made, taken along (CR 603.12, 608.2c). `false` when that is
+    /// the event of the trigger that puts it.
+    pub carries: bool,
 }
 
 /// Targets a player other than the controller chooses (CR 601.2c, 603.3d). They are still the

@@ -7,6 +7,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Cond, cond, seat};
+use gx_state::event::emit::asked_for_own_cost;
 use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone;
@@ -30,12 +31,26 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
         return true;
     }
     // CR 305.4, 701.18a: a land that is played is not put onto the battlefield by what lets its player play
-    // it, a spell that resolves too.
-    if ev.kind == EventKind::ZoneMove as u8 && ev.cause == zone::Cause::Play as u8 {
+    // it, a spell that resolves too. Engine point: wrong, it is.
+    if ev.kind == EventKind::ZoneMove as u8
+        && ev.cause == zone::Cause::Play as u8
+        && !gx_state::mutant::on("played-land-is-put")
+    {
         return false;
     }
+    // CR 305.4, 610.3: "without being played" asks for no cause: a land comes back as a duration ends, too.
+    // Engine point: wrong, it does.
+    if c.value & cond::CAUSED_UNPLAYED != 0 && !gx_state::mutant::on("unplayed-land-has-a-cause") {
+        return true;
+    }
     let who = (c.value & cond::CAUSED_BY) as u8;
-    let by = cause::now(g, v);
+    // CR 601.2h, 602.2b: what a player would give for a cost of their own is caused by the spell or ability with
+    // that cost, which has no frame yet.
+    let by = if asked_for_own_cost(ev) {
+        crate::replace::source_controller(g, v, ev.a).map(|seat| cause::Cause { seat, obj: 0 })
+    } else {
+        cause::now(g, v)
+    };
     // CR 614.6, 109.5: "shuffle it into its owner's library instead" is what an ability of the object does,
     // whatever moved it, a state-based action too. A spell that says so of itself is the cause already.
     let instead = crate::act::shuffle::replaced(ev)

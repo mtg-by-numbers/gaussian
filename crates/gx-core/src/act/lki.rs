@@ -518,6 +518,7 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: 
                 gone |= group::counters_ability(ev);
             }
             Some(K::PhaseOut) => gone |= group::phases_out(ev),
+            Some(K::PushSpell) => gone |= group::casts(ev),
             _ => {}
         }
     }
@@ -534,7 +535,7 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: 
 }
 
 /// [`watching`]'s source and event-group half: a stack ability or live pending
-/// trigger whose source or live event-group member is moved, phased out or countered by the batch.
+/// trigger whose source or live event-group member is moved, cast, phased out or countered by the batch.
 fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     let r = g.regions();
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
@@ -757,8 +758,9 @@ where
                     &mut gn,
                 );
             }
-            if group::phases_out(ev) {
-                continue; // It leaves no zone: neither the set nor the targets are told.
+            if group::phases_out(ev) || group::casts(ev) {
+                // It leaves no zone, or nothing resolves: neither the set nor the targets are told.
+                continue;
             }
             set.record(ev, &packed)?;
             if let Some(t) = tail.as_ref() {

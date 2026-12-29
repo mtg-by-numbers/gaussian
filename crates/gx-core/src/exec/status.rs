@@ -147,6 +147,12 @@ impl Exec<'_> {
                 let Some(v) = self.val(at.routine, c, pc, op)? else {
                     return Ok(());
                 };
+                if op == Opcode::Designate && id == u16::from(gx_prog::enter::DESIGNATE_ABOUT_TO) {
+                    if self.replaced(g, d, (x, 0, v), pc)? {
+                        self.set(c, 0);
+                    }
+                    return Ok(());
+                }
                 if x >= SEAT_LIMIT
                     && op == Opcode::Designate
                     && let Some(done) = self.of_two(g, d, x, (id, v), pc)
@@ -212,6 +218,31 @@ impl Exec<'_> {
             return self.flag_designation(g, x, (des, v), op == Opcode::Designate, pc);
         }
         Err(ExecError::Unsupported(op))
+    }
+
+    /// Whether an effect has something else done in place of the keyword action `what` that the permanent `obj`, or for
+    /// 0 the player `seat`, is about to do (CR 614.1a, 614.6): it is staged then, and the op is over once that is done.
+    pub(in crate::exec) fn replaced<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (obj, seat, what): (u32, u8, u32),
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let ev = Event::new(K::Act, 0)
+            .with_cause(act_kind::ABOUT_TO)
+            .with_a(obj)
+            .with_c(what)
+            .with_seat(seat);
+        let taken = crate::replace::takes_place(g, d, &mut self.work.derive, &ev)
+            .map_err(|e| ExecError::Act { pc, err: e.into() })?;
+        if taken {
+            self.stage(ev, pc)?;
+        }
+        Ok(taken)
     }
 
     /// `DESIGNATE obj, DESIGNATE_ACT, kind`: stages the `Act` of `kind`, `a` the object and `seat` the ability's

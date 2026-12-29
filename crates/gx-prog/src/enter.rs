@@ -213,6 +213,10 @@ pub const DESIGNATE_ENTERS_WHEN: u8 = 31;
 /// The bit of the `DESIGNATE` id beside [`DESIGNATE_ENTERS_WHEN`]: "it enters tapped" (CR 614.1d).
 pub const ENTERS_WHEN_TAPPED: u16 = 0x100;
 
+/// `DESIGNATE obj, DESIGNATE_ABOUT_TO, rK`: the permanent `obj` is about to do the keyword action whose replacement
+/// qualifier `rK` holds, with a number of cards above its low byte. `rK` becomes 0 where an effect has something
+/// else done in its place, which is then done (CR 614.1a, 614.6).
+pub const DESIGNATE_ABOUT_TO: u8 = 37;
 /// `DESIGNATE obj, DESIGNATE_PAIR, partner`: the creature `obj` is paired with the creature `partner`,
 /// if each is still an unpaired creature that the ability's controller controls on the battlefield; else
 /// nothing happens (CR 702.95b to 702.95d). The value is an object.

@@ -423,22 +423,56 @@ pub(super) fn reveal_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx.emit_with(&ev, &[]).map(|_| ())
 }
 
-/// The seats a [`reveal_source`] made know the card `src`, hidden again as
-/// the ability leaves the stack (CR 702.49b) while the card is still in its
-/// owner's hand: every seat but the owner. A card that moved is another object
-/// (CR 400.7), so nothing is hidden for it.
-pub(in crate::control) fn conceal_mask<G: gx_state::event::EmitStore>(
+/// The row that hides the card the ability `leaving` showed from its announcement, as the ability leaves the stack in any
+/// way (CR 702.49b), while the card is still in its owner's hand: from every seat but the owner. A card that moved is
+/// another object (CR 400.7), so nothing is hidden for it. Another activated ability of the card shows it on
+/// (CR 701.20a), unless the rows `staged` take that one off the stack too. A copy was never activated, so it shows
+/// nothing and hides nothing (CR 602.2a, 707.10).
+pub(in crate::control) fn conceal<G: gx_state::event::EmitStore>(
     g: &mut G,
-    src: gx_state::store::ObjRef,
-) -> Option<(gx_state::store::ObjRef, u32)> {
+    leaving: gx_state::store::ObjRef,
+    staged: &[gx_state::event::Event],
+) -> Option<gx_state::event::Event> {
+    use gx_state::event::{Event, EventKind};
+    use gx_state::store::{ObjRef, resolve};
     if gx_state::mutant::on("ninjutsu-reveal-persists") {
         return None;
     }
     let r = g.regions();
     let all = (1u32 << r.n) - 1;
-    let si = gx_state::store::resolve(r.slots, src)?;
-    let s = r.slots.get(si as usize)?;
+    // Engine point (CR 707.10, 701.20a): wrong, a copy of the ability shows the card on.
+    let copies = gx_state::mutant::on("copied-ability-shows-the-card");
+    let copy = |status: u16| status & gx_state::zone::status::COPY != 0 && !copies;
+    let own = r.slots.get(usize::from(resolve(r.slots, leaving)?))?;
+    if own.stack_source == 0 || copy(own.status) {
+        return None;
+    }
+    let src = own.stack_source;
+    let s = r
+        .slots
+        .get(usize::from(resolve(r.slots, ObjRef::from_u32(src))?))?;
     let others = all & !(1u32 << s.owner());
-    (s.zone == zone::hand(usize::from(s.owner())) && u32::from(s.known) & others != 0)
-        .then_some((src, others))
+    if s.zone != zone::hand(usize::from(s.owner())) || u32::from(s.known) & others == 0 {
+        return None;
+    }
+    let pops =
+        |o: u32| (staged.iter()).any(|e| e.event_kind() == Some(EventKind::PopStack) && e.a == o);
+    let shows = |&i: &u16| {
+        r.slots.get(usize::from(i)).is_some_and(|a| {
+            let o = ObjRef {
+                slot: i,
+                incarnation: a.incarnation,
+            };
+            a.stack_source == src
+                && a.cast_flags & gx_state::event::push_ability::ACTIVATED != 0
+                && !copy(a.status)
+                && o != leaving
+                && !pops(o.to_u32())
+        })
+    };
+    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+    // Engine point (CR 602.2a, 701.20a): wrong, the first ability to leave hides the card.
+    let on = !gx_state::mutant::on("first-ability-hides-the-card") && stack.iter().any(shows);
+    let hide = Event::new(EventKind::Conceal, 0).with_a(src);
+    (!on).then_some(hide.with_b(others))
 }

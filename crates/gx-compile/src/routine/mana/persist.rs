@@ -36,7 +36,8 @@ pub(super) fn line(
         Effect::AddMana(list) => {
             for &(m, n) in list {
                 let off = word(m, n, class, c)?;
-                t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+                t.lines
+                    .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
             }
         }
         Effect::AddManaChoice {
@@ -102,8 +103,9 @@ fn pick(
         .collect::<Result<Vec<_>, _>>()?;
     let (d, e) = (t.reg()?, t.reg()?);
     t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-        gx_prog::op::OPTION_BASE + n
+        "CHOOSE_VALUE r{d}, #{}, {}",
+        gx_prog::op::OPTION_BASE + n,
+        t.mana_seat()
     ));
     let mut ends = Vec::new();
     for (i, off) in offs.iter().enumerate() {
@@ -111,7 +113,8 @@ fn pick(
             t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
             super::super::flow::hole(t)
         });
-        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+        t.lines
+            .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
         if let Some(at) = skip {
             ends.push(super::super::flow::hole(t));
             let next = t.pc();

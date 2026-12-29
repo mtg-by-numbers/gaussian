@@ -661,7 +661,10 @@ pub trait Program {
     /// Whether some ability makes an effect for as long as its source remains tapped, controlled or phased
     /// in (CR 611.2b), a given ability included; asked once, for [`Self::rare`].
     fn has_source_while(&self) -> bool {
+        let held =
+            |p: &gx_prog::side::Permit| p.until == gx_prog::side::until::ITS_EXILER_IS_CONTROLLED;
         any_text(self, |ops| gx_prog::op::while_source(ops) != 0)
+            || (0..).map_while(|i| self.permit(i)).any(held)
     }
     /// Whether some delayed triggered ability reads its source (CR 603.7d, 608.2h), a given ability
     /// included; asked once, for [`Self::rare`].

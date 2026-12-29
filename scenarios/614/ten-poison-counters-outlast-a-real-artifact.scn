@@ -1,0 +1,29 @@
+# Four seats. A real artifact (Oracle id a68f41a2-37ee-46e1-bf3c-164c78b003ca) takes the place of one loss, though ten poison counters,
+# a life total under 0 and a draw from an empty library are found at one check (CR 704.5a to 704.5c): it is exiled and the life total is 1. The check is made again before anyone has priority (CR 704.3), the
+# poison is still there, and that player loses the game.
+scenario ten-poison-counters-outlast-a-real-artifact
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace sba multiplayer-loss oracle multiplayer
+engine-only "the counters, the lives lost and the draw are ops: the checks of state-based actions that find them are the fact"
+def "Card G" oracle a68f41a2-37ee-46e1-bf3c-164c78b003ca
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 op ADD_COUNTERS p1 poison 10
+p2 op LOSE_LIFE p1 45
+p2 op DRAW p1 1
+
+[expect]
+decision p2 priority main1
+lost p1
+life p1 1

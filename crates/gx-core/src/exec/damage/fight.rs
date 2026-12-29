@@ -212,7 +212,7 @@ impl Exec<'_> {
                 let what = raw & u16::from(gx_state::event::emit::COLLECT_WHAT);
                 let index = raw & u16::from(gx_state::event::emit::COLLECT_REG);
                 if raw != flag & raw | split & raw | what | index
-                    || what > u16::from(gx_state::event::emit::COLLECT_DAMAGED)
+                    || what > u16::from(gx_state::event::emit::COLLECT_COUNTERED)
                 {
                     return Err(ExecError::Operand { pc, op });
                 }

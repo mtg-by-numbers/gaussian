@@ -83,34 +83,82 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     if ev.event_kind() == Some(K::ZoneMove)
         && zone_class_of(g, ev) == ZoneClass::Enter
         && !gx_state::mutant::on("repl-entering-read-from-zone")
-        && !names_cards(e, (ev, staged))
     {
-        return entering_ok(g, prog, ch, (f, &fx), (ev, staged));
+        if !names_cards(e) {
+            return entering_ok(g, prog, ch, (f, &fx), (ev, staged));
+        }
+        return zone_card_ok(g, prog, ch, (f, &fx), (ev, staged));
     }
     // CR 122.6, 614.12: counters a permanent enters with are put on it.
     if let Some(ok) = super::put_counters::entering_ok(g, prog, ch, (f, &fx), (ev, staged)) {
         return ok;
     }
     match affected(ev) {
-        Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
+        Affected::Obj(v) => {
+            object_ok(g, prog, ch, (f, &fx), v)
+                || super::drawn::is_about_to(ev) && gone_ok(g, prog, (f, &fx), v)
+        }
         _ => false,
     }
 }
 
-/// Whether `e` says that cards *in a zone* can't enter ("creature cards in graveyards can't enter the battlefield"),
-/// so that the card is read as it lies there: its front face, and no effect on permanents (the published rulings of
-/// such cards; CR 712.6a). A card put onto the battlefield face down has nothing to read there and is
-/// read as the creature it would be (CR 701.40f).
-fn names_cards(e: &ReplEntry, (ev, staged): (&Event, &[Event])) -> bool {
+/// Whether `v`, which has left and is about to do a keyword action, passed `f` as it last existed (CR 701.44c).
+#[cold]
+fn gone_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (f, fx): (&pf::Filter, &FilterCx),
+    v: u32,
+) -> bool {
+    store::resolve(g.regions().slots, ObjRef::from_u32(v)).is_none()
+        && crate::act::lki::gone(g, v)
+            .is_some_and(|e| pf::test(f, &chars::candidate(prog, &e, v, f, None), fx))
+}
+
+/// Whether `e` says that cards *in a zone* can't enter (graveyard or library), so the card is read
+/// as it lies in its zone: its front face, with no continuous effect on permanents (CR 712.6a,
+/// 101.2, 614.17).
+fn names_cards(e: &ReplEntry) -> bool {
     use gx_view::repl_index::{
         class,
         rebound::{FROM_GRAVEYARD, FROM_LIBRARY},
     };
     e.class() == class::CANT
         && matches!(e.qualifier, FROM_GRAVEYARD | FROM_LIBRARY)
-        && crate::act::entering::face_down_profile(staged, ev).is_none()
         // Engine point (CR 712.6a): wrong, the permanent the card would be is read.
         && !gx_state::mutant::on("zone-ban-reads-the-permanent")
+}
+
+/// Whether `ev` entering under a zone-card ban passes `f`: read as the card lies in its zone, face
+/// down or not (CR 101.2, 614.17, 712.6a), and for a face-down entry also by its face-down profile
+/// alone (so a card that would enter as a face-down creature stays barred while a noncreature card
+/// returning face down as a land is not; CR 614.17d, 701.40f, 701.58f).
+fn zone_card_ok<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (f, fx): (&pf::Filter, &FilterCx),
+    (ev, staged): (&Event, &[Event]),
+) -> bool {
+    let down = crate::act::entering::face_down_profile(staged, ev);
+    // Engine point (CR 101.2, 614.17): wrong, a face-down entry skips reading the card in its zone.
+    if !(down.is_some() && gx_state::mutant::on("face-down-zone-ban-skips-card"))
+        && let Affected::Obj(v) = affected(ev)
+        && object_ok(g, prog, ch, (f, fx), v)
+    {
+        return true;
+    }
+    let Some(profile) = down else {
+        return false;
+    };
+    let si = ObjRef::from_u32(ev.a).slot as usize;
+    let Some(info) =
+        crate::act::entering::grant::entering_info(g, prog, staged, si, ev, Some(profile))
+    else {
+        return false;
+    };
+    let entry = info.entry(prog);
+    pf::test(f, &chars::candidate(prog, &entry, ev.a, f, None), fx)
 }
 
 /// Whether `ev` passes the half of `e`'s union code its recipient is: a player

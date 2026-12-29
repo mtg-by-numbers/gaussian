@@ -1,0 +1,79 @@
+# A spell that damaged a player or a creature of theirs is in the graveyard when the trigger resolves; "that source's controller" is the
+# player who controlled it as it last existed (CR 608.2h). Each damage is one trigger, the answer may be declined, and
+# a spell of their own triggers nothing.
+# Real Oracle cards:
+# - Card N (f912c739-27a2-4068-bf0c-0891309639df): a creature that may deal 1 damage to the controller of an opponent's source that damaged you or your permanent.
+# - Card B (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): a red instant of mana value 1, 2 damage to any target.
+# - Card R (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a green 2/2 creature.
+scenario a-real-creature-answers-damage-from-a-spell-that-is-gone
+cites 608.2h
+source cr-rule 608.2h
+seats 3
+format commander
+tag trigger damage spell oracle multiplayer
+def "Card N" oracle f912c739-27a2-4068-bf0c-0891309639df
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card R" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card N" as @n
+card p1 battlefield "Card R" as @bear
+card p1 hand "Card B" as @mine
+card p2 hand "Card B" as @b2
+card p3 hand "Card B" as @b3
+mana p1 {R}
+mana p2 {R}
+mana p3 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @b2 target p1
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @b2 graveyard
+life p1 38
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+
+[expect]
+life p2 39
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @b3 target @bear
+p3 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+
+[expect]
+life p3 39
+life p2 39
+
+[actions]
+p1 cast @mine target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 37
+events TriggerPend 2

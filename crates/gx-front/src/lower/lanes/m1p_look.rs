@@ -542,7 +542,17 @@ fn rewrite(ins: &[Value], general: bool) -> Option<Vec<Value>> {
     }
 }
 
+/// `ins` with a look whose take a reflexive trigger follows as the one instruction it is, before the
+/// trigger asks which instruction it waits for (CR 603.12).
+pub(super) fn before_reflexive(ins: &[Value]) -> Option<Vec<Value>> {
+    let waits = |i: &Value| matches!(effect_op(i), Some((_, "ReflexiveTrigger", _)));
+    let plain = (0..ins.len()).find_map(|i| look_read::plain_form(ins, i));
+    plain.filter(|p| p.iter().any(waits)).and_then(|p| folds(&p, false))
+}
+
 fn folds(ins: &[Value], general: bool) -> Option<Vec<Value>> {
+    let plain = (0..ins.len()).find_map(|i| look_read::plain_form(ins, i));
+    let ins = plain.as_deref().unwrap_or(ins);
     // Read part by part the rest stays where the text has it.
     let first = (0..ins.len()).filter(|_| !general);
     let first = first.filter_map(|i| look_read::rest_first(ins, i)).next();
@@ -581,9 +591,7 @@ fn folds(ins: &[Value], general: bool) -> Option<Vec<Value>> {
         } else if let Some((used, two)) = match_found(ins, i, &searched) {
             out.extend(two);
             i += used;
-        } else if general
-            && (into_piles(ins, i) || folded(ins, i).is_some_and(|used| read_later(ins, i, used)))
-        {
+        } else if general && folded(ins, i).is_some_and(|used| read_later(ins, i, used)) {
             out.push(super::shown_set::to_mark(&ins[i]));
             i += 1;
         } else {
@@ -609,14 +617,6 @@ fn folded(ins: &[Value], at: usize) -> Option<usize> {
         return None;
     };
     crate::lower::library::look::lower_at(ins, at, &[]).map(|(used, _)| used)
-}
-
-/// Whether the cards of the look `ins[at]` are cut into piles by the next instruction (CR 700.3), which
-/// `pick_set` reads.
-fn into_piles(ins: &[Value], at: usize) -> bool {
-    let op = |i: usize| ins.get(i).and_then(effect_op);
-    matches!(op(at), Some((_, "LookAt", _)))
-        && matches!(op(at + 1), Some((_, "SeparatePiles" | "Piles", _)))
 }
 
 /// Whether an instruction after the chain `ins[at..at + used]` reads what a move in it moved.

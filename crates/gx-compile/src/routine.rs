@@ -14,6 +14,7 @@
 //! | counters on one object | `ADD_COUNTERS o, #k, n` | 122.1 |
 //! | draw, gain, lose, mill for one player | `DRAW p, n`, `GAIN_LIFE`, `LOSE_LIFE`, `MILL` | 121.1, 119.3, 701.17 |
 //! | add mana | `ADD_MANA ctx.controller, kI` | 106.3 |
+//! | that player adds mana | `ADD_MANA <player>, kI`, and that player picks the type | 106.4 |
 //!
 //! An effect over every object of a set is a `FOR_EACH_OBJ` loop over its
 //! compiled filter (zone, whose, what; "other" skips the source), over
@@ -303,6 +304,8 @@ pub(crate) struct Text<'s> {
     /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h): the
     /// filters tested, the first the lowest bit.
     paid_cond: Vec<gx_ir::filter::Filter>,
+    /// Who gets the mana that is added and makes its choices, when that is not the controller (CR 106.4).
+    pub(super) mana_to: Option<String>,
     /// The copies made so far whose exception gives them abilities: each has an entry of the effect
     /// table ([`crate::effects::next_part`]; CR 707.9a).
     pub(crate) copies_given: usize,
@@ -386,6 +389,9 @@ pub(crate) struct Text<'s> {
     /// emitted on the current path (`library::look::guard`); saved/restored
     /// across mutually exclusive `ChooseAmong` arms.
     pub(super) look_used: bool,
+    /// The lines of the arm that does not run when this one does, in a body that is one such
+    /// choice: a set register only they name is free ([`sacrifice::free_set`]).
+    pub(super) other_arm: core::ops::Range<usize>,
     /// The library sets of the lines before this one are all put away: `library::split_found`
     /// moved every card of them, so a later search, look or scry is not beside one (CR 608.2c).
     pub(super) library_done: usize,
@@ -416,6 +422,11 @@ pub(crate) struct Text<'s> {
 }
 
 impl Text<'_> {
+    /// The player who gets the mana added here and makes its choices (CR 106.4).
+    pub(super) fn mana_seat(&self) -> &str {
+        self.mana_to.as_deref().unwrap_or("ctx.controller")
+    }
+
     /// Clears the live search state after its found set is consumed. Whether every player saw the
     /// cards (`found_shown`) stays: a second put may move the rest of them, or the same ones when a
     /// branch did not. The next search or look sets it again.
@@ -463,7 +474,7 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
     for &(m, n) in list {
         let k = c.adds.len();
         c.adds.push((mana_index(m), n));
-        t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
+        t.lines.push(format!("ADD_MANA {}, k{k}", t.mana_seat()));
     }
 }
 
@@ -510,7 +521,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Unprepare(s) => prepared::line(s, false, alone, c, t)?,
         Effect::Prepare(s) => prepared::line(s, true, alone, c, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
-        e if counters_on::takes(e) => counters_on::line(e, alone, c, t)?,
+        e if counters_on::takes(e) => counters_on::step(e, alone, c, t)?,
         e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
         Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
         // A mana ability splits per type first ([`mana_choices`]); else chosen on resolution.
@@ -897,6 +908,7 @@ fn new_text<'s>(
         spell: kind.spell,
         activated: kind.activated,
         paid_cond: targets::paid_cond(b).map_or_else(Vec::new, |(_, fs)| fs),
+        mana_to: None,
         copies_given: 0,
         both: kind.both,
         batched: false,
@@ -928,6 +940,7 @@ fn new_text<'s>(
         top_seen: None,
         library_asked: None,
         look_used: false,
+        other_arm: 0..0,
         library_done: 0,
         chosen_pays: Vec::new(),
         made: Vec::new(),
@@ -1064,4 +1077,30 @@ fn compile_pass(
     c.regs |= crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
     validate::finish(c, &lines.join("\n"))
+}
+
+/// The gate of a keyword action of `n` that the permanent `o` is about to do (CR 614.1a, 614.6), which borrows the free
+/// register `r`: the line that skips the action where something else is done in its place ([`land_gate`]).
+fn about_to(o: &str, (what, n): (u8, &str), r: u8, t: &mut Text<'_>) -> usize {
+    match n.strip_prefix('#').and_then(|n| n.parse::<u32>().ok()) {
+        Some(n) => t
+            .lines
+            .push(format!("LOAD r{r}, #{}", u32::from(what) | n << 8)),
+        None => {
+            t.lines.push(format!("MUL r{r}, {n}, #256"));
+            t.lines.push(format!("ADD r{r}, r{r}, #{what}"));
+        }
+    }
+    let id = gx_prog::enter::DESIGNATE_ABOUT_TO;
+    t.lines.push(format!("DESIGNATE {o}, #{id}, r{r}"));
+    t.lines.push(format!("JUMP_IF_NOT r{r}, "));
+    t.lines.len() - 1
+}
+
+/// Lands the gate of [`about_to`] behind the action.
+fn land_gate(at: usize, t: &mut Text<'_>) {
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(at) {
+        l.push_str(&format!("#{end}"));
+    }
 }

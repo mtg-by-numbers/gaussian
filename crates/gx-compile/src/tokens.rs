@@ -397,6 +397,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         | Repl::DrawInstead { .. }
         | Repl::TextInstead(..)
         | Repl::TokensTimes(_)
+        | Repl::FirstTokensCopyHost
         | Repl::AnyTokensTimes(_)
         | Repl::DamageMultiply { .. }
         | Repl::DamagePlus { .. }

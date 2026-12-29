@@ -1,0 +1,52 @@
+# Four seats. A real sorcery (Oracle id b6f61b77-d571-4508-a5e8-435b4e097f3a) is cast for its
+# overload cost: it puts a counter on each creature and goads those it put one on. One of p2's
+# creatures can't have counters, so it got none (CR 122.6) and is not goaded: on p2's turn it may
+# attack p1, the hound beside it may not (CR 701.15b).
+scenario a-real-overloaded-spell-goads-only-what-it-put-a-counter-on
+cites 122.6 701.15b
+source cr-rule 122.6
+seats 4
+format commander
+tag oracle multiplayer overload counters combat designation
+def "Stand-in Uproar" oracle b6f61b77-d571-4508-a5e8-435b4e097f3a
+def "Stand-in Bare" oracle 6f2f4c31-74dc-4a52-96ad-94c3d51398d1
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Uproar" as @x
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Stand-in Bare" as @bare
+mana p1 {4}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+not-offered attack @hound p1
+offered attack @hound p3
+
+[actions]
+p2 attack @hound p3
+
+[expect]
+decision p2 attackers attackers
+done-offered
+offered attack @bare p1

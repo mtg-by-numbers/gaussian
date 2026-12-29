@@ -310,6 +310,9 @@ pub mod loyalty {
     pub const TWICE: u8 = 2;
     /// Equip abilities any time the player could cast an instant (CR 702.6a), whatever permanent has them.
     pub const EQUIP_ANY_TIME: u8 = 4;
+    /// Each power-up ability once more than its permanent could for good (CR 702.193a, 602.5b). Two such rules are
+    /// two more.
+    pub const POWER_UP_AGAIN: u8 = 8;
 }
 
 /// The costs of a [`kind::TAPS_AS`] rule, in its `n`.

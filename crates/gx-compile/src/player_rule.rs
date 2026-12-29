@@ -103,6 +103,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                     Loyalty::AnyTime => loyalty::ANY_TIME,
                     Loyalty::Twice => loyalty::TWICE,
                     Loyalty::EquipAnyTime => loyalty::EQUIP_ANY_TIME,
+                    Loyalty::PowerUpAgain => loyalty::POWER_UP_AGAIN,
                 },
                 filter: crate::filter::compile_with(
                     of,

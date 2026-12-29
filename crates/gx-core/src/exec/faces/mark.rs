@@ -26,7 +26,7 @@ fn same_mark(back_up: bool, cur_mark: u16) -> u16 {
 /// there, or one that is gone by its last known information (CR 608.2h). A double-faced object that is a
 /// copy gives a token with the copied values on both faces, and one with one face a token with one
 /// (CR 707.8a); [`chars::copied`] says which it is.
-pub(super) fn face_mark(prog: &dyn Program, patches: &[Patch], e: &ChEntry) -> u16 {
+pub(crate) fn face_mark(prog: &dyn Program, patches: &[Patch], e: &ChEntry) -> u16 {
     let cur_mark = chars::face_mark_of(patches, copy_val::patch(e.copy));
     let st = chars::status(e);
     if st >> filter::status::FACE_DOWN & 1 != 0 {

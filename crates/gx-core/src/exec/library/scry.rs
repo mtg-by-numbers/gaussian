@@ -247,6 +247,11 @@ impl Exec<'_> {
         if count == 0 {
             return Ok(());
         }
+        // CR 614.1a: something else may be done in place of a scry.
+        let what = u32::from(gx_prog::repl::qual::SCRIES) | count.min(0xffff) << 8;
+        if op == Opcode::Scry && self.replaced(g, d, (0, seat, what), pc)? {
+            return Ok(());
+        }
         let top = Cards::top(g, seat, usize::try_from(count).unwrap_or(usize::MAX));
         if top.len > MOST {
             return Err(ExecError::Unsupported(op));

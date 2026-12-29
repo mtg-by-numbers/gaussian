@@ -73,6 +73,10 @@ fn joined<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pc: u16,
     reg: u8,
 ) -> Option<u16> {
+    // Engine point (CR 614.17b): the picks that join a set are not followed to its move.
+    if gx_state::mutant::on("joined-picks-unread") {
+        return None;
+    }
     let i = posed_instr(cx, f, pc).filter(|i| i.op == Opcode::SetOp)?;
     let [all, own, how] = i.args.map(Exec::imm);
     (own == u16::from(reg) && how == set_op::UNION).then_some(all)

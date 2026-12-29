@@ -143,6 +143,9 @@ group! {
     /// Manifest dread does not put the unchosen card into its owner's
     /// graveyard (CR 701.62, 701.62a).
     DreadNoGraveyard,
+    /// The card chosen for manifest dread stays in the library when it can't be
+    /// manifested (CR 701.62a, 701.40f).
+    DreadRefusedCardStays,
     /// Manifest dread with an empty library is no manifest dread: nothing
     /// that listens for one triggers (CR 701.62b).
     DreadEmptySilent,
@@ -216,6 +219,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RingChosenAnyBearer, "ring-chosen-any-bearer"),
     (M::ManifestFaceUp, "manifest-enters-face-up"),
     (M::DreadNoGraveyard, "dread-no-graveyard"),
+    (M::DreadRefusedCardStays, "dread-refused-card-stays"),
     (M::DreadEmptySilent, "dread-empty-silent"),
     (M::SpellTurnsFaceUp, "spell-turns-face-up"),
     (M::AttachReverted, "attach-does-nothing"),
@@ -268,6 +272,15 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DreadRefusedCardStays,
+        &["701.62a", "701.40f"],
+        &[
+            "a-real-card-that-cannot-be-manifested-goes-to-the-graveyard-with-the-other",
+            "a-real-creature-card-that-cannot-be-manifested-goes-to-the-graveyard-with-the-other",
+            "a-real-last-card-of-the-library-that-cannot-be-manifested-goes-to-the-graveyard",
+        ],
+    ),
     (
         M::RingChosenAnyBearer,
         &["701.54a"],
@@ -499,6 +512,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RingChosenAnyBearer, "gx-core::control::combat"),
     (M::ManifestFaceUp, "gx-core::exec"),
     (M::DreadNoGraveyard, "gx-core::exec"),
+    (M::DreadRefusedCardStays, "gx-core::exec"),
     (M::DreadEmptySilent, "gx-core::exec"),
     (M::SpellTurnsFaceUp, "gx-core::exec::faces"),
     (M::AttachReverted, "gx-core::exec::attach"),

@@ -44,7 +44,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander};
 /// cast fails: the face's
 /// `ALTERNATIVE` record, its condition, and the printed cast's other tests
 /// with the record's cost (plus a commander's tax, CR 903.8) as the mana cost.
-/// With `try_kick`, also tries a kicked cast (CR 702.33d) in the same scan.
+/// Also tries a kicked cast (CR 702.33d) in the same scan. With `instant` its timing doesn't matter (CR 608.2g).
 #[inline(never)]
 pub(in crate::control::cast) fn alt_castable<
     J: Journal,
@@ -60,23 +60,18 @@ pub(in crate::control::cast) fn alt_castable<
     (card, in_hand): (u16, bool),
     face: u8,
     memo: &mut Listing<MODS, FLEX>,
-    try_kick: bool,
+    instant: bool,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let rec = if try_kick {
-        let (mut alt, mut kick) = (None, false);
-        for c in prog.casting(card, face) {
-            kick |= c.is_kick();
-            alt = alt.or_else(|| c.alternative().then_some(*c));
-        }
-        if kick && kick::castable(cx, seat, slot, (card, in_hand), face, memo)? {
-            return Ok(true);
-        }
-        alt.filter(|_| !gx_state::mutant::on("alt-cost-not-listed"))
-    } else {
-        alt_record(prog, card, face).map(|(_, r)| *r)
-    };
-    let Some(rec) = rec else {
+    let (mut alt, mut kick) = (None, false);
+    for c in prog.casting(card, face) {
+        kick |= c.is_kick();
+        alt = alt.or_else(|| c.alternative().then_some(*c));
+    }
+    if kick && kick::castable(cx, seat, slot, (card, in_hand), face, memo)? {
+        return Ok(true);
+    }
+    let Some(rec) = alt.filter(|_| !gx_state::mutant::on("alt-cost-not-listed")) else {
         return Ok(false);
     };
     let command = !in_hand && commander::from_command(cx.g, seat, slot);
@@ -122,7 +117,7 @@ pub(in crate::control::cast) fn alt_castable<
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
     // CR 118.9: the alternative cost replaces the mana cost, including `{X}`.
     spell.x = 0;
-    if sneak {
+    if sneak || instant {
         spell.timing = Timing::Instant;
     }
     memo.way = Some(super::super::Way::Alternative);

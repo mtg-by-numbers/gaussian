@@ -175,6 +175,9 @@ pub mod until {
     /// "During any turn you attacked with this", over a card in exile: open from the attack of the
     /// creature that exiled it to the end of that turn (CR 508.1k, 607.2a).
     pub const TURNS_ITS_EXILER_ATTACKED: u8 = 9;
+    /// "For as long as you control this", over a card in exile: while its seat controls the permanent whose
+    /// ability exiled it; over for good once it doesn't (CR 611.2b, 607.2a).
+    pub const ITS_EXILER_IS_CONTROLLED: u8 = 10;
 }
 
 /// What a cast by a [`Permit`] costs (CR 118.9, 601.2f, 609.4b).

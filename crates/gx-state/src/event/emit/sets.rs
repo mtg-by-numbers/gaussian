@@ -89,6 +89,8 @@ pub const COLLECT_WHAT: u8 = 0x38;
 /// The objects the batch deals damage to (CR 120.3): the rows written, so after prevention and
 /// redirection.
 pub const COLLECT_DAMAGED: u8 = 0x08;
+/// The objects the batch puts counters on (CR 122.1, 122.6): the rows written, so after replacement.
+pub const COLLECT_COUNTERED: u8 = 0x10;
 /// The register bits of the `collect` byte.
 pub const COLLECT_REG: u8 = 0x07;
 
@@ -259,6 +261,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 let to = if source { ev.a } else { ev.b };
                 return self.acted(COLLECT_DAMAGED, to, ev.c());
             }
+            K::AddCounters => return self.acted(COLLECT_COUNTERED, ev.a, ev.c() >> 8),
             _ => None,
         };
         match one {
@@ -291,9 +294,11 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The seats hurt and the damage dealt after the damage row `ev`, for the tail at `t` (CR 120.3): a
-    /// player it hit, and the amount whatever it hit.
+    /// player it hit, and the amount whatever it hit. `None` for any other row: counters put are collected too.
     fn tally(&self, t: usize, ev: &Event) -> Option<(u8, u32)> {
-        if !self.collected(t, ev) {
+        // Engine point: a step that puts counters counts as one that deals damage.
+        let any = crate::mutant::on("counters-put-count-as-dealt");
+        if !(any || ev.kind == K::DamageDealt as u8) || !self.collected(t, ev) {
             return None;
         }
         let seat = 1u8.checked_shl(ev.b).filter(|_| (ev.b as usize) < self.n);

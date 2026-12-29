@@ -41,6 +41,9 @@ pub mod flag {
     /// In a [`NEW_TARGETS`] frame: the target has to become another one (CR 115.7a). The bit
     /// is [`FLASH_FOR`]'s, which such a frame never reads.
     pub const MUST_CHANGE: u8 = FLASH_FOR;
+    /// In a [`NEW_TARGETS`] frame: a pick of its run word took another target than it had (CR 115.7d, 115.7e). The
+    /// bit is [`ALT_ASKED`]'s, which only the stages before 601.2c read and write; such a frame starts at 601.2c.
+    pub const TARGET_CHANGED: u8 = ALT_ASKED;
     /// The gift was asked (CR 601.2b): the answer is on the stack object's
     /// facts word (D-ARCH1), never asked again.
     pub const GIFT_ASKED: u8 = 64;

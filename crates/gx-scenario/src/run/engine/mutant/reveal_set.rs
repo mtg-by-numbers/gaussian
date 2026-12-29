@@ -29,6 +29,10 @@ group! {
     LookedAtCardsStay,
     /// The exiled card that could be cast and was not stays in exile (wrong, CR 608.2c, 401.4).
     ExiledUntilUncastStays,
+    /// Of a creature card and a land card put onto the battlefield together only the land card goes (wrong, CR 608.2c).
+    TwoKindsMoveOne,
+    /// The rest of the cards looked at, put away before those chosen, stays on top (wrong, CR 608.2c, 401.4).
+    RestOfALookStays,
     /// The controller's library loses its top card too (wrong, CR 406.1).
     ExiledTopsOfEveryPlayer,
 }
@@ -47,6 +51,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ShownHandFilterIgnored => "shown-hand-filter-ignored",
         M::LookedAtCardsStay => "looked-at-cards-stay",
         M::ExiledUntilUncastStays => "exiled-until-uncast-stays",
+        M::TwoKindsMoveOne => "two-kinds-move-one",
+        M::RestOfALookStays => "rest-of-a-look-stays",
         M::ExiledTopsOfEveryPlayer => "exiled-tops-of-every-player",
     }
 }
@@ -67,6 +73,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ShownHandFilterIgnored, &["701.20a"], &["a-real-revealed-hand-draws-for-its-lands-of-a-type-and-cards-of-a-colour"]),
     (M::LookedAtCardsStay, &["701.20e"], &["a-real-look-orders-another-players-top-cards-then-may-shuffle"]),
     (M::ExiledUntilUncastStays, &["401.4"], &["a-real-exile-until-an-instant-casts-it-or-puts-all-under-the-library"]),
+    (M::TwoKindsMoveOne, &["608.2h"], &["a-real-hit-puts-the-last-two-cards-of-a-library-down-together"]),
+    (M::RestOfALookStays, &["608.2h"], &["a-real-look-puts-a-land-down-and-a-creature-card-in-hand", "a-real-look-that-takes-nothing-puts-all-five-under-the-library"]),
     (M::ExiledTopsOfEveryPlayer, &["406.1"], &["a-real-exile-of-each-opponents-top-card-lets-its-controller-cast-them"]),
 ];
 
@@ -83,5 +91,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShownHandFilterIgnored, "gx-front::lower::lanes::shown_set"),
     (M::LookedAtCardsStay, "gx-front::lower::library::look_read"),
     (M::ExiledUntilUncastStays, "gx-front::lower::library::until"),
+    (M::TwoKindsMoveOne, "gx-compile::routine::pick"),
+    (M::RestOfALookStays, "gx-compile::routine::each_obj"),
     (M::ExiledTopsOfEveryPlayer, "gx-front::lower::lanes::exiled_tops"),
 ];

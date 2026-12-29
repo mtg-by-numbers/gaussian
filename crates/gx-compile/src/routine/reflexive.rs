@@ -50,15 +50,20 @@
 //! sacrifice was done.
 //!
 //! A body that reads the first trigger's event group ("put a counter on that
-//! creature", `ObjSet::EventGroup`) compiles when the first trigger's event is
+//! creature", `ObjSet::EventGroup`, `ObjRef::EventSubject`) compiles when the first trigger's event is
 //! a single event that names an object: `REFLEX` carries that object into the
 //! trigger as its one-member group ([`reads_event_group`]; the row that owns
 //! the routine refuses a batch or an event without an object).
 //!
+//! A body about the objects the instruction before it moved or made (`Body::carries`) compiles after
+//! every instruction that leaves its set (`super::results`): `COUNT_SET rD, sN, #0`; the guard;
+//! `REFLEX #(PART | part), #(N + 1)`. The live objects of that set go along as the trigger's event
+//! group, and with none of them there is no trigger (CR 603.12, 608.2c), but after an amass (CR 701.47b).
+//!
 //! Refused: a trigger after any instruction but the one right before it
 //! (`compile:reflexive index`), after another kind of instruction
 //! (`engine:reflexive after <kind>`), or whose body reads the triggering
-//! event's subject or a value bound outside it (`compile:reflexive reads outer`:
+//! event's player or a value bound outside it (`compile:reflexive reads outer`:
 //! its own routine has neither).
 
 use super::mill_this_way;
@@ -148,12 +153,17 @@ pub(crate) fn take_in_row() -> (bool, bool) {
 }
 
 /// Whether a reflexive trigger in `list` (nested lists included) reads the
-/// group of the event that triggered the routine (CR 603.12, 603.2); the
+/// group of the event that triggered the routine, or the one object in it (CR 603.12, 603.2); the
 /// routine's own row must then carry that group.
 pub(crate) fn reads_event_group(list: &[Effect]) -> bool {
     crate::walk::all(list)
         .into_iter()
-        .any(|e| matches!(e, Effect::Reflexive { body, .. } if targets::reads_event_group(body)))
+        .any(|e| matches!(e, Effect::Reflexive { body, .. } if !body.carries && reads_event(body)))
+}
+
+/// Whether the body of a reflexive trigger reads the first trigger's event: its group, or the one object in it.
+fn reads_event(b: &Body) -> bool {
+    targets::reads_event_group(b) || targets::reads_event_object(b)
 }
 
 /// Refuses `list` (and every list nested in it) when a reflexive trigger in
@@ -216,6 +226,10 @@ fn reads_only_what_goes_along(body: &Body, before: &Effect) -> Result<(), Refusa
     if targets::reads_outer(body) {
         return Err("compile:reflexive reads outer".into());
     }
+    // The stack object keeps the shares where it would keep the group.
+    if body.divided.is_some() && reads_event(body) {
+        return Err("engine:reflexive shares beside an event's object".into());
+    }
     Ok(())
 }
 
@@ -234,6 +248,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                     || targets::carried_prop(body)?.is_some()
                     || targets::carried_number(body)?.is_some()
                     || targets::reads_outer(body)
+                    || targets::reads_event_object(body) && !body.carries
                 {
                     return Err("compile:reflexive reads outer".into());
                 }
@@ -244,7 +259,9 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 let before = before
                     .filter(|_| usize::from(after) + 1 == j)
                     .ok_or("compile:reflexive index")?;
-                performed(before)?;
+                if !body.carries {
+                    performed(before)?;
+                }
                 reads_only_what_goes_along(body, before)?;
                 1
             }
@@ -635,6 +652,12 @@ pub(super) fn line(
         None => done_by_last(body, c, t)?,
     };
     let done = format!("r{done}");
+    let along = if body.carries {
+        let s = super::results::set_at(usize::from(after), true, t)?;
+        format!(", #{}", s + 1)
+    } else {
+        String::new()
+    };
     // CR 603.12, 603.2: "that much" of the first trigger's event goes along.
     if targets::reads_event_amount(body) {
         c.reads_event_amount = true;
@@ -662,7 +685,8 @@ pub(super) fn line(
         let carried = t.carry.take().map_or(0, |a| {
             gx_prog::delayed::AMOUNT | u16::from(a) << gx_prog::delayed::AMOUNT_SHIFT
         });
-        t.lines.push(format!("REFLEX #{}", PART | carried | part));
+        t.lines
+            .push(format!("REFLEX #{}{along}", PART | carried | part));
     }
     if guard {
         t.lines[at + 1] = format!("JUMP #{}", t.lines.len());
@@ -818,6 +842,22 @@ fn several(e: &Effect, body: &Body, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     }
 }
 
+/// Compiles instruction `e`, whose objects go along with the trigger that follows it (CR 603.12): those
+/// it left, and the trigger is put when there are any, or it amassed.
+fn taking_along(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    super::line(e, c, t)?;
+    let s = super::results::set_at(t.this_way.at, true, t)?;
+    let r = t.reg()?;
+    // CR 701.47b: a player amassed even if there is no Army to name.
+    t.lines.push(if matches!(e, Effect::Amass { .. }) {
+        format!("LOAD r{r}, #1")
+    } else {
+        format!("COUNT_SET r{r}, s{s}, #0")
+    });
+    t.done = Some(r);
+    Ok(())
+}
+
 /// Effect `e`; when a reflexive trigger whose body is `follows` comes next, whether it was done
 /// is kept (`some`: whether any of it was, [`whole`]).
 fn performing(
@@ -826,6 +866,9 @@ fn performing(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if follows.is_some_and(|(b, _)| b.carries) {
+        return taking_along(e, c, t);
+    }
     let Some((body, some)) = follows.filter(|_| !t.batched && performed(e).is_ok()) else {
         return super::line(e, c, t);
     };

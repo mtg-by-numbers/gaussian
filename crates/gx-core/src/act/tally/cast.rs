@@ -71,11 +71,12 @@ pub(super) fn watch<G: EmitStore + Source>(
     }) && slot.is_some_and(|s| rider::paid(g, prog, &s, obj) == warp)
         && !gx_state::mutant::on("cast-watch-misses-warp");
     let facts = if warped { atom::stack_fact::WARPED } else { 0 };
+    let value = u16::try_from(crate::exec::each::spell_value(g, prog, si, &e)).unwrap_or(u16::MAX);
     let row = g.regions().history.get(usize::from(by)).copied();
     let mut count = |k: usize| {
         let held = row.and_then(|r| r.get(usize::from(WATCH_FROM) + k).copied());
         let w = watches.get(k).map_or(edge::CAST, |w| w.edge);
-        pre.watched_points(by, k, adds(w, &e, held.unwrap_or(0)));
+        pre.watched_points(by, k, adds(w, (&e, value), held.unwrap_or(0)));
     };
     // Engine points: the filter is not asked, or no cast counts.
     if gx_state::mutant::on("cast-watch-counts-any-spell") {
@@ -100,8 +101,7 @@ pub(super) fn watch<G: EmitStore + Source>(
 /// What the spell `e`, being cast, adds to a row of edge `w` that holds `held` (CR 601.2i): one
 /// spell, its mana value (CR 202.3e), what that is over the greatest, or the card types not yet
 /// there, whose bits the row has none of. One spell is cast at a time.
-fn adds(w: u8, e: &gx_state::store::d06_layers::ChEntry, held: u16) -> u16 {
-    let value = u16::from(e.mana_value);
+fn adds(w: u8, (e, value): (&gx_state::store::d06_layers::ChEntry, u16), held: u16) -> u16 {
     match w {
         // Engine point (CR 202.3): the greatest is read as the total.
         edge::CAST_GREATEST if !gx_state::mutant::on("greatest-cast-is-the-total") => {

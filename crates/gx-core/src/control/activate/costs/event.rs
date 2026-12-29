@@ -12,7 +12,7 @@
 
 use gx_prog::part::{self, Does, Part, To, flag, from};
 use gx_prog::spell::{Ability, Leg};
-use gx_state::event::emit::{CYCLED, NOT_BY_EFFECT};
+use gx_state::event::emit::{CYCLED, NOT_BY_EFFECT, OWN_COST};
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant;
@@ -22,7 +22,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::counter::MINUS_ONE;
 
-use super::super::super::{Ctx, FrameRef, GameStore, StepError, step};
+use super::super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, step};
 use super::{OBJ, SEAT, emit, kw, tap};
 
 /// Who pays, and for what: what a payment's event names besides the object.
@@ -50,9 +50,23 @@ pub(super) fn by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 }
 
+/// [`paying`] as it is only asked about, for the cost of an ability of the payer that need not have begun: that
+/// ability causes it (CR 601.2h, 602.2b), and not what resolves now.
+pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    part: (u8, u16),
+    o: ObjRef,
+    by: By,
+) -> Option<Event> {
+    paying(cx, part, o, by).map(|ev| {
+        let own = ev.kind == EventKind::ZoneMove as u8;
+        ev.with_flags(ev.flags() | if own { OWN_COST } else { 0 })
+    })
+}
+
 /// The event by which a part of kind `kind` and number `n` is paid with `o`; `None` where nothing
 /// happens to it, as to a permanent that is only shown (CR 701.4a).
-pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (kind, n): (u8, u16),
     o: ObjRef,
@@ -212,7 +226,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     o: ObjRef,
 ) -> Result<bool, StepError> {
     let by = by(cx, f, ab);
-    match of(cx, (l.kind, l.n), o, by) {
+    match paying(cx, (l.kind, l.n), o, by) {
         Some(ev) => emit(cx, f, &ev),
         None => Ok(true),
     }
@@ -228,7 +242,7 @@ pub(in crate::control) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     by: By,
 ) -> Result<usize, StepError> {
     let o = object(cx.g, si);
-    let Some(ev) = of(cx, part, o, by) else {
+    let Some(ev) = paying(cx, part, o, by) else {
         return Ok(at);
     };
     step::stage(cx, at, ev)?;
@@ -263,6 +277,40 @@ pub(in crate::control) fn gives_watched<
         .is_some_and(|e| cx.env.derive.prog.has_cant_move() && tap::cant_watched(cx, e))
 }
 
+/// Who causes what a cost takes, where whether it can happen is asked (CR 601.2h, 602.2b).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::control) enum Whose {
+    /// The spell or ability of the payer that has the cost, though it may not have begun.
+    Own,
+    /// What causes the events of now (`control::cause`): an instruction that makes the cost or the move.
+    Now,
+}
+
+/// Whose cost `l`, of an ability of the object in `me`, is part of: an instruction's when the payment it makes
+/// (`flag::COST_ONLY`) is about to begin or is the one open now, and else that ability's own, a mana ability
+/// asked for that payment too.
+pub(super) fn whose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (me, l): (u16, &Leg),
+) -> Whose {
+    if cx.env.made_cost {
+        return Whose::Now;
+    }
+    let mut f = cx.top();
+    while let Some(choice) = f.filter(|f| f.kind == FrameKind::Choose) {
+        f = cx.frame(choice.below);
+    }
+    let made = f
+        .filter(|f| f.kind == FrameKind::Activate)
+        .is_some_and(|f| {
+            let at = f.at as usize;
+            cx.read(at + super::super::FLAGS, 1) as u8 & super::super::flag::COST_ONLY != 0
+                && ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32).slot == me
+                && super::super::frame_ability(cx, f).is_some_and(|ab| ab.costs.contains(l))
+        });
+    if made { Whose::Now } else { Whose::Own }
+}
+
 /// Whether the event by which `seat` would pay a part of kind `k` and number `n` with the object in `si`
 /// can't happen, so that it is no candidate (CR 614.17b, 601.2h). Expects `Chars` pulled.
 pub(in crate::control) fn cant_give<
@@ -274,7 +322,7 @@ pub(in crate::control) fn cant_give<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (k, n): (u8, u16),
     si: usize,
-    seat: u8,
+    (seat, by): (u8, Whose),
 ) -> bool {
     let p = part::of(k);
     let Some(kind) = kind(p) else {
@@ -288,7 +336,7 @@ pub(in crate::control) fn cant_give<
         To::Forage => false,
         _ => !super::counters::watched(cx),
     };
-    !payable && cant_with(cx, kind, (k, n), si, seat)
+    !payable && cant_with(cx, kind, (k, n), si, (seat, by))
 }
 
 /// Whether an effect says that the event of kind `kind` that pays a part with the object in `si` can't
@@ -298,7 +346,7 @@ pub(super) fn cant_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     kind: EventKind,
     part: (u8, u16),
     si: usize,
-    seat: u8,
+    (seat, whose): (u8, Whose),
 ) -> bool {
     if !tap::cant_watched(cx, kind) {
         return false;
@@ -308,5 +356,9 @@ pub(super) fn cant_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         ..By::default()
     };
     let o = object(cx.g, si);
-    of(cx, part, o, by).is_some_and(|ev| tap::forbidden(cx, &ev).unwrap_or(false))
+    let ev = match whose {
+        Whose::Own => of(cx, part, o, by),
+        Whose::Now => paying(cx, part, o, by),
+    };
+    ev.is_some_and(|ev| tap::forbidden(cx, &ev).unwrap_or(false))
 }

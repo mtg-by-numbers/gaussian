@@ -58,6 +58,8 @@ pub mod kind {
     pub const DRAW: u8 = 1;
     /// A seat's departure (`SeatLeaves`, CR 104.3).
     pub const SEAT_LEAVES: u8 = 58;
+    /// An act (`Act`): here only one that is about to be done.
+    pub const ACT: u8 = 62;
     /// The game's end (`GameOver`, CR 104.2).
     pub const GAME_OVER: u8 = 59;
 }
@@ -237,7 +239,7 @@ pub mod routine {
     /// [`PREVENT`] token rider: each takes the next index of the face's token faces.
     pub const fn is_rider(code: u16) -> bool {
         form(code) == EXILE_RIDER && !gx_prog::repl::body::is_moved(code)
-            || is_token_rider(code)
+            || is_token_rider(code) && !copies_host(code)
             || is_token_prevent(code)
     }
 }
@@ -652,6 +654,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::TokensChange { instead, .. } => token_rows::token_rider(*instead, false, out)?,
         Repl::TokensOf { .. } => return token_rows::tokens_of(r, out, pf),
         Repl::TokensMay(faces) => return token_rows::tokens_may(faces.len(), out),
+        Repl::FirstTokensCopyHost => token_rows::first_copy_host(),
         Repl::TokensEach { kind, tokens } => {
             return token_rows::tokens_each(kind, tokens.len(), out, pf);
         }

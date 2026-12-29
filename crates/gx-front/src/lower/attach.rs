@@ -145,7 +145,11 @@ fn attach_chosen(a: &Value, host: AttachHost) -> Result<Effect, Refusal> {
         (_, _, Some(n)) => (0, n),
         _ => return Err(shape("attach count")),
     };
-    let what = permanents(set(field(a, "attachments"))?)?;
+    // CR 603.12: those that go along with a reflexive trigger, or permanents anywhere.
+    let what = match set(field(a, "attachments"))? {
+        ObjSet::EventGroup => ObjSet::EventGroup,
+        s => permanents(s)?,
+    };
     Ok(Effect::KeywordAct(Box::new(KeywordAct::AttachChosen {
         what,
         player,

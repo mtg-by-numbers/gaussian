@@ -1,4 +1,4 @@
-//! The M1P-8b lane's lowering (`gx_front::lower::lanes::m1p_zonerepl`; CR 614.1a,
+//! Where an object goes instead (`gx_front::lower::replace_dies`; CR 614.1a,
 //! 614.1c, 614.12, 113.6, 401.3): "creatures your opponents control enter
 //! tapped" lowers to `Repl::Entering`, "an instant or sorcery card, not a
 //! token, that would be put into a graveyard from anywhere is exiled instead"

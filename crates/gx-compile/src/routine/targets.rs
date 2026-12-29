@@ -308,9 +308,9 @@ pub(super) fn asks_cast_after_move(b: &Body) -> bool {
     seen.cast_after_move
 }
 
-/// Whether the body reads the event that triggered it (its subject, group or
-/// destination, `SourceBecame`) or a value bound outside it: a reflexive
-/// trigger's own routine has neither (CR 603.12).
+/// Whether the body reads what no reflexive trigger takes along (CR 603.12): the player or the destination of
+/// the event that triggered it, `SourceBecame`, or a value bound outside it. The event's object is asked for
+/// apart ([`reads_event_object`]).
 pub(super) fn reads_outer(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
@@ -436,10 +436,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventDestination
         | ObjRef::EventOther
         | ObjRef::EventSpellSoleTarget => seen.outer = true,
-        ObjRef::EventSubject => {
-            seen.outer = true;
-            seen.event_object = true;
-        }
+        ObjRef::EventSubject => seen.event_object = true,
         // CR 701.40a, 406.1: the register the manifest or top exile left; no target is read.
         ObjRef::Manifested(_) | ObjRef::Exiled(_) | ObjRef::Returned(_) | ObjRef::Picked(_) => {}
     }
@@ -923,6 +920,12 @@ fn cond(c: &Cond, seen: &mut Seen) {
 
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
+        // CR 603.12: the objects the instruction moved go along with the trigger.
+        if let Effect::Reflexive { after, body } = e
+            && body.carries
+        {
+            obj_set(&ObjSet::Moved(*after), seen);
+        }
         effect(e, seen);
         super::look_back::left(e, seen);
     }

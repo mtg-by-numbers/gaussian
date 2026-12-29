@@ -1219,7 +1219,8 @@ collects them into the register after the named one.
 
 Bits 3 to 5 of the operand say what the register takes of the batch: 0, what the batch moves or makes;
 `COLLECT_DAMAGED`, the objects its `DamageDealt` rows with an amount name as dealt damage (CR 120.3,
-608.2c). Such an object stays the object it is, so the row sets its bit in that register and clears none.
+608.2c); `COLLECT_COUNTERED`, the objects its `AddCounters` rows put at least one counter on (CR 122.6).
+Such an object stays the object it is, so the row sets its bit in that register and clears none.
 The rows are the ones written, after prevention, replacement and redirection. `gx-compile::routine::results`
 `acting` writes the op only before a step whose objects a later instruction reads, and copies the set
 once the step is done.
@@ -1521,7 +1522,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DEAL_DAMAGE_UNPREVENTABLE` | 0x7D | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [120](../rules/120-damage.md) | new |
 | `ADD_EFFECT` | 0x80 | `effect` | `obj` affected | `index` duration | `TIMESTAMP`, `CE` | `CeAdd`, `ControlChange` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `DELAY` | 0x81 | `routine` | `filter` | `key` | `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
-| `REFLEX` | 0x82 | `routine` | - | - | `PENDING` | `TriggerPend` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
+| `REFLEX` | 0x82 | `routine` | `index?` set register + 1, whose live objects go along as the event group | - | `PENDING` | `TriggerPend` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
 | `LINK` | 0x83 | `obj` | `index` linked-ability record | - | `LINK` | `LinkSet` | [607](../rules/607-linked-abilities.md) | new |
 | `NOTE` | 0x84 | `index` action id | `obj` | `obj` | none | `Act` | [03](03-events-journal.md) | new |
 | `FLIP` | 0x85 | `dst` | `obj` seat | `index?` 1: not called, so nobody wins or loses it | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |

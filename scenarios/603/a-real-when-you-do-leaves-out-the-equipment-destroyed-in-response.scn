@@ -1,0 +1,72 @@
+# A real creature (Oracle id c9432e87) enters and puts Equipment from among the top six cards onto the battlefield.
+# One of the two is destroyed in response: only the other is there to attach (CR 603.12, 608.2c, 400.7).
+scenario a-real-when-you-do-leaves-out-the-equipment-destroyed-in-response
+cites 603.3 608.2h
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Samurai" oracle 11838086-db2f-4588-ae18-4129c9e2b67d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Gil" oracle c9432e87-38f6-4889-8f07-ae7cd045e532
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Smash" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+
+[setup]
+card p1 battlefield "Stand-in Samurai" as @sam
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Gil" as @g
+card p1 library "Stand-in Blade" as @a
+card p1 library "Stand-in Bear" as @x
+card p1 library "Stand-in Blade" as @e
+card p1 library "Filler Card" x 3
+card p1 hand "Stand-in Smash" as @s
+mana p1 {4}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @e
+p1 cast @s target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @sam
+
+[expect]
+not-offered choose @a
+offered choose @e
+
+[actions]
+p1 choose @e
+
+[expect]
+attached @e @sam

@@ -1,0 +1,73 @@
+# A real creature (Oracle id e1626880) dealt combat damage to a player and exiled the top card of its controller's
+# library, to be played while they control it. The creature phases out: they control it no more, so they can't play
+# the card (CR 702.26d, 611.2b). In their next turn it phases in under their control, and they still can't.
+scenario a-real-permission-while-you-control-its-exiler-is-over-once-that-phases-out
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger combat exile cast duration control oracle multiplayer
+def "Stand-in Sergeant" oracle e1626880-0fa3-441a-9978-b293fc87c418
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Dread Beast" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Sergeant" as @one
+card p4 battlefield "Dread Beast" as @beast
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @aid
+card p1 library "Quick Aid" as @next
+card p1 library "Quick Aid" as @last
+card p1 library "Quick Aid" as @late
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aid exile
+castable-impulse @aid
+
+[actions]
+p1 op PHASE_OUT @one
+
+[expect]
+not-castable-impulse @aid
+
+[actions]
+p1 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack done
+p4 pass-to p1 upkeep
+
+[expect]
+zone @aid exile
+controller @one p1
+zone @one battlefield
+not-castable-impulse @aid

@@ -561,11 +561,11 @@ fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut codes = [0; HELD];
     let mut all = Sink::all(&mut codes);
     let was = cx.ban_for.replace(asked);
-    // Wrong on purpose under a mutant: the cast is priced as one from the hand.
+    // Wrong on purpose under a mutant: the cast is priced as one from the hand for its mana cost.
     if gx_state::mutant::on("cast-ban-prices-a-plain-cast") {
         let (slot, _, _) = faces::split(arg_of(code));
         let ok = faces::spell_at(cx.g, cx.env.derive.prog, slot, asked.face).is_some_and(|s| {
-            origin::testable(cx, seat, (slot, asked.card), &s, true, asked.face).unwrap_or(false)
+            origin::testable(cx, seat, (slot, asked.card), &s, false, asked.face).unwrap_or(false)
         });
         cx.ban_for = was;
         return ok;

@@ -692,7 +692,7 @@ fn chosen(
         return picked(field(x, "player"), (&one_of(false), false, None), (reads, sets), rest, base);
     }
     let (then, sets) = then_picks(x, r, rest);
-    if then.is_empty() || at_random || enters || rule.is_some() {
+    if then.is_empty() || at_random || rule.is_some() {
         let count = (field(x, "count"), at_random, rule);
         return picked(field(x, "player"), count, (reads, Vec::new()), rest, base);
     }
@@ -846,7 +846,7 @@ fn one_of(must: bool) -> Value {
 }
 
 /// The selections `v` is: one's, or a union's.
-fn selections(v: &Value) -> Option<Vec<i64>> {
+pub(super) fn selections(v: &Value) -> Option<Vec<i64>> {
     match kind(v)? {
         "Selected" => Some(vec![args(v).int()?]),
         "Union" => args(v).arr()?.iter().map(|x| selections(x).filter(|l| l.len() == 1)).try_fold(
@@ -887,7 +887,12 @@ fn then_picks(x: &Value, r: i64, rest: &[Value]) -> (Vec<i64>, Vec<ObjSet>) {
         let left = field(args(set), "objects");
         let goes = |c: &Value| {
             let there = c.get("CanMoveTo").map(|to| field(to, "destination"));
-            there.is_some_and(|d| d.get("Battlefield").is_none() && known_place(rest, d))
+            there.is_some_and(|d| {
+                // A card that can't enter is offered like the others, and when it is picked it goes with the rest
+                // (CR 400.6): so each pick is made under the terms of the first.
+                let all = d.get("Battlefield").is_none() || field(y, "constraints") == field(x, "constraints");
+                all && known_place(rest, d)
+            })
         };
         let same = field(y, "player") == field(x, "player")
             && field(y, "count") == field(x, "count")

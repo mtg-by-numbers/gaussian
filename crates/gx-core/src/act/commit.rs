@@ -349,6 +349,11 @@ where
                 .map_err(|err| ActError::Emit { row: 0, err })?;
         }
     }
+    // CR 106.12a, 113.7a: a permanent tapped for mana that its own cost takes is heard as it was.
+    if rare & gx_prog::rare::ACTIVATED != 0 {
+        crate::trigger::tapped::leaves::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, rows, batch)
+            .map_err(ActError::Trigger)?;
+    }
     // CR 608.2h: what one of two targets that share a creature type last had.
     if rare & gx_prog::rare::LEFT_TYPES != 0 {
         left_types::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, rows, batch)?;

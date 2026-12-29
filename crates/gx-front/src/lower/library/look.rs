@@ -239,7 +239,12 @@ pub(super) fn is_look_take(ins: &[Value], at: usize) -> bool {
     match match_look_take(ins, at) {
         Some(Match::LookTake { consumed, to, .. }) => {
             let r = at.checked_add(consumed).and_then(|end| {
-                let (Some(r), "Move", _) = effect_op(ins.get(end.checked_sub(2)?)?)? else {
+                let take = ins.get(end.checked_sub(2)?)?;
+                // Of a take you may make, the move that ends it.
+                let steps = field(field(args(take), "body"), "instructions").arr();
+                let steps = steps.filter(|_| kind(take) == Some("Optional"));
+                let take = steps.and_then(<[Value]>::last).unwrap_or(take);
+                let (Some(r), "Move", _) = effect_op(take)? else {
                     return None;
                 };
                 Some((r, end))

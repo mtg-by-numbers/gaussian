@@ -36,8 +36,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         return Some(split(&alts));
     }
     if k == "Player" {
-        // Refused by name: the cast half would hear a copy of a card too, which is not played (CR 701.18b, 707.12).
-        return plays_card(alts).map(|_| Err(super::shape("a card played, not a copy of one")));
+        return plays_card(alts).map(|alts| split(&alts));
     }
     let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
     Some(split(alts))
@@ -127,11 +126,21 @@ fn plays_card(p: &Value) -> Option<Vec<Value>> {
     };
     let one = |k: &str, v: Value| Value::Obj(vec![(k.into(), v)]);
     let any = one("kind", Value::Str("Any".into()));
+    // CR 707.12: a copy of a card is cast, but only a card is played.
+    // Wrong lowering: a copy is played too.
+    let card = if crate::toggle::on("plays-a-copy-of-a-card") {
+        any.clone()
+    } else {
+        one("kind", Value::Str("IsCard".into()))
+    };
     let (land, spells) = match p.get("event")?.str()? {
-        "PlaysCard" if kind(p.get("objects")?) == Some("Any") => ("PlaysLand", any.clone()),
+        "PlaysCard" if kind(p.get("objects")?) == Some("Any") => ("PlaysLand", card),
         "PlaysCardFromExile" if in_exile(p.get("objects")?) => {
             let exile = one("from", one("Shared", Value::Str("Exile".into())));
-            ("PlaysLandFromExile", node("Cast", exile))
+            (
+                "PlaysLandFromExile",
+                node("AllOf", Value::Arr(vec![card, node("Cast", exile)])),
+            )
         }
         _ => return None,
     };

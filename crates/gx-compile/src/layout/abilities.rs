@@ -15,6 +15,8 @@ fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     use gx_ir::effect::Effect;
     crate::walk::all(effects).iter().find_map(|e| match e {
         Effect::AddManaCountedEach { .. } => Some("engine:counted pick in a mana ability"),
+        // A source whose mana another player gets pays for nothing of its controller's (CR 106.4).
+        Effect::AddManaFor(..) => Some("compile:mana for another player in a mana ability"),
         Effect::AddManaPersists(..) => Some("compile:mana persists in a mana ability"),
         _ => None,
     })

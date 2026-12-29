@@ -115,7 +115,8 @@ where
             let ids = (ev.c(), routine, ctl);
             // Engine point (CR 603.7c, wrong): "that creature" is the copy itself.
             let own = gx_state::mutant::on("entry-copy-when-names-the-copy");
-            let of = if own { ev.c() } else { ev.a };
+            let of = [if own { ev.c() } else { ev.a }];
+            let of = if of[0] == 0 { &[][..] } else { &of[..] };
             super::link::reflexive_in::<J, L, G>(g, d, log, ids, 0, (None, None, of), batch)?;
             continue;
         }

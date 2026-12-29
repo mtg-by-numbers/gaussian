@@ -201,6 +201,19 @@ pub(super) fn followed(damage: &Value, x: &Value) -> Option<DamageBody> {
     (one && whole && !by_hit(damage, false)).then_some(b)
 }
 
+/// `body` as the text of an ability that `event` triggers.
+pub(super) fn after(event: Value, body: Value) -> Option<gx_ir::effect::Body> {
+    let text = Value::Obj(vec![("event".into(), event), ("body".into(), body)]);
+    let text = Value::Obj(vec![
+        ("kind".into(), Value::Str("Triggered".into())),
+        ("args".into(), text),
+    ]);
+    match super::ability::ability(&text) {
+        Ok(Ability::Triggered { body, .. }) => Some(body),
+        _ => None,
+    }
+}
+
 /// Anything else that `rest` says, as the text of an ability of the replacement's controller that is
 /// followed right after the damage (CR 615.5). "That much" in it is all the damage of one time: the
 /// damage there was, or what was "prevented this way", which is none when it can't be prevented (CR
@@ -214,21 +227,8 @@ fn text(damage: &Value, rest: &[Value], result: Option<i64>) -> Option<BodyStep>
     }
     let since = crate::fields::mark();
     // Its words mean what they do where that damage triggers an ability.
-    let text = Value::Obj(vec![
-        (
-            "event".into(),
-            Value::Obj(vec![("Damage".into(), damage.clone())]),
-        ),
-        ("body".into(), copy.clone()),
-    ]);
-    let text = Value::Obj(vec![
-        ("kind".into(), Value::Str("Triggered".into())),
-        ("args".into(), text),
-    ]);
-    let read = super::dmgtrig::after_damage(|| super::ability::ability(&text));
-    let Ok(Ability::Triggered { body, .. }) = read else {
-        return None;
-    };
+    let event = Value::Obj(vec![("Damage".into(), damage.clone())]);
+    let body = super::dmgtrig::after_damage(|| after(event, copy.clone()))?;
     crate::fields::read_rewritten(since, &whole, &copy);
     Some(BodyStep {
         prevented: seen.prevented,

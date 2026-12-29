@@ -200,6 +200,7 @@ where
     }
     if rows.result & result::HAS_PATCH != 0 {
         prune_orphan_patches(rows);
+        super::copy_host::first_of_all(rows);
     }
     noted::settled(g, d, pcx, rows)?;
     rows.result &= !result::LATE;

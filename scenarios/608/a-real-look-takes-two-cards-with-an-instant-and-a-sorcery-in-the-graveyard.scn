@@ -1,0 +1,61 @@
+# A real sorcery (Oracle id e7194bca) looks at three cards and puts one into the hand, or two with an instant card and a sorcery card in the graveyard.
+# Both are there: two cards are taken, and neither pick can be left out.
+scenario a-real-look-takes-two-cards-with-an-instant-and-a-sorcery-in-the-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag choose oracle multiplayer
+def "Stand-in Flow" oracle e7194bca-0cf4-4a86-8b84-d2f9219a08b3
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Axe" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Sorc" oracle 05878e49-93ad-4144-9c50-a0bb86126c2e
+
+[setup]
+card p1 hand "Stand-in Flow" as @f
+card p1 library "Stand-in Elf" as @a
+card p1 library "Stand-in Bear" as @x
+card p1 library "Stand-in Bolt" as @e
+card p1 library "Stand-in Axe" as @under
+mana p1 {1}{U}
+card p1 graveyard "Stand-in Bolt" as @i
+card p1 graveyard "Stand-in Sorc" as @s
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+offered choose @x
+offered choose @e
+not-offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose @e
+
+[expect]
+decision p1 priority
+zone @a hand
+zone @e hand
+zone @x library
+library p1 @under
+count p1 library 11

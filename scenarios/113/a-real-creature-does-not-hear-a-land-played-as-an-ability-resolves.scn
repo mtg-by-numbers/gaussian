@@ -1,0 +1,80 @@
+# Four seats. An ability lets p2 play the land it hid, and they play it as the ability resolves, in their next turn. That
+# land was played, so the creature of p1 (d4e3440d) hears nothing (CR 305.4).
+scenario a-real-creature-does-not-hear-a-land-played-as-an-ability-resolves
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Giant" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Card Giant2" oracle 003bf21f-6815-4098-a186-aa15f5947541
+def "Card Master" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Card Merry" oracle 4dce1f49-ddad-4748-893a-e10d831ee7d7
+def "Card Mold" oracle d4e3440d-4e34-40d7-8a42-c673225c0332
+def "Card Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card Tuck" oracle 283f743f-6e79-49de-b7ed-08e6ffb64cc6
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Card Mold" as @c
+card p1 library "Card Plains" as @k
+card p2 hand "Card Tuck" as @t
+card p2 library "Card Wood" as @g
+card p2 battlefield "Card Swamp" as @s1
+card p2 battlefield "Card Swamp" as @s2
+card p2 battlefield "Card Giant" as @l1
+card p2 battlefield "Card Giant2" as @l2
+card p2 battlefield "Card Master" as @l3
+card p2 battlefield "Card Merry" as @l4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main2
+priority p2
+tape pick 3 0
+tape pick 2 0
+
+[actions]
+p2 play @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @g
+
+[expect]
+zone @g exile
+stack 0
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+stack 0
+offered activate @t 1
+
+[actions]
+p2 activate @t ability 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @g
+
+[expect]
+zone @g battlefield
+stack 0

@@ -22,6 +22,8 @@
 //! own, and the one effect of an intervening "if" or a filtered event before a body's raises
 //! the indices of that body's own list (CR 700.2, 603.4). A condition on the trigger is read by `flow::condition` and lowers
 //! to an `Effect::If` around the one trigger ([`reflexive`]).
+//! A text that asks a number of what the instruction put onto the battlefield refuses
+//! `shape:reflexive number of what entered` ([`enters`], [`numbers`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -52,6 +54,9 @@ const CARRIED: i64 = 255;
 /// The member a resolved trigger carries: the index of the instruction whose
 /// doing fires it.
 const AFTER: &str = "after";
+/// The member of one whose text names the objects that instruction moved or made: each is
+/// `EventSubject` in it.
+const CARRIES: &str = "carries";
 
 /// An ability with a reflexive trigger no index resolves: lowered from a copy
 /// whose triggers carry it; `None` for any other.
@@ -109,10 +114,12 @@ fn reflexive_run(
     let p = i64::try_from(at).ok()?;
     let place = u8::try_from(at).ok()?;
     let plain = |k: &str| raw(t, k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    // CR 601.2c: one total or comparison of the picks. A reflexive trigger announces no X (CR 603.12).
+    let total = crate::lower::xrun::summed(t, true).filter(|_| max.is_none());
     let obj_ok = raw(t, "kind").and_then(|k| raw(k, "Object")).is_some()
         && raw(t, "slot").and_then(Value::int) == Some(p)
         && plain("chooser")
-        && plain("constraints")
+        && (plain("constraints") || total.is_some())
         && plain("distribute")
         && match &max {
             Some(_) => read_expr(t).is_some(),
@@ -123,6 +130,9 @@ fn reflexive_run(
     }
     let mut spec = t.clone();
     *m1_t4::field_mut(&mut spec, "count")? = Value::Null;
+    if total.is_some() {
+        *m1_t4::field_mut(&mut spec, "constraints")? = Value::Null;
+    }
     let mut specs = others.to_vec();
     specs.push(spec);
     let (mut ann_copy, mut bd_copy) = (ann.clone(), bd.clone());
@@ -151,6 +161,7 @@ fn reflexive_run(
         min_x: false,
         max_x: false,
     });
+    crate::lower::xrun::row(&mut out, total, place);
     out.read = max.map(|max| TargetRead {
         start: place,
         places: 1,
@@ -226,6 +237,20 @@ fn asked(cond: Cond, then: Vec<Effect>) -> Effect {
 /// ability that makes it, and in the IR from 0 as its own (CR 603.12, 603.3d). A text that names
 /// a target of that ability has no number here and is refused.
 fn trigger(a: &Value) -> Result<Effect, Refusal> {
+    if a.get(CARRIES).is_none() {
+        return own(a);
+    }
+    // The objects taken along are its event's, whatever the event of the ability around it was.
+    let of_it = gx_ir::ability::TriggerEvent::Explores(gx_ir::filter::Filter::Any);
+    let mut e = crate::lower::evsubj::body(&of_it, || own(a))?;
+    if let Effect::Reflexive { body, .. } = &mut e {
+        body.carries = true;
+    }
+    Ok(e)
+}
+
+/// [`trigger`] of a text that names no event of its own.
+fn own(a: &Value) -> Result<Effect, Refusal> {
     let first = raw(a, "announcement")
         .and_then(|n| raw(n, "targets")?.arr()?.first()?.get("slot")?.int())
         .filter(|&s| s > 0);
@@ -364,6 +389,7 @@ fn mark(ins: &[Value]) -> Swap<Vec<Value>> {
 /// raised by it; an inner list counts from its own first effect.
 fn marked_list(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let one = super::m1p_choose::before_reflexive(ins)?;
+    let one = one.or_else(|| super::m1p_look::before_reflexive(ins));
     let mut changed = one.is_some();
     let ins = one.as_deref().unwrap_or(ins);
     let mut out = ins.to_vec();
@@ -457,7 +483,95 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
         }
         _ => op,
     };
+    // Refused by name: its text asks a number of what entered, so it is about an entry, and a trigger that
+    // an entry doesn't cause (CR 603.2, 101.2) would come all the same.
+    if r.is_some_and(|r| enters(ins, j, r) && numbers(&op, r)) {
+        return Err(shape("reflexive number of what entered"));
+    }
+    let op = r.map_or_else(|| op.clone(), |r| carrying(&op, r));
     Ok(Some(with(inst, "args", with(x, "operation", op))))
+}
+
+/// Whether the instruction before `j` whose result is `r` puts objects onto the battlefield: a move, or a
+/// look that ends with one.
+fn enters(ins: &[Value], j: usize, r: i64) -> bool {
+    let result = |x: &&Value| args(x).get("result").and_then(Value::int) == Some(r);
+    ins.iter().take(j).find(result).is_some_and(|x| {
+        let a = args(args(x).get("operation").unwrap_or(&Value::Null));
+        let moved = a.get("destination").is_some_and(|d| d.get("Battlefield").is_some());
+        moved || a.get("to").and_then(Value::str) == Some("Battlefield")
+    })
+}
+
+/// Whether `v` reads a number of the object result `r` moved, as it is after it.
+fn numbers(v: &Value, r: i64) -> bool {
+    match v {
+        Value::Obj(m) => {
+            let of = args(v).get("object").unwrap_or(&Value::Null);
+            let it = kind(v) == Some("ObjectProperty")
+                && kind(of) == Some("Result")
+                && of.get(EFFECT).is_none()
+                && args(of).get("phase").and_then(Value::str) == Some("After")
+                && args(of).get("result").and_then(Value::int) == Some(r);
+            it || m.iter().any(|(_, x)| numbers(x, r))
+        }
+        Value::Arr(xs) => xs.iter().any(|x| numbers(x, r)),
+        _ => false,
+    }
+}
+
+/// The trigger `op` with each read of the objects result `r` moved or made, as they are after it, a read
+/// of its own event's (CR 603.12, 608.2c).
+fn carrying(op: &Value, r: i64) -> Value {
+    /// The event's own word for `v`, when `v` reads those objects.
+    fn it(v: &Value, r: i64) -> Option<Value> {
+        let a = args(v);
+        let of = |k: &str| {
+            kind(v) == Some(k)
+                && v.get(EFFECT).is_none()
+                && a.get("phase").and_then(Value::str) == Some("After")
+                && a.get("result").and_then(Value::int) == Some(r)
+        };
+        let subject = || Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))]);
+        match () {
+            () if of("Result") => Some(subject()),
+            () if of("Transition") => Some(m1_t4::node("One", subject())),
+            () => None,
+        }
+    }
+    fn named(v: &Value, r: i64) -> Value {
+        // A member that reads them is read here, where its word is taken (#3536).
+        let member = |k: &str, x: &Value| match it(x, r) {
+            Some(new) => v.get(k).map(|_| new),
+            None => Some(named(x, r)),
+        };
+        match v {
+            Value::Obj(m) => {
+                Value::Obj(m.iter().filter_map(|(k, x)| Some((k.clone(), member(k, x)?))).collect())
+            }
+            Value::Arr(xs) => {
+                let item = |x: &Value| it(x, r).unwrap_or_else(|| named(x, r));
+                Value::Arr(xs.iter().map(item).collect())
+            }
+            _ => v.clone(),
+        }
+    }
+    let a = args(op);
+    let body = a.get("body").map(|b| match b.get("instructions") {
+        Some(ins) => with(b, "instructions", named(ins, r)),
+        None => named(b, r),
+    });
+    let ann = a.get("announcement").map(|n| named(n, r));
+    if body.as_ref() == a.get("body") && ann.as_ref() == a.get("announcement") {
+        return op.clone();
+    }
+    let mut a = with(a, CARRIES, Value::Bool(true));
+    for (k, v) in [("body", body), ("announcement", ann)] {
+        if let Some(v) = v {
+            a = with(&a, k, v);
+        }
+    }
+    with(op, "args", a)
 }
 
 /// The effect index of the instruction before `j` whose `result` is `r`: it
@@ -475,10 +589,18 @@ fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
     let from = if chose(ins, at) { at - 1 } else { at };
     let (n, upto) = (results::start(&ins[..from])?, results::start(&ins[..=at])?);
     // A choice kept as a set of its own (`pick_set`) comes first; the act on it is waited for.
-    (upto == n + 1 || (from < at && upto == n + 2))
+    // So does the token an amass may make, before the instruction that amasses (CR 701.47a).
+    let two = from < at || amasses(&ins[at]);
+    (upto == n + 1 || two && upto == n + 2)
         .then(|| i64::try_from(upto - 1).ok())
         .flatten()
         .ok_or_else(|| shape("reflexive index"))
+}
+
+/// Whether `v` is an instruction to amass.
+fn amasses(v: &Value) -> bool {
+    let op = args(v).get("operation").unwrap_or(&Value::Null);
+    kind(op) == Some("Keyword") && args(op).get("action").is_some_and(|x| x.get("Amass").is_some())
 }
 
 /// Whether the instruction `ins[at]` acts on the set the instruction right

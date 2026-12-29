@@ -189,9 +189,8 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         // CR 603.10, 701.9a: "that card", where the discard put it.
         Some("Discarded") if super::evsubj::in_discard_body() => Ok(ObjRef::EventSubject),
         // CR 603.2, 608.2h: "that creature", the one object the trigger's event is about.
-        Some("EventSubject") if super::evsubj::in_body() || super::evsubj::in_target_body() => {
-            Ok(ObjRef::EventSubject)
-        }
+        Some("EventSubject") if super::evsubj::named() => Ok(ObjRef::EventSubject),
+        Some("EventSubject") if super::evsubj::own_event() => Ok(ObjRef::Source),
         // CR 400.7j: the object an activated ability's cost moved (as paid, or
         // what the payment made of it).
         Some("Query") => match paid_object(v, ("Before", "Inputs"))
@@ -254,6 +253,22 @@ fn same_object(v: &Value) -> Result<Filter, Refusal> {
     match (source_card_zone(v), SELF_MOVED_TO.with(Cell::get)) {
         (Some(z), Some((to, card))) if z == to => Ok(Filter::SameObject(card)),
         _ => Ok(Filter::SameObject(obj_ref(v)?)),
+    }
+}
+
+/// The filter `f` of cards in zone `z`: in a trigger on its source's own move there, "another" is no
+/// test of the object that moved but of the card it became (CR 400.7e).
+fn another(z: Zone, f: Filter) -> Filter {
+    let moved = SELF_MOVED_TO.with(Cell::get) == Some((z, ObjRef::SourceCard));
+    // Wrong lowering (scenario mutant): the source's own card is offered.
+    if !moved || z == Zone::Battlefield || crate::toggle::on("own-card-is-another") {
+        return f;
+    }
+    let not = |o| Filter::Not(Box::new(Filter::SameObject(o)));
+    match f {
+        f if f == not(ObjRef::Source) => not(ObjRef::SourceCard),
+        Filter::AllOf(fs) => Filter::AllOf(fs.into_iter().map(|f| another(z, f)).collect()),
+        f => f,
     }
 }
 
@@ -1052,7 +1067,7 @@ fn without_one(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
     if kind(out) != Some("One") {
         return match (all?, set(out)?) {
             (
-                all @ ObjSet::Zone { .. },
+                all @ (ObjSet::Zone { .. } | ObjSet::Moved(_) | ObjSet::MovedWhere(..)),
                 those @ (ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..)),
             ) => Ok(all_but(all, those)),
             _ => refuse("ObjectSet", v),
@@ -1122,7 +1137,7 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                     let (rest, those) = split?;
                     Ok(all_but(all(rest), those))
                 }
-                None => Ok(all(filter(raw)?)),
+                None => Ok(all(another(zone, filter(raw)?))),
             }
         }
         // CR 401.1: the top cards of a library.

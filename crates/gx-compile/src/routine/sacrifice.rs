@@ -79,9 +79,14 @@ fn requires_you(set: &ObjSet) -> bool {
 /// as a `CHOOSE_OBJ`'s delivery register `rN`, or (for `s0`) through
 /// `SEARCH`, which writes it.
 pub(super) fn names_set(t: &Text<'_>, i: u8) -> bool {
+    names_in(&t.lines, i)
+}
+
+/// [`names_set`] of the lines `lines`.
+fn names_in(lines: &[String], i: u8) -> bool {
     let s = format!("s{i}");
     let choose = format!("CHOOSE_OBJ r{i},");
-    t.lines.iter().any(|l| {
+    lines.iter().any(|l| {
         l.starts_with(&choose)
             || (i == 0 && l.starts_with("SEARCH "))
             || l.split(|ch: char| !ch.is_ascii_alphanumeric())
@@ -108,6 +113,13 @@ pub(crate) fn free_set_past_library(t: &Text<'_>, what: &str) -> Result<u8, Refu
 fn free_from(first: u8, t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     (first..MAX_SET)
         .find(|&i| !names_set(t, i))
+        // CR 702.96a: one text or the other resolves, so a set of the other one alone is free.
+        .or_else(|| {
+            let (before, here) = (t.other_arm.start, t.other_arm.end);
+            (first..MAX_SET).find(|&i| {
+                here > 0 && !names_in(&t.lines[..before], i) && !names_in(&t.lines[here..], i)
+            })
+        })
         .ok_or_else(|| format!("engine:{what} beside a set register"))
 }
 

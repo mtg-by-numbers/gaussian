@@ -297,7 +297,11 @@ apart.
 ### What causes an event
 
 A row that asks for a cause is tested as the event occurs, and not again as the ability resolves. `control::cause` reads
-the control stack for it, so nothing is stored; a discard's replacement asks the same place (CR 614.1a).
+the control stack for it, so nothing is stored; a discard's replacement asks the same place (CR 614.1a). So
+does a rule that some spells and abilities "can't cause you to" sacrifice, discard or exile (CR 101.2, 614.17): a row of
+the can't class under a `CAUSED` condition ([07](07-replacement.md)), which every choice that offers such a move asks too.
+A cost is caused by the spell or ability that has it: a payment asked about before that has a frame says so on the
+event (`emit::OWN_COST`), and only a cost that an instruction makes has the cause of the instruction.
 
 - The innermost of these is the cause: the spell or ability that resolves; the spell being cast or the ability being
   activated, for what its costs do (CR 601.2h, 602.2b); a mana ability, which has no object on the stack (CR 605.3b).
@@ -368,6 +372,13 @@ subject passed; a count reads every slot once.
 No byte is added to the pending row or the store. `counters[1]` of an ability is
 no counter (CR 122.1): an ability holds none, so `COUNT_COUNTERS` and
 `MOVE_COUNTERS` do not read it (`gx-core::exec::counters`).
+
+**What goes along with a reflexive trigger** (CR 603.12, 608.2c). `REFLEX`'s second operand, a set
+register + 1, names the objects the instruction before it moved or made: the live ones become the event
+group of the pending row, as a delayed trigger's held objects do, so the row and its save keep their
+form. Without the operand the group is the one object of the first trigger's event. A member that leaves
+its zone while the trigger waits, by a move or as it is cast, leaves its last-known row in the group
+(CR 608.2h).
 
 **Defending player** (CR 508.5, 508.5a). A trigger of an attack, of a block or of combat damage
 keeps who its attacker's defending player was: reserve bits 4 to 7 of the pending row, seat + 1,
@@ -741,6 +752,7 @@ a spell or activated ability.
 | `Mills` (CR 701.17a) | `ZoneMove` with cause `Mill`, one per card, to any zone a replacement sends it (CR 701.17c); a card put into a graveyard from a library in another way (a surveil, "the rest into your graveyard") is not heard | the card's owner, whose library it was |
 | `PlayerBecomesTarget` (CR 115.1) | an `Act` of action `PLAYER_TARGETED` (never written, as `BECOMES_TARGET` is not), one per player a spell or ability targets or is changed to target; the filter of its other object is over that spell or ability, which its pending row keeps as the event's other object ("counter that spell") | the targeted player |
 | `Activated` (CR 602.2, 606.1) | an `Act` of action `ACTIVATED` (never written), staged as the activation is complete and only when some program hears it; it names the source, the ability on the stack and its sort: a loyalty ability, or the keyword it is printed as (`gx_prog::spell::ability_sort`, which the program answers for a routine, `Program::ability_sort`). A mana ability makes one only when it has such a keyword, and only a trigger that names the keyword and doesn't leave mana abilities out hears it (CR 605.1a); a trigger that would hear any other is refused. A copy of an ability isn't activated (CR 707.10) | the player who activated it |
+| tapped for mana, by a trigger that adds none (CR 106.12a, 605.5a) | the same `Act`, of the sort `TAPPED_FOR_MANA`, staged as the mana ability ends and only when it made mana; a source that its own cost takes is heard as it leaves. The ability waits on the stack; one that adds mana runs at once (605.4a) |
 | `Cast` | `CastCommitted` | the spell's controller, which is its caster (CR 601.2a) |
 | `Damage` | `DamageDealt` | a player recipient's seat; an object recipient's controller (CR 120.3) |
 | `Draw`, `GainLife`, `LoseLife` | the same kind | the row's `seat` |
