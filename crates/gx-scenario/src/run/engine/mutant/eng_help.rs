@@ -62,7 +62,6 @@ const HELPED: &[&str] = &[
     "waterbend-100771fd-is-paid-by-artifacts-and-creatures",
     "waterbend-201b8936-is-one-short-with-nineteen",
     "waterbend-201b8936-is-paid-by-twenty-permanents",
-    "waterbend-3d28886c-is-paid-by-creatures",
     "waterbend-520b2799-is-paid-by-artifacts-and-creatures",
     "waterbend-55adde23-is-one-short-where-a-helper-would-be-given-up",
     "waterbend-55adde23-is-paid-by-artifacts-and-creatures",
@@ -89,7 +88,6 @@ const HELPED: &[&str] = &[
     "waterbend-of-7d3a0216-beside-improvise-leaves-five-creatures-one-short",
     "waterbend-of-7d3a0216-beside-improvise-lets-an-artifact-pay-the-other-generic-mana",
     "waterbend-of-7d3a0216-is-paid-by-four-of-five-creatures",
-    "waterbend-ward-of-be922360-is-paid-by-artifacts-and-creatures",
 ];
 
 /// The module each engine point breaks.

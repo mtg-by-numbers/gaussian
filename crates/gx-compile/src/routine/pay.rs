@@ -294,6 +294,10 @@ fn counted_part_dropped(m: &gx_ir::cost::ManaCost) -> bool {
     m.x > 0 && crate::toggle::on("counted-payment-drops-fixed")
 }
 
+/// Why a cost that is paid as something resolves, a ward's too, has no part [`CostPart::Helped`]: whether what
+/// helps can pay it would be a count (`gx-core`'s `cost_only::ready`), which is not exact (CR 701.67a, 118.12).
+pub(crate) const HELPERS_LATER: &str = "engine:helpers pay as something resolves";
+
 /// The mana part `part` in the entry's `pips` and `legs`.
 fn mana_part(
     part: &CostPart,
@@ -312,13 +316,10 @@ fn mana_part(
             legs.push(x_leg(mana.x));
             return Ok(());
         }
-        CostPart::Helped { .. } if scaled => {
-            return Err(crate::layout::parts::part_reason(part).into());
-        }
+        CostPart::Helped { .. } => return Err(HELPERS_LATER.into()),
         // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
         CostPart::ManaAnyNumberOfTimes(m) if m.x > 0 => return Err("engine:pay X".into()),
         CostPart::Mana(m)
-        | CostPart::Helped { mana: m, .. }
         | CostPart::ManaChosenX(m)
         | CostPart::ManaCounted { mana: m, .. }
         | CostPart::ManaAnyNumberOfTimes(m) => m,
@@ -327,7 +328,6 @@ fn mana_part(
     for (d, s) in pips_of.iter_mut().zip(pips(m)) {
         *d = d.saturating_add(s);
     }
-    legs.extend(crate::layout::parts::helpers(part)?);
     // CR 107.3a, 118.12: "pays {X}", the X the resolving object
     // announced; the engine adds it to the generic part at payment.
     if m.x > 0 {

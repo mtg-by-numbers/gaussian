@@ -175,7 +175,7 @@ pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// else each of them is wanted for; where it does not, their count.
 #[cold]
 #[inline(never)]
-pub(super) fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, at): (u8, u16, u8),
     (ab, n): (&Ability<'_>, u8),

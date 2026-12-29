@@ -356,8 +356,10 @@ pub(super) fn frame_info<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 ) -> Result<Option<TapPay>, StepError> {
     if f.kind == FrameKind::Activate && f.pc == activate::stage::MANA {
         let help = total::help(cx.g.regions().frames, f);
-        let ab = activate::frame_ability(cx, f).filter(|_| help != 0);
-        return Ok(ab.map(|ab| {
+        if help == 0 {
+            return Ok(None);
+        }
+        return Ok(activate::frame_ability(cx, f).map(|ab| {
             let slot = activate::costs::who(cx, f, &ab).1;
             TapPay::ability(help, (slot, ab.tap))
         }));
