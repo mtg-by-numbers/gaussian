@@ -431,7 +431,7 @@ mod table_tests {
                 true,
                 true,
             ),
-            sc::LINKED_CREATURE_CARD => (
+            sc::LINKED_CREATURE_CARD | sc::CHOSEN_WORD => (
                 0,
                 d::LINKED_CREATURE_CARD,
                 true,

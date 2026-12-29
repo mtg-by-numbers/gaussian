@@ -445,6 +445,7 @@ mod table_tests {
             | cond::HOST_CONTROLLER_NOT_MONARCH
             | cond::YARD_AT_LEAST
             | cond::LINKED_CREATURE_CARD
+            | cond::CHOSEN_WORD
             | cond::TURN_HISTORY
             | cond::MAX_SPEED
             | cond::START_YOUR_ENGINES

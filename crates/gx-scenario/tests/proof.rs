@@ -12,6 +12,7 @@ use gx_scenario::ledger;
 use gx_scenario::proof::shown::shown;
 use gx_scenario::proof::{self, PROOFS, Proof, board::Stock};
 use gx_scenario::run::engine::{CoreEngine, Mutation, without};
+use gx_scenario::run::{par_map, threads};
 use gx_scenario::template::{Verdict, judge};
 use gx_scenario::template::face::Corpus;
 use std::collections::BTreeMap;
@@ -135,9 +136,12 @@ fn a_sample_of_every_ability_shape_does_what_its_text_says() {
     let stock = Stock::new(&corpus).expect("the board's cards are in the release");
     let pin = pin();
     let (mut bad, mut runs) = (Vec::new(), Vec::new());
-    for (p, &(wname, _, known)) in PROOFS.iter().zip(WANT) {
+    // To write the boards takes most of the time: one template on each thread.
+    let samples = par_map(PROOFS, threads(), |p| {
+        proof::sample(p, &corpus, &stock, PR_PER_SHAPE)
+    });
+    for ((p, &(wname, _, known)), cases) in PROOFS.iter().zip(WANT).zip(samples) {
         assert_eq!(p.name, wname);
-        let cases = proof::sample(p, &corpus, &stock, PR_PER_SHAPE);
         let (real, errs) = check(p, known, &cases, &pin, PR_STEP, None);
         bad.extend(errs);
         runs.push((cases, real));
