@@ -249,6 +249,7 @@ fn kinds_held(read: &GameRead) -> (Vec<String>, bool) {
             ("energy", s.energy),
             ("rad", s.rad),
             ("experience", s.experience),
+            ("ticket", s.tickets),
         ];
         two |= kinds.iter().filter(|k| k.1 > 0).count() > 1;
         held.extend(kinds.iter().filter(|k| k.1 > 0).map(|k| k.0.to_string()));

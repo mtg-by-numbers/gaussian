@@ -96,6 +96,10 @@ pub enum Kind {
     /// Blockers in scope that pass [`Check::who`] can block an attacker as though the evasion ability
     /// [`despite`] writes into the pips were not in the way (CR 509.1b, 609.4, 702.14c, 702.28b).
     Despite = 20,
+    /// Creatures in scope that pass [`Check::who`] attack only the living opponent of their controller who sits
+    /// nearest on the side its source chose, and that player's planeswalkers (CR 508.1c, 802.3a): the word 0 is
+    /// left, the next in turn order, and 1 right. With nothing chosen the check bars nothing.
+    AttackNearest = 21,
 }
 
 /// The pip bytes of a [`Kind::Despite`] check: which ability it passes over.

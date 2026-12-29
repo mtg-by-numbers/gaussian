@@ -1,0 +1,59 @@
+# Ward is no hexproof: it triggers, and the spell is countered as nobody pays (CR 702.21a). The creature with hexproof beside it is a
+# legal target too, and is destroyed by the second spell.
+scenario a-real-ward-triggers-on-a-target-chosen-past-hexproof
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag oracle multiplayer static target planeswalker ward
+def "White Hunter" oracle 29d58aa4-9a7e-4052-9b0d-fc282f1be40e
+def "Short End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Ward Soldier" oracle b68cf4e6-205e-40b6-b28b-f4b7d8af7017
+def "Hid Scout" oracle 385c1208-bfea-44e2-b236-4f38bc90db9f
+
+[setup]
+card p1 battlefield "White Hunter" as @k counter loyalty 5
+card p1 hand "Short End" as @x
+card p1 hand "Short End" as @y
+card p2 battlefield "Ward Soldier" as @w
+card p2 battlefield "Hid Scout" as @h
+mana p1 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @w
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+zone @x graveyard
+zone @w battlefield
+
+[actions]
+p1 op DESTROY @w
+
+[expect]
+castable @y
+
+[actions]
+p1 cast @y target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h graveyard

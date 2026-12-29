@@ -71,7 +71,7 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
     );
     assert!(row.tally_clamp().of(usize::from(tally::CASTS)) >= 2);
     assert_ne!(row.tally_clamp().reads() & (1 << tally::CASTS), 0);
-    // Whom the bits bind, seat 1 being the controller; both bits are no player set.
+    // Whom the bits bind, seat 1 being the controller; both bits are the player the permanent names, whom the store knows.
     for (who, want) in [
         (whom::CONTROLLER, [false, true, false]),
         (whom::OPPONENTS, [true, false, true]),

@@ -161,9 +161,9 @@ fn an_unknown_named_counter_refuses_by_name() {
     assert_eq!(
         refused(&activation(
             &[],
-            &put_effect(r#"{"Named":"TicketCounter"}"#, 1)
+            &put_effect(r#"{"Named":"NoSuchCounter"}"#, 1)
         )),
-        "CounterName::TicketCounter"
+        "CounterName::NoSuchCounter"
     );
 }
 

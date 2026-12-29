@@ -142,11 +142,15 @@ pub const COLLECTED_EVIDENCE: u8 = 37;
 /// `b` the card, `seat` the player; an `Act` for each such permanent, after the one `Reveal`. Written only in a
 /// program that hears one (`gx_prog::side::ACTS_ON`). Appended.
 pub const REVEALS_DRAWN: u8 = 38;
+/// A player used the play permission of a permanent (CR 603.12): `a` the permanent, `b` the card played or cast and
+/// `seat` the player. Written only in a program that hears one (`gx_prog::side::ACTS_ON`), for a permission whose
+/// rule says so. Appended.
+pub const PERMISSION_USED: u8 = 47;
 
 /// Whether `k` is an act that a program records with the one `DESIGNATE` id for the acts of a player:
-/// the kinds from 23 to [`ROLLED`] and from [`ROLLED_TO_VISIT`] on that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
+/// the kinds from 23 to [`ROLLED`] and from [`ROLLED_TO_VISIT`] to [`CLAIMED`] that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
 pub fn recorded(k: u8) -> bool {
-    let told = k > PROLIFERATED && k <= ROLLED || k >= ROLLED_TO_VISIT;
+    let told = k > PROLIFERATED && k <= ROLLED || (ROLLED_TO_VISIT..=CLAIMED).contains(&k);
     told && ALL.iter().any(|&(id, _)| id == k)
 }
 
@@ -226,4 +230,5 @@ pub const ALL: &[(u8, &str)] = &[
     (VISITED, "VISITED"),
     (OPENED, "OPENED"),
     (CLAIMED, "CLAIMED"),
+    (PERMISSION_USED, "PERMISSION_USED"),
 ];

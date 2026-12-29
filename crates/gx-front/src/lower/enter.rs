@@ -370,8 +370,18 @@ fn grant_amount(v: &Value) -> Result<Num, Refusal> {
         Some("EventHistory" | "CountPlayers" | "CountDistinct" | "Aggregate" | "PlayerNumber") => {
             filter::number(v)
         }
+        // CR 601.2h, 614.12: the mana spent to cast what enters, not its granter.
+        Some("ManaSpentFrom") => match filter::number(v)? {
+            n @ Num::Expr(_) if entering_spent(&n) => Ok(n),
+            _ => Err(shape("entry grant")),
+        },
         _ => Err(shape("entry grant")),
     }
+}
+
+/// Whether `n` is the mana spent to cast the object that enters (CR 601.2h).
+fn entering_spent(n: &Num) -> bool {
+    matches!(n, Num::Expr(e) if matches!(**e, Expr::ManaSpentFrom(gx_ir::filter::ObjRef::EventSubject, _)))
 }
 
 /// Whether the `Replacement` arguments `x` are "this enters prepared" and

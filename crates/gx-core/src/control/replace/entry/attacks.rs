@@ -94,11 +94,11 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Of which entering object the frame `f`, a `Replace` frame in its entry stage, asks where it goes now: what a creature
 /// attacks (CR 508.4) or an Aura enchants (CR 303.4f). With it the card of a token, which is no object yet (CR 111.2).
-/// Two that enter at one time are two questions, and this tells them apart. Read-only: only a session calls it.
+/// No object: which card goes into a library next (CR 401.4). Two that enter at one time are two questions, and this tells them apart. Read-only: only a session calls it.
 pub(in crate::control) fn subject<G: EmitStore>(
     g: &mut G,
     f: FrameRef,
-) -> Option<(ObjRef, Option<u16>)> {
+) -> Option<(Option<ObjRef>, Option<u16>)> {
     let o = Off::at(G::SLOTS);
     let at = usize::from(f.at) + o.count();
     let b: [u8; 2] = g.regions().frames.get(at..at + 2)?.try_into().ok()?;
@@ -108,6 +108,9 @@ pub(in crate::control) fn subject<G: EmitStore>(
     if !crate::act::entering::aura::object_pending(&me) {
         return None;
     }
+    if crate::act::placed::is(&me) {
+        return Some((None, None));
+    }
     let made = |r: &Event| {
         (r.kind, r.cause) == (K::ZoneMove as u8, Cause::Create as u8) && r.a as u16 == me.a as u16
     };
@@ -115,5 +118,5 @@ pub(in crate::control) fn subject<G: EmitStore>(
         .map(|i| packed::any_row(g, f, &o, i))
         .find(made)
         .map(|r| r.b as u16);
-    Some((ObjRef::from_u32(me.a), token))
+    Some((Some(ObjRef::from_u32(me.a)), token))
 }

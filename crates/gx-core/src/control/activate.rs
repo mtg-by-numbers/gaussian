@@ -42,7 +42,6 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::{Ability, leg};
-use gx_state::event::EmitStore;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
@@ -192,8 +191,10 @@ pub const fn split(arg: u32) -> (u16, u8) {
 }
 
 /// Ability `i` of the permanent in `slot` (`act_sets::ability_at`): the face's, or past
-/// them a granted one (CR 708.2a, 707.2, 712.6d, 113.10a). The caller has pulled `chars`.
-pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
+/// them a granted one (CR 708.2a, 707.2, 712.6d, 113.10a), with what other objects change in its cost for the
+/// controller of its source ([`costs::reduce::price`]); for one that any player may activate the asker says who.
+/// The caller has pulled `chars`.
+pub(crate) fn ability_of<'p, G: GameStore, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     prog: &'p dyn gx_view::derive::Program,
@@ -201,7 +202,33 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
     i: u8,
 ) -> Option<Ability<'p>> {
     let face = plain::face_of(g, d, prog, slot);
-    act_sets::ability_at(prog, &d.view(), face, slot.into(), i)
+    let ab = act_sets::ability_at(prog, &d.view(), face, slot.into(), i)?;
+    if ab.priced() == 0 || ab.any_player {
+        return Some(ab);
+    }
+    of_controller(g, d, prog, slot, ab)
+}
+
+/// [`ability_of`] of one whose cost other objects may change.
+#[cold]
+#[inline(never)]
+fn of_controller<'p, G: GameStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    ab: Ability<'p>,
+) -> Option<Ability<'p>> {
+    let v = d.view();
+    let r = g.regions_ref();
+    let s = r.slots.get(usize::from(slot))?;
+    let on = s.zone == zone::battlefield(r.n);
+    let seat = if on {
+        chars::controller_at(&v, slot.into())?
+    } else {
+        s.owner()
+    };
+    Some(costs::reduce::price(g, &v, prog, (seat, slot), ab))
 }
 
 /// Words in a slot bitset at the largest layout.
@@ -337,6 +364,9 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if paying && (!ab.mana || costs::needs_priority(ab)) {
         return Ok(false);
     }
+    if ab.priced() & gx_prog::spell::priced::OPEN != 0 {
+        return ready_priced(cx, (seat, slot, at), ab, paying, af);
+    }
     if !class::ready(cx, seat, slot, ab.effect.routine) {
         return Ok(false);
     }
@@ -406,6 +436,22 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     pays_all(cx, (seat, slot, at), ab, paying, af)
+}
+
+/// [`try_ready_in`] of an ability whose cost other objects may change: that is counted first, and leaves nothing
+/// open ([`costs::reduce::known`]).
+#[cold]
+#[inline(never)]
+fn ready_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    let known = costs::reduce::known(cx, (seat, slot), ab)?;
+    let ab = known.as_ref().unwrap_or(ab);
+    try_ready_in(cx, seat, slot, ab, paying, af, at)
 }
 
 /// Whether every part of the cost of `ab` can be paid, its mana last (CR 602.2b, 118.3): the end of
@@ -488,8 +534,21 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(ab) = act_sets::basic_ability_by_routine(routine) {
         return Some(ab);
     }
-    let ab = cx.env.derive.prog.ability_by_routine(routine)?;
-    Some(source_cost::in_frame(cx, f, ab))
+    let prog = cx.env.derive.prog;
+    let ab = prog.ability_by_routine(routine)?;
+    let ab = source_cost::in_frame(cx, f, ab);
+    if ab.priced() == 0 || cx.pull(ViewId::Chars).is_err() {
+        return Some(ab);
+    }
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32);
+    Some(costs::reduce::price(
+        cx.g,
+        &cx.d.view(),
+        prog,
+        (seat, src.slot),
+        ab,
+    ))
 }
 
 /// An `Activate` frame's decision list: a target (stage 2) or an object

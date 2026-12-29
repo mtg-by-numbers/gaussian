@@ -96,6 +96,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &[
             "a-real-creature-lets-its-player-play-what-it-exiled-only-in-a-turn-of-a-sacrifice",
+            "a-real-enchantment-stops-land-plays-while-ten-lands-are-on-the-battlefield",
             "a-real-top-card-is-castable-only-after-its-permanent-attacked-this-turn",
             "a-real-top-card-is-castable-only-while-the-equipment-is-attached",
             "a-real-top-card-is-playable-only-while-the-reconfigured-creature-is-attached",

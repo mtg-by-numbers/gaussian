@@ -529,12 +529,10 @@ named per list, an exile-and-play pair merged, a delayed trigger's reference
 held) takes `fields::mark` before the copy lowers and, once it lowers, credits
 a member of the original only where that lowering read the copy's
 counterpart, by address or as a read of a clone of it (`fields::read_rewritten`).
-A face whose layout is a sticker sheet (CR 100.2a: a sheet of stickers for other
-cards, never a card in a deck or in play) is refused by the face gate as
-`shape:sticker sheet`, decided by the IR's own `layout` member (#6468); it was the one
-real drop the census found, a blank face with unread `data` and `layout`, so its 48
-faces leave `lowered` and `compiled` (floors lowered by hand, #6467) and the deck
-picker leaves out a face with no card type (#6466). A member the rewrite changed that
+A face whose layout is a sticker sheet (CR 123.2, decided by the IR's own `layout` member) lowers to a
+card with `stickers` and one static ability for each of its stickers with a ticket cost
+(`gx-front::lower::sticker`); a sheet with an ability that can't be given whole refuses by the word of that ability,
+never in part. The deck picker leaves out a face with no card type (#6466). A member the rewrite changed that
 nothing read stays unread, as does one it dropped. When the original is itself a copy (one lane lowering another's
 rewrite), each credit is a read of that copy too, by address and by key and
 digest, so the outer lane's credit finds it.
@@ -1389,11 +1387,11 @@ the eight groups below are pending page 3 (**planned**, D27: the same low byte,
 
 | Opcodes (planned) | Pending page 3 for | Ops it will need (from 15) |
 |---|---|---|
-| 0xC0 to 0xC7 | Stickers and tickets | put and remove a sticker (`StickerPut`, `StickerRemove`) |
+| 0xC0 to 0xC7 | free (stickers have their two ops, 0xE0 and 0xE1) | |
 | 0xC8 to 0xCF | Ante | ante a card (`OwnerChange`) |
 | 0xD0 to 0xD7 | Subgames | begin and end a subgame (`SubgameBegin`, `SubgameEnd`) |
 | 0xD8 to 0xDF | Planechase | planeswalk, chaos (`ZoneMove`, `TurnFaceUp`, `Act`) |
-| 0xE0 to 0xE7 | Archenemy | set in motion, abandon |
+| 0xE2 to 0xE7 | Archenemy | set in motion, abandon |
 | 0xE8 to 0xEF | Contraptions (Attractions have their one op, 0xDF) | assemble, crank |
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda | reveal an agenda |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned | marker pass and drop (`MarkerPass`, `MarkerDrop`) |
@@ -1587,6 +1585,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_CARD` | 0xDD | `set` the cards, then their copies | `val` copies of each | `obj` owner | `ZONE` | `ZoneMove`, `FrameSet` | [707](../rules/707-copying.md) | new |
 | `COPY_OF_CARD` | 0xDE | `set` the copy joins | `val` the card number, 0 for none | `obj` owner | `ZONE` | `ZoneMove`, `FrameSet` | [707](../rules/707-copying.md) | new |
 | `OPEN_ATTRACTION` | 0xDF | `dst` the top card of the Attraction deck, null with none | `obj` player | - | `ZONE`, `ORDER` | none | [701](../rules/701-choices-and-faces.md) | new |
+| `CHOOSE_STICKER` | 0xE0 | `dst` sticker or place | `obj` who chooses, or the object | `val` the kinds, or the sticker | `ZONE`, `ORDER`, `SEAT_COUNTERS`, `STICKERS` | none | [122](../rules/122-123-counters-stickers.md) | new |
+| `PUT_STICKER` | 0xE1 | `obj` | `val` sticker | `val` place | `ZONE`, `ORDER`, `SEAT_COUNTERS` | `RemoveCounters`, `StickerPut` | [122](../rules/122-123-counters-stickers.md) | new |
 | `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
@@ -1604,11 +1604,11 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
-  y-axis "ops" 0 --> 36
-  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 36]
+  y-axis "ops" 0 --> 38
+  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 38]
 ```
 
-178 ops, against the 120 target of the vocabulary chart below. Every op that
+180 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

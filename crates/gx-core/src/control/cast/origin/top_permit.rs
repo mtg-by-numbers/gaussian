@@ -50,7 +50,7 @@
 use core::mem::offset_of;
 use core::ops::ControlFlow;
 
-use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
+use gx_prog::player_rule::{PlayerRule, kind, limited, permit, yards};
 use gx_prog::spell::Pips;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -123,6 +123,9 @@ impl Src {
     }
 }
 
+/// The bit of every player's graveyard among the zones of the limited casts ([`Kinds::add`]).
+const YARDS: u8 = 8;
+
 /// Which kinds of static play permissions `seat` holds now, one bit per kind.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Kinds(u8);
@@ -157,6 +160,10 @@ impl Kinds {
                     limited::HAND => 2,
                     _ => 4,
                 };
+            }
+            kind::PLAY_FROM_YARDS if s.n & yards::LAND == 0 => {
+                self.0 |= Self::LIMITED;
+                *lim_zones |= YARDS;
             }
             _ => {}
         }
@@ -536,7 +543,24 @@ pub(super) fn offers<
             }
         }
     }
+    every_yard(&*cx.g, lim_zones, walk);
     kinds
+}
+
+/// Inserts the cards of every player's graveyard, where some rule reaches them ([`YARDS`] in `zones`).
+fn every_yard<G: EmitStore + ?Sized>(g: &G, zones: u8, walk: &mut SlotWalk) {
+    if zones & YARDS == 0 {
+        return;
+    }
+    let r = g.regions_ref();
+    for &s in (0..r.n).flat_map(|p| zone::segment(r.order, r.zones, r.index, zone::graveyard(p))) {
+        let card = |x: &gx_state::store::d01_store_identity_zones::Slot| {
+            x.status & (status::TOKEN | status::COPY) == 0
+        };
+        if r.slots.get(usize::from(s)).is_some_and(card) {
+            walk.insert(s);
+        }
+    }
 }
 
 /// The types of a spell of the types `types` that its caster may use by an

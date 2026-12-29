@@ -37,7 +37,7 @@
 //! | `Earlier` of the `Count` of the creatures `Devoured` by the source | `Expr::Devoured` | 702.82b |
 //! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
-//! | `CountCounters` of `PoisonCounter`, `RadCounter` or `ExperienceCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
+//! | `CountCounters` of `PoisonCounter`, `RadCounter`, `ExperienceCounter` or `TicketCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -511,7 +511,14 @@ fn mana_from(o: Option<&Value>, sources: Option<&Value>) -> Result<Expr, Refusal
             _ => return Err(shape("mana spent on another object")),
         },
     };
-    let of = super::filter::filter(sources.ok_or_else(none)?)?;
+    let of = match super::filter::filter(sources.ok_or_else(none)?)? {
+        // "Using mana produced by this": of a permanent of this face's name, and of this very one.
+        it @ gx_ir::filter::Filter::SameObject(ObjRef::Source) if o == ObjRef::EventSubject => {
+            let name = super::statics::self_name().ok_or_else(none)?;
+            gx_ir::filter::Filter::AllOf(vec![gx_ir::filter::Filter::Named(name), it])
+        }
+        of => of,
+    };
     Ok(Expr::ManaSpentFrom(o, Box::new(of)))
 }
 
@@ -740,7 +747,7 @@ fn counters(a: &Value) -> Result<Expr, Refusal> {
     let k = a.get("kind").filter(|k| !k.is_null());
     match kind(rec) {
         Some("Players") => match k.map(super::counter::kind).transpose()? {
-            Some(k @ (Counter::Poison | Counter::Rad | Counter::Experience)) => {
+            Some(k @ (Counter::Poison | Counter::Rad | Counter::Experience | Counter::Ticket)) => {
                 Ok(Expr::PlayerCounters(k, player_set(args(rec))?))
             }
             _ => Err(shape("player counter kind")),

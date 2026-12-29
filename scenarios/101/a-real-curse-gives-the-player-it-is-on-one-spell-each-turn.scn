@@ -1,0 +1,55 @@
+# A spell cast before the curse came counts (ruling of 2011-01-22), so that player casts no other this turn. In the next turn one
+# spell may be cast and no second. The curse's controller casts as many as before.
+scenario a-real-curse-gives-the-player-it-is-on-one-spell-each-turn
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer static aura curse cast
+def "Tired Curse" oracle 6659fae5-09d9-4095-8de3-643afd6ad3be
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Tired Curse" as @a
+card p1 hand "Hot Spark" as @x1
+card p2 hand "Hot Spark" as @s1
+card p2 hand "Hot Spark" as @s2
+card p2 hand "Hot Spark" as @s3
+card p3 hand "Hot Spark" as @t1
+card p3 hand "Hot Spark" as @t2
+mana p1 {2}{W}{W}{R}
+mana p2 {R}{R}
+mana p3 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s1 target p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+castable @x1
+not-castable @s2
+
+[actions]
+p1 cast @x1 target p4
+p1 pass
+p2 pass
+p3 cast @t1 target p4
+
+[expect]
+castable @t2

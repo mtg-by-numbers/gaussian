@@ -115,6 +115,8 @@ pub(super) struct FlatBook {
     consts: Vec<u32>,
     targets: Vec<Target>,
     legs: Vec<Leg>,
+    /// What `Ability::priced` says of each ability: whether some row changes what abilities cost (CR 602.2b).
+    priced: gx_prog::spell::Pips,
     has_flex: Vec<u64>,
     player_rules_row: Vec<u64>,
     player_rules_mask: Vec<u64>,
@@ -169,6 +171,12 @@ fn has_row_bit(bits: &[u64], card: u16) -> bool {
     };
     bits.get(k / 64)
         .is_some_and(|w| w & (1u64 << (k % 64)) != 0)
+}
+
+/// Whether one of `mods` changes what activated abilities cost (CR 602.2b).
+fn changes_abilities(mods: &[gx_prog::costmod::CostMod]) -> bool {
+    mods.iter()
+        .any(|m| m.flags & gx_prog::costmod::flag::ABILITIES != 0)
 }
 
 impl FlatBook {
@@ -347,6 +355,13 @@ impl FlatBook {
             consts: Vec::new(),
             targets: Vec::new(),
             legs: Vec::new(),
+            priced: Ability::priced_word(
+                if rows.iter().any(|r| changes_abilities(&r.cost_mods.mods)) {
+                    gx_prog::spell::priced::OPEN
+                } else {
+                    0
+                },
+            ),
             has_flex: vec![0u64; row_words],
             player_rules_row: vec![0u64; row_words],
             player_rules_mask: vec![0u64; mask_words],
@@ -436,6 +451,7 @@ impl FlatBook {
                     Timing::Instant
                 },
                 routine: ability_routine(card, i)?,
+                additional: self.priced,
                 modes: a.modes,
                 divide: a.divide,
                 ..Spell::EMPTY

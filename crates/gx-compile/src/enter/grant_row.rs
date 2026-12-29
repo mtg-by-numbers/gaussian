@@ -4,7 +4,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::spell_fact::player_fact;
+use super::spell_fact::{of_spell, player_fact};
 use super::{Who, counter_id, counts, grant_filter};
 use crate::filter::{Refusal, Subtypes};
 use crate::replace::ProgFilters;
@@ -268,7 +268,11 @@ fn counted(n: &Value, st: &Subtypes, watches: &mut Vec<Watch>) -> Result<Cond, R
     if let Some(c) = super::over_objects(n, 1, true, st) {
         return c;
     }
-    let (mode, arg) = player_fact(n, watches, st)?.ok_or("engine:entry grant")?;
+    // CR 601.2h, 614.12: a fact of the spell that what enters was, else one of the granter's controller.
+    let (mode, arg) = match of_spell(n, ObjRef::EventSubject, st)? {
+        Some(f) => f,
+        None => player_fact(n, watches, st)?.ok_or("engine:entry grant")?,
+    };
     Ok(row(mode, gx_prog::filter::Filter::ANY, arg as i16))
 }
 

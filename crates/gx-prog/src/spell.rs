@@ -653,14 +653,17 @@ pub mod acts_on {
     pub const ENLISTS: u8 = 34;
     /// It has its controller reveal the first card they drew in a turn (CR 607.2d).
     pub const REVEALS_DRAWN: u8 = 38;
+    /// Its controller uses its permission to play a card (CR 603.12).
+    pub const PERMISSION_USED: u8 = 47;
     /// It evolves (CR 702.100b): an act on no other object.
     pub const EVOLVED: u8 = 25;
     /// It, an Attraction, is visited (CR 701.52a, 702.159a): an act on no other object.
     pub const VISITED: u8 = 40;
 }
 
-/// Sorts of activated abilities (`Program::ability_sort`), 0 for one no trigger names, and the word of
-/// [`On::Activated`]: the sort it hears, 0 for any, with [`ability_sort::MANA`] when it hears mana abilities.
+/// Sorts of activated abilities (`Program::ability_sort`), 0 for one nothing names, and the word of
+/// [`On::Activated`] and of a cost change ([`crate::costmod::CostMod::which`]): the sort it hears, 0 for any, with
+/// [`ability_sort::MANA`] when it hears mana abilities.
 pub mod ability_sort {
     /// A loyalty ability (CR 606.1): read from its cost, never what `Program::ability_sort` gives.
     pub const LOYALTY: u8 = 1;
@@ -679,10 +682,12 @@ pub mod ability_sort {
     /// A mana ability with `{T}` in its cost that made mana (CR 106.12a): seen as it resolves, never what
     /// `Program::ability_sort` gives.
     pub const TAPPED_FOR_MANA: u8 = 7;
+    /// Ninjutsu, commander ninjutsu among it (CR 702.49a, 702.49d).
+    pub const NINJUTSU: u8 = 9;
     /// On a row, the ability is a mana ability (CR 605.1a); on a trigger, it hears those too.
     pub const MANA: u8 = 0x80;
 
-    /// Whether a trigger with the word `want` hears an ability with the word `is`. A tap for mana that made
+    /// Whether a trigger or a cost change with the word `want` hears an ability with the word `is`. A tap for mana that made
     /// some is a row of its own beside the activation, so only a trigger that names it hears it.
     #[must_use]
     pub const fn hears(want: u8, is: u8) -> bool {
@@ -845,8 +850,8 @@ pub struct Ability<'a> {
     /// paying a cost (605.3a, 601.2g).
     pub mana: bool,
     /// Its effect: targets, ops, constants, registers and routine id; the
-    /// spell fields `cost` and `additional` are unused, and `timing` is
-    /// `Sorcery` for an ability activated only as a sorcery (CR 602.5d).
+    /// spell field `cost` is unused, `additional` holds no mana but [`Self::priced`] and [`Self::cut_left`],
+    /// and `timing` is `Sorcery` for an ability activated only as a sorcery (CR 602.5d).
     pub effect: Spell<'a>,
     /// Its cost parts past mana and `{T}`, paid in the `Activate` frame's
     /// cost stage under its undo mark (CR 602.2b, 601.2h); empty for most.
@@ -863,7 +868,56 @@ pub struct Ability<'a> {
     pub any_player: bool,
 }
 
+/// What is known of the changes that other objects make in the cost of an [`Ability`] (CR 601.2f, 602.2b;
+/// [`crate::costmod::flag::ABILITIES`]), in [`Ability::priced`].
+pub mod priced {
+    /// The program has such changes, and none has been counted in [`super::Ability::cost`] yet.
+    pub const OPEN: u8 = 1;
+    /// Counted, and one of them asks about the target: it comes off once that is known.
+    pub const BY_TARGET: u8 = 2;
+    /// Counted, and the cost had mana in it before: a payment of `{0}` is left of it (CR 118.5).
+    pub const HAD_MANA: u8 = 4;
+}
+
 impl Ability<'_> {
+    /// The bits of [`priced`]; 0 in a program where nothing changes the cost of an ability.
+    #[inline]
+    #[must_use]
+    pub const fn priced(&self) -> u8 {
+        self.effect.additional[0]
+    }
+
+    /// The same ability with other bits of [`priced`].
+    #[inline]
+    #[must_use]
+    pub const fn with_priced(mut self, bits: u8) -> Self {
+        self.effect.additional = Self::priced_word(bits);
+        self
+    }
+
+    /// The generic mana that such changes take off beyond what [`Self::cost`] had of it: it comes off the mana
+    /// that X adds (CR 107.3a, 601.2f).
+    #[inline]
+    #[must_use]
+    pub const fn cut_left(&self) -> u8 {
+        self.effect.additional[1]
+    }
+
+    /// The same ability with another [`Self::cut_left`].
+    #[inline]
+    #[must_use]
+    pub const fn with_cut_left(mut self, n: u8) -> Self {
+        self.effect.additional[1] = n;
+        self
+    }
+
+    /// The word that an ability's `effect.additional` is for the bits `bits` of [`priced`].
+    #[inline]
+    #[must_use]
+    pub const fn priced_word(bits: u8) -> Pips {
+        [bits, 0, 0, 0, 0, 0, 0, 0]
+    }
+
     /// Whether anything of it is linked to another ability of its card ([`Spell::is_linked`]).
     #[must_use]
     pub fn is_linked(&self) -> bool {

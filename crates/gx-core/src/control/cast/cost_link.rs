@@ -5,17 +5,20 @@
 //! reads) valued with the spell's tag, only for a face that reads such cards
 //! (a `LINKED_SET` in its routines); [`delve`] and `costs::resumed` do so for a delve
 //! batch and a replaced exile. [`carry`] re-points each row at the permanent when the
-//! spell resolves; a countered spell never gets there. None is capped: a full pool
+//! spell resolves, and [`copied`] links them to a copy of the spell too; a countered spell never gets there. None is capped: a full pool
 //! or buffer is a counted stall.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::op::{Opcode, d02_ir_program_filters::Op};
 use gx_prog::spell::MAX_TRIGGERS;
+use gx_state::event::emit::LINK_BY_VALUE;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 
 use super::super::step::Proposed;
@@ -70,6 +73,51 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         &[],
     )?;
     Ok(())
+}
+
+/// The rows that link the cards exiled to pay for the spell `orig` to its copy `now` as well: a copy refers to what
+/// paid for the original (CR 707.10, 607.2q). A card that has left exile since is no object any more (CR 400.7).
+pub(crate) fn copied<'a>(
+    slots: &'a [Slot],
+    (links, free): (&'a [LinkedAbilityRecord], &'a [u32]),
+    orig: ObjRef,
+    now: ObjRef,
+) -> impl Iterator<Item = Event> + 'a {
+    let (of, to) = (tag(orig.to_u32()), u32::from(tag(now.to_u32())) << 16);
+    // Engine point (CR 707.10): wrong, a copy refers to none of them.
+    let of = (!gx_state::mutant::on("copy-forgets-the-card-its-cost-exiled")).then_some(of);
+    used_rows(free, links.len())
+        .filter_map(|i| links.get(i))
+        .filter(move |l| u32::from(l.link) == FACE_LINK && Some(l.value) == of)
+        .filter(|l| resolve(slots, ObjRef::from_u32(l.owner)).is_some())
+        .map(move |l| {
+            Event::new(K::LinkSet, 0)
+                .with_a(l.owner)
+                .with_b(FACE_LINK | to)
+                .with_cause(LINK_BY_VALUE)
+        })
+}
+
+/// The rows that say of the copy `now` what convoked the spell `orig` (CR 702.51c): the creatures that paid for the
+/// original are those the copy refers to (CR 707.10).
+pub(crate) fn copied_convoke<'a>(
+    (links, free): (&'a [LinkedAbilityRecord], &'a [u32]),
+    orig: ObjRef,
+    now: ObjRef,
+) -> impl Iterator<Item = Event> + 'a {
+    let link = crate::marks::link::CONVOKED;
+    // Engine point (CR 707.10): wrong, nothing convoked the copy.
+    let of =
+        (!gx_state::mutant::on("copy-forgets-what-convoked-its-original")).then_some(orig.to_u32());
+    used_rows(free, links.len())
+        .filter_map(|i| links.get(i))
+        .filter(move |l| l.link == link && Some(l.owner) == of)
+        .map(move |l| {
+            Event::new(K::LinkSet, 0)
+                .with_a(now.to_u32())
+                .with_b(u32::from(link) | u32::from(l.value) << 16)
+                .with_cause(LINK_BY_VALUE)
+        })
 }
 
 /// Links the cards of a delve pick list's `n` staged exile rows to the spell of
@@ -217,9 +265,19 @@ fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(());
         };
         from = i + 1;
+        // The card is linked to a copy of the spell too (`copied`): this row alone moves on. The spell's own
+        // ends at the next check (`control::links`).
+        let r = cx.g.regions();
+        let rows = used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i));
+        let shared = rows
+            .filter(|l| l.owner == card && u32::from(l.link) == FACE_LINK)
+            .count()
+            > 1;
+        let cause = if shared { LINK_BY_VALUE } else { 0 };
         let ev = Event::new(K::LinkSet, 0)
             .with_a(card)
-            .with_b(FACE_LINK | value);
+            .with_b(FACE_LINK | value)
+            .with_cause(cause);
         crate::control::step::stage(cx, *staged, ev)?;
         *staged += 1;
     }

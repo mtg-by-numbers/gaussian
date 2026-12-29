@@ -15,7 +15,8 @@
 //! with several changes (`shape:cost changes`). A single reduction counted by
 //! a battlefield set (`CountObjects`) of "your" spells scales by it
 //! ([`Scale::PerCounted`], CR 601.2f, 118.7a). Any other static, and any
-//! other player rule, returns `None`: today's path and today's refusal.
+//! other player rule, returns `None`: today's path and today's refusal. A change of what activated abilities cost
+//! is [`abilities`]'.
 //!
 //! Spells that target objects (CR 115.1, 601.2c, 601.2f): the spell filter the
 //! release spells `TargetsAny(Objects(set))` lowers to [`Filter::HasTargetMatching`]
@@ -32,6 +33,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod abilities;
+
 use super::casting::amount::{less, mana_of};
 use super::filter::{colour, filter, player_set, set};
 use super::{Refusal, args, kind, shape};
@@ -41,7 +44,7 @@ use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::change::Change;
 use gx_ir::continuous::Duration;
-use gx_ir::costred::{CostMod, Scale, Who};
+use gx_ir::costred::{CostMod, Priced, Scale, Who};
 use gx_ir::effect::{Effect, SeatAbility};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
@@ -200,6 +203,7 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
         spells_of(rule.get("spells").unwrap_or(&Value::Null), granted)
     })?;
     Ok(Ability::CostMod(Box::new(CostMod {
+        of: Priced::Spells,
         who,
         spells,
         pips,
@@ -225,6 +229,7 @@ fn next_less(
     }
     let spells = super::cast_filter::with_caster_is_you(true, || filter(spells))?;
     let ability = Ability::CostMod(Box::new(CostMod {
+        of: Priced::Spells,
         who: Who::You,
         spells,
         pips,
@@ -368,6 +373,7 @@ fn granted_tap_pay(
             )
         };
         Ok(Ability::CostMod(Box::new(CostMod {
+            of: Priced::Spells,
             who: Who::You,
             spells,
             pips: Vec::new(),
@@ -418,6 +424,7 @@ fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Re
         return Err(shape("granted affinity cast"));
     };
     Ok(Ability::CostMod(Box::new(CostMod {
+        of: Priced::Spells,
         who: Who::You,
         spells,
         pips: vec![(None, 1)],
@@ -485,7 +492,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         return Some(r);
     }
     let changes = x.get("changes").and_then(Value::arr)?;
-    let rules = changes.iter().map(spell_cost).collect::<Option<Vec<_>>>()?;
+    if !changes.iter().all(changes_a_cost) {
+        return None;
+    }
     let affected = x.get("affected").and_then(|a| a.get("Players"))?;
     // The static is this family's: a key it does not read refuses, never
     // drops (TC1-I363). Its own list, so a key `statics` learns to read
@@ -493,8 +502,17 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Err(e) = super::statics::check_keys(x, &["kind", "affected", "changes"]) {
         return Some(Err(e));
     }
-    Some(match rules.as_slice() {
-        [rule] => lower(rule, affected),
+    Some(match changes {
+        [one] => match (spell_cost(one), abilities::rule(one)) {
+            (Some(rule), _) => lower(rule, affected),
+            (_, Some(rule)) => abilities::lower(rule, affected),
+            _ => Err(shape("cost changes")),
+        },
         _ => Err(shape("cost changes")),
     })
+}
+
+/// Whether the change `c` is one of what spells or abilities cost.
+pub(super) fn changes_a_cost(c: &Value) -> bool {
+    spell_cost(c).is_some() || abilities::rule(c).is_some()
 }

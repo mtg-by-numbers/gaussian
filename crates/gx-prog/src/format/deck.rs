@@ -75,6 +75,8 @@ pub enum DeckError {
     /// The Attraction deck has this many cards, fewer than the ten of a constructed or the three of a limited deck
     /// (CR 718.2a, 718.2b).
     Attractions(u32),
+    /// The deck comes with this many sticker sheets, fewer than the ten of a constructed deck (CR 123.2a).
+    StickerSheets(u32),
 }
 
 fn facts(pool: &[DeckFacts], card: CardId) -> Result<&DeckFacts, DeckError> {
@@ -133,23 +135,27 @@ fn limited(format: &Format) -> bool {
     format.legality == crate::format::LegalityField::Spare
 }
 
-/// The most Attractions of one seat that a store has room for: there are fewer Attraction cards, and a constructed
-/// deck has each once (CR 718.2a).
+/// The most Attractions and sticker sheets of one seat that a store has room for: there are fewer Attraction cards
+/// and 48 sheets, and a constructed deck has each once (CR 718.2a, 123.2a).
 pub const ATTRACTIONS_MAX: u32 = 40;
 
 /// What the lines of a deck list come to ([`count`]). Each number saturates at `u32::MAX`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Count {
-    /// The cards that count toward the deck's size: the commanders too (CR 903.5a), no Attraction (CR 718.2).
+    /// The cards that count toward the deck's size: the commanders too (CR 903.5a), no Attraction (CR 718.2)
+    /// and no sticker sheet, which is no card (CR 123.2).
     pub size: u32,
     /// The Attractions, a deck of their own (CR 718.2).
     pub attractions: u32,
+    /// The sticker sheets (CR 123.2).
+    pub sheets: u32,
 }
 
 impl Count {
-    /// Whether a seat can hold it: at most `most` cards that count toward the size, and [`ATTRACTIONS_MAX`].
+    /// Whether a seat can hold it: at most `most` cards that count toward the size, and [`ATTRACTIONS_MAX`]
+    /// others.
     pub const fn fits(self, most: u32) -> bool {
-        self.size <= most && self.attractions <= ATTRACTIONS_MAX
+        self.size <= most && self.attractions.saturating_add(self.sheets) <= ATTRACTIONS_MAX
     }
 }
 
@@ -162,11 +168,14 @@ pub fn count(
 ) -> Result<Count, DeckError> {
     let mut n = Count {
         size: len32(commanders),
-        attractions: 0,
+        ..Count::default()
     };
     for (card, copies) in main {
-        let to = if facts(pool, card)?.kinds.has(Kinds::ATTRACTION) {
+        let kinds = facts(pool, card)?.kinds;
+        let to = if kinds.has(Kinds::ATTRACTION) {
             &mut n.attractions
+        } else if kinds.has(Kinds::STICKER_SHEET) {
+            &mut n.sheets
         } else {
             &mut n.size
         };
@@ -175,13 +184,18 @@ pub fn count(
     Ok(n)
 }
 
-/// Deck size with commanders and without Attractions, the Attraction deck's own, then sideboard size.
+/// Deck size with commanders and without Attractions and sticker sheets, how many of those there are, then
+/// sideboard size.
 fn sizes(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), DeckError> {
     let main = deck.main.iter().map(|e| (e.card, u32::from(e.count)));
     let n = count(pool, deck.commanders.len(), main)?;
     let (size, own) = (n.size, n.attractions);
     if own != 0 && own < if limited(format) { 3 } else { 10 } {
         return Err(DeckError::Attractions(own));
+    }
+    // CR 123.2b: a limited deck has up to three; the engine takes three of any number at random.
+    if n.sheets != 0 && n.sheets < 10 && !limited(format) {
+        return Err(DeckError::StickerSheets(n.sheets));
     }
     let under = size < u32::from(format.deck_min);
     let over = format.deck_max.is_some_and(|m| size > u32::from(m));
@@ -226,8 +240,8 @@ fn copies(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), De
         };
         let limit = match (f.legality.get(format.legality), own) {
             (Status::Restricted, _) => 1,
-            // CR 718.2a: each Attraction of a constructed deck has a different name.
-            _ if f.kinds.has(Kinds::ATTRACTION) && !limited(format) => 1,
+            // CR 718.2a, 123.2a: each Attraction and each sticker sheet of a constructed deck is unique.
+            _ if apart(f) && !limited(format) => 1,
             (_, CopyLimit::Any) => continue,
             (_, CopyLimit::UpTo(n)) => u32::from(n),
             (_, CopyLimit::Row) if f.kinds.has(Kinds::BASIC) => continue,
@@ -238,6 +252,11 @@ fn copies(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), De
         }
     }
     Ok(())
+}
+
+/// Whether the card is an Attraction or a sticker sheet, each of which a constructed deck has once.
+fn apart(f: &DeckFacts) -> bool {
+    f.kinds.has(Kinds::ATTRACTION) || f.kinds.has(Kinds::STICKER_SHEET)
 }
 
 /// The copy limit a commander's own deck-construction ability gives card

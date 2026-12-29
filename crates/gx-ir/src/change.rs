@@ -131,6 +131,15 @@ pub enum Change {
         /// A land that passes the filter may be played with the use instead (CR 305.1, 601.1a).
         lands: bool,
     },
+    /// The affected player may play one land, or cast one spell for its own costs, each turn out of the cards in
+    /// every player's graveyard that the filter passes (CR 305.1, 601.3). The use is the source's own, as
+    /// [`Change::PlayLimited`]'s.
+    PlayFromYards {
+        /// The cards it covers.
+        filter: Box<crate::filter::Filter>,
+        /// The use is for a land, else for a spell.
+        lands: bool,
+    },
     /// Layer 7b: base power, base toughness or both become computed numbers evaluated
     /// when the effect is made (CR 611.2c, 613.4b), as [`Change::PumpExpr`]'s are.
     /// Appended under D-LABEL (#4988).
@@ -195,6 +204,9 @@ pub enum Change {
         finality: bool,
         /// None of this, but the spell itself is exiled where it would be put into a graveyard (CR 614.1a).
         exiled: bool,
+        /// None of this, but an ability of the permanent hears that the permission was used, for a spell or a
+        /// land ([`ObjectDeed::LendsPlay`](crate::ability::ObjectDeed), CR 603.12).
+        heard: bool,
     },
     /// Layer 6: has each keyword of a list that an object of a set has (CR 113.10, 613.1f), read anew by
     /// a static ability (CR 611.3a) and once, as it is made, by an effect (CR 611.2c). Appended under

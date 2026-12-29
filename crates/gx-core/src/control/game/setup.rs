@@ -234,6 +234,41 @@ pub(super) fn part_attractions<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     Ok(())
 }
 
+/// Puts the first three sticker sheets of seat `s`'s shuffled cards into the command zone, face up, and takes the
+/// others out of the game: three of its sheets at random, or all of up to three (CR 123.2a to 123.2c, 103.2d).
+pub(super) fn part_stickers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: u16,
+    s: usize,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_stickers() {
+        return Ok(());
+    }
+    let (mut k, mut chosen) = (0, 0);
+    while let Some(o) = nth_of(cx.g, zone::library(s), k) {
+        let r = cx.g.regions();
+        let command = zone::command(r.n);
+        let slot = r.slots.get(usize::from(o.slot));
+        if !slot.is_some_and(|x| prog.sticker_sheet(x.card).is_some()) {
+            k += 1;
+            continue;
+        }
+        // Engine point (CR 123.2a): wrong, a player has the stickers of all their sheets.
+        let (to, why) = if chosen < 3 || gx_state::mutant::on("every-sheet-is-chosen") {
+            (command, Cause::Effect)
+        } else {
+            (zone::NONE, Cause::Cease)
+        };
+        chosen += 1;
+        cx.emit_with(
+            &Event::zone_move(b, o.to_u32(), pack_dest(to, Pos::Bottom), why),
+            &[],
+        )?;
+    }
+    Ok(())
+}
+
 /// The starting seat: a random result through the env's source (CR 103.1).
 pub(super) fn seating<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

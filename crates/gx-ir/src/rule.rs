@@ -119,6 +119,9 @@ pub enum Rule {
     /// that passes the filter, read with that player as "you" (CR 508.1c,
     /// 802.3a), or who is not what a [`Filter::Player`] asks.
     CantAttackUnless(Filter),
+    /// The objects attack only the opponent of their controller who sits nearest in the direction the source has
+    /// chosen, or a planeswalker of that player's (CR 508.1c, 607.2d, 802.3a).
+    AttackNearest,
     /// The objects are goaded by the controller of the effect that made this, or
     /// of the source of the static that does: each attacks each combat if able and
     /// attacks a player other than that controller if able (CR 701.15a, 701.15b).
@@ -192,6 +195,9 @@ pub enum Rule {
     // rules of players and of the counter action
     /// The spells can't be countered (CR 101.2, 701.6a).
     CantBeCountered,
+    /// The permanents, or the seat's opponents, can be the targets of the spells and abilities of the rule's
+    /// controller as though they didn't have hexproof (CR 609.4, 702.11b, 702.11c).
+    DespiteHexproof,
     /// The "legend rule" doesn't apply to the permanents (CR 704.5j).
     NoLegendRule,
     /// The seat can't play lands (CR 305.2, 101.2): putting one onto the battlefield is no play (305.4).
@@ -327,6 +333,8 @@ pub enum Activated {
     Loyalty,
     /// Cycling abilities, typecycling among them (CR 702.29a, 702.29e).
     Cycling,
+    /// All but mana abilities and loyalty abilities (CR 605.1a, 606.1).
+    NotManaOrLoyalty,
 }
 
 /// An event that a [`Rule::CantHappen`] forbids.
@@ -402,6 +410,7 @@ impl Rule {
             Self::MustAttackHostController => (13, 0),
             Self::CantAttackYou { what, owner } => (14, what.key() | i32::from(*owner) << 1),
             Self::CantAttackUnless(f) => (15, hash_of(f)),
+            Self::AttackNearest => (15, 0),
             Self::Goad => (16, 0),
             Self::IgnoreDefender => (17, 0),
             Self::ToughnessDamage => (18, 0),
@@ -429,6 +438,7 @@ impl Rule {
             Self::HandSizeBy(n) => (35, i32::from(*n)),
             Self::HandSizeIs(_) => (35, hash_of(self)),
             Self::CantBeTargeted(_) => (36, 0),
+            Self::DespiteHexproof => (59, 0),
             Self::DamageFloor(n) => (37, i32::from(*n)),
             Self::UntapLimit(..) => (38, 0),
             Self::CantBeRegenerated => (39, 0),

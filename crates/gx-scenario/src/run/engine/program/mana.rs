@@ -232,11 +232,12 @@ impl Typed {
 /// The program's one mana rider: the haste rider of
 /// `mana-spent-on-a-creature-spell-gives-it-haste` (`Program::mana_riders`).
 pub(super) fn riders() -> &'static [gx_prog::mana_rider::Row] {
-    use gx_prog::mana_rider::{ANY_CREATURE, HASTE_EOT, Row};
+    use gx_prog::mana_rider::{Row, gives};
     const R: Row = Row {
-        test: ANY_CREATURE,
-        arg: 0,
-        grant: HASTE_EOT,
+        spells: Some(gx_prog::mana_only::of_types(
+            gx_prog::subtype_kinds::ty::CREATURE,
+        )),
+        gives: gives::HASTE_EOT,
         routine: 0,
         mark: gx_prog::mana_rider::Mark { of: 0, from: 0 },
     };

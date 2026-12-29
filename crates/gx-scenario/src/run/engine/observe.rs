@@ -102,6 +102,7 @@ impl<G: Layout> Game<G> {
             | Expect::Rad(..)
             | Expect::Energy(..)
             | Expect::Experience(..)
+            | Expect::Tickets(..)
             | Expect::Winner(..)
             | Expect::CmdDamage(..)
             | Expect::Deck(..)
@@ -217,6 +218,28 @@ impl<G: Layout> Game<G> {
             return Ok(false);
         };
         self.listed(code(class::CHOOSE, u32::from(id)))
+    }
+
+    /// `offered choose N` where the open question has numbered options (CR 608.2d), `code` their code.
+    fn numbered(&mut self, code: Option<u32>, want: bool) -> Observed {
+        match code.map(|c| self.listed(c)) {
+            Some(Ok(got)) => check(got == want, format!("offered {got}")),
+            Some(Err(e)) => broken("offered", e),
+            None => Observed::Differs("no live object, or no attacker row".into()),
+        }
+    }
+
+    /// A this-game count of seat `s`: its fact `of` is `v`.
+    fn fact_count(
+        &mut self,
+        name: &str,
+        s: crate::dsl::Seat,
+        v: u32,
+        of: fn(&gx_state::store::d01_store_identity_zones::SeatFacts) -> u16,
+    ) -> Observed {
+        let r = self.g.regions();
+        let n = r.seat_facts.get(s.0 as usize).map_or(0, of);
+        check(u32::from(n) == v, format!("{name} {n}"))
     }
 
     /// `chosen-type`, `chosen-colour` and `chosen-word`: the creature type,
@@ -394,13 +417,14 @@ impl<G: Layout> Game<G> {
                     },
                     _ => None,
                 };
-                if let Some(Err(e)) = number.map(|n| self.number_code(n)) {
-                    return broken("offered", e);
-                }
+                let numbered = match number.map(|n| self.number_code(n)).transpose() {
+                    Err(e) => return broken("offered", e),
+                    Ok(code) => code,
+                };
                 match self.offered_codes(*verb, args) {
                     // An object that is gone, and that no slot stands for, is no option (CR 609.7a).
                     None if !*want && self.gone_choice(*verb, args) => Observed::Holds,
-                    None => Observed::Differs("no live object, or no attacker row".into()),
+                    None => self.numbered(numbered, *want),
                     Some([a, b]) => match (self.listed(a), self.listed(b)) {
                         (Ok(x), Ok(y)) => check((x || y) == *want, format!("offered {}", x || y)),
                         (Err(e), _) | (_, Err(e)) => broken("offered", e),
@@ -426,11 +450,8 @@ impl<G: Layout> Game<G> {
             Expect::Poison(s, v) => self.seat_count("poison", *s, *v, |x| x.poison),
             Expect::Rad(s, v) => self.seat_count("rad", *s, *v, |x| x.rad),
             Expect::Energy(s, v) => self.seat_count("energy", *s, *v, |x| x.energy),
-            Expect::Experience(s, v) => {
-                let r = self.g.regions();
-                let n = r.seat_facts.get(s.0 as usize).map_or(0, |f| f.experience);
-                check(u32::from(n) == *v, format!("experience {n}"))
-            }
+            Expect::Tickets(s, v) => self.fact_count("tickets", *s, *v, |f| f.tickets),
+            Expect::Experience(s, v) => self.fact_count("experience", *s, *v, |f| f.experience),
             Expect::Winner(s) => {
                 use gx_state::store::d13_multiplayer::SeatHeader;
                 let r = self.g.regions();

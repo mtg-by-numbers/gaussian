@@ -70,6 +70,25 @@ fn names_controller(f: &Filter) -> bool {
     }
 }
 
+/// Whether `f` asks at any depth for a sticker (CR 123.4), the one mark a count fills.
+fn asks_for_stickers(f: &Filter) -> bool {
+    match f {
+        Filter::Stickered(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(asks_for_stickers),
+        Filter::Not(x) => asks_for_stickers(x),
+        _ => false,
+    }
+}
+
+/// The mark a count fills for `f`: that of a sticker alone.
+fn sticker_mark(f: &Filter) -> u16 {
+    if asks_for_stickers(f) {
+        gx_prog::filter::needs::MARK
+    } else {
+        0
+    }
+}
+
 /// Refuses a filter that compares colours with the most common one or with a creature you control:
 /// only a resolving effect counts those, and the layer walk would never say yes (CR 105.2, 611.3a).
 fn no_common_colour(f: &Filter, what: &str) -> Result<(), Refusal> {
@@ -139,10 +158,11 @@ fn link_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     }
 }
 
-/// Whether `pf` asks for a mark that nothing fills: a count fills none, the walk only those of
+/// Whether `pf` asks for a mark that nothing fills: a count fills that of a sticker alone, the walk only those of
 /// [`link_reads`].
 fn unread_mark(pf: &gx_prog::filter::Filter, counted: bool) -> bool {
-    pf.reads_mark() && (counted || crate::filter::sites::unwalked(pf).is_some())
+    let sticker = pf.stickers() != 0 && !pf.reads_counters_put() && !pf.reads_pair();
+    pf.reads_mark() && (counted && !sticker || crate::filter::sites::unwalked(pf).is_some())
 }
 
 /// What the filter of a count may read of the permanents it counts, beside their zone and
@@ -150,7 +170,7 @@ fn unread_mark(pf: &gx_prog::filter::Filter, counted: bool) -> bool {
 /// is live (`gx-view` `ce::head::special::STATUS_SCOPE`; CR 110.5), when a counter comes or goes (CR
 /// 122.1, `chars::seed::COUNT_READS`) and when any permanent is attached or comes off (CR 700.9): the
 /// gate's source is in every walk, and it reads the attachments as they are. The commander mark
-/// never moves (CR 903.3).
+/// never moves (CR 903.3). A sticker comes with a change the count is taken again for (CR 123.4).
 fn counted_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     let worn = if pf.reads_worn() {
         f::ATTACH | f::CONTROLLER
@@ -162,7 +182,8 @@ fn counted_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     } else {
         0
     };
-    f::TAPPED | f::COUNTERS | worn | mark
+    let sticker = if pf.stickers() != 0 { f::STICKERS } else { 0 };
+    f::TAPPED | f::COUNTERS | worn | mark | sticker
 }
 
 /// The condition code and argument of a number of cards in exile, in the controller's library or hand, or
@@ -215,7 +236,7 @@ pub(super) fn filter(
     no_common_colour(filter, what)?;
     let counted = matches!(what, "controls where" | "exile where");
     let fills = match what {
-        "controls where" => crate::filter::fills::GATE,
+        "controls where" => crate::filter::fills::GATE | sticker_mark(filter),
         "exile where" => crate::filter::fills::EXILE_GATE,
         _ => gx_prog::filter::needs::MARK,
     };

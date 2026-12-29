@@ -1,0 +1,52 @@
+# CR 601.2f, 118.7a: each of two creatures takes {1} off what p1 pays for equip, so {3} is {1}, which one land pays. The
+# {1} of another is nothing and not less.
+scenario two-real-shapers-take-two-off-an-equip
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate attach oracle multiplayer
+def "Steel Former" oracle e3ee8b0e-9bdc-4b9a-b4f9-59189dd6a80d
+def "Slay Plate" oracle 05004b4a-2e2c-4a88-a994-8576684fb64a
+def "Sun Torch" oracle d2da26d6-b0f7-4af0-9ce8-fb8d82fe2d85
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Steel Former" as @s
+card p1 battlefield "Steel Former" as @s2
+card p1 battlefield "Slay Plate" as @plate
+card p1 battlefield "Sun Torch" as @torch
+card p1 battlefield "Green Wood" as @f
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @plate 0
+offered activate @torch 0
+
+[actions]
+p1 activate @plate ability 0
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @plate @s
+tapped @f
+stats @s 6 4
+offered activate @torch 0
+not-offered activate @plate 0
+
+[actions]
+p1 op MOVE @s graveyard
+p1 op MOVE @s2 graveyard
+
+[expect]
+not-offered activate @torch 0

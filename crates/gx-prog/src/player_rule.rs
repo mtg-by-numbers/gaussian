@@ -178,8 +178,8 @@ pub mod kind {
     /// Above 31: no effect gives it for a turn ([`operand`](super::operand)).
     pub const LOYALTY_GRANT: u8 = 32;
 
-    /// The seat chooses which creatures of the other players block, and how (CR 509.1a, 101.1): only an
-    /// effect gives it, for a time.
+    /// The seat chooses which creatures of the other players block, and how (CR 509.1a, 101.1): an effect
+    /// gives it for a time. A permanent's binds [`super::whom::EACH`]: the attacking player chooses for all.
     pub const DECIDES_BLOCKS: u8 = 33;
 
     /// The seat's maximum hand size is the low five bits of `n` (CR 402.2), always or on a condition
@@ -209,6 +209,10 @@ pub mod kind {
     pub const PLAY_LIMITED_ENTERS: u8 = 31;
     /// The life that the ability of rad counters would take the seat gains instead (CR 122.1i).
     pub const RADIATION_GAINS: u8 = 42;
+    /// The permanents [`PlayerRule::filter`](super::PlayerRule::filter) passes can be the targets of the
+    /// spells and abilities of the rule's controller as though they didn't have hexproof (CR 609.4, 702.11b),
+    /// or with `n` [`DESPITE_PLAYERS`](super::DESPITE_PLAYERS) the opponents of the seat (CR 702.11c).
+    pub const TARGETABLE_DESPITE: u8 = 46;
     /// The seat looks at [`PlayerRule::n`](super::PlayerRule::n) more cards each time it surveils (CR 701.25b).
     pub const SURVEIL_MORE: u8 = 43;
     /// The seat attacks with at least one creature each combat if able (CR 508.1d): anybody if `n` is 0, the
@@ -223,12 +227,18 @@ pub mod kind {
     /// one no face's rule has (every other kind is taken), so no reader of a rule sees it.
     pub const ATTACK_OBJECT: u8 = NONE;
 
+    /// The seat may cast one spell each turn, or play one land with [`yards::LAND`](super::yards::LAND) in `n`, out
+    /// of the cards in every graveyard that [`PlayerRule::filter`] passes, for its own costs (CR 305.1, 601.3). The
+    /// use is the source permanent's own, as [`PLAY_LIMITED`]'s.
+    pub const PLAY_FROM_YARDS: u8 = 50;
+
     /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {
         (k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE)
             || k == PLAY_LANDS_FROM_GRAVE
             || k == PLAY_LIMITED
+            || k == PLAY_FROM_YARDS
     }
     /// What holds of the next spell the seat casts this turn that the row's number covers
     /// ([`super::spells`]): it can't be countered (CR 101.2), or it may be cast as though it had flash
@@ -253,7 +263,11 @@ pub mod whom {
     pub const EACH: u8 = 1 << 6;
     /// Each opponent of the controller.
     pub const OPPONENTS: u8 = 2 << 6;
-    /// The bits; both set binds nobody.
+    /// The one player the permanent names: the one it is attached to, the controller of what it is attached to
+    /// or the one it chose (CR 303.4b, 607.2d). Only the store knows, so [`PlayerRule::binds`](super::PlayerRule::binds)
+    /// says no and its reader asks (`gx_core::control::player_rules::bears`).
+    pub const NAMED: u8 = 3 << 6;
+    /// The bits.
     pub const MASK: u8 = 3 << 6;
 }
 
@@ -305,6 +319,8 @@ pub mod unusable {
     pub const LOYALTY: u8 = 2;
     /// Cycling abilities (CR 702.29a).
     pub const CYCLING: u8 = 5;
+    /// All but mana abilities and loyalty abilities (CR 605.1a, 606.1).
+    pub const NOT_MANA_OR_LOYALTY: u8 = 6;
 
     /// The bit for a ban that holds only during combat (CR 506.1).
     pub const IN_COMBAT: u8 = 1;
@@ -455,23 +471,38 @@ pub mod limited {
     /// The graveyard too, and a land that passes the filter may be played with the use (CR 305.1). The bits
     /// above these hold the condition ([`gate`](super::gate)).
     pub const GRAVE_LANDS: u8 = HAND | TOP;
+    /// The top card of the library too, and a land may be played with the use: what is [`HAND`] without
+    /// [`FREE`], for a card of the hand is cast at its own cost with no permission.
+    pub const TOP_LANDS: u8 = HAND;
     /// The zone bits.
     pub const ZONE: u8 = HAND | TOP;
 
     /// The zone of `n`: [`HAND`], [`TOP`] or [`GRAVE`].
     pub const fn zone(n: u8) -> u8 {
-        if lands(n) { GRAVE } else { n & ZONE }
+        if n & ZONE == GRAVE_LANDS {
+            GRAVE
+        } else if lands(n) {
+            TOP
+        } else {
+            n & ZONE
+        }
     }
 
     /// Whether the use of `n` is for a land too.
     pub const fn lands(n: u8) -> bool {
-        n & ZONE == GRAVE_LANDS
+        n & ZONE == GRAVE_LANDS || n & (ZONE | FREE) == TOP_LANDS
     }
 
     /// `n` of a rule from `zone` ([`HAND`], [`TOP`] or [`GRAVE`]) with the terms.
     pub const fn bits(zone: u8, free: bool, your_turn: bool) -> u8 {
         zone | if free { FREE } else { 0 } | if your_turn { YOUR_TURN } else { 0 }
     }
+}
+
+/// The `n` of a [`kind::PLAY_FROM_YARDS`] rule, below its condition ([`gate`]).
+pub mod yards {
+    /// The use is for a land, else for a spell.
+    pub const LAND: u8 = 1;
 }
 
 /// What a [`kind::HEXPROOF`] rule keeps off its seat, in `n` below the condition ([`gate::plain`]).
@@ -493,7 +524,13 @@ pub mod enters {
     pub const FINALITY: u8 = 2;
     /// A spell cast so goes to exile where it would be put into a graveyard (CR 614.1a).
     pub const INTO_EXILE: u8 = 4;
+    /// No term of the spell: a trigger of the permanent hears that its permission was used, by a spell or by a
+    /// land (CR 603.12).
+    pub const HEARD: u8 = 8;
 }
+
+/// `n` of [`kind::TARGETABLE_DESPITE`]: the rule is about players, not permanents (CR 702.11c).
+pub const DESPITE_PLAYERS: u8 = 1;
 
 /// The condition a rule of the kinds [`gate::takes`] names holds under, in the top three bits of its
 /// `n`: 0 for none, else 1 plus the index into `Program::repl_cond` (CR 611.3a).
@@ -527,8 +564,8 @@ pub mod gate {
 
     /// Whether a rule of kind `k` may hold under a condition: a play permission
     /// ([`kind::is_permit`], [`kind::PLAY_FROM_EXILE`]), hexproof, additional land plays, "as though they had flash", a limit on
-    /// untapping, a floor of life, more freedom with loyalty abilities and a maximum hand size
-    /// that is set.
+    /// untapping, a floor of life, more freedom with loyalty abilities, a maximum hand size
+    /// that is set and a ban on land plays.
     pub const fn takes(k: u8) -> bool {
         kind::is_permit(k)
             || matches!(
@@ -542,6 +579,7 @@ pub mod gate {
                     | kind::LOYALTY_GRANT
                     | kind::HAND_SIZE_IS
                     | kind::HAND_SIZE_LESS
+                    | kind::CANT_PLAY_LANDS
             )
     }
 
@@ -633,6 +671,12 @@ impl PlayerRule {
             whom::OPPONENTS => !own,
             _ => false,
         }
+    }
+
+    /// Whether the rule binds the one player its permanent names ([`whom::NAMED`]).
+    #[inline]
+    pub const fn names_player(&self) -> bool {
+        self.kind & whom::MASK == whom::NAMED
     }
 
     /// Whether a seat finds the rule on other players' permanents too ([`crate::rare::WIDE_RULE`]). The

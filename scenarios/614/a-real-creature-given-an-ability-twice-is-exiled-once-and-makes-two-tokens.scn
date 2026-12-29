@@ -1,0 +1,95 @@
+# Each instant its controller casts has a creature give a chosen one two abilities until end of turn: it is exiled instead of
+# leaving, and it makes a token as it is exiled (CR 113.10, 614.1a). Given twice it is exiled once, as an effect is
+# applied once to an event (CR 614.5), and each of the two triggers makes a token (CR 603.2). One given it in an earlier turn dies.
+scenario a-real-creature-given-an-ability-twice-is-exiled-once-and-makes-two-tokens
+cites 614.5 614.6
+source cr-rule 614.5
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Loud Pupil" oracle dfc45c58-821c-42f3-ab48-05b912748bdf
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Flame" oracle 3479a4e6-c67d-4958-8a47-43d3a2f69bb1
+
+[setup]
+autopay
+card p1 battlefield "Loud Pupil" as @e
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Moss Cub" as @b
+card p1 hand "Pale Flame" as @s1
+card p1 hand "Pale Flame" as @s2
+card p1 hand "Pale Flame" as @s3
+mana p1 {6}{R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target p2
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s2 target p2
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s3 target p2
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 op DESTROY @a
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+tokens p1 2 creature
+life p2 31
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p3 op DESTROY @b
+
+[expect]
+zone @b graveyard
+tokens p1 2 creature

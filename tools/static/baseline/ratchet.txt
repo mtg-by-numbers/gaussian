@@ -35,7 +35,6 @@ fn-complexity	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answe
 fn-complexity	gx-core	crates/gx-core/src/control/cast/candidates.rs	candidates_with
 fn-complexity	gx-core	crates/gx-core/src/control/cast/castable.rs	printed
 fn-complexity	gx-core	crates/gx-core/src/control/cast/convoke.rs	merge_slot_tap_pay
-fn-complexity	gx-core	crates/gx-core/src/control/cast/costmods.rs	Active::collect
 fn-complexity	gx-core	crates/gx-core/src/control/cast/origin/top_permit.rs	push
 fn-complexity	gx-core	crates/gx-core/src/control/choose.rs	enumerate
 fn-complexity	gx-core	crates/gx-core/src/control/combat/assign.rs	attacker
@@ -49,7 +48,6 @@ fn-complexity	gx-core	crates/gx-core/src/exec/seat_ops.rs	Exec::counters
 fn-complexity	gx-core	crates/gx-core/src/exec/status.rs	Exec::status_step
 fn-complexity	gx-core	crates/gx-core/src/mana/multi.rs	choice_pays
 fn-complexity	gx-core	crates/gx-core/src/mana/multi.rs	within_bounds
-fn-complexity	gx-core	crates/gx-core/src/mana/rider.rs	record_spent_slow
 fn-complexity	gx-core	crates/gx-core/src/trigger/dmgtrig.rs	matches
 fn-complexity	gx-core	crates/gx-core/src/trigger/group.rs	emit_grouped
 fn-complexity	gx-core	crates/gx-core/src/trigger/inherent.rs	combat_damage
@@ -140,7 +138,6 @@ fn-length	gx-compile	crates/gx-compile/src/routine/value.rs	amount
 fn-length	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
 fn-length	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answer
 fn-length	gx-core	crates/gx-core/src/control/cast/castable.rs	printed
-fn-length	gx-core	crates/gx-core/src/control/cast/costmods.rs	Active::collect
 fn-length	gx-core	crates/gx-core/src/control/resolve.rs	run
 fn-length	gx-core	crates/gx-core/src/control/resolve/finish.rs	finish
 fn-length	gx-core	crates/gx-core/src/exec.rs	Exec::step

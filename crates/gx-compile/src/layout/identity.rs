@@ -42,17 +42,6 @@ pub(super) fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
     super::colours::cost_mask(m)
 }
 
-/// The types a rider production prints: its symbols, or for one mana of the
-/// commander's identity (which prints none, CR 903.4) every colour when `choices`.
-fn spent_types(x: &gx_ir::mana::ManaWhenSpent, choices: bool) -> Vec<gx_ir::effect::Mana> {
-    use gx_ir::effect::Mana;
-    match (x.identity, choices) {
-        (false, _) => x.mana.iter().map(|(m, _)| *m).collect(),
-        (true, true) => vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G],
-        (true, false) => Vec::new(),
-    }
-}
-
 /// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
 /// basic land types' intrinsic abilities (the deck check's `produces`, CR
 /// 903.5d). `choices` also counts a choice of every colour ("one mana of
@@ -175,8 +164,6 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
             // 106.6, 903.4): "{T}: add {W}, spend only on Angel
             // spells" puts W in its commander's identity.
             Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-            Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-            Effect::AddManaWhenSpent(x) => spent_types(x, choices),
             Effect::AddManaCounted { mana, .. } => vec![*mana],
             // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
             Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
@@ -320,6 +307,9 @@ pub fn kinds_of(c: &Card) -> gx_prog::card::Kinds {
     }
     if c.lights != 0 {
         k = k.or(Kinds::ATTRACTION);
+    }
+    if c.stickers.is_some() {
+        k = k.or(Kinds::STICKER_SHEET);
     }
     // Wrong compile (CR 305.8): a land with a basic land type is basic.
     let land_typed = c.is(CardType::Land)

@@ -310,6 +310,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HasDealtDamage { .. }
         | Filter::CreatedWith
         | Filter::ThisTurn(_)
+        | Filter::Stickered(_)
         | Filter::CastFrom(_)
         | Filter::EnteredFrom(_)
         | Filter::ManaWasSpent
@@ -361,6 +362,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::RollDie(_)
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
+            | Expr::ChosenColour
             | Expr::Secret(Answer::Highest | Answer::Lowest)
             | Expr::Performed(_)
             | Expr::Hurt(_, None)
@@ -522,6 +524,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::DestroyNoRegen(s)
         | Effect::Counter(s, _)
         | Effect::Move(s, _) => obj_set(s, seen),
+        Effect::PutSticker(x) => {
+            player_ref(x.who, seen);
+            obj_set(&x.on, seen);
+        }
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)
@@ -583,8 +589,6 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddMana(_)
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_)
-        | Effect::AddManaWhenSpent(_)
         | Effect::AddManaDifferent(_)
         | Effect::AddManaDifferentMore(_) => {}
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
@@ -1068,7 +1072,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
         }
-        Effect::AddManaPersists(inner, _) | Effect::AddManaOnly(inner, _) => effect(inner, seen),
+        Effect::AddManaPersists(inner, _) | Effect::AddManaOnly(inner, _) | Effect::AddManaMarked(inner, _) => {
+            effect(inner, seen)
+        }
         Effect::AddManaFor(p, inner) => {
             player_ref(*p, seen);
             effect(inner, seen);

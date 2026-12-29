@@ -11,7 +11,6 @@
 
 use crate::effect::Mana;
 use crate::filter::Filter;
-use crate::keyword::Keyword;
 
 /// What a restricted unit of mana may pay, or may not (CR 106.6).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -81,71 +80,38 @@ pub enum RiderUntil {
     Indefinite,
 }
 
-/// Mana that may be spent on anything, and gives the spell it is spent on a
-/// keyword when that spell passes the rider's filter (CR 106.6).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ManaRider {
-    /// Fixed mana types added and how many units of each (CR 106.3); the compile refuses `Any`/`Chosen`.
-    pub mana: Vec<(Mana, u8)>,
-    /// The spells the rider applies to.
-    pub spells: Filter,
-    /// What the spell gains (CR 702); the compile builds `Keyword::Haste` only.
-    pub keyword: Keyword,
-    /// How long the granted keyword lasts on the permanent the spell becomes (CR 106.6, 611.2c).
-    pub until: RiderUntil,
-}
-
-// #4577 mana that does something when it is spent (D-LABEL append)
-/// The spells a mana rider's trigger is made for (CR 106.6, 603.7a), a closed
-/// set; any other filter is refused at lowering, never approximated.
+/// The spells that a unit of marked mana does something to when it is spent on them (CR 106.6).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SpentOn {
-    /// A creature spell of this subtype (CR 205.3; a face-down spell has none, CR 708.2).
-    CreatureSubtype(String),
-    /// A creature spell that shares a creature type with a commander its
-    /// controller owns, in any zone (CR 903.3, 205.3m, 702.73a; a face-down
-    /// spell has none, CR 708.2). The compile refuses it by name until the
-    /// engine reads it.
+    /// A spell that passes the filter as it is on the stack: its X counted (CR 202.3e), a face-down one as a face-down
+    /// one (CR 708.2).
+    Passes(Filter),
+    /// A creature spell that shares a creature type with a commander its controller owns, in any zone (CR 903.3,
+    /// 205.3m, 702.73a; a face-down spell has none, CR 708.2).
     SharesCommanderType,
-    /// A spell of this mana value or more, of any kind, as it is on the stack
-    /// with its X counted (CR 106.6, 202.3e; a face-down spell has value 0, CR 708.2).
-    ManaValueAtLeast(u8),
 }
 
-/// Mana that may be spent on anything and, when a unit of it is spent on a
-/// spell of a kind, makes a delayed triggered ability its controller controls,
-/// once for each such unit (CR 106.6, 603.7a); it goes on the stack above the
-/// spell (CR 603.3).
+/// What each unit of marked mana does to the spell it is spent on (CR 106.6).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ManaWhenSpent {
-    /// Fixed mana types added and how many units of each (CR 106.3).
-    pub mana: Vec<(Mana, u8)>,
-    /// The spells whose casting it triggers on.
-    pub spells: SpentOn,
-    /// What the trigger does: effects that read only its controller (refused otherwise at lowering).
-    pub body: crate::effect::Body,
-    /// The mana is one of the colours in its controller's commander's colour
-    /// identity (CR 106.1, 903.4f): `mana` is `[(Mana::Any, 1)]`, which the
-    /// compile splits into one ability per colour of the identity.
-    pub identity: bool,
+pub enum Gives {
+    /// The permanent the spell becomes has haste (CR 702.10), however many units.
+    Haste(RiderUntil),
+    /// It enters with an additional +1/+1 counter for each unit (CR 614.1c).
+    Counter,
+    /// It enters with an additional +1/+1 counter for each time it was cast from the command zone this game, this
+    /// cast included, for each unit (CR 614.1c, 903.8).
+    CounterPerCommandCast,
+    /// The spell can't be countered (CR 101.2).
+    CantBeCountered,
+    /// A delayed triggered ability of the spell's controller for each unit, above the spell (CR 603.3, 603.7a).
+    Trigger(Box<crate::effect::Body>),
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// `ManaRider` and `RiderUntil` round-trip `Clone` and `Eq`.
-    #[test]
-    fn mana_rider_round_trips_clone_and_eq() {
-        let r = ManaRider {
-            mana: vec![(Mana::R, 1)],
-            spells: Filter::Type(crate::filter::CardType::Creature),
-            keyword: Keyword::Haste,
-            until: RiderUntil::EndOfTurn,
-        };
-        assert_eq!(r.clone(), r);
-        let mut other = r.clone();
-        other.until = RiderUntil::Indefinite;
-        assert_ne!(other, r);
-    }
+/// A mark on mana that may be spent on anything ([`crate::effect::Effect::AddManaMarked`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Mark {
+    /// The spells it does something to.
+    pub spells: SpentOn,
+    /// What it does.
+    pub gives: Gives,
 }

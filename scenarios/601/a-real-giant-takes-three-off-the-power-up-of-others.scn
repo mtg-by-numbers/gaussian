@@ -1,0 +1,48 @@
+# CR 601.2f, 118.7a: the power-up for {5}{U} of another creature costs p1 {2}{U}. The giant's own for {6}{R}{G} costs that. The
+# creature of p2 pays in full.
+scenario a-real-giant-takes-three-off-the-power-up-of-others
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate counters oracle multiplayer
+def "Green Giant" oracle 3508fd7d-ca02-47f9-8b0a-525f7bde4f57
+def "Bold Chemist" oracle 45ddfa35-7b3c-4916-b231-dc721b7b56d9
+
+[setup]
+card p1 battlefield "Green Giant" as @g
+card p1 battlefield "Bold Chemist" as @c
+card p2 battlefield "Bold Chemist" as @c2
+mana p1 {U}{R}{G}
+mana p2 {U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 0
+not-offered activate @g 0
+
+[actions]
+p1 activate @c ability 0
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @c2 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+count p1 hand 2

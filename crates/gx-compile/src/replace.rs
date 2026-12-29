@@ -284,6 +284,10 @@ pub struct ReplDef {
 /// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;
+
+/// The zone-move class bits of every move off the battlefield but to exile: to a graveyard, a hand, a
+/// library, the stack or the command zone (`repl_index::unearth::UNEARTH_ZQ`).
+pub const LEAVES: u16 = 1 << 1 | 1 << 3 | 1 << 4 | 1 << 5;
 /// The class bit of the battlefield to exile (`ZoneClass::LeaveExile`).
 pub const LEAVE_EXILE: u16 = 1 << 2;
 /// The class bit of any other zone to a graveyard (`ZoneClass::ToGraveyard`): a discard.
@@ -628,9 +632,12 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::DamageEdit(_) => return crate::routine::m1p::dmgrepl::row(r, out, pf),
         Repl::Entering(x) => entering::def(x, pf)?,
         Repl::ToGraveyardInstead { .. }
+        | Repl::Revealed(_)
         | Repl::DiesInstead { .. }
+        | Repl::LeavesExiled
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::SelfDiscardedInstead { .. }
+        | Repl::MayDiscardOnTop { .. }
         | Repl::RegenerateSelf
         | Repl::CantEnter { .. } => return crate::routine::m1p::zonerepl::row(r, out, pf),
         // A player's rule, not an event's (`player_rule::ban`, `player_rule::skip_step`):

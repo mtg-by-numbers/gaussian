@@ -1,0 +1,76 @@
+# CR 611.3a, 601.2f, 602.2b: in the turn of p1 the spells and the abilities of p2 cost p2 {1} more, a mana ability no more. The ability of p1 is
+# free. In the turn of p2 theirs is free again.
+scenario a-real-taker-asks-one-more-of-opponents-in-its-players-turn-alone
+cites 601.2f 611.3a
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate oracle multiplayer
+def "Toll Taker" oracle c916b81f-700e-4a1a-8c8e-c4685ceaecd2
+def "Fire Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Small Untie" oracle 0101f891-e54c-43e5-86f3-263d95060fcd
+
+[setup]
+card p1 battlefield "Toll Taker" as @t
+card p1 battlefield "Fire Pinger" as @ping
+card p2 battlefield "Fire Pinger" as @ping2
+card p2 battlefield "Blue Isle" as @i
+card p2 battlefield "Blue Isle" as @i2
+card p2 hand "Small Untie" as @u
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @ping 0
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @i 0
+offered activate @ping2 0
+not-offered cast @u
+
+[actions]
+p2 activate @i
+p2 activate @ping2 ability 0
+p2 choose target p3
+
+[expect]
+pool p2 0
+not-offered cast @u
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 39
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @i
+p2 activate @i2
+
+[expect]
+offered cast @u
+
+[actions]
+p2 activate @ping2 ability 0
+p2 choose target p3
+
+[expect]
+pool p2 2

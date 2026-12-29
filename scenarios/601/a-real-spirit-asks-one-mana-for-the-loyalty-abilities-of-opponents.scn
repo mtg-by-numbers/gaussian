@@ -1,0 +1,61 @@
+# CR 118.5, 601.2f, 602.2b, 606.1: the loyalty abilities of planeswalkers p2's opponents control cost {1} beside the loyalty. Without
+# mana p1 can use none; an ability of a creature is free. p2's own planeswalker asks for no mana.
+scenario a-real-spirit-asks-one-mana-for-the-loyalty-abilities-of-opponents
+cites 601.2f 606.1
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate oracle multiplayer
+def "Glass Spirit" oracle 15d38195-b661-42c1-82c9-1af2a3ba2ea5
+def "Dragon Walker" oracle 1d37b453-f10c-42f2-8390-626a8a8eb27c
+def "Fire Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Glass Spirit" as @s
+card p1 battlefield "Dragon Walker" as @w counter loyalty 3
+card p1 battlefield "Fire Pinger" as @ping
+card p1 battlefield "Green Wood" as @f tapped
+card p2 battlefield "Dragon Walker" as @own counter loyalty 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @w 0
+not-offered activate @w 1
+offered activate @ping 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+
+[expect]
+offered activate @w 0
+offered activate @w 1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w loyalty 1
+pool p1 0
+count p1 battlefield 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+offered activate @own 0

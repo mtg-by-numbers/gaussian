@@ -65,6 +65,7 @@ pub(super) fn event_other(ev: &Event) -> u32 {
                 | act_kind::SADDLES
                 | act_kind::ENLISTS
                 | act_kind::REVEALS_DRAWN
+                | act_kind::PERMISSION_USED
         );
     if named { ev.b } else { 0 }
 }

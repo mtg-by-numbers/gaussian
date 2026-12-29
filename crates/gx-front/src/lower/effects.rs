@@ -34,10 +34,11 @@ use super::filter::{number, set};
 use super::lanes::m1_thisway::with;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
@@ -761,6 +762,37 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
             made(duration, changes.clone(), on)
         })
         .collect())
+}
+
+/// `e`, or where it gives protection from the colour its source chose (CR 607.2d, 702.16a) one effect
+/// for each colour, made if it is the chosen one: the colour is fixed as the effect begins (CR 611.2c,
+/// 608.2h), and none is given by a source that chose none.
+pub(super) fn of_chosen_colour(e: Effect) -> Vec<Effect> {
+    let chosen = |c: &Change| matches!(c, Change::GrantKeyword(Keyword::ProtectionFrom(q)) if **q == Filter::ChosenColour);
+    let Effect::Continuous(x) = &e else {
+        return vec![e];
+    };
+    if !x.changes.iter().any(chosen) {
+        return vec![e];
+    }
+    let of = |n: u8| {
+        let mut x = x.clone();
+        for c in x.changes.iter_mut().filter(|c| chosen(c)) {
+            *c = Change::GrantKeyword(Keyword::Protection(1 << n));
+        }
+        // Wrong lowering (scenario mutant): white is the chosen colour.
+        let is = if crate::toggle::on("source-colour-is-white") {
+            Num::Fixed(0)
+        } else {
+            Num::Expr(Box::new(Expr::ChosenColour))
+        };
+        Effect::If {
+            cond: Cond::Compare(is, Cmp::Eq, Num::Fixed(n.into())),
+            then: vec![Effect::Continuous(x)],
+            otherwise: Vec::new(),
+        }
+    };
+    (0..5).map(of).collect()
 }
 
 /// A control change with no end of the source or of one target permanent, to a target player,

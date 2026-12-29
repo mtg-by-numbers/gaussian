@@ -273,8 +273,8 @@ pub struct Facts<'a> {
     /// The LKI records (01, D17): a stack ability reads its departed
     /// source's here (CR 113.7a, 608.2h).
     pub lki: &'a [gx_state::store::d01_store_identity_zones::Lki],
-    /// The combat of the store (10), asked by what a combat status or a combat filter reads: one
-    /// reference, as every refresh builds these facts and few read it.
+    /// The combat of the store (10), asked by what a combat status or a combat filter reads, and its stickers
+    /// ([`Self::stickers`]): one reference, as every refresh builds these facts and few read it.
     pub fight: &'a dyn crate::chars::Fight,
     /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
     /// `CopyVal`'s patch chain here (CR 707.9b).

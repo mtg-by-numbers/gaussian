@@ -133,8 +133,8 @@ fn plain_exile(dest: &Value) -> bool {
         && field(x, "visibility").str() == Some("FaceUp")
 }
 
-/// Whether `i` is an `Effect` `Reveal` of exactly the source and nothing else.
-fn reveals_source(i: &Value) -> bool {
+/// Whether `i` is an `Effect` `Reveal` of exactly the one object `what` and nothing else.
+fn reveals(i: &Value, what: &str) -> bool {
     if kind(i) != Some("Effect") {
         return false;
     }
@@ -144,7 +144,22 @@ fn reveals_source(i: &Value) -> bool {
     kind(op) == Some("Reveal")
         && a.obj().is_some_and(|f| f.len() == 1)
         && kind(objects) == Some("One")
-        && kind(args(objects)) == Some("Source")
+        && kind(args(objects)) == Some(what)
+}
+
+/// The source itself, in place of any other move off the battlefield, is exiled (CR 614.1a).
+pub(super) fn leaves_exiled(e: &Value, x: &Value) -> Option<Repl> {
+    let [one] = field(field(x, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let it = field(e, "objects");
+    let plain = field(x, "active").str() == Some("Battlefield")
+        && e.obj()?.len() == 2
+        && field(e, "event").str() == Some("LeavesBattlefield")
+        && kind(it) == Some("SameObject")
+        && kind(args(it)) == Some("Source")
+        && change(one)?.get("SetDestination")?.str() == Some("Exile");
+    plain.then_some(Repl::LeavesExiled)
 }
 
 /// The replacement `x` of a move to a graveyard, a discard or a destruction by the one change of where
@@ -237,23 +252,51 @@ fn regenerate_self(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
 /// `SetDestination OwnersBattlefield`. Any other event field or body is `None`.
 fn discard_instead(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     let [one] = ins else { return None };
-    let players = field(e, "players");
-    let causes = field(e, "causes");
-    let opponents = field(args(causes), "args");
+    if field(e, "card").is_null() {
+        return discard_on_top(x, e, one);
+    }
     let ok = field(x, "active").str() == Some("Everywhere")
         && e.obj()?.len() == 4
         && kind(field(e, "card")) == Some("SameObject")
         && kind(args(field(e, "card"))) == Some("Source")
-        && kind(players) == Some("One")
+        && yours_by_an_opponent(e)
+        && change(one)?.get("SetDestination")?.str() == Some("OwnersBattlefield");
+    ok.then_some(Repl::SelfDiscardedInstead {
+        by: Relation::Opponent,
+        to: Destination::BattlefieldYours,
+    })
+}
+
+/// Whether the discard `e` is one of yours that a spell or ability of an opponent causes, a cost too.
+fn yours_by_an_opponent(e: &Value) -> bool {
+    let players = field(e, "players");
+    let causes = field(e, "causes");
+    let opponents = field(args(causes), "args");
+    kind(players) == Some("One")
         && kind(args(players)) == Some("AbilityController")
         && kind(causes) == Some("ControlledBy")
         && kind(args(causes)) == Some("OpponentsOf")
         && kind(opponents) == Some("AbilityController")
         && matches!(field(e, "effect_only"), Value::Bool(false))
-        && goes(one) == Some("OwnersBattlefield");
-    ok.then_some(Repl::SelfDiscardedInstead {
+}
+
+/// Whether a card you discard so goes, once shown, to the top of your library if you wish, and nowhere else (CR 614.1a,
+/// 701.20a). A discard that only an effect causes is not told from one that pays a cost.
+fn discard_on_top(x: &Value, e: &Value, one: &Value) -> Option<Repl> {
+    let may = args(one);
+    let [reveal, top] = field(field(may, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let ok = field(x, "active").str() == Some("Battlefield")
+        && e.obj()?.len() == 4
+        && yours_by_an_opponent(e)
+        && kind(one) == Some("Optional")
+        && may.obj()?.len() == 2
+        && kind(field(may, "decider")) == Some("AbilityController")
+        && reveals(reveal, "Discarded")
+        && change(top)?.get("SetDestination")?.str() == Some("OwnersLibraryTop");
+    ok.then_some(Repl::MayDiscardOnTop {
         by: Relation::Opponent,
-        to: Destination::BattlefieldYours,
     })
 }
 
@@ -332,8 +375,9 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
             to: Destination::Exile,
             uncycled: false,
         }),
+        ("Battlefield", [reveal, bottom]) => revealed_under((reveal, bottom), objects, uncycled),
         ("Everywhere", [reveal, shuffle]) => (objects == Filter::SameObject(ObjRef::Source)
-            && reveals_source(reveal)
+            && reveals(reveal, "Source")
             && change(shuffle)?.get("SetDestination")?.str() == Some("OwnersLibraryShuffled"))
         .then_some(Repl::SelfToLibraryShuffled { reveal: true }),
         _ => None,
@@ -356,6 +400,22 @@ fn but_cycled(v: &Value) -> Option<(Filter, bool)> {
     }
     let rest = (parts?.iter()).filter(|p| !cycled(p)).map(filter::filter);
     Some((Filter::AllOf(rest.collect::<Result<_, _>>().ok()?), true))
+}
+
+/// A card of the filter is revealed and goes on the bottom of its owner's library, from anywhere (CR 701.20a, 401.4).
+fn revealed_under(
+    (reveal, bottom): (&Value, &Value),
+    objects: Filter,
+    uncycled: bool,
+) -> Option<Repl> {
+    let under = change(bottom)?.get("SetDestination")?.str() == Some("OwnersLibraryBottom");
+    (reveals(reveal, "EventSubject") && under).then(|| {
+        Repl::Revealed(Box::new(Repl::ToGraveyardInstead {
+            objects: simplify_filter(objects),
+            to: Destination::LibraryBottom,
+            uncycled,
+        }))
+    })
 }
 
 /// Drops trivial `Filter::Any` conjuncts and duplicate `AnyOf` arms so general
@@ -393,8 +453,8 @@ fn simplify_filter(f: Filter) -> Filter {
     }
 }
 
-/// A permanent passing any lowered filter that would die is exiled, or returned to its
-/// owner's hand, instead (CR 614.1a, 700.4): a battlefield replacement of a move from the
+/// A permanent passing any lowered filter that would die is exiled, returned to its owner's hand or put on an
+/// end of their library instead (CR 614.1a, 700.4): a battlefield replacement of a move from the
 /// battlefield to a graveyard whose body is one `SetDestination`. Any other `from` or
 /// body is `None`; `gx-compile` decides which filters it can name.
 fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Option<Repl> {
@@ -402,8 +462,9 @@ fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Opti
     let to = match goes(one)? {
         "Exile" => Destination::Exile,
         "OwnersHand" => Destination::Hand,
-        // Two that die at one time go into the library in the order their owner chooses (CR 401.4),
-        // which no replacement asks for.
+        // CR 401.4: the owner of two that die at one time orders them.
+        "OwnersLibraryTop" => Destination::LibraryTop,
+        "OwnersLibraryBottom" => Destination::LibraryBottom,
         _ => return None,
     };
     (field(x, "active").str() == Some("Battlefield") && from.str() == Some("Battlefield"))

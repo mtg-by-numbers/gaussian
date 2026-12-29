@@ -50,6 +50,7 @@ pub mod split;
 mod spree;
 pub mod stages;
 pub mod statics;
+mod sticker;
 pub mod tokens;
 pub mod transform;
 
@@ -337,6 +338,9 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
 
 /// [`lower_face`] of the data as it stands.
 fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
+    if sticker::is_sheet(&f.card) {
+        return Ok((sticker::sheet(&f.card)?, Layout::Normal, Vec::new(), None));
+    }
     let spoiled = misread::spoil(f);
     let f = spoiled.as_ref().unwrap_or(f);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
@@ -365,7 +369,7 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     let self_types = card.types.clone();
     let lowered: Result<(Layout, Vec<ClassLevel>, Option<CaseMarks>), Refusal> =
-        statics::with_self_types(self_types, || {
+        statics::with_self(self_types, &f.name, || {
             if f.layout == "class" {
                 Ok((
                     Layout::Class,
@@ -625,26 +629,12 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     judge_as(schema, f, false)
 }
 
-/// Whether a face's card IR is a sticker sheet (its own `layout` member, under
-/// any record layout): its stickers go on other cards, and the sheet itself is
-/// never a card in a deck or in play, so it refuses whole. The member decides,
-/// so it is read (#3536).
-fn is_sticker_sheet(card: &Value) -> bool {
-    card.get("layout").is_some_and(|l| {
-        crate::fields::read(l);
-        l.str() == Some("StickerSheet")
-    })
-}
-
 /// The face gates of [`judge_as`], before any ability is judged: one unique
-/// reading, not a sticker sheet, and a layout that lowers (`dfc_face` lifts the
+/// reading and a layout that lowers (`dfc_face` lifts the
 /// last, CR 712.1).
 fn face_gate(f: &FaceRec, dfc_face: bool) -> Result<(), Vec<Refusal>> {
     if f.status != "unique" || f.readings != 1 {
         return Err(vec![format!("Status::{}", f.status)]);
-    }
-    if is_sticker_sheet(&f.card) {
-        return Err(vec![shape("sticker sheet")]);
     }
     if !(dfc_face
         || f.layout == "normal"
@@ -673,6 +663,7 @@ pub(crate) fn judge_as(
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
         schema.ability(a, &mut kinds);
     }
+    sticker::kinds(schema, f, &mut kinds);
     let mut missing: Vec<Refusal> = mech::missing(&kinds).collect();
     // Characteristics refuse by their own kind names, beside the abilities'.
     if let Err(r) = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))

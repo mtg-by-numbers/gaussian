@@ -50,6 +50,7 @@ pub(super) fn row(
             None => words::filter(x.types, &[], 0, ids, mutation)?,
         };
         row.cost_mods.push(CostMod {
+            which: 0,
             flags,
             per_counter: x.per_counter,
             per_type: 0,

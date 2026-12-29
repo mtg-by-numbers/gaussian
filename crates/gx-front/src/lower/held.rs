@@ -48,8 +48,13 @@
 //! delve, a cost that exiles cards or X cards, an additional cost with a choice. Off until what the rest of a cost
 //! still needs is held back from every pick of the same cast (CR 118.3, 601.2h).
 //!
-//! `3431ee42` asks for mana from creatures, also from one that made it and has changed since. Mana of a source that
-//! stays keeps no mark of what the source was (CR 608.2h), and the game stops there. Off until it does.
+//! `32af5f7b` and `1f57a9f1` ask for the mana that they made themselves. A unit in a pool says the name of what
+//! made it and not which object, so two objects of that name with mana in one pool stop the game (CR 106.3).
+//! A player keeps the new one of two copies while the mana of the old one is unspent (CR 704.5j). Off until a
+//! unit tells the two apart.
+//!
+//! `3431ee42` gives a mana ability to creatures, and an animated land with it stops the game as it is tapped. Off
+//! until that ability is staged with room.
 //!
 //! The rest of the table ask what kind of permanent made the mana that was spent (CR 106.3, 601.2h). The search for a
 //! payment plans with mana that says nothing of its source, so it finds no way to pay for a plan that has such mana.
@@ -98,9 +103,11 @@ const MOVED_TWICE: &str =
 /// The refusal of a card that gives escape to spells which may take cards of the graveyard for another cost.
 const GIVEN_ESCAPE: &str = "engine:granted escape beside other costs of the graveyard";
 
-/// The refusal of a card that asks what a source was that made mana and is still there.
-const MANA_OF_ONE_THAT_STAYS: &str =
-    "engine:mana of a source that stays has no mark of what it was";
+/// The refusal of a card that asks for its own mana, which two of its name can have in one pool.
+const OWN_MANA: &str = "engine:mana of two objects of one name in one pool (CR 106.3)";
+
+/// The refusal of a card that gives lands a mana ability with no room to run in.
+const GIVEN_MANA: &str = "engine:a given mana ability of an animated land has no room to run";
 
 /// The refusal of a card that asks what made the mana that was spent.
 const SPENT_FROM: &str = "engine:the search for a payment does not mark mana by its source";
@@ -129,10 +136,11 @@ const HELD: &[(&str, &str)] = &[
     ("27e0948b-9916-473b-8d8c-a51bdfbc7457", GIVEN_ESCAPE),
     ("6316158c-2f66-4dc4-b78c-c6ff7c39bb77", GIVEN_ESCAPE),
     ("fd06d110-417c-42f5-a7b2-fd032f631dd2", GIVEN_ESCAPE),
-    (
-        "3431ee42-c34a-4972-9488-41b83ba5f943",
-        MANA_OF_ONE_THAT_STAYS,
-    ),
+    ("32af5f7b-a970-484a-9aff-226749551d32", OWN_MANA),
+    ("1f57a9f1-6b95-4395-bdf0-c5289b786ab1", OWN_MANA),
+    ("3431ee42-c34a-4972-9488-41b83ba5f943", GIVEN_MANA),
+    ("4fca09ac-8134-43d9-a84b-686db5e2bf69", SPENT_FROM),
+    ("d78518ee-df79-48d1-b9d5-4f968b441899", SPENT_FROM),
     ("20535126-f811-4386-bdce-d73f30691724", SPENT_FROM),
     ("4605d8b3-b714-4717-8ff3-155fabfc1999", SPENT_FROM),
     ("4ba37a9e-6b80-4099-bd79-736123d0554b", SPENT_FROM),

@@ -152,6 +152,9 @@ fn says(e: DeckError, name: &dyn Fn(CardId) -> String) -> String {
         DeckError::Banned(c) => format!("{} is banned in Commander", name(c)),
         DeckError::Identity(c) => format!("{} is outside the commander's colours", name(c)),
         DeckError::Attractions(n) => format!("an Attraction deck has at least 10 cards, not {n}"),
+        DeckError::StickerSheets(n) => {
+            format!("a deck with stickers has at least 10 sheets, not {n}")
+        }
         DeckError::LandIdentity(c) => {
             format!("{} makes mana outside the commander's colours", name(c))
         }

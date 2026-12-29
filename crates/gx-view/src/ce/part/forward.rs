@@ -600,6 +600,9 @@ macro_rules! forward_program {
         fn gives_wide_rule(&$s) -> bool {
             $inner.gives_wide_rule()
         }
+        fn gives_replacement(&$s) -> bool {
+            $inner.gives_replacement()
+        }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)
         }
@@ -695,6 +698,18 @@ macro_rules! forward_program {
         }
         fn lights(&$s, card: u16, face: u8) -> u8 {
             $inner.lights(card, face)
+        }
+        fn has_stickers(&$s) -> bool {
+            $inner.has_stickers()
+        }
+        fn sticker_sheet(&$s, card: u16) -> Option<&gx_prog::sticker::Sheet> {
+            $inner.sticker_sheet(card)
+        }
+        fn name_words(&$s, name: u32) -> &[u16] {
+            $inner.name_words(name)
+        }
+        fn name_of(&$s, words: &[u16]) -> u32 {
+            $inner.name_of(words)
         }
         fn has_sagas(&$s) -> bool {
             $inner.has_sagas()

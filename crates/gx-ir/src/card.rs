@@ -94,6 +94,19 @@ pub struct Card {
     /// The lights of an Attraction's column that are lit, number `n` at bit `n - 1`
     /// (CR 718.1); 0 for a card with no such column.
     pub lights: u8,
+    /// The stickers of a sticker sheet (CR 123.2), which is no card of a deck; `None` for a card.
+    pub stickers: Option<Stickers>,
+}
+
+/// A sticker sheet (CR 123.2). Its stickers are numbered in one order: three names, three of art (which
+/// nothing about them tells apart), two abilities, two of a power and toughness. What sticker 6 or
+/// one after it does to the object it is on is the static ability `abilities[number - 6]` of its [`Card`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stickers {
+    /// The word on each name sticker (CR 123.6).
+    pub names: [String; 3],
+    /// The ticket cost of each sticker from 6 on (CR 123.3c); names and art have none.
+    pub tickets: [u8; 4],
 }
 
 impl Card {

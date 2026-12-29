@@ -1,0 +1,54 @@
+# Two power and toughness stickers are put on one creature: 3/3 first, then 6/2. The later one counts, and each has
+# its ticket cost.
+scenario a-real-wall-puts-two-sizes-and-the-later-one-counts
+cites 123.8
+source cr-rule 123.8
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet B" oracle 786bdf20-b1f1-40f7-acd0-8dcb46da2bb0
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 command "Stand-in Sheet B" as @s
+card p1 battlefield "Stand-in Wall" as @w
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Wall" as @w2
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+tickets p1 6
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 8
+
+[expect]
+stats @b 3 3
+tickets p1 4
+
+[actions]
+p1 activate @w2 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 9
+
+[expect]
+stats @b 6 2
+stickers @b 2
+tickets p1 1

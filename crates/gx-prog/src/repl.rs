@@ -237,6 +237,14 @@ pub mod routine {
     pub const SPELL_TO_HAND: u16 = 4;
     /// `arg` of [`ZONE_REPL`]: the entering permanent enters tapped and attacking (CR 508.4, 614.1d).
     pub const ATTACKING: u16 = 5;
+    /// `arg` of [`ZONE_REPL`]: on top of the owner's library (CR 401.4, 614.1a).
+    pub const LIBRARY_TOP: u16 = 6;
+    /// `arg` of [`ZONE_REPL`]: on the bottom of the owner's library (CR 401.4, 614.1a).
+    pub const LIBRARY_BOTTOM: u16 = 7;
+    /// `arg` of [`ZONE_REPL`]: revealed, then [`LIBRARY_BOTTOM`] (CR 701.20a).
+    pub const REVEALED_BOTTOM: u16 = 8;
+    /// `arg` of [`ZONE_REPL`]: revealed, then [`LIBRARY_TOP`] (CR 701.20a).
+    pub const REVEALED_TOP: u16 = 9;
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
     pub const DREDGE: u16 = 0x100;
 

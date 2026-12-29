@@ -1,0 +1,89 @@
+# A spell cast before the creature came counts, and one that was countered would too (rulings of 2023-04-14). Spells of the creature's
+# own type are cast as often as before and count for nothing. Each player has a count of their own; other creatures enter tapped.
+scenario a-real-creature-lets-each-player-cast-one-spell-that-is-not-of-its-type
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer static cast creature
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Strict Seer" oracle 4c77de57-29fd-45ba-b2c7-eef231c6b7c7
+def "Small Locust" oracle 1396e7f1-ac91-4778-9f71-493c7a44bd51
+
+[setup]
+card p1 hand "Hot Spark" as @s
+card p1 hand "Hot Spark" as @t
+card p1 hand "Strict Seer" as @a
+card p1 hand "Small Locust" as @l1
+card p1 hand "Small Locust" as @l2
+card p2 hand "Small Locust" as @l3
+card p2 hand "Hot Spark" as @u
+card p2 hand "Hot Spark" as @w
+mana p1 {2}{W}{R}{R}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 op ADD_MANA p1 598784
+p1 op ADD_MANA p1 598272
+p1 op ADD_MANA p1 598528
+p1 op ADD_MANA p1 599040
+
+[expect]
+zone @a battlefield
+not-castable @t
+castable @l1
+
+[actions]
+p1 cast @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 op ADD_MANA p2 598784
+p2 op ADD_MANA p2 598272
+p2 op ADD_MANA p2 598528
+p2 op ADD_MANA p2 599040
+
+[expect]
+zone @l1 battlefield
+castable @u
+
+[actions]
+p2 cast @l3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+castable @u
+castable @w
+
+[actions]
+p2 cast @u target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 34
+not-castable @w

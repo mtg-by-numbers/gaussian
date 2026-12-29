@@ -267,7 +267,7 @@ fn a_commander_with_no_exact_identity_is_reported() {
 
 /// A stand-in's identity is its whole card's, back face included, as the deck
 /// check reads it (CR 903.4d, 903.5c): a commander of no colour or of one, with
-/// forty blocked lands and colourless basics, is a legal deck once stood in.
+/// forty blocked lands (all there are, if fewer) and colourless basics, is a legal deck once stood in.
 #[test]
 fn stood_in_lands_keep_both_faces_inside_the_identity() {
     let Some((pool, names, stock)) = deck_data() else {
@@ -278,7 +278,7 @@ fn stood_in_lands_keep_both_faces_inside_the_identity() {
         let t = format!("Commander:\n1 {name}\n\nDeck\n{basics} Wastes\n");
         names.resolve_lines(&names::parse(&t), None)
     };
-    let mut decks = 0;
+    let (mut decks, mut lands) = (0, 0);
     for bound in [0u8, 1, 2, 4, 8, 16] {
         let legend = pool
             .all()
@@ -293,11 +293,14 @@ fn stood_in_lands_keep_both_faces_inside_the_identity() {
             .take(8)
             .find(|l| reports.report("alone", &one(&l.name, 99)).playable());
         let Some(legend) = legend else { continue };
-        let mut lines = one(&legend.name, 59);
+        let blocked: Vec<String> = (0..40)
+            .map_while(|k| blocked_of(pool, stock, 0, bound, k))
+            .collect();
+        lands += blocked.len();
+        let mut lines = one(&legend.name, 99 - blocked.len() as u32);
         let basics = lines.last().expect("the basics").clone();
-        for k in 0..40 {
-            let id = blocked_of(pool, stock, 0, bound, k).expect("forty blocked lands");
-            let mut l = swap(&basics, &id);
+        for id in &blocked {
+            let mut l = swap(&basics, id);
             l.line.count = 1;
             lines.push(l);
         }
@@ -307,7 +310,8 @@ fn stood_in_lands_keep_both_faces_inside_the_identity() {
         assert!(rep.playable(), "identity {bound:05b}: {:?}", rep.why());
         decks += 1;
     }
-    assert!(decks > 0, "a commander compiles");
+    println!("standins: {lands} blocked lands in {decks} decks");
+    assert!(decks > 0 && lands > 0, "a commander compiles, and a land is blocked");
 }
 
 /// With `GX_DECKS_DIR` set, list `n`: a stand-in count and one seed played

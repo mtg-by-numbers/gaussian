@@ -109,7 +109,8 @@ fn write_votes(o: &mut Out, f: &mut For<'_>, p: &Posed) {
 /// 4 for W U B R G), `"player"` (a seat, CR 800.4g), `"damage"` (an amount,
 /// CR 510.1c), `"as-unblocked"` (1: the attacker assigns its damage as though it weren't
 /// blocked, 0: not, CR 609.4), `"type"` (a creature-type subtype id, CR 205.3m), `"target"` (a player or
-/// permanent that what enters attacks or enchants, CR 508.4, 303.4f), `"name"` (a
+/// permanent that what enters attacks or enchants, CR 508.4, 303.4f), `"library"` (the card that goes into their library next,
+/// CR 401.4: of cards put on top the last one ends on top), `"name"` (a
 /// card-name index, CR 201.4) or `"word"` (a word's index, CR 607.2f). Absent
 /// for every other decision. Cost: one frame read.
 fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
@@ -130,8 +131,11 @@ fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
         // CR 510.1c, 609.4: one yes or no, not an amount.
         kind::DAMAGE if reg != 0 => "as-unblocked",
         kind::DAMAGE => "damage",
-        kind::TYPE if choose::placed(f.g, p.decision.frame).is_some() => "target",
-        kind::TYPE => "type",
+        kind::TYPE => match choose::placed(f.g, p.decision.frame) {
+            Some(x) if x.object.is_none() => "library",
+            Some(_) => "target",
+            None => "type",
+        },
         kind::NAME => "name",
         kind::WORD => "word",
         _ => return,
@@ -148,7 +152,9 @@ fn write_about(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
     if let Some(x) = choose::placed(f.g, p.decision.frame) {
         match x.token {
             None => {
-                write_known(o, f, "about", x.object);
+                if let Some(x) = x.object {
+                    write_known(o, f, "about", x);
+                }
             }
             Some(card) => {
                 o.obj_at("about");

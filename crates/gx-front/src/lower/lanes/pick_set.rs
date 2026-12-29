@@ -17,6 +17,7 @@
 //! | `Sacrifice` of a pile by the player, or the players, whose objects were separated | the sacrifice of the set, each object by its controller | 701.21a |
 //! | `PutCounters` of one placement with a `selection`, not one permanent its controller picks (`ability::unions`) | the same `Pick`, then the counters on it | 608.2d, 122.1 |
 //! | `RemoveCounters` of one removal with a `selection` | the same `Pick`, then the counters off it | 608.2d, 122.1 |
+//! | `PutSticker` or `PutStickers` on one object of a zone | the same `Pick` of one, then the sticker on it | 608.2d, 123.3 |
 //! | `Selected(r)`, `Prepared(k)`, `One(Result r)` after it | `ObjSet::Moved(id)` | 608.2c |
 //! | `Unselected(r)`, or the offered set "other than" `Result r` | `ObjSet::Moved(id + 64)`: what was offered and not picked | 608.2c |
 //! | `InZone { Exile, one of those }` | `ObjSet::MovedWhere(id, Zone(Exile))` | 400.7, 608.2c |
@@ -505,6 +506,7 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
             })
         }
         "PutCounters" | "RemoveCounters" if each.is_none() => Some((1, picked_counters(op, a, base + at)?)),
+        "PutSticker" | "PutStickers" if each.is_none() => Some((1, picked_for_a_sticker(op, a, base + at)?)),
         _ => None,
     }
 }
@@ -1051,17 +1053,39 @@ fn picked_counters(
     let to = with(on, "args", node("Prepared", Value::Int(0)));
     let put = with(&with(p, "recipients", to), "selection", Value::Null);
     let put = with(op, "args", with(x, list, Value::Arr(vec![put])));
-    let after = [node("Effect", with(inst, "operation", put))];
+    acted_on(op, (field(sel, "player"), field(sel, "count"), args(on)), node("Effect", with(inst, "operation", put)), at)
+}
+
+/// The sticker `op` puts on one object of a zone, not named: whoever puts it picks the object first (CR 608.2d). `None`
+/// for an object the text names.
+fn picked_for_a_sticker(op: &Value, inst: &Value, at: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    let x = args(op);
+    let on = field(x, "objects");
+    if kind(on) != Some("Zone") {
+        return None;
+    }
+    let put = with(op, "args", with(x, "objects", node("Prepared", Value::Int(0))));
+    let one = one_of(true);
+    acted_on(op, (crate::lower::sticker::by(field(x, "actor")), &one, on), node("Effect", with(inst, "operation", put)), at)
+}
+
+/// The pick by the player `by` of `count` objects out of `from`, then `act`, the instruction `op` was, on them.
+fn acted_on(
+    op: &Value,
+    (by, count, from): (&Value, &Value, &Value),
+    act: Value,
+    at: usize,
+) -> Option<Result<Vec<Effect>, Refusal>> {
+    let after = [act];
     let n = i64::try_from(at).ok()?;
     if n >= IDS - STEPS - PLACED - 1 {
         return Some(Err(shape("pick read")));
     }
-    let count = field(sel, "count");
     let reads = Reads {
         r: 0,
         prepared: true,
         id: i64::from(KEPT) + STEPS + PLACED + n,
-        from: args(on),
+        from,
         many: many(count),
         also: &[],
         enters: false,
@@ -1071,7 +1095,7 @@ fn picked_counters(
         votes: false,
     };
     let since = crate::fields::mark();
-    let out = picked(field(sel, "player"), (count, false, None), (reads, Vec::new()), &after, at);
+    let out = picked(by, (count, false, None), (reads, Vec::new()), &after, at);
     if out.is_ok() {
         crate::fields::read_rewritten(since, op, field(args(&after[0]), "operation"));
     }

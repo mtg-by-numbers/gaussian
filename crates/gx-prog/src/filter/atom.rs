@@ -101,6 +101,8 @@ pub const ATTACKED_CONTROLLER_THIS_COMBAT: u8 = 19;
 pub const DEFENDING_PLAYER: u8 = 20;
 /// The `value` of a [`DEFENDING_PLAYER`] atom about the triggering event's object.
 pub const OF_EVENT_OBJECT: i16 = 2;
+/// The `value` of an [`ENCHANTED_PLAYER`] atom about the owner, not the controller (CR 108.3).
+pub const OF_OWNER: i16 = 2;
 /// Its controller is the player the triggering event names (CR 603.2,
 /// 603.2: "that player controls"): `EQ` is, `NE` is not. Read against
 /// [`FilterCx::event_player`](super::FilterCx::event_player); an ability with
@@ -395,6 +397,11 @@ pub const ATTACKED_LAST_TURN: u8 = 79;
 /// [`Candidate::worn`](super::Candidate::worn) bit [`worn::HAS_DEALT`]; the compiler gives a filter
 /// one such bit at most, and no [`ATTACKED_LAST_TURN`] beside it.
 pub const HAS_DEALT: u8 = 80;
+/// The candidate has a sticker of one of the kinds of `value`, a bit for each
+/// [`crate::sticker::Kind`] (CR 123.4): `EQ` it has, `NE` it hasn't. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::STICKERED`]; the compiler gives a filter one such mask at
+/// most, and none beside another atom of that bit.
+pub const STICKERED: u8 = 82;
 
 /// Something happened to the candidate this turn (CR 400.7): `EQ` it did, `NE` it didn't. `value` is the bits
 /// of [`crate::spell::DONE_THIS_TURN`] asked for. Read against [`Candidate::worn`](super::Candidate::worn) bit
@@ -619,6 +626,8 @@ pub const ROWS: &[Row] = &[
     row!(HAS_DEALT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
     // CR 509.1g: the candidate's mark of what happened to it this turn.
     row!(DONE_THIS_TURN, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    // CR 123.4: the sticker rows of the candidate.
+    row!(STICKERED, needs: n::MARK, parts: p::DAMAGE, own: f::STICKERS),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -879,6 +888,8 @@ pub mod worn {
     pub const HAS_DEALT: u8 = 128;
     /// What the filter names happened to it this turn (CR 509.1g), the same bit.
     pub const DONE_THIS_TURN: u8 = 128;
+    /// It has a sticker of a kind the filter names (CR 123.4), the same bit.
+    pub const STICKERED: u8 = 128;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

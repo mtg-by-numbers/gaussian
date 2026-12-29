@@ -1,0 +1,44 @@
+# The game starts. Three of the four sticker sheets of the first player, those the shuffle puts first, are chosen and
+# lie revealed in the command zone; the fourth is in no zone. None is in the library.
+scenario a-real-game-starts-with-three-sheets-of-its-player
+cites 123.2a 123.2c 103.2d
+source cr-rule 123.2a
+seats 4
+format commander
+start game
+tag sticker oracle multiplayer
+def "Stand-in Sheet A" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Sheet B" oracle 786bdf20-b1f1-40f7-acd0-8dcb46da2bb0
+def "Stand-in Sheet C" oracle fd29fdbd-b4c5-4d23-9388-df0a798fbbba
+def "Stand-in Sheet D" oracle 785e6563-51c4-4063-9ad9-0392954e135e
+
+[setup]
+card p1 library "Stand-in Sheet A" as @a
+card p1 library "Stand-in Sheet B" as @b
+card p1 library "Stand-in Sheet C" as @c
+card p1 library "Stand-in Sheet D"
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+zone @a command
+zone @b command
+zone @c command
+count p1 command 3
+count p1 exile 0
+known-to @a p3
+count p1 hand 7
+count p1 library 3

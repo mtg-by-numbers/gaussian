@@ -141,6 +141,16 @@ impl OracleBook {
         }
         t
     }
+
+    /// The replacement definitions `defs` a wrong engine leaves of a card's own or given ones.
+    fn replacements<'d>(&self, defs: &'d [ReplDef]) -> &'d [ReplDef] {
+        let prevents = |d: &ReplDef| d.flags & gx_view::repl_index::flags::PREVENTION != 0;
+        match self.mutation {
+            Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored => &[],
+            Mutation::PreventionIgnored if defs.iter().all(prevents) => &[],
+            _ => defs,
+        }
+    }
 }
 
 impl Program for OracleBook {
@@ -362,22 +372,13 @@ impl Program for OracleBook {
     }
 
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
-        if matches!(
-            self.mutation,
-            Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored
-        ) {
-            return &[];
-        }
-        let defs = self.book.repl_defs(card, face);
-        if self.mutation == Mutation::PreventionIgnored
-            && defs
-                .iter()
-                .all(|d| d.flags & gx_view::repl_index::flags::PREVENTION != 0)
-        {
-            &[]
-        } else {
-            defs
-        }
+        self.replacements(self.book.repl_defs(card, face))
+    }
+
+    fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>> {
+        let own = self.book.granted_static(routine)?;
+        let repl = self.replacements(own.repl);
+        Some(gx_view::ce::part::GrantedStatic { repl, ..own })
     }
 
     fn statics(&self, card: u16, face: u8) -> &[Static] {
@@ -570,7 +571,6 @@ impl Program for OracleBook {
         fn has_mode_costs(&self) -> bool;
         fn has_counter_limits(&self) -> bool;
         fn counter_limit(&self, card: u16, face: u8) -> Option<(u8, u16)>;
-        fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>>;
         fn has_when_attacked(&self) -> bool;
         fn has_suspend(&self) -> bool;
         fn suspend(&self, card: u16) -> Option<(u8, Pips)>;
@@ -612,6 +612,7 @@ impl Program for OracleBook {
         fn has_player_rules(&self) -> bool;
         fn gives_cast_ban(&self) -> bool;
         fn gives_wide_rule(&self) -> bool;
+        fn gives_replacement(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_loyalty_grants(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
@@ -664,6 +665,10 @@ impl Program for OracleBook {
         fn has_repl_routines(&self) -> bool;
         fn attraction_subtype(&self) -> u16;
         fn lights(&self, card: u16, face: u8) -> u8;
+        fn has_stickers(&self) -> bool;
+        fn sticker_sheet(&self, card: u16) -> Option<&gx_prog::sticker::Sheet>;
+        fn name_words(&self, name: u32) -> &[u16];
+        fn name_of(&self, words: &[u16]) -> u32;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;
         fn final_chapter(&self, card: u16, face: u8) -> u8;

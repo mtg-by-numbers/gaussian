@@ -78,6 +78,13 @@ pub fn identity(seat: &Seat) -> u8 {
     seat.commander.get(IDENTITY).copied().unwrap_or(0)
 }
 
+/// Whether seat `s` has designated a commander (CR 903.3; 13-seat-cmdr `cmd_card`).
+pub fn has(seat: &Seat) -> bool {
+    const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
+    let cards = seat.commander.get(CARD..CARD + 4);
+    cards.is_some_and(|c| c.iter().any(|&b| b != 0))
+}
+
 /// Whether zone `z` is a graveyard or exile at `n` seats (CR 903.9a).
 pub const fn returns_from(z: u8, n: usize) -> bool {
     ((z as usize) < 3 * n && z % 3 == 2) || z == zone::exile(n)

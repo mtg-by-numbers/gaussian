@@ -336,6 +336,11 @@ pub struct StaticRow {
     pub casting: Option<gx_prog::casting::Casting>,
     /// The keywords a given static says its object has (CR 113.10; `gx_prog::side::WORDS`).
     pub words: u16,
+    /// The replacement effects a given static is (CR 113.10, 614.1a), none for a printed one, whose rows
+    /// live on `Row::repl`; with the body rows they name.
+    pub repl: Vec<crate::replace::ReplDef>,
+    /// See [`Self::repl`].
+    pub repl_bodies: Vec<gx_prog::repl::body::Body>,
 }
 
 impl StaticRow {
@@ -923,6 +928,7 @@ pub(crate) fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Ref
         Keyword::Devoid => Err("engine:granted devoid".to_owned()),
         Keyword::ProtectionFrom(ref q) => crate::granted_protection::static_bits(q, st),
         Keyword::ProtectionKeeps(ref q, k) => crate::granted_protection::keeping_bits(q, k, st),
+        Keyword::ProtectionOutsideIdentity => Ok(crate::granted_protection::outside_identity()),
         k => match crate::layout::granted_bits(k) {
             0 => Err("engine:keyword bit".to_owned()),
             m => Ok(m),
@@ -944,9 +950,10 @@ pub(crate) fn lost_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
         Keyword::Devoid => Err("engine:lose devoid".to_owned()),
         Keyword::Changeling => Err("engine:lose changeling".to_owned()),
         Keyword::Protection(0) => Ok(kw::PROTECTION),
-        Keyword::Protection(_) | Keyword::ProtectionFrom(_) | Keyword::ProtectionKeeps(..) => {
-            Err("engine:lose protection quality".to_owned())
-        }
+        Keyword::Protection(_)
+        | Keyword::ProtectionFrom(_)
+        | Keyword::ProtectionKeeps(..)
+        | Keyword::ProtectionOutsideIdentity => Err("engine:lose protection quality".to_owned()),
         Keyword::Landwalk(0) => Ok(kw::LANDWALK),
         Keyword::Landwalk(_) => Err("engine:lose landwalk type".to_owned()),
         Keyword::Ward(m) if m == gx_ir::cost::ManaCost::default() => Ok(kw::WARD),
@@ -1078,6 +1085,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayFromGraveyardPerType
         | Change::PlayLandsFromGraveyard(_)
         | Change::PlayLimited { .. }
+        | Change::PlayFromYards { .. }
         | Change::RetainMana(_)
         | Change::PlayRevealed { .. }
         | Change::PlayFromExile { .. }

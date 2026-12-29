@@ -139,6 +139,7 @@ pub(super) fn declared_cause(cause: u8) -> bool {
             | act_kind::ENLISTS
             | act_kind::REVEALS_DRAWN
             | act_kind::VISITED
+            | act_kind::PERMISSION_USED
     )
 }
 

@@ -28,7 +28,7 @@ const STATUS_FACETS: [FacetSet; 16] = [
     facet::KNOWN,
     facet::PILE,
     facet::DEATHTOUCHED,
-    facet::ALL,
+    facet::STICKERS,
     facet::ALL,
     facet::ALL,
 ];
@@ -349,15 +349,16 @@ pub fn slot_facets(a: &Slot, b: &Slot) -> FacetSet {
     }
 }
 
-/// The facets by which two seat facts records differ: `SEAT_COUNTERS` for the experience
-/// counters (CR 122.1), `DESIGNATION` for everything else.
+/// The facets by which two seat facts records differ: `SEAT_COUNTERS` for the kinds
+/// of counter among them (CR 122.1), `DESIGNATION` for everything else.
 fn seat_fact_facets(x: &SeatFacts, y: &SeatFacts) -> FacetSet {
     let mut f = 0;
-    if x.experience != y.experience {
+    if x.experience != y.experience || x.tickets != y.tickets {
         f |= facet::SEAT_COUNTERS;
     }
     let same = SeatFacts {
         experience: x.experience,
+        tickets: x.tickets,
         ..*y
     };
     if *x != same {

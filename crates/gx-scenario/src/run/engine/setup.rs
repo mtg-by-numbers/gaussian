@@ -24,6 +24,7 @@ impl<G: Layout> Game<G> {
             ("rad", counter::RAD),
             ("energy", counter::ENERGY),
             ("experience", counter::EXPERIENCE),
+            ("ticket", counter::TICKETS),
             ("+1/+1", plus),
             ("-1/-1", minus),
             ("loyalty", obj::LOYALTY),
@@ -196,6 +197,9 @@ impl<G: Layout> Game<G> {
                 Setup::Energy(s, n) => self.seat_counters(*s, gx_state::event::counter::ENERGY, *n),
                 Setup::Experience(s, n) => {
                     self.seat_counters(*s, gx_state::event::counter::EXPERIENCE, *n)
+                }
+                Setup::Tickets(s, n) => {
+                    self.seat_counters(*s, gx_state::event::counter::TICKETS, *n)
                 }
                 Setup::SpellsCast(s, n) => {
                     let i = s.0 as usize;

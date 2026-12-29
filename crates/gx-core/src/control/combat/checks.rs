@@ -303,7 +303,9 @@ impl Active {
                 Kind::CantAttackUnless if row.of_blockers() => {
                     self.block_filters |= !gx_state::mutant::on("block-unless-unread");
                 }
-                Kind::CantAttackYou | Kind::CantAttackUnless => self.attack_where = true,
+                Kind::CantAttackYou | Kind::CantAttackUnless | Kind::AttackNearest => {
+                    self.attack_where = true;
+                }
                 Kind::GoadedBySource => self.goaded = true,
                 // Engine point (CR 609.4): the wrong engine reads no such check.
                 Kind::Despite => self.despite = !gx_state::mutant::on("despite-unread"),

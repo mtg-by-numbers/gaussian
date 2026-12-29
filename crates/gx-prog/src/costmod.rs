@@ -1,5 +1,5 @@
-//! `gx-prog::costmod`: a face's changes to what spells cost (CR 601.2f,
-//! 118.7), as casting reads them (`gx_view::ce::part::Program::cost_mods`).
+//! `gx-prog::costmod`: a face's changes to what spells and activated abilities cost (CR 601.2f,
+//! 602.2b, 118.7), as casting and activating read them (`gx_view::ce::part::Program::cost_mods`).
 //!
 //! One [`CostMod`] is a static ability: which seats' spells it changes
 //! ([`flag::YOU`], [`flag::OPPONENTS`], both for every player), whether it
@@ -61,6 +61,10 @@ pub mod flag {
     /// It changes the next spell it covers alone, so that spell's cast ends the effect that gives a player
     /// the modifier (CR 601.2i, 611.2a). Never on a permanent's own modifier.
     pub const NEXT_SPELL: u16 = 8192;
+    /// It changes what activated abilities cost, and no spell (CR 602.2b): those of the sort
+    /// [`super::CostMod::which`] that the seats of [`YOU`] and [`OPPONENTS`] activate, and the filter
+    /// tests their source, or with [`TARGETING`] their target. Only generic mana.
+    pub const ABILITIES: u16 = 16384;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
@@ -108,6 +112,8 @@ pub struct CostMod {
     /// The condition it holds under (CR 611.3a), as the rules about players name theirs
     /// ([`crate::player_rule::gate`]): 0 for none.
     pub when: u8,
+    /// With [`flag::ABILITIES`], which abilities: the word of `gx_prog::spell::ability_sort`.
+    pub which: u8,
 }
 
 impl CostMod {
@@ -123,5 +129,6 @@ impl CostMod {
         nth: 0,
         tally: 0,
         when: 0,
+        which: 0,
     };
 }

@@ -282,12 +282,12 @@ impl super::Filter {
     /// Whether an atom tests a fact of the candidate that the link rows hold, its
     /// [`Candidate::seat_history`](super::Candidate::seat_history) (CR 120.3a, 122.6) or its pair
     /// (CR 702.95b), whether the source exiled it (CR 607.2a), whether it attacked in a last turn
-    /// (CR 508.1) or has dealt damage (CR 120.2a): shares
+    /// (CR 508.1), has dealt damage (CR 120.2a) or has a sticker (CR 123.4): shares
     /// [`needs::MARK`](super::needs::MARK).
     pub fn reads_seat_history(&self) -> bool {
         use super::atom::{
             ATTACKED_LAST_TURN, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, DONE_THIS_TURN, EXILED_WITH,
-            HAS_DEALT, PAIRED,
+            HAS_DEALT, PAIRED, STICKERED,
         };
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
@@ -300,6 +300,7 @@ impl super::Filter {
                         | ATTACKED_LAST_TURN
                         | HAS_DEALT
                         | DONE_THIS_TURN
+                        | STICKERED
                 )
             })
     }
@@ -356,6 +357,17 @@ impl super::Filter {
         (self.atoms.iter().take(self.atoms_n.into()))
             .filter(|a| a.kind == kind)
             .fold(0, |m, a| m | a.value as u16)
+    }
+
+    /// The kinds of sticker an [`atom::STICKERED`](super::atom::STICKERED) test asks for, of all such tests together
+    /// (CR 123.4); 0 for a filter without one.
+    pub fn stickers(&self) -> u8 {
+        if self.needs & super::needs::MARK == 0 {
+            return 0;
+        }
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .filter(|a| a.kind == super::atom::STICKERED)
+            .fold(0, |m, a| m | a.value as u8)
     }
 
     /// Whether some such test is of the last turn `of`.

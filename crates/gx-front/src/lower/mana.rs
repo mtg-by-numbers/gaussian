@@ -34,11 +34,10 @@
 use super::filter::{number, player_set};
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
-use commander::shares_commander_type;
-use gx_ir::effect::{Effect, Mana};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
-use gx_ir::keyword::Keyword;
-use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn};
+use commander::{command_casts, shares_commander_type};
+use gx_ir::effect::{Body, Counter, Effect, Mana};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::mana::{Gives, ManaMore, Mark, RiderUntil, SpentOn};
 use gx_ir::value::Value as Num;
 
 mod commander;
@@ -261,11 +260,7 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
     }))
 }
 
-/// The spells a rider's trigger is made for (CR 106.6, 205.3): a creature spell
-/// of one subtype, a creature spell that shares a creature type with a
-/// commander of its controller (CR 903.3, 205.3m), or a spell of a mana value
-/// or more (CR 202.3). Any other filter is
-/// `shape:mana rider filter`.
+/// The spells `f` that marked mana does something to (CR 106.6).
 fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
     if let Some([a, b]) = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten() {
         let creature = |x: &Value| kind(x) == Some("CardType") && args(x).str() == Some("Creature");
@@ -273,42 +268,12 @@ fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
             return Ok(SpentOn::SharesCommanderType);
         }
     }
-    if let Some(n) = mana_value_at_least(f) {
-        return Ok(SpentOn::ManaValueAtLeast(n));
-    }
-    let creature = Filter::Type(CardType::Creature);
-    match super::filter::filter(f)? {
-        Filter::AllOf(v) => match v.as_slice() {
-            [t, Filter::Subtype(name)] | [Filter::Subtype(name), t] if *t == creature => {
-                Ok(SpentOn::CreatureSubtype(name.clone()))
-            }
-            _ => Err(shape("mana rider filter")),
-        },
-        _ => Err(shape("mana rider filter")),
-    }
+    super::filter::filter(f).map(SpentOn::Passes)
 }
 
-/// The `n` of the spell filter "a spell of mana value n or more" (CR 202.3, 106.6): a
-/// `ManaValue` property tested `GreaterOrEqual` against a constant. Any other
-/// comparison, property or operand is not it.
-fn mana_value_at_least(f: &Value) -> Option<u8> {
-    let a = args(f);
-    if kind(f) != Some("Property") || a.get("property").and_then(Value::str) != Some("ManaValue") {
-        return None;
-    }
-    let t = field(a, "test");
-    let (c, v) = (args(t), field(args(t), "value"));
-    let ok = kind(t) == Some("Compare")
-        && c.get("comparison").and_then(Value::str) == Some("GreaterOrEqual")
-        && kind(v) == Some("Constant");
-    ok.then(|| args(v).uint())
-        .flatten()
-        .and_then(|n| u8::try_from(n).ok())
-}
-
-/// Whether `e` is an effect a rider's trigger may run: it reads its controller
-/// only, never the spell, the mana's source or a target (CR 603.7a).
-fn controller_only(e: &Effect) -> bool {
+/// Whether `e` is an effect the trigger of marked mana may have: it reads its controller, or copies the spell the mana
+/// was spent on, and never the mana's source or a target (CR 603.7a, 707.10).
+fn of_the_spell(e: &Effect) -> bool {
     use gx_ir::library::Library;
     let you = |p: &PlayerSet| matches!(p, PlayerSet::One(PlayerRef::You));
     match e {
@@ -317,79 +282,85 @@ fn controller_only(e: &Effect) -> bool {
             **l,
             Library::Scry(PlayerRef::You, _) | Library::Surveil(PlayerRef::You, _)
         ),
+        Effect::CopySpell(c) => c.spell == ObjRef::EventSubject,
         _ => false,
     }
 }
 
-/// Lowers `AddMana` with a `WhenSpent` rider `w` (CR 106.6, 603.7a): a fixed
-/// production whose units make the trigger `body` when spent on a spell `spent_on`
-/// names. A rider for abilities or this turn only, a body that reads more than
-/// its controller, and any other production are refused by name.
-fn when_spent(a: &Value, w: &Value) -> Result<Effect, Refusal> {
-    let flag = |k: &str| match w.get(k) {
-        Some(Value::Bool(b)) => Ok(*b),
-        _ => Err(shape("mana when spent")),
-    };
-    if flag("abilities")? || flag("this_turn")? {
-        return Err(shape("mana when spent"));
-    }
-    let program = w.get("body").filter(|b| kind(b) == Some("Program"));
-    let program = program.ok_or_else(|| shape("mana when spent"))?;
-    let body = super::ability::body(Some(args(program)), Vec::new())?;
-    if !body.targets.is_empty() || !body.effects.iter().all(controller_only) {
-        return Err(shape("mana when spent"));
-    }
-    let spells = spent_on(field(w, "spells"))?;
-    // CR 903.4f: one mana of the commander's identity, which the compile splits by colour.
-    let identity = field(a, "mana").str() == Some("CommanderIdentity");
-    let mana = if identity {
-        vec![(Mana::Any, 1)]
+/// Lowers `AddMana` whose restriction marks the mana (CR 106.6): the production as it is without it, and what a unit
+/// does to a spell it is spent on. `None` for any other restriction.
+fn marked(a: &Value, r: &Value) -> Option<Result<Effect, Refusal>> {
+    let mark = if let Some(w) = r.get("WhenSpent") {
+        trigger(w).map(|body| (w, Gives::Trigger(Box::new(body))))
+    } else if let Some(x) = r.get("SpentOn") {
+        haste(x).map(|until| (x, Gives::Haste(until)))
     } else {
-        mana_of(field(a, "mana"))?
+        let x = r.get("SpentGives")?;
+        given(x).map(|gives| (x, gives))
     };
-    if !identity
-        && mana
-            .iter()
-            .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
-    {
-        return Err(shape("mana rider colour"));
-    }
-    Ok(Effect::AddManaWhenSpent(Box::new(ManaWhenSpent {
-        mana,
-        spells,
-        body,
-        identity,
-    })))
+    let whole = |(x, gives)| {
+        let mark = Mark {
+            spells: spent_on(field(x, "spells"))?,
+            gives,
+        };
+        let plain = persist::unrestricted(a).ok_or_else(|| shape("mana when spent"))?;
+        Ok(Effect::AddManaMarked(
+            Box::new(made(&plain)?),
+            Box::new(mark),
+        ))
+    };
+    Some(mark.and_then(whole))
 }
 
-/// Lowers `AddMana` with a `SpentOn` rider `r` (CR 106.6, 702.10, 611.2a): a fixed
-/// production whose units give haste to the creature spell they are spent on, for
-/// the turn or with no end; the spell is any creature spell or one of a subtype.
-/// Any other change, spell filter or end is refused by name.
-fn haste_rider(a: &Value, r: &Value) -> Result<Effect, Refusal> {
-    let haste = matches!(
-        field(r, "changes").arr(),
-        Some([c]) if kind(c) == Some("GrantKeyword") && kind(args(c)) == Some("Haste")
-    );
-    let until = match field(r, "until").str() {
-        Some("EndOfTurn") => RiderUntil::EndOfTurn,
-        Some("Indefinite") => RiderUntil::Indefinite,
-        _ => return Err(shape("mana when spent")),
-    };
-    if !haste {
+/// The trigger of the `WhenSpent` mark `w` (CR 603.7a). One for abilities, or for this turn alone, is refused by name.
+fn trigger(w: &Value) -> Result<Body, Refusal> {
+    let no = |k: &str| matches!(w.get(k), Some(Value::Bool(false)));
+    let program = w.get("body").filter(|b| kind(b) == Some("Program"));
+    let program = program.filter(|_| no("abilities") && no("this_turn"));
+    let program = program.ok_or_else(|| shape("mana when spent"))?;
+    let body = super::ability::body(Some(args(program)), Vec::new())?;
+    if !body.targets.is_empty() || !body.effects.iter().all(of_the_spell) {
         return Err(shape("mana when spent"));
     }
-    let spells = super::filter::filter(field(r, "spells"))?;
-    let mana = mana_of(field(a, "mana"))?;
-    if mana.iter().any(|(m, _)| *m == Mana::Chosen) {
-        return Err(shape("mana rider colour"));
+    Ok(body)
+}
+
+/// How long the haste of the `SpentOn` mark `x` lasts (CR 702.10, 611.2a); any other change is refused by name.
+fn haste(x: &Value) -> Result<RiderUntil, Refusal> {
+    let haste = matches!(
+        field(x, "changes").arr(),
+        Some([c]) if kind(c) == Some("GrantKeyword") && kind(args(c)) == Some("Haste")
+    );
+    match field(x, "until").str().filter(|_| haste) {
+        Some("EndOfTurn") => Ok(RiderUntil::EndOfTurn),
+        Some("Indefinite") => Ok(RiderUntil::Indefinite),
+        _ => Err(shape("mana when spent")),
     }
-    Ok(Effect::AddManaRider(Box::new(ManaRider {
-        mana,
-        spells,
-        keyword: Keyword::Haste,
-        until,
-    })))
+}
+
+/// What the `SpentGives` mark `x` gives the spell: a +1/+1 counter to enter with, one for each time it was cast from
+/// the command zone, or that it can't be countered (CR 614.1c, 903.8, 101.2).
+fn given(x: &Value) -> Result<Gives, Refusal> {
+    let bad = || shape("mana when spent");
+    let t = match field(x, "effects").arr() {
+        Some([t]) if kind(t) == Some("Term") => args(t),
+        _ => return Err(bad()),
+    };
+    let form = (field(t, "family").str(), field(t, "form").str());
+    let of = field(t, "operands").arr();
+    let plus = |c: &Value| super::enter::counter(c).is_ok_and(|c| c == Counter::PlusOne);
+    match (form, of) {
+        ((Some("SpellEffect"), Some("CantBeCountered")), Some([])) => Ok(Gives::CantBeCountered),
+        ((Some("EnterFlag"), Some("EntersWithACounter")), Some([c])) if plus(c) => {
+            Ok(Gives::Counter)
+        }
+        ((Some("EnterFlag"), Some("EntersWithNumberCounters")), Some([n, c]))
+            if plus(c) && command_casts(n) =>
+        {
+            Ok(Gives::CounterPerCommandCast)
+        }
+        _ => Err(bad()),
+    }
 }
 
 /// The effect an `AddMana` operation's arguments `a` with a non-null `restriction` (`ManaUse`, `SpendAs`) lower to, or `None` for today's `shape:add mana` refusal (`add_mana`).
@@ -402,11 +373,8 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     }
     let r = field(a, "restriction");
-    if let Some(w) = r.get("WhenSpent") {
-        return Some(when_spent(a, w));
-    }
-    if let Some(x) = r.get("SpentOn") {
-        return Some(haste_rider(a, x));
+    if let Some(x) = marked(a, r) {
+        return Some(x);
     }
     Some(only::read(r)?.and_then(|only| {
         if let Some(e) = only::wrapped(a, &only) {

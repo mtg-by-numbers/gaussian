@@ -158,10 +158,15 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
     }))))
 }
 
-/// "The legend rule doesn't apply to [permanents]" for a time: a rule of the game about whatever those
-/// are as it is asked (CR 611.2c, 704.5j), so its controller has the ability a permanent would print.
+/// For a time, permanents are out of the legend rule, or the controller targets them through hexproof: a rule
+/// of the game about whatever those are as it is asked (CR 609.4, 611.2c, 704.5j), so its controller has the
+/// ability a permanent would print.
 fn legend_rule_off(a: &Value) -> Option<Result<Effect, Refusal>> {
-    let exempt = |c: &Value| kind(c) == Some("Rule") && args(c).str() == Some("LegendRuleExempt");
+    let exempt = |c: &Value| {
+        kind(c) == Some("Rule")
+            && (args(c).str() == Some("LegendRuleExempt")
+                || args(c).get("TargetableDespite").is_some())
+    };
     let until = lasts(a.get("duration")?)?;
     if !matches!(a.get("changes")?.arr()?, [c] if exempt(c)) {
         return None;

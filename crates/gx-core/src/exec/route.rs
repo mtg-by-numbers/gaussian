@@ -204,11 +204,12 @@ impl Exec<'_> {
             Opcode::Venture => self.venture_step(g, at)?,
             // CR 701.51b: the card an "open an Attraction" puts onto the battlefield.
             Opcode::OpenAttraction => self.open_attraction_step(g, at)?,
+            // CR 123.3: which sticker, where its word goes, and the sticker on the object.
+            Opcode::ChooseSticker | Opcode::PutSticker => self.sticker_step(g, d, at)?,
             // CR 611.2a, 305.2: a player rule until end of turn.
             Opcode::GrantRule => self.grant_rule_step(g, at)?,
             // CR 603.2h: the once-each-turn action's test and its record.
-            Opcode::OnceTaken => self.once_taken_step(g, at)?,
-            Opcode::OnceMark => self.once_mark_step(g, at)?,
+            Opcode::OnceTaken | Opcode::OnceMark => self.once_step(g, at)?,
             // CR 101.4: a secret answer leaves the register for the resolving object; all are shown at once.
             Opcode::HideAnswer | Opcode::RevealAnswers => self.secret_step(g, at)?,
             Opcode::Resolved => self.resolved_step(g, at)?,

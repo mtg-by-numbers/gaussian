@@ -467,6 +467,10 @@ impl<'a> Granters<'a> {
                 if gr.flags & grant_flags::GRANTER_AMOUNT == 0 && gr.counted().is_none() {
                     continue;
                 }
+                // What enters says how much of this one: [`counters`] asks it of each object.
+                if gr.counted().is_some_and(super::spell_fact::of_entering) {
+                    continue;
+                }
                 let v = if let Some(c) = gr.counted() {
                     let source = crate::chosen::obj_of(g, si).unwrap_or(0);
                     let n = super::granted_amount(g, d, pcx, c, (ctl, source))?;
@@ -815,6 +819,12 @@ where
                     None => count_per(bf, r.slots, &ch, prog, ctl, gr),
                 };
                 u16::from(gr.n).saturating_mul(c)
+            } else if let Some(c) = gr.counted().filter(|c| super::spell_fact::of_entering(c)) {
+                let of = if ent.token { 0 } else { me };
+                let n = super::spell_fact::mana_spent(g, c, of).unwrap_or(0);
+                u16::from(gr.n)
+                    .saturating_mul(n)
+                    .saturating_mul(super::counted_times(c))
             } else if gr.flags & grant_flags::GRANTER_AMOUNT != 0 || gr.counted().is_some() {
                 granters
                     .per

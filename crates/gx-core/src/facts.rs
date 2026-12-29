@@ -246,6 +246,11 @@ fn fill_pair<B: ?Sized>(
         let links = (&*r.links, &*r.links_free);
         c.worn |= gx_view::chars::last_attack::done(links, cand, f.done_this_turn());
     }
+    // CR 123.4.
+    if f.stickers() != 0 {
+        let rows = (&*r.stickers, &*r.stickers_free);
+        c.worn |= gx_view::ce::sticker::worn(rows, cand, f.stickers());
+    }
 }
 
 /// Fills the bit of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that says whether

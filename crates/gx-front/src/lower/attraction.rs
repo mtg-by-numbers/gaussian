@@ -86,6 +86,9 @@ pub(super) fn action(actor: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     if let Some(x) = act.get("OpenAttraction") {
         return Some(open(actor, x));
     }
+    if let Some(x) = act.get("GetTickets") {
+        return Some(super::sticker::tickets(actor, x));
+    }
     let k @ ("VisitAttractions" | "ClaimPrize") = act.str()? else {
         return None;
     };

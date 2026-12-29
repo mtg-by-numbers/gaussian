@@ -857,6 +857,7 @@ fn acts_on(deed: gx_ir::ability::ObjectDeed) -> On {
         D::Saddles => id::SADDLES,
         D::Enlists => id::ENLISTS,
         D::RevealsDrawn => id::REVEALS_DRAWN,
+        D::LendsPlay => id::PERMISSION_USED,
     })
 }
 

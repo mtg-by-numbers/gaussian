@@ -157,7 +157,7 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let plain = Ability {
                 cost: total,
                 costs: &[],
-                ..*ab
+                ..ab.with_priced(0)
             };
             let mut af = afford::Afford::new();
             xcost::pays_at(cx, (seat, slot), &plain, 0, &mut af)?

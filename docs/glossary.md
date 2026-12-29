@@ -560,7 +560,7 @@ Every store facet, as named in the write-sets of [03](hld/03-events-journal.md):
 | `CMDR_DAMAGE` | the commander damage matrix | [13](hld/13-multiplayer.md) |
 | `GAME` | game over and restart | [04](hld/04-control-stack.md) |
 | `OWNER` | each slot's owner; the signature's owner byte reads it (reserved writer `OwnerChange`) | [01](hld/01-store-identity-zones.md), [15](hld/15-everything-in.md) |
-| `STICKERS` | the sticker pool (reserved) | [15](hld/15-everything-in.md) |
+| `STICKERS` | the sticker pool | [15](hld/15-everything-in.md) |
 | `TEAM` | the seat reserve's team, range and modifier bytes and the header's options (reserved) | [15](hld/15-everything-in.md) |
 | `MARKERS` | the header's turn markers and removal mask (reserved) | [15](hld/15-everything-in.md) |
 | `NEST` | the header's nest depth and the `Subgame` frame's result (reserved) | [15](hld/15-everything-in.md) |

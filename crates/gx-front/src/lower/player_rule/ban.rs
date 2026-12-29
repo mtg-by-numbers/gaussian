@@ -5,7 +5,6 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::subject;
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::ability::Repl;
@@ -105,7 +104,10 @@ fn limit_rule(who: PlayerSet, lim: &Value) -> Option<Repl> {
     } else if spells == Filter::Not(Box::new(Filter::Type(CardType::Creature))) {
         History::NoncreatureSpellsCast
     } else {
-        return None;
+        // CR 601.2i: such a spell that isn't the first of its kind the player casts this turn.
+        let first = Filter::Not(Box::new(Filter::NthCast(Box::new(spells.clone()), 1)));
+        let spells = Filter::AllOf(vec![spells, first]);
+        return Some(Repl::CantCast { who, spells });
     };
     let e = Expr::TurnHistory(PlayerSet::One(PlayerRef::EventSubject), hist);
     let cond = Cond::Compare(IrVal::Expr(Box::new(e)), Cmp::Ge, IrVal::Fixed(1));
@@ -193,7 +195,7 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
         ("Players", p) => p,
         _ => return None,
     };
-    let who = subject(players)?;
+    let who = super::bearer(players)?;
     let changes = s.get("changes")?.arr()?;
     if let [change] = changes {
         return single_rule(who, change, allow_any);
@@ -291,6 +293,13 @@ pub(in crate::lower) fn activated(v: &Value) -> Result<(Activated, Filter), Refu
     let (mut which, mut of) = (None, None);
     for t in terms {
         match only(t) {
+            // CR 605.1a, 606.1: "that aren't mana abilities or loyalty abilities".
+            Some(("Not", x))
+                if which == Some(Activated::NotMana)
+                    && only(x).is_some_and(|(k, l)| k == "Is" && l.str() == Some("Loyalty")) =>
+            {
+                which = Some(Activated::NotManaOrLoyalty);
+            }
             Some(("Not", x)) if x.str() == Some("Mana") && which.is_none() => {
                 which = Some(Activated::NotMana);
             }

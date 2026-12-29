@@ -284,6 +284,7 @@ pub(super) fn row(
             CheckKind::AttackHostController
             | CheckKind::CantAttackYou
             | CheckKind::CantAttackUnless
+            | CheckKind::AttackNearest
             | CheckKind::GoadedBySource
             | CheckKind::BlockExtra
             | CheckKind::MinBlockers

@@ -1,0 +1,60 @@
+# CR 118.5, 601.2f, 602.2b, 605.1a: an ability that costs no mana costs {2}, and an equip for {1} costs {3}. The mana ability of a land
+# is what it was. That holds for each player.
+scenario a-real-field-asks-two-more-for-each-ability-but-mana-abilities
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate mana oracle multiplayer
+def "Quiet Field" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Fire Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Sun Torch" oracle d2da26d6-b0f7-4af0-9ce8-fb8d82fe2d85
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Quiet Field" as @f
+card p1 battlefield "Fire Pinger" as @ping
+card p1 battlefield "Sun Torch" as @torch
+card p1 battlefield "Green Wood" as @l1
+card p1 battlefield "Green Wood" as @l2
+card p2 battlefield "Fire Pinger" as @ping2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @l1 0
+offered activate @ping 0
+not-offered activate @torch 0
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+
+[expect]
+pool p1 2
+
+[actions]
+p1 activate @ping ability 0
+p1 choose target p3
+
+[expect]
+pool p1 0
+tapped @ping
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @ping2 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39

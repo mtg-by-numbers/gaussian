@@ -123,6 +123,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MustAttackHostController
         | Rule::CantAttackYou { .. }
         | Rule::CantAttackUnless(_)
+        | Rule::AttackNearest
         | Rule::CantAttackIf(_)
         | Rule::CantBlockUnless(_)
         | Rule::LoyaltyMay(..)
@@ -151,6 +152,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::SpellsCantBeCountered(..)
         | Rule::NextSpellFlash(_)
         | Rule::NoLegendRule
+        | Rule::DespiteHexproof
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
         | Rule::DamageFloor(_)
@@ -960,6 +962,7 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("CantAttackDefenderIf", c)) => {
             super::statics::defender_controls_one(c).map(Rule::CantAttackIf)
         }
+        Some(("TargetableDespite", v)) => super::player_rule::despite(v),
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         // CR 704.5j.
         None if args(c).str() == Some("LegendRuleExempt") => Ok(Rule::NoLegendRule),

@@ -62,6 +62,7 @@ fn sacrifice_greatest() -> Effect {
 fn card(effects: Vec<Effect>) -> Card {
     Card {
         lights: 0,
+        stickers: None,
         paragraphs: Vec::new(),
         types: vec![CardType::Instant],
         supertypes: Vec::new(),

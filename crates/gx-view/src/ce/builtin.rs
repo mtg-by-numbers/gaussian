@@ -17,10 +17,12 @@ pub const ABILITY: u8 = 0;
 /// Whether the entry `e` comes from an ability of its source, which ends with the abilities of that object.
 /// An effect with a record does not, and no other part of a built-in routine does: riot's haste, a keyword a
 /// permanent entered with and the hone counter's bonus are effects of their own (CR 611.2, 614.1c, 122.1j),
-/// so what takes the abilities takes only what is older (CR 613.7).
+/// so what takes the abilities takes only what is older (CR 613.7). Nor does what a sticker does (`text_map`,
+/// [`super::sticker`]).
 #[inline(always)]
 pub const fn from_ability(e: &CeEntry) -> bool {
     e.record == super::NO_RECORD
+        && e.text_map == 0
         && (e.routine < BUILTIN_ENTRY_COPY_ROUTINE
             || e.routine == BUILTIN_RIOT_HASTE_ROUTINE && e.part == ABILITY)
 }
@@ -76,17 +78,11 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
         });
     }
     if routine == BUILTIN_RIOT_HASTE_ROUTINE {
-        return Some(part::Part {
-            ext: 0,
-            layer: layer::L6,
-            op: part::Op::AddKeywords,
-            arg: marked_keyword(part)?,
-            p: 0,
-            t: 0,
-            from_regs: false,
-            cda: false,
-            filter: part::Filter::SELF,
-        });
+        let kw = marked_keyword(part)?;
+        return Some(own(layer::L6, part::Op::AddKeywords, kw));
+    }
+    if routine == BUILTIN_NAME_STICKER_ROUTINE {
+        return (part == 0).then_some(own(layer::L3, part::Op::SetName, 0));
     }
     if routine == BUILTIN_ENTRY_COPY_ROUTINE {
         // CR 707.2, 613.2a: the copiable values sit in the record's registers, as a compiled
@@ -111,6 +107,21 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
     } else {
         p
     })
+}
+
+/// A part that changes its source alone.
+const fn own(layer: u8, op: part::Op, arg: u64) -> part::Part {
+    part::Part {
+        ext: 0,
+        layer,
+        op,
+        arg,
+        p: 0,
+        t: 0,
+        from_regs: false,
+        cda: false,
+        filter: part::Filter::SELF,
+    }
 }
 
 /// The part of [`BUILTIN_RIOT_HASTE_ROUTINE`] that gives the keyword of bit `n - 1`, `n` being the value of
@@ -174,6 +185,10 @@ pub const BUILTIN_RIOT_HASTE_ROUTINE: u16 = 0xFFFB;
 /// Built-in layer-1a routine of a permanent that entered as a copy (CR 614.1c, 707.2): one
 /// `Op::Copy` part, the copiable values in the record's registers. Nothing else reaches `0xFFFA`.
 pub const BUILTIN_ENTRY_COPY_ROUTINE: u16 = 0xFFFA;
+
+/// Built-in layer-3 routine of a name sticker (CR 612.9): one part, whose name the walk works out from the
+/// stickers of its object ([`super::sticker::name`]). Nothing else reaches `0xFFF9`.
+pub const BUILTIN_NAME_STICKER_ROUTINE: u16 = 0xFFF9;
 
 /// Routine ids the shadow agent's program (`gx-server`'s `shadow::prog`) answers above the
 /// card program for observed keywords staged until end of turn: `0xFF00..0xFF11` grant one

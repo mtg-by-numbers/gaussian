@@ -8,7 +8,8 @@
 use super::replace::change;
 use super::{args, filter, kind, replace_body};
 use crate::json::Value;
-use gx_ir::ability::{DrawnInstead, Repl, Replaced};
+use gx_ir::ability::{Ability, DrawnInstead, Repl, Replaced};
+use gx_ir::effect::Body;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::shield::{BodyAct, BodyOn, BodyStep};
 
@@ -227,13 +228,55 @@ fn plain(rest: &[Value], yours: bool) -> Option<DrawnInstead> {
 /// controller beside another player's draw is not read.
 fn run(rest: &[Value], yours: bool) -> Option<DrawnInstead> {
     let steps: Vec<Value> = rest.iter().map(drawn_not).collect();
-    let steps = Value::Arr(super::pay::moved::must(&steps).unwrap_or(steps));
-    let whole = Value::Obj(vec![("instructions".into(), steps)]);
-    let text = drawer(&whole, yours)?;
+    let steps = super::pay::moved::must(&steps).unwrap_or(steps);
+    let whole = Value::Obj(vec![("instructions".into(), Value::Arr(steps.clone()))]);
+    let steps = revealed(&steps).unwrap_or(steps);
+    let text = Value::Obj(vec![("instructions".into(), Value::Arr(steps))]);
+    let text = drawer(&text, yours)?;
     let since = crate::fields::mark();
-    let body = super::ability::body(Some(&text), Vec::new()).ok()?;
+    let body = crate::fields::attempt(|| super::ability::body(Some(&text), Vec::new()).ok())
+        .or_else(|| shown(&text))?;
     crate::fields::read_rewritten(since, &whole, &text);
     Some(DrawnInstead::Run(Box::new(body)))
+}
+
+/// `text` as the body of a spell with no target: what a card revealed in it is, is read there.
+fn shown(text: &Value) -> Option<Body> {
+    let args = Value::Obj(vec![("body".into(), text.clone())]);
+    let whole = Value::Obj(vec![
+        ("kind".into(), Value::Str("Spell".into())),
+        ("args".into(), args),
+    ]);
+    match super::lanes::ability(&whole)?.ok()? {
+        Ability::Spell(body) => Some(body),
+        _ => None,
+    }
+}
+
+/// `steps`, which reveal the top card and then ask what it is, with a move of the top card, named anew where it is
+/// what was asked for, as a move of the card revealed: nothing moved between the two (CR 608.2c, 701.20b).
+fn revealed(steps: &[Value]) -> Option<Vec<Value>> {
+    let [show, ask] = steps else { return None };
+    let op = |i: &Value| args(i).get("operation").cloned();
+    let shown = op(show).filter(|o| kind(show) == Some("Effect") && kind(o) == Some("Reveal"))?;
+    let card = field(args(&shown), "objects");
+    let then = field(args(ask), "then");
+    let (first, more) = field(then, "instructions").arr()?.split_first()?;
+    let moved = op(first).filter(|o| kind(first) == Some("Effect") && kind(o) == Some("Move"))?;
+    if kind(ask) != Some("If") || field(args(&moved), "objects") != card {
+        return None;
+    }
+    let put = |v: &Value, k: &str, new: Value| super::anyof::with(v, k, &new);
+    let it = Value::Obj(vec![
+        ("kind".into(), Value::Str("Observed".into())),
+        ("args".into(), field(args(show), "result").clone()),
+    ]);
+    let moved = put(&moved, "args", put(args(&moved), "objects", it));
+    let first = put(first, "args", put(args(first), "operation", moved));
+    let all = Value::Arr([&[first], more].concat());
+    let then = put(then, "instructions", all);
+    let ask = put(ask, "args", put(args(ask), "then", then));
+    Some(vec![show.clone(), ask])
 }
 
 /// `v` without the steps that say once more that the draw doesn't happen.

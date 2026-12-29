@@ -56,7 +56,7 @@ pub(crate) const WIDEN: u32 =
 
 /// Slot facets a counted size or a full-walk static condition reads (CR
 /// 604.3, 611.3a): zone, characteristics, statics, control, phasing,
-/// designations (commanders) and counters. The status-only patch facets
+/// designations (commanders), counters and stickers. The status-only patch facets
 /// must stay outside them, or a tap-only refresh on a counted board would
 /// skip a walk that moves a count ([`seed`]).
 const COUNT_READS: gx_state::event::facet::FacetSet = gx_state::event::facet::ZONE
@@ -68,6 +68,7 @@ const COUNT_READS: gx_state::event::facet::FacetSet = gx_state::event::facet::ZO
     | gx_state::event::facet::FACE_DOWN
     | gx_state::event::facet::DESIGNATION
     | gx_state::event::facet::COUNTERS
+    | gx_state::event::facet::STICKERS
     | gx_state::event::facet::PILE;
 const _: () = assert!(COUNT_READS & STATUS_ONLY == 0);
 

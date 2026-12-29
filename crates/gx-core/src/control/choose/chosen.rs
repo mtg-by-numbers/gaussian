@@ -338,11 +338,12 @@ pub fn asks_host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         && (host_of(cx, usize::from(f.at)).is_some() || copy_of(cx, usize::from(f.at)).is_some())
 }
 
-/// The entering object that a question is about ([`placed`]).
+/// What a question about an object on its way is about ([`placed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placed {
-    /// The object; a token has its slot from the batch that waits, and is there after it (CR 111.2).
-    pub object: ObjRef,
+    /// The entering object; a token has its slot from the batch that waits, and is there after it (CR 111.2).
+    /// `None` when the question is which card goes into a library next (CR 401.4): each option is one of them.
+    pub object: Option<ObjRef>,
     /// The card of a token.
     pub token: Option<u16>,
 }

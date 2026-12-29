@@ -125,6 +125,7 @@ impl Driver<'_> {
             for (k, v) in [
                 ("energy", s.energy),
                 ("experience", s.experience),
+                ("ticket", s.tickets),
                 ("poison", s.poison),
                 ("rad", s.rad),
             ] {

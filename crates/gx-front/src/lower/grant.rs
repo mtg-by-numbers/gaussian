@@ -292,7 +292,8 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
     let (inner, wrapped) = unwrap_presentation(a);
     match kind(inner) {
         Some(
-            "Activated" | "Triggered" | "Static" | "Conditional" | "Scoped" | "Casting" | "Enchant",
+            "Activated" | "Triggered" | "Static" | "Conditional" | "Scoped" | "Casting" | "Enchant"
+            | "Replacement",
         ) => {
             // CR 207.2c: an ability word or presentation wrapper has no rules
             // meaning; the granted ability lowers like the bare one. Wrong

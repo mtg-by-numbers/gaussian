@@ -14,6 +14,7 @@
 //! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
 //! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
 //! | `PlayLimited { from, filter, free, your_turn, any_number, lands }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
+//! | `PlayFromYards { filter, lands }` | [`kind::PLAY_FROM_YARDS`], for a land with [`yards::LAND`], the filter in `filter` | 305.1, 601.3, 514.2 | built |
 //! | `PlayFromExile { cards, lands, casts, any_mana_type, flash }` | [`kind::PLAY_FROM_EXILE`], the terms in `n` ([`from_exile`]); the cards exiled with the source have no filter, others the filter that names them | 305.1, 601.3, 607.2a | built |
 //!
 //! Under a condition ("as long as this attacked this turn", CR 611.3a) the rule also names the row of
@@ -26,7 +27,7 @@
 use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::keyword::Keyword;
-use gx_prog::player_rule::{PlayerRule, from_exile, kind, limited, permit};
+use gx_prog::player_rule::{PlayerRule, from_exile, kind, limited, permit, yards};
 
 /// The M1P-4 lane's resolving-effect compile path: not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
@@ -49,6 +50,7 @@ pub(crate) const fn is_permit(c: &Change) -> bool {
             | Change::PlayFromGraveyardPerType
             | Change::PlayLandsFromGraveyard(_)
             | Change::PlayLimited { .. }
+            | Change::PlayFromYards { .. }
             | Change::PlayFromExile { .. }
     )
 }
@@ -146,8 +148,13 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             lands,
         } => PlayerRule {
             kind: kind::PLAY_LIMITED,
-            n: limited::bits(limited_zone(*from, *lands)?, *free, *your_turn)
+            n: limited::bits(limited_zone(*from, (*lands, *free))?, *free, *your_turn)
                 | if *any_number { limited::ANY_NUMBER } else { 0 },
+            filter: limited_filter(filter, st)?,
+        },
+        Change::PlayFromYards { filter, lands } => PlayerRule {
+            kind: kind::PLAY_FROM_YARDS,
+            n: if *lands { yards::LAND } else { 0 },
             filter: limited_filter(filter, st)?,
         },
         c => return from_exile_rule(c, st),
@@ -207,9 +214,10 @@ pub(crate) fn exiled(
 
 /// The zone bits of a once-each-turn permission over the cards of `from`, whose use is for a land too
 /// when `lands`: from the graveyard alone.
-fn limited_zone(from: gx_ir::filter::Zone, lands: bool) -> Result<u8, Refusal> {
+fn limited_zone(from: gx_ir::filter::Zone, (lands, free): (bool, bool)) -> Result<u8, Refusal> {
     Ok(match from {
         gx_ir::filter::Zone::Graveyard if lands => limited::GRAVE_LANDS,
+        gx_ir::filter::Zone::Library if lands && !free => limited::TOP_LANDS,
         _ if lands => return Err("engine:play permission zone".into()),
         gx_ir::filter::Zone::Hand => limited::HAND,
         gx_ir::filter::Zone::Library => limited::TOP,

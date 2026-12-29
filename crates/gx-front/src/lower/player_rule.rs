@@ -74,7 +74,7 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 14] = [
+const OWNED: [&str; 15] = [
     "ActivationGrant",
     "CantBeCaused",
     "Decides",
@@ -89,6 +89,7 @@ const OWNED: [&str; 14] = [
     "UnspentManaBecomes",
     "SurveilBonus",
     "RevealDraws",
+    "TargetableDespite",
 ];
 
 /// "Damage doesn't cause you to lose life" (CR 120.3a).
@@ -217,6 +218,55 @@ fn of_every(v: &Value) -> Option<Loyalty> {
 /// The controller of the rule.
 const YOU: PlayerSet = PlayerSet::One(PlayerRef::You);
 
+/// The rule that lets its controller target permanents through hexproof (CR 609.4, 702.11b). Through shroud,
+/// and for the spells and abilities of other players, it refuses.
+pub(super) fn despite(v: &Value) -> Result<Rule, Refusal> {
+    let field = |k: &str| v.get(k).unwrap_or(&Value::Null);
+    let by = field("sources");
+    let yours = kind(by) == Some("ControlledBy") && player_set(args(by))? == YOU;
+    let known = super::statics::check_keys(v, &["keyword", "sources"]).is_ok();
+    if known && yours && field("keyword").str() == Some("Hexproof") {
+        Ok(Rule::DespiteHexproof)
+    } else {
+        Err("RuleChange::TargetableDespite".to_owned())
+    }
+}
+
+/// The permanents of a static `x` over `affected` that has some "with hexproof" be targets as though they had none
+/// ([`despite`]): all that pass the other tests, for with no hexproof to pass over the rule changes nothing.
+pub(super) fn past_hexproof(x: &Value, affected: &Value) -> Option<Result<Scope, Refusal>> {
+    use gx_ir::filter::{ObjSet, Zone};
+    let changes = x.get("changes")?.arr()?;
+    if !matches!(changes, [c] if args(c).get("TargetableDespite").is_some()) {
+        return None;
+    }
+    let set = affected
+        .get("Objects")
+        .filter(|s| kind(s) == Some("Zone"))?;
+    let (of, tests) = (args(set), args(args(set).get("filter")?).arr()?);
+    let is = |t: &&Value| kind(t) == Some("HasKeywordFamily") && args(t).str() == Some("Hexproof");
+    let one = tests.iter().find(is)?;
+    let there = of.get("kind")?.str() == Some("Permanent")
+        && of.get("scope")?.get("Shared")?.str() == Some("Battlefield")
+        && kind(of.get("filter")?) == Some("AllOf");
+    if !there {
+        return None;
+    }
+    crate::fields::consume(one, "CR 609.4: with no hexproof there is none to pass over");
+    let rest = tests.iter().filter(|t| !is(t)).map(filter);
+    Some(rest.collect::<Result<Vec<_>, _>>().map(|mut all| {
+        let filter = match all.len() {
+            1 => all.remove(0),
+            _ => Filter::AllOf(all),
+        };
+        Scope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        })
+    }))
+}
+
 /// Whether `c` is about power-up abilities of permanents you control: a rule of yours, whichever players it names, for
 /// only the controller of a permanent activates its abilities (CR 602.2).
 fn own_powers(c: &Change) -> bool {
@@ -234,7 +284,8 @@ fn decides(v: &Value) -> Result<Rule, Refusal> {
             Filter::Type(CardType::Creature),
             Filter::Controller(Relation::Opponent),
         ];
-        filter(f).is_ok_and(|f| matches!(f, Filter::AllOf(x) if x == two))
+        let every = Filter::Type(CardType::Creature);
+        filter(f).is_ok_and(|f| f == every || matches!(f, Filter::AllOf(x) if x == two))
     };
     match (v.str(), only(v)) {
         (Some("WhichCreaturesBlock"), _) => Ok(Rule::DecidesBlocks),
@@ -280,7 +331,7 @@ fn retained(v: &Value) -> Result<Vec<Change>, Refusal> {
 
 /// The one `CostReduceGeneric` term of a keyword cost reduction: its amount
 /// (CR 118.7a), alone or as the only member of a list.
-fn reduce_generic(change: &Value) -> Option<u8> {
+pub(super) fn reduce_generic(change: &Value) -> Option<u8> {
     let (name, reduce) = only(change)?;
     if name != "Reduce" {
         return None;
@@ -391,6 +442,7 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
             "UnspentManaBecomes" | "Unique" | "SurveilBonus" | "RevealDraws" | "MustAttack",
             _,
         )) => Change::Rule(Box::new(changed(rule)?)),
+        Some(("TargetableDespite", v)) => Change::Rule(Box::new(despite(v)?)),
         Some(("Decides", v)) => Change::Rule(Box::new(decides(v)?)),
         Some(("UntapLimit", v)) => Change::Rule(Box::new(untap_limit(v)?)),
         Some(("AdditionalLandPlays", v)) => {
@@ -499,10 +551,43 @@ fn subject(players: &Value) -> Option<PlayerSet> {
     })
 }
 
-/// The subject of a static's changes ([`subject`]).
+/// [`subject`], or for a rule of a permanent the one player it names: the one it is attached to, the
+/// controller of what it is attached to, or the one it chose (CR 303.4b, 607.2d).
+fn bearer(players: &Value) -> Option<PlayerSet> {
+    use gx_ir::filter::ObjRef;
+    let named = |p: &PlayerSet| {
+        matches!(
+            p,
+            PlayerSet::One(
+                PlayerRef::EnchantedBy(ObjRef::Source)
+                    | PlayerRef::ControllerOf(ObjRef::AttachedToSource)
+                    | PlayerRef::Chosen
+            )
+        )
+    };
+    subject(players).or_else(|| player_set(players).ok().filter(named))
+}
+
+/// The subject of a static's changes ([`bearer`]).
 fn who(affected: &Value) -> Result<PlayerSet, Refusal> {
-    let set = affected.get("Players").and_then(subject);
+    let set = affected.get("Players").and_then(bearer);
     set.ok_or_else(|| shape("player rule players"))
+}
+
+/// Whether `c` says who chooses how creatures block (CR 509.1a).
+fn decides_how(c: &Value) -> bool {
+    kind(c) == Some("PlayerRule") && args(c).get("Decides").is_some()
+}
+
+/// Who chooses how creatures block: the player who attacks, or one of [`who`] (CR 506.2, 509.1a).
+fn decider(affected: &Value) -> Result<PlayerSet, Refusal> {
+    let of = affected.get("Players").unwrap_or(&Value::Null);
+    let attacks = kind(of) == Some("One") && kind(args(of)) == Some("AttackingPlayer");
+    if attacks {
+        player_set(of)
+    } else {
+        who(affected)
+    }
 }
 
 /// The action the change `c` of players prohibits ("GainLife").
@@ -584,15 +669,53 @@ fn shielded(x: &Value, spells: &Value) -> Result<Ability, Refusal> {
     }))
 }
 
-/// Whether [`ability`] lowers the change `c`.
-fn ours(c: &Value) -> bool {
-    shield(c).is_some() || owned(c).is_some() || permit::owned(c) || permit::revealed(c).is_some()
+/// Whether `c` lets the creatures of all attack one opponent alone, the next one on the side that was chosen, with
+/// the planeswalkers they control (CR 508.1c, 802.3a).
+fn nearest(c: &Value) -> bool {
+    let set = match only(args(c)) {
+        Some(("AttackOnly", v)) if kind(c) == Some("PlayerRule") => only(v),
+        _ => None,
+    };
+    let Some(("PlayersAndPlaneswalkers", one)) = set else {
+        return false;
+    };
+    let player = args(one);
+    kind(one) == Some("One")
+        && kind(player) == Some("InChosenDirection")
+        && (args(player).get("among").and_then(|p| player_set(p).ok()))
+            == Some(PlayerSet::Opponents(PlayerRef::You))
 }
 
-/// A static that says of players something this family lowers and something it does not ("players can't
-/// cast spells or activate abilities that aren't mana abilities", "cost less to cast and can be cast as
-/// though they had flash"), alone or under one condition: one static of each, for the same players
-/// (CR 604.1, 611.3a). `None` for any other ability.
+/// The rule [`nearest`] says, of every creature (CR 508.1c).
+fn sent_nearest(x: &Value) -> Result<Ability, Refusal> {
+    use gx_ir::filter::{CardType, ObjSet, Zone};
+    super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+    if who(x.get("affected").unwrap_or(&Value::Null))? != PlayerSet::All {
+        return Err(shape("player rule players"));
+    }
+    Ok(Ability::Static(StaticAbility {
+        scope: Scope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Creature),
+        }),
+        changes: vec![Change::Rule(Box::new(Rule::AttackNearest))],
+        cond: None,
+    }))
+}
+
+/// Whether [`ability`] lowers the change `c`.
+fn ours(c: &Value) -> bool {
+    shield(c).is_some()
+        || nearest(c)
+        || owned(c).is_some()
+        || permit::owned(c)
+        || permit::revealed(c).is_some()
+}
+
+/// A static that says of players something this family lowers and something it does not (a ban on casting beside one
+/// on activating, a lower cost beside a permission to cast), or that changes several costs, alone or under one
+/// condition: one static of each, for the same players (CR 604.1, 611.3a). `None` for any other ability.
 pub(super) fn apart(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     use super::anyof::with;
     let whole = (kind(a) == Some("Conditional")).then(|| args(a));
@@ -608,7 +731,8 @@ pub(super) fn apart(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     x.get("affected")?.get("Players")?;
     let changes = x.get("changes").and_then(Value::arr)?;
     let (own, others): (Vec<_>, Vec<_>) = changes.iter().cloned().partition(ours);
-    if own.is_empty() || others.is_empty() {
+    let costs = others.len() > 1 && others.iter().all(super::costred::changes_a_cost);
+    if own.is_empty() && !costs || others.is_empty() {
         return None;
     }
     let lowered = |part: Vec<Value>| {
@@ -625,14 +749,15 @@ pub(super) fn apart(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     if crate::toggle::on("second-player-rule-lost") {
         return Some(lowered(others).map(|x| vec![x]));
     }
-    // CR 604.1: a skipped step and a ban on casting are each an ability of their own ([`replacement`]).
+    // CR 604.1: a skipped step, a ban on casting and a change of a cost are each an ability of their own
+    // ([`replacement`]).
     let alone = |c: &Value| {
         let one = with(
             one,
             "args",
             &with(x, "changes", &Value::Arr(vec![c.clone()])),
         );
-        whole.is_none() && replacement(&one).is_some_and(|r| r.is_ok())
+        costs || whole.is_none() && replacement(&one).is_some_and(|r| r.is_ok())
     };
     let (apart, others): (Vec<_>, Vec<_>) = match others.len() {
         1 => (Vec::new(), others),
@@ -660,6 +785,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     {
         return Some(shielded(x, spells));
     }
+    if matches!(changes, [one] if nearest(one)) {
+        return Some(sent_nearest(x));
+    }
     Some((|| {
         // A key this family does not read refuses, never drops (TC1-I363).
         super::statics::check_keys(x, &["kind", "affected", "changes"])?;
@@ -676,7 +804,10 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
                 cond: None,
             }));
         }
-        let who = who(affected)?;
+        let who = match changes.iter().all(decides_how) {
+            true => decider(affected)?,
+            false => who(affected)?,
+        };
         let changes: Vec<_> = changes
             .iter()
             .filter(|c| permit::revealed(c).is_none())
@@ -695,7 +826,14 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             .concat();
         changes.extend(shown);
         changes.extend(permit::changes(permits.into_iter())?);
-        let who = if changes.iter().all(own_powers) {
+        // CR 702.11c: your opponents alone have a hexproof that keeps you off, so the rule is yours.
+        let despite = |c: &Change| matches!(c, Change::Rule(r) if **r == Rule::DespiteHexproof);
+        if changes.iter().any(despite)
+            && (changes.len() > 1 || who != PlayerSet::Opponents(PlayerRef::You))
+        {
+            return Err(shape("player rule players"));
+        }
+        let who = if changes.iter().all(|c| own_powers(c) || despite(c)) {
             YOU
         } else {
             who

@@ -246,6 +246,25 @@ fn a_ban_on_land_plays_is_of_any_land_from_anywhere() {
     assert_eq!(refused(&ban(r#"["Graveyard"]"#)), "shape:land ban");
 }
 
+/// CR 609.4, 702.11c: "your opponents can be the targets ... as though they didn't have hexproof" is a rule of
+/// yours; shroud, the spells of everybody, and a rule about other players refuse.
+#[test]
+fn hexproof_passed_over_is_a_rule_of_whoever_targets() {
+    let of = |keyword: &str, sources: &str| {
+        player_rule_change(&format!(
+            r#"{{"TargetableDespite":{{"keyword":"{keyword}","sources":{sources}}}}}"#
+        ))
+    };
+    let you = r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let foes = r#"{"Players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#;
+    let rule = of("Hexproof", you);
+    assert_eq!(changes(&statics(foes, &[&rule])), vec![seat_rule(Rule::DespiteHexproof)]);
+    assert_eq!(refused(&statics(YOU, &[&rule])), "shape:player rule players");
+    for other in [of("Shroud", you), of("Hexproof", r#"{"kind":"Any"}"#)] {
+        assert_eq!(refused(&statics(foes, &[&other])), "RuleChange::TargetableDespite");
+    }
+}
+
 /// CR 602.5, 605.1a, 606.1: a ban on activating is of all but mana abilities, of loyalty abilities or
 /// of cycling; one that stops mana abilities too, or asks for `{T}` in the cost, refuses.
 #[test]
@@ -370,4 +389,109 @@ fn players_cannot_gain_life_or_draw() {
     assert!(gx_front::lower::statics::ability(&statics(all, &[&limited])).is_err());
     let control = r#"{"kind":"SetController"}"#;
     assert!(gx_front::lower::statics::ability(&statics(all, &[&draw, control])).is_err());
+}
+
+/// CR 609.4: "[creatures] with hexproof can be the targets ... as though they didn't have hexproof" says the same
+/// of all of them; the test falls only for that rule.
+#[test]
+fn a_test_for_hexproof_says_nothing_where_hexproof_is_passed_over() {
+    let of = |tests: &str| {
+        format!(
+            r#"{{"Objects":{{"kind":"Zone","args":{{"filter":{{"kind":"AllOf","args":[{tests}]}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}}"#
+        )
+    };
+    let (creature, hexproof) = (
+        r#"{"kind":"CardType","args":"Creature"}"#,
+        r#"{"kind":"HasKeywordFamily","args":"Hexproof"}"#,
+    );
+    let you = r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let despite = format!(
+        r#"{{"kind":"Rule","args":{{"TargetableDespite":{{"keyword":"Hexproof","sources":{you}}}}}}}"#
+    );
+    let read = |tests: &str, change: &str| {
+        gx_front::lower::statics::ability(&statics(&of(tests), &[change]))
+    };
+    let both = format!("{creature},{hexproof}");
+    let plain = r#"{"kind":"CardType","args":"Creature"},{"kind":"CardType","args":"Creature"}"#;
+    let Ok(Ability::Static(with)) = read(&both, &despite) else {
+        panic!("a rule about creatures with hexproof");
+    };
+    let Ok(Ability::Static(without)) = read(plain, &despite) else {
+        panic!("a rule about creatures");
+    };
+    let filter = |s: &Scope| match s {
+        Scope::Objects(gx_front::ir::filter::ObjSet::Zone { filter, .. }) => filter.clone(),
+        other => panic!("not permanents: {other:?}"),
+    };
+    let one = IrFilter::Type(CardType::Creature);
+    assert_eq!(filter(&with.scope), one);
+    let twice = IrFilter::AllOf(vec![one.clone(), one]);
+    let permanent = IrFilter::AllOf(vec![IrFilter::Permanent, twice]);
+    assert_eq!(filter(&without.scope), permanent);
+    // Any other change keeps the test (CR 702.11a).
+    let Ok(Ability::Static(kept)) = read(&both, r#"{"kind":"Rule","args":"LegendRuleExempt"}"#)
+    else {
+        panic!("a rule about creatures with hexproof");
+    };
+    assert!(format!("{:?}", filter(&kept.scope)).contains("Hexproof"));
+}
+
+/// CR 509.1a: the player who attacks may be the one who chooses how creatures block; no other rule of the
+/// family is said of them.
+#[test]
+fn the_attacking_player_chooses_the_blocks_and_nothing_else() {
+    let attacker = r#"{"Players":{"kind":"One","args":{"kind":"AttackingPlayer"}}}"#;
+    let how = |of: &str| {
+        player_rule_change(&format!(r#"{{"Decides":{{"HowCreaturesBlock":{of}}}}}"#))
+    };
+    let every = how(r#"{"kind":"CardType","args":"Creature"}"#);
+    let (scope, got) = lowered(&statics(attacker, &[&every]));
+    assert!(matches!(scope, Scope::Players(PlayerSet::One(p)) if p != PlayerRef::You));
+    assert_eq!(got, vec![seat_rule(Rule::DecidesBlocks)]);
+    let hand = player_rule_change(r#"{"HandSize":"Unlimited"}"#);
+    assert_eq!(refused(&statics(attacker, &[&hand])), "shape:player rule players");
+    assert_eq!(refused(&statics(attacker, &[&every, &hand])), "shape:player rule players");
+}
+
+/// CR 305.1, 601.3: one land, or one spell, each turn out of every graveyard; without the limit, or from the
+/// opponents' alone, it refuses.
+#[test]
+fn a_land_and_a_spell_each_turn_out_of_every_graveyard() {
+    let permit = |action: &str, players: &str, limit: &str| {
+        player_rule_change(&format!(
+            r#"{{"PlayPermission":{{"action":"{action}","cards":{{"kind":"Zone","args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{players},"zone":"Graveyard"}}}}}}}},"filter":{{"kind":"Any"}},"origins":["Graveyard"],"terms":{{"cost":"Normal","flash":false,"into_exile":false,"limit":{limit},"may_look":false}}}}}}"#
+        ))
+    };
+    let all = r#"{"kind":"All"}"#;
+    let once = r#"{"EachTurn":1}"#;
+    let got = changes(&statics(
+        YOU,
+        &[&permit("PlayLand", all, once), &permit("CastSpell", all, once)],
+    ));
+    let uses: Vec<_> = got
+        .iter()
+        .map(|c| match c {
+            Change::PlayFromYards { lands, .. } => *lands,
+            other => panic!("another change: {other:?}"),
+        })
+        .collect();
+    assert_eq!(uses, vec![true, false]);
+    for wrong in [permit("CastSpell", all, "null"), permit("CastSpell", all, r#"{"EachTurn":2}"#)] {
+        assert!(lower(&statics(YOU, &[&wrong])).is_err());
+    }
+}
+
+/// CR 508.1c, 802.3a: that only the next opponent on the chosen side can be attacked is a rule about every creature;
+/// of the players alone, or of some players, it refuses.
+#[test]
+fn an_attack_goes_only_to_the_nearest_opponent() {
+    let near = r#"{"kind":"One","args":{"kind":"InChosenDirection","args":{"among":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}}"#;
+    let rule = |of: &str| player_rule_change(&format!(r#"{{"AttackOnly":{{"{of}":{near}}}}}"#));
+    let all = r#"{"Players":{"kind":"All"}}"#;
+    let both = rule("PlayersAndPlaneswalkers");
+    let (scope, got) = lowered(&statics(all, &[&both]));
+    assert!(matches!(scope, Scope::Objects(_)));
+    assert_eq!(got, vec![seat_rule(Rule::AttackNearest)]);
+    assert_eq!(refused(&statics(YOU, &[&both])), "shape:player rule players");
+    assert!(player_rule::ability(&statics(all, &[&rule("Players")])).is_none());
 }

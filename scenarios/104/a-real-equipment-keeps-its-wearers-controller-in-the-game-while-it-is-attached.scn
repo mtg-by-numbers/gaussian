@@ -1,0 +1,52 @@
+# Reconfigured onto a creature, an Equipment gives it flying and an ability by which its controller does not lose and no
+# opponent of theirs wins (CR 113.10, 101.2). The controller of the creature has no life left and stays (CR 104.3b), until the Equipment is unattached.
+scenario a-real-equipment-keeps-its-wearers-controller-in-the-game-while-it-is-attached
+cites 104.3b 101.2
+source cr-rule 104.3b
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Cloud Steed" oracle a34a71eb-26a4-4e37-8d3c-a0352bea491b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Cloud Steed" as @k
+card p1 battlefield "Plain Cub" as @a
+mana p1 {5}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a flying
+
+[actions]
+p2 op LOSE_LIFE p1 45
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+life p1 -5
+decision p2 priority main1
+
+[actions]
+p1 op UNATTACH @k
+p2 pass
+
+[expect]
+lost p1

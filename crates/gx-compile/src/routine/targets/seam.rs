@@ -218,18 +218,18 @@ fn planned(e: &Effect, seen: &mut Seen) {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
         }
-        Effect::ChooseKinds(x) => {
-            obj_set(&x.pick, seen);
-            obj_set(&x.rest, seen);
-        }
+        Effect::ChooseKinds(x) => [&x.pick, &x.rest]
+            .into_iter()
+            .for_each(|s| obj_set(s, seen)),
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::Pick(x) => pick(x, seen),
         // CR 700.3: who chooses a pile; the piles are the pick's.
         Effect::ChoosePile(x) => player_ref(x.by, seen),
         // CR 608.2h: mana that stays or is restricted is made by the production inside.
-        Effect::Kept(_, e) | Effect::AddManaPersists(e, _) | Effect::AddManaOnly(e, _) => {
-            super::effect(e, seen)
-        }
+        Effect::Kept(_, e)
+        | Effect::AddManaPersists(e, _)
+        | Effect::AddManaOnly(e, _)
+        | Effect::AddManaMarked(e, _) => super::effect(e, seen),
         Effect::ChooseRest(x) => {
             if let RestChooser::Controls(p) = x.chooser {
                 player_ref(p, seen);

@@ -88,7 +88,8 @@ impl Exec<'_> {
         {
             return Ok(true);
         }
-        if prog.has_turn_rules() && crate::marks::turn_rule::shields(g, prog, si) {
+        let marked = prog.has_turn_rules() || crate::mana::rider::shields(prog);
+        if marked && crate::marks::turn_rule::shields(g, prog, si) {
             return Ok(true);
         }
         if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {

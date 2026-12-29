@@ -1,0 +1,67 @@
+# While its controller has 30 or more life an Equipment gives the equipped creature +5/+5, indestructible and the ability that all
+# damage dealt to it is prevented (CR 113.10, 615.1). Below that the damage is dealt, and an ability that the wearer loses after
+# the Equipment came is gone too, the bonus is not (CR 613.1f).
+scenario a-real-equipment-prevents-all-damage-to-its-wearer-while-its-controller-has-the-life
+cites 615.6
+source cr-rule 615.6
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Long Staff" oracle 7cea5b12-9483-4142-9efa-735305581e73
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Long Staff" as @e
+card p1 battlefield "Plain Cub" as @a
+mana p1 {W}{W}
+card p2 hand "Bog Hex" as @hex
+card p2 battlefield "Plain Cub" as @o
+card p2 battlefield "Tide Flat" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @a 7 7
+has-keyword @a indestructible
+
+[actions]
+p2 op DEAL_DAMAGE @o @a 3
+
+[expect]
+damage @a 0
+
+[actions]
+p1 op LOSE_LIFE p1 11
+p2 op DEAL_DAMAGE @o @a 1
+
+[expect]
+stats @a 2 2
+damage @a 1
+
+[actions]
+p1 op GAIN_LIFE p1 5
+p1 pass
+p2 cast @hex target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op DEAL_DAMAGE @o @a 2
+
+[expect]
+stats @a 6 6
+damage @a 3

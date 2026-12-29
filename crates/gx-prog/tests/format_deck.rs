@@ -237,6 +237,30 @@ fn attractions_are_a_deck_of_their_own() {
     assert!(!n.fits(100));
 }
 
+/// CR 123.2, 123.2a: sticker sheets don't count toward the deck's size; ten or more, all different.
+#[test]
+fn sticker_sheets_are_ten_different_ones() {
+    let mut p = pool();
+    for i in 60..80 {
+        p[usize::from(FILLER) + i].kinds = Kinds::STICKER_SHEET;
+    }
+    let with = |n: u16, k: u16| {
+        let mut m = wu99();
+        m.extend((0..n).map(|i| (FILLER + 60 + i, k)));
+        run_pool(&p, row(CMD), &[A], NONE, &m, &[])
+    };
+    assert_eq!(with(10, 1), Ok(()));
+    assert_eq!(with(20, 1), Ok(()));
+    assert_eq!(with(9, 1), Err(DeckError::StickerSheets(9)));
+    assert_eq!(with(5, 2), Err(DeckError::Copies(CardId(FILLER + 60))));
+    let of = |sheets: u32| {
+        let lines = [(CardId(ISLAND), 99), (CardId(FILLER + 60), sheets)];
+        gx_prog::format::deck::count(&p, 1, lines).unwrap()
+    };
+    assert_eq!((of(15).size, of(15).sheets), (100, 15));
+    assert!(of(15).fits(100) && !of(41).fits(100));
+}
+
 #[test]
 fn commander_rejects_off_identity_and_names_the_card() {
     let mut m = wu99();

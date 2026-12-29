@@ -115,5 +115,5 @@ fn a_full_commander_deck_takes_its_attractions_too() {
     assert_eq!(held.cards.len(), DECK_MAX - 1 + 15);
     main.push(basic);
     let over = read(&main).err().unwrap_or_default();
-    assert!(over.contains("101 cards and 15 Attractions"), "{over}");
+    assert!(over.contains("101 cards, 15 Attractions and sticker sheets"), "{over}");
 }

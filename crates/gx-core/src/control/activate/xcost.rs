@@ -70,7 +70,7 @@ pub(super) fn least(ab: &Ability<'_>) -> u8 {
 }
 
 /// The part of a cost that the X of `ab` is paid in: generic mana, or the one colour that may be spent on it
-/// (CR 107.3a, 107.4b, 118.3a). Nothing takes generic mana off such a cost: an ability says one change of its cost.
+/// (CR 107.3a, 107.4b, 118.3a).
 fn pays_as(ab: &Ability<'_>) -> usize {
     let place = |l: &Leg| spell::x_place(l.n);
     let place = ab
@@ -293,11 +293,17 @@ pub(crate) fn of_cost_paid<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
     0
 }
 
+/// The mana that X as `x` adds to the cost of `ab`: `x` for each `{X}`, less what other objects take off beyond the
+/// generic mana of the cost itself (CR 107.3a, 601.2f; [`Ability::cut_left`]), whatever may pay for it ([`pays_as`]).
+fn mana(ab: &Ability<'_>, x: u8) -> u8 {
+    count(ab).saturating_mul(x).saturating_sub(ab.cut_left())
+}
+
 /// `ab`'s cost with X as `x` (CR 107.3a).
 pub(super) fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
     let mut c = ab.cost;
     if let Some(g) = c.get_mut(pays_as(ab)) {
-        *g = g.saturating_add(count(ab).saturating_mul(x));
+        *g = g.saturating_add(mana(ab, x));
     }
     c
 }
@@ -305,7 +311,7 @@ pub(super) fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
 /// `x` for each `{X}` of `ab` added to its part of `total` (CR 107.3a, 601.2f, [`pays_as`]).
 pub(super) fn add(ab: &Ability<'_>, x: u8, total: &mut Pips) {
     if let Some(g) = total.get_mut(pays_as(ab)) {
-        *g = g.saturating_add(count(ab).saturating_mul(x));
+        *g = g.saturating_add(mana(ab, x));
     }
 }
 
@@ -513,10 +519,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cost: &mut Pips,
 ) {
     let x = cx.read(f.at as usize + X_AT, 2) as u16;
-    let add = u16::from(count(ab)).saturating_mul(x);
-    if let Some(g) = cost.get_mut(pays_as(ab)) {
-        *g = u8::try_from(u16::from(*g) + add).unwrap_or(u8::MAX);
-    }
+    add(ab, u8::try_from(x).unwrap_or(u8::MAX), cost);
 }
 
 /// The synthetic cost ability of the cost-only frame `f`, its mana cost paid

@@ -26,6 +26,7 @@
 use gx_prog::spell::{Ability, Pips};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_view::derive::{Buffer, Program};
 
 mod masks;
@@ -109,6 +110,34 @@ pub(crate) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let prog = cx.env.derive.prog;
     let types = of.map_or(0, |s| masks::object(s, slot, Some(&v)).kinds(prog).0);
     cost_mask(prog, masks::other_costs(key, types, cost))
+}
+
+/// Whether the spell `o` passes `f` as it is on the stack (CR 106.6, 613.1): the judge of what mana is for also says
+/// what mana does something to. Its characteristics are derived (`Ctx::pull`).
+pub(crate) fn spell_passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    f: &gx_prog::filter::Filter,
+) -> bool {
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+    gx_state::store::resolve(cx.g.regions().slots, o)
+        .and_then(|i| cx.g.regions().slots.get(usize::from(i)).copied())
+        .is_some_and(|s| masks::object(&s, o.slot, Some(&v)).passes(prog, f))
+}
+
+/// The controller of the spell `o`, and its card types and subtypes, and whether it has every creature type, as it is
+/// on the stack (CR 613.1, 702.73a, 708.2a).
+pub(crate) fn spell_kinds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Option<(u8, (u16, gx_prog::filter::ObjectSubtypes, bool))> {
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+    let i = gx_state::store::resolve(cx.g.regions().slots, o)?;
+    let s = *cx.g.regions().slots.get(usize::from(i))?;
+    Some((
+        s.controller(),
+        masks::object(&s, o.slot, Some(&v)).kinds(prog),
+    ))
 }
 
 /// The `admit` argument for a cost to attack or block (CR 508.1h, 509.1d),

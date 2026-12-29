@@ -154,7 +154,7 @@ fn own_flash(ps: &[PartRow]) -> bool {
 }
 
 /// The row of `routine` in a table sorted by routine id.
-fn row<T>(table: &[(u16, T)], routine: u16) -> Option<&T> {
+pub(super) fn row<T>(table: &[(u16, T)], routine: u16) -> Option<&T> {
     let at = table.binary_search_by_key(&routine, |r| r.0).ok()?;
     table.get(at).map(|r| &r.1)
 }
@@ -242,6 +242,15 @@ impl Statics {
         Ok(())
     }
 
+    /// The statics of `row`, the `card`th of the book from 0, each with its routine.
+    pub(super) fn of_row<'r>(
+        &self,
+        card: usize,
+        row: &'r Row,
+    ) -> impl Iterator<Item = (u16, &'r StaticRow)> + use<'r> {
+        (self.base.get(card).copied().unwrap_or(END)..).zip(&row.statics)
+    }
+
     /// Where the abilities card id `card` gives have their routines (CR 113.10).
     pub(super) fn grants(&self, card: u16) -> Grants {
         let k = usize::from(card).checked_sub(1);
@@ -266,6 +275,7 @@ impl Statics {
             casting: row(&self.ways, routine),
             words: row(&self.words, routine).copied().unwrap_or(0),
             cost_mods: row(&self.costs, routine).map_or(&[], Vec::as_slice),
+            repl: &[],
         })
     }
 

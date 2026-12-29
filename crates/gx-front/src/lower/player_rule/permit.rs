@@ -40,9 +40,10 @@ use super::only;
 use crate::json::Value;
 use crate::lower::filter::{filter, is_linked, linked_set};
 use crate::lower::{Refusal, args, kind, null, shape};
+use gx_ir::ability::{Ability, ObjectDeed, TriggerEvent};
 use gx_ir::change::Change;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::keyword::Keyword;
 
 /// The payload of a `PlayerRule` change and its key.
@@ -82,7 +83,7 @@ pub(super) fn owned(c: &Value) -> bool {
             origin(p).is_some_and(|z| match z {
                 "Library" => top_card(cards),
                 "Exile" => exile_cards(cards).is_some(),
-                _ => zone_filter(cards, z).is_some(),
+                _ => zone_filter(cards, z).is_some() || every_yard(cards).is_some(),
             })
         }
         _ => false,
@@ -406,6 +407,11 @@ fn granted(effects: Option<&Value>) -> Result<Option<Keyword>, Refusal> {
 fn joined(p: &Value) -> Result<Filter, Refusal> {
     let zone = zone_filter(p.get("cards").unwrap_or(&Value::Null), "Graveyard")
         .ok_or_else(|| shape("play permission"))?;
+    both(zone, p)
+}
+
+/// The filter `zone` of the cards of a permission `p` and the one of its spells, as one.
+fn both(zone: &Value, p: &Value) -> Result<Filter, Refusal> {
     let mut all = Vec::new();
     let members = match kind(zone) {
         Some("AllOf") => args(zone).arr().unwrap_or(&[]),
@@ -483,6 +489,37 @@ fn yard_spells(p: &Value) -> Result<Change, Refusal> {
     })
 }
 
+/// The filter of the cards in every player's graveyard, when `cards` is that.
+fn every_yard(cards: &Value) -> Option<&Value> {
+    let (z, scope) = (args(cards), args(cards).get("scope")?.get("Players")?);
+    let all = kind(cards) == Some("Zone")
+        && kind(z) == Some("Card")
+        && scope.get("zone").and_then(Value::str) == Some("Graveyard")
+        && kind(scope.get("players")?) == Some("All");
+    all.then(|| z.get("filter").unwrap_or(&Value::Null))
+}
+
+/// `PlayFromYards` from a permission to play one land, or to cast one spell, each turn from among the cards
+/// `zone` of every graveyard for its own costs (CR 305.1, 601.3).
+fn from_yards(p: &Value, t: &Value, zone: &Value) -> Result<Change, Refusal> {
+    let lands = match plays_and_casts(p)? {
+        (true, false) => true,
+        (false, true) => false,
+        _ => return Err(shape("play permission")),
+    };
+    plain_terms(t, &["cost", "limit"])?;
+    let once = t.get("limit").and_then(|l| l.get("EachTurn"));
+    if once.and_then(Value::int) != Some(1) || t.get("cost").and_then(Value::str) != Some("Normal")
+    {
+        return Err(shape("play permission terms"));
+    }
+    let filter = both(zone, p)?;
+    Ok(Change::PlayFromYards {
+        filter: Box::new(if lands { land_of(filter) } else { filter }),
+        lands,
+    })
+}
+
 /// `PlayLimited` from a `CastSpell` permission limited to one use each
 /// turn, or an `Either` one over the graveyard, over the affected player's graveyard, hand (for free) or
 /// the top card of their library (CR 118.9, 601.3, 514.2); "during each of your
@@ -490,6 +527,7 @@ fn yard_spells(p: &Value) -> Result<Change, Refusal> {
 fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     let cards = p.get("cards").unwrap_or(&Value::Null);
     let from = match origin(p) {
+        Some("Graveyard") if let Some(zone) = every_yard(cards) => return from_yards(p, t, zone),
         Some("Graveyard") => Zone::Graveyard,
         Some("Hand") if zone_cards(cards, "Hand") => Zone::Hand,
         Some("Library") if top_card(cards) => Zone::Library,
@@ -534,25 +572,126 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     })
 }
 
-/// The spells and the cast of the action `v`, "you may cast [a spell] from your graveyard".
-fn played(v: &Value) -> Option<(&Value, &Value)> {
+/// What a once-a-turn action of a player plays ([`played`]).
+struct Played<'a> {
+    from: Zone,
+    /// The cards that may be played.
+    cards: &'a Value,
+    /// A land may be played too.
+    lands: bool,
+    /// The `PlayCards`.
+    play: &'a Value,
+    /// Something follows "when you do" ([`when_you_do`]).
+    then: bool,
+}
+
+/// The one operation of the action `v` of a player.
+fn action(v: &Value) -> Option<&Value> {
     let body = v.get("body").filter(|b| kind(b) == Some("Program"))?;
     let [one] = args(body).get("instructions")?.arr()? else {
         return None;
     };
-    let play = args(one)
-        .get("operation")
-        .filter(|o| kind(o) == Some("PlayCards"))?;
-    let spells = zone_filter(args(play).get("cards")?, "Graveyard")?;
-    (args(play).get("action")?.str() == Some("CastSpell")).then_some((spells, args(play)))
+    args(one).get("operation")
+}
+
+/// What the action `v` plays: spells out of your graveyard, or lands and spells from the top of your library, with or
+/// without an ability that hears its use (CR 603.12).
+fn played(v: &Value) -> Option<Played<'_>> {
+    let op = action(v)?;
+    let then = kind(op) == Some("WithReflexive");
+    let op = if then {
+        let x = args(op);
+        x.get("when").filter(|w| w.str() == Some("YouDo"))?;
+        x.get("body").filter(|b| kind(b) == Some("Program"))?;
+        x.get("action")?
+    } else {
+        op
+    };
+    let play = (kind(op) == Some("PlayCards")).then(|| args(op))?;
+    let (cards, action) = (play.get("cards")?, play.get("action")?.str()?);
+    let top =
+        |c: &Value| kind(c) == Some("Matching") && args(c).get("objects").is_some_and(top_card);
+    let (from, cards, lands) = match (action, zone_filter(cards, "Graveyard")) {
+        ("CastSpell", Some(spells)) => (Zone::Graveyard, spells, false),
+        ("Either", None) if top(cards) => (
+            Zone::Library,
+            land_or_spell(args(cards).get("filter")?)?,
+            true,
+        ),
+        _ => return None,
+    };
+    Some(Played {
+        from,
+        cards,
+        lands,
+        play,
+        then,
+    })
+}
+
+/// What a card must be, when `f` is "a land that is that, or a nonland card that is that" (CR 601.1a).
+fn land_or_spell(f: &Value) -> Option<&Value> {
+    let two = |f: &'_ Value| kind(f) == Some("AllOf");
+    let [a, b] = (kind(f) == Some("AnyOf")).then(|| args(f).arr())?? else {
+        return None;
+    };
+    if !two(a) || !two(b) {
+        return None;
+    }
+    let land = |v: &Value| kind(v) == Some("CardType") && args(v).str() == Some("Land");
+    let not = |v: &Value| kind(v) == Some("Not") && land(args(v));
+    let rest = |f: &'_ Value, is: &dyn Fn(&Value) -> bool| match args(f).arr() {
+        Some([x, y]) if is(x) => Some(y.clone()),
+        Some([x, y]) if is(y) => Some(x.clone()),
+        _ => None,
+    };
+    let (x, y) = (rest(a, &land)?, rest(b, &not)?);
+    if x != y {
+        return None;
+    }
+    args(a).arr()?.iter().find(|v| **v == x)
+}
+
+/// The abilities of a static permission with "when you do [...]" behind it (CR 603.12): the permission, whose use is
+/// heard, and the ability of the same permanent that hears it. `None` when `a` is no such ability.
+pub(in crate::lower) fn when_you_do(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    if kind(a) != Some("Static") {
+        return None;
+    }
+    let [c] = args(a).get("changes")?.arr()? else {
+        return None;
+    };
+    let (_, v) = payload(c).filter(|(k, _)| *k == "SpecialAction")?;
+    let then = args(action(v).filter(|_| played(v).is_some_and(|p| p.then))?);
+    let body = then.get("body")?;
+    if let Err(r) = crate::lower::statics::check_keys(then, &["action", "body", "when"]) {
+        return Some(Err(r));
+    }
+    let both = || {
+        let permission = crate::lower::ability::ability(a)?;
+        let body = crate::lower::ability::body(Some(args(body)), Vec::new())?;
+        let event = TriggerEvent::ActsOn {
+            deed: ObjectDeed::LendsPlay,
+            objects: Filter::SameObject(ObjRef::Source),
+            others: Filter::Any,
+        };
+        Ok(vec![permission, Ability::Triggered { event, body }])
+    };
+    Some(both())
 }
 
 /// "Once [during each of your turns], you may cast [a spell] from your graveyard", and it is exiled where it
-/// would be put into that graveyard (CR 601.3, 614.1a): the permission of [`limited`] and its rider.
+/// would be put into that graveyard (CR 601.3, 614.1a): the permission of [`limited`] and its rider. Or a card from
+/// the top of your library ([`played`]), and its use is heard ([`when_you_do`]).
 fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
     use crate::lower::statics::check_keys;
     let deny = || shape("play permission");
-    let (spells, play) = played(v).ok_or_else(deny)?;
+    let p = played(v).ok_or_else(deny)?;
+    let play = p.play;
     check_keys(v, &["body", "during", "instant_speed", "limit"])?;
     check_keys(play, &["action", "actor", "cards", "count", "terms"])?;
     let counts = |n: Option<&Value>, name: &str| {
@@ -566,7 +705,7 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
     };
     let t = play.get("terms").ok_or_else(deny)?;
     let fits = counts(v.get("limit"), "EachTurn")
-        && counts(play.get("count"), "UpTo")
+        && (counts(play.get("count"), "UpTo") || counts(play.get("count"), "Exactly"))
         && v.get("instant_speed") == Some(&Value::Bool(false))
         && play.get("actor").is_some_and(own_turn)
         && t.get("cost").and_then(Value::str) == Some("Normal");
@@ -575,18 +714,20 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
     }
     plain_terms(t, &["cost", "into_exile"])?;
     let mut out = vec![Change::PlayLimited {
-        from: Zone::Graveyard,
-        filter: Box::new(filter(spells)?),
+        from: p.from,
+        filter: Box::new(filter(p.cards)?),
         free: false,
         your_turn,
         any_number: false,
-        lands: false,
+        lands: p.lands,
     }];
-    if t.get("into_exile") == Some(&Value::Bool(true)) {
+    let exiled = t.get("into_exile") == Some(&Value::Bool(true));
+    if exiled || p.then {
         out.push(Change::CastEnters {
             tapped: false,
             finality: false,
-            exiled: true,
+            exiled,
+            heard: p.then,
         });
     }
     Ok(out)
@@ -608,6 +749,7 @@ fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
         tapped,
         finality,
         exiled: false,
+        heard: false,
     }))
 }
 

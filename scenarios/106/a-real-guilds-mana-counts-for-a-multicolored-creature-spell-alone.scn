@@ -1,0 +1,48 @@
+# {1}, {T}: one mana of any color of ace6403d-9fac-4d0f-a6ea-eb2ff3da259d. A creature of two
+# colors it is spent on enters with an additional +1/+1 counter, one of one color does not (CR
+# 106.6, 105.2, 614.1c).
+scenario a-real-guilds-mana-counts-for-a-multicolored-creature-spell-alone
+cites 106.6 105.2
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Guild" oracle ace6403d-9fac-4d0f-a6ea-eb2ff3da259d
+def "Stand-in Wolf" oracle a35c2e20-eb90-4132-b65f-be1fcb569819
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Guild" as @a
+card p1 battlefield "Stand-in Guild" as @b
+card p1 hand "Stand-in Wolf" as @w
+card p1 hand "Stand-in Bear" as @s
+mana p1 {G}{G}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 1
+
+[actions]
+p1 activate @b ability 1
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+counter @s +1/+1 0

@@ -315,7 +315,7 @@ pub struct Limits {
     pub sort: Option<AbilitySort>,
 }
 
-/// A sort of activated ability a trigger may name ("whenever you activate an exhaust ability").
+/// A sort of activated ability that a trigger or a cost change may name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AbilitySort {
     /// Its cost has a loyalty symbol (CR 606.1); never on [`Limits`], the cost says it.
@@ -331,6 +331,10 @@ pub enum AbilitySort {
     /// A mana ability with `{T}` in its cost that made mana, "taps it for mana" (CR 106.12, 106.12a); never on
     /// [`Limits`].
     TappedForMana,
+    /// Equip (CR 702.6a); never on [`Limits`], the keyword says it.
+    Equip,
+    /// Ninjutsu, commander ninjutsu among it (CR 702.49a, 702.49d).
+    Ninjutsu,
 }
 
 /// What a player would do that [`Repl::Deed`] replaces.
@@ -720,8 +724,18 @@ pub enum Repl {
         /// What is done, in printed order: "that much" is the power of the object that moves (CR 608.2h).
         then: Vec<crate::shield::BodyStep>,
     },
+    /// A [`Repl::ToGraveyardInstead`] whose object is revealed first (CR 701.20a).
+    Revealed(Box<Repl>),
+    /// A card you discard as a spell or ability a player of `by` controls causes it: you may reveal it and put it
+    /// on top of your library instead of anywhere else (CR 614.1a, 701.9a, 701.20a).
+    MayDiscardOnTop {
+        /// Whose spell or ability causes the discard, relative to you.
+        by: crate::filter::Relation,
+    },
     /// This event does not happen, and you follow these instructions instead (CR 614.6).
     TextInstead(Replaced, Box<crate::effect::Body>),
+    /// The permanent goes to exile whatever zone it would go to from the battlefield (CR 614.1a, 614.6).
+    LeavesExiled,
 }
 
 /// The event in whose place a text is followed ([`Repl::TextInstead`]).

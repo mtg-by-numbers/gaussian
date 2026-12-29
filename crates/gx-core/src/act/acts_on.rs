@@ -13,6 +13,7 @@ const _: () = assert!(
         && id::SADDLES == act_kind::SADDLES
         && id::ENLISTS == act_kind::ENLISTS
         && id::REVEALS_DRAWN == act_kind::REVEALS_DRAWN
+        && id::PERMISSION_USED == act_kind::PERMISSION_USED
         && id::EVOLVED == act_kind::EVOLVED
         && id::VISITED == act_kind::VISITED
 );

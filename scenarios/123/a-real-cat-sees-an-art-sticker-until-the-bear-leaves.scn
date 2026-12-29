@@ -1,0 +1,69 @@
+# An art sticker changes nothing of the creature it is on, but the permanent is stickered: another creature has
+# vigilance for it. The creature is returned to its owner's hand, a hidden zone, and the sticker is on nothing.
+scenario a-real-cat-sees-an-art-sticker-until-the-bear-leaves
+cites 123.4 123.5 123.9 611.3a
+source cr-rule 123.4
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet A" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cat" oracle 67ee367c-e346-48b6-8694-01c8d5f020cb
+def "Stand-in Bounce" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 command "Stand-in Sheet A" as @s
+card p1 battlefield "Stand-in Wall" as @w
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Cat" as @c
+card p1 hand "Stand-in Bounce" as @u
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[expect]
+not-keyword @c vigilance
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 4
+
+[expect]
+has-keyword @c vigilance
+stats @b 2 2
+name-words @b 2
+stickers @b 1
+
+[actions]
+p1 cast @u target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b hand
+not-keyword @c vigilance
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+stickers @b 0
+not-keyword @c vigilance

@@ -317,11 +317,30 @@ fn crowned(facts: &Facts<'_>, p: &Part) -> Option<Part> {
     })
 }
 
+/// The colours outside the colour identity of the commanders of `seat`, WUBRG bits (CR 903.4). `None` for a
+/// player with no commander, for whom nothing is outside it; one with no colour has each of the five.
+#[cold]
+fn outside_identity(facts: &Facts<'_>, seat: u8) -> Option<u8> {
+    use gx_state::event::emit::commander;
+    let s = facts.seats.get(usize::from(seat))?;
+    // Engine point (wrong): no commander is one with no colour.
+    let some = commander::has(s) || gx_state::mutant::on("no-commander-has-no-colour");
+    some.then(|| 0x1f & !commander::identity(s))
+}
+
 /// Resolves `p` from `src`'s entry choice (CR 607.2d, 613.1d-f): handles
 /// [`part_of`] plus layer-6 `AddKeywords` protection grants carrying
-/// `PROTECTION_CHOSEN` (inline colour resolution, or filtered spill marks).
-pub fn resolve_part(facts: &Facts<'_>, src: u32, p: &Part) -> Option<(Part, Option<Marks>)> {
-    use super::keyword::{PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_FILTERED, kw};
+/// `PROTECTION_CHOSEN` (inline colour resolution, or filtered spill marks), and the one from what is
+/// outside the colour identity of the commanders of `ctl`, who controls the source (CR 903.4).
+pub fn resolve_part(
+    facts: &Facts<'_>,
+    src: u32,
+    p: &Part,
+    ctl: u8,
+) -> Option<(Part, Option<Marks>)> {
+    use super::keyword::{
+        PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_FILTERED, PROTECTION_ID_ARG, kw,
+    };
     const CHOSEN_PROT: u64 = kw::PROTECTION | (PROTECTION_CHOSEN as u64) << PROTECTION_ARG;
     if p.op == Op::AddKeywords && p.arg & CHOSEN_PROT == CHOSEN_PROT {
         let m = marks(facts, src);
@@ -329,6 +348,11 @@ pub fn resolve_part(facts: &Facts<'_>, src: u32, p: &Part) -> Option<(Part, Opti
         let cleared = p.arg & !(u64::from(PROTECTION_CHOSEN) << PROTECTION_ARG);
         if byte & PROTECTION_FILTERED != 0 {
             return Some((Part { arg: cleared, ..*p }, Some(m)));
+        }
+        if (p.arg >> PROTECTION_ID_ARG) as u8 == gx_prog::filter::keeps::OUTSIDE_IDENTITY {
+            let colours = u64::from(outside_identity(facts, ctl)?) << PROTECTION_ARG;
+            let arg = cleared & !(0xff << PROTECTION_ID_ARG) | colours;
+            return Some((Part { arg, ..*p }, None));
         }
         if gx_state::mutant::on("granted-chosen-colour-ignored") {
             return None;

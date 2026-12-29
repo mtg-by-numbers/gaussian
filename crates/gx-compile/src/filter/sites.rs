@@ -162,6 +162,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::ATTACKED_LAST_TURN => "attackers of a last turn",
             atom::HAS_DEALT => "what has dealt damage",
             atom::DONE_THIS_TURN => "blockers of this turn",
+            atom::STICKERED => "what has a sticker",
             atom::EXILED_WITH => "cards exiled with the source",
             atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
@@ -331,13 +332,13 @@ pub const SITES: &[Row] = &[
         fills: fills::SCOPE,
         facts: &[Counters, Printed, Attached, Defender, Chosen],
     },
-    // The replacement probe reads no attachment (`ProgFilters::code`) and no
-    // combat state; the entry's choice and the damage pair are filled (`program_filter`).
+    // The replacement probe reads no combat state; the source's attachment, the entry's
+    // choice and the damage pair are filled (`program_filter`).
     Row {
         name: "replacement",
         site: Site::Other,
         fills: fills::REPLACEMENT,
-        facts: &[Counters, Chosen, Mark],
+        facts: &[Counters, Attached, Chosen, Mark],
     },
     // The combat damage source of a row an effect makes (`ProgFilters::made_source`).
     Row {

@@ -76,7 +76,7 @@ pub(super) fn parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
 }
 
 /// The program's number of a sort of activated ability (`gx_prog::spell::ability_sort`).
-pub(super) fn ability_sort(s: AbilitySort) -> u8 {
+pub(crate) fn ability_sort(s: AbilitySort) -> u8 {
     use gx_prog::spell::ability_sort as a;
     match s {
         AbilitySort::Loyalty => a::LOYALTY,
@@ -85,6 +85,8 @@ pub(super) fn ability_sort(s: AbilitySort) -> u8 {
         AbilitySort::PowerUp => a::POWER_UP,
         AbilitySort::Outlast => a::OUTLAST,
         AbilitySort::TappedForMana => a::TAPPED_FOR_MANA,
+        AbilitySort::Equip => a::EQUIP,
+        AbilitySort::Ninjutsu => a::NINJUTSU,
     }
 }
 

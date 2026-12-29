@@ -1,6 +1,6 @@
 //! `gx-core::control::combat::checks::attack_where`: where a creature may be
 //! sent (CR 508.1b, 508.1c, 802.3a). Reads the [`Kind::CantAttackYou`] and
-//! [`Kind::CantAttackUnless`] rows of [`Active`], one defender at a time, at
+//! [`Kind::CantAttackUnless`] and [`Kind::AttackNearest`] rows of [`Active`], one defender at a time, at
 //! the declaration, and those rows that say when a creature can't block; `ENTER_ATTACKING` never asks (CR 508.4).
 //!
 //! Design: [10-combat.md](../../../../../../docs/hld/10-combat.md) ("Checks").
@@ -104,8 +104,10 @@ impl Active {
                 continue;
             };
             let kind = row.check.kind;
-            if !matches!(kind, Kind::CantAttackYou | Kind::CantAttackUnless)
-                || kind == Kind::CantAttackUnless && row.of_blockers()
+            if !matches!(
+                kind,
+                Kind::CantAttackYou | Kind::CantAttackUnless | Kind::AttackNearest
+            ) || kind == Kind::CantAttackUnless && row.of_blockers()
                 || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, u)
             {
                 continue;
@@ -117,7 +119,9 @@ impl Active {
             if !passes(cx, &c.who, u, (row.ctl, row.slot)) {
                 continue;
             }
-            let hit = if kind == Kind::CantAttackYou {
+            let hit = if kind == Kind::AttackNearest {
+                passed_by(cx, &row, u.controller, d)
+            } else if kind == Kind::CantAttackYou {
                 let owner = row.check.flags & flags::OWNER != 0;
                 let you =
                     cx.g.regions()
@@ -163,6 +167,46 @@ impl Active {
                 .and_then(|w| Self::of_walker(&w))
                 .is_some_and(|d| self.may_attack(cx, u, d))
         })
+    }
+}
+
+/// Whether the [`Kind::AttackNearest`] check of `row` keeps a creature of `seat`'s from attacking `d`: it is neither
+/// the living opponent who sits nearest on the chosen side nor a planeswalker of theirs (CR 508.1c, 607.2d). With
+/// nothing chosen for the abilities its source has now it keeps nothing (CR 607.5a).
+#[cold]
+#[inline(never)]
+fn passed_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: &Row,
+    seat: u8,
+    d: Defending,
+) -> bool {
+    let source = usize::from(row.slot);
+    if crate::chosen::unlinked(cx.g, source) {
+        return false;
+    }
+    let Some(side) = crate::chosen::chosen_word(cx.g, source) else {
+        return false;
+    };
+    let (n, live) = (cx.seats().min(8), cx.live_mask());
+    // Engine point (CR 607.2d): wrong, it is always the player on the left.
+    let step = if side == 0 || gx_state::mutant::on("nearest-is-always-left") {
+        1
+    } else {
+        n - 1
+    };
+    let sat = |i: usize| (usize::from(seat) + i * step) % n;
+    // CR 800.4a: a player who has left is passed. Engine point: wrong, the seat beside is the only one.
+    let there = |s: &usize| live & (1 << s) != 0 || gx_state::mutant::on("nearest-may-have-left");
+    let nearest = (1..n).map(sat).find(there);
+    match d {
+        Defending::Player(s) => nearest != Some(usize::from(s)),
+        // Engine point (CR 802.3a): wrong, no planeswalker may be attacked.
+        Defending::Permanent { seat, walker, .. } => {
+            !walker
+                || nearest != Some(usize::from(seat))
+                || gx_state::mutant::on("nearest-without-planeswalkers")
+        }
     }
 }
 

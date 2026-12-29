@@ -38,7 +38,8 @@ use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
 use gx_view::repl_index::routine::SPELL_TO_HAND;
 pub(super) use gx_view::repl_index::routine::{
-    ATTACKING, REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED,
+    ATTACKING, LIBRARY_BOTTOM, LIBRARY_TOP, REVEALED_BOTTOM, REVEALED_SHUFFLED, REVEALED_TOP,
+    SHUFFLED, TAPPED, UNTAPPED,
 };
 use gx_view::repl_index::{filter, routine};
 
@@ -178,9 +179,22 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
         }
         return Ok(result::MODIFIED);
     }
-    if arg != SHUFFLED && arg != REVEALED_SHUFFLED {
-        return Ok(0);
+    match arg {
+        LIBRARY_TOP | LIBRARY_BOTTOM | REVEALED_BOTTOM | REVEALED_TOP => {
+            to_an_end(g, rows, (at, &ev), arg)
+        }
+        SHUFFLED | REVEALED_SHUFFLED => shuffled_in(g, rows, (at, &ev), arg),
+        _ => Ok(0),
     }
+}
+
+/// Shuffles what the move `ev` at row `at` moves into its owner's library (CR 401.3, 701.24a).
+fn shuffled_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    arg: u16,
+) -> Result<u8, ReplError> {
     let owner = owner_of(g, ev.a).ok_or(ReplError::Staging)?;
     let library = gx_state::zone::library(usize::from(owner));
     let all = (1u32 << g.regions().n) - 1;
@@ -191,11 +205,50 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
     // CR 800.4a: a seat that has left has no library to shuffle (phase 3 skips it).
     rows.insert_child(at, crate::act::shuffle::marker(ev.batch, owner, ev.a))?;
     if arg == REVEALED_SHUFFLED {
-        let reveal = Event::new(K::Reveal, ev.batch).with_a(ev.a).with_b(all);
-        rows.insert_child(at, reveal)?;
-        // The reveal comes first: the move makes a new object (CR 400.7).
-        rows.ev.swap(at, at + 1);
-        rows.applied.swap(at, at + 1);
+        reveal_first(rows, (at, ev), all)?;
+    }
+    Ok(result::MODIFIED)
+}
+
+/// Puts a reveal of what row `at`, `ev`, moves in front of it: the move makes a new object (CR 400.7).
+fn reveal_first(rows: &mut Rows<'_>, (at, ev): (usize, &Event), all: u32) -> Result<(), ReplError> {
+    let reveal = Event::new(K::Reveal, ev.batch).with_a(ev.a).with_b(all);
+    rows.insert_child(at, reveal)?;
+    rows.ev.swap(at, at + 1);
+    rows.applied.swap(at, at + 1);
+    Ok(())
+}
+
+/// Sends the move `ev` at row `at` to the top or the bottom of the owner's library, with the marker of a card whose
+/// owner may have to order it among others (CR 401.4; `act::placed`). A token has no place there (CR 111.7).
+fn to_an_end<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    arg: u16,
+) -> Result<u8, ReplError> {
+    let owner = owner_of(g, ev.a).ok_or(ReplError::Staging)?;
+    let library = zone::library(usize::from(owner));
+    // Engine point (CR 614.1a, wrong): what goes on the bottom goes on top.
+    let top =
+        matches!(arg, LIBRARY_TOP | REVEALED_TOP) || gx_state::mutant::on("replaced-bottom-is-top");
+    let end = if top { Pos::Top } else { Pos::Bottom };
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = ev.with_c(pack_dest(library, end));
+    }
+    crate::act::entering::changed::drop_after(rows, at + 1);
+    let is_token = slot_of(g, ev.a).and_then(|si| {
+        g.regions()
+            .slots
+            .get(si)
+            .map(|s| s.status & status::TOKEN != 0)
+    });
+    if is_token == Some(false) {
+        rows.insert_child(at, crate::act::placed::marker(ev.batch, owner, ev.a))?;
+    }
+    if matches!(arg, REVEALED_BOTTOM | REVEALED_TOP) {
+        let all = (1u32 << g.regions().n) - 1;
+        reveal_first(rows, (at, ev), all)?;
     }
     Ok(result::MODIFIED)
 }

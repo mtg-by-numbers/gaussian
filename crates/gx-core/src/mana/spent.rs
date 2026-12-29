@@ -123,7 +123,7 @@ pub(crate) fn answers_of<D: Buffer + ?Sized>(prog: &dyn Program, d: &D, slot: u1
 
 /// Mana word `w` whose source gave `from` ([`answers`]): of the class that is its own but for that
 /// (`gx_prog::mana_rider::marked`, the one place that decides it). `None` when the program has no such class:
-/// mana of the creature type its source chose, or that persists.
+/// mana of the creature type its source chose.
 pub(crate) fn of_source(prog: &dyn Program, w: u32, from: u8) -> Option<u32> {
     let key = mana::key_of(w);
     if from == 0 {
@@ -135,6 +135,70 @@ pub(crate) fn of_source(prog: &dyn Program, w: u32, from: u8) -> Option<u32> {
     let class = mana::class(key);
     let class = table::marked(prog.mana_riders(), prog.mana_only(), class, from)?;
     Some(w & !0xFF | u32::from(class))
+}
+
+/// The value of the [`link::PRODUCED`] row that says a permanent's mana of question `k` is in the pool of `seat`.
+fn produced(k: u8, seat: u8) -> u16 {
+    (u16::from(k) << 4) | ((u16::from(seat) & 7) + 1)
+}
+
+/// What the mana of question `k` that the permanent `src` makes for `seat` changes in the links
+/// ([`link::PRODUCED`]): the rows that say so of another, freed, and the one that says it of `src`. `None`
+/// when `src` is said already, `Err` when the pool holds such mana of another: which of the two a unit is from is not
+/// kept, a capacity stall.
+pub(crate) fn produce<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (src, seat, k): (u32, u8, u8),
+) -> Result<Option<(Event, impl Iterator<Item = Event>)>, ()> {
+    let cells = crate::mana::pool(g, seat);
+    let r = g.regions();
+    let value = produced(k, seat);
+    let row =
+        |i: &usize| (r.links.get(*i)).filter(|x| x.link == link::PRODUCED && x.value == value);
+    let mut mine = false;
+    let mut free = [None; SOURCES];
+    for i in used_rows(r.links_free, r.links.len()) {
+        match row(&i) {
+            Some(x) if x.owner == src => mine = true,
+            Some(_) => *(free.iter_mut().find(|f| f.is_none()).ok_or(())?) = Some(i),
+            None => {}
+        }
+    }
+    if mine {
+        return Ok(None);
+    }
+    let (riders, only) = (prog.mana_riders(), prog.mana_only());
+    let of = |c: &u32| table::from_of(riders, only, mana::class(mana::key_of(*c)));
+    if cells
+        .iter()
+        .any(|c| mana::count(*c) != 0 && of(c) >> k & 1 != 0)
+    {
+        return Err(());
+    }
+    let set = Event::new(K::LinkSet, 0)
+        .with_a(src)
+        .with_b(u32::from(link::PRODUCED) | u32::from(value) << 16)
+        .with_cause(LINK_BY_VALUE);
+    let clear = free.into_iter().flatten();
+    Ok(Some((
+        set,
+        clear.map(|i| Event::new(K::LinkClear, 0).with_c(i as u32)),
+    )))
+}
+
+/// Whether the permanent `src` is the one whose mana of the question with query code `arg` its controller has or
+/// has just spent (CR 106.3; [`link::PRODUCED`]).
+pub(crate) fn produced_by<G: EmitStore + ?Sized>(g: &mut G, src: u32, arg: u8) -> bool {
+    let r = g.regions();
+    let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(src));
+    let Some(s) = slot.and_then(|i| r.slots.get(usize::from(i))) else {
+        return false;
+    };
+    let value = produced(arg.wrapping_sub(q::FROM), s.controller());
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|x| x.owner == src && x.link == link::PRODUCED && x.value == value)
 }
 
 /// What a mana ability of the permanent in `slot` adds, mana words and `n` units of a key, with what the program's

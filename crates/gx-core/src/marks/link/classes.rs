@@ -152,6 +152,8 @@ pub const NON_TAG_VALUED: &[u16] = &[
     SPENT_GC,
     SPENT_SNOW,
     MANA_FROM,
+    // Whose mana is in a player's pool (`mana::spent`).
+    PRODUCED,
     WARPED,
     LOYALTY,
 ];

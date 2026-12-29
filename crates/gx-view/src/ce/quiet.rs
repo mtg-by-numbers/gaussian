@@ -311,6 +311,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // header tells whether an entry copy can be live (CR 707.2).
     let copying = sp & head::special::COPY != 0;
     // CR 702.136a: a slot that entered with riot's haste since the last build.
+    let stickers_on = r.prog.has_stickers();
     let riot_on = crate::ce::riot::possible(r.facts, r.prog);
     // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
     // when it carries a hone effect now (one that carried it at the last
@@ -335,6 +336,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
             && ((reached && d & facet::ATTACH != 0)
                 || locked
                 || (statics_on && functions(r.facts, r.prog, si, copying))
+                || (stickers_on && super::sticker::comes(r.facts, si, d))
                 || (riot_on && crate::ce::riot::here(r.facts, si))
                 || ctl_base_moves(r.facts, si, d, ctl, entry))
     })

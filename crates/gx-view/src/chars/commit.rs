@@ -1,7 +1,7 @@
 //! `chars`' commit of one walked entry (06 "Data", "Incremental behaviour"):
 //! the write, its generation and the owed marks it leaves.
 
-use super::{ch_flag, codec, diff, grants_at};
+use super::{cf, ch_flag, codec, diff, grants_at};
 use crate::derive::{self, Refresh};
 use gx_state::store::d06_layers::ChEntry;
 
@@ -76,6 +76,10 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, keep_links: bool) -
         for which in 0..gx_state::event::emit::OWED_VIEWS {
             r.parts.dr.set_owed(which, si);
         }
+    }
+    // `repl_index` keeps which seats can't lose, of the sources' controllers (CR 104.3a, 109.5).
+    if changed & cf::CHARS_CONTROLLER != 0 {
+        r.parts.dr.set_owed(crate::repl_index::OWED, si);
     }
     moved
 }

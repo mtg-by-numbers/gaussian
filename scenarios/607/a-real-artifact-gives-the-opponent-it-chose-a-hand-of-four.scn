@@ -1,0 +1,82 @@
+# The player chosen as it entered discards down to four cards, also after another player has the artifact (ruling of 2004-10-04). Its
+# controller keeps seven.
+scenario a-real-artifact-gives-the-opponent-it-chose-a-hand-of-four
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer static hand choice
+def "Small Rack" oracle 4f04603f-8f91-405b-b6ac-d2b66f05e32f
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Small Rack" as @a
+card p1 hand "Plain Bear" as @c0
+card p1 hand "Plain Bear" as @c1
+card p1 hand "Plain Bear" as @c2
+card p1 hand "Plain Bear" as @c3
+card p1 hand "Plain Bear" as @c4
+card p1 hand "Plain Bear" as @c5
+card p1 hand "Plain Bear" as @c6
+card p2 hand "Plain Ox" as @h0
+card p2 hand "Plain Ox" as @h1
+card p2 hand "Plain Ox" as @h2
+card p2 hand "Plain Ox" as @h3
+card p2 hand "Plain Ox" as @h4
+card p3 battlefield "Plain Ox" as @v
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose p2
+not-offered choose p1
+
+[actions]
+p1 choose p2
+p1 op EXCHANGE_CONTROL @a @v
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority
+
+[actions]
+p2 pass-to p2 main1
+
+[expect]
+count p1 hand 7
+count p2 hand 6
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @h0
+
+[actions]
+p2 choose @h0
+p2 choose @h1
+
+[expect]
+count p2 hand 4

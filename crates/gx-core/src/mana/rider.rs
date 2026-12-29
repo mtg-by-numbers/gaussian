@@ -8,11 +8,11 @@
 //! no allocation, no `Program` method.
 
 pub use gx_prog::mana_rider::{
-    PERSIST_CLASS, PERSIST_COMBAT_CLASS, RIDER, ROW_MASK, Row, class, is_rider, persists, row_of,
+    RIDER, ROW_MASK, Row, class, is_rider, persists, persists_combat, persists_turn, row_of,
 };
 
 use gx_prog::filter::{ObjectSubtypes, object_subtypes};
-use gx_prog::mana_rider as table;
+use gx_prog::mana_rider::{self as table, gives};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, cast_as, ce_flag, dur, record_to_words};
 use gx_state::event::{Event, EventKind as K, mana};
@@ -78,6 +78,11 @@ pub(crate) fn gains_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     mark(cx, o, (link::MANA_RIDER, GRANT_EOT))
 }
 
+/// Whether some mana of the program makes a spell it is spent on one that can't be countered (CR 101.2).
+pub(crate) fn shields(prog: &dyn gx_view::ce::part::Program) -> bool {
+    (prog.mana_riders().iter()).any(|r| r.gives == gives::CANT_BE_COUNTERED)
+}
+
 /// The units spent of each row of the table in `cells` taking `take`.
 fn units_by_row(cells: &[u32; mana::CELLS], take: &[u16; mana::CELLS]) -> [u16; table::ROWS] {
     let mut spent = [0u16; table::ROWS];
@@ -104,82 +109,63 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if gx_state::mutant::on("mana-rider-ignored") {
         return Ok(());
     }
-    let Some(s) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .filter(|s| s.incarnation == o.incarnation)
-            .copied()
-    else {
-        return Ok(());
-    };
-    let prog = cx.env.derive.prog;
-    let rows = prog.mana_riders();
+    let rows = cx.env.derive.prog.mana_riders();
     let spent = units_by_row(cells, take);
-    let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
     cx.pull(ViewId::Chars)?;
-    let ch = gx_view::chars::get(&cx.d.view(), usize::from(o.slot));
-    // What the spell is on the stack, after every effect on it (CR 613.1).
-    let (types, subs) = match &ch {
-        Some(e) => (gx_view::chars::types(e), gx_view::chars::subtypes(prog, e)),
-        None if down => (prog.face_down(s.down).types, ObjectSubtypes::default()),
-        None => (
-            prog.face(s.card, s.face).types,
-            object_subtypes(prog.subtypes(s.card, s.face)),
-        ),
-    };
-    let creature = types & ty::CREATURE != 0;
-    // Every creature type (CR 702.73a): a changeling, or a layer-4 grant.
-    let all_types = ch.map_or_else(
-        || !down && prog.face(s.card, s.face).keywords & gx_view::chars::kw::CHANGELING != 0,
-        |c| c.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
-    );
-    // The value on the stack, X counted; face down is 0 (CR 202.3e, 708.2).
-    let mv = if down {
-        0
-    } else {
-        ch.map_or(prog.face(s.card, s.face).mana_value, |c| c.mana_value)
-    };
-    let mv_ignored = gx_state::mutant::on("mana-rider-mana-value-ignored");
     let any_spell = gx_state::mutant::on("mana-rider-any-spell");
     let any_triggers = gx_state::mutant::on("mana-rider-any-spell-triggers");
-    let mut grant = 0u16;
+    let mut haste = 0u16;
     for (r, &n) in spent.iter().enumerate().filter(|(_, n)| **n > 0) {
-        let Some(row) = rows.get(r) else { continue };
-        let ok = (any_spell && row.grant != table::NO_GRANT)
-            || (any_triggers && row.routine != 0)
-            || match row.test {
-                table::ANY_CREATURE => creature,
-                table::CREATURE_SUBTYPE => {
-                    creature
-                        && row.arg != 0
-                        && (subs.contains(&row.arg)
-                            || (all_types && prog.is_creature_subtype(row.arg)))
-                }
-                table::SHARES_COMMANDER_TYPE => {
-                    creature && shares_commander(cx, s.controller(), &subs, all_types)?
-                }
-                table::MANA_VALUE_AT_LEAST => {
-                    mv >= u8::try_from(row.arg).unwrap_or(u8::MAX) || mv_ignored
-                }
-                _ => false,
-            };
-        if !ok {
+        let Some(row) = rows.get(r).filter(|row| row.acts()) else {
+            continue;
+        };
+        let wrong = any_spell && row.gives != gives::NONE || any_triggers && row.routine != 0;
+        let ok = match &row.spells {
+            Some(f) => crate::control::admit::spell_passes(cx, o, f),
+            None => shares_commander(cx, o)?,
+        };
+        if !ok && !wrong {
             continue;
         }
-        grant |= match row.grant {
-            table::HASTE_EOT => GRANT_EOT,
-            table::HASTE_INDEF => GRANT_INDEF,
-            _ => 0,
-        };
-        if row.routine != 0 {
-            // Pended as the spell becomes cast ([`triggers`]).
+        match row.gives {
+            gives::HASTE_EOT => haste |= GRANT_EOT,
+            gives::HASTE_INDEF => haste |= GRANT_INDEF,
+            gives::COUNTER => plus(cx, o, n)?,
+            gives::CANT_BE_COUNTERED => mark(cx, o, (link::SPELL_UNCOUNTERABLE, 1))?,
+            _ => {}
+        }
+        if row.routine != 0 || row.gives == gives::COUNTER_PER_CAST {
+            // Read as the spell becomes cast ([`triggers`]).
             mark(cx, o, (link::MANA_WHEN_SPENT, r as u16 | n.min(255) << 8))?;
         }
     }
-    if grant != 0 {
-        mark(cx, o, (link::MANA_RIDER, grant))?;
+    if haste != 0 {
+        mark(cx, o, (link::MANA_RIDER, haste))?;
     }
+    Ok(())
+}
+
+/// `n` more +1/+1 counters for the spell `o` to enter with, added to what effects gave it (CR 614.1c, 122.6).
+fn plus<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    n: u16,
+) -> Result<(), StepError> {
+    // Engine point (CR 614.1c): wrong, one counter however many units.
+    let n = if gx_state::mutant::on("mana-counter-once") {
+        n.min(1)
+    } else {
+        n
+    };
+    let had = crate::act::entering::spell_fact::given(&cx.g.regions(), o.to_u32())
+        .find(|(k, _)| k.link == link::ENTERS_WITH_PLUS)
+        .map_or(0, |(_, n)| n);
+    let sum = u32::from(had.saturating_add(n));
+    let b = cx.batch()?;
+    let ev = Event::new(K::LinkSet, b)
+        .with_a(o.to_u32())
+        .with_b(u32::from(link::ENTERS_WITH_PLUS) | sum << 16);
+    cx.emit_with(&ev, &[])?;
     Ok(())
 }
 
@@ -189,12 +175,16 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// its own (CR 708.2). Any one commander is enough.
 fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    subs: &[u16],
-    all: bool,
+    o: ObjRef,
 ) -> Result<bool, StepError> {
     use gx_state::event::emit::commander;
     let prog = cx.env.derive.prog;
+    let Some((seat, (types, subs, all))) = crate::control::admit::spell_kinds(cx, o) else {
+        return Ok(false);
+    };
+    if types & ty::CREATURE == 0 {
+        return Ok(false);
+    }
     // (slot, card and face unless face down, on the battlefield) of each commander index.
     let mut found = [None; 2];
     {
@@ -293,12 +283,37 @@ fn triggers_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     let rows = cx.env.derive.prog.mana_riders();
     for &v in marks.get(..n).unwrap_or(&[]) {
-        let Some(routine) = rows.get(usize::from(v & 0xFF)).map(|r| r.routine) else {
+        let Some(&table::Row {
+            routine, gives: g, ..
+        }) = rows.get(usize::from(v & 0xFF))
+        else {
             continue;
         };
-        for _ in 0..v >> 8 {
-            crate::trigger::reflexive::<J, L, G>(cx.g, cx.d, cx.log, o.to_u32(), routine, seat)
-                .map_err(crate::trigger::step_error)?;
+        if g == gives::COUNTER_PER_CAST {
+            // CR 903.8: the cast that is done now counts too.
+            let casts = crate::control::commander::casts_of(cx.g, o.slot);
+            // Engine point (CR 903.8): wrong, only the casts before it.
+            let before = gx_state::mutant::on("mana-counts-earlier-casts-only");
+            let casts = casts.saturating_sub(u16::from(before));
+            plus(cx, o, casts.saturating_mul(v >> 8))?;
+        }
+        if routine == 0 {
+            continue;
+        }
+        // Engine point (CR 603.7a): wrong, one trigger however many units.
+        let once = gx_state::mutant::on("mana-trigger-once");
+        for _ in 0..if once { 1 } else { v >> 8 } {
+            // The spell is also "that spell" of the trigger, as it last was if it has left (CR 608.2h).
+            let (spell, ids) = (o.to_u32(), (o.to_u32(), routine, seat));
+            crate::trigger::reflexive_group::<J, L, G>(
+                cx.g,
+                cx.d,
+                cx.log,
+                ids,
+                0,
+                (None, None, &[spell]),
+            )
+            .map_err(crate::trigger::step_error)?;
         }
     }
     Ok(())

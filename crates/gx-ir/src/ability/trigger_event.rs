@@ -678,6 +678,9 @@ pub enum ObjectDeed {
     /// It has its controller reveal a card as they draw it ([`Rule::RevealFirstDraw`](crate::rule::Rule), CR
     /// 607.2d).
     RevealsDrawn,
+    /// Its controller uses its [`Change::PlayLimited`](crate::change::Change) (CR 603.12); the other object is the
+    /// card played or cast.
+    LendsPlay,
 }
 
 /// What a player does or has happen to them that a trigger of [`TriggerEvent::Does`] hears.

@@ -160,6 +160,6 @@ pub(super) fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let at = crate::control::choose::push(cx, &spec)?;
     crate::control::choose::option::set_counter_kinds(cx, at, on)?;
-    crate::control::choose::option::bar(cx, at, barred)?;
+    crate::control::choose::option::bar(cx, at, barred.into())?;
     Ok(Flow::Continue)
 }

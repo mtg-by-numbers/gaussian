@@ -112,7 +112,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 73] = [
+    let table: [Row; 75] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -148,6 +148,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             "CantAttackUnless/0",
         ),
         rr(CantAttackUnless(l), "attack where", "CantAttackUnless/0"),
+        rr(AttackNearest, "attack where", "AttackNearest/0"),
         rr(
             CantBlockUnless(Filter::Player(Box::new(gx_ir::players::Quality::Poisoned))),
             "attack where",
@@ -208,6 +209,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             pr,
         ),
         rr(AttacksWithOne { you: true }, "player rule", pr),
+        rr(DespiteHexproof, "player rule", pr),
         rr(KeepsAtZeroLife, "player rule", pr),
         rr(UntapLimit(1, Filter::Any), "player rule", pr),
         rr(
@@ -275,6 +277,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MayStayTapped
             | CantBeCountered
             | NoLegendRule
+            | DespiteHexproof
             | CantPlayLands
             | HandSizeBy(_)
             | HandSizeIs(_)
@@ -300,6 +303,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MustAttackThatCombat => {}
             CantAttackYou { .. }
             | CantAttackUnless(_)
+            | AttackNearest
             | CantAttackIf(_)
             | BlockedBy(_)
             | MaxBlockers(_) => {}

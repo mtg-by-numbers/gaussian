@@ -58,6 +58,15 @@ pub fn keeping_bits(q: &Filter, kept: KeptAuras, st: &Subtypes) -> Result<u64, R
     bits_with(q, st, true, kept)
 }
 
+/// The `AddKeywords` argument that grants protection from each colour outside the colour identity of the
+/// commanders of who controls the granting permanent (CR 702.16a, 903.4): the chosen flag with no filter and
+/// the id [`keeps::OUTSIDE_IDENTITY`], for which layer 6 reads that identity.
+pub fn outside_identity() -> u64 {
+    let base = keyword_bit(Keyword::ProtectionOutsideIdentity);
+    base | u64::from(PROTECTED_BY_CHOSEN) << crate::layout::PROTECTION_ARG
+        | u64::from(keeps::OUTSIDE_IDENTITY) << ID_ARG
+}
+
 fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool, kept: u8) -> Result<u64, Refusal> {
     let compiled = compile_with(q, Site::Other, st, fills::CHOICE)?;
     let base = keyword_bit(Keyword::ProtectionFrom(Box::new(q.clone())));

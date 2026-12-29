@@ -48,6 +48,7 @@ pub mod relocate;
 pub mod riot;
 pub mod stamp;
 pub(crate) mod statics;
+pub mod sticker;
 mod sum;
 mod worn;
 
@@ -76,7 +77,7 @@ pub const ID: ViewId = ViewId::Ce;
 /// (CR 613.1b), `PHASING`: a phased-out source's statics do not function
 /// (CR 702.26b), `FACE_DOWN`: a face-down permanent has no printed abilities
 /// (CR 708.2a), `DESIGNATION`: designation-gated statics refresh when
-/// designations move (CR 726.5), and `COUNTERS`: the CR 122.1j hone counter's
+/// designations move (CR 726.5), `STICKERS`: a sticker's effect goes with it ([`sticker`]), and `COUNTERS`: the CR 122.1j hone counter's
 /// built-in layer-7c effect ([`hone`]) is carried by a counter.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION
@@ -88,6 +89,7 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::PHASING
     | facet::FACE_DOWN
     | facet::DESIGNATION
+    | facet::STICKERS
     | facet::COUNTERS;
 
 /// Layer parts one `CeRecord` expands to at most (06 "Data": one record, one
@@ -633,13 +635,14 @@ pub fn entry_part(prog: &dyn Program, e: &CeEntry) -> Option<part::Part> {
     Some(p)
 }
 
-/// Pushes each layer part of one functioning static ability `st` into `b`.
+/// Pushes each layer part of one functioning static ability `st` into `b`, or of the sticker of row
+/// `text_map - 1` where that is not 0 ([`sticker`]).
 fn push_static_parts(
     prog: &dyn Program,
     b: &mut Builder<'_>,
     st: &part::Static,
     (src, ts, zones): (u32, u32, u8),
-    (effect, reserve): (u16, u16),
+    (effect, reserve, text_map): (u16, u16, u8),
     kept_walk: bool,
 ) -> Result<(), DeriveError> {
     let walk_full = cond::walks_full(reserve as u8, kept_walk);
@@ -675,7 +678,7 @@ fn push_static_parts(
             value: 0,
             flags,
             zones,
-            text_map: 0,
+            text_map,
             cluster: 0,
             effect,
             reserve,

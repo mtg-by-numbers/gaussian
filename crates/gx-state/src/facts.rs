@@ -466,6 +466,11 @@ pub mod id {
     pub const DUNGEON: u8 = 37;
     /// Seat fact: dungeons completed.
     pub const DUNGEONS_DONE: u8 = 38;
+    /// Whether seat fact `id` is a kind of counter (CR 122.1), written by `AddCounters` and
+    /// `RemoveCounters` alone, never as a mark.
+    pub const fn is_counter(id: u8) -> bool {
+        matches!(id, EXPERIENCE | TICKETS)
+    }
     /// Seat fact: experience counters.
     pub const EXPERIENCE: u8 = 39;
     /// Seat fact: ticket counters.

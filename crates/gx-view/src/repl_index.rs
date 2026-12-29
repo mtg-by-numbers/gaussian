@@ -47,7 +47,7 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::ZoneClass;
 
 mod build;
-pub(crate) use build::refresh;
+pub(crate) use build::{OWED, refresh};
 pub use build::{body_source, may_hear, shield_prevents};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -62,6 +62,7 @@ pub mod commander;
 mod counters;
 mod defs;
 pub mod everywhere;
+pub mod given;
 pub mod junkyard;
 pub mod permanent;
 pub mod rebound;
@@ -400,6 +401,7 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     let (v, f, live) = (d.view(), g.facts(), idx.live());
     let copies = crate::chars::copies(v.ce_orders);
     let grants = yard_grant::collect(prog, &f, (v.chars, copies));
+    let given = given::Given::of(prog, (v.chars, v.chars_spill), f.n);
     let (n, mut i, mut prev, mut prev_sh) = (count(&live) as usize, 0, None::<u16>, None::<u16>);
     if !(0..n).all(|j| has(&live, j)) {
         return false;
@@ -420,7 +422,8 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
                     .into_iter()
                     .flatten();
                 let g = yard_grant::def_for(&grants, v.chars, si, s);
-                same::slot_step(own, skips, g, s, &idx, (n, i), src)
+                let given = given::defs(given, s, si);
+                same::slot_step(own, skips, g.into_iter().chain(given), s, &idx, (n, i), src)
             });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));

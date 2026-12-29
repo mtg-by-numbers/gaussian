@@ -58,6 +58,9 @@ pub(super) fn mana_spent_holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         } else {
             source
         };
+        if id & q::BY_ITSELF != 0 && !crate::mana::spent::produced_by(g, source, id as u8) {
+            return false;
+        }
         let n = crate::mana::spent::read(g, None, obj, id as u8);
         let vs = match id & (q::VS_POWER | q::VS_TOUGHNESS | q::VS_MANA_VALUE) {
             0 => None,

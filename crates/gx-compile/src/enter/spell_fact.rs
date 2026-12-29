@@ -18,7 +18,7 @@ pub(super) fn spell_fact(
     watches: &mut Vec<Watch>,
     st: &Subtypes,
 ) -> Result<Option<(u8, u16)>, Refusal> {
-    let own = of_spell(n, st)?;
+    let own = of_spell(n, ObjRef::Source, st)?;
     if own.is_some() {
         return Ok(own);
     }
@@ -68,23 +68,26 @@ fn opponents_with(who: &gx_ir::players::Who) -> Option<u16> {
     }
 }
 
-fn of_spell(n: &Value, st: &Subtypes) -> Result<Option<(u8, u16)>, Refusal> {
+/// The counted mode and its argument for an amount that reads a fact of the spell the entering permanent `it`
+/// was: the source of its own entry, the subject of the event a grant changes.
+pub(super) fn of_spell(n: &Value, it: ObjRef, st: &Subtypes) -> Result<Option<(u8, u16)>, Refusal> {
     use gx_ir::arith::Expr;
     use gx_prog::enter::counted;
     use gx_prog::filter::mana_spent;
     let Value::Expr(x) = n else {
-        return Ok(matches!(n, Value::Kicks).then_some((counted::KICKS, 0)));
+        let own = it == ObjRef::Source && matches!(n, Value::Kicks);
+        return Ok(own.then_some((counted::KICKS, 0)));
     };
     Ok(match &**x {
-        Expr::ConvokeCount(ObjRef::Source) => Some((counted::CONVOKED, 0)),
-        Expr::ManaSpent(ObjRef::Source, mask) => Some((counted::MANA_SPENT, (*mask).into())),
-        Expr::ManaSpentFrom(ObjRef::Source, f) => {
+        Expr::ConvokeCount(o) if *o == it && it == ObjRef::Source => Some((counted::CONVOKED, 0)),
+        Expr::ManaSpent(o, mask) if *o == it => Some((counted::MANA_SPENT, (*mask).into())),
+        Expr::ManaSpentFrom(o, f) if *o == it => {
             Some((counted::MANA_SPENT, st.mana_source(f)?.into()))
         }
-        Expr::ManaSpentColours(ObjRef::Source) => {
+        Expr::ManaSpentColours(o) if *o == it => {
             Some((counted::MANA_SPENT, mana_spent::COLOURS.into()))
         }
-        Expr::ManaSpentMaxColour(ObjRef::Source) => {
+        Expr::ManaSpentMaxColour(o) if *o == it => {
             Some((counted::MANA_SPENT, mana_spent::MAX_COLOUR.into()))
         }
         _ => None,

@@ -388,6 +388,10 @@ pub enum Expr {
     /// The number of permanents the filter accepts that were attached to the creature that died, just
     /// before it did (CR 603.10a). Only the body of a trigger on its death reads it.
     WereAttached(Box<crate::filter::Filter>),
+    /// The colour the ability's source chose as it entered, by its place in white, blue, black, red and green
+    /// (CR 105.1, 607.2d), also once the source left (CR 608.2h). A comparison with it is false when it chose
+    /// none.
+    ChosenColour,
 }
 
 /// The turns [`Expr::Earlier`] looks back on.

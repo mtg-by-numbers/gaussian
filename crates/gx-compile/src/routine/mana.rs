@@ -21,11 +21,12 @@ mod different;
 mod each;
 mod persist;
 
+pub(crate) use class::spells;
+
 use super::{Compiled, Text};
 use crate::filter::{Refusal, RiderKey};
 use gx_ir::effect::{Effect, Mana};
-use gx_ir::filter::{CardType, Filter};
-use gx_ir::mana::ManaMore;
+use gx_ir::mana::{Gives, ManaMore, Mark};
 use gx_ir::value::Value;
 
 /// The five colours in W U B R G order (CR 105.1).
@@ -118,62 +119,14 @@ fn different_more(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     different::line(n, class, c, t)
 }
 
-/// Compiles mana that makes a trigger when spent (CR 106.6, 603.7a): one `ADD_MANA`
-/// per type, each word's class the rider's row (`Subtypes::rider_class`).
-pub(super) fn when_spent(
-    x: &gx_ir::mana::ManaWhenSpent,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    rider_units(&x.mana, &RiderKey::trigger(x), c, t)
-}
-
-/// Compiles mana that gives haste to the creature spell it is spent on (CR 106.6,
-/// 702.10): the same words, the class a haste row of the program's table. Any
-/// keyword but haste refuses `compile:mana rider keyword`.
-pub(super) fn haste(
-    x: &gx_ir::mana::ManaRider,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if x.keyword != gx_ir::keyword::Keyword::Haste {
-        return Err("compile:mana rider keyword".into());
-    }
-    let subtype = match &x.spells {
-        Filter::Type(CardType::Creature) => None,
-        f => match class::creature_and(f) {
-            Some(Filter::Subtype(name)) => Some(name.clone()),
-            _ => return Err("engine:mana rider spells".into()),
-        },
-    };
-    let key = RiderKey::Haste(subtype, x.until);
-    rider_units(&x.mana, &key, c, t)?;
-    t.st.rider_note(key, None);
-    Ok(())
-}
-
-/// The words of a rider production: `mana` with the class of `key`'s row.
-fn rider_units(
-    mana: &[(Mana, u8)],
-    key: &RiderKey,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if mana
-        .iter()
-        .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
-    {
-        return Err("compile:mana rider colour".into());
-    }
-    let class = t.st.rider_class(key)?;
-    for &(m, n) in mana {
-        let ty = m as u8;
-        let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
-        let off = c.words.len();
-        c.words.push(u32::from(key) | u32::from(n) << 16);
-        c.adds.push((ty, 0));
-        t.lines
-            .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
+/// Compiles `made`, mana that does something to a spell it is spent on (CR 106.6): each word's class is the mark's row
+/// of the program's table (`Subtypes::rider_class`).
+fn marked(made: &Effect, mark: &Mark, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let key = RiderKey::Mark(mark.clone());
+    classed::line(made, t.st.rider_class(&key)?, c, t)?;
+    // The trigger of one is noted with its place among the granted ones (`effects::table_with`).
+    if !matches!(mark.gives, Gives::Trigger(_)) {
+        t.st.rider_note(key, None);
     }
     Ok(())
 }
@@ -329,14 +282,13 @@ pub(super) fn is_line(e: &Effect) -> bool {
         Effect::AddManaChoice { .. }
             | Effect::AddMana(_)
             | Effect::AddManaMore(_)
-            | Effect::AddManaRider(_)
-            | Effect::AddManaWhenSpent(_)
             | Effect::AddManaCounted { .. }
             | Effect::AddManaCountedEach { .. }
             | Effect::AddManaDifferent(_)
             | Effect::AddManaDifferentMore(_)
             | Effect::AddManaPersists(..)
             | Effect::AddManaOnly(..)
+            | Effect::AddManaMarked(..)
             | Effect::AddManaFor(..)
     )
 }
@@ -347,8 +299,7 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         Effect::AddManaChoice { .. } => super::flow::mana_pick(e, c, t)?,
         Effect::AddMana(list) => super::add_mana(list, c, t),
         Effect::AddManaMore(x) => line(x, c, t)?,
-        Effect::AddManaRider(x) => haste(x, c, t)?,
-        Effect::AddManaWhenSpent(x) => when_spent(x, c, t)?,
+        Effect::AddManaMarked(made, mark) => marked(made, mark, c, t)?,
         Effect::AddManaCounted {
             mana: m,
             per,

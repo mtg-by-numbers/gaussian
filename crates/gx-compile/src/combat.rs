@@ -752,7 +752,17 @@ pub fn attack_me_effect() -> Check {
     }
 }
 
-/// The check a [`Rule::CantAttackYou`], [`Rule::CantBlockUnless`] or [`Rule::CantAttackUnless`]
+/// The check a [`Rule::CantAttackYou`] of a resolved effect compiles to over the live battlefield set `on`,
+/// everyone's creatures (CR 508.1c, 611.2c).
+pub fn attack_where_live(x: &Rule, on: &ObjSet, st: &Subtypes) -> Result<Check, Refusal> {
+    let c = attack_where(x, &IrScope::Objects(on.clone()), 0, st)?;
+    if c.scope != CheckScope::AllCreatures {
+        return Err("engine:attack where effect set".to_owned());
+    }
+    Ok(c)
+}
+
+/// The check a [`Rule::CantAttackYou`], [`Rule::AttackNearest`], [`Rule::CantBlockUnless`] or [`Rule::CantAttackUnless`]
 /// (`CantAttackIf`) over the
 /// static scope `sc` compiles to (CR 508.1c, 802.3a), gated by `flags`
 /// (CR 611.3a). The scope is the static's own subject, as a blocker rule's is
@@ -792,6 +802,7 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
             },
             crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
         ),
+        Rule::AttackNearest => (Kind::AttackNearest, flags, Filter::ANY),
         _ => return Err("engine:attack where scope".to_owned()),
     };
     let mut pips = [0; 8];

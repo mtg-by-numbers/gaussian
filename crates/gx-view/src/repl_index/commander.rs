@@ -114,15 +114,8 @@ pub(super) fn add(
 /// a commander rule, or a seat has designated one (`cmd_card`, set by
 /// `Designate`). At most eight seat reads, once per rebuild (W5-8).
 pub fn game_has(facts: &crate::derive::Facts<'_>) -> bool {
-    use core::mem::offset_of;
-    use gx_state::store::d13_multiplayer::SeatCmdr;
-    const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
     gx_prog::format::format(facts.format).is_some_and(|f| f.commander.is_some())
-        || facts.seats.iter().take(facts.n).any(|s| {
-            s.commander
-                .get(CARD..CARD + 4)
-                .is_some_and(|c| c.iter().any(|&b| b != 0))
-        })
+        || (facts.seats.iter().take(facts.n)).any(gx_state::event::emit::commander::has)
 }
 
 /// Whether entry `e` is a 903.9b entry, which the commander's owner, not

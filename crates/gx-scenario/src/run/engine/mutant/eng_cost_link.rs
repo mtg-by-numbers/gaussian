@@ -7,11 +7,17 @@ group! {
     EngCostLink;
     /// A card exiled to pay a cost is given no link row, so nothing finds it.
     CostExileUnlinked,
+    /// A copy of the spell refers to none of the cards that paid for the original (CR 707.10).
+    CopyForgetsTheCardItsCostExiled,
+    /// Nothing convoked a copy of the spell (CR 707.10).
+    CopyForgetsWhatConvokedItsOriginal,
 }
 
 /// The name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CostExileUnlinked, "cost-exile-unlinked"),
+    (M::CopyForgetsTheCardItsCostExiled, "copy-forgets-the-card-its-cost-exiled"),
+    (M::CopyForgetsWhatConvokedItsOriginal, "copy-forgets-what-convoked-its-original"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -32,9 +38,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-warrior-gives-back-the-card-of-the-hand-it-beheld",
         ],
     ),
+    (
+        M::CopyForgetsTheCardItsCostExiled,
+        &["707.10"],
+        &[
+            "a-real-token-of-a-copied-spell-gives-back-the-card-its-original-exiled-as-a-cost",
+            "a-real-token-gives-back-the-card-that-paid-for-an-original-that-was-countered",
+            "a-real-token-of-a-copied-spell-returns-a-card-that-was-delved-for-its-original",
+            "a-real-token-of-a-copied-spell-returns-the-card-that-was-beheld-for-its-original",
+        ],
+    ),
+    (
+        M::CopyForgetsWhatConvokedItsOriginal,
+        &["707.10"],
+        &["a-real-token-of-a-copied-spell-puts-counters-on-what-convoked-the-original"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CostExileUnlinked, "gx-core::control::cast::cost_link"),
+    (M::CopyForgetsTheCardItsCostExiled, "gx-core::control::cast::cost_link"),
+    (M::CopyForgetsWhatConvokedItsOriginal, "gx-core::control::cast::cost_link"),
 ];

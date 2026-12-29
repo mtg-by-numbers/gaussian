@@ -92,6 +92,7 @@ fn zero_mana(prog: &dyn Program, ab: &Ability<'_>) -> bool {
         return false;
     }
     ab.cost != [0; 8]
+        || ab.priced() & gx_prog::spell::priced::HAD_MANA != 0
         || xcost::count(ab) > 0
         || (!ab.tap && ab.zone == 0 && ab.costs.iter().all(|l| costs::no_payment(l.kind)))
         // Engine point (wrong): `{0}` beside other parts of the cost is no payment.

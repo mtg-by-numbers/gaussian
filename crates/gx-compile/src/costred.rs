@@ -8,14 +8,16 @@
 //! with the program's). A face has at most [`MAX_PER_FACE`] rows, else
 //! `engine:cost modifiers`; a filter on the spell itself ("this spell") is
 //! refused `engine:cost modifier of the spell itself`: a row is read from
-//! the battlefield.
+//! the battlefield. A change of what activated abilities cost is [`abilities`]'.
+
+mod abilities;
 
 use crate::filter::{Refusal, Site, Subtypes};
 use crate::routine::counter;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::costred::{CostMod, Scale, Who};
+use gx_ir::costred::{CostMod, Priced, Scale, Who};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -158,6 +160,15 @@ fn without_self(f: &Filter) -> (Filter, bool) {
     (kept, true)
 }
 
+/// The bits of whose spells or abilities a row changes.
+const fn who_of(who: Who) -> u16 {
+    match who {
+        Who::You => flag::YOU,
+        Who::Opponents => flag::OPPONENTS,
+        Who::All => flag::YOU | flag::OPPONENTS,
+    }
+}
+
 fn pips_of(m: &CostMod) -> Result<Pips, Refusal> {
     let mut pips: Pips = [0; 8];
     for &(colour, n) in &m.pips {
@@ -234,6 +245,7 @@ pub(crate) fn seat_row(
     rows: &mut Rows,
 ) -> Result<(), Refusal> {
     let kept = match m.scale {
+        _ if m.of != Priced::Spells => return Err("engine:seat ability".into()),
         Scale::Fixed => false,
         Scale::Number(_) if !m.increase && m.who == Who::You => true,
         _ => return Err("engine:seat ability".into()),
@@ -319,12 +331,10 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     if m.cond.is_some() {
         return Err(CONDITION.into());
     }
+    if m.of != Priced::Spells {
+        return abilities::row(m, command, st, rows);
+    }
     let pips = pips_of(m)?;
-    let who = match m.who {
-        Who::You => flag::YOU,
-        Who::Opponents => flag::OPPONENTS,
-        Who::All => flag::YOU | flag::OPPONENTS,
-    };
     let (spells, other) = if command {
         without_self(&m.spells)
     } else {
@@ -381,7 +391,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         return Err("engine:cost modifier coloured only".into());
     }
     rows.mods.push(costmod::CostMod {
-        flags: who | flags_of(m, command, other) | by_target | by_number,
+        flags: who_of(m.who) | flags_of(m, command, other) | by_target | by_number,
         per_counter,
         per_type,
         grant,
@@ -391,6 +401,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         nth,
         tally: tally | nth_tally,
         when: 0,
+        which: 0,
     });
     Ok(())
 }

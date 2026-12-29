@@ -1139,3 +1139,33 @@ fn the_place_beside_a_known_card_does_not_tell_which_of_two_equals_is_seen() {
         }
     }
 }
+
+/// CR 401.4: two known creatures of seat 1 go on top of its library at one time, in either order. The messages of the
+/// moves are the same whichever is on top, for every seat and the spectator: seat 1 knows the order by its own answers.
+#[test]
+fn no_move_tells_the_order_of_cards_put_into_a_library() {
+    let field = pack_dest(zone::battlefield(N), Pos::Bottom);
+    let top = pack_dest(zone::library(1), Pos::Top);
+    let told = |who: u8, order: [u16; 2]| {
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let mut nums = Numbers::new(3, 0);
+        let mut tell = |g: &mut St, evs: &[Event]| {
+            let rows: Vec<_> = evs.iter().map(|&e| happen(g, &mut d, e)).collect();
+            follow(&mut nums, g, who, &rows).concat()
+        };
+        for (slot, card) in [(5, 7), (10, 6)] {
+            let made = Event::zone_move(0, slot, field, Cause::Create);
+            tell(&mut g, &[made.with_b(card | 1 << 24)]);
+        }
+        let evs = order.map(|s| {
+            let at = g.obj(s).expect("live").to_u32();
+            Event::zone_move(77, at, top, Cause::Destroy)
+        });
+        tell(&mut g, &evs)
+    };
+    for who in [0, 1, 2, 3, PUBLIC] {
+        let (one, two) = (told(who, [5, 10]), told(who, [10, 5]));
+        assert!(!one.is_empty());
+        assert_eq!(one, two, "reader {who}");
+    }
+}

@@ -101,7 +101,8 @@ fn may_function(
 /// The statics of face `face` of `card`: none for a face-down profile, the copiable values of a
 /// face-down object, which have no text (CR 708.2a, 707.2).
 pub(super) fn statics_of(prog: &dyn Program, card: u16, face: u8) -> &[part::Static] {
-    if face & copy_val::PROFILE != 0 {
+    // A sticker sheet's are those of the objects its stickers are on (`super::sticker`).
+    if face & copy_val::PROFILE != 0 || prog.has_stickers() && prog.sticker_sheet(card).is_some() {
         &[]
     } else {
         prog.statics(card, face)
@@ -299,7 +300,7 @@ fn push_kept(
     walks: bool,
 ) -> Result<(), DeriveError> {
     let before = b.n;
-    push_static_parts(prog, b, st, at, (effect, reserve), walks)?;
+    push_static_parts(prog, b, st, at, (effect, reserve, 0), walks)?;
     if b.n == before {
         b.dyn_codes = codes;
     }
@@ -451,6 +452,9 @@ pub(super) fn add(
         }
         Ok(())
     })?;
+    if prog.has_stickers() {
+        super::sticker::add(b, prog, f, effect, effects)?;
+    }
     b.special |= (u32::from(bases & 0xF != 0) * head::special::CONTROLS)
         | (u32::from(b.dyn_codes != 0) * head::special::DYNAMIC);
     Ok(())

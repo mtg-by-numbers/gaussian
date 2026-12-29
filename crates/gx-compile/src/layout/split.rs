@@ -193,7 +193,7 @@ fn no_colour(cost: &Cost, split: &[(Body, u8)]) -> Result<Option<Part>, Refusal>
     let at = body
         .effects
         .iter_mut()
-        .find(|e| matches!(e, Effect::AddMana(_) | Effect::AddManaWhenSpent(_)));
+        .find(|e| matches!(e, Effect::AddMana(_) | Effect::AddManaMarked(..)));
     *at.ok_or_else(refused)? = Effect::AddMana(types);
     Ok(Some((cost.clone(), body, gx_prog::spell::IDENTITY_NONE)))
 }

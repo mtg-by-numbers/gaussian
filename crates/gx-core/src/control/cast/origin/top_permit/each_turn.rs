@@ -14,11 +14,15 @@
 //! sources give two uses, and where rules that differ both cover a card the
 //! player announces which one they use ([`burn`], CR 601.2a). A rule for any
 //! number of spells (`limited::ANY_NUMBER`) spends nothing.
+//!
+//! A [`kind::PLAY_FROM_YARDS`] rule is the same for one spell each turn out of every player's graveyard,
+//! at its mana cost.
 
 use core::mem::offset_of;
 use core::ops::ControlFlow;
 
-use gx_prog::player_rule::{PlayerRule, kind, limited};
+use gx_prog::player_rule::{PlayerRule, enters, kind, limited, yards};
+use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -33,7 +37,9 @@ use super::{
     FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk,
     entry_as, faces, header_byte, passes_at, spent_of,
 };
+use crate::act::acts_on;
 use crate::control::cast::{Listing, OBJ, PART, SEAT, flag, operand, price};
+use crate::control::step::propose_one;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -49,6 +55,10 @@ pub(super) const BURN: u8 = 0x80;
 pub(super) fn bit(idx: u8) -> u16 {
     1 << (8 + u32::from(idx.min(7)))
 }
+
+/// The zone bits of another player's graveyard, which no [`limited`] rule names: a [`kind::PLAY_FROM_YARDS`] rule
+/// alone reaches it.
+const OTHERS_YARD: u8 = 0x40;
 
 /// What a cast operand of mode `cast_as` and face nibble `face` makes of its
 /// frame, when the face nibble names a limited cast: the face (0), the mark
@@ -68,7 +78,7 @@ pub(super) const fn begin(face: u8, cast_as: u8) -> Option<(u8, u8, u8, u8)> {
 
 /// The permission zone bits of the zone `z` of `seat`, and the cast mode of
 /// a card there.
-fn zone_of(z: u8, seat: u8) -> Option<(u8, u8)> {
+fn zone_of(z: u8, seat: u8, seats: usize) -> Option<(u8, u8)> {
     let n = usize::from(seat);
     if z == zone::library(n) {
         Some((limited::TOP, TOP))
@@ -76,6 +86,8 @@ fn zone_of(z: u8, seat: u8) -> Option<(u8, u8)> {
         Some((limited::HAND, FREE_HAND))
     } else if z == zone::graveyard(n) {
         Some((limited::GRAVE, GRAVE_TYPE))
+    } else if (0..seats).any(|p| z == zone::graveyard(p)) {
+        Some((OTHERS_YARD, GRAVE_TYPE))
     } else {
         None
     }
@@ -89,12 +101,38 @@ fn enters_of(prog: &dyn Program, s: &Src) -> u8 {
         .map_or(0, |r| r.n)
 }
 
+/// Whether a trigger of the permanent of `s` hears that its permission is used.
+pub(super) fn is_heard(prog: &dyn Program, s: &Src) -> bool {
+    s.kind == kind::PLAY_LIMITED && enters_of(prog, s) & enters::HEARD != 0
+}
+
+/// `seat` used the permission of `src` for `card`, which the permanent's trigger hears (CR 603.12); it is put on
+/// the stack after the card is cast or played (CR 603.3).
+pub(super) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (src, card): (ObjRef, u32),
+) -> Result<(), StepError> {
+    // Engine point (CR 603.12): wrong, nothing hears that a permission was used.
+    if acts_on::heard(cx.env.derive.prog) && !gx_state::mutant::on("permission-used-unheard") {
+        let at = cx.g.regions().control.top;
+        let ev = acts_on::event(act_kind::PERMISSION_USED, seat, (src.to_u32(), card));
+        propose_one(cx, at, ev)?;
+    }
+    Ok(())
+}
+
 /// The wrong engine offers the cast on any turn.
 fn any_turn() -> bool {
     gx_state::mutant::on("limited-permit-any-turn")
 }
 
 fn want_limited(r: &PlayerRule, zbits: u8, free: bool, mine: bool, any_turn: bool) -> bool {
+    if r.kind == kind::PLAY_FROM_YARDS {
+        // Engine point (CR 601.3): wrong, the permission is of its player's own graveyard.
+        let reached = zbits == OTHERS_YARD && !gx_state::mutant::on("yards-permit-of-ones-own");
+        return !free && r.n & yards::LAND == 0 && (reached || zbits == limited::GRAVE);
+    }
     r.kind == kind::PLAY_LIMITED
         && limited::zone(r.n) == zbits
         && (r.n & limited::FREE != 0) == free
@@ -128,7 +166,7 @@ fn usable<G: EmitStore + ?Sized>(
 }
 
 /// Whether a rule with an unspent use lets `seat` cast `card` face down from
-/// its graveyard for a cost, now (CR 601.3, 708.4). A rule that lets a card be
+/// a graveyard for a cost, now (CR 601.3, 708.4). A rule that lets a card be
 /// cast without paying its mana cost is none: that and the {3} of the
 /// face-down cast are both alternative costs (CR 118.9a).
 pub(super) fn covers_down_listed<
@@ -145,6 +183,11 @@ pub(super) fn covers_down_listed<
     (slot, card): (u16, u16),
 ) -> bool {
     let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let z = r.slots.get(usize::from(slot)).map(|s| s.zone);
+    let Some((zbits, _)) = z.and_then(|z| zone_of(z, seat, r.n)) else {
+        return false;
+    };
     let entry = down::entry(cx, seat, (slot, card));
     let (mine, any) = (
         header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
@@ -154,7 +197,7 @@ pub(super) fn covers_down_listed<
         cx,
         memo,
         seat,
-        |r| want_limited(r, limited::GRAVE, false, mine, any),
+        |r| want_limited(r, zbits, false, mine, any),
         |g, s| {
             if usable((prog, g), seat, ((slot, card, 0), entry), true, s).is_some() {
                 ControlFlow::Break(())
@@ -205,7 +248,8 @@ pub(super) fn push<
         return true;
     }
     let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
-    let yard = z == Some(zone::graveyard(usize::from(seat)));
+    let n = cx.g.regions().n;
+    let yard = (0..n).any(|p| z == Some(zone::graveyard(p)));
     for (i, f, _) in faces::others(prog, (card, yard)) {
         // CR 702.102a: fused only from a hand.
         if f == 0 && z != Some(zone::hand(usize::from(seat))) {
@@ -242,7 +286,8 @@ fn face<
         cx.g.regions()
             .slots
             .get(usize::from(slot))
-            .and_then(|s| zone_of(s.zone, seat))
+            .map(|s| s.zone)
+            .and_then(|z| zone_of(z, seat, cx.g.regions().n))
     else {
         return true;
     };
@@ -348,11 +393,15 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     else {
         return Ok((list, n));
     };
-    let Some((zbits, _)) = zone_of(z, seat) else {
+    let Some((zbits, _)) = zone_of(z, seat, cx.g.regions().n) else {
         return Ok((list, n));
     };
     cx.pull(ViewId::Chars)?;
-    let f = faces::marked(prog, (card, zbits == limited::GRAVE), mark);
+    let f = faces::marked(
+        prog,
+        (card, matches!(zbits, limited::GRAVE | OTHERS_YARD)),
+        mark,
+    );
     let (mine, any) = (
         header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
         any_turn(),
@@ -419,9 +468,13 @@ fn drop_dominated(list: &mut [Use; MOST], n: usize) -> usize {
 fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: Use,
+    (seat, card): (u8, ObjRef),
 ) -> Result<(), StepError> {
-    if u.enters != 0 {
-        price::give_enters(cx, u.enters)?;
+    if u.enters & !enters::HEARD != 0 {
+        price::give_enters(cx, u.enters & !enters::HEARD)?;
+    }
+    if u.enters & enters::HEARD != 0 {
+        heard(cx, seat, (u.src, card.to_u32()))?;
     }
     let Some(row) = u.row else {
         return Ok(());
@@ -451,7 +504,7 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return cx.set(at + PART, 1, u64::from(mark));
     }
     match list.first() {
-        Some(u) if n > 0 => spend(cx, *u),
+        Some(u) if n > 0 => spend(cx, *u, (seat, obj)),
         _ => Ok(()),
     }
 }
@@ -506,6 +559,6 @@ pub(in crate::control::cast) fn answer<
     let Some(u) = list.iter().take(n).find(named) else {
         return Err(StepError::OutOfRange);
     };
-    spend(cx, *u)?;
+    spend(cx, *u, (seat, obj))?;
     cx.set(f.at as usize + PART, 1, 0)
 }

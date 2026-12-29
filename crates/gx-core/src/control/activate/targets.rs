@@ -466,16 +466,9 @@ pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         crate::trigger::becomes_target::committed(cx, ObjRef::from_u32(raw), seat)?;
         // CR 602.2: heard once the costs are paid. Costs one bit test while nothing hears it.
         if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED != 0 {
-            let does = |ab: Ability<'_>| {
-                ab.costs
-                    .iter()
-                    .any(|l| l.part().does == gx_prog::part::Does::Loyalty)
-            };
-            let sort = match super::frame_ability(cx, f) {
-                Some(ab) if does(ab) => gx_prog::spell::ability_sort::LOYALTY,
-                Some(ab) => cx.env.derive.prog.ability_sort(ab.effect.routine),
-                None => 0,
-            };
+            let prog = cx.env.derive.prog;
+            let sort =
+                super::frame_ability(cx, f).map_or(0, |ab| costs::reduce::sort_of(prog, &ab));
             crate::trigger::activated::heard(cx, ObjRef::from_u32(raw), seat, sort)?;
         }
     }

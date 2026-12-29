@@ -25,6 +25,8 @@ fn belongs(ev: &Event) -> bool {
         Some(K::DeclareAttacker) => {
             crate::act::joins::is(ev) && !gx_state::mutant::on("arrival-marker-ranked-alone")
         }
+        // What says that the card in front of it waits for its place in a library (CR 401.4).
+        Some(K::Shuffle) => crate::act::placed::is(ev),
         _ => false,
     }
 }
@@ -203,7 +205,9 @@ fn later_choice(rows: &Rows<'_>) -> Option<usize> {
     use crate::act::entering::chosen::{ahead_pending, pending};
     let slot = |ev: &Event| ev.a as u16;
     let all = rows.rows();
-    let mark = all.iter().position(|r| pending(r) && !ahead_pending(r))?;
+    // The order of cards that go into a library is asked once every replacement has applied (CR 401.4): it is no stop.
+    let asks = |r: &Event| pending(r) && !ahead_pending(r) && !crate::act::placed::is(r);
+    let mark = all.iter().position(asks)?;
     let me = all.get(mark).map(slot);
     // Engine point (CR 101.4, wrong): the players behind order their rows first.
     if all.iter().all(|r| Some(slot(r)) == me)

@@ -550,6 +550,7 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
             ..Entry::default()
         })),
         Ability::CostMod(Box::new(CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::Type(CardType::Creature),
             pips: vec![(None, 1)],
@@ -624,6 +625,7 @@ fn a_replacement_has_its_level() {
 fn a_cost_change_has_its_level() {
     let less = |ty| {
         Ability::CostMod(Box::new(CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::Type(ty),
             pips: vec![(None, 1)],

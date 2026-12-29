@@ -1,0 +1,53 @@
+# The trigger of the mana of f76bcbfe-483f-4e63-8425-76feca1abf3e is on the stack above the spell.
+# p2 counters the spell in answer, and the trigger copies it all the same, as it last was (CR
+# 603.7a, 608.2h, 707.10).
+scenario a-real-goggles-trigger-copies-a-spell-that-was-countered
+cites 106.6 608.2h
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Goggles" oracle f76bcbfe-483f-4e63-8425-76feca1abf3e
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Stand-in Goggles" as @g
+card p1 hand "Stand-in Dart" as @s
+card p2 hand "Stand-in No" as @no
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+p1 cast @s target p2
+p1 pass
+p2 cast @no target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 17
+stack 0

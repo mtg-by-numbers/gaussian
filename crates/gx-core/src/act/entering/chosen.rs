@@ -76,12 +76,14 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
 }
 
 /// Whether `ev` is a mark row still waiting for its controller's answer, or
-/// an Aura's host row still waiting for its choice (CR 303.4f), or what an entering creature attacks (508.4).
+/// an Aura's host row still waiting for its choice (CR 303.4f), what an entering creature attacks (508.4), or a card's
+/// place in a library (401.4).
 #[inline(always)]
 pub(crate) fn pending(ev: &Event) -> bool {
     (ev.kind == K::LinkSet as u8
         || ev.kind == K::Attach as u8
-        || ev.kind == K::DeclareAttacker as u8)
+        || ev.kind == K::DeclareAttacker as u8
+        || ev.kind == K::Shuffle as u8)
         && waits(ev)
 }
 

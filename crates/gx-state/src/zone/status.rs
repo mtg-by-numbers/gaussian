@@ -29,6 +29,9 @@ pub const PILE_DOWN: u16 = 1 << 11;
 /// Dealt damage by a source with deathtouch since damage was last cleared
 /// (CR 704.5h; facet `DEATHTOUCHED`, written by `MarkDamage` and `ClearDamage`).
 pub const DEATHTOUCHED: u16 = 1 << 12;
+/// A sticker is on it (CR 123.4; facet `STICKERS`): written by `StickerPut` and, as the sticker rows themselves
+/// are, by the move that takes the object to another zone (CR 123.5).
+pub const STICKERED: u16 = 1 << 13;
 /// The bits a zone move keeps: what the object is, not what happened to
 /// it. A token stays a token until it ceases to exist (CR 111.7, 111.8),
 /// and a spell copy stays a copy (CR 707.10a).

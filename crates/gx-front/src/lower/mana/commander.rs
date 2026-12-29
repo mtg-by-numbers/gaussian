@@ -33,3 +33,25 @@ pub(super) fn shares_commander_type(f: &Value) -> bool {
     };
     (commander(x) && mine(y)) || (commander(y) && mine(x))
 }
+
+/// Whether `n` is the times the spell it is said of was cast from the command zone this game (CR 903.8), the cast that
+/// is under way included.
+pub(super) fn command_casts(n: &Value) -> bool {
+    let h = args(args(n));
+    let of = field(field(h, "event"), "Filtered");
+    let from = field(of, "condition");
+    let cast = field(field(of, "event"), "Spell");
+    let spells = field(cast, "spells");
+    let says = |v: &Value, k: &str, w: &str| field(v, k).str() == Some(w);
+    kind(n) == Some("Number")
+        && kind(args(n)) == Some("EventHistory")
+        && says(h, "measure", "Occurrences")
+        && says(h, "window", "ThisGame")
+        && kind(from) == Some("WasCastFrom")
+        && kind(field(args(from), "object")) == Some("EventSubject")
+        && says(args(from), "zone", "Command")
+        && says(cast, "event", "Cast")
+        && kind(field(cast, "players")) == Some("All")
+        && kind(spells) == Some("SameCard")
+        && kind(args(spells)) == Some("Affected")
+}

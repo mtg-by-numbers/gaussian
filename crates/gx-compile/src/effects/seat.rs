@@ -190,7 +190,7 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
     let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
         _ if matches!(r.what(), kind::CANT_CAST | kind::CANT_ACTIVATE) => true,
         // CR 611.2c: asked of a permanent as the legend rule looks at it (`names_object`).
-        _ if r.what() == kind::NO_LEGEND_RULE => true,
+        _ if matches!(r.what(), kind::NO_LEGEND_RULE | kind::TARGETABLE_DESPITE) => true,
         kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA | kind::DECIDES_BLOCKS => true,
         // Hexproof is a row of the turn (`crate::routine::turn_rule`).
         kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
@@ -201,6 +201,8 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
     };
     if !face.repl_conds.is_empty()
         || !rules.iter().all(known)
+        // An effect has no permanent that names a player.
+        || rules.iter().any(|r| r.names_player())
         || rules.is_empty() == face.cost_mods.mods.is_empty()
     {
         return Err("engine:seat ability".into());

@@ -133,6 +133,7 @@ pub(crate) mod sacrifice;
 mod sacrifice_any;
 mod seam;
 mod shield;
+mod sticker;
 mod target_sum;
 pub(crate) mod targets;
 pub use carries::carries_group;
@@ -570,6 +571,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => play_shown::play(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
+        Effect::PutSticker(x) => sticker::put(x, c, t)?,
         Effect::TurnRule(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }

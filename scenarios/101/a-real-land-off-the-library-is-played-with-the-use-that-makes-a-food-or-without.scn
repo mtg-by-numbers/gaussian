@@ -1,0 +1,43 @@
+# Another permanent lets the player play any land from there. The player says which permission it is (CR 601.3): without the use no Food
+# comes, and the use is left for the spell that is on top next.
+scenario a-real-land-off-the-library-is-played-with-the-use-that-makes-a-food-or-without
+cites 101.1
+source cr-rule 101.1
+seats 4
+format commander
+tag oracle multiplayer permission trigger token library
+def "Fourth Guest" oracle c19fdee3-5fbc-4e2d-ac23-85b46eacafdc
+def "Top Farmer" oracle 46779609-4fa7-4fd2-b5b4-7d4d749339e6
+def "Metal Wood" oracle 8b4aa971-b919-4750-8388-33d4f42c9280
+def "Free Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Fourth Guest" as @a
+card p1 battlefield "Top Farmer" as @f
+card p1 library "Metal Wood" as @c1
+card p1 library "Free Flyer" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @c1
+
+[actions]
+p1 play @c1
+
+[expect]
+zone @c1 battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 artifact
+castable-as @c2 top-limited

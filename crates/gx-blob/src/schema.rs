@@ -79,8 +79,10 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// spell keeps which kinds of source its mana came from, a cost row counts for the next spell of its player alone, the
 /// question about a card drawn first names the permanent that asks, a creature that enters attacking may wait for the
 /// player it attacks, an added phase that was used gives its place back, and
-/// what holds in the next turn or combat phase of its object's controller asks who that is by then).
-pub const HISTORY_REV: u16 = 21;
+/// what holds in the next turn or combat phase of its object's controller asks who that is by then; 22: stickers on
+/// objects have rows of their own and a player has tickets, a use of a permission to play is an act, and a permanent
+/// says whose pool holds the mana it made).
+pub const HISTORY_REV: u16 = 22;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

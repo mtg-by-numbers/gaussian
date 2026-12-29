@@ -23,6 +23,7 @@ pub(in crate::control) use attacks::subject;
 mod copy;
 pub(super) mod counters;
 pub(super) mod devour;
+mod placing;
 mod price;
 pub(super) mod tribute;
 mod turn;
@@ -90,7 +91,9 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             crate::act::entering::chosen::own_asked(&mv, &ev).then_some((i, link))
         });
     }
-    let any = first_mark(cx, f, (&o, k), |ev| asks(ev, false))?;
+    // The order of cards that go into a library waits until every replacement has applied (CR 401.4, 616.1).
+    let late = |ev: &Event| ahead && crate::act::placed::is(ev);
+    let any = first_mark(cx, f, (&o, k), |ev| asks(ev, false).filter(|_| !late(ev)))?;
     if !ahead {
         return Some(any);
     }
@@ -141,7 +144,11 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
 ) -> Option<u8> {
     let o = Off::at(G::SLOTS);
-    let me = frame_row(cx, f, &o, row).a;
+    let mark = frame_row(cx, f, &o, row);
+    if crate::act::placed::is(&mark) {
+        return Some(mark.seat());
+    }
+    let me = mark.a;
     let slot = gx_state::store::ObjRef::from_u32(me).slot;
     for i in (0..row).rev() {
         let m = frame_row(cx, f, &o, i);
@@ -267,7 +274,9 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if crate::act::entering::picks::is_pick(link) {
         return devour::run(cx, f, (row, link, seat));
     }
-    if link == crate::act::entering::aura::HOST_TAG && attacks::alone(cx, f, row)? {
+    if link == crate::act::entering::aura::HOST_TAG
+        && (attacks::alone(cx, f, row)? || placing::settled(cx, f, row)?)
+    {
         return Ok(Flow::Continue);
     }
     if link == crate::chosen::TRIBUTE_LINK {
@@ -593,8 +602,12 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = Off::at(G::SLOTS);
     let at = packed::spot(cx.g, f, &o, row)? + 8;
     if link == crate::act::entering::aura::HOST_TAG {
-        if crate::act::joins::asked(&frame_row(cx, f, &o, row)) {
+        let mark = frame_row(cx, f, &o, row);
+        if crate::act::joins::asked(&mark) {
             return attacks::answer(cx, f, row, u32::from(value));
+        }
+        if crate::act::placed::is(&mark) {
+            return placing::answer(cx, f, row, u32::from(value));
         }
         return answer_host(cx, f, (row, at), value);
     }
@@ -898,7 +911,8 @@ pub(in crate::control) fn host_choice<
     Some((row, mark_seat(cx, f, row)?))
 }
 
-/// Runs `each` on everything the entering creature of the pending row `row` may attack ([`attacks::list`]), or on
+/// Runs `each` on everything the entering creature of the pending row `row` may attack ([`attacks::list`]), on
+/// every card that waits with it for a place in a library ([`placing::list`]), or on
 /// every legal host of the Aura whose pending host row is
 /// staged at `row` of `f`, for `seat`, the player it enters under (CR 303.4f),
 /// as a target operand (`legal::operand::target`): players in seat order, then
@@ -917,6 +931,9 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let ev = frame_row(cx, f, &o, row);
     if crate::act::joins::asked(&ev) {
         return attacks::list(cx, each);
+    }
+    if crate::act::placed::is(&ev) {
+        return Some(placing::list(cx, f, row, each));
     }
     let own = ev.a;
     let si = usize::from(gx_state::store::ObjRef::from_u32(own).slot);
