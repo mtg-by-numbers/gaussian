@@ -45,3 +45,4 @@ p1 pass
 zone @three exile
 zone @spell stack
 count p2 stack 1
+decision p2 priority main1

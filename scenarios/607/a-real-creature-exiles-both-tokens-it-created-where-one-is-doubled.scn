@@ -6,6 +6,7 @@ source cr-rule 607.2c
 seats 4
 format commander
 tag oracle multiplayer
+engine-only "the creatures enter by an op: a cast would add nothing to what their entering triggers"
 def "Fay Tinker" oracle 7dda40f2-7b5f-479c-86b6-8bc11fff9f4a
 def "Double Up" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0

@@ -6,6 +6,7 @@ source cr-rule 106.6
 seats 4
 format duel
 tag cast mana oracle
+engine-only "the mana comes by an op and only what is offered afterwards matters: no cast takes part"
 def "Stand-in Augur" oracle 0507a9d2-cbad-4a7b-b888-fbd5ac1ed02f
 def "Stand-in Egotist" oracle 455cbf35-f340-4f1f-a331-5b082c9034ec
 

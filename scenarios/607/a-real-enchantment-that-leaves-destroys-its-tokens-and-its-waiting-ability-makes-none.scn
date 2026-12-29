@@ -6,6 +6,7 @@ source cr-rule 607.2c
 seats 4
 format commander
 tag oracle multiplayer
+engine-only "the enchantment leaves and enters by an op: a cast would add nothing to what its leaving does"
 def "Grave Steps" oracle 9aaf1149-eccb-434a-a1a7-14b93fa50141
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
