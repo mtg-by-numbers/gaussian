@@ -41,6 +41,7 @@
 //! to put the counters on (CR 701.37a, 608.2b). A monstrosity in a batch
 //! refuses by name.
 
+mod attraction;
 mod chosen;
 mod suspect;
 mod time_travel;
@@ -90,6 +91,8 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Exploit => chosen::exploit(c, t),
         KeywordAct::Did(p, deed) => super::acts::line(p, *deed, t),
         KeywordAct::Evolve(n) => super::acts::evolve(n, c, t),
+        KeywordAct::OpenAttraction(p) => attraction::open(p, t),
+        KeywordAct::RollToVisit(p) => attraction::roll(p, t),
         KeywordAct::Suspect(s) => suspect::suspect(s, c, t),
         KeywordAct::Unsuspect(s) => suspect::unsuspect(s, c, t),
         KeywordAct::AttachChosen { .. } => super::attach::chosen(a, false, c, t),

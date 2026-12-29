@@ -52,7 +52,7 @@ pub(super) use entry::entry_except;
 use entry::entry_run;
 pub(super) use entry::tribute::options as tribute_options;
 pub(super) use entry::{ahead_chapters, asked_link};
-pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
+pub(super) use entry::{copy_choice, copy_options, host_choice, hosts, subject};
 use legal::{chance_cost, check_entry, own_open};
 pub use legal::{choices, enumerate, has_own_cand};
 pub(crate) use ran::{already, amount as damage_before, cause, replaced, resolves};

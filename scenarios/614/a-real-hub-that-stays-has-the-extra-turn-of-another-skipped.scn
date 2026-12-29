@@ -1,0 +1,51 @@
+# p1 destroys p3's artifact (fe2afa18): exiled, it adds an extra turn for p3 (CR 614.6). p2 has another one, so the turn is skipped as it would begin
+# for its own: the next turn is p2's, in turn order. The artifact is destroyed, and exiled, once that is past, and its own extra turn is taken.
+scenario a-real-hub-that-stays-has-the-extra-turn-of-another-skipped
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Still Hub" oracle fe2afa18-54d0-4595-af27-256398793a42
+def "Wreck" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p2 battlefield "Still Hub" as @h
+card p3 battlefield "Still Hub" as @i
+card p1 battlefield "Red Land" x 2
+card p1 hand "Wreck" as @k
+card p1 hand "Wreck" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @k target @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @i exile
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+decision p1 priority upkeep

@@ -18,7 +18,7 @@ pub(super) fn spell_fact(
     watches: &mut Vec<Watch>,
     st: &Subtypes,
 ) -> Result<Option<(u8, u16)>, Refusal> {
-    let own = of_spell(n);
+    let own = of_spell(n, st)?;
     if own.is_some() {
         return Ok(own);
     }
@@ -68,16 +68,19 @@ fn opponents_with(who: &gx_ir::players::Who) -> Option<u16> {
     }
 }
 
-fn of_spell(n: &Value) -> Option<(u8, u16)> {
+fn of_spell(n: &Value, st: &Subtypes) -> Result<Option<(u8, u16)>, Refusal> {
     use gx_ir::arith::Expr;
     use gx_prog::enter::counted;
     use gx_prog::filter::mana_spent;
     let Value::Expr(x) = n else {
-        return matches!(n, Value::Kicks).then_some((counted::KICKS, 0));
+        return Ok(matches!(n, Value::Kicks).then_some((counted::KICKS, 0)));
     };
-    match &**x {
+    Ok(match &**x {
         Expr::ConvokeCount(ObjRef::Source) => Some((counted::CONVOKED, 0)),
         Expr::ManaSpent(ObjRef::Source, mask) => Some((counted::MANA_SPENT, (*mask).into())),
+        Expr::ManaSpentFrom(ObjRef::Source, f) => {
+            Some((counted::MANA_SPENT, st.mana_source(f)?.into()))
+        }
         Expr::ManaSpentColours(ObjRef::Source) => {
             Some((counted::MANA_SPENT, mana_spent::COLOURS.into()))
         }
@@ -85,7 +88,7 @@ fn of_spell(n: &Value) -> Option<(u8, u16)> {
             Some((counted::MANA_SPENT, mana_spent::MAX_COLOUR.into()))
         }
         _ => None,
-    }
+    })
 }
 
 /// The tally id of `h` over the players `p`, with the flag that says whose. A tally the engine

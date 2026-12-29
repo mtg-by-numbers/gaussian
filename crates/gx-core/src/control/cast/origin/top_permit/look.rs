@@ -1,7 +1,8 @@
 //! `gx-core::control::cast::origin::top_permit::look`: the look at the top card
 //! of the library that a static permission gives its seat (CR 401.5, 701.20), and the cards that players
 //! play with revealed or others' face-down creatures that a player may look at (`kind::SHOWN`; CR 401.5,
-//! 402.3, 708.5): the one place that shows cards for a static.
+//! 402.3, 708.5), or the cards in exile that one may look at (CR 406.3, 607.2a): the one place that shows
+//! cards for a static.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
@@ -16,6 +17,7 @@ use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 
+use super::super::exile_rule::{names, nth_rule};
 use super::Src;
 use crate::control::combat::ty::CREATURE;
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, player_rules};
@@ -102,6 +104,9 @@ fn look_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if sight.faces != 0 {
         face_down(cx, sight.faces, &mut batch)?;
     }
+    if sight.exiled != 0 {
+        exiled(cx, sight.exiled, &mut batch)?;
+    }
     Ok(())
 }
 
@@ -133,6 +138,43 @@ fn face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .is_some_and(|e| chars::types(&e) & CREATURE != 0)
         {
             show(cx, (z, at), want, batch)?;
+        }
+    }
+    Ok(())
+}
+
+/// Shows each card in exile that a rule of a seat of `seats` names to that seat alone (CR 406.3, 607.2a). It
+/// stays known when the rule ends, and the seat that has the permanent next sees it too.
+#[cold]
+#[inline(never)]
+fn exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seats: u32,
+    batch: &mut Option<u16>,
+) -> Result<(), StepError> {
+    let n = cx.g.regions().n;
+    let z = zone::exile(n);
+    let is = |r: &PlayerRule| r.what() == kind::SHOWN && r.n & shown::EXILED != 0;
+    // Engine point (CR 406.3): wrong, every player looks at them.
+    let by_all = gx_state::mutant::on("exiled-looked-at-by-all");
+    for seat in (0..n as u8).filter(|s| seats & 1 << s != 0) {
+        let want = if by_all { (1 << n) - 1 } else { 1 << seat };
+        let mut nth = 0;
+        while let Some((r, src)) = nth_rule(cx, seat, nth, is) {
+            nth += 1;
+            for at in 0.. {
+                let w = cx.g.regions();
+                let Some(&slot) = zone::segment(w.order, w.zones, w.index, z).get(at) else {
+                    break;
+                };
+                let known = w
+                    .slots
+                    .get(usize::from(slot))
+                    .map_or(0, |s| u32::from(s.known));
+                if known & want != want && names(cx, seat, (&r, src), slot) {
+                    show(cx, (z, at), want, batch)?;
+                }
+            }
         }
     }
     Ok(())
@@ -206,6 +248,8 @@ struct Sight {
     hands: u32,
     /// The seats that look at the face-down creatures of others.
     faces: u32,
+    /// The seats that look at cards in exile.
+    exiled: u32,
 }
 
 impl Sight {
@@ -273,7 +317,9 @@ impl Sight {
                 }
             })
             .fold(0, |m, s| m | 1 << s);
-        if rule.n & shown::FACE_DOWN != 0 {
+        if rule.n & shown::EXILED != 0 {
+            self.exiled |= whom;
+        } else if rule.n & shown::FACE_DOWN != 0 {
             self.faces |= whom;
         } else if rule.n & shown::ALONE != 0 {
             self.looks |= whom;

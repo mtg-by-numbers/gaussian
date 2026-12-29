@@ -184,6 +184,43 @@ fn what_a_rule_changes_for_its_player_is_one_rule_each() {
     assert_eq!(refused(&bonus(0)), "shape:surveil bonus");
 }
 
+/// CR 121.2, 701.20a: the first card drawn in each turn, or in each turn of the player alone, is revealed, or may
+/// be; turns of anybody else refuse.
+#[test]
+fn a_rule_reveals_the_first_card_of_every_turn_or_of_ones_own() {
+    let of = |turns: &str, may: bool| {
+        let c = format!(r#"{{"RevealDraws":{{"first_during":{turns},"optional":{may}}}}}"#);
+        statics(YOU, &[&player_rule_change(&c)])
+    };
+    let one = |who: &str| format!(r#"{{"kind":"{who}","args":{{"kind":"AbilityController"}}}}"#);
+    let all = r#"{"kind":"All"}"#.to_string();
+    for (turns, own_turn) in [(all, false), (one("One"), true)] {
+        for may in [false, true] {
+            let rule = Rule::RevealFirstDraw { own_turn, may };
+            assert_eq!(changes(&of(&turns, may)), vec![seat_rule(rule)]);
+        }
+    }
+    assert_eq!(refused(&of(&one("OpponentsOf"), false)), "shape:whose turns a drawn card is revealed in");
+}
+
+/// CR 508.1d: a player attacks with at least one creature; another number or other creatures refuse.
+#[test]
+fn a_rule_has_a_player_attack_with_one_creature() {
+    let of = |n: u8, who: &str, whom: &str| {
+        let c = format!(
+            r#"{{"MustAttack":{{"attackers":{{"kind":"CardType","args":"{who}"}},"count":["GreaterOrEqual",{{"kind":"Constant","args":{n}}}],"defenders":{whom}}}}}"#
+        );
+        statics(YOU, &[&player_rule_change(&c)])
+    };
+    let mine = r#"{"PlayersAndPlaneswalkers":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    for (whom, you) in [(r#""Any""#, false), (mine, true)] {
+        let rule = Rule::AttacksWithOne { you };
+        assert_eq!(changes(&of(1, "Creature", whom)), vec![seat_rule(rule)]);
+        assert_eq!(refused(&of(2, "Creature", whom)), "shape:who must attack");
+        assert_eq!(refused(&of(1, "Artifact", whom)), "shape:who must attack");
+    }
+}
+
 /// CR 502.3: "can't untap more than one land" is a number and what it counts.
 #[test]
 fn an_untap_limit_is_a_constant_of_some_permanents() {

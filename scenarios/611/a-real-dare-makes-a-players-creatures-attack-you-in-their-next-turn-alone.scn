@@ -1,0 +1,78 @@
+# CR 611.2a, 508.1d: during the next turn of p3 their creatures attack p1 if able. In the turn of p2 nothing is asked of anyone. In the turn of p3 the bear
+# can attack p1 and no other player, and has to. In the turn of p3 after that it may stay home.
+scenario a-real-dare-makes-a-players-creatures-attack-you-in-their-next-turn-alone
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag combat requirement duration oracle multiplayer
+def "Loud Dare" oracle 24cf7fad-233b-49fd-b2a1-a29e3e30041c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 hand "Loud Dare" as @s
+card p1 battlefield "Blue Isle"
+card p2 battlefield "Plain Bear" as @b2
+card p3 battlefield "Plain Bear" as @b3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered attack @b2 p1
+offered attack @b2 p3
+done-offered
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+offered attack @b3 p1
+not-offered attack @b3 p2
+not-offered attack @b3 p4
+decision p3 attackers attackers
+done-not-offered
+
+[actions]
+p3 attack @b3 p1
+p3 pass-to p4 upkeep
+p4 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 38
+offered attack @b3 p1
+offered attack @b3 p2
+decision p3 attackers attackers
+done-offered

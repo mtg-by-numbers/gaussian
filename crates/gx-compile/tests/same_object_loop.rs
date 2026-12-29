@@ -19,6 +19,7 @@ use gx_prog::op::Opcode;
 
 fn sorcery(body: Body) -> Card {
     Card {
+        lights: 0,
         types: vec![CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),

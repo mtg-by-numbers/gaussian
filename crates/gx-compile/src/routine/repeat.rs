@@ -39,7 +39,10 @@ pub(super) fn line(
         Effect::CreateTokens(_) | Effect::Proliferate(_) | Effect::AddPart { .. } => true,
         Effect::KeywordAct(k) => matches!(
             **k,
-            KeywordAct::TimeTravel | KeywordAct::Did(..) | KeywordAct::ExtraTurn(_)
+            KeywordAct::TimeTravel
+                | KeywordAct::Did(..)
+                | KeywordAct::ExtraTurn(_)
+                | KeywordAct::OpenAttraction(_)
         ),
         _ => false,
     };

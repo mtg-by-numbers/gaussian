@@ -66,7 +66,11 @@ impl Of<'_> {
                     let every = of.keywords & kw::CHANGELING != 0;
                     let printed = filter::object_subtypes(prog.subtypes(card, face));
                     c.subtypes = chars::filter_subtypes(prog, printed, every, f);
-                    c.family = f.family_byte(chars::families(prog, card, face));
+                    // Engine point (CR 106.6): wrong, a keyword without a bit of its own is not read.
+                    c.family = match gx_state::mutant::on("mana-reads-no-keyword-word") {
+                        true => f.family_byte(chars::families(prog, card, face)),
+                        false => chars::face_family(prog, f, card, face),
+                    };
                     c.printed = prog.printed_abilities(card, face);
                     if of.keywords != 0 {
                         c.printed |= filter::atom::printed::ANY;

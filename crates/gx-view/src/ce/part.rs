@@ -588,6 +588,11 @@ pub trait Program {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         &[]
     }
+    /// The questions the program's cards ask about where mana came from ("mana from a Treasure was spent"), at
+    /// most [`gx_prog::mana_rider::SOURCES`]: question `k` is what the source must be. Empty by default.
+    fn mana_sources(&self) -> &[gx_prog::filter::Filter] {
+        &[]
+    }
     /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
     /// parts): a fact of the program, so the layer walk runs no rules sweep
     /// and combat reads no rule bit when false (CR 613.11). False by default.

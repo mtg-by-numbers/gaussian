@@ -248,6 +248,9 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
             Err(shape("day or night actor"))
         });
     }
+    if let Some(r) = super::attraction::action(field(a, "actor"), act) {
+        return Some(r);
+    }
     let k @ ("BecomeMonarch" | "Venture" | "Learn" | "TakeInitiative") = act.str()? else {
         return None;
     };

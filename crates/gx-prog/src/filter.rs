@@ -380,6 +380,14 @@ impl Filter {
             .any(|c| c.mask & MASK != 0)
     }
 
+    /// Whether a clause tests who owns the candidate ([`sig::OWNER`]), so a card listed before it is
+    /// cast must be given its own owner (CR 108.3): one pass over the clauses.
+    pub fn reads_owner(&self) -> bool {
+        const MASK: u128 = 0xff << sig::OWNER;
+        let mut clauses = self.clauses.iter().take(usize::from(self.n));
+        clauses.any(|c| c.mask & MASK != 0 || patch::has_owner(c.patch))
+    }
+
     /// Whether an atom tests the commander marker, so [`Candidate::commander`]
     /// must be filled (CR 903.3): one bit test, and a decoded filter answers too.
     pub const fn reads_commander(&self) -> bool {

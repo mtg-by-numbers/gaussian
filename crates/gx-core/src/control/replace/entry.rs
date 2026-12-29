@@ -18,6 +18,8 @@ use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::legal::operand::{OBJECT_BASE, Ref};
 use crate::replace::{self as repl, Rows};
 
+mod attacks;
+pub(in crate::control) use attacks::subject;
 mod copy;
 pub(super) mod counters;
 pub(super) mod devour;
@@ -58,7 +60,7 @@ fn plain_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The link of `ev` when it is a mark row of a batch that waits for its answer; `ahead`: at the `AHEAD` stage.
 #[inline(always)]
 pub(super) fn asks(ev: &Event, ahead: bool) -> Option<u16> {
-    if !ahead && crate::act::entering::aura::host_pending(ev) {
+    if !ahead && crate::act::entering::aura::object_pending(ev) {
         return Some(crate::act::entering::aura::HOST_TAG);
     }
     crate::act::entering::chosen::link_of(ev).filter(|_| {
@@ -264,6 +266,9 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let seat = mark_seat(cx, f, row).filter(|&s| choose::has(live, s) && usize::from(s) < seats);
     if crate::act::entering::picks::is_pick(link) {
         return devour::run(cx, f, (row, link, seat));
+    }
+    if link == crate::act::entering::aura::HOST_TAG && attacks::alone(cx, f, row)? {
+        return Ok(Flow::Continue);
     }
     if link == crate::chosen::TRIBUTE_LINK {
         return tribute::run(cx, f, (row, seat));
@@ -588,6 +593,9 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = Off::at(G::SLOTS);
     let at = packed::spot(cx.g, f, &o, row)? + 8;
     if link == crate::act::entering::aura::HOST_TAG {
+        if crate::act::joins::asked(&frame_row(cx, f, &o, row)) {
+            return attacks::answer(cx, f, row, u32::from(value));
+        }
         return answer_host(cx, f, (row, at), value);
     }
     if link == crate::chosen::ENTER_PRICE_LINK {
@@ -871,8 +879,8 @@ pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
 }
 
-/// The host choice the entry-stage frame `f` asks now (CR 303.4f): the row of
-/// its first pending mark when that is an Aura's host row, and the seat that
+/// The host choice the entry-stage frame `f` asks now (CR 303.4f), or the choice of what an entering creature
+/// attacks (CR 508.4; [`attacks`]): the row of its first pending mark when that is such a row, and the seat that
 /// chooses; `None` for any other mark.
 pub(in crate::control) fn host_choice<
     J: Journal,
@@ -890,7 +898,8 @@ pub(in crate::control) fn host_choice<
     Some((row, mark_seat(cx, f, row)?))
 }
 
-/// Runs `each` on every legal host of the Aura whose pending host row is
+/// Runs `each` on everything the entering creature of the pending row `row` may attack ([`attacks::list`]), or on
+/// every legal host of the Aura whose pending host row is
 /// staged at `row` of `f`, for `seat`, the player it enters under (CR 303.4f),
 /// as a target operand (`legal::operand::target`): players in seat order, then
 /// permanents in battlefield order, until `each` answers false; returns how many it saw,
@@ -905,7 +914,11 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 ) -> Option<usize> {
     let o = Off::at(G::SLOTS);
     let live = cx.live_mask();
-    let own = frame_row(cx, f, &o, row).a;
+    let ev = frame_row(cx, f, &o, row);
+    if crate::act::joins::asked(&ev) {
+        return attacks::list(cx, each);
+    }
+    let own = ev.a;
     let si = usize::from(gx_state::store::ObjRef::from_u32(own).slot);
     // An object that enters as a copy is the copied card's Aura (CR 707.5).
     let copied = copied_value(cx, f, row);

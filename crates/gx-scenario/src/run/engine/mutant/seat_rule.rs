@@ -89,12 +89,21 @@ group! {
     SurveilBonusUnread,
     /// One rule adds cards to a surveil, however many there are (CR 701.25b).
     SurveilBonusCountsOnce,
+    /// What lowers the cost of the next spell lowers that of every later one (CR 611.2a).
+    NextSpellCostNotUsedUp,
+    /// Of two such effects a spell uses up one, though both lowered its cost (CR 611.2a).
+    NextSpellCostUsesUpOne,
+    /// A number an effect keeps loses its sign when it is below 0 (CR 107.1b).
+    KeptNumberLosesItsSign,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::SeatRuleIsItsMakers, "seat-rule-is-its-makers"),
     (M::SeatCostUnread, "seat-cost-unread"),
+    (M::NextSpellCostNotUsedUp, "next-spell-cost-not-used-up"),
+    (M::NextSpellCostUsesUpOne, "next-spell-cost-uses-up-one"),
+    (M::KeptNumberLosesItsSign, "kept-number-loses-its-sign"),
     (M::WideRuleIsItsControllers, "wide-rule-is-its-controllers"),
     (M::ObjectRuleUnread, "object-rule-unread"),
     (M::ObjectRuleIsItsObjects, "object-rule-is-its-objects"),
@@ -168,6 +177,13 @@ const LANDS: &str = "a-real-ban-on-land-plays-wins-over-additional-ones-and-bind
 const TURN: &str = "a-real-target-player-cant-play-lands-for-the-turn-alone";
 const HAND: &str = "a-real-opponents-maximum-hand-size-is-reduced-by-every-such-rule";
 
+const NEXT_TWO: &str = "two-real-attackers-both-lower-the-cost-of-the-next-spell-alone";
+const NEXT_COUNT: &str = "a-real-next-spell-costs-less-by-the-number-as-the-ability-resolved";
+const NEXT_POWER: &str = "a-real-next-spell-costs-less-by-the-power-its-dead-source-had";
+const NEXT_SCRY: &str = "a-real-next-spell-costs-less-by-the-cards-looked-at-in-a-scry";
+const NEXT_BELOW: &str = "a-real-next-spell-costs-no-less-by-a-power-below-zero";
+const NEXT_ALONE: &str = "a-real-attack-alone-lowers-the-cost-of-the-next-spell";
+
 /// Claim-scoped engine points: CR ids and the scenario file stems each must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
@@ -207,8 +223,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-tax-of-an-effect-ends-as-its-controllers-turn-begins",
             "a-real-discount-of-an-effect-adds-up-for-each-attack",
+            NEXT_TWO,
+            NEXT_COUNT,
+            NEXT_POWER,
+            NEXT_SCRY,
+            NEXT_ALONE,
         ],
     ),
+    (
+        M::NextSpellCostNotUsedUp,
+        &["601.2f"],
+        &[
+            NEXT_TWO,
+            NEXT_COUNT,
+            NEXT_POWER,
+            NEXT_SCRY,
+            NEXT_ALONE,
+        ],
+    ),
+    (M::NextSpellCostUsesUpOne, &["601.2f"], &[NEXT_TWO]),
+    (M::KeptNumberLosesItsSign, &["601.2f"], &[NEXT_BELOW]),
     (
         M::WideRuleIsItsControllers,
         &["305.2", "402.2", "601.3e"],
@@ -430,8 +464,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::KeptNumberLosesItsSign, "gx-core::exec::effect::guard"),
     (M::SeatRuleIsItsMakers, "gx-core::control::player_rules"),
     (M::SeatCostUnread, "gx-core::control::cast::costmods"),
+    (
+        M::NextSpellCostNotUsedUp,
+        "gx-core::control::cast::until_cast",
+    ),
+    (
+        M::NextSpellCostUsesUpOne,
+        "gx-core::control::cast::until_cast",
+    ),
     (
         M::WideRuleIsItsControllers,
         "gx-core::control::player_rules",

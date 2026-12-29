@@ -1,0 +1,94 @@
+# In its player's own turn a card that is no land deals 3 damage and a land draws a card. A card drawn in another player's turn
+# is not shown, though it is that player's first card of the turn.
+scenario a-real-idol-shows-the-first-card-of-its-players-own-turns
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer draw reveal trigger
+def "Storm Idol" oracle 2bd6f13a-ae02-426d-8f99-c20c5c08cf55
+def "Shared Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Storm Idol" as @g
+card p2 battlefield "Storm Idol" as @h
+card p1 battlefield "Shared Bell" as @b
+card p2 battlefield "Shared Bell" as @d
+card p1 library "Plain Bear" as @c1
+card p1 library "Plain Bear" as @c2
+card p1 library "Plain Bear" as @c3
+card p2 library "Plain Bear" as @e1
+card p2 library "Card Wood" as @e2
+card p2 library "Plain Bear" as @e3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @c1 p2
+decision p1 choose
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+stack 0
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e1 hand
+not-known @e1 p1
+not-known @c2 p2
+stack 0
+
+[actions]
+p1 pass-to p2 draw
+
+[expect]
+known @e2 p1
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @e3 hand
+stack 0
+
+[actions]
+p2 activate @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c3 hand
+not-known @c3 p2
+stack 0
+life p2 40

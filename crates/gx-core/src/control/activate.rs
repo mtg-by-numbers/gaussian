@@ -163,6 +163,8 @@ const ASKED: usize = ANSWER + 1;
 const HEARD: usize = ANSWER + 2;
 /// Byte 3 of the same word, in the [`stage::FOR_MANA`] stage: how many of the
 /// "tapped for mana" rows that heard the tap have run (CR 106.12a, 605.4a).
+/// Until the effect has run, what the source answered to `Program::mana_sources` when it was last looked
+/// at (`mana::spent::answers`, CR 106.3, 113.7a): one byte for the two, never at once.
 const ROW: usize = ANSWER + 3;
 const PART: usize = offset_of!(CastFrame, part);
 const MARK: usize = offset_of!(CastFrame, mark);
@@ -659,6 +661,8 @@ pub struct Ready {
     planned: bool,
     /// A mana ability whose source carries the Snow supertype (CR 205.4g).
     source_snow: bool,
+    /// What a mana ability's source answers to `Program::mana_sources` ([`ROW`]).
+    source_from: u8,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -718,8 +722,45 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         mana: ab.mana,
         parts: !ab.costs.is_empty() || afford::fed::begins(cx, (seat, slot), &ab)?,
         source_snow,
+        source_from: source_answers(cx, ab.mana, slot),
         planned: false,
     })
+}
+
+/// What the source in `slot` of a mana ability answers to `Program::mana_sources`; `cx` has pulled `chars`.
+fn source_answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    mana: bool,
+    slot: u16,
+) -> u8 {
+    let prog = cx.env.derive.prog;
+    if !mana || prog.mana_sources().is_empty() {
+        return 0;
+    }
+    crate::mana::spent::answers_of(prog, &*cx.d, slot)
+}
+
+/// Notes in the frame at `at` what the source of its mana ability, in `slot`, is as the costs begin or go on (CR
+/// 107.4h, 106.3, 113.7a): the last look before a cost takes it away counts. `cx` has pulled `chars`.
+fn note_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    slot: u16,
+) -> Result<(), StepError> {
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let snow = if crate::mana::slot_is_snow(&*cx.d, slot) {
+        flag::SOURCE_SNOW
+    } else {
+        0
+    };
+    if fl & flag::SOURCE_SNOW != snow {
+        cx.set(at + FLAGS, 1, u64::from((fl & !flag::SOURCE_SNOW) | snow))?;
+    }
+    let from = source_answers(cx, true, slot);
+    if cx.read(at + ROW, 1) as u8 != from {
+        cx.set(at + ROW, 1, u64::from(from))?;
+    }
+    Ok(())
 }
 
 /// [`begin`]'s writes: the frame (a mana ability's with no mark, or with one that
@@ -731,6 +772,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let mut body = r.body;
     let snow = if r.source_snow { flag::SOURCE_SNOW } else { 0 };
+    put(&mut body, ROW - H, &[r.source_from]);
     if r.mana && (!r.parts || room::late(cx)) {
         let planned = if r.planned { flag::PLANNED } else { 0 };
         put(&mut body, FLAGS - H, &[flag::NO_STACK | snow | planned]);
@@ -897,15 +939,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // `env.stalls == 0` (D5).
             cx.pull(ViewId::Chars)?;
             if no_stack && live {
-                let fl = cx.read(at + FLAGS, 1) as u8;
-                let snow = if crate::mana::slot_is_snow(&*cx.d, src.slot) {
-                    flag::SOURCE_SNOW
-                } else {
-                    0
-                };
-                if fl & flag::SOURCE_SNOW != snow {
-                    cx.set(at + FLAGS, 1, u64::from((fl & !flag::SOURCE_SNOW) | snow))?;
-                }
+                note_source(cx, at, src.slot)?;
             }
             match xcost::at_costs(cx, f, &ab, move |cx, ab| costs::run(cx, f, src, ab))? {
                 costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),

@@ -1,0 +1,67 @@
+# The player who has the ability sees the top card of the damaged player's library, exiles it face down, and casts it in a later step with
+# green mana (CR 609.4b), though the equipment is gone (rulings of 2024-04-12). Nobody else may look at it.
+scenario a-real-equipment-hides-a-card-of-the-damaged-player-for-its-controller
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag oracle multiplayer exile trigger combat equipment
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Thief Cloth" oracle 3c958b5f-680b-45fc-8c3d-27b23677436e
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Thief Cloth" as @e attached @a
+card p2 library "Hot Spark" as @x
+card p1 battlefield "Card Wood" as @m1
+card p1 battlefield "Card Wood" as @m2
+card p1 battlefield "Card Wood" as @m3
+card p1 battlefield "Card Wood" as @m4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @e
+
+[expect]
+zone @x exile
+known @x p1
+not-known @x p2
+not-known @x p3
+
+[actions]
+p1 pass-to p1 main2
+p1 cast @x as held-any target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @x graveyard

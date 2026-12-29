@@ -107,6 +107,7 @@ fn compile_cond_five() -> Row {
         ..Default::default()
     };
     let card = Card {
+        lights: 0,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: vec!["Druid".into()],
@@ -145,6 +146,7 @@ fn compile_single_ability(effects: Vec<Effect>, sacrifice_self: bool) -> Row {
         });
     }
     let card = Card {
+        lights: 0,
         types: vec![CardType::Artifact],
         supertypes: Vec::new(),
         subtypes: Vec::new(),
@@ -166,6 +168,7 @@ fn compile_single_ability(effects: Vec<Effect>, sacrifice_self: bool) -> Row {
 
 fn compile_big_beast() -> Row {
     let card = Card {
+        lights: 0,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: vec!["Beast".into()],

@@ -91,6 +91,9 @@ pub struct Card {
     /// records none for the abilities past it: such an ability is linked as
     /// the whole face is. Appended by owner decision 12-15 (#4923).
     pub paragraphs: Vec<u8>,
+    /// The lights of an Attraction's column that are lit, number `n` at bit `n - 1`
+    /// (CR 718.1); 0 for a card with no such column.
+    pub lights: u8,
 }
 
 impl Card {

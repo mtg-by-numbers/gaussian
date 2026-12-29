@@ -28,11 +28,16 @@ use gx_state::zone::status;
 use super::attack::{self, Scan};
 use super::checks::company::{Company, NOBODY, count, with, without};
 use super::checks::{self, Active, Defending};
+use super::require::Pref;
+use super::with_one::{Losses, NOBODYS, NOWHERE, SEATS, WithOne};
 use super::{SlotSet, TARGET_OBJ, Unit, afford, has_slot, members, require, set_slot};
 use crate::control::{Ctx, GameStore, StepError};
 
 /// How many requirements each creature obeys if it attacks where it obeys the most for free.
 type Worth = [u8; super::super::activate::SLOT_WORDS * 32];
+
+/// What each creature gives up of those to attack the players whom a rule names.
+type Lost = [Losses; super::super::activate::SLOT_WORDS * 32];
 
 /// Creatures with a cost to attack that one offer may count as company.
 const PAID: u8 = 2;
@@ -41,24 +46,41 @@ fn worth(of: &Worth, slot: usize) -> i32 {
     of.get(slot).copied().map_or(0, i32::from)
 }
 
-/// The most requirements that creatures of `free` obey beside `fixed`, if they are chosen so that the
-/// two together may be declared; `None` if they can't be.
-fn most(co: &Company, fixed: &SlotSet, free: &SlotSet, of: &Worth) -> Option<i32> {
+/// What a declaration is worth: the requirements of each creature, and those of its player.
+struct Value {
+    worth: Worth,
+    lost: Lost,
+    one: WithOne,
+}
+
+impl Value {
+    /// The most that the creatures `more` obey beside `fixed`, which attack the players in `on`, with
+    /// the requirements of the player that all of them obey.
+    fn of(&self, fixed: &SlotSet, on: u8, more: &SlotSet) -> i32 {
+        let own: i32 = members(more, 0).map(|s| worth(&self.worth, s)).sum();
+        if !self.one.any() {
+            return own;
+        }
+        let some = *fixed != NOBODY || *more != NOBODY;
+        own + self.one.obeyed(some, on) + self.one.gain(more, on, &self.lost)
+    }
+}
+
+/// The most requirements that creatures of `free` obey beside `fixed`, which attack the players in `on`, and
+/// those of the player that all of them obey, if they are chosen so that the two together may be declared;
+/// `None` if they can't be.
+fn most(co: &Company, (fixed, on): (&SlotSet, u8), free: &SlotSet, of: &Value) -> Option<i32> {
     let free = without(free, fixed);
     let limited = with(&co.one, &co.two);
     let mut best: Option<i32> = None;
     let mut keep = |v: i32| best = Some(best.map_or(v, |b| b.max(v)));
     let set = co.settled(&with(fixed, &free));
     if without(fixed, &set) == NOBODY {
-        keep(
-            members(&without(&set, fixed), 0)
-                .map(|s| worth(of, s))
-                .sum(),
-        );
+        keep(of.of(fixed, on, &without(&set, fixed)));
     }
     if without(&with(fixed, &free), &limited) != with(fixed, &free) {
         if co.legal(fixed) {
-            keep(0);
+            keep(of.of(fixed, on, &NOBODY));
         }
         // Two attack together only if neither attacks alone.
         let pairs = without(&free, &co.one);
@@ -66,7 +88,7 @@ fn most(co: &Company, fixed: &SlotSet, free: &SlotSet, of: &Worth) -> Option<i32
             let mut one = *fixed;
             set_slot(&mut one, a as u16);
             if co.legal(&one) {
-                keep(worth(of, a));
+                keep(of.of(fixed, on, &without(&one, fixed)));
             }
             for b in
                 members(&pairs, a + 1).filter(|_| *fixed == NOBODY && has_slot(&pairs, a as u16))
@@ -74,7 +96,7 @@ fn most(co: &Company, fixed: &SlotSet, free: &SlotSet, of: &Worth) -> Option<i32
                 let mut two = one;
                 set_slot(&mut two, b as u16);
                 if co.legal(&two) {
-                    keep(worth(of, a) + worth(of, b));
+                    keep(of.of(fixed, on, &two));
                 }
             }
         }
@@ -90,8 +112,10 @@ pub(super) struct Whole {
     free: SlotSet,
     /// Who could attack, but only for a cost.
     taxed: SlotSet,
-    worth: Worth,
-    /// The requirements the declared creatures obey where they attack.
+    value: Value,
+    /// The players the declared creatures attack, of those whom a rule names.
+    on: u8,
+    /// The requirements of their own that the declared creatures obey where they attack.
     have: i32,
     /// The requirements a declaration must obey.
     need: i32,
@@ -99,12 +123,11 @@ pub(super) struct Whole {
 
 /// What an attack of one creature does to the declaration.
 pub(super) struct Fit {
-    /// The requirements obeyed by the declared creatures and the best completion; `None` if the
-    /// creature can't be declared.
-    others: Option<i32>,
+    /// For an attack on each player whom a rule names, and last for one on nobody that a rule names: the
+    /// requirements obeyed by the declared creatures and the best completion, `None` if the creature can't be
+    /// declared; and the most that any declaration with this creature obeys beside it.
+    others: [(Option<i32>, i32); SEATS + 1],
     need: i32,
-    /// The most that any declaration with this creature obeys beside it.
-    beside: i32,
 }
 
 /// Engine point (CR 508.1d): wrong, a requirement does not count while there is a check.
@@ -114,12 +137,13 @@ fn unread() -> bool {
 
 impl Fit {
     /// Whether the creature may attack where it obeys `n` requirements. A cost that is paid by choice
-    /// counts for what it obeys, in every declaration it is compared with.
-    pub(super) fn allows(&self, n: u8) -> bool {
+    /// counts for what it obeys, in every declaration it is compared with. `on` is whom it attacks
+    /// ([`WithOne::place`]).
+    pub(super) fn allows(&self, n: u8, on: u8) -> bool {
         let n = i32::from(n);
         let free = unread();
-        self.others
-            .is_some_and(|o| free || o + n >= self.need.max(self.beside + n))
+        let (others, beside) = (self.others.get(usize::from(on)).copied()).unwrap_or((None, 0));
+        others.is_some_and(|o| free || o + n >= self.need.max(beside + n))
     }
 }
 
@@ -167,26 +191,24 @@ fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The most requirements that `u` can obey by attacking, and how many it does with the target it has
-/// (CR 508.1d).
+/// (CR 508.1d); then what it gives up of those to attack each player whom a rule names, and whom it attacks.
 fn obeys<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     scan: &Scan,
     u: &Unit,
     target: Option<u32>,
-) -> (u8, u8) {
-    if !require::required(cx, u) && !scan.active.has_attack_reqs() {
-        return (0, 0);
-    }
-    let p = require::pref(cx, u, scan.seat, &scan.walkers, &scan.active);
-    let got = target.map_or(0, |t| {
-        let seat = (t as usize) < cx.seats();
-        p.obeyed(if seat {
-            t
-        } else {
-            TARGET_OBJ + u32::from(ObjRef::from_u32(t).slot)
-        })
+) -> (u8, u8, Losses, u8) {
+    let at = target.map(|t| match (t as usize) < cx.seats() {
+        true => t,
+        false => TARGET_OBJ + u32::from(ObjRef::from_u32(t).slot),
     });
-    (p.best().max(got), got)
+    let on = at.map_or(NOBODYS, |t| scan.one.place(cx, t));
+    let p = (require::required(cx, u) || scan.active.has_attack_reqs())
+        .then(|| require::pref(cx, u, scan.seat, &scan.walkers, &scan.active));
+    let got = p.as_ref().zip(at).map_or(0, |(p, t)| p.obeyed(t));
+    let best = p.as_ref().map_or(0, Pref::best).max(got);
+    let losses = scan.one.losses(cx, scan, u, (best, p.as_ref()));
+    (best, got, losses, on)
 }
 
 impl Whole {
@@ -198,8 +220,7 @@ impl Whole {
         scan: &Scan,
         unless: &mut super::rule::UnlessCache,
     ) -> Option<Self> {
-        scan.active
-            .has_attack_company()
+        (scan.active.has_attack_company() || scan.one.any())
             .then(|| Self::read(cx, field, scan, unless))
     }
 
@@ -211,13 +232,18 @@ impl Whole {
         scan: &Scan,
         unless: &mut super::rule::UnlessCache,
     ) -> Self {
-        let asked = attack::possible(cx, scan.seat, &scan.active);
+        let asked = attack::possible(cx, scan.seat, &scan.active) || scan.one.any();
         let mut out = Self {
             co: Company::NONE,
             declared: NOBODY,
             free: NOBODY,
             taxed: NOBODY,
-            worth: [0; _],
+            value: Value {
+                worth: [0; _],
+                lost: [NOWHERE; _],
+                one: scan.one,
+            },
+            on: 0,
             have: 0,
             need: 0,
         };
@@ -229,14 +255,18 @@ impl Whole {
             if target.is_none() && !attack::candidate(cx, &u, scan.seat, unless) {
                 continue;
             }
-            let (n, got) = if asked {
+            let (n, got, losses, on) = if asked {
                 obeys(cx, scan, &u, target)
             } else {
-                (0, 0)
+                (0, 0, NOWHERE, NOBODYS)
             };
             out.have += i32::from(got);
-            if let Some(w) = out.worth.get_mut(slot) {
+            out.on |= place(on);
+            if let Some(w) = out.value.worth.get_mut(slot) {
                 *w = n;
+            }
+            if let Some(w) = out.value.lost.get_mut(slot) {
+                *w = losses;
             }
             let at = u.obj.slot;
             if target.is_some() {
@@ -252,19 +282,20 @@ impl Whole {
             }
         }
         out.co = scan.active.company(cx, false, &with(&out.free, &out.taxed));
-        out.need = most(&out.co, &NOBODY, &out.free, &out.worth).unwrap_or(0);
+        out.need = most(&out.co, (&NOBODY, 0), &out.free, &out.value).unwrap_or(0);
         out
     }
 
     /// Whether the declaration may end as it is.
     pub(super) fn done(&self) -> bool {
-        self.co.legal(&self.declared) && (self.have >= self.need || unread())
+        let obeyed = self.have + self.value.of(&self.declared, self.on, &NOBODY);
+        self.co.legal(&self.declared) && (obeyed >= self.need || unread())
     }
 
     /// Whether it may still end well with creatures from slot `from` on that are not in `out`.
     pub(super) fn goes_on(&self, from: usize, out: &SlotSet) -> bool {
         let later = without(&after(&self.free, from), out);
-        most(&self.co, &self.declared, &later, &self.worth)
+        most(&self.co, (&self.declared, self.on), &later, &self.value)
             .is_some_and(|n| self.have + n >= self.need)
     }
 
@@ -274,14 +305,37 @@ impl Whole {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         scan: &Scan,
         u: &Unit,
-        (from, out): (usize, &SlotSet),
+        rest: (usize, &SlotSet),
     ) -> Result<Fit, StepError> {
+        let mut fit = Fit {
+            others: [(None, 0); SEATS + 1],
+            need: self.need,
+        };
+        for on in self.value.one.named().chain([NOBODYS]) {
+            let one = self.fit_on(cx, scan, u, rest, on)?;
+            if let Some(o) = fit.others.get_mut(usize::from(on)) {
+                *o = one;
+            }
+        }
+        Ok(fit)
+    }
+
+    /// [`Fit::others`] for an attack on `on`.
+    fn fit_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        scan: &Scan,
+        u: &Unit,
+        (from, out): (usize, &SlotSet),
+        on: u8,
+    ) -> Result<(Option<i32>, i32), StepError> {
+        let all = self.on | place(on);
         let mut me = NOBODY;
         set_slot(&mut me, u.obj.slot);
         let set = with(&self.declared, &me);
         let later = without(&after(&self.free, from), out);
         let mut paid = NOBODY;
-        let mut others = most(&self.co, &set, &later, &self.worth);
+        let mut others = most(&self.co, (&set, all), &later, &self.value);
         if others.is_none() && scan.active.has_attack_costs() && attack::counts_paid(cx) {
             let taxed = without(&after(&self.taxed, from), out);
             let mut base = scan.base_cost;
@@ -290,6 +344,7 @@ impl Whole {
             }
             let first = Paid {
                 set,
+                on: all,
                 base,
                 u: *u,
                 left: PAID,
@@ -298,12 +353,9 @@ impl Whole {
                 (others, paid) = (Some(n), by);
             }
         }
-        let beside = most(&self.co, &with(&me, &paid), &self.free, &self.worth);
-        Ok(Fit {
-            others: others.map(|n| n + self.have),
-            need: self.need,
-            beside: beside.unwrap_or(0),
-        })
+        let me = (&with(&me, &paid), place(on));
+        let beside = most(&self.co, me, &self.free, &self.value);
+        Ok((others.map(|n| n + self.have), beside.unwrap_or(0)))
     }
 
     /// The best completion with company that has a cost, and who that is.
@@ -335,10 +387,11 @@ impl Whole {
             let mut me = NOBODY;
             set_slot(&mut me, u.obj.slot);
             let set = with(&by.set, &me);
-            let mut found = most(&self.co, &set, later, &self.worth).map(|n| (n, me));
+            let mut found = most(&self.co, (&set, by.on), later, &self.value).map(|n| (n, me));
             if found.is_none() && by.left > 1 {
                 let next = Paid {
                     set,
+                    on: by.on,
                     base,
                     u,
                     left: by.left - 1,
@@ -362,9 +415,16 @@ impl Whole {
 /// how many more with a cost may join.
 struct Paid {
     set: SlotSet,
+    /// The players they attack, of those whom a rule names.
+    on: u8,
     base: Pips,
     u: Unit,
     left: u8,
+}
+
+/// The bit of a place that [`WithOne::place`] gives, none for the last.
+fn place(on: u8) -> u8 {
+    1u8.checked_shl(on.into()).unwrap_or(0)
 }
 
 /// The creatures of `set` from slot `from` on.
@@ -430,10 +490,71 @@ mod tests {
                 }
             }
             let want = every(&co, &fixed, &free, &of);
-            assert_eq!(most(&co, &fixed, &free, &of), want, "board {board}");
+            let value = Value {
+                worth: of,
+                lost: [NOWHERE; _],
+                one: WithOne::default(),
+            };
+            let got = most(&co, (&fixed, 0), &free, &value);
+            assert_eq!(got, want, "board {board}");
             limits += u32::from(co.crowded(&with(&fixed, &free)).is_some());
             never += u32::from(want.is_none());
         }
         assert!(limits > 1000 && never > 1000, "{limits} {never}");
+    }
+
+    /// CR 508.1d: the requirements of the player are weighed against those of the creatures, over every way that
+    /// four creatures can attack three players or stay at home.
+    #[test]
+    fn the_best_attack_with_one_matches_every_declaration() {
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        let mut rng = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n) as u8
+        };
+        let mut given_up = 0;
+        for board in 0..4_000 {
+            let mut on = [0u8; SEATS];
+            on.iter_mut().take(3).for_each(|n| *n = rng(3));
+            let one = WithOne::made(rng(2), on);
+            let named = (0..3).fold(0u8, |m, s| m | u8::from(on[s] > 0) << s);
+            // What each creature obeys of its own at each player.
+            let (mut own, mut free) = ([[0u8; 3]; 4], NOBODY);
+            let mut value = Value {
+                worth: [0; _],
+                lost: [NOWHERE; _],
+                one,
+            };
+            for (c, at) in own.iter_mut().enumerate() {
+                set_slot(&mut free, c as u16);
+                at.iter_mut().for_each(|n| *n = rng(3));
+                let best = at.iter().copied().max().unwrap_or(0);
+                value.worth[c] = best;
+                for (s, n) in at.iter().enumerate().filter(|(s, _)| on[*s] > 0) {
+                    value.lost[c][s] = best - n;
+                }
+            }
+            let (mut want, mut selfish) = (0, 0);
+            for way in 0u32..256 {
+                let to = |c: usize| (way >> (2 * c) & 3) as usize;
+                let (mut n, mut hit, mut best) = (0, 0u8, true);
+                for (c, at) in own.iter().enumerate().filter(|(c, _)| to(*c) < 3) {
+                    n += i32::from(at[to(c)]);
+                    hit |= 1 << to(c);
+                    best &= at[to(c)] == value.worth[c];
+                }
+                n += one.obeyed(hit != 0, hit & named);
+                want = want.max(n);
+                if best {
+                    selfish = selfish.max(n);
+                }
+            }
+            let got = most(&Company::NONE, (&NOBODY, 0), &free, &value);
+            assert_eq!(got, Some(want), "board {board}");
+            given_up += u32::from(selfish < want);
+        }
+        assert!(given_up > 100, "{given_up}");
     }
 }

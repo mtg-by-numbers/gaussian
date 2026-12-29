@@ -10,6 +10,8 @@
 //! | `PlayerRule::DamageDoesNotCauseLifeLoss` | `Rule::DamageFloor(0)` | 120.3a |
 //! | `PlayerRule::Unique` `"RadiationGainsLife"` | `Rule::RadiationGainsLife` | 122.1i |
 //! | `PlayerRule::SurveilBonus` a constant | `Rule::SurveilMore(n)` | 701.25b |
+//! | `PlayerRule::RevealDraws` | `Rule::RevealFirstDraw` | 121.2, 701.20a |
+//! | `PlayerRule::MustAttack` with at least one creature | `Rule::AttacksWithOne` | 508.1d |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
 //! | `PlayerRule::HandSize` `Set` a number | `Rule::HandSizeIs(v)` | 402.2, 613.11 |
 //! | `PlayerRule::Decides` how creatures block | `Rule::DecidesBlocks` | 509.1a |
@@ -45,6 +47,7 @@
 
 mod ban;
 mod caused;
+pub(super) mod looked;
 pub(super) mod named;
 pub(super) mod permit;
 mod skip;
@@ -53,6 +56,7 @@ pub mod turn;
 pub(super) use ban::activated;
 
 use super::filter::{filter, player_set};
+use super::mana::field;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
@@ -70,7 +74,7 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 13] = [
+const OWNED: [&str; 14] = [
     "ActivationGrant",
     "CantBeCaused",
     "Decides",
@@ -84,6 +88,7 @@ const OWNED: [&str; 13] = [
     "KeywordCost",
     "UnspentManaBecomes",
     "SurveilBonus",
+    "RevealDraws",
 ];
 
 /// "Damage doesn't cause you to lose life" (CR 120.3a).
@@ -104,7 +109,9 @@ fn owned(c: &Value) -> Option<&Value> {
     }
     let banned =
         |v| zero_life(v) || only(v).is_some_and(|x| matches!(x.0, "PlayLand" | "Activate"));
-    (OWNED.contains(&k) || k == "Prohibit" && banned(v)).then_some(a)
+    // With no number it is every creature's own requirement, which others read (CR 508.1d).
+    let some = || k == "MustAttack" && !super::null(v.get("count"));
+    (OWNED.contains(&k) || k == "Prohibit" && banned(v) || some()).then_some(a)
 }
 
 /// Whether `v` prohibits the loss of the game for having 0 or less life (CR 704.5a, 101.2).
@@ -380,9 +387,10 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
                 .filter(|n| *n > 0)
                 .ok_or_else(|| shape("life floor"))?,
         ))),
-        Some(("UnspentManaBecomes" | "Unique" | "SurveilBonus", _)) => {
-            Change::Rule(Box::new(changed(rule)?))
-        }
+        Some((
+            "UnspentManaBecomes" | "Unique" | "SurveilBonus" | "RevealDraws" | "MustAttack",
+            _,
+        )) => Change::Rule(Box::new(changed(rule)?)),
         Some(("Decides", v)) => Change::Rule(Box::new(decides(v)?)),
         Some(("UntapLimit", v)) => Change::Rule(Box::new(untap_limit(v)?)),
         Some(("AdditionalLandPlays", v)) => {
@@ -403,7 +411,8 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
 }
 
 /// The rule `rule` that changes what happens to a player: what their unspent mana becomes, a colour or for
-/// none colourless (CR 106.4), what radiation does (CR 122.1i), how much they see as they surveil (CR 701.25b).
+/// none colourless (CR 106.4), what radiation does (CR 122.1i), how much they see as they surveil (CR 701.25b), or whether
+/// the first card they draw in a turn is revealed (CR 121.2), or that they attack with a creature (CR 508.1d).
 fn changed(rule: &Value) -> Result<Rule, Refusal> {
     Ok(match only(rule) {
         Some(("UnspentManaBecomes", Value::Null)) => Rule::ManaBecomes(None),
@@ -415,8 +424,44 @@ fn changed(rule: &Value) -> Result<Rule, Refusal> {
             let n = small(n).filter(|n| (1..32).contains(n));
             Rule::SurveilMore(n.ok_or_else(|| shape("surveil bonus"))?)
         }
+        Some(("RevealDraws", v)) => {
+            let turns = field(v, "first_during");
+            Rule::RevealFirstDraw {
+                own_turn: match kind(turns) {
+                    Some("All") => false,
+                    _ if player_set(turns)? == PlayerSet::One(PlayerRef::You) => true,
+                    _ => return Err(shape("whose turns a drawn card is revealed in")),
+                },
+                may: match field(v, "optional") {
+                    Value::Bool(b) => *b,
+                    _ => return Err(shape("revealed draws")),
+                },
+            }
+        }
+        Some(("MustAttack", v)) => must_attack(v)?,
         _ => Rule::RadiationGainsLife,
     })
+}
+
+/// "Must attack [you or a planeswalker you control] with at least one creature each combat if able" (CR
+/// 508.1d). Another number, some creatures alone or another defender refuse.
+fn must_attack(v: &Value) -> Result<Rule, Refusal> {
+    use gx_ir::filter::CardType;
+    let bad = || shape("who must attack");
+    super::statics::check_keys(v, &["attackers", "count", "defenders"]).map_err(|_| bad())?;
+    let one = matches!(field(v, "count").arr(), Some([op, n])
+        if op.str() == Some("GreaterOrEqual") && small(n) == Some(1));
+    if !one || filter(field(v, "attackers"))? != Filter::Type(CardType::Creature) {
+        return Err(bad());
+    }
+    let whom = field(v, "defenders");
+    match only(whom) {
+        _ if whom.str() == Some("Any") => Ok(Rule::AttacksWithOne { you: false }),
+        Some(("PlayersAndPlaneswalkers", p)) if player_set(p)? == YOU => {
+            Ok(Rule::AttacksWithOne { you: true })
+        }
+        _ => Err(bad()),
+    }
 }
 
 /// The rule of a keyword `k` that a player has beside hexproof: shroud (CR 702.18a), or protection from
@@ -580,7 +625,22 @@ pub(super) fn apart(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     if crate::toggle::on("second-player-rule-lost") {
         return Some(lowered(others).map(|x| vec![x]));
     }
-    Some([others, own].into_iter().map(lowered).collect())
+    // CR 604.1: a skipped step and a ban on casting are each an ability of their own ([`replacement`]).
+    let alone = |c: &Value| {
+        let one = with(
+            one,
+            "args",
+            &with(x, "changes", &Value::Arr(vec![c.clone()])),
+        );
+        whole.is_none() && replacement(&one).is_some_and(|r| r.is_ok())
+    };
+    let (apart, others): (Vec<_>, Vec<_>) = match others.len() {
+        1 => (Vec::new(), others),
+        _ => others.into_iter().partition(alone),
+    };
+    let parts = core::iter::once(others).chain(apart.into_iter().map(|c| vec![c]));
+    let parts = parts.chain([own]).filter(|p| !p.is_empty());
+    Some(parts.map(lowered).collect())
 }
 
 /// The ability a `Static` ability's arguments `x` lower to when it is a

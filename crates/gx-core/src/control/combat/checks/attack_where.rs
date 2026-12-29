@@ -24,8 +24,8 @@ pub(in crate::control::combat) enum Defending {
     /// A planeswalker or battle: the seat that defends it (CR 506.3b, 310.9d),
     /// and whether it is a planeswalker, which a
     /// [`gx_prog::combat::Scope::AttackingYouOrYours`] tax covers (CR 508.1h),
-    /// unlike a battle.
-    Permanent { seat: u8, walker: bool },
+    /// unlike a battle; and who controls it, which for a battle may be another player (CR 310.9).
+    Permanent { seat: u8, walker: bool, ctl: u8 },
 }
 
 impl Defending {
@@ -55,8 +55,12 @@ pub(in crate::control::combat) fn defending<
         return Some(Defending::Player(seat));
     }
     let slot = usize::from(ObjRef::from_u32(target).slot);
-    let walker = unit(cx, slot).is_some_and(|w| w.types & ty::PLANESWALKER != 0);
-    Some(Defending::Permanent { seat, walker })
+    let w = unit(cx, slot);
+    Some(Defending::Permanent {
+        seat,
+        walker: (w.as_ref()).is_some_and(|w| w.types & ty::PLANESWALKER != 0),
+        ctl: w.map_or(seat, |w| w.controller),
+    })
 }
 
 impl Active {
@@ -73,6 +77,7 @@ impl Active {
         Some(Defending::Permanent {
             seat,
             walker: w.types & ty::PLANESWALKER != 0,
+            ctl: w.controller,
         })
     }
 
@@ -162,11 +167,21 @@ impl Active {
 }
 
 /// Whether `d` is the player `you`, the source's controller or with [`flags::OWNER`] its owner, or
-/// with [`flags::OR_PLANESWALKERS`] a planeswalker they control (CR 108.3, 508.1c).
+/// with [`flags::OR_PLANESWALKERS`] a planeswalker they control (CR 108.3, 508.1c). With
+/// [`flags::PERMANENTS`] it is not the player but any permanent they control, a battle that another
+/// player protects too (CR 310.9).
 fn names_you(row: &Row, you: u8, d: Defending) -> bool {
+    let permanents = row.check.flags & flags::PERMANENTS != 0;
     match d {
-        Defending::Player(s) => s == you,
-        Defending::Permanent { seat, walker } => {
+        Defending::Player(s) => s == you && !permanents,
+        // Engine point (CR 310.9): wrong, a battle is its protector's.
+        Defending::Permanent { seat, ctl, .. } if permanents => {
+            you == match gx_state::mutant::on("attack-ban-on-battles-by-protector") {
+                true => seat,
+                false => ctl,
+            }
+        }
+        Defending::Permanent { seat, walker, .. } => {
             walker && seat == you && row.check.flags & flags::OR_PLANESWALKERS != 0
         }
     }

@@ -185,9 +185,14 @@ pub(crate) fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     rows: &Rows<'_>,
 ) -> Result<(), StepError> {
-    let Some(top) = cx.top().filter(|f| f.kind == FrameKind::Resolve) else {
+    let live = |e: &&Event| e.event_kind() == Some(K::Chance) && e.c() & chance::SUPERSEDED == 0;
+    let last = rows.rows().iter().rev().find(live);
+    let Some(top) = cx.top() else {
         return Ok(());
     };
+    if top.kind != FrameKind::Resolve {
+        return crate::control::step::visit_settled(cx, top, last);
+    }
     let at = top.at as usize;
     let aux = cx.read(at + offset_of!(FrameResolve, aux), 4) as u32;
     if aux & !7 != crate::exec::arith::CHANCE_TAG {
@@ -195,10 +200,9 @@ pub(crate) fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let reg = (aux & 7) as u8;
     cx.set(at + offset_of!(FrameResolve, aux), 4, 0)?;
-    let live = |e: &&Event| e.event_kind() == Some(K::Chance) && e.c() & chance::SUPERSEDED == 0;
     let dead_at = at + offset_of!(FrameResolve, dead);
     let dead = cx.read(dead_at, 1) as u8;
-    if let Some(ev) = rows.rows().iter().rev().find(live) {
+    if let Some(ev) = last {
         let reg_at = at + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
         cx.set(reg_at, 4, u64::from(chance::result(ev)))?;
         cx.set(dead_at, 1, u64::from(dead & !(1 << reg)))?;

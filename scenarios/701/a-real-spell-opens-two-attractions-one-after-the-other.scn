@@ -1,0 +1,36 @@
+# Open two Attractions: the top card twice, so the second and not the third is the other one.
+scenario a-real-spell-opens-two-attractions-one-after-the-other
+cites 701.51b
+source cr-rule 701.51b
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Fair" oracle aaf6b3ed-2396-46d7-a32d-7d24cc2eb449
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+def "Stand-in Booth" oracle a837fe34-ae85-4bb6-af5a-4dec30b18f52
+def "Stand-in Tent" oracle 71da6074-227a-4561-be1f-13477266f2be
+
+[setup]
+card p1 hand "Stand-in Fair" as @s
+mana p1 {B}{C}{C}{C}
+card p1 attraction-deck "Stand-in Ride" as @a
+card p1 attraction-deck "Stand-in Booth" as @b
+card p1 attraction-deck "Stand-in Tent" as @c
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @c attraction-deck

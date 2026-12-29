@@ -387,6 +387,7 @@ impl Program for NonDefault {
     #[rustfmt::skip] fn has_aftermath(&self) -> bool { true }
     #[rustfmt::skip] fn has_chance_rows(&self) -> bool { true }
     #[rustfmt::skip] fn has_damage_pairs(&self) -> bool { true }
+    #[rustfmt::skip] fn reads_combat_seats(&self) -> bool { false }
     #[rustfmt::skip] fn tally_reads(&self) -> u64 { 0x5A5A }
     fn features(&self) -> Features {
         Features { faces: true, triggers: true, flex_mana: true }
@@ -629,6 +630,10 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn has_sagas(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn attraction_subtype(&self) -> u16 { 46 }
+    #[rustfmt::skip]
+    fn lights(&self, _: u16, _: u8) -> u8 { 0b10_0110 }
     fn saga_subtype(&self) -> u16 {
         44
     }
@@ -698,7 +703,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);
     assert_eq!(p.split_flags(1), split::AFTERMATH);
-    assert!(p.has_aftermath() && p.has_chance_rows() && p.has_damage_pairs() && p.features().faces && p.tally_reads() == 0x5A5A);
+    assert!(p.has_aftermath() && p.has_chance_rows() && p.has_damage_pairs() && !p.reads_combat_seats() && p.features().faces && p.tally_reads() == 0x5A5A);
     assert_eq!(p.part(7, 0), Some(SAMPLE_PART));
     assert!(p.features().triggers && p.features().flex_mana);
     assert!(p.has_landwalk());
@@ -786,6 +791,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.ward_life(1, 0), 2);
     assert!(p.has_sagas() && p.read_ahead(1, 0) && p.has_rooms() && p.has_bands());
     assert_eq!(p.saga_subtype(), 44);
+    assert_eq!((p.attraction_subtype(), p.lights(1, 0)), (46, 0b10_0110));
     assert_eq!(p.final_chapter(1, 0), 3);
     assert_eq!(p.trigger_chapter(1, 0, 0), 2);
     assert_eq!(p.trigger_door(1, 0, 0), 2);

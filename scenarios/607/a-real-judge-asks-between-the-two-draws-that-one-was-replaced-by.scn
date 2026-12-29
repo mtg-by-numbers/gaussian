@@ -1,0 +1,54 @@
+# The draw is replaced by two. The first card is shown for the enchantment and asked about for the judge while the second is still in the
+# library (CR 121.2, 121.6). That second card is not shown and nothing is asked about it.
+scenario a-real-judge-asks-between-the-two-draws-that-one-was-replaced-by
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer draw reveal trigger replacement
+def "Card Asker" oracle db07a3f9-c6d1-4cae-a899-12b3e8d94018
+def "Green Tutor" oracle dddda9a2-dc59-446d-bfc4-3240d12a3654
+def "Twice Read" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Shared Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card Asker" as @j
+card p1 battlefield "Green Tutor" as @e
+card p1 battlefield "Twice Read" as @r
+card p1 battlefield "Shared Bell" as @b
+card p1 library "Plain Bear" as @c1
+card p1 library "Hot Spark" as @c2
+card p1 library "Plain Bear" as @c3
+card p1 library "Plain Bear" as @c4
+card p1 library "Plain Bear" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @c1 hand
+known @c1 p2
+zone @c2 library
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 priority
+zone @c2 hand
+not-known @c2 p2
+stack 1
+zone @c3 library

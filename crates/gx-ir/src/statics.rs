@@ -386,6 +386,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::CastEnters { .. } => (34, enters_terms(c), 0, None),
         // The set and the list hold no bits in the key, as the filters above.
         Change::GainKeywordsOf(_) => (35, 0, 0, None),
+        Change::LookExiled(_) => (36, 0, 0, None),
     }
 }
 

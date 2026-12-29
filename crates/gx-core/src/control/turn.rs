@@ -191,7 +191,11 @@ fn n_ins(p: &Plan) -> u8 {
 /// the kind it follows ("another combat after this one", a second combat damage
 /// step) has none either.
 fn mate(p: &Plan, e: u8) -> Option<u8> {
-    let m = e.checked_sub(1)?;
+    e.checked_sub(1).filter(|&m| pairs(p, e, m))
+}
+
+/// Whether entry `m`, standing just before entry `e`, is its [`mate`].
+fn pairs(p: &Plan, e: u8, m: u8) -> bool {
     let (id, after) = ins(p, e);
     // Engine point (CR 500.8): wrong, a new combat waits for an older pair's main phase.
     // Engine point (CR 500.8): wrong, a new step waits for an older added phase.
@@ -199,7 +203,7 @@ fn mate(p: &Plan, e: u8) -> Option<u8> {
         || after & PHASE == 0
         || id & PHASE == 0 && gx_state::mutant::on("added-step-waits-for-an-older-phase")
         || gx_state::mutant::on("added-combat-waits-for-an-older-main");
-    (pair && id != after && ins(p, m).0 == after).then_some(m)
+    pair && id != after && ins(p, m).0 == after
 }
 
 /// Whether entry id `s` is a main phase, of either kind.
@@ -278,10 +282,10 @@ fn awaited(pos: &Pos, p: &Plan, k: u8) -> bool {
 }
 
 /// The entries that are over, a bit each: run or passed over, not in progress,
-/// and with nothing that waits for them. An entry whose place decides what the
-/// next one waits for ([`mate`]) stays until that one runs. Of equal ones that
-/// ran before an entry that waits for such a phase, it follows the newest: the
-/// others are over.
+/// and with nothing that waits for them. An entry between two others stays until
+/// the later one runs when that one would take the earlier for its [`mate`]. Of
+/// equal ones that ran before an entry that waits for such a phase, it follows
+/// the newest: the others are over.
 #[cold]
 #[inline(never)]
 pub fn over(pos: &Pos, p: &Plan) -> u8 {
@@ -304,9 +308,13 @@ pub fn over(pos: &Pos, p: &Plan) -> u8 {
     let awaited = |e: u8| (e + 1..n_ins(p)).any(|w| follows(w, e));
     // Engine point (CR 500.8): wrong, an added phase is forgotten while another waits to follow it.
     let kept = |e: u8| awaited(e) && !gx_state::mutant::on("awaited-phase-is-forgotten");
+    let done = |e: u8| used(e) && !here(e) && !kept(e);
+    let place = |e: u8| {
+        let before = (0..e).rev().find(|&k| !done(k));
+        before.is_some_and(|k| pairs(p, e + 1, k))
+    };
     (0..n_ins(p))
-        .filter(|&e| used(e) && !here(e) && !kept(e))
-        .filter(|&e| e + 1 >= n_ins(p) || used(e + 1))
+        .filter(|&e| done(e) && (e + 1 >= n_ins(p) || used(e + 1) || !place(e)))
         .fold(0, |m, e| m | 1 << e)
 }
 
@@ -833,6 +841,8 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
         return Ok(Flow::Continue);
     }
+    // CR 611.2a: what waited for this turn applies from now on.
+    step::wake(cx, seat)?;
     // CR 500.1: the seat's turns begun is this turn, the one that began. The
     // write is after the proposal and its turn-number test, so a `TurnBegin` a
     // replacement drops (614.10) counts nothing, and before the turn's own

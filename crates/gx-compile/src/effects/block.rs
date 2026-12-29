@@ -51,7 +51,11 @@ pub(super) fn emit_reg(
         let Change::Rule(r) = ch else { continue };
         match &**r {
             // CR 508.1c: whose creatures can't attack its controller.
-            Rule::CantAttackYou { .. } => {
+            // CR 508.1d: or whose creatures attack its controller, as attackers are declared.
+            Rule::CantAttackYou { .. } | Rule::MustAttackPlayer(PlayerRef::You)
+                if matches!(**r, Rule::CantAttackYou { .. })
+                    || super::live::player_of(&x.on).is_some() =>
+            {
                 if t.held(c) > reg || t.next > reg {
                     return Err("engine:effect X registers".into());
                 }
@@ -139,6 +143,11 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         x.on,
         Recipient::Target(_) | Recipient::Objects(ObjSet::One(_) | ObjSet::Entering(_))
     );
+    if *r == Rule::MustAttackPlayer(PlayerRef::You) && super::live::player_of(&x.on).is_some() {
+        let mut p = EffectPart::new(Op::Rule(0), true);
+        p.block = Some(Box::new(crate::combat::attack_me_effect()));
+        return Ok(p);
+    }
     if let Rule::MustAttackPlayer(_) = r {
         return if one {
             Ok(EffectPart::new(Op::Rule(ATTACK_PLAYER), true))

@@ -11,7 +11,7 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Alone, TriggerEvent};
+use gx_ir::ability::{Ability, Alone, PlayerDeed, TriggerEvent};
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
@@ -473,6 +473,15 @@ enum Class {
     Other(u8),
 }
 
+/// The deed whose occurrence `deed` is part of: one roll is heard as dice, as a die and as a roll to visit
+/// (CR 706.1, 701.52a).
+const fn occurrence(deed: PlayerDeed) -> PlayerDeed {
+    match deed {
+        PlayerDeed::RollsADie | PlayerDeed::RollsToVisit => PlayerDeed::RollsDice,
+        _ => deed,
+    }
+}
+
 fn class(e: &TriggerEvent) -> Class {
     use Class::Other;
     use TriggerEvent as T;
@@ -493,9 +502,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Step { step, .. } => Class::Step(*step as u8),
         // One engine event, the declaration of attackers, by a creature or by a player, so an
         // alternative pair of these is never provably disjoint (CR 508.1, 508.3a, 603.2c).
-        T::Attacks(_) | T::AttacksAlone(..) => Other(0),
-        T::AttacksDefender { .. } | T::AttacksEnchanted { .. } => Other(0),
-        T::AttacksWith { .. } | T::AttacksTogether { .. } => Other(0),
+        T::Attacks(_) | T::AttacksAlone(..) | T::AttacksDefender { .. } => Other(0),
+        T::AttacksEnchanted { .. } | T::AttacksWith { .. } | T::AttacksTogether { .. } => Other(0),
         T::AttacksPlayer { .. } | T::AttacksEachDefender { .. } => Other(0),
         T::AttacksEnchantedPlayer { .. } | T::AttacksWhole { .. } => Other(0),
         T::Blocks(_) | T::BlocksAttacker(_) => Other(1),
@@ -547,6 +555,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 701.37a, 701.50f: becoming monstrous and conniving are each their own occurrence.
         T::BecomesRenowned(_) => Other(104),
         T::Evolves(_) => Other(105),
+        T::Visited(_) => Other(106),
         T::BecomesMonstrous(_) => Other(30),
         T::Connives(_) => Other(31),
         // CR 701.43, 701.43d: exerting is its own occurrence.
@@ -586,7 +595,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::Surveils(_) => Other(39),
         T::Explores(_) => Other(40),
         // CR 603.2: each deed is its own occurrence.
-        T::Does(deed, _) => Other(110 + *deed as u8),
+        T::Does(deed, _) => Other(110 + occurrence(*deed) as u8),
         // CR 702.110b: exploiting a creature is its own occurrence.
         T::Exploits(_) => Other(41),
         // CR 107.14: getting energy is its own occurrence.

@@ -356,6 +356,10 @@ fn event(ev: &Value) -> Answer<(Expr, bool)> {
             "CreatesToken" => (false, created(p)),
             "Scries" => (false, by(WatchEdge::Scried, p, "objects")),
             "Surveils" => (false, by(WatchEdge::Surveilled, p, "objects")),
+            // CR 701.52a: any of them, and only as "at least one": the count has each Attraction once.
+            "VisitsAttraction" if kind(at(p, "objects")) == Some("Any") => {
+                (true, by(WatchEdge::Visited, p, "objects"))
+            }
             _ => return None,
         }
     } else if let Some(d) = ev.get("Damage") {

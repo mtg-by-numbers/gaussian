@@ -85,19 +85,18 @@ fn ends_at(
         {
             true
         }
-        // Engine point (CR 611.2a): an effect with no stated duration ends at
-        // cleanup.
+        // Engine point (CR 611.2a): an effect with no stated duration ends at cleanup.
         (dur::INDEFINITE, Point::Cleanup(_))
             if gx_state::mutant::on("indefinite-effect-ends-at-cleanup") =>
         {
             true
         }
-        // Engine point (CR 701.15a): wrong, an effect until its controller's
-        // next turn, such as a goad, never ends.
+        // Engine point (CR 701.15a): wrong, an effect until its controller's next turn, such as a goad, never ends.
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => {
             rec.controller() == s && !gx_state::mutant::on("next-turn-effect-never-ends")
         }
         (dur::END_OF_YOUR_NEXT_TURN, _) => next_turn_ends(f, rec, at),
+        (dur::DURING_NEXT_TURN_OF, Point::TurnBegins(s)) => sleeper_ends(f, rec, s),
         (dur::WHILE_PHASED_IN, _) => seen(rec.until).is_none(),
         // CR 702.99c, 400.7: the card left exile, or the object it is encoded on is gone.
         (dur::WHILE_IN_EXILE, _) => {
@@ -148,6 +147,16 @@ pub fn never_ends() -> bool {
     gx_state::mutant::on("until-cast-never-ends")
 }
 
+/// Whether [`dur::DURING_NEXT_TURN_OF`] of `rec` ends as a turn of `seat` would have begun: that player left (CR
+/// 800.4m). A turn that begins wakes it ([`wakes`]). One for the turn of its object's controller ends as that object
+/// is no more (CR 400.7).
+fn sleeper_ends(f: &Facts<'_>, rec: &CeRecord, seat: u8) -> bool {
+    if rec.until == dur::OF_ITS_CONTROLLER {
+        return its_controller(f, rec).is_none();
+    }
+    rec.until == u32::from(seat) && f.left >> (seat & 7) & 1 != 0
+}
+
 /// Whether [`dur::END_OF_YOUR_NEXT_TURN`] of `rec` ends at `at`: in the cleanup of that turn (CR 514.2,
 /// 611.2a), or as it would have begun for a player who left (CR 800.4m).
 fn next_turn_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
@@ -182,26 +191,41 @@ fn next_turn_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
     }
 }
 
-/// Whether the combat phase of this name is the one an [`dur::END_OF_COMBAT_OF`] record of `until` waits for:
-/// one of its seat, but for the one it was made in (CR 611.2a, 511.3).
-pub fn is_that_combat(until: u32, phase: u32) -> bool {
+/// Engine point (CR 109.4): wrong, whose next combat phase it is was settled as the effect was made. Never so in play.
+#[inline(always)]
+pub fn combat_settled() -> bool {
+    gx_state::mutant::on("next-combat-stays-with-its-first-player")
+}
+
+/// Whether the combat phase named `phase` is the one an [`dur::END_OF_COMBAT_OF`] record of `until` waits for,
+/// `ctl` being who controls its object now: that player's, but not the one it was made in (CR 611.2a, 109.4).
+pub fn is_that_combat(until: u32, phase: u32, ctl: u8) -> bool {
+    let ctl = match combat_settled() {
+        true => dur::combat_seat(until),
+        false => ctl,
+    };
     // Engine points: wrong, anyone's phase counts, or the one it was made in.
-    let its = dur::combat_seat(phase) == dur::combat_seat(until);
+    let its = dur::combat_seat(phase) == ctl;
     (its || gx_state::mutant::on("next-combat-is-anyones"))
         && (until != phase || gx_state::mutant::on("next-combat-is-this-one"))
 }
 
-/// Whether [`dur::END_OF_COMBAT_OF`] of `rec` ends at `at`: with a combat phase of its seat, but for the one
-/// it was made in (CR 611.2a, 511.3), or as a turn of that player would have begun once they have left
-/// (CR 800.4m).
+/// Who controls the one object of `rec` (CR 109.4), `None` once it is no more (CR 400.7).
+fn its_controller(f: &Facts<'_>, rec: &CeRecord) -> Option<u8> {
+    let s = f.resolve(rec.scope)?;
+    f.slots.get(s).map(|x| x.controller())
+}
+
+/// Whether [`dur::END_OF_COMBAT_OF`] of `rec` ends at `at`: with a combat phase of its object's controller, but
+/// for the one it was made in (CR 611.2a, 511.3), or as its object is no more (CR 400.7).
 fn combat_of_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
-    let seat = dur::combat_seat(rec.until);
     if never_ends() {
         return false;
     }
+    let ctl = its_controller(f, rec);
     match at {
-        Point::EndOfCombat(phase) => is_that_combat(rec.until, phase),
-        Point::TurnBegins(s) => s == seat && f.left >> (s & 7) & 1 != 0,
+        Point::EndOfCombat(phase) => ctl.is_none_or(|c| is_that_combat(rec.until, phase, c)),
+        Point::TurnBegins(_) => ctl.is_none(),
         // Engine point: wrong, the turn's end ends it.
         Point::Cleanup(_) => gx_state::mutant::on("next-combat-is-this-turn"),
         _ => false,
@@ -305,6 +329,35 @@ pub fn watch<G: Source + ?Sized>(
         w.total += 1;
     }
     w
+}
+
+/// The first record at or past `from` that waits for the turn of seat `seat`, which begins now (CR 611.2a,
+/// 500.7), and what it is from here on: the same effect of the same time, until end of turn (CR 613.7b). One for the
+/// turn of its object's controller waits for `seat` when that is who controls it now, phased out too (CR 702.26d):
+/// the store's controller, which follows layer 2.
+pub fn wakes<G: Source + ?Sized>(g: &G, seat: u8, from: usize) -> Option<(usize, CeRecord)> {
+    let f = g.facts();
+    // Engine point (CR 611.2a): wrong, the turn of any player is that turn.
+    let its = |rec: &CeRecord| {
+        let whose = match rec.until {
+            dur::OF_ITS_CONTROLLER => its_controller(&f, rec).map_or(rec.until, u32::from),
+            of => of,
+        };
+        whose == u32::from(seat) || gx_state::mutant::on("next-turn-effect-is-anyones")
+    };
+    let (k, rec) = used(f.ce, f.ce_free)
+        .find(|&(k, rec)| k >= from && rec.dur_kind == dur::DURING_NEXT_TURN_OF && its(rec))?;
+    // Engine point (CR 514.2): wrong, it goes on after that turn.
+    let dur_kind = match never_ends() {
+        true => dur::INDEFINITE,
+        false => dur::END_OF_TURN,
+    };
+    let now = CeRecord {
+        dur_kind,
+        until: 0,
+        ..*rec
+    };
+    Some((k, now))
 }
 
 /// The records that last until step `code`, which begins now (CR 500.4), in record order.

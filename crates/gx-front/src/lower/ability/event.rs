@@ -774,6 +774,19 @@ fn played_from(name: &str) -> PlayedFrom {
     }
 }
 
+/// "When you reveal a [card] this way" (CR 607.2d): the source's own rule has `players` reveal the first card
+/// they draw, one that passes `others`.
+fn reveals_drawn(players: &PlayerSet, others: Filter) -> Result<TriggerEvent, Refusal> {
+    if *players != PlayerSet::One(PlayerRef::You) {
+        return Err(shape("who reveals a drawn card"));
+    }
+    Ok(TriggerEvent::ActsOn {
+        deed: ObjectDeed::RevealsDrawn,
+        objects: Filter::SameObject(ObjRef::Source),
+        others,
+    })
+}
+
 /// The event of a player (`EventSpec::Player`'s `a`), or `None` for one read elsewhere.
 fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
     let objects = || filter(field(a, "objects"));
@@ -799,6 +812,7 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         // CR 701.22d, 701.25d: "whenever you scry", "whenever you surveil".
         "Scries" => TriggerEvent::Scries(crime_players(a)?),
         "Surveils" => TriggerEvent::Surveils(crime_players(a)?),
+        "RevealsFirstCardDrawn" => reveals_drawn(&players()?, objects()?)?,
         // CR 701.21a: "whenever you sacrifice a permanent"; its objects are what that must be.
         "Sacrifices" => TriggerEvent::Sacrifices {
             players: players()?,
@@ -836,6 +850,8 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
             }))
         }
         "TapsPermanent" => taps_permanent(players()?, objects()?)?,
+        // CR 701.52a: who rolls visits what they control.
+        "VisitsAttraction" => crate::lower::attraction::visited(players()?, objects()?)?,
         // CR 708.7: "whenever you turn a permanent face up".
         "TurnsFaceUp" if objects()? == Filter::Any => TriggerEvent::TurnsFaceUp {
             players: players()?,
@@ -879,6 +895,11 @@ fn deed_of(event: &str) -> Option<PlayerDeed> {
         "Investigates" => PlayerDeed::Investigates,
         // CR 701.59a: "whenever you collect evidence", for an instruction or a cost.
         "CollectsEvidence" => PlayerDeed::CollectsEvidence,
+        // CR 706.1: "whenever you roll a 6", each die.
+        "RollsADie" => PlayerDeed::RollsADie,
+        "RollsToVisit" => PlayerDeed::RollsToVisit,
+        "OpensAttraction" => PlayerDeed::OpensAttraction,
+        "ClaimsPrize" => PlayerDeed::ClaimsPrize,
         "WinsClash" => PlayerDeed::WinsClash,
         "GivesGift" => PlayerDeed::GivesGift,
         "ChoosesRingBearer" => PlayerDeed::ChoosesRingBearer,
@@ -925,6 +946,8 @@ fn object_event(name: &str) -> Option<fn(Filter) -> TriggerEvent> {
         // CR 702.112b, 702.100b: it became renowned, it evolved.
         "BecomesRenowned" => TriggerEvent::BecomesRenowned,
         "Evolves" => TriggerEvent::Evolves,
+        // CR 702.159a: the event `lower::attraction` gives a visit ability.
+        crate::lower::attraction::VISITED => TriggerEvent::Visited,
         // CR 701.37a: "when this creature becomes monstrous".
         "BecomesMonstrous" => TriggerEvent::BecomesMonstrous,
         // CR 701.50f: "whenever a creature you control connives".

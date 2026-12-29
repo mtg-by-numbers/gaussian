@@ -6,7 +6,10 @@
 //! blocking rule) it refuses `engine:keyword family site` rather than answer
 //! no for an object it never asked about.
 
+use gx_ir::ability::Ability;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::filter::{Designation, Filter, KeywordFamily};
+use gx_ir::keyword::Keyword;
 use gx_prog::filter::{atom, needs};
 use gx_prog::static_cond::zone_bit;
 
@@ -37,14 +40,60 @@ pub(super) const fn asks(f: KeywordFamily) -> (u8, i16) {
         KeywordFamily::Kicker => atom::family::KICKER as u16,
         KeywordFamily::Warp => atom::family::WARP,
         KeywordFamily::Disturb => atom::family::DISTURB,
+        KeywordFamily::AnyHexproof => atom::family::ANY_HEXPROOF,
+        _ => match word(f) {
+            Some(w) => atom::family::WORD | w as u16,
+            None => 0,
+        },
     };
     (atom::FAMILY, bit as i16)
+}
+
+/// The number of the keyword `f` when only a side table names it ([`atom::family::word`]).
+pub(crate) const fn word(f: KeywordFamily) -> Option<u8> {
+    use atom::family::word as w;
+    Some(match f {
+        KeywordFamily::DoctorsCompanion => w::DOCTORS_COMPANION,
+        KeywordFamily::Partner => w::PARTNER,
+        KeywordFamily::Awaken => w::AWAKEN,
+        KeywordFamily::Fading => w::FADING,
+        KeywordFamily::LevelUp => w::LEVEL_UP,
+        KeywordFamily::Modular => w::MODULAR,
+        KeywordFamily::Freerunning => w::FREERUNNING,
+        KeywordFamily::Rampage => w::RAMPAGE,
+        _ => return None,
+    })
+}
+
+/// The words the abilities of a face name, a bit for each (`gx_prog::side::WORDS`).
+pub(crate) fn words(abilities: &[Ability]) -> u16 {
+    let of = |a: &Ability| match a {
+        Ability::Keyword(Keyword::Word(f)) => word(*f),
+        Ability::Keyword(Keyword::DoctorsCompanion) => word(KeywordFamily::DoctorsCompanion),
+        // CR 702.124n: "partner" means these three and no other partner ability.
+        Ability::Keyword(Keyword::Partner | Keyword::PartnerText(_) | Keyword::PartnerWith(_)) => {
+            word(KeywordFamily::Partner)
+        }
+        Ability::Casting(c) => match **c {
+            Casting::AltKeyword(AltCost::Freerunning) => word(KeywordFamily::Freerunning),
+            _ => None,
+        },
+        _ => None,
+    };
+    abilities.iter().filter_map(of).fold(0, |m, w| m | 1 << w)
 }
 
 /// The refusal of "has cycling" of an object that may be anywhere but in a graveyard. The printed
 /// abilities answer it, and those of a card in a hand or of a permanent are not all it has: an
 /// effect gives cards in a hand cycling and takes a permanent's abilities (CR 702.29b, 613.1f).
 const PRINTED_SITE: &str = "engine:cycling outside a graveyard";
+
+/// Whether a filter of these `fills` is asked whether an object has cycling as it is now, wherever it is. No program
+/// gives a card in a hand cycling; one that does has to be read here first.
+const fn cycles_now(fills: u16) -> bool {
+    use super::fills::{GOING, PERMITTED};
+    fills == GOING || fills == PERMITTED
+}
 
 /// The refusal of "double-faced" of a permanent. A token has two faces or one by what it was made
 /// from (CR 707.8a), which the site does not read.
@@ -63,6 +112,13 @@ pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super
     if families >> 8 & families != 0 {
         return Err("engine:two keyword families of one bit".into());
     }
+    // Nor more than one word, which has kicker's bit.
+    let words = f.asked_words();
+    if words.count_ones() > 1
+        || words != 0 && families & (u16::from(atom::family::KICKER) | 1 << 15) != 0
+    {
+        return Err("engine:two keyword words of one filter".into());
+    }
     let scope = fills & !needs::MARK == super::fills::SCOPE;
     if f.needs & needs::PRINTED & !fills != 0 || scope && f.reads_family() {
         return Err(SITE.into());
@@ -72,7 +128,13 @@ pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super
     if f.reads_base_size() && (fills == super::fills::CAST_WATCH || f.reads_attached()) {
         return Err(SITE.into());
     }
-    if asks(CYCLING | REINFORCE) && !f.only_zone(zone_bit::GRAVEYARD) {
+    // A permission's spell is asked for cycling alone.
+    let more = f.reads_family() || f.reads_base_size() || asks(!CYCLING);
+    if fills == super::fills::PERMITTED && more {
+        return Err(SITE.into());
+    }
+    let lies = f.only_zone(zone_bit::GRAVEYARD);
+    if !lies && (asks(REINFORCE) || asks(CYCLING) && !cycles_now(fills)) {
         return Err(PRINTED_SITE.into());
     }
     if asks(TWO_FACES) && (fills != super::fills::ROUTINE || f.only_zone(zone_bit::BATTLEFIELD)) {

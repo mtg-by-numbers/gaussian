@@ -183,19 +183,19 @@ use commit::commit;
 use keyword::keyword_counters_pass;
 pub use keyword::{
     HEXPROOF_ARG, HEXPROOF_COLOUR_COUNTS, HEXPROOF_COLOURLESS, HEXPROOF_MONOCOLOURED,
-    HEXPROOF_MULTICOLOURED, LANDWALK_ARG, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT,
-    PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED,
-    PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, WARD_LIFE, granted_filter_id, granted_hexproof_byte,
-    granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
+    HEXPROOF_MULTICOLOURED, HEXPROOF_TYPE_ARG, LANDWALK_ARG, LANDWALK_BASIC_MASK,
+    LANDWALK_VARIANT_SHIFT, PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING,
+    PROTECTION_FILTERED, PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, WARD_LIFE, granted_filter_id,
+    granted_hexproof, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, candidate_here, creature_types_of, families, fill_counters, fill_face, fill_facts,
-    fill_family, fill_host_entry, fill_host_of, fill_printed, fill_worn, fill_worn_walk,
-    filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities, of as subtypes, paid_options,
-    worn_now,
+    candidate, candidate_here, creature_types_of, face_family, families, fill_counters, fill_face,
+    fill_facts, fill_family, fill_host_entry, fill_host_of, fill_printed, fill_worn,
+    fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities,
+    of as subtypes, paid_options, worn_now,
 };
 pub use trace::{
     L6Step, Would, as_spell, base_size, face_down_given, face_up, has_layer6, layer6_trace,

@@ -798,6 +798,23 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
     hit
 }
 
+/// The public zone that the event's object moves to, and the card it became there.
+fn public_move(event: &TriggerEvent) -> Option<(gx_ir::filter::Zone, ObjRef)> {
+    match event {
+        TriggerEvent::ZoneChange { to, objects, .. }
+            if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
+        {
+            Some((*to, ObjRef::SourceCard))
+        }
+        TriggerEvent::ZoneChange {
+            from: Some(gx_ir::filter::Zone::Battlefield),
+            to,
+            ..
+        } if is_public_zone(*to) => Some((*to, ObjRef::EventDestination)),
+        _ => None,
+    }
+}
+
 /// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is
 /// read as the tapper.
 fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
@@ -815,7 +832,9 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     }
     let lead = match x.get("intervening_if").filter(|c| !c.is_null()) {
         None => None,
-        Some(c) => match super::evsubj::naming_attacker(orig_ev, || super::flow::intervening(c)) {
+        Some(c) => match super::evsubj::naming_attacker(orig_ev, || {
+            super::dmgtrig::roll_condition(orig_ev, || super::flow::intervening(c))
+        }) {
             Some(r) => Some(r?),
             None => return Err(shape("intervening if")),
         },
@@ -858,20 +877,8 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     // permanent's move holds the zone the same way, for the card that one became.
     let event = super::lanes::m1p_combat::pair_subject(event, x.get("body"));
     super::evsubj::names_no_targeted_player(&event, x)?;
-    let _moved_to = super::filter::self_moved_to(match &event {
-        TriggerEvent::ZoneChange { to, objects, .. }
-            if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
-        {
-            Some((*to, ObjRef::SourceCard))
-        }
-        TriggerEvent::ZoneChange {
-            from: Some(gx_ir::filter::Zone::Battlefield),
-            to,
-            ..
-        } if is_public_zone(*to) => Some((*to, ObjRef::EventDestination)),
-        _ => None,
-    });
-    let mut b = triggered_body(x, ev, &event)?;
+    let _moved_to = super::filter::self_moved_to(public_move(&event));
+    let mut b = super::atkdef::in_opponents_turn(orig_ev, || triggered_body(x, ev, &event))?;
     own_card_is_no_other(&event, &mut b);
     debug_assert_eq!(lead.is_some(), trigger_has_lead(x, orig_ev));
     if let Some(e) = lead {
@@ -1051,6 +1058,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Prototype") => super::proto::ability(x),
         Some("OpeningHand") => super::opening::ability(x),
         Some("Backup") => super::backup::ability(x),
+        Some("Visit") => super::attraction::visit(x),
         // CR 702.172a, 702.183a: any number of the modes (at least one), or exactly one.
         Some(k @ ("Spree" | "Tiered")) => super::spree::ability(x, k == "Tiered"),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),

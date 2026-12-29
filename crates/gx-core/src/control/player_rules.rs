@@ -40,9 +40,9 @@ pub(in crate::control) const GRANTED_FACE: u8 = u8::MAX;
 
 /// Where a walk found a list of rules.
 #[derive(Clone, Copy, Default)]
-pub(in crate::control) struct Found {
+pub(crate) struct Found {
     /// The slot of the permanent, or of the source of the effect that gives the rules.
-    pub(in crate::control) slot: u16,
+    pub(crate) slot: u16,
     /// Whether the seat controls that permanent; an effect's rules are the seat's own.
     own: bool,
     /// The card and face whose rules count ([`rules_of`]).
@@ -123,7 +123,7 @@ pub(in crate::control) fn each_where<G: EmitStore + gx_view::derive::Source + ?S
 
 /// [`each_where`] with where each rule was found.
 #[inline]
-pub(in crate::control) fn each_from<G: EmitStore + gx_view::derive::Source + ?Sized>(
+pub(crate) fn each_from<G: EmitStore + gx_view::derive::Source + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     v: &View<'_>,
@@ -192,7 +192,7 @@ fn each_standing<G: EmitStore + gx_view::derive::Source + ?Sized>(
 }
 
 /// The player "you" is in a rule of `seat` found at `at`: the controller of the permanent (CR 109.5).
-fn whose(v: &View<'_>, seat: u8, at: Found) -> Option<u8> {
+pub(in crate::control) fn whose(v: &View<'_>, seat: u8, at: Found) -> Option<u8> {
     match at.own {
         true => Some(seat),
         false => chars::controller_at(v, usize::from(at.slot)),
@@ -380,9 +380,18 @@ fn own_list<'p>(
 /// until its duration ends, whatever becomes of the object that made it.
 pub(in crate::control) fn seat_records<'p, 'c>(
     prog: &'p dyn Program,
-    (ce, free): (&'c [CeRecord], &'c [u32]),
+    of: (&'c [CeRecord], &'c [u32]),
     seat: u8,
 ) -> impl Iterator<Item = (&'c CeRecord, u16, GrantedStatic<'p>)> + use<'p, 'c> {
+    seat_records_at(prog, of, seat).map(|(_, x)| x)
+}
+
+/// [`seat_records`], each with its index among the records of effects.
+pub(in crate::control) fn seat_records_at<'p, 'c>(
+    prog: &'p dyn Program,
+    (ce, free): (&'c [CeRecord], &'c [u32]),
+    seat: u8,
+) -> impl Iterator<Item = (usize, (&'c CeRecord, u16, GrantedStatic<'p>))> + use<'p, 'c> {
     let none = super::step::none_used(free, ce.len());
     let live = move |k: usize| free.get(k / 32).is_some_and(|w| w & 1 << (k % 32) == 0);
     let recs = ce.iter().enumerate().take(if none { 0 } else { ce.len() });
@@ -395,10 +404,11 @@ pub(in crate::control) fn seat_records<'p, 'c>(
         gx_state::event::emit::record_layer(c) == layer::PLAYER
             && whose(c) == i16::from(seat)
             && live(*k)
+            && !gx_state::event::emit::dur::asleep(c.dur_kind)
     })
-    .filter_map(move |(_, c)| {
+    .filter_map(move |(k, c)| {
         let routine = prog.part(c.routine, c.part)?.arg as u16;
-        Some((c, routine, prog.granted_static(routine)?))
+        Some((k, (c, routine, prog.granted_static(routine)?)))
     })
 }
 
@@ -410,10 +420,11 @@ pub(in crate::control) fn seats_have(
     let live = |k: usize| free.get(k / 32).is_some_and(|w| w & 1 << (k % 32) == 0);
     can_give(prog)
         && !super::step::none_used(free, ce.len())
-        && ce
-            .iter()
-            .enumerate()
-            .any(|(k, c)| gx_state::event::emit::record_layer(c) == layer::PLAYER && live(k))
+        && ce.iter().enumerate().any(|(k, c)| {
+            gx_state::event::emit::record_layer(c) == layer::PLAYER
+                && live(k)
+                && !gx_state::event::emit::dur::asleep(c.dur_kind)
+        })
 }
 
 /// Who chooses which creatures of `seat` block, and how (CR 509.1a, 101.1): the maker of the newest live
@@ -481,6 +492,7 @@ pub(in crate::control) fn gives_now<G: EmitStore + ?Sized>(
             && r.ce.iter().enumerate().any(|(k, c)| {
                 let free = |w: &u32| w & 1 << (k % 32) != 0;
                 gx_state::event::emit::record_layer(c) == layer::PLAYER
+                    && !gx_state::event::emit::dur::asleep(c.dur_kind)
                     && !r.ce_free.get(k / 32).is_none_or(free)
             })
 }

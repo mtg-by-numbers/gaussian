@@ -62,7 +62,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
 /// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters. The secret answers
 /// (`SECRET_CHOICE`) are freed as their object's routine ends; here only those of one that never came to its end.
-pub const OBJECT_MARKS: [u16; 43] = [
+pub const OBJECT_MARKS: [u16; 44] = [
     crate::marks::link::LINK_ORIGIN,
     crate::marks::link::SPELL_UNCOUNTERABLE,
     crate::marks::link::MODES_GAME,
@@ -72,6 +72,7 @@ pub const OBJECT_MARKS: [u16; 43] = [
     crate::marks::link::SPENT_BR,
     crate::marks::link::SPENT_GC,
     crate::marks::link::SPENT_SNOW,
+    crate::marks::link::MANA_FROM,
     crate::marks::link::MANA_WHEN_SPENT,
     crate::marks::link::MADNESS,
     crate::marks::link::GIVEN_SUSPEND,
@@ -703,8 +704,8 @@ pub fn clear_turn_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// gone object: the trigger made by that spell asks what was spent on it, on
 /// a later turn (CR 603.7c, 608.2h). Other marks never wait on a trigger.
 fn delayed_reads(delayed: &[Delayed], free: &[u32], rec: &LinkedAbilityRecord) -> bool {
-    use crate::marks::link::{CONVOKED, SPENT_SNOW, SPENT_WU};
-    ((SPENT_WU..=SPENT_SNOW).contains(&rec.link) || rec.link == CONVOKED)
+    use crate::marks::link::CONVOKED;
+    (crate::mana::spent::is_mark(rec.link) || rec.link == CONVOKED)
         && crate::marks::used_rows(free, delayed.len()).any(|i| {
             delayed
                 .get(i)

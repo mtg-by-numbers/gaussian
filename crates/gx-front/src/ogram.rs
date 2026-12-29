@@ -637,6 +637,19 @@ pub struct FaceRec {
     pub meld: Option<(String, String)>,
 }
 
+/// `card` with the lit numbers of the printing the release names (`source.attraction_lights`, CR 718.1), kept as
+/// the card's own member of that name; as it is when the printing has none. One printing of a card stands for all.
+fn with_lights(mut card: Value, source: Option<&Value>) -> Value {
+    const LIGHTS: &str = "attraction_lights";
+    let lit = source.and_then(|s| s.get(LIGHTS));
+    if let (Value::Obj(m), Some(l)) = (&mut card, lit)
+        && l.arr().is_some_and(|a| !a.is_empty())
+    {
+        m.push((LIGHTS.into(), l.clone()));
+    }
+    card
+}
+
 impl FaceRec {
     /// A face from one parsed line (`pool` false), applying [`crate::readings::committed`].
     pub fn of(v: Value) -> Self {
@@ -689,6 +702,7 @@ impl FaceRec {
                 .map_or(Value::Null, |(_, c)| core::mem::replace(c, Value::Null)),
             _ => Value::Null,
         };
+        let card = with_lights(card, v.get("source"));
         let (readings, status) = if selected.is_some() || one_card {
             (1, "unique".to_owned())
         } else {

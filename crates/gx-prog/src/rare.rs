@@ -39,7 +39,8 @@ pub const MANA_TRIGGER: u32 = 1 << 12;
 /// Some card itself says that players can't cast some spells or activate some abilities, or the program
 /// cannot say which do. Without it a [`CAST_BAN`] stands only where an effect gave one (CR 611.2a, 113.10).
 pub const PRINTED_BAN: u32 = 1 << 13;
-/// Some card has miracle (CR 702.94): the first card a player draws in a turn can ask.
+/// Some card has miracle (CR 702.94), or a rule that has a player reveal the first card they draw in a turn
+/// (CR 121.2): that card can ask, or be shown.
 pub const MIRACLE: u32 = 1 << 14;
 /// Some card asks who put counters on an object this turn (CR 122.6): each put is marked
 /// ([`crate::spell::tally::COUNTERS_PUT`]).

@@ -89,6 +89,9 @@ pub const LANDWALK_ARG: u32 = 48;
 /// Where a granted "hexproof from" keeps its colour byte: `gx_view::chars::HEXPROOF_ARG`.
 pub const HEXPROOF_ARG: u32 = 48;
 
+/// Where it keeps a card type instead, its bit number plus one: `gx_view::chars::HEXPROOF_TYPE_ARG`.
+pub const HEXPROOF_TYPE_ARG: u32 = 56;
+
 /// The `AddKeywords` argument that grants keyword `k` (CR 613.1f): its
 /// signature bit, for protection from colours the colours at
 /// [`PROTECTION_ARG`] (CR 702.16a), and for landwalk its basic mask /
@@ -108,10 +111,13 @@ pub fn granted_bits(k: Keyword) -> u64 {
         Keyword::WardLife(_) | Keyword::WardCost(_) => 0,
         Keyword::Landwalk(0) => 0,
         Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
-        // CR 702.11d, 613.1f: a granted "hexproof from" carries its colour byte; a quality with a
-        // card type has none, and grants nothing.
+        // CR 702.11d, 613.1f: a granted "hexproof from" carries its colour byte; one card type has
+        // a byte of its own; a quality of several, or of both, grants nothing.
         Keyword::HexproofFrom(ref f) => match crate::mech::hexproof_masks(f) {
             Some((colours, 0)) => keyword_bit(k.clone()) | u64::from(colours) << HEXPROOF_ARG,
+            Some((0, types)) if types.is_power_of_two() => {
+                keyword_bit(k.clone()) | u64::from(types.trailing_zeros() + 1) << HEXPROOF_TYPE_ARG
+            }
             _ => 0,
         },
         // CR 702.164a-b, 613.1f: a granted toxic carries its value `N` in

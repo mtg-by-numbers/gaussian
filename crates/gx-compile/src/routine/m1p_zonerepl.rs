@@ -122,8 +122,16 @@ fn dies_instead(
 
 /// The row of `r`: one `ZoneMove` definition.
 fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
+    let mut qualifier = qual::ANY;
     let (zq, routine, affected) = match r {
-        Repl::ToGraveyardInstead { objects, to } => {
+        Repl::ToGraveyardInstead {
+            objects,
+            to,
+            uncycled,
+        } => {
+            if *uncycled {
+                qualifier = qual::UNCYCLED;
+            }
             // sb-run16: every card or token (CR 614.1a).
             let (zq, affected) = match objects {
                 Filter::Any => (GRAVEYARD, filter::ANY),
@@ -135,7 +143,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
                 }
                 // Any other card/token filter is a row of the card's filters,
                 // read on the moving object from any zone (CR 614.1a).
-                f => (GRAVEYARD, pf.code(f)?),
+                f => (GRAVEYARD, pf.going(f)?),
             };
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());
@@ -165,7 +173,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     Ok(ReplDef {
         kind: kind::ZONE_MOVE,
         zq,
-        qualifier: qual::ANY,
+        qualifier,
         class: class::OTHER,
         flags: 0,
         routine,

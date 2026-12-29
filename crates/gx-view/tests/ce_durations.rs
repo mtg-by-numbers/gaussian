@@ -161,6 +161,33 @@ fn the_end_of_your_next_turn_is_never_this_turns() {
     assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(2)), 1);
 }
 
+/// 611.2a, 500.7, 613.7b, 800.4m: an effect "during that player's next turn" is made and applies to nothing; the
+/// turn of another player neither ends nor wakes it. As that turn begins it is the same effect until end of
+/// turn, with its own timestamp; for a player who left it ends then.
+#[test]
+fn an_effect_of_a_players_next_turn_sleeps_until_it_begins() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let ev = Event::zone_move(0, 0, bf, Cause::Create).with_b(1);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    let a = g.obj(0).unwrap().to_u32();
+    assert!(dur::asleep(dur::DURING_NEXT_TURN_OF) && !dur::asleep(dur::END_OF_TURN));
+    add(&mut g, &mut d, 0, a, dur::DURING_NEXT_TURN_OF, 2, 0);
+    for at in [Point::Check, Point::Cleanup(5), Point::TurnBegins(3), Point::TurnBegins(2)] {
+        assert_eq!(end_all(&mut g, &mut d, at), 0, "{at:?}");
+    }
+    assert_eq!(ce::wakes(&*g, 3, 0), None);
+    let made = g.ce[0];
+    let (k, now) = ce::wakes(&*g, 2, 0).expect("its turn");
+    assert_eq!((k, now.dur_kind, now.ts, now.src, now.scope), (0, dur::END_OF_TURN, made.ts, made.src, made.scope));
+    assert_eq!(ce::wakes(&*g, 2, 1), None);
+    let left = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    g.header.seat_fields[left] = 1 << 2;
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(3)), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(2)), 1);
+}
+
 /// 611.2a, 511.3, 800.4m: "until that player's next combat phase ends" goes on through the combat phase it was
 /// made in, the ends of turns and the combats of others, and ends with the next one of that player, in the
 /// same turn or a later one, or as a turn of theirs would have begun once they have left.
@@ -173,26 +200,27 @@ fn the_next_combat_of_a_player_is_never_the_one_that_goes_on() {
     emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
     let a = g.obj(0).unwrap().to_u32();
     let phase = |seat, k, turn| Point::EndOfCombat(dur::combat_phase(seat, k, turn));
-    let made = dur::combat_phase(2, 1, 5);
-    for next in [phase(2, 2, 5), phase(2, 1, 9)] {
+    // The creature is seat 0's: its phases count, whoever was active as the record was made.
+    let made = dur::combat_phase(0, 1, 5);
+    for next in [phase(0, 2, 5), phase(0, 1, 9)] {
         add(&mut g, &mut d, 0, a, dur::END_OF_COMBAT_OF, made, 0);
         for at in [
             Point::Check,
-            phase(2, 1, 5),
+            phase(0, 1, 5),
             Point::Cleanup(5),
             phase(3, 1, 6),
-            phase(0, 1, 7),
-            Point::TurnBegins(2),
+            phase(2, 1, 7),
+            Point::TurnBegins(0),
         ] {
             assert_eq!(end_all(&mut g, &mut d, at), 0, "{at:?}");
         }
         assert_eq!(end_all(&mut g, &mut d, next), 1);
     }
-    let left = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
-    add(&mut g, &mut d, 0, a, dur::END_OF_COMBAT_OF, 2, 0);
-    g.header.seat_fields[left] = 1 << 2;
-    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(3)), 0);
-    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(2)), 1);
+    // CR 109.4: a phase of its controller, made in no combat phase.
+    add(&mut g, &mut d, 0, a, dur::END_OF_COMBAT_OF, dur::OF_ITS_CONTROLLER, 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(1)), 0);
+    assert_eq!(end_all(&mut g, &mut d, phase(1, 1, 6)), 0);
+    assert_eq!(end_all(&mut g, &mut d, phase(0, 1, 9)), 1);
 }
 
 /// 611.2a, 611.2b, 514.2: each duration ends at its own point and no other;

@@ -13,7 +13,7 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::arith::{Expr, WatchEdge};
-use gx_ir::effect::{Counter, Effect, GrantPrice, GrantUntil, PlayTerms};
+use gx_ir::effect::{Counter, Effect, ExiledGain, GrantPrice, GrantUntil, PlayTerms};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
@@ -571,9 +571,40 @@ fn a_face_down_exile_without_its_look_refuses() {
         let got = effects(&[exile, permit]);
         assert_eq!(got.err().as_deref(), Some("shape:impulse face down"), "{what}");
     }
-    let timed = permit_look(ONE, THIS_TURN, (ONE, mine)).replace("\"AnyColor\"", "null");
-    let got = effects(&[exile_down(1, SUBJECT), timed]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse face down"), "this turn");
+}
+
+/// The instruction that `who` may look at `seen` for as long as `seen` stays in exile.
+fn look_after(seen: &str, who: &str) -> String {
+    let look = permit_look(seen, WHILE_ONE, (seen, "AffectedPlayer"));
+    let (head, rest) = look.split_once(r#"{"kind": "PlayerRule", "args": {"PlayPermission""#).expect("two changes");
+    let (_, tail) = rest.split_once("\"duration\"").expect("a duration");
+    let head = head.trim_end().trim_end_matches(',');
+    format!("{head}], \"duration\"{tail}").replacen(r#"{"kind": "AbilityController"}"#, who, 1)
+}
+
+/// CR 406.3: the look at a card exiled face down is a term of the permission of the same player to play it,
+/// whether it is said beside a permission for the turn or as an effect of its own; with no such permission it
+/// is a look alone, and one of another player refuses.
+#[test]
+fn a_look_after_a_face_down_exile() {
+    let timed = permit_look(ONE, THIS_TURN, (ONE, "AffectedPlayer")).replace("\"AnyColor\"", "null");
+    let of = |until| PlayTerms { look: true, ..PlayTerms::plain(PlayerRef::You, until) };
+    let you = r#"{"kind": "AbilityController"}"#;
+    for (rest, until) in [
+        (vec![timed], GrantUntil::EndOfTurn),
+        (vec![look_after(ONE, you), permit("Either", ONE, "Exile", NEXT_TURN)], GrantUntil::EndOfNextTurn),
+    ] {
+        let got = effects(&[vec![exile_down(1, SUBJECT)], rest].concat());
+        let got = got.expect("lowers");
+        let [Effect::Library(_), Effect::PlayGrant(p)] = &got[..] else {
+            panic!("an exile and a permission: {got:?}");
+        };
+        assert_eq!(p.play, of(until));
+    }
+    let got = effects(&[exile_down(1, SUBJECT), look_after(ONE, you)]).expect("lowers");
+    assert!(matches!(got[1], Effect::ExiledGains(_, ExiledGain::Look)), "{got:?}");
+    let owner = r#"{"kind": "EventSubject"}"#;
+    assert!(effects(&[exile_down(1, SUBJECT), look_after(ONE, owner)]).is_err());
 }
 
 /// The loop's own player.

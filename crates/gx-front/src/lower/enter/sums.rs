@@ -127,6 +127,7 @@ pub(super) fn held(n: &Num) -> bool {
     match &**e {
         Expr::ConvokeCount(ObjRef::Source)
         | Expr::ManaSpent(ObjRef::Source, _)
+        | Expr::ManaSpentFrom(ObjRef::Source, _)
         | Expr::ManaSpentColours(ObjRef::Source)
         | Expr::ManaSpentMaxColour(ObjRef::Source)
         | Expr::CommanderCasts(PlayerRef::You)

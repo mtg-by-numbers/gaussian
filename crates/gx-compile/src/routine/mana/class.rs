@@ -93,6 +93,37 @@ pub(super) fn of(only: Option<&Only>, st: &Subtypes) -> Result<u8, Refusal> {
     Ok(class)
 }
 
+/// The use by card type that has code `n` ([`code`]).
+fn of_code(n: u8) -> Option<Filter> {
+    let ty = Filter::Type;
+    Some(match n {
+        1 => Filter::Any,
+        2 => ty(CardType::Creature),
+        3 => ty(CardType::Artifact),
+        4 => ty(CardType::Planeswalker),
+        5 => Filter::AnyOf(vec![ty(CardType::Instant), ty(CardType::Sorcery)]),
+        6 => Filter::Not(Box::new(ty(CardType::Creature))),
+        7 => ty(CardType::Land),
+        _ => return None,
+    })
+}
+
+/// What the mana of class `c`, one of card types alone, may be spent on, as a row of the program's table: for
+/// the units that say more than such a class can ([`gx_prog::mana_rider::Mark`]).
+pub(crate) fn as_row(c: u8, st: &Subtypes) -> Result<Row, Refusal> {
+    let source = c & 7;
+    let only = Only {
+        spells: of_code(c >> 3),
+        abilities: of_code(source).map(|of| Sources {
+            of,
+            any_zone: source == 1,
+        }),
+        not: false,
+        purposes: Vec::new(),
+    };
+    row(&only, st)
+}
+
 /// The pair of the codes of the spells and of the sources of `o`, for one that they say.
 fn pair(o: &Only) -> Option<u8> {
     if o.not || !o.purposes.is_empty() {
@@ -149,6 +180,7 @@ fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
         } else {
             costs
         },
+        ..Row::NONE
     })
 }
 

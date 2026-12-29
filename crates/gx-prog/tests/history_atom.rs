@@ -88,6 +88,61 @@ fn only_the_atom_reads_the_mask() {
     assert!(!other.with_reads().reads_mark());
 }
 
+/// CR 510.2, 120.3a: a filter whose answer depends on the record of combat damage to players says so
+/// (`Filter::reads_combat_seats`), for every atom kind and every value, so that the engine writes the
+/// record for the program that holds it. An atom that is added and reads the record fails here until
+/// it is named there; the walk itself must meet the two that do.
+#[test]
+fn every_atom_that_reads_the_combat_record_says_so() {
+    use atom::seat_history::{COMBAT_DAMAGED, bits};
+    let mut readers = std::collections::BTreeSet::new();
+    let candidate = |history: u8| Candidate {
+        seat_history: history,
+        ..controlled_by(1)
+    };
+    for kind in 0..=u8::MAX {
+        for value in i16::from(i8::MIN)..=i16::from(i8::MAX) {
+            let mut f = Filter::ANY;
+            f.atoms[0] = Atom {
+                kind,
+                cmp: cmp::EQ,
+                value,
+                clauses: 0xff,
+            };
+            f.atoms_n = 1;
+            let f = f.with_reads();
+            let none = gx_prog::filter::test(&f, &candidate(0), &cx(0));
+            let hit = [
+                (0, 0b10),
+                (bits(COMBAT_DAMAGED, 0b01, 0), 0),
+                (bits(COMBAT_DAMAGED, 0b10, 0), 0),
+            ];
+            let reads = (hit.iter())
+                .any(|&(h, mark)| gx_prog::filter::test(&f, &candidate(h), &cx(mark)) != none);
+            if reads {
+                assert!(f.reads_combat_seats(), "kind {kind} value {value}");
+                readers.insert(kind);
+            }
+        }
+    }
+    let known = [atom::DEALT_TO_CONTROLLER, atom::DEALT_DAMAGE_TO_PLAYER];
+    assert_eq!(readers.into_iter().collect::<Vec<_>>(), known);
+}
+
+/// CR 510.2: of the qualities of a player only "was dealt combat damage by the source" reads the
+/// record; the kernel answers it (`gx_core::target::quality`), through the same flag.
+#[test]
+fn one_quality_of_a_player_reads_the_combat_record() {
+    use atom::seat_quality as q;
+    for what in 0..=q::WHAT {
+        let mut f = Filter::ANY;
+        f.atoms[0].kind = atom::SEAT_QUALITY;
+        f.atoms[0].value = what | q::EVENT;
+        f.atoms_n = 1;
+        assert_eq!(f.reads_combat_seats(), what == q::COMBAT_DAMAGED, "{what}");
+    }
+}
+
 /// A decoded filter (a routine's constant pool) answers the same.
 #[test]
 fn a_decoded_filter_still_reads_the_mask() {

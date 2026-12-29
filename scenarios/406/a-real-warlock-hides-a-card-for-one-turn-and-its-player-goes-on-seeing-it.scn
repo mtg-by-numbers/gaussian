@@ -1,0 +1,51 @@
+# The card may be played in that turn and no later. Its player may go on looking at it for as long as it stays in exile.
+scenario a-real-warlock-hides-a-card-for-one-turn-and-its-player-goes-on-seeing-it
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag oracle multiplayer exile trigger
+def "Red Warlock" oracle f5420901-b5e6-4d54-b3e8-5f45e37f1fab
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Red Warlock" as @a
+card p1 library "Hot Spark" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 exile
+known @c1 p1
+not-known @c1 p2
+not-known @c1 p3
+
+[actions]
+p1 op ADD_MANA p1 598784
+
+[expect]
+castable-impulse @c1
+
+[actions]
+p1 op TAP @a
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 598784
+
+[expect]
+known @c1 p1
+not-known @c1 p2
+not-castable-impulse @c1

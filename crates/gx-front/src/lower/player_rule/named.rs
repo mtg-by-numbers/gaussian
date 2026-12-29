@@ -14,8 +14,8 @@
 //! | `into_exile` | `into_exile` | 614.1a |
 //! | `may_look` | `look` | 406.3 |
 //!
-//! A player's look at the top cards of a library, all then exiled face down for that player to play
-//! and look at, is the exile and the permission: [`seen_by_its_player`].
+//! A player's look at cards that are exiled face down, said before the exile, after it or beside the
+//! permission, is a term of the permission: [`super::looked`].
 //!
 //! The cards are written as a transition, its first result or the cards in exile among them;
 //! [`ability`] writes the one form the reader of moved sets takes, `InZone(Exile, Transition)`: a
@@ -39,7 +39,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::only;
+use super::{looked, only};
 use crate::fields;
 use crate::json::Value;
 use crate::lower::effect_on::{in_exile, moved};
@@ -59,7 +59,7 @@ pub(super) fn deny() -> Refusal {
 
 /// The one permission of the arguments `a` of a `CreateContinuousEffect`, over cards in exile that
 /// an instruction moved or [`one_form`] names, or over a card in a graveyard.
-fn permission(a: &Value) -> Option<&Value> {
+pub(super) fn permission(a: &Value) -> Option<&Value> {
     let [change] = a.get("changes")?.arr()? else {
         return None;
     };
@@ -129,7 +129,7 @@ fn among_exiled(cards: &Value) -> bool {
 }
 
 /// The one player the effect is about.
-fn player(a: &Value) -> Option<&Value> {
+pub(super) fn player(a: &Value) -> Option<&Value> {
     let p = a.get("affected")?.get("Players")?;
     (kind(p) == Some("One")).then(|| args(p))
 }
@@ -234,73 +234,6 @@ fn unlooked(v: &Value) -> Value {
     }
 }
 
-/// The permission's player in `v` who may look at and play what the instruction `r` moved.
-fn may_look<'a>(v: &'a Value, r: &Value) -> Option<&'a Value> {
-    if kind(v) == Some("CreateContinuousEffect") {
-        let p = permission(args(v))?;
-        let look = p.get("terms")?.get("may_look")? == &Value::Bool(true);
-        return (look && cards_of(p.get("cards")?)? == r)
-            .then(|| player(args(v)))
-            .flatten();
-    }
-    match v {
-        Value::Obj(m) => m.iter().find_map(|(_, x)| may_look(x, r)),
-        Value::Arr(xs) => xs.iter().find_map(|x| may_look(x, r)),
-        _ => None,
-    }
-}
-
-/// `[LookAt(top n of a library, by p), Move(those cards, exile face down)]`, the pair before `all`'s
-/// permission for `p` to look at and play them: the exile of the top cards. All that `p` saw is
-/// what `p` may look at (CR 701.20e, 406.3).
-fn seen_and_exiled(look: &Value, exile: &Value, all: &Value) -> Option<Value> {
-    let (l, m) = (args(look).get("operation")?, args(exile).get("operation")?);
-    if kind(l) != Some("LookAt") || kind(m) != Some("Move") {
-        return None;
-    }
-    let (l, a) = (args(l), args(m));
-    let seen = a.get("objects").filter(|o| kind(o) == Some("Observed"))?;
-    let same = args(look).get("result") == Some(args(seen));
-    let down = exiled_as(a.get("destination")?, "FaceDown");
-    let who = may_look(all, args(exile).get("result")?)?;
-    let cards = l.get("objects").filter(|o| kind(o) == Some("Take"))?;
-    (same && down && l.get("player") == Some(who)).then(|| {
-        let a = with(a, "objects", cards.clone());
-        with(
-            exile,
-            "args",
-            with(args(exile), "operation", with(m, "args", a)),
-        )
-    })
-}
-
-/// `v`, a part of the ability `all`, with each such pair as its exile; `None` when it has none.
-fn seen_by_its_player(v: &Value, all: &Value) -> Option<Value> {
-    match v {
-        Value::Obj(m) => {
-            let new: Vec<_> = m.iter().map(|(_, x)| seen_by_its_player(x, all)).collect();
-            new.iter().any(Option::is_some).then(|| {
-                let of = |((k, x), n): (&(String, Value), Option<Value>)| {
-                    (k.clone(), n.unwrap_or_else(|| x.clone()))
-                };
-                Value::Obj(m.iter().zip(new).map(of).collect())
-            })
-        }
-        Value::Arr(xs) => {
-            let (mut out, mut found, mut i) = (Vec::with_capacity(xs.len()), false, 0);
-            while let Some(x) = xs.get(i) {
-                let pair = xs.get(i + 1).and_then(|y| seen_and_exiled(x, y, all));
-                i += 1 + usize::from(pair.is_some());
-                let new = pair.or_else(|| seen_by_its_player(x, all));
-                found |= new.is_some();
-                out.push(new.unwrap_or_else(|| x.clone()));
-            }
-            found.then_some(Value::Arr(out))
-        }
-        _ => None,
-    }
-}
-
 /// Whether `v` names a library, or the top cards of one.
 fn library(v: &Value) -> bool {
     match v {
@@ -330,15 +263,33 @@ fn from_elsewhere(v: &Value, r: &Value) -> bool {
     }
 }
 
-/// Whether each change of the effect `a`, two or more, is a permission to play cards.
+/// Whether each change of the effect `a`, two or more, is a permission to play cards, or more land plays beside
+/// one (CR 305.2).
 fn several(a: &Value) -> bool {
-    let play = |c: &Value| only(args(c)).is_some_and(|(k, _)| k == "PlayPermission");
+    let is = |c: &Value, name: &str| only(args(c)).is_some_and(|(k, _)| k == name);
+    let play = |c: &Value| is(c, "PlayPermission");
     let changes = a.get("changes").and_then(Value::arr).unwrap_or(&[]);
-    changes.len() > 1 && changes.iter().all(play)
+    changes.len() > 1
+        && changes.iter().any(play)
+        && (changes.iter()).all(|c| play(c) || is(c, "AdditionalLandPlays"))
 }
 
-/// The effects of the instruction `i`: one for each permission it gives (CR 611.2a), when it
-/// gives several.
+/// Whether an effect of `v` lets a player play cards and more lands in one ([`several`]): no other reader takes
+/// the two together.
+fn land_beside(v: &Value) -> bool {
+    let is = |c: &Value| only(args(c)).is_some_and(|(k, _)| k == "AdditionalLandPlays");
+    let own = kind(v) == Some("CreateContinuousEffect")
+        && several(args(v))
+        && (args(v).get("changes").and_then(Value::arr)).is_some_and(|c| c.iter().any(is));
+    own || match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| land_beside(x)),
+        Value::Arr(xs) => xs.iter().any(land_beside),
+        _ => false,
+    }
+}
+
+/// The effects of the instruction `i`: one for each change of [`several`] (CR 611.2a), when it
+/// has several.
 fn apart(i: &Value) -> Vec<Value> {
     let op = args(i).get("operation");
     let Some(op) = op.filter(|op| kind(op) == Some("CreateContinuousEffect") && several(args(op)))
@@ -446,25 +397,6 @@ fn credit(v: &Value) {
     }
 }
 
-/// Credits the look of each pair in `v`, a part of the ability `all`, that [`seen_by_its_player`]
-/// says as its exile.
-fn credit_seen(v: &Value, all: &Value) {
-    match v {
-        Value::Obj(m) => m.iter().for_each(|(_, x)| credit_seen(x, all)),
-        Value::Arr(xs) => {
-            for (i, x) in xs.iter().enumerate() {
-                let pair = xs.get(i + 1).and_then(|y| seen_and_exiled(x, y, all));
-                if pair.is_some() {
-                    let why = "CR 406.3: who looked at the cards is who may look at them in exile";
-                    fields::consume(x, why);
-                }
-                credit_seen(x, all);
-            }
-        }
-        _ => {}
-    }
-}
-
 /// The copy of a spell's branch `v` with its permissions of this module in the one form, or `None`
 /// for a branch without one. Whoever lowers the copy credits the original by [`credited`].
 pub(in crate::lower) fn branch(v: &Value) -> Option<Value> {
@@ -504,7 +436,7 @@ fn graveyard_of_nobody(a: &Value) -> bool {
 
 /// An ability with a permission of this module, lowered from a copy with it in the one form.
 pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
-    let seen = seen_by_its_player(a, a);
+    let seen = looked::one_form(a);
     let hides = seen.is_some() || hides(a);
     let plain = each_apart(&match seen {
         Some(copy) => copy,
@@ -514,7 +446,7 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
     if hides && shows_others(&plain) {
         return Some(Err(shape("hidden cards another player may look at")));
     }
-    if !any(&plain, &plain, hides) {
+    if !any(&plain, &plain, hides) && !land_beside(a) {
         return None;
     }
     if graveyard_of_nobody(a) {
@@ -527,7 +459,7 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
     let mut r = crate::lower::ability::ability(&copy);
     if r.is_ok() {
         credited(since, a, &copy);
-        credit_seen(a, a);
+        looked::credit(a);
     }
     // Test-only wrong lowering (CR 611.2a): of several permissions the first alone is given.
     if let Ok(Ability::Activated { body, .. }) = &mut r

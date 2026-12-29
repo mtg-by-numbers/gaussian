@@ -333,6 +333,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         // CR 603.2: the amount recorded with an act of a player: the cards looked at while scrying or
         // surveilling (CR 701.22d, 701.25d), the highest result of a roll.
         Some(K::Act) if act_kind::counts(ev.cause) => ev.b,
+        // CR 706.2: the result of the die.
+        Some(K::Chance) => gx_view::repl_index::chance::result(ev),
         // CR 603.10a: what the look-back match kept (`carry`).
         Some(K::ZoneMove) => u32::from(x.amount),
         // CR 701.37c: the X of the ability that made the permanent monstrous.

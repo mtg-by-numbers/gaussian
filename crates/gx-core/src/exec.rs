@@ -34,6 +34,7 @@ use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod arith;
 mod attach;
+pub(crate) mod attraction;
 pub(crate) mod choice;
 mod codes;
 pub(crate) mod copy_order;
@@ -133,6 +134,8 @@ pub struct Exec<'w> {
     /// 205.4g, 113.7a), so `ADD_MANA` neither re-pulls `chars` after `{T}`
     /// nor loses the supertype after a self-sacrifice cost.
     pub(crate) source_snow: Option<bool>,
+    /// What the source of a mana ability answered as its costs were paid (`mana::spent::answers`, CR 113.7a).
+    pub(crate) source_from: Option<u8>,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -192,6 +195,7 @@ impl<'w> Exec<'w> {
             stack_obj: 0,
             explicit_routine: None,
             source_snow: None,
+            source_from: None,
             work,
             staged: 0,
             payload: 0,
@@ -773,7 +777,7 @@ pub const fn damage_unpreventable(src: u32, to: u32, n: u32) -> Event {
 
 /// An amount operand (damage, life, a count): read as i32, and a negative
 /// amount is 0 (CR 107.1b).
-fn amount(x: u32) -> u32 {
+pub(crate) fn amount(x: u32) -> u32 {
     (x as i32).max(0) as u32
 }
 

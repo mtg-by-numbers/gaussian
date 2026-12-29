@@ -160,10 +160,11 @@ pub fn cascade_this_turn(each: &Value) -> Result<Effect, Refusal> {
     Ok(you_cast(Filter::AllOf(parts), body, false))
 }
 
-/// `body` as you cast a spell of `spells` this turn: the first, or (`once` false) each.
+/// `body`, an ability of the spell, as you cast a spell of `spells` this turn: the first, or (`once`
+/// false) each.
 fn you_cast(spells: Filter, body: Body, once: bool) -> Effect {
     Effect::DelayedTrigger(Box::new(DelayedTrigger {
-        event: TriggerEvent::Cast {
+        event: TriggerEvent::CastGiven {
             players: PlayerSet::One(PlayerRef::You),
             spells,
         },

@@ -9,9 +9,10 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, costred, statics};
 use gx_ir::ability::Ability;
+use gx_ir::continuous::Duration;
 use gx_ir::costred::{CostMod, Scale, Who};
-use gx_ir::effect::{Counter, Mana};
-use gx_ir::filter::{CardType, Filter};
+use gx_ir::effect::{Counter, Effect, Mana};
+use gx_ir::filter::{CardType, Filter, PlayerRef};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -332,4 +333,33 @@ fn a_reduction_counted_by_permanents_scales_by_the_set() {
     // The count reads the controller's own battlefield: another player's spells refuse.
     let x = cost(OPPONENTS, &reduce(set, "null", true), ANY);
     assert_eq!(refusal(costred::ability(&json(&x)).unwrap()), "shape:cost players");
+}
+
+/// The next spell of `subject` made cheaper by `change`, under the key the release says it with.
+fn next_spell(this_turn: bool, spells: &str, change: &str) -> Result<Effect, String> {
+    let you = r#"{"kind":"AbilityController"}"#;
+    let next = format!(
+        r#"{{"Next":{{"from_hand":false,"player":{you},"spells":{spells},"this_turn":{this_turn}}}}}"#
+    );
+    let x = format!(
+        r#"{{"args":{{"changes":[{{"args":{change},"kind":"SpellCost"}}],"subject":{next}}},"kind":"ChangeSpell"}}"#
+    );
+    gx_front::lower::ability::effect(&json(&x)).map_err(|e| format!("{e:?}"))
+}
+
+/// "The next spell you cast this turn costs {1} less" is given to its player until that cast (CR 601.2f,
+/// 611.2a); with no end named it is refused by name.
+#[test]
+fn a_reduction_of_the_next_spell_is_given_to_the_player_until_that_cast() {
+    let less = reduce(&constant(1), "null", true);
+    let Ok(Effect::SeatAbility(x)) = next_spell(true, CREATURE, &less) else {
+        panic!("not given to a player");
+    };
+    assert!(x.next_spell && x.until == Duration::EndOfTurn && x.seat == PlayerRef::You);
+    let Ability::CostMod(m) = &x.ability else {
+        panic!("not a cost modifier");
+    };
+    assert_eq!(m.spells, Filter::Type(CardType::Creature));
+    assert_eq!((&m.pips[..], &m.scale), (&[(None, 1)][..], &Scale::Fixed));
+    assert!(next_spell(false, CREATURE, &less).is_err());
 }

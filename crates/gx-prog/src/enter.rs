@@ -192,6 +192,14 @@ pub mod acts {
     pub const CHOSE_BEARER: u8 = 30;
     /// The player collected evidence (CR 701.59a): the engine's own row, as [`SEARCHED`].
     pub const COLLECTED_EVIDENCE: u8 = 37;
+    /// The player rolled to visit their Attractions (CR 701.52a); the amount is the result. The engine visits the
+    /// Attractions as it records it.
+    pub const ROLLED_TO_VISIT: u8 = 39;
+    /// The permanent is an Attraction the instruction opened (CR 701.51c): the player is its controller, and
+    /// nothing is recorded for a card that is not on the battlefield.
+    pub const OPENED: u8 = 41;
+    /// The player claimed the prize of an Attraction (CR 702.159b).
+    pub const CLAIMED: u8 = 42;
 }
 /// `DESIGNATE seat, DESIGNATE_UNTAP_SKIP, v`: permanents don't untap during `seat`'s next untap step
 /// (CR 502.3, 611.2a): `v` is the mask of their card types, with bit 15 for those of every player.

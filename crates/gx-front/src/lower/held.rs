@@ -47,6 +47,13 @@
 //! `27e0948b`, `6316158c` and `fd06d110` give escape to spells with costs of their own that use the graveyard too:
 //! delve, a cost that exiles cards or X cards, an additional cost with a choice. Off until what the rest of a cost
 //! still needs is held back from every pick of the same cast (CR 118.3, 601.2h).
+//!
+//! `3431ee42` asks for mana from creatures, also from one that made it and has changed since. Mana of a source that
+//! stays keeps no mark of what the source was (CR 608.2h), and the game stops there. Off until it does.
+//!
+//! The rest of the table ask what kind of permanent made the mana that was spent (CR 106.3, 601.2h). The search for a
+//! payment plans with mana that says nothing of its source, so it finds no way to pay for a plan that has such mana.
+//! Off until it marks the mana as the ability does.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -91,6 +98,13 @@ const MOVED_TWICE: &str =
 /// The refusal of a card that gives escape to spells which may take cards of the graveyard for another cost.
 const GIVEN_ESCAPE: &str = "engine:granted escape beside other costs of the graveyard";
 
+/// The refusal of a card that asks what a source was that made mana and is still there.
+const MANA_OF_ONE_THAT_STAYS: &str =
+    "engine:mana of a source that stays has no mark of what it was";
+
+/// The refusal of a card that asks what made the mana that was spent.
+const SPENT_FROM: &str = "engine:the search for a payment does not mark mana by its source";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -115,6 +129,21 @@ const HELD: &[(&str, &str)] = &[
     ("27e0948b-9916-473b-8d8c-a51bdfbc7457", GIVEN_ESCAPE),
     ("6316158c-2f66-4dc4-b78c-c6ff7c39bb77", GIVEN_ESCAPE),
     ("fd06d110-417c-42f5-a7b2-fd032f631dd2", GIVEN_ESCAPE),
+    (
+        "3431ee42-c34a-4972-9488-41b83ba5f943",
+        MANA_OF_ONE_THAT_STAYS,
+    ),
+    ("20535126-f811-4386-bdce-d73f30691724", SPENT_FROM),
+    ("4605d8b3-b714-4717-8ff3-155fabfc1999", SPENT_FROM),
+    ("4ba37a9e-6b80-4099-bd79-736123d0554b", SPENT_FROM),
+    ("5a2dfff5-9dba-42f5-bcca-918c16f23807", SPENT_FROM),
+    ("76dc9452-4e81-4152-bb4d-cdec6db767ed", SPENT_FROM),
+    ("abf8264e-d020-4939-8092-83469b1a2244", SPENT_FROM),
+    ("c2022f95-2c26-4a2a-b83b-60efa937cdde", SPENT_FROM),
+    ("c29713ee-57e9-40b4-8ca3-a4cc6ede0f46", SPENT_FROM),
+    ("f25b97f9-8ca2-40f7-9d55-47fa8bb2054e", SPENT_FROM),
+    ("f3a0f155-05d8-465c-b0ef-35aa12e93013", SPENT_FROM),
+    ("f666a990-bd9c-4160-9770-4758fd40ca92", SPENT_FROM),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

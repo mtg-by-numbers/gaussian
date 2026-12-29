@@ -81,6 +81,8 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::ManaBecomes(_)
         | Rule::RadiationGainsLife
         | Rule::SurveilMore(_)
+        | Rule::RevealFirstDraw { .. }
+        | Rule::AttacksWithOne { .. }
         | Rule::KeepsAtZeroLife => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,

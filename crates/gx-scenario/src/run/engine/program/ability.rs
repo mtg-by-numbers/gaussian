@@ -141,6 +141,7 @@ fn carries_group(on: On) -> bool {
         | On::CompletesDungeon
         | On::Shuffles
         | On::WinsFlip
+        | On::RollsDie
         | On::Amasses
         | On::GetsEnergy
         | On::Room

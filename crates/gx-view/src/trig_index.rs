@@ -284,6 +284,16 @@ fn phase_kind(on: On) -> EventKind {
     }
 }
 
+/// The qualifier of a row on a `Chance` event: a die for `On::RollsDie`, else a coin flip won.
+const fn chance_heard(on: On) -> u8 {
+    use crate::repl_index::chance;
+    if matches!(on, On::RollsDie) {
+        chance::HEARS_DIE
+    } else {
+        chance::HEARS_FLIP_WON
+    }
+}
+
 fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
@@ -351,8 +361,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::BecomesMonstrous | On::CompletesDungeon => (EventKind::Designate, 0),
             On::Designated(_) => (EventKind::Designate, 0),
             On::Shuffles => (EventKind::Shuffle, 0),
-            // CR 705.2: a coin flip won.
-            On::WinsFlip => (EventKind::Chance, crate::repl_index::chance::HEARS_FLIP_WON),
+            // CR 705.2, 706.1: a coin flip won, or each die.
+            On::WinsFlip | On::RollsDie => (EventKind::Chance, chance_heard(t.on)),
             On::Attached => (EventKind::Attach, 0),
             // Returned above: a state trigger has no event.
             On::State

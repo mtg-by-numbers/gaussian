@@ -1,0 +1,46 @@
+# A creature deals combat damage to a player and its controller, not that player, opens an Attraction.
+scenario a-real-creature-that-deals-combat-damage-opens-an-attraction
+cites 701.51b
+source cr-rule 701.51b
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Biter" oracle a4f50771-4a10-4d5d-a7c4-0e24c873a0ae
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+def "Stand-in Booth" oracle a837fe34-ae85-4bb6-af5a-4dec30b18f52
+
+[setup]
+card p1 battlefield "Stand-in Biter" as @c
+card p1 attraction-deck "Stand-in Ride" as @a
+card p2 attraction-deck "Stand-in Booth" as @b
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b attraction-deck
+life p2 38

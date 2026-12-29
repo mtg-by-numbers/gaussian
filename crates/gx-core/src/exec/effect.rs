@@ -54,7 +54,7 @@ mod guard;
 mod left_out;
 
 /// u32 words of the largest locked set (S/32 at eight seats).
-const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
+pub(crate) const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
 
 /// `a`'s bits naming the set register (plus one).
 const SET_SHIFT: u16 = 8;
@@ -470,17 +470,54 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        if dur_kind == dur::END_OF_COMBAT_OF {
-            // CR 608.2h: whoever controls the one object now.
+        if dur_kind == dur::DURING_NEXT_TURN_OF && u32::from(on.2) == dur::OF_ITS_CONTROLLER {
+            // CR 611.2a, 109.4: whose turn is found as a turn begins.
             let Some(si) = live_existing(g, on.1).filter(|_| on.0) else {
                 return Ok(None);
             };
-            let derive = &mut self.work.derive;
-            derive
-                .pull(&*g, d, ViewId::Chars)
-                .map_err(crate::exec::error::derive_err(pc))?;
-            let seat = gx_view::chars::controller_at(&d.view(), si);
-            return Ok(seat.map(|s| (dur_kind, crate::control::step::combat_of(g, s))));
+            let now = g
+                .regions_ref()
+                .slots
+                .get(si)
+                .map_or(0, |s| u32::from(s.controller()));
+            if taken_for_next(g.regions_ref().turn_plan.active, now) {
+                return Ok(Some((dur::END_OF_TURN, 0)));
+            }
+            // Engine point (CR 109.4): wrong, the turn of the player who controls it now.
+            let stays = gx_state::mutant::on("next-turn-effect-stays-with-its-first-player");
+            return Ok(Some((
+                dur_kind,
+                if stays { now } else { dur::OF_ITS_CONTROLLER },
+            )));
+        }
+        if dur_kind == dur::DURING_NEXT_TURN_OF {
+            // CR 611.2c: whose turn is found as it is made; the register holds a player still in the game.
+            let seat = (self.regs.dead & 1u8.checked_shl(u32::from(on.2)).unwrap_or(0) == 0)
+                .then(|| self.regs.r.get(usize::from(on.2)).copied())
+                .flatten()
+                .filter(|&s| s < super::seats(g) as u32);
+            let active = g.regions().turn_plan.active;
+            if seat.is_some_and(|s| taken_for_next(active, s)) {
+                return Ok(Some((dur::END_OF_TURN, 0)));
+            }
+            return Ok(seat.map(|s| (dur_kind, s)));
+        }
+        if dur_kind == dur::END_OF_COMBAT_OF {
+            // CR 611.2a, 109.4: whose phase is found as one goes on; the one that goes on now is not the next.
+            let Some(si) = live_existing(g, on.1).filter(|_| on.0) else {
+                return Ok(None);
+            };
+            if gx_view::ce::combat_settled() {
+                let now = g.regions_ref().slots.get(si).map_or(0, |s| s.controller());
+                return Ok(Some((dur_kind, crate::control::step::combat_of(g, now))));
+            }
+            let seat = crate::control::step::active(g);
+            let phase = crate::control::step::combat_of(g, seat);
+            let made_in = match phase == u32::from(seat) {
+                true => dur::OF_ITS_CONTROLLER,
+                false => phase,
+            };
+            return Ok(Some((dur_kind, made_in)));
         }
         if !guard::ends_by_state(dur_kind) {
             return Ok(guard::in_exile(g, dur_kind, (src, on.2)));
@@ -824,4 +861,10 @@ impl Exec<'_> {
         self.payload += n;
         Ok(())
     }
+}
+
+/// Engine point (CR 611.2a): wrong, the turn of `active` that goes on is the next turn of `seat`. Never so in play.
+#[inline(always)]
+fn taken_for_next(active: u8, seat: u32) -> bool {
+    seat == u32::from(active) && gx_state::mutant::on("next-turn-effect-is-this-turns")
 }

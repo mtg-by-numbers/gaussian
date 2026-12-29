@@ -26,6 +26,7 @@ fn sorcery(share: Filter) -> Card {
         ]),
     };
     Card {
+        lights: 0,
         types: vec![CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),

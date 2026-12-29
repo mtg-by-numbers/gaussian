@@ -52,7 +52,9 @@ use super::{
 };
 use crate::act::{self, ActError, Acted};
 
+mod attraction;
 mod draw;
+pub(crate) use attraction::settled as visit_settled;
 pub(crate) mod draws;
 mod ends;
 mod lore;
@@ -61,7 +63,7 @@ pub(in crate::control) mod untap;
 
 pub use draw::{discard_row, max_hand};
 use draw::{discard_to_hand_size, draw, draw_after_priority};
-pub use ends::{ce_can_end, end_durations, end_turn_start, none_used};
+pub use ends::{ce_can_end, end_durations, end_turn_start, none_used, wake};
 pub(crate) use ends::{outlasts_phasing, waits_point};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
@@ -177,6 +179,10 @@ pub mod pc {
     pub const WEAR_ENDS: u16 = 6;
     /// End of combat: as [`WEAR_ENDS`] for "until end of combat" (511.3).
     pub const COMBAT_ENDS: u16 = 7;
+    /// Precombat main: the roll to visit Attractions (CR 703.4g), after the lore counters.
+    pub const VISIT: u16 = 8;
+    /// Precombat main: that roll is made; what it visits (CR 701.52a).
+    pub const VISITED: u16 = 9;
 }
 
 /// `Step` frame flag bits (04-frame-step.toml `flags`).
@@ -322,6 +328,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         pc::END => end(cx, f, step)?,
+        pc::VISIT => {
+            let a = active(cx.g);
+            attraction::roll(cx, f.at, a)?;
+        }
+        pc::VISITED => {
+            let a = active(cx.g);
+            attraction::visit(cx, f.at, a)?;
+        }
         _ => return Err(StepError::BadFrame(f.at)),
     }
     Ok(Flow::Continue)
@@ -536,10 +550,10 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
     cx.set(at + FLAGS, 1, (fl | flag::ACTIONS_DONE) as u64)?;
-    let next = if step == id::CLEANUP {
-        pc::WEAR
-    } else {
-        pc::PRIORITY
+    let next = match step {
+        id::CLEANUP => pc::WEAR,
+        id::MAIN1 => attraction::after_lore(cx, here),
+        _ => pc::PRIORITY,
     };
     cx.set_pc(f.at, next)?;
     match step {

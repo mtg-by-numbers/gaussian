@@ -312,6 +312,11 @@ on everybody is "at most one other" on every creature. `checks::company` reads t
   `DONE` is listed when the declared set is such a one. The best set with a limited creature has at most
   two members, and all of those are tried. The best set without one is all creatures less those that
   lack company, taken away until none is left.
+- *A player who attacks with at least one creature if able* (`combat::with_one`, `ATTACKS_WITH_ONE`; CR
+  508.1d, 802.3a) has a requirement that no one creature has. Such a rule is counted the same way, beside those
+  of the creatures: once if anybody is attacked, or if its controller or a planeswalker of theirs is. A
+  creature may give up some of its own requirements for one of these. The best of all ways to send the
+  creatures to the named players is found by the set of players attacked so far.
 - *Blockers* (`solver::company`): the flow gives the best blocks without the check. If their set is
   not legal, the question is split at a creature with too few or too many others: it does not block,
   or it does and one of those that may join it does too. A part whose bound is no better than the best
@@ -575,7 +580,12 @@ it before anything asks what entered (508.4, 611.3c). So an `ENTER_ATTACKING` wi
 says what the objects of the coming batches attack. The run stages a marker row behind the moves it covers
 (`gx-core::act::joins`; no event, never emitted), and the commit declares each permanent they brought onto
 that attack after the batch's rows are written and before its triggers are matched. The ops above then settle
-whom it attacks, and do nothing for a creature that already attacks as they say. A sneaked spell (702.190b) stages
+whom it attacks, and do nothing for a creature that already attacks as they say. A *replacement effect* that makes
+what a player controls enter tapped and attacking (`gx-prog::repl::routine::ATTACKING`, 614.1a) stages the marker itself
+(`act::joins::arrive`), only in that player's combat and only where no effect says already what the creature attacks;
+else it enters tapped alone. Its flag bit 4 says that the defender is not chosen yet: the batch waits, and the
+controller is asked for each such object among the defenders of a reselection before it enters
+(`control::replace::entry::attacks`). The answer clears the bit; the commit refuses a marker that still has it. A sneaked spell (702.190b) stages
 the marker in its own proposal. Limits: before `RESELECT` the creature attacks the first defender it may, so
 a text that asks *whom* the entering creature attacks sees that one; and a run that stops for a choice of the
 entering object (`Exec::arriving` is not saved) puts it onto the attack after it has entered, as before. What a replacement adds to a creation (614.1a) is

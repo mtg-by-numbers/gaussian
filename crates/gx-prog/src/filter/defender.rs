@@ -386,13 +386,28 @@ impl super::Filter {
 
     /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] for damage of any
     /// kind (CR 120.3a): the read that needs the `DAMAGE_SEAT_ANY` row written
-    /// ([`DEALT_DAMAGE_TO_PLAYER`](super::atom::DEALT_DAMAGE_TO_PLAYER) with a combat limit
-    /// reads the always-written combat row).
+    /// ([`Self::reads_combat_seats`] is the one with a combat limit).
     pub fn reads_damage_seats_any(&self) -> bool {
         use super::atom::{DEALT_DAMAGE_TO_PLAYER, SEAT_QUALITY, player_damage, seat_quality};
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
             a.kind == DEALT_DAMAGE_TO_PLAYER && a.value & player_damage::COMBAT == 0
                 || a.kind == SEAT_QUALITY && a.value & seat_quality::WHAT == seat_quality::DAMAGED
+        })
+    }
+
+    /// Whether an atom asks which players an object dealt combat damage this turn (CR 510.2,
+    /// 120.3a). Every read of the `DAMAGE_SEAT` row asks this first and the engine writes the row
+    /// only for a program that has such a filter (`Program::reads_combat_seats`), so an atom that is
+    /// missing here reads nothing.
+    pub fn reads_combat_seats(&self) -> bool {
+        use super::atom::{
+            DEALT_DAMAGE_TO_PLAYER, DEALT_TO_CONTROLLER, SEAT_QUALITY, player_damage, seat_quality,
+        };
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| match a.kind {
+            DEALT_TO_CONTROLLER => true,
+            DEALT_DAMAGE_TO_PLAYER => a.value & player_damage::COMBAT != 0,
+            SEAT_QUALITY => a.value & seat_quality::WHAT == seat_quality::COMBAT_DAMAGED,
+            _ => false,
         })
     }
 

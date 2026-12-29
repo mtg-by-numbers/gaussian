@@ -8,6 +8,14 @@
 //! It covers the moves in front of it, back to the marker before; what a replacement adds to them (CR 614.1a)
 //! stands among them. A batch that waits for a choice keeps its rows, and the marker with them.
 //!
+//! "Creatures you control enter tapped and attacking instead" is a replacement effect ([`arrive`], CR 614.1d): its
+//! marker names the object that enters, and what that attacks is still to be chosen ([`ASKED`]) by its controller as
+//! it enters. The batch waits for it as it does for the host of an Aura that isn't cast
+//! (`control::replace::entry::attacks`), one question for each such object. Nothing can happen between the
+//! question and the answer, so the defender is still there; a player who leaves instead of answering takes the
+//! permanent along (CR 800.4a), and with a defender who leaves the list is made anew. The answer makes it a marker like any other,
+//! and [`write`] refuses one with no answer.
+//!
 //! Cost: one test a row, shared with the reflexive marks ([`marked`]).
 //!
 //! Design: [10-combat.md](../../../../docs/hld/10-combat.md).
@@ -22,7 +30,7 @@ use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 use super::quiet::emit_rows;
 use super::shuffle::Pay;
 use super::{ActError, tally};
-use crate::replace::ReplError;
+use crate::replace::{ReplError, Rows};
 
 /// The `cause` byte of a marker row (a real `DeclareAttacker` carries none).
 const MARK: u8 = 0xa6;
@@ -30,6 +38,8 @@ const MARK: u8 = 0xa6;
 const ENTERED: u8 = 1;
 /// A marker's `flags` bit: what enters blocks `b`, it does not attack it.
 const BLOCKS: u8 = 2;
+/// A marker's `flags` bit: what `a`, the object that enters, attacks is not chosen yet. Such a row is never written.
+const ASKED: u8 = 4;
 /// Rows heard at a time.
 const HEARD: usize = 32;
 
@@ -45,6 +55,47 @@ pub(crate) const fn marker(target: u32) -> Event {
 /// The marker for the block of attacker `atk` (CR 509.4).
 pub(crate) const fn blocks(atk: u32) -> Event {
     marker(atk).with_flags(ENTERED | BLOCKS)
+}
+
+/// Whether `ev` is a marker whose defender its controller is still to choose.
+#[inline(always)]
+pub(crate) fn asked(ev: &Event) -> bool {
+    is(ev) && ev.flags() & ASKED != 0
+}
+
+/// The move at row `at` puts something onto the battlefield tapped, and attacking what its controller chooses
+/// (CR 508.4, 614.1d). An effect that says itself what it attacks keeps that. Outside of its controller's
+/// combat it enters tapped alone (CR 506.3b, 508.4).
+#[cold]
+pub(crate) fn arrive<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+) -> Result<(), ReplError> {
+    // Engine point (CR 508.4, wrong): it enters tapped and attacks nothing.
+    if gx_state::mutant::on("enters-tapped-and-idle") {
+        return Ok(());
+    }
+    // Engine point (CR 508.4, wrong): what the effect that put it there says it attacks is chosen anew.
+    let said = |r: &Event| is(r) && !asked(r) && !gx_state::mutant::on("said-attack-chosen-anew");
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let plan = &g.regions().turn_plan;
+    let (active, step) = (plan.active, plan.cursor);
+    let si = usize::from(ObjRef::from_u32(ev.a).slot);
+    if rows.rows().iter().any(said)
+        || !crate::control::combat::declared::in_combat_phase(step)
+        || super::entering::own::counted_ctl(g, si, &ev) != active
+    {
+        return Ok(());
+    }
+    let me = super::entering::made_ref_of(g, &ev, si);
+    let behind = rows.rows().iter().skip(at + 1);
+    let next = behind.take_while(|r| r.kind != K::ZoneMove as u8).count();
+    let row = Event {
+        batch: ev.batch,
+        ..marker(0).with_a(me).with_flags(ENTERED | ASKED)
+    };
+    rows.insert_plain(at + next, row)
 }
 
 /// Whether `ev` is a marker row.
@@ -102,6 +153,9 @@ where
     G::Derived: Buffer,
 {
     if joins {
+        if rows.iter().any(asked) {
+            return Err(ActError::Replace(ReplError::Staging));
+        }
         for run in rows.split(is) {
             emit_rows::<J, L, G>(g, d, log, pcx.prog, run, batch, pay)?;
         }

@@ -9,7 +9,7 @@ use crate::filter::Refusal;
 use crate::layout::granted::Granted;
 use gx_ir::ability::{DrawnInstead, Repl, Replaced};
 use gx_ir::effect::Body;
-use gx_ir::shield::BodyAct;
+use gx_ir::shield::{BodyAct, BodyStep};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 pub use gx_prog::repl::drawn::{AND_LOSE, WIN};
 
@@ -52,12 +52,18 @@ pub(crate) fn run(r: &Repl) -> Option<&Body> {
             ..
         }
         | Repl::TextInstead(_, b) => Some(b),
-        Repl::DamageBody(x) => x.steps.iter().find_map(|s| match &s.act {
-            BodyAct::Run(b) => Some(&**b),
-            _ => None,
-        }),
+        Repl::DamageBody(x) => followed(&x.steps),
+        Repl::MovedThen { then, .. } => followed(then),
         _ => None,
     }
+}
+
+/// The text among `steps`.
+fn followed(steps: &[BodyStep]) -> Option<&Body> {
+    steps.iter().find_map(|s| match &s.act {
+        BodyAct::Run(b) => Some(&**b),
+        _ => None,
+    })
 }
 
 /// The row of the routine of `r` ([`run`]), `None` when it has none of its own.
@@ -72,7 +78,8 @@ pub(crate) fn routine_row(
         Repl::TextInstead(
             Replaced::Destroyed(_) | Replaced::Explores(_) | Replaced::Connives(_),
             _,
-        ) => crate::routine::reflexive::in_place(row),
+        )
+        | Repl::MovedThen { .. } => crate::routine::reflexive::in_place(row),
         _ => row(),
     })
 }

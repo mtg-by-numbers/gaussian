@@ -410,6 +410,10 @@ fn passes_at<G: EmitStore + ?Sized>(
     let filter = &src.rule(prog).filter;
     let mut cand =
         super::super::costmods::filter_candidate(prog, seat, (card, face), entry, filter);
+    // Engine point (CR 601.3e): wrong, nobody looks at the spell's own text.
+    if filter.reads_printed() && !gx_state::mutant::on("permit-spell-text-unread") {
+        cand.printed = prog.printed_abilities(card, face) & gx_prog::filter::atom::printed::CYCLING;
+    }
     // Engine point (CR 404.1): wrong, nothing is known of how the card came there.
     if !gx_state::mutant::on("limited-permit-forgets-the-arrival") {
         crate::facts::fill_turn_history(&mut cand, filter, &g.regions(), usize::from(slot));

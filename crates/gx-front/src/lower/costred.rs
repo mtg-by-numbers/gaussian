@@ -27,6 +27,9 @@
 //! the spell (CR 601.2f). Spells that target this object are one effect of its own ability. Any
 //! other set (a player, a spell) keeps its refusal.
 //!
+//! "The next [spell] you cast this turn costs {N} less" ([`next_spell`], [`next_spell_x`]) is such a
+//! change given to a player until that spell is cast, its number found as the effect is made (CR 608.2h).
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::casting::amount::{less, mana_of};
@@ -37,7 +40,9 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::change::Change;
+use gx_ir::continuous::Duration;
 use gx_ir::costred::{CostMod, Scale, Who};
+use gx_ir::effect::{Effect, SeatAbility};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
@@ -63,7 +68,10 @@ fn spell_cost(c: &Value) -> Option<&Value> {
 
 /// The reductions of a `Reduce`, each entry read by `casting::amount::less`:
 /// constants (generic or one colour), or a single entry a count scales.
-fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
+fn reductions(
+    m: &Value,
+    scale: fn(Num) -> Result<Scale, Refusal>,
+) -> Result<(Pips, Scale, bool), Refusal> {
     let spill = m.get("spill_into_generic") == Some(&Value::Bool(true));
     let reds = m.get("reductions").and_then(Value::arr).unwrap_or(&[]);
     let reds = reds
@@ -175,7 +183,7 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
     let (pips, scale, coloured_only) = if increase {
         (increases(body)?, Scale::Fixed, false)
     } else {
-        reductions(body)?
+        reductions(body, scale)?
     };
     // The count is the controller's: "you" is the one caster it reads.
     let yours = matches!(
@@ -200,6 +208,89 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
         coloured_only,
         cond: None,
     })))
+}
+
+/// A change of the cost of the controller's next spell of a kind (CR 601.2f, 611.2a): `n` says whose, which
+/// and whether this turn, `less` what it takes off, a number that is found as the effect is made (CR 608.2h).
+fn next_less(
+    (player, spells, turn): (Option<&Value>, &Value, Option<&Value>),
+    (pips, scale, coloured_only): (Pips, Scale, bool),
+) -> Result<Effect, Refusal> {
+    if player.and_then(kind) != Some("AbilityController") {
+        return Err(shape("next spell of another player"));
+    }
+    // No card of the pool says it with no end to it.
+    if turn != Some(&Value::Bool(true)) {
+        return Err(shape("next spell of any turn"));
+    }
+    let spells = super::cast_filter::with_caster_is_you(true, || filter(spells))?;
+    let ability = Ability::CostMod(Box::new(CostMod {
+        who: Who::You,
+        spells,
+        pips,
+        increase: false,
+        scale,
+        coloured_only,
+        cond: None,
+    }));
+    Ok(Effect::SeatAbility(Box::new(SeatAbility {
+        seat: PlayerRef::You,
+        ability,
+        until: Duration::EndOfTurn,
+        next_spell: true,
+    })))
+}
+
+/// `ChangeSpell` of the next spell a player casts, whose one change is a reduction of its cost
+/// ([`next_less`]), or `None`.
+pub(super) fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let n = a.get("subject")?.get("Next")?;
+    let [c] = a.get("changes")?.arr()? else {
+        return None;
+    };
+    let m = args(c)
+        .get("Reduce")
+        .filter(|_| kind(c) == Some("SpellCost"))?;
+    if n.get("from_hand") != Some(&Value::Bool(false)) {
+        return Some(Err(shape("next spell from hand")));
+    }
+    let spells = n.get("spells").unwrap_or(&Value::Null);
+    let of = (n.get("player"), spells, n.get("this_turn"));
+    Some(reductions(m, |n| Ok(Scale::Number(n))).and_then(|less| next_less(of, less)))
+}
+
+/// `EffectOn` of the next spell a player casts, whose one effect takes {X} off its cost
+/// ([`next_less`]), or `None`.
+pub(super) fn next_spell_x(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let n = a.get("subject")?.get("NextSpell")?;
+    let [term] = a.get("effects")?.arr()? else {
+        return None;
+    };
+    let t = args(term);
+    let said = |k: &str| t.get(k).and_then(Value::str);
+    if (said("family"), said("form")) != (Some("SpellEffect"), Some("DecreaseManaCostX")) {
+        return None;
+    }
+    let [list, x] = t.get("operands")?.arr()? else {
+        return None;
+    };
+    let symbol = |s: &Value| {
+        let v = args(s);
+        kind(s) == Some("Vocabulary")
+            && v.get("family").and_then(Value::str) == Some("CostReductionSymbolX")
+            && v.get("form").and_then(Value::str) == Some("CostReduceX")
+    };
+    let one = kind(list) == Some("List") && matches!(args(list).arr(), Some([s]) if symbol(s));
+    let null = |k: &str, v: &Value| matches!(v.get(k), None | Some(Value::Null));
+    if !one || kind(x) != Some("Number") || !null("from", n) || !null("until", a) {
+        return Some(Err(shape("next spell cost")));
+    }
+    let spells = n.get("spells").unwrap_or(&Value::Null);
+    let of = (n.get("caster"), spells, n.get("this_turn"));
+    Some(
+        super::filter::number(args(x))
+            .and_then(|x| next_less(of, (vec![(None, 1)], Scale::Number(x), false))),
+    )
 }
 
 /// Whether `f` is the test "you cast it" with no zone (`Cast { by: you, from: null }`).

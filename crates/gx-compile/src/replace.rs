@@ -187,6 +187,17 @@ impl<'a> ProgFilters<'a> {
         self.add(f, UNFILLED & !gx_prog::filter::needs::PRINTED)
     }
 
+    /// The row of `f` as the objects whose move to a graveyard is replaced, from any zone: read where the object
+    /// still is, with the abilities it has there (CR 614.1a, 113.10).
+    pub(crate) fn going(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        if self.made {
+            return self.code(f);
+        }
+        let fills = crate::filter::fills::GOING;
+        let f = crate::filter::compile_with(f, crate::filter::Site::Other, self.st, fills)?;
+        self.add(f, UNFILLED & !gx_prog::filter::needs::PRINTED)
+    }
+
     fn build(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         match f {
             Filter::Any => Ok(filter::ANY),

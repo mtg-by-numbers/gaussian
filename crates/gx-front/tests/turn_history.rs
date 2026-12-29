@@ -593,11 +593,12 @@ fn the_real_faces_read_the_count_and_the_triggers_lower() {
         assert!(dbg.contains("n: Expr(TurnHistory(One(You), TokensCreated))"), "{dbg}");
     }
     // #5512: the count of the Treasures the controller created this turn is
-    // read; the card stays refused by its other abilities (the activation's
-    // event, a mana-spent filter), never by the token count.
+    // read. Its other ability asks for the mana spent to activate it, which the
+    // compiler refuses (CR 602.2b), so the card lowers and is not on.
     if let Some(r) = real("7446c013") {
-        let why = r.expect_err("7446c013 stays refused by its other abilities");
-        assert!(why.iter().all(|w| !w.contains("history token")), "{why:?}");
+        let l = r.unwrap_or_else(|why| panic!("7446c013: {why:?}"));
+        let dbg = format!("{:?}", l.card.abilities);
+        assert!(dbg.contains("ManaSpent"), "{dbg}");
     }
     for id in ["c232d974", "17bd7ef7", "77cf4fb1"] {
         let Some(r) = real(id) else { return };

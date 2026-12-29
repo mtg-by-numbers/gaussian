@@ -177,10 +177,10 @@ fn from_exile_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     })
 }
 
-/// The cards in exile a permission names (CR 607.2a): [`Filter::ANY`](gx_prog::filter::Filter::ANY)
+/// The cards in exile a permission or a look names (CR 607.2a): [`Filter::ANY`](gx_prog::filter::Filter::ANY)
 /// for all those exiled with the source, else the filter of the others. The two together, a face whose
 /// abilities each have a link of their own (CR 607.2h), and every card in exile refuse.
-fn exiled(
+pub(crate) fn exiled(
     cards: &gx_ir::filter::ObjSet,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
@@ -224,14 +224,8 @@ fn limited_filter(
     filter: &gx_ir::filter::Filter,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    let f = crate::filter::compile_with(
-        filter,
-        Site::Other,
-        st,
-        crate::filter::fills::CHOICE
-            | gx_prog::filter::needs::OPERANDS
-            | gx_prog::filter::needs::DEFENDER,
-    )?;
+    let fills = crate::filter::fills::PERMITTED;
+    let f = crate::filter::compile_with(filter, Site::Other, st, fills)?;
     if f.ops
         .iter()
         .take(usize::from(f.ops_n))

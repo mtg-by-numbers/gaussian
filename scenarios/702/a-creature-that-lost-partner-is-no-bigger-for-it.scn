@@ -1,0 +1,45 @@
+# A creature with partner that lost its abilities has it no more as the bonus is counted (CR 613.1f, 702.124n).
+scenario a-creature-that-lost-partner-is-no-bigger-for-it
+cites 702.124n
+source cr-rule 702.124n
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Many Gifts" oracle b9be5ce9-08bb-4361-940c-9031e429ba86
+def "Quiet Pair" oracle 040f6f11-7fbe-4635-b935-442e41f1e704
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Many Gifts" as @g
+card p1 battlefield "Quiet Pair" as @with
+card p1 battlefield "Quiet Pair" as @lost
+card p2 hand "Bog Hex" as @hex
+autopay
+card p2 battlefield "Tide Flat" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @hex target @lost
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @with 3 3
+stats @lost 1 1

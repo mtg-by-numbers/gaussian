@@ -18,8 +18,8 @@
 
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, active_defs, cant_bit, class, commander,
-    commander_here, counters, entry_from, entry_of, everywhere, filter, flags, put_u16, qual,
-    rebound, regen_def, routine, same, shield_def, skip_step, u16_at, unearth, yard_grant,
+    commander_here, counters, entry_from, entry_of, everywhere, filter, flags, junkyard, put_u16,
+    qual, rebound, regen_def, routine, same, shield_def, skip_step, u16_at, unearth, yard_grant,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -51,7 +51,7 @@ const fn grants_at(lay: &Layout) -> usize {
 }
 
 /// Where the kept counts start: the slot-entry count (u16), the commander byte
-/// (1 + whether the build tested commanders), and the `cant_kinds` byte (u8).
+/// (1 + the rules entries the build tested), and the `cant_kinds` byte (u8).
 pub(super) const fn counts_at(lay: &Layout) -> usize {
     lay.bucket(bucket::MAX - 1)
 }
@@ -122,42 +122,49 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     Ok(n)
 }
 
+/// The bits of a rebuild's word of game-wide rules entries: the game can hold a commander (903.9b).
+const COMMANDERS: u8 = 1;
+/// Some card of the program is an Attraction (718.6).
+const ATTRACTIONS: u8 = 2;
+
 /// Picks the rebuild's form (module doc) and runs it; `moved` is
 /// [`slots_moved`].
 fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout, moved: bool) -> Result<(), DeriveError> {
     // 903.9b is tested per slot only in a game that can hold a commander
     // (the format names one, or a seat has designated one; W5-8).
-    let commanders = commander::game_has(r.facts);
+    // CR 718.6 the same, only in a game with Attractions.
+    let rules = (u8::from(commander::game_has(r.facts)) * COMMANDERS)
+        | (u8::from(crate::attraction::any(r.prog)) * ATTRACTIONS);
     let counts = counts_at(&lay);
     let buf = &*r.parts.repl_index;
     let kept = buf.get(counts + 2).copied();
     // Shields-only rebuild: no slot moved (granters and graveyard lands are
     // unchanged), so skip `yard_grant::collect` and keep the stored grant summary.
-    if !r.full && !moved && kept == Some(1 + u8::from(commanders)) {
+    if !r.full && !moved && kept == Some(1 + rules) {
         let old = live_count(buf, &lay);
         let k = usize::from(u16_at(buf, counts)).min(old);
         #[cfg(debug_assertions)]
         forms::bump(&forms::SHIELDS);
-        return shields(r, lay, commanders, k, old);
+        return shields(r, lay, rules, k, old);
     }
     let copies = crate::chars::copies(r.parts.ce_orders);
     let grants = yard_grant::collect(r.prog, r.facts, (&*r.parts.chars, copies));
-    if r.full || kept != Some(1 + u8::from(commanders)) || grants.changed(buf, grants_at(&lay)) {
+    if r.full || kept != Some(1 + rules) || grants.changed(buf, grants_at(&lay)) {
         #[cfg(debug_assertions)]
         forms::bump(&forms::FULL);
-        return full(r, lay, commanders, grants);
+        return full(r, lay, rules, grants);
     }
     let old = live_count(buf, &lay);
     #[cfg(debug_assertions)]
     forms::bump(&forms::SLOTS);
-    slots(r, lay, commanders, old, grants)
+    slots(r, lay, rules, old, grants)
 }
 
 /// The full form: zero the region, visit every slot below the mark.
 fn full(
     r: &mut Refresh<'_, '_, '_>,
     lay: Layout,
-    commanders: bool,
+    rules: u8,
     grants: yard_grant::YardGrants,
 ) -> Result<(), DeriveError> {
     let facts = r.facts;
@@ -184,9 +191,9 @@ fn full(
         grants,
     };
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        add_slot(&mut b, r.prog, facts, (ch, copies), commanders, si, slot)?;
+        add_slot(&mut b, r.prog, facts, (ch, copies), rules, si, slot)?;
     }
-    finish(b, r.prog, facts, commanders, ch, true)
+    finish(b, r.prog, facts, rules, ch, true)
 }
 
 /// The slots form: the source-slot set takes the dirty and owed slots,
@@ -194,7 +201,7 @@ fn full(
 fn slots(
     r: &mut Refresh<'_, '_, '_>,
     lay: Layout,
-    commanders: bool,
+    rules: u8,
     old: usize,
     grants: yard_grant::YardGrants,
 ) -> Result<(), DeriveError> {
@@ -211,9 +218,10 @@ fn slots(
         put_u16(buf, lay.by_object() + 2 * si, NIL);
     }
     derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        let on = facts.slots.get(si).is_some_and(|sl| {
-            has_entries(prog, facts, (ch, copies), commanders, grants.mask(), si, sl)
-        });
+        let on = facts
+            .slots
+            .get(si)
+            .is_some_and(|sl| has_entries(prog, facts, (ch, copies), rules, grants.mask(), si, sl));
         put_bit(buf, src, si, on);
         false
     });
@@ -230,10 +238,10 @@ fn slots(
     let mut at = Ones::new(b.buf, src, bytes);
     while let Some(si) = at.next_in(b.buf) {
         if let Some(slot) = facts.slots.get(si) {
-            add_slot(&mut b, prog, facts, (ch, copies), commanders, si, slot)?;
+            add_slot(&mut b, prog, facts, (ch, copies), rules, si, slot)?;
         }
     }
-    finish(b, prog, facts, commanders, ch, true)
+    finish(b, prog, facts, rules, ch, true)
 }
 
 /// The shields form: entries from `k` (the slot-entry count) are written
@@ -241,7 +249,7 @@ fn slots(
 fn shields(
     r: &mut Refresh<'_, '_, '_>,
     lay: Layout,
-    commanders: bool,
+    rules: u8,
     k: usize,
     old: usize,
 ) -> Result<(), DeriveError> {
@@ -287,7 +295,7 @@ fn shields(
         cant_kinds,
         grants: yard_grant::YardGrants::EMPTY,
     };
-    finish(b, r.prog, r.facts, commanders, ch, false)
+    finish(b, r.prog, r.facts, rules, ch, false)
 }
 
 /// Per-refresh program flags hoisted out of the per-slot quiet walk.
@@ -296,6 +304,7 @@ struct ReplFlags {
     has_repl: bool,
     has_grants: bool,
     has_skip: bool,
+    attractions: bool,
     bf: u8,
     stack: u8,
 }
@@ -307,6 +316,7 @@ impl ReplFlags {
             has_repl: prog.has_repl_defs(),
             has_grants: prog.has_yard_grants(),
             has_skip: skip_step::enabled(prog),
+            attractions: crate::attraction::any(prog),
             bf: zone::battlefield(n),
             stack: zone::stack(n),
         }
@@ -333,7 +343,10 @@ fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
         match by_obj.get(si).map_or(NIL, |b| u16::from_le_bytes(*b)) {
             NIL => bit_at(buf, src, si) || lists_fast(r.prog, f, (ch, copies), prev_mask, rf, si),
             // A source stays quiet when a rebuild would write its entries again.
-            head => !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), prev_mask, si, head),
+            head => {
+                let flags = (prev_mask, rf.attractions);
+                !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), flags, si, head)
+            }
         }
     })
 }
@@ -382,7 +395,7 @@ fn lists_fast(
     let Some(slot) = facts.slots.get(si) else {
         return false;
     };
-    if commander_here(slot, facts.n) {
+    if commander_here(slot, facts.n) || (rf.attractions && junkyard::here(prog, slot, facts.n)) {
         return true;
     }
     if slot.zone == rf.bf {
@@ -482,12 +495,13 @@ fn has_entries(
     prog: &dyn Program,
     facts: &Facts<'_>,
     (ch, copies): (&[u8], bool),
-    commanders: bool,
+    rules: u8,
     grant_mask: u8,
     si: usize,
     slot: &Slot,
 ) -> bool {
-    (commanders && commander_here(slot, facts.n))
+    (rules & COMMANDERS != 0 && commander_here(slot, facts.n))
+        || (rules & ATTRACTIONS != 0 && junkyard::here(prog, slot, facts.n))
         || counters::lists(facts, slot)
         || unearth::unearth_here(facts, slot, si)
         || rebound::here(prog, facts, slot, si)
@@ -513,7 +527,7 @@ fn add_slot(
     prog: &dyn Program,
     facts: &Facts<'_>,
     (ch, copies): (&[u8], bool),
-    commanders: bool,
+    rules: u8,
     si: usize,
     slot: &Slot,
 ) -> Result<(), DeriveError> {
@@ -549,8 +563,11 @@ fn add_slot(
         granter = yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot);
     }
     counters::add(b, facts, slot, si)?;
-    if commanders && commander_here(slot, facts.n) {
+    if rules & COMMANDERS != 0 && commander_here(slot, facts.n) {
         commander::add(b, slot, si, facts.n)?;
+    }
+    if rules & ATTRACTIONS != 0 && junkyard::here(prog, slot, facts.n) {
+        junkyard::add(b, slot, si)?;
     }
     if unearth::unearth_here(facts, slot, si) {
         unearth::add(b, slot, si)?;
@@ -630,7 +647,7 @@ fn finish(
     mut b: Build<'_>,
     prog: &dyn Program,
     facts: &Facts<'_>,
-    commanders: bool,
+    rules: u8,
     ch: &[u8],
     write_grants: bool,
 ) -> Result<(), DeriveError> {
@@ -669,7 +686,7 @@ fn finish(
     let counts = counts_at(&lay);
     put_u16(buf, counts, k as u16);
     if let Some(x) = buf.get_mut(counts + 2) {
-        *x = 1 + u8::from(commanders);
+        *x = 1 + rules;
     }
     if let Some(x) = buf.get_mut(counts + 3) {
         *x = cant_kinds;
@@ -905,6 +922,7 @@ where
         0
     };
     let has_skip = skip_step::enabled(prog);
+    let attractions = crate::attraction::any(prog);
     let mut facts = None;
     let bf = zone::battlefield(parts.n);
     let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
@@ -913,7 +931,7 @@ where
             prog,
             f,
             parts.chars,
-            (copies, *served, has_skip),
+            (copies, *served, has_skip, attractions),
             (bf, prev_mask),
             si,
         )
@@ -929,14 +947,17 @@ fn slot_may_hear(
     prog: &dyn Program,
     f: &Facts<'_>,
     ch: &[u8],
-    (copies, served, has_skip): (bool, bool, bool),
+    (copies, served, has_skip, attractions): (bool, bool, bool, bool),
     (bf, prev_mask): (u8, u8),
     si: usize,
 ) -> bool {
     let Some(s) = f.slots.get(si) else {
         return false;
     };
-    if commander_here(s, f.n) || rebound::here(prog, f, s, si) {
+    if commander_here(s, f.n)
+        || rebound::here(prog, f, s, si)
+        || (attractions && junkyard::here(prog, s, f.n))
+    {
         return true;
     }
     if s.zone == bf {

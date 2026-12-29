@@ -216,6 +216,7 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
         Some(ObjSet::One(
             o @ (ObjRef::TargetBecame(_)
             | ObjRef::EventDestination
+            | ObjRef::EventOther
             | ObjRef::Returned(_)
             | ObjRef::AttachedToSourceLki),
         )) => Some(hold_followed(*o, c, t)?),

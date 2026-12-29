@@ -130,7 +130,7 @@ fn release_player_damage_cards_compile() {
             .unwrap_or_else(|e| panic!("compile refused {id}: {e}"));
         reads += usize::from(row.reads_damage_pairs());
     }
-    // The combat-only card reads the always-written combat row: no gate.
+    // The combat-only card reads the combat row, which has a gate of its own.
     assert_eq!(reads, 6, "every any-damage row sets the gate its seat row needs");
     // Both `c0ebc1df` and `ccb0f59b` now lower and compile with their damage-pair filters.
     for id in ["c0ebc1df-51ea-413b-bb88-7666a53ad783", "ccb0f59b-7947-4563-9e16-5d23246f4232"] {
@@ -311,4 +311,34 @@ fn release_arrived_cards_compile_and_read_arrivals() {
     let l = ix.lower_one(other).expect("lower").expect("lowered");
     let row = gx_compile::layout::compile(&l.card, &st).expect("compiles");
     assert!(!row.reads_arrivals());
+}
+
+/// CR 510.2, 120.3a: each card that asks which players were dealt combat damage by what turns the record on
+/// (`Row::reads_combat_seats`), whatever holds its filter: a target, a trigger, a routine's constants or
+/// a condition; a card that asks for damage of any kind does not.
+#[test]
+fn release_combat_seat_cards_turn_their_record_on() {
+    use gx_front::{lower::index::Index, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let st = Subtypes::default();
+    let reads = |id: &str| {
+        let l = (ix.lower_one(id).expect("lower")).unwrap_or_else(|| panic!("{id} lowers"));
+        let row = gx_compile::layout::compile(&l.card, &st);
+        row.unwrap_or_else(|e| panic!("{id} compiles: {e}"))
+            .reads_combat_seats()
+    };
+    for id in [
+        "1a20e805-c80b-4710-917b-706d29ec395e",
+        "2eb1b429-8d11-42f3-8815-5a60b6a4e2d5",
+        "6e64f1e0-ddd6-4ee7-8797-086e234b02e8",
+        "ccb0f59b-7947-4563-9e16-5d23246f4232",
+    ] {
+        assert!(reads(id), "{id}");
+    }
+    assert!(!reads("43f89524-4b22-4707-9aba-6eb4c01d75dc"), "any damage");
 }

@@ -75,8 +75,12 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// says which permission it uses, and a permanent that has dealt damage has a link; 19: a
 /// unit of restricted mana names a row of the program, a cast says that it is made with retrace, and an effect may last
 /// until its player pays for its end; 20: a cast says which way of casting its card was given it uses, a token is
-/// linked to the ability that created it, and an object's marks of the turn say that it was declared as a blocker).
-pub const HISTORY_REV: u16 = 20;
+/// linked to the ability that created it, and an object's marks of the turn say that it was declared as a blocker; 21: a
+/// spell keeps which kinds of source its mana came from, a cost row counts for the next spell of its player alone, the
+/// question about a card drawn first names the permanent that asks, a creature that enters attacking may wait for the
+/// player it attacks, an added phase that was used gives its place back, and
+/// what holds in the next turn or combat phase of its object's controller asks who that is by then).
+pub const HISTORY_REV: u16 = 21;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

@@ -53,8 +53,7 @@ fn in_turn(r: &PlayerRule, seat: u8, active: u8) -> bool {
     r.n & bit::YOUR_TURN == 0 || active == seat || gx_state::mutant::on("exile-rule-any-turn")
 }
 
-/// The `nth` of these rules that `seat` has now, with the slot of its permanent. A walk holds the store,
-/// so the cards are tested between two walks and no list of rules can be full.
+/// The `nth` of these rules that `seat` has now, with the slot of its permanent.
 #[cold]
 #[inline(never)]
 fn rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -67,8 +66,20 @@ fn rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // What is listed depends on whose turn it is, and a rule's condition on more than that.
     cx.env.step_read = true;
     let active = cx.g.regions().turn_plan.active;
+    let is = |r: &PlayerRule| r.what() == kind::PLAY_FROM_EXILE && in_turn(r, seat, active);
+    nth_rule(cx, seat, nth, is)
+}
+
+/// The `nth` rule that `seat` has now and `is` takes, with the slot of its permanent; the caller pulled the
+/// views. A walk holds the store, so the cards are tested between two walks and no list of rules can be full.
+pub(super) fn nth_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    nth: usize,
+    is: impl Fn(&PlayerRule) -> bool,
+) -> Option<(PlayerRule, u16)> {
     let (mut seen, mut hit) = (0, None);
-    let of = |k| k == kind::PLAY_FROM_EXILE;
+    let of = |k| matches!(k, kind::PLAY_FROM_EXILE | kind::SHOWN);
     each_from(
         cx.env.derive.prog,
         cx.g,
@@ -76,7 +87,7 @@ fn rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         seat,
         of,
         |r, src| {
-            if in_turn(r, seat, active) {
+            if is(r) {
                 if seen == nth {
                     hit = Some((*r, src.slot));
                 }
@@ -87,8 +98,9 @@ fn rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     hit
 }
 
-/// Whether rule `r` of the permanent in slot `src` names the card in `slot`, which `seat` would play.
-fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether rule `r` of the permanent in slot `src` names the card in `slot`, which `seat` would play or
+/// look at.
+pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (r, src): (&PlayerRule, u16),

@@ -184,6 +184,9 @@ pub enum Expr {
     /// (CR 601.2h, 207.2c): bits 0-4 WUBRG, bit 5 colourless (`0x3F` any),
     /// bit 6 snow-only (`0x40`).
     ManaSpent(ObjRef, u8),
+    /// Units of mana spent to cast the object whose source passes the filter (CR 106.3, 601.2h): "mana from a
+    /// Treasure", as the source was when it made the mana.
+    ManaSpentFrom(ObjRef, Box<crate::filter::Filter>),
     /// Number of distinct colours (WUBRG, 0 to 5) of mana spent to cast the
     /// object (CR 601.2h, 105.4: converge, sunburst).
     ManaSpentColours(ObjRef),
@@ -491,6 +494,8 @@ pub enum WatchEdge {
     /// The spells a player cast, as [`WatchEdge::Cast`] counts them, by what they come to together
     /// and not by their number.
     CastOf(Together),
+    /// An Attraction a player visited (CR 701.52a), each once however often it was visited.
+    Visited,
 }
 
 /// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.

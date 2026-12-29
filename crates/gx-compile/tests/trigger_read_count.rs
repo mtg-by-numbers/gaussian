@@ -56,6 +56,7 @@ fn a_read_count_is_a_prefix_of_the_trigger_routine() {
 #[test]
 fn a_spell_with_a_read_count_keeps_it_in_its_row() {
     let card = |read| gx_ir::card::Card {
+        lights: 0,
         types: vec![gx_ir::filter::CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),

@@ -420,9 +420,9 @@ compare. Three readings of the design above:
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered
-  bit, so a granted toxic counts and the number is not asked). Hexproof stays refused
-  `KeywordFamily::Hexproof`, since its family includes "hexproof from" (CR 702.11d),
-  which has a bit of its own. A family with no bit is one fact of the face the
+  bit, so a granted toxic counts and the number is not asked). Hexproof is
+  the bit `atom::family::ANY_HEXPROOF`: the layered hexproof or the layered
+  "hexproof from" (CR 702.11d). A family with no bit is one fact of the face the
   object has: `value` is a mask (`atom::family`: convoke 1) over `Candidate::family`,
   filled by `gx_view::chars::fill_family` from the entry's copy value
   (`ChEntry::copy`) through `Program::casting` (a record of `TAP_PAY` over creatures
@@ -441,6 +441,14 @@ compare. Three readings of the design above:
   (`atom::family` 2, 4, 8, 16): the last three are the face's own signature bit
   (`Program::face`), read in every zone; a keyword granted to an object is not
   read, and no granting of these is lowered.
+  A keyword that no signature bit, record or fact shows (partner, doctor's
+  companion, awaken, fading, level up, modular, freerunning, rampage) is a number,
+  `atom::family::word`: with the bit `atom::family::WORD` the value is that number
+  and no mask. What a face names is the side table `gx_prog::side::WORDS`
+  (`Program::words`), what an effect gave is `GrantedStatic::words`, and
+  `chars::fill_family` joins the two as the object is now: an object that lost its
+  abilities keeps only the given ones (CR 613.1f). A filter asks for one number;
+  a second one refuses `engine:two keyword words of one filter`.
   "With no abilities", "with a mana ability" and "with an activated ability" (CR
   113.1a, 602.1, 605.1) are bits of the `PRINTED` atom (`atom::printed::NOW`) that
   read the object as it is now: what its face prints unless it lost that, its
@@ -1386,7 +1394,7 @@ the eight groups below are pending page 3 (**planned**, D27: the same low byte,
 | 0xD0 to 0xD7 | Subgames | begin and end a subgame (`SubgameBegin`, `SubgameEnd`) |
 | 0xD8 to 0xDF | Planechase | planeswalk, chaos (`ZoneMove`, `TurnFaceUp`, `Act`) |
 | 0xE0 to 0xE7 | Archenemy | set in motion, abandon |
-| 0xE8 to 0xEF | Attractions and Contraptions | open, assemble, crank, visit |
+| 0xE8 to 0xEF | Contraptions (Attractions have their one op, 0xDF) | assemble, crank |
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda | reveal an agenda |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned | marker pass and drop (`MarkerPass`, `MarkerDrop`) |
 
@@ -1578,6 +1586,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_STACK_OBJECT_EXCEPT` | 0xDC | `index` reg, new targets may be chosen, template | `obj` the spell | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `COPY_CARD` | 0xDD | `set` the cards, then their copies | `val` copies of each | `obj` owner | `ZONE` | `ZoneMove`, `FrameSet` | [707](../rules/707-copying.md) | new |
 | `COPY_OF_CARD` | 0xDE | `set` the copy joins | `val` the card number, 0 for none | `obj` owner | `ZONE` | `ZoneMove`, `FrameSet` | [707](../rules/707-copying.md) | new |
+| `OPEN_ATTRACTION` | 0xDF | `dst` the top card of the Attraction deck, null with none | `obj` player | - | `ZONE`, `ORDER` | none | [701](../rules/701-choices-and-faces.md) | new |
 | `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
@@ -1595,11 +1604,11 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
-  y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 35]
+  y-axis "ops" 0 --> 36
+  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 36]
 ```
 
-177 ops, against the 120 target of the vocabulary chart below. Every op that
+178 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -2076,7 +2085,8 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.2, 701.5, 701.18, 701.55 | activate, cast, play, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the `CAST` op, which pushes the `Cast` frame (608.2g) |
 | 701.38 | vote | a `FOR_EACH_SEAT` from the controller whose choices add to one bound number a word ([Planned ops](#planned-ops)) |
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
-| 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |
+| 701.51, 701.52 | open an Attraction, roll to visit | `OPEN_ATTRACTION`, then `PUT_ONTO_BATTLEFIELD`; `ROLL`, then the act of a roll to visit |
+| 701.31, 701.32, 701.33, 701.45 | planeswalk, set in motion, abandon, assemble | deferred blocks 0xD8 to 0xEF |
 
 </details>
 

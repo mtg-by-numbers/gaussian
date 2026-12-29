@@ -200,6 +200,9 @@ pub enum Change {
     /// a static ability (CR 611.3a) and once, as it is made, by an effect (CR 611.2c). Appended under
     /// D-LABEL.
     GainKeywordsOf(Box<KeywordsOf>),
+    /// The affected player may look at these cards in exile at any time (CR 406.3, 607.2a). Appended under
+    /// D-LABEL.
+    LookExiled(Box<crate::filter::ObjSet>),
 }
 
 /// The keywords of [`Change::GainKeywordsOf`].

@@ -11,6 +11,8 @@ fn equal_added_phases_are_undone_saved_and_loaded() {
         "500/a-real-ability-activated-in-each-of-ten-combats-adds-the-next",
         "500/a-real-enchantment-activated-twenty-times-in-a-turn-adds-twenty-pairs-of-phases",
         "500/a-real-combat-added-twice-in-an-added-main-phase-comes-twice",
+        "500/a-real-main-phase-with-two-combats-added-is-followed-by-both-and-by-the-turns-own",
+        "500/a-real-turn-of-seven-added-combats-in-four-phases-has-room",
     ] {
         each_action_undone_and_forked(name);
     }

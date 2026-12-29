@@ -49,6 +49,11 @@ fn turns(c: &Value) -> Option<Turns> {
     }
 }
 
+/// Whether the condition `c` is that it is an opponent's turn, and nothing else (CR 102.1).
+pub(super) fn of_opponents(c: &Value) -> bool {
+    turns(c) == Some(Turns::Opponents)
+}
+
 /// The part of the turn window `n` names alone (CR 500.1, 506.8).
 fn period(n: &str) -> Option<Period> {
     Some(match n {

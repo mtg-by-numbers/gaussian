@@ -67,6 +67,8 @@ pub(super) fn set_move(
         Destination::Hand => (1, 0, false),
         Destination::Graveyard => (3, 0, false),
         Destination::Exile => (5, 3, false),
+        // CR 406.3.
+        Destination::ExileFaceDown => (5 | super::library::EXILE_FACE_DOWN, 3, false),
         Destination::LibraryTop => {
             c.library = true;
             (0, 0, n != 1)

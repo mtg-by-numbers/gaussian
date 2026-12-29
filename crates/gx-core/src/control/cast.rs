@@ -743,18 +743,20 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // The card on the stack is a new object (400.7): its slot's
     // incarnation now. A move replaced away is no cast.
-    let new = {
-        let r = cx.g.regions();
-        let stack = zone::stack(r.n);
-        r.slots
-            .get(o.slot as usize)
-            .filter(|s| s.zone == stack)
-            .map(|s| ObjRef {
-                slot: o.slot,
-                incarnation: s.incarnation,
-            })
-    };
+    let r = cx.g.regions();
+    let stack = zone::stack(r.n);
+    let now = r.slots.get(usize::from(o.slot));
+    let new = now.filter(|s| s.zone == stack).map(|s| ObjRef {
+        slot: o.slot,
+        incarnation: s.incarnation,
+    });
+    let in_junkyard = now.is_some_and(|s| s.zone == zone::junkyard(usize::from(s.owner())));
     let Some(new) = new else {
+        // CR 718.6: the card is in a junkyard and stays there. It never was a spell: nothing is paid or cast.
+        if in_junkyard {
+            close(cx, f)?;
+            return handed_back(cx, f, seat);
+        }
         return abandon(cx, f);
     };
     // 601.2c, 702.174m: a gift-only target only follows a promise, which
@@ -831,12 +833,30 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     until_cast::end(cx, o)?;
+    close(cx, f)?;
+    crate::trigger::becomes_target::committed(cx, o, seat)?;
+    mana::rider::triggers(cx, o, seat)?;
+    handed_back(cx, f, seat)
+}
+
+/// Closes the cast's undo mark, so that nothing takes back what it did, and pops its frame `f`.
+fn close<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
-    crate::trigger::becomes_target::committed(cx, o, seat)?;
-    mana::rider::triggers(cx, o, seat)?;
+    Ok(())
+}
+
+/// What goes on once the frame `f` of a cast by `seat` is popped (CR 117.3c).
+fn handed_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Flow, StepError> {
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
     // with no priority; the routine goes on.
     if cx

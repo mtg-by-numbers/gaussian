@@ -379,6 +379,7 @@ impl super::Mutation {
             Self::ManaXColour(m) => super::mana_x_colour::toggle(m),
             Self::EventFacts(m) => super::event_facts::toggle(m),
             Self::SmallLimits(m) => super::small_limits::toggle(m),
+            Self::CameInstead(m) => super::came_instead::toggle(m),
             _ => None,
         }
     }
@@ -440,8 +441,6 @@ impl super::Mutation {
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::TokensAsMade(m) => super::tokens_as_made::toggle(m),
-            Self::SmallLimits(_) | Self::EventFacts(_) | Self::ManaXColour(_) => self.act_toggle(),
-            Self::ActsHeard(_) | Self::PlaysHeard(_) | Self::CausedRules(_) => self.act_toggle(),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),
             Self::BoundCount(_) | Self::EachObject(_) | Self::MovedPerPlayer(_) => {
@@ -520,7 +519,7 @@ impl super::Mutation {
                 Some("until-exile-unguarded")
             }
             Self::Cr2Combat(m) => combat_toggle(m),
-            _ => None,
+            _ => self.act_toggle(),
         }
     }
 }

@@ -105,7 +105,11 @@ impl<G: Layout> Game<G> {
             zone::segment(r.order, r.zones, r.index, zn).to_vec()
         };
         let c = match z {
-            Zone::Library | Zone::Hand | Zone::Graveyard => {
+            Zone::Library
+            | Zone::Hand
+            | Zone::Graveyard
+            | Zone::AttractionDeck
+            | Zone::Junkyard => {
                 let r = self.g.regions();
                 seg.iter()
                     .filter(|&&sl| {

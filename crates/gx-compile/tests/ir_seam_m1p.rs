@@ -522,7 +522,7 @@ fn to_graveyard_instead_compiles() {
         Filter::Any,
         Filter::Not(Box::new(Filter::Token)),
     ]);
-    let instead = |objects: Filter, to| Repl::ToGraveyardInstead { objects, to };
+    let instead = |objects: Filter, to| Repl::ToGraveyardInstead { objects, to, uncycled: false };
     assert_eq!(repl(instead(spells.clone(), Destination::Exile)), None);
     assert_eq!(
         repl(instead(spells, Destination::Hand)),

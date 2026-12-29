@@ -101,6 +101,8 @@ pub(crate) struct Rare {
     pub(crate) spell_copy: bool,
     /// `Program::has_damage_pairs`: some row reads per-turn damage pairs (CR 120.3).
     pub(crate) damage_pairs: bool,
+    /// `Program::reads_combat_seats`: some row asks who was dealt combat damage by what (CR 510.2).
+    pub(crate) combat_seats: bool,
     /// `Program::reads_counters_put`: some row asks who put counters on an object (CR 122.6).
     pub(crate) counters_put: bool,
     /// `Program::reads_fought`: some row asks what its source fights (CR 509.1g, 608.2h).
@@ -145,6 +147,7 @@ impl Rare {
             mana_spent: rows.iter().any(Row::reads_mana_spent),
             spell_copy: rows.iter().any(Row::copies_spell),
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
+            combat_seats: rows.iter().any(Row::reads_combat_seats),
             counters_put: rows.iter().any(Row::reads_counters_put),
             fought: rows.iter().any(Row::reads_fought),
             crewed: rows.iter().any(Row::reads_crewed),
@@ -203,6 +206,9 @@ macro_rules! rare_methods {
         }
         fn has_damage_pairs(&$s) -> bool {
             $s.rare.damage_pairs
+        }
+        fn reads_combat_seats(&$s) -> bool {
+            $s.rare.combat_seats
         }
         fn reads_counters_put(&$s) -> bool {
             $s.rare.counters_put

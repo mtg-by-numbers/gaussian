@@ -150,12 +150,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         "a-real-enchantment-activated-twenty-times-in-a-turn-adds-twenty-pairs-of-phases",
         "a-real-combat-added-twice-in-an-added-main-phase-comes-twice",
     ]),
-    (M::AwaitedPhaseIsForgotten, &["500.8"], &["a-real-combat-added-twice-in-an-added-main-phase-comes-twice"]),
+    (M::AwaitedPhaseIsForgotten, &["500.8"], &[
+        "a-real-main-phase-with-two-combats-added-is-followed-by-both-and-by-the-turns-own",
+    ]),
     (M::SkippedCombatTakesItsMain, &["500.11"], &[
         "a-real-skip-of-an-added-combat-leaves-the-main-phase-after-it",
         "a-real-skip-takes-one-of-two-combats-added-in-a-second-main-phase",
     ]),
     (M::AddedCombatWithoutItsMain, &["500.8"], &[
+        "a-real-turn-of-seven-added-combats-in-four-phases-has-room",
         "a-real-sorcery-in-a-main-phase-adds-a-combat-and-a-main-phase",
         "two-real-pairs-of-phases-added-in-one-main-phase-run-one-pair-after-the-other",
         "a-real-pair-of-phases-added-in-an-added-main-phase-follows-that-phase",

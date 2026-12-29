@@ -15,7 +15,7 @@
 //! and `mana_only` (`real.rs`, `Subtypes::mana_only`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
-mod class;
+pub(crate) mod class;
 mod classed;
 mod different;
 mod each;

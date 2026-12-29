@@ -388,6 +388,7 @@ fn object_ok<G: EmitStore + ?Sized>(
         c.defender = crate::control::combat::defender_code(&r, ch, si, fx.controller, f);
         c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, v, fx, 0);
     }
+    chars::fill_family(&mut c, f, ch.chars_spill, prog, &entry);
     crate::facts::fill_turn_history_opt(&mut c, f, &r, Some(si));
     // CR 120.3: "dealt damage by this permanent this turn" reads the pair row.
     // Wrong engine (scenario mutant `ReplDamagePairUnfilled`): the pair is never read.

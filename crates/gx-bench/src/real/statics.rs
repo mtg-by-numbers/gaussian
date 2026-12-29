@@ -103,6 +103,8 @@ pub struct Statics {
     costs: Vec<(u16, Vec<gx_prog::costmod::CostMod>)>,
     /// The way to cast the grantee each given static that has one gives, by routine (CR 702.34a).
     ways: Vec<(u16, gx_prog::casting::Casting)>,
+    /// The words of the given statics that have any, by routine (CR 113.10).
+    words: Vec<(u16, u16)>,
     /// Every part of every static, in routine order.
     parts: Vec<Part>,
     /// Index into `parts` of each static's first part, one entry per static
@@ -228,6 +230,9 @@ impl Statics {
         if let Some(c) = s.casting {
             self.ways.push((routine, c));
         }
+        if s.words != 0 {
+            self.words.push((routine, s.words));
+        }
         self.conds_any |= s.cond != static_cond::NONE;
         self.dynamic_any |=
             s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
@@ -259,6 +264,7 @@ impl Statics {
             cond_filter: row(&self.gates, routine),
             player_rules: row(&self.rules, routine).map_or(&[], Vec::as_slice),
             casting: row(&self.ways, routine),
+            words: row(&self.words, routine).copied().unwrap_or(0),
             cost_mods: row(&self.costs, routine).map_or(&[], Vec::as_slice),
         })
     }

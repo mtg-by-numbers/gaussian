@@ -59,7 +59,7 @@ pub mod special {
     pub const GRANTS_TRIGGER: u32 = 1 << 20;
     /// Shift of the 8-bit seat mask (bits 21 to 28, one per seat) of the seats
     /// that control a live `UNTIL_YOUR_NEXT_TURN` or `END_OF_YOUR_NEXT_TURN` record, or whose combat phase
-    /// an `END_OF_COMBAT_OF` record waits for (CR 611.2b, 800.4m),
+    /// an `END_OF_COMBAT_OF` record waits for, or whose turn a `DURING_NEXT_TURN_OF` record does (CR 611.2a, 611.2b, 800.4m),
     /// written by every `ce` build.
     pub const NEXT_TURN_SHIFT: u32 = 21;
     /// Some static entry reads a status-only facet: its program filter (tapped,

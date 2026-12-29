@@ -12,6 +12,8 @@ pub const SUPERSEDED: u32 = 1 << 22;
 pub const UNCALLED: u32 = 1 << 21;
 /// The qualifier of a trigger on a coin flip won, above the purposes' own.
 pub const HEARS_FLIP_WON: u8 = 7;
+/// The qualifier of a trigger on a die rolled (CR 706.1).
+pub const HEARS_DIE: u8 = Purpose::Die as u8 + 1;
 pub const REROLL_ARG: u16 = 0xFFF;
 
 /// The class a definition's entry is built with: the wrong engine of CR 706.2b swaps the reroll

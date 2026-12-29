@@ -1,0 +1,48 @@
+# "Target card with awaken" is a card that prints the keyword (CR 702.113a). Land creatures the wizard's controller
+# controls have flying, and no other land or creature.
+scenario a-real-wizard-returns-a-card-with-awaken-and-no-other
+cites 702.113a
+source cr-rule 702.113a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Tide Caller" oracle 3aa709b5-0465-4103-aea1-8cfb15086f76
+def "Deep Soil" oracle 2146fa14-dc6a-4e13-bed0-dda235784ee6
+def "Pale Flame" oracle 3479a4e6-c67d-4958-8a47-43d3a2f69bb1
+
+[setup]
+card p1 hand "Tide Caller" as @g
+card p1 graveyard "Deep Soil" as @a
+card p1 graveyard "Pale Flame" as @no
+card p2 graveyard "Deep Soil" as @theirs
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @a
+not-offered target @no
+not-offered target @theirs
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @a hand
+zone @no graveyard

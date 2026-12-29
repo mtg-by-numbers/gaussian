@@ -232,6 +232,61 @@ pub fn end_turn_start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     end_rows(cx, f, n, Point::TurnBegins(seat))
 }
 
+/// CR 611.2a, 500.7: the effects made for the next turn of `seat`, which begins now, apply from here to the
+/// end of this turn; asked once what ended as it began has, a change of control too. Each is written again in its place, with the set it locked and the timestamp it had
+/// (CR 611.2c, 613.7b). The turn of a player who left does not begin: those end with it (CR 800.4m).
+///
+/// Cost: [`turn_can_end`] where nothing waits.
+pub fn wake<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    match turn_can_end(cx, seat) {
+        true => wake_all(cx, seat),
+        false => Ok(()),
+    }
+}
+
+/// [`wake`] where a record can wait for this turn.
+#[cold]
+#[inline(never)]
+fn wake_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, ce_scope, record_to_words};
+    if cx.live_mask() & 1u8.checked_shl(u32::from(seat)).unwrap_or(0) == 0 {
+        return Ok(());
+    }
+    let (mut batch, mut from) = (None, 0);
+    while let Some((k, now)) = ce::wakes(&*cx.g, seat, from) {
+        let mut words = [0u16; RECORD_WORDS + 2 * crate::exec::effect::LOCKED_WORDS_MAX];
+        record_to_words(&now, &mut words);
+        let mut used = RECORD_WORDS;
+        if let Some(s) = ce_scope::set(now.scope) {
+            let r = cx.g.regions();
+            let n = r.locked.len() / ce_scope::SETS as usize;
+            let held = r.locked.get(s * n..(s + 1) * n).unwrap_or(&[]);
+            let halves = held.iter().flat_map(|&w| [w as u16, (w >> 16) as u16]);
+            for (to, half) in words.iter_mut().skip(used).zip(halves) {
+                *to = half;
+            }
+            used += 2 * n;
+        }
+        let b = match batch {
+            Some(b) => b,
+            None => cx.batch()?,
+        };
+        batch = Some(b);
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
+        let add = Event::new(K::CeAdd, b).with_c(k as u32);
+        let staged = words.get(..used).ok_or_else(|| full(used))?;
+        cx.emit_with(&add.with_flags(CE_ADD_KEEP_TS), staged)?;
+        from = k + 1;
+    }
+    Ok(())
+}
+
 /// Stages from row `n` a `LinkClear` for each player-rule row that lasts until
 /// its seat's next turn (`marks::turn_rule::UNTIL_TURN`) and belongs to `seat`
 /// (every seat for `None`); returns the new row count. One free-mask test with

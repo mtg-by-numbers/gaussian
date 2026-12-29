@@ -13,10 +13,10 @@ group! {
     UntilNextTurnRuleEndsAtCleanup,
     /// The rule is not ended when its player's next turn begins (wrong, CR 500.1).
     UntilNextTurnRuleNeverEnds,
-    /// An effect for a player's next combat phase takes anyone's (wrong, CR 611.2a, 608.2h).
+    /// An effect for a player's next combat phase takes anyone's (wrong, CR 611.2a).
     NextCombatIsAnyones,
-    /// It binds whoever controls the creature in a later combat phase (wrong, CR 611.2c, 608.2h).
-    NextCombatFollowsControl,
+    /// It is for the combat phase of the player who had the creature as it was made (wrong, CR 611.2a, 109.4).
+    NextCombatStaysWithItsFirstPlayer,
     /// It takes the combat phase it was made in (wrong, CR 611.2a).
     NextCombatIsThisOne,
     /// It ends with the turn it was made in (wrong, CR 611.2a, 514.2).
@@ -34,7 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
         "until-next-turn-rule-never-ends",
     ),
     (M::NextCombatIsAnyones, "next-combat-is-anyones"),
-    (M::NextCombatFollowsControl, "next-combat-follows-control"),
+    (M::NextCombatStaysWithItsFirstPlayer, "next-combat-stays-with-its-first-player"),
     (M::NextCombatIsThisOne, "next-combat-is-this-one"),
     (M::NextCombatIsThisTurn, "next-combat-is-this-turn"),
 ];
@@ -45,7 +45,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 const HOLDS: &str = "a-real-hexproof-until-your-next-turn-holds-through-three-turns";
 const ENDS: &str = "a-real-hexproof-until-your-next-turn-ends-as-your-turn-begins";
 
-const TAKEN: &str = "a-real-order-to-attack-is-for-the-combat-of-the-player-who-had-the-creature-then";
+const TAKEN: &str = "a-real-order-to-attack-is-for-the-combat-of-the-player-who-has-the-creature-by-then";
 const MADE_IN: &str = "a-real-order-to-attack-made-in-a-players-combat-is-for-the-next-one";
 const SECOND: &str = "a-real-order-to-attack-is-for-the-second-combat-of-the-turn-it-was-made-in";
 const LATER: &str = "a-real-order-to-attack-made-after-a-combat-is-for-the-next-turns-player";
@@ -57,7 +57,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::UntilNextTurnRuleEndsAtCleanup, &["500.1"], &[HOLDS]),
     (M::UntilNextTurnRuleNeverEnds, &["500.1"], &[ENDS]),
     (M::NextCombatIsAnyones, &["611.2a"], &[ITS_OWN]),
-    (M::NextCombatFollowsControl, &["611.2c"], &[TAKEN]),
+    (M::NextCombatStaysWithItsFirstPlayer, &["611.2a"], &[TAKEN]),
     (M::NextCombatIsThisOne, &["611.2a"], &[MADE_IN, SECOND]),
     (M::NextCombatIsThisTurn, &["611.2a"], &[ITS_OWN, LATER]),
 ];
@@ -68,8 +68,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UntilNextTurnRuleNeverEnds, "gx-core::control::step"),
     (M::NextCombatIsAnyones, "gx-view::ce::durations"),
     (
-        M::NextCombatFollowsControl,
-        "gx-core::control::combat::require",
+        M::NextCombatStaysWithItsFirstPlayer,
+        "gx-view::ce::durations",
     ),
     (M::NextCombatIsThisOne, "gx-view::ce::durations"),
     (M::NextCombatIsThisTurn, "gx-view::ce::durations"),

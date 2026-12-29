@@ -197,7 +197,10 @@ fn members(o: &mut Out, f: &mut For<'_>, s: &Slot, left: u8) {
 
 /// A zone number's name and, for a seat's own zone, its seat.
 pub fn zone_name(z: u8) -> (&'static str, Option<u8>) {
-    let seat = (usize::from(z) < 3 * N).then_some(z / 3);
+    let seat = match zone::kind(z, N) {
+        ZoneKind::AttractionDeck | ZoneKind::Junkyard => Some(z % 16),
+        _ => (usize::from(z) < 3 * N).then_some(z / 3),
+    };
     let name = match zone::kind(z, N) {
         ZoneKind::Library => "library",
         ZoneKind::Hand => "hand",
@@ -206,6 +209,8 @@ pub fn zone_name(z: u8) -> (&'static str, Option<u8>) {
         ZoneKind::Stack => "stack",
         ZoneKind::Exile => "exile",
         ZoneKind::Command => "command",
+        ZoneKind::AttractionDeck => "attraction deck",
+        ZoneKind::Junkyard => "junkyard",
         ZoneKind::None => "none",
         _ => "reserved",
     };

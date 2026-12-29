@@ -1,0 +1,37 @@
+# The controller of a creature that hears a 1 rolled rolls a 1 to visit: no Attraction is visited and the
+# creature's ability makes a token. The player after them rolls nothing.
+scenario a-real-die-rolled-to-visit-is-heard-as-a-roll
+cites 701.52a
+source cr-rule 701.52a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Clown" oracle 018627e1-ba32-4452-b3d1-6c2a39759aff
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+
+[setup]
+card p1 battlefield "Stand-in Clown" as @c
+card p1 battlefield "Stand-in Ride" as @a
+tape die 6 1
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+count p1 hand 1

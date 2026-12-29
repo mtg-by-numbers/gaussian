@@ -481,7 +481,7 @@ fn plain(arrival: &Value) -> bool {
 }
 
 /// Whether `v` holds a `Result` or `Transition` node of result `r`.
-fn mentions(v: &Value, r: i64) -> bool {
+pub(in crate::lower) fn mentions(v: &Value, r: i64) -> bool {
     match v {
         Value::Obj(m) => {
             (matches!(kind(v), Some("Result" | "Transition"))

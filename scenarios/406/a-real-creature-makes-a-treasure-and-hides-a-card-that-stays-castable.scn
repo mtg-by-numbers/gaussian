@@ -1,0 +1,58 @@
+# The player makes a Treasure, looks at the top card of the damaged player's library and exiles it. A land hidden so is seen and never
+# played (CR 305.9); nobody else may look at it.
+scenario a-real-creature-makes-a-treasure-and-hides-a-card-that-stays-castable
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag oracle multiplayer exile trigger combat token
+def "Gang Head" oracle 8345eb05-c04e-4c1d-9776-5ab7d91a7842
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Gang Head" as @a
+card p2 library "Card Wood" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+zone @x exile
+known @x p1
+not-known @x p2
+not-known @x p3
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+not-castable-impulse @x

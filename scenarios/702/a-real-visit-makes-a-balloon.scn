@@ -1,0 +1,33 @@
+# The Attraction is visited: its controller chooses the first of its two modes and makes a flying creature.
+scenario a-real-visit-makes-a-balloon
+cites 702.159a
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Blower" oracle abb6f51b-2a14-44ac-8c19-e135c9deb1ea
+
+[setup]
+card p1 battlefield "Stand-in Blower" as @a
+tape die 6 2
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

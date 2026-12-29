@@ -34,6 +34,7 @@ use std::sync::OnceLock;
 use gx_front::lower::index::Index;
 use gx_front::{lower, ogram};
 use gx_prog::card::{CardId, DeckFacts, Identity};
+use gx_prog::format::deck;
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, Format, FormatId, Legality};
 
 use crate::real::{Missing, RealBook, compile_lowered, deck_facts, faces, legality_of};
@@ -41,7 +42,7 @@ use crate::real::{Missing, RealBook, compile_lowered, deck_facts, faces, legalit
 /// The most distinct cards one program holds (its routine id space).
 pub const ID_SPACE: usize = 1_023;
 
-/// The most cards one list holds, commanders included: the Commander row's
+/// The most cards one list holds, commanders included and Attractions not (`deck::count`): the Commander row's
 /// `deck_max` in the format table (CR 903.5a). A list past it is refused
 /// before any deck is built ([`OVERSIZE`]).
 pub const MAX_DECK: u32 = match FORMATS[FormatId::Commander as usize].deck_max {
@@ -401,9 +402,6 @@ fn assemble(
     chosen: &[usize],
     lists: &[List],
 ) -> Result<Linked, Refused> {
-    if let Some(n) = lists.iter().map(List::size).find(|&n| n > MAX_DECK) {
-        return Err(Refused::one(OVERSIZE, n as usize, Vec::new()));
-    }
     pool.fill(chosen.iter().copied());
     let mut cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
     let broken = |e: String| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]);
@@ -434,6 +432,15 @@ fn assemble(
             .and_then(|i| chosen.binary_search(&i).ok())
             .map_or(0, |k| (k + 1) as u16)
     };
+    // Counted before a deck is built, so that no count of a list is trusted.
+    for l in lists {
+        let lines = l.main.iter().map(|(c, n)| (CardId(id(c)), *n));
+        let n =
+            deck::count(&facts, l.commanders.len(), lines).map_err(|e| broken(format!("{e:?}")))?;
+        if !n.fits(MAX_DECK) {
+            return Err(Refused::one(OVERSIZE, l.size() as usize, Vec::new()));
+        }
+    }
     let decks = lists
         .iter()
         .map(|l| {

@@ -94,7 +94,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Cascade
         | Keyword::CumulativeUpkeep
         | Keyword::Reconfigure(_)
-        | Keyword::EquipWhere { .. }
+        | Keyword::EquipWhere { .. } | Keyword::Word(_)
         | Keyword::Banding => true,
     }
 }
@@ -166,8 +166,12 @@ fn printed_marker(a: &Value) -> Option<Keyword> {
         "Keyword" => kind(super::ability::keyword_node(x))?,
         "Mechanic" => x.get("mechanic").and_then(Value::str)?,
         "CostBranch" => x.get("keyword").and_then(Value::str)?,
+        "CounterStages" if !super::null(x.get("level_up")) => "LevelUp",
         _ => return None,
     };
+    if let Some(w) = super::family_filter::word(name) {
+        return Some(Keyword::Word(w));
+    }
     Some(match (kind(a)?, name) {
         ("Keyword", "Prowess") => Keyword::Prowess,
         ("Mechanic", "Cascade") => Keyword::Cascade,

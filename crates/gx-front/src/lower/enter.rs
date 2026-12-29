@@ -77,7 +77,9 @@ use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{
     Becomes, Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant,
 };
-use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
+};
 use gx_ir::tokens::CopyExcept;
 use gx_ir::value::Value as Num;
 
@@ -977,6 +979,7 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
         Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
         Some("Add") => sums::amount(v), // CR 122.6, 614.1c
         Some("Subtract") => less_x(v),
+        Some("Earlier") if webslung(args(v)) => Ok(web_slung()),
         // Each alone or times a constant ("two counters for each ...").
         Some(
             "CountObjects" | "Aggregate" | "TimesKicked" | "ManaSpent" | "ConvokeCount"
@@ -984,6 +987,23 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
         ) => entering(v),
         _ => Err(shape("enter counter amount")),
     }
+}
+
+/// Whether `x` is "the mana value of the returned creature": the one that the web-slinging cost returned (CR
+/// 702.188a, 608.2h).
+fn webslung(x: &Value) -> bool {
+    let none = |k: &str| x.get(k).is_none_or(Value::is_null);
+    x.get("measure")
+        .and_then(|m| m.get("Of"))
+        .and_then(Value::str)
+        == Some("ManaValue")
+        && x.get("what").and_then(Value::str) == Some("Webslung")
+        && ["by", "filter", "result"].into_iter().all(none)
+}
+
+/// That number: the return is the second part of the cost (`mech::kw3::beam`).
+fn web_slung() -> Num {
+    Num::Expr(Box::new(Expr::Of(Prop::ManaValue, ObjRef::Paid(1))))
 }
 
 /// "Equal to three minus X" (CR 107.1b, 107.3m): a constant less the X of the spell the permanent was.

@@ -52,6 +52,12 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     if ev.event_kind() != Some(K::ZoneMove) {
         return own_row_ok(g, e, ev);
     }
+    if e.qualifier == qual::UNCYCLED {
+        // Engine point (CR 702.29a, wrong): what the discard pays for is not read.
+        return ev.cause != zone::Cause::Discard as u8
+            || ev.flags() & gx_state::event::emit::CYCLED == 0
+            || gx_state::mutant::on("cycled-card-is-a-card-discarded");
+    }
     if e.qualifier == qual::CREATED_FIRST {
         return super::copy_host::first(g, e, ev);
     }
@@ -65,6 +71,9 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     let (fk, tk) = (zone::kind(from, n), zone::kind(unpack_dest(ev.c()).0, n));
     if let Some(r) = from_row(e.qualifier, fk) {
         return r;
+    }
+    if e.qualifier == qual::FROM_EXILE {
+        return from_exile(g, ev, fk);
     }
     qual::test(e.qualifier, ev.cause, fk, tk)
 }
@@ -173,6 +182,28 @@ fn uncast<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, card: bool) -> bool {
     r.slots.get(usize::from(slot)).is_some_and(|s| {
         s.zone != zone::stack(r.n) || (!card && s.status & zone::status::COPY != 0)
     })
+}
+
+/// Whether what the move `ev` from `from` puts onto the battlefield comes from exile, or was cast from there (CR
+/// 400.7, 601.2a). The copy of a spell wasn't cast (CR 707.10): it does not have the fact.
+#[cold]
+#[inline(never)]
+fn from_exile<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, from: zone::ZoneKind) -> bool {
+    use gx_state::facts;
+    if ev.cause == zone::Cause::Create as u8 {
+        return false;
+    }
+    if from == zone::ZoneKind::Exile {
+        return true;
+    }
+    // Engine point (CR 601.2a, wrong): a spell cast from exile comes from the stack alone.
+    if from != zone::ZoneKind::Stack || gx_state::mutant::on("cast-from-exile-is-not-from-exile") {
+        return false;
+    }
+    let slot = gx_state::store::ObjRef::from_u32(ev.a).slot;
+    let exile = u32::from(crate::exec::zone_code::EXILE) + 1;
+    let word = g.regions().facts.get(usize::from(slot));
+    word.is_some_and(|&w| facts::get(w, facts::ZONE) as u32 == exile)
 }
 
 /// The candidates `cand` of `ev` that may be chosen now: all of them, but for a

@@ -43,6 +43,18 @@ group! {
     YardCostReadsAsDisturb,
     /// "Was cast for its warp cost" is true of a creature however it was cast (wrong, CR 702.185a).
     AnyCastReadsAsWarped,
+    /// "With hexproof" is not true of a creature that has hexproof from a quality (wrong, CR 702.11d).
+    AnyHexproofMissesHexproofFrom,
+    /// "With modular" and the like is true of an object that lost its abilities (wrong, CR 613.1f).
+    WordsOutlastLostAbilities,
+    /// "With rampage" and the like reads what the face prints alone, not what an effect gave (wrong,
+    /// CR 613.1f).
+    GivenWordsUnread,
+    /// "A spell with cascade" reads what the face prints alone, not what an ability gives the spells a
+    /// player casts (wrong, CR 702.85a).
+    GivenCascadeUnheard,
+    /// Mana for "a spell that has freerunning" and the like pays for none (wrong, CR 106.6).
+    ManaReadsNoKeywordWord,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -72,6 +84,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyRiderReadsAsWarp, "any-rider-reads-as-warp"),
     (M::YardCostReadsAsDisturb, "yard-cost-reads-as-disturb"),
     (M::AnyCastReadsAsWarped, "any-cast-reads-as-warped"),
+    (
+        M::AnyHexproofMissesHexproofFrom,
+        "any-hexproof-misses-hexproof-from",
+    ),
+    (M::WordsOutlastLostAbilities, "words-outlast-lost-abilities"),
+    (M::GivenWordsUnread, "given-words-unread"),
+    (M::GivenCascadeUnheard, "given-cascade-unheard"),
+    (M::ManaReadsNoKeywordWord, "mana-reads-no-keyword-word"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenario.
@@ -139,6 +159,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.185a"],
         &["a-real-instant-gives-more-to-a-creature-cast-for-its-warp-cost"],
     ),
+    (M::AnyHexproofMissesHexproofFrom, &["702.11d"], &["a-real-creature-is-bigger-for-each-listed-keyword-its-allies-have", "a-real-scout-finds-a-creature-card-with-hexproof-from-a-colour"]),
+    (M::WordsOutlastLostAbilities, &["702.43a", "702.87a", "702.32a", "702.23a"], &["a-real-golem-counts-up-each-creature-that-has-modular-now", "a-real-guide-puts-level-counters-on-creatures-that-have-level-up", "a-real-artifact-puts-fade-counters-on-permanents-that-have-fading", "a-creature-that-prints-rampage-is-given-none-by-a-real-spell-until-it-has-lost-it"]),
+    (M::WordsOutlastLostAbilities, &["702.124n"], &["a-creature-that-lost-partner-is-no-bigger-for-it"]),
+    (M::GivenWordsUnread, &["702.23a"], &["a-creature-is-given-rampage-once-by-two-real-spells"]),
+    (M::GivenCascadeUnheard, &["702.85a"], &["a-spell-given-cascade-by-a-real-enchantment-is-one-with-cascade", "the-next-creature-spell-that-a-real-creature-gives-cascade-is-one-with-cascade"]),
+    (M::ManaReadsNoKeywordWord, &["106.6"], &["mana-of-a-real-land-is-spent-on-a-spell-with-freerunning-or-an-assassin"]),
 ];
 
 const DISTURB: &[&str] = &[
@@ -162,4 +188,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyRiderReadsAsWarp, "gx-view::chars"),
     (M::YardCostReadsAsDisturb, "gx-view::chars"),
     (M::AnyCastReadsAsWarped, "gx-core::facts"),
+    (M::AnyHexproofMissesHexproofFrom, "gx-view::chars"),
+    (M::WordsOutlastLostAbilities, "gx-view::chars"),
+    (M::GivenWordsUnread, "gx-view::chars"),
+    (M::GivenCascadeUnheard, "gx-core::trigger::program"),
+    (M::ManaReadsNoKeywordWord, "gx-core::control::admit"),
 ];

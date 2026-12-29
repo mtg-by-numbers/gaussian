@@ -390,6 +390,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::CountersOn(_, o)
             | Expr::CrewedBy(o) | Expr::Devoured(o)
             | Expr::ManaSpent(o, _)
+            | Expr::ManaSpentFrom(o, _)
             | Expr::ManaSpentColours(o)
             | Expr::ManaSpentMaxColour(o) => {
                 obj_ref(*o, seen);
@@ -799,6 +800,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::Did(p, _)
             | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
             | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
+            | gx_ir::effect::KeywordAct::OpenAttraction(p)
+            | gx_ir::effect::KeywordAct::RollToVisit(p)
             | gx_ir::effect::KeywordAct::SkipNext { player: p, .. }
             | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)

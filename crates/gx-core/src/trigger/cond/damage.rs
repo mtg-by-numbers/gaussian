@@ -6,7 +6,8 @@
 //! sees all its damage and a later one a part of it. With "at least" a later row holds only when
 //! the first did, and joins that row's one trigger (`crate::trigger::dmgtrig`).
 //!
-//! The amount of an explore is the kind of the card it revealed (`act_kind::EXPLORED`).
+//! The amount of an explore is the kind of the card it revealed (`act_kind::EXPLORED`), that of a die its result
+//! (CR 706.2).
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
@@ -19,9 +20,14 @@ use gx_state::event::{Event, EventKind as K};
 #[cold]
 #[inline(never)]
 pub(super) fn holds(c: &Cond, ev: &Event, later: &[Event]) -> bool {
-    // CR 701.44a: which card an explore revealed, the amount of its event.
-    if ev.event_kind() == Some(K::Act) && ev.cause == act_kind::EXPLORED {
-        return super::compare(ev.b as i32, c.cmp, c.value);
+    // CR 701.44a, 706.2: which card an explore revealed, or the result of a roll, is the amount of its event.
+    let told = match ev.event_kind() {
+        Some(K::Act) if ev.cause == act_kind::EXPLORED || act_kind::counts(ev.cause) => Some(ev.b),
+        Some(K::Chance) => Some(gx_view::repl_index::chance::result(ev)),
+        _ => None,
+    };
+    if let Some(n) = told {
+        return super::compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value);
     }
     if ev.event_kind() != Some(K::DamageDealt) {
         return false;

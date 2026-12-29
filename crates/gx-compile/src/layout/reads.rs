@@ -17,6 +17,12 @@ impl Row {
         self.any_filter_at_all(Filter::reads_counters_put)
     }
 
+    /// Whether any filter of this face asks which players were dealt combat damage this turn, and by
+    /// what (`Program::reads_combat_seats`, CR 510.2, 120.3a).
+    pub fn reads_combat_seats(&self) -> bool {
+        self.any_filter_at_all(Filter::reads_combat_seats)
+    }
+
     /// Whether any filter of this face asks what its source fights (`Program::reads_fought`, CR
     /// 509.1g, 608.2h).
     pub fn reads_fought(&self) -> bool {
@@ -107,7 +113,10 @@ impl Row {
             .iter()
             .filter_map(gx_prog::enter::Grant::row);
         let mut rows = grants.filter_map(|k| self.repl_filters.get(usize::from(k)));
-        self.any_filter_at_all(Filter::reads_was_cast)
+        // CR 614.1a: what enters after being cast from exile.
+        let exile = |d: &crate::replace::ReplDef| d.qualifier == gx_prog::repl::qual::FROM_EXILE;
+        self.repl.iter().chain(&self.created).any(exile)
+            || self.any_filter_at_all(Filter::reads_was_cast)
             || rows.any(Filter::reads_cast_from)
             || self.asks_cond(|c| c.filter.reads_cast_from())
     }
@@ -170,8 +179,11 @@ impl Row {
     pub fn hears_acts_on(&self) -> bool {
         use gx_prog::{enter::acts, spell::acts_on};
         (self.triggers.iter()).any(|t| match t.on {
-            spell::On::ObjectActs(k) => k != acts_on::EVOLVED,
-            spell::On::Acts(k) => matches!(k, acts::SEARCHED | acts::COLLECTED_EVIDENCE),
+            spell::On::ObjectActs(k) => !matches!(k, acts_on::EVOLVED | acts_on::VISITED),
+            spell::On::Acts(k) => {
+                use acts::{CLAIMED, COLLECTED_EVIDENCE, OPENED, SEARCHED};
+                matches!(k, SEARCHED | COLLECTED_EVIDENCE | OPENED | CLAIMED)
+            }
             _ => false,
         })
     }

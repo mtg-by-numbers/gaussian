@@ -143,6 +143,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::SplitSecond => None, // 702.61a
         // CR 702.22: banding arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::Banding => None, // 702.22a
+        K::Word(_) => None, // a marker beside the abilities of its keyword
         // CR 702.52a: dredge arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::Dredge(_) => None, // 702.52a: the card count
         // CR 702.47a: splice arrives as a `Mechanic` node (`gx-front::lower::mech`).

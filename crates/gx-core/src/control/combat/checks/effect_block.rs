@@ -13,7 +13,7 @@
 //! test when no effect record is live.
 
 use gx_prog::combat::{Check, Kind, Scope};
-use gx_state::event::emit::ce_scope;
+use gx_state::event::emit::{ce_scope, dur};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -72,6 +72,7 @@ impl Active {
             if r.ce_free
                 .get(k / 32)
                 .is_some_and(|w| w & (1 << (k % 32)) != 0)
+                || dur::asleep(rec.dur_kind)
             {
                 continue;
             }
@@ -105,6 +106,17 @@ impl Active {
             && !super::effect_reqs::req_ignored()
         {
             self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
+        }
+        // CR 508.1d: the creatures of the player it names attack the player who made it.
+        if c.kind == Kind::AttackHostController && c.scope == Scope::ThatPlayers {
+            // Engine point (wrong): the creatures of the player who made it.
+            let whose = match gx_state::mutant::on("attack-order-on-its-maker") {
+                true => u16::from(rec.controller()),
+                false => rec.regs[0] as u16,
+            };
+            let mut row = effect_row(u16::MAX, whose, rec, part, Summary::of(c));
+            row.host_ctl = rec.controller();
+            self.push_row(row);
         }
         // CR 508.1c: the creatures of the player it names, those attackers are declared from.
         if c.kind == Kind::CantAttackYou && c.scope == Scope::ThatPlayers {
@@ -213,6 +225,7 @@ fn assigns_none_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         // Engine point (CR 611.2c): wrong, every creature is the effect's object.
         let on = rec.scope == obj.to_u32() || gx_state::mutant::on("no-combat-damage-for-all");
         !free
+            && !dur::asleep(rec.dur_kind)
             && on
             && (0..SLOT).any(|i| {
                 rec.part

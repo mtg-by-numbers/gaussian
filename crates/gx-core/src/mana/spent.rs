@@ -14,16 +14,24 @@
 //! marks onto the entering permanent; `facts::SPENT` carries automatically
 //! through `CARRY_MASK`.
 //!
+//! What a card asks about where mana came from (`Program::mana_sources`, "mana from a Treasure") is answered as
+//! the mana is made ([`answers`], [`of_source`]) and kept in the unit's class; [`record`] counts the units of
+//! each question in [`link::MANA_FROM`] rows, which go with the others.
+//!
 //! Cost: one `Program::has_mana_spent()` test per spell cast (and none in
 //! `carry`) when no card in the program reads mana spent.
 
 use gx_prog::filter::mana_spent as q;
+use gx_prog::mana_rider::{self as table, SOURCES};
+use gx_state::event::emit::LINK_BY_VALUE;
 use gx_state::event::{EmitStore, Event, EventKind as K, mana};
 use gx_state::facts::{self, id};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
+use gx_view::derive::{Buffer, Program};
 
 use crate::control::{Ctx, GameStore, StepError};
 use crate::marks::{link, used_rows};
@@ -92,8 +100,76 @@ pub(crate) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             cx.emit_with(&ev, &[])?;
         }
     }
+    record_from(cx, obj, cells, take)
+}
+
+/// The questions of `Program::mana_sources` that object `e` passes, bit `k` for question `k`: what its mana
+/// ability says of the mana it makes (CR 106.3).
+pub(crate) fn answers(prog: &dyn Program, e: &ChEntry) -> u8 {
+    let bits = prog.mana_sources().iter().take(SOURCES).enumerate();
+    bits.fold(0, |m, (k, f)| {
+        let c = gx_view::chars::candidate(prog, e, 0, f, None);
+        m | u8::from(gx_prog::filter::test(f, &c, &Default::default())) << k
+    })
+}
+
+/// [`answers`] of the permanent in `slot`, as `d`'s `chars` view has it.
+pub(crate) fn answers_of<D: Buffer + ?Sized>(prog: &dyn Program, d: &D, slot: u16) -> u8 {
+    gx_view::chars::get(&d.view(), usize::from(slot)).map_or(0, |e| answers(prog, &e))
+}
+
+/// Mana word `w` whose source gave `from` ([`answers`]): of the class that is its own but for that
+/// (`gx_prog::mana_rider::marked`, the one place that decides it). `None` when the program has no such class:
+/// mana of the creature type its source chose, or that persists.
+pub(crate) fn of_source(prog: &dyn Program, w: u32, from: u8) -> Option<u32> {
+    let key = mana::key_of(w);
+    if from == 0 {
+        return Some(w);
+    }
+    if mana::of_type(mana::attr(key)) {
+        return None;
+    }
+    let class = mana::class(key);
+    let class = table::marked(prog.mana_riders(), prog.mana_only(), class, from)?;
+    Some(w & !0xFF | u32::from(class))
+}
+
+/// Writes [`link::MANA_FROM`] for each question that units of `take` answer.
+fn record_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: u32,
+    cells: &[u32; mana::CELLS],
+    take: &[u16; mana::CELLS],
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    if prog.mana_sources().is_empty() {
+        return Ok(());
+    }
+    let mut units = [0u16; SOURCES];
+    for (&c, &n) in cells.iter().zip(take) {
+        let from = table::from_of(
+            prog.mana_riders(),
+            prog.mana_only(),
+            mana::class(mana::key_of(c)),
+        );
+        for (_, u) in (units.iter_mut().enumerate()).filter(|(k, _)| from >> k & 1 != 0) {
+            *u = u.saturating_add(n).min(FROM_UNITS);
+        }
+    }
+    let b = cx.batch()?;
+    for (k, &n) in units.iter().enumerate().filter(|(_, n)| **n != 0) {
+        let value = (k as u32) << 13 | u32::from(n);
+        let ev = Event::new(K::LinkSet, b)
+            .with_a(obj)
+            .with_b(u32::from(link::MANA_FROM) | value << 16)
+            .with_cause(LINK_BY_VALUE);
+        cx.emit_with(&ev, &[])?;
+    }
     Ok(())
 }
+
+/// The units a [`link::MANA_FROM`] row can hold (the low 13 bits).
+const FROM_UNITS: u16 = 0x1FFF;
 
 #[inline]
 fn pack_pair(lo: u16, hi: u16) -> u16 {
@@ -104,11 +180,21 @@ fn pack_pair(lo: u16, hi: u16) -> u16 {
 /// permanent a move of its batch makes, an object that does not exist until
 /// the move folds (CR 400.7).
 pub(crate) fn is_carry(ev: &Event) -> bool {
-    ev.event_kind() == Some(K::LinkSet)
-        && matches!(
-            ev.b as u16,
-            link::SPENT_WU | link::SPENT_BR | link::SPENT_GC | link::SPENT_SNOW
-        )
+    ev.event_kind() == Some(K::LinkSet) && is_mark(ev.b as u16)
+}
+
+/// Whether link id `id` is one of the marks [`record`] writes.
+pub(crate) const fn is_mark(id: u16) -> bool {
+    matches!(id, link::SPENT_WU..=link::SPENT_SNOW | link::MANA_FROM)
+}
+
+/// The `LinkSet` cause of a mark: [`link::MANA_FROM`] has a row for each value.
+const fn cause_of(id: u16) -> u8 {
+    if id == link::MANA_FROM {
+        LINK_BY_VALUE
+    } else {
+        0
+    }
 }
 
 /// Stages `LinkSet` rows carrying any `SPENT_*` marks from resolving spell `o`
@@ -125,7 +211,7 @@ pub(crate) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if dest != zone::battlefield(cx.layout_seats()) {
         return Ok(());
     }
-    let mut rows = [(0u16, 0u16); 4];
+    let mut rows = [(0u16, 0u16); 4 + SOURCES];
     let mut n = 0usize;
     {
         let r = cx.g.regions();
@@ -138,10 +224,7 @@ pub(crate) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 continue;
             };
             if rec.owner == obj
-                && matches!(
-                    rec.link,
-                    link::SPENT_WU | link::SPENT_BR | link::SPENT_GC | link::SPENT_SNOW
-                )
+                && is_mark(rec.link)
                 && let Some(dst) = rows.get_mut(n)
             {
                 *dst = (rec.link, rec.value);
@@ -160,7 +243,8 @@ pub(crate) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     for &(lid, val) in rows.iter().take(n) {
         let ev = Event::new(K::LinkSet, 0)
             .with_a(me)
-            .with_b(u32::from(lid) | (u32::from(val) << 16));
+            .with_b(u32::from(lid) | (u32::from(val) << 16))
+            .with_cause(cause_of(lid));
         crate::control::step::stage(cx, *staged, ev)?;
         *staged += 1;
     }
@@ -183,8 +267,10 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u3
     if crate::control::step::none_used(r.links_free, r.links.len()) {
         return 0;
     }
+    let question = arg.checked_sub(q::FROM).map(u16::from);
     let mut counts = [0u32; mana::TYPES];
     let mut snow = 0u32;
+    let mut from = 0u32;
     for i in used_rows(r.links_free, r.links.len()) {
         let Some(rec) = r.links.get(i) else {
             continue;
@@ -206,8 +292,14 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u3
                 counts[5] = u32::from(rec.value >> 8);
             }
             link::SPENT_SNOW => snow = u32::from(rec.value),
+            link::MANA_FROM if question == Some(rec.value >> 13) => {
+                from = u32::from(rec.value & FROM_UNITS);
+            }
             _ => {}
         }
+    }
+    if question.is_some() {
+        return from;
     }
     if arg == q::MAX_COLOUR {
         return counts.iter().take(5).copied().max().unwrap_or(0);

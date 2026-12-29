@@ -40,7 +40,7 @@ fn a_row_is_found_by_its_key_and_two_rows_of_one_key_are_refused() {
 
 #[test]
 fn every_table_has_its_own_flag() {
-    let all = [side::PART, side::SHIELD_ROW, side::TRIGGER_OTHER, side::CAST_EXTRA, side::PICK_RULES, side::PERMIT, side::PLAYER_AURA, side::EXILE_OWN, side::LAST_ATTACKS, side::ZONE_SCOPE, side::WORN_KEPT, side::ACTS_ON, side::HAS_DEALT, side::DONE_THIS_TURN];
+    let all = [side::PART, side::SHIELD_ROW, side::TRIGGER_OTHER, side::CAST_EXTRA, side::PICK_RULES, side::PERMIT, side::PLAYER_AURA, side::EXILE_OWN, side::LAST_ATTACKS, side::ZONE_SCOPE, side::WORN_KEPT, side::ACTS_ON, side::HAS_DEALT, side::DONE_THIS_TURN, side::WORDS];
     let word = all.iter().fold(0, |w, t| w | side::flag(*t));
     assert_eq!(word.count_ones() as usize, all.len());
 }

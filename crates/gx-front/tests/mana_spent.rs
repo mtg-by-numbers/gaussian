@@ -255,3 +255,31 @@ fn enter_counters_for_each_time_kicked_lower() {
         Err("Expr::TimesKicked".to_owned())
     );
 }
+
+/// CR 106.3, 601.2h: "mana from a Treasure was spent to cast it" and "three or more mana from creatures" are one
+/// number, of the mana whose source passes a filter; what a colour or a payer adds refuses.
+#[test]
+fn mana_from_a_source_is_a_number_and_a_test_of_it() {
+    use gx_front::lower::flow::condition;
+    use gx_ir::filter::{CardType, Filter};
+    let treasure = r#"{"kind":"Subtype","args":"Treasure"}"#;
+    let from = |o, f| ex(Expr::ManaSpentFrom(o, Box::new(f)));
+    let number = format!(r#"{{"kind":"ManaSpentFrom","args":{{"object":{SOURCE},"sources":{treasure}}}}}"#);
+    let gem = || Filter::Subtype("Treasure".into());
+    assert_eq!(filter::number(&json(&number)), Ok(from(ObjRef::Source, gem())));
+    let matches = |filter: &str| {
+        let test = format!(r#"{{"kind":"ObjectMatches","args":{{"object":{EVENT_SUBJECT},"filter":{filter}}}}}"#);
+        condition(&json(&test))
+    };
+    let any = format!(r#"{{"kind":"ManaSpentFrom","args":{treasure}}}"#);
+    let one = Cond::Compare(from(ObjRef::EventSubject, gem()), Cmp::Ge, Num::Fixed(1));
+    assert_eq!(matches(&any), Ok(one));
+    let three = |payers: &str| {
+        matches(&format!(
+            r#"{{"kind":"ManaSpent","args":{{"color":null,"comparison":"GreaterOrEqual","payers":{payers},"sources":{{"kind":"CardType","args":"Creature"}},"value":{{"kind":"Constant","args":3}}}}}}"#
+        ))
+    };
+    let creatures = from(ObjRef::EventSubject, Filter::Type(CardType::Creature));
+    assert_eq!(three("null"), Ok(Cond::Compare(creatures, Cmp::Ge, Num::Fixed(3))));
+    assert_eq!(three("1").err().as_deref(), Some("shape:mana spent by colour or payer"));
+}

@@ -31,6 +31,22 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
     0
 }
 
+/// [`damage_seats`] for a reader: what the filter `f` asks of `source`, 0 with the store untouched
+/// when no atom of it asks ([`Filter::reads_combat_seats`](gx_prog::filter::Filter::reads_combat_seats)),
+/// as the row is then not written for it.
+#[inline]
+pub(crate) fn combat_seats<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &gx_prog::filter::Filter,
+    source: u32,
+) -> u16 {
+    if f.reads_combat_seats() {
+        damage_seats(g, source)
+    } else {
+        0
+    }
+}
+
 /// Whether the card `o` in a graveyard was discarded this turn (CR 702.187b, 701.9a): the code of
 /// its arrival (`gx_state::facts::ARRIVED`), gone with the turn or once it leaves the graveyard. A
 /// hand holds only its owner's cards (CR 400.3), so who discarded it is its owner.

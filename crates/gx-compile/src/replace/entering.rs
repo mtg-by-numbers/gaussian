@@ -2,20 +2,20 @@
 //! 614.12), said by a permanent or by an effect for a time ([`gx_ir::enter::Changed`]).
 //!
 //! Each is one row on the entering move, its filter tested on the object as it would exist on the
-//! battlefield. "That wasn't cast" is the row's qualifier, a fact of the move.
+//! battlefield. Where the object comes from is the row's qualifier, a fact of the move.
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
 use super::{ProgFilters, ReplDef, class, filter, kind, qual, routine};
 use crate::filter::Refusal;
 use crate::routine::m1p::zonerepl::{ENTER, opponent_creature};
-use gx_ir::enter::{Changed, Entering};
+use gx_ir::enter::{Came, Changed, Entering};
 use gx_ir::filter::Filter;
 
 /// The row of `x`.
 pub(super) fn def(x: &Changed, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
-    let (objects, card) = match (&x.objects, x.uncast) {
-        (Filter::AllOf(ps), true) => {
+    let (objects, card) = match (&x.objects, x.came) {
+        (Filter::AllOf(ps), Came::Uncast) => {
             let mut ps = ps.clone();
             let n = ps.len();
             ps.retain(|p| *p != Filter::Not(Box::new(Filter::Token)));
@@ -35,16 +35,21 @@ pub(super) fn def(x: &Changed, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refu
     Ok(ReplDef {
         kind: kind::ZONE_MOVE,
         zq: ENTER,
-        qualifier: match (x.uncast, card) {
-            (false, _) => qual::ANY,
-            (true, false) => qual::UNCAST,
-            (true, true) => qual::UNCAST_CARD,
+        qualifier: match (x.came, card) {
+            (Came::Anywhere, _) => qual::ANY,
+            (Came::Uncast, false) => qual::UNCAST,
+            (Came::Uncast, true) => qual::UNCAST_CARD,
+            // Wrong compile (scenario mutant `FromAnywhereForFromExile`): it comes from any zone.
+            (Came::FromExile, _) if crate::toggle::on("from-exile-is-from-anywhere") => qual::ANY,
+            (Came::FromExile, _) => qual::FROM_EXILE,
         },
         class: class::OTHER,
         flags: 0,
         routine: match x.to {
             Entering::Tapped => routine::code(routine::ZONE_REPL, routine::TAPPED),
             Entering::Untapped => routine::code(routine::ZONE_REPL, routine::UNTAPPED),
+            Entering::Shuffled => routine::code(routine::ZONE_REPL, routine::SHUFFLED),
+            Entering::Attacking => routine::code(routine::ZONE_REPL, routine::ATTACKING),
             Entering::Exiled => routine::code(routine::REDIRECT, routine::ZONE_EXILE),
             Entering::With(k, n) => routine::enters_with(crate::routine::counter::of(k)?, n)
                 .ok_or("engine:entering counter number")?,

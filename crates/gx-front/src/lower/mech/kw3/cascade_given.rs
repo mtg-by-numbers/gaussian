@@ -4,9 +4,9 @@
 //! ability per term: when you cast a spell that passes the filter (from the
 //! named zone, tested as it is cast), the cascade body of
 //! [`super::cascade::body`] (or [`super::cascade::ripple_body`]) with the event's spell in place of the source. Two
-//! terms are two abilities, each with its own cards (CR 702.85c). Any other
-//! ability given to spells, a count of casts each turn, or another shape
-//! returns `None` and keeps today's refusal.
+//! terms are two abilities, each with its own cards (CR 702.85c). Given to the nth spell of a turn alone, it is
+//! the row's count, which hears the casts before the permanent came too (CR 603.2). Any other
+//! ability given to spells, or another shape returns `None` and keeps today's refusal.
 //!
 //! The row is a [`TriggerEvent::CastGiven`]: the ability is the spell's own,
 //! so the spell is its source (CR 113.7). Wrong lowering (scenario mutant): one
@@ -18,7 +18,7 @@ use crate::lower::{Refusal, args, kind, null, shape};
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 
 /// The abilities a printed static giving cascade or ripple to spells lowers to, or
@@ -43,7 +43,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         return None;
     };
     let rule = args(change).get("SpellsHaveAbilities")?;
-    if kind(change) != Some("PlayerRule") || !null(rule.get("nth_each_turn")) {
+    if kind(change) != Some("PlayerRule") {
         return None;
     }
     let list = rule.get("abilities")?;
@@ -83,7 +83,29 @@ fn lower(rule: &Value, mut bodies: Vec<Body>) -> Result<Vec<Ability>, Refusal> {
             _ => return Err(shape("cast from zone")),
         },
     };
-    let spells = crate::lower::filter::filter(rule.get("spells").unwrap_or(&Value::Null))?;
+    let nth = match rule.get("nth_each_turn") {
+        n if null(n) => None,
+        n => Some(
+            n.filter(|n| kind(n) == Some("Constant"))
+                .and_then(|n| u8::try_from(args(n).int()?).ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| shape("nth spell with an ability"))?,
+        ),
+    };
+    if nth.is_some() && from.is_some() {
+        return Err(shape("nth spell from a zone"));
+    }
+    // Wrong lowering (scenario mutant): each such spell of the turn has it.
+    let nth = nth.filter(|_| !toggle::on("cascade-given-to-every-spell"));
+    let mut spells = crate::lower::filter::filter(rule.get("spells").unwrap_or(&Value::Null))?;
+    // The zone is a condition of each trigger (CR 603.4). The count of the turn's casts asks it too.
+    let from = match (&spells, from) {
+        (Filter::CastFrom(z), None) => Some(*z),
+        (_, from) => from,
+    };
+    if nth.is_none() && matches!(spells, Filter::CastFrom(_)) {
+        spells = Filter::Any;
+    }
     if toggle::on("cascade-given-once") {
         bodies.truncate(1);
     }
@@ -100,13 +122,15 @@ fn lower(rule: &Value, mut bodies: Vec<Body>) -> Result<Vec<Ability>, Refusal> {
                 let at = Effect::Intervening(Cond::OnEvent(Box::new(Cond::SpellCastFrom(z))));
                 body.effects.insert(0, at);
             }
-            Ability::Triggered {
-                event: TriggerEvent::CastGiven {
-                    players: caster,
-                    spells: spells.clone(),
-                },
-                body,
-            }
+            let given = TriggerEvent::CastGiven {
+                players: caster,
+                spells: spells.clone(),
+            };
+            let event = match nth {
+                Some(n) => TriggerEvent::NthEachTurn(Box::new(given), n),
+                None => given,
+            };
+            Ability::Triggered { event, body }
         })
         .collect())
 }

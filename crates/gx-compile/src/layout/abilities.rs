@@ -326,6 +326,7 @@ fn entry(
     granted: &mut Vec<granted::Granted>,
 ) -> Result<(), Refusal> {
     crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
+    paid::mark_entry(row, x)?;
     let to = (&mut row.effects.spell, &mut row.repl_filters);
     row.enter.others_become(x, st, to)?;
     let to = (&mut row.effects.spell, &mut *granted);

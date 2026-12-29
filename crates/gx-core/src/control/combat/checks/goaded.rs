@@ -11,7 +11,7 @@
 
 use gx_prog::combat::Kind;
 use gx_prog::filter::{self as pf, Filter, FilterCx};
-use gx_state::event::emit::{Regions, ce_scope};
+use gx_state::event::emit::{Regions, ce_scope, dur};
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone;
@@ -73,7 +73,10 @@ pub(in crate::control::combat) fn goads<B: ?Sized>(
             .get(k / 32)
             .is_some_and(|w| w & (1 << (k % 32)) != 0);
         let live = rec.scope == ce_scope::NONE;
-        if free || (rec.scope != me && !live && !in_set(r.locked, rec.scope, slot)) {
+        if free
+            || dur::asleep(rec.dur_kind)
+            || (rec.scope != me && !live && !in_set(r.locked, rec.scope, slot))
+        {
             continue;
         }
         // Engine point (CR 701.15b, 508.1d): the wrong engine reads a goad only off a record of

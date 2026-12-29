@@ -62,6 +62,7 @@ pub mod commander;
 mod counters;
 mod defs;
 pub mod everywhere;
+pub mod junkyard;
 pub mod permanent;
 pub mod rebound;
 mod same;

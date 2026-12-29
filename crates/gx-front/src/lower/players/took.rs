@@ -365,6 +365,17 @@ pub(in crate::lower) fn who_drew(ins: &[Value]) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// The operation of `steps` when they are the draw of one card, which a player may be unable to do (CR 121.3).
+fn one_draw(steps: &[Value]) -> Option<Value> {
+    let [one] = steps else {
+        return None;
+    };
+    let op = field(args(one), "operation");
+    let n = field(args(op), "amount");
+    let one = kind(op) == Some("Draw") && (kind(n), args(n).int()) == (Some("Constant"), Some(1));
+    one.then(|| op.clone())
+}
+
 /// Whether a player who chooses to do `steps` always does them, whatever they have: a shuffle
 /// of a library (CR 701.24a, 701.24d), the making of tokens (CR 111.1, 701.16a), or a discard of
 /// their hand, an empty one too, with a draw after it.
@@ -505,7 +516,11 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
     };
     let (may, res) = may_act(step)?;
     let steps = field(field(args(&may), "body"), "instructions").arr()?;
-    if !always(steps) {
+    // CR 118.12: a loop over those who do asks who chose to draw, whatever became of the draw. An operation on
+    // "each player who drew a card this way" asks for the card, which the same condition does not say: refused.
+    let by_choice = |x: &Value| kind(x) == Some("ForEachPlayer") || !has_kind(x, "PlayerTook");
+    let draw = one_draw(steps).filter(|_| ins[i + 1..].iter().all(by_choice));
+    if !always(steps) && draw.is_none() {
         return None;
     }
     let (mut counted, mut hits) = (0usize, 0usize);
@@ -515,6 +530,7 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
         .map(|x| replace_kept(&x, res, &mut hits))
         .collect();
     if hits + counted == 0
+        || counted > 0 && draw.is_some()
         || after.iter().any(|x| has_kind(x, "CountPlayers"))
         || counted > 0 && ins.iter().any(|x| has_kind(x, "BindValue"))
     {
@@ -539,7 +555,11 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
     if counted > 0 && !all {
         yes.push(count_one_more());
     }
-    let mut round = vec![ask(yes)?];
+    // CR 121.3: a player who can't draw can't choose to; one with an empty library can.
+    let mut round = vec![match &draw {
+        Some(op) => when(node("CanDo", op.clone()), ask(yes)?),
+        None => ask(yes)?,
+    }];
     if counted > 0 && all {
         round.push(count_one_more());
     }

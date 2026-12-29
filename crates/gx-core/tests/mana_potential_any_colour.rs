@@ -104,6 +104,7 @@ fn mana_card(cond: Option<Cond>) -> Row {
         })
         .collect();
     let card = Card {
+        lights: 0,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: Vec::new(),
@@ -117,6 +118,7 @@ fn mana_card(cond: Option<Cond>) -> Row {
 
 fn creature(power: i16) -> Row {
     let card = Card {
+        lights: 0,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: vec!["Druid".into()],

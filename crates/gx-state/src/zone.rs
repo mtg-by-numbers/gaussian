@@ -46,6 +46,14 @@ pub const fn exile(n: usize) -> u8 {
 pub const fn command(n: usize) -> u8 {
     (3 * n + 3) as u8
 }
+/// Seat `s`'s Attraction deck, a pile in the command zone (CR 718.2).
+pub const fn attraction_deck(s: usize) -> u8 {
+    PER_SEAT_BLOCK + s as u8
+}
+/// Seat `s`'s junkyard, a pile in the command zone (CR 718.6a).
+pub const fn junkyard(s: usize) -> u8 {
+    PER_SEAT_BLOCK + 16 + s as u8
+}
 /// Reserved: ante (CR 407; 01 "Reserved capacity", 15).
 pub const ANTE: u8 = 64;
 /// Reserved: cards a subgame holds aside (CR 730).
@@ -76,9 +84,9 @@ pub enum ZoneKind {
     Ante,
     /// Reserved, CR 730.
     SubgameHeld,
-    /// Reserved per-seat block 0 (CR 718).
+    /// Per-seat block 0: an Attraction deck (CR 718.2).
     AttractionDeck,
-    /// Reserved per-seat block 1 (CR 701.51, 701.52).
+    /// Per-seat block 1: a junkyard (CR 718.6a).
     Junkyard,
     /// Reserved per-seat block 2 (CR 314).
     SchemeDeck,
@@ -535,14 +543,17 @@ pub const FREE_CELL: CounterCell = CounterCell {
 };
 
 /// Whether a `ZoneMove` from zone `z` back into `z` moves the object within
-/// the segment: the library, a graveyard and the stack are ordered, so the
-/// position applies (CR 401.4, 404.1, 405.1); in every other zone the order
+/// the segment: the library, an Attraction deck, a graveyard and the stack are ordered, so the
+/// position applies (CR 401.4, 718.2, 404.1, 405.1); in every other zone the order
 /// means nothing and only the incarnation changes (CR 400.8 to 400.10).
+// inline(never), cold: inlined, a move between two zones pays for it too (0.4% of `trigger_wipe`).
+#[cold]
+#[inline(never)]
 pub const fn repositions(z: u8, n: usize) -> bool {
     z != NONE
         && matches!(
             kind(z, n),
-            ZoneKind::Library | ZoneKind::Graveyard | ZoneKind::Stack
+            ZoneKind::Library | ZoneKind::AttractionDeck | ZoneKind::Graveyard | ZoneKind::Stack
         )
 }
 

@@ -26,7 +26,8 @@ pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
 ) -> Result<(), StepError> {
-    if cx.env.derive.prog.has_turn_rules() {
+    let prog = cx.env.derive.prog;
+    if prog.has_turn_rules() || crate::control::player_rules::can_give(prog) {
         next_spell(cx, o)?;
     }
     if cx.g.regions().header.ce_watch == 0 {
@@ -75,9 +76,10 @@ fn end_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Uses up each of the caster's "next spell" rows that covers the spell `o` (CR 601.2i, 611.2a: two such
-/// rules are both about this spell), whenever it was cast, and marks the spell when one of them says that
-/// it can't be countered.
+/// Uses up all that is about the caster's next spell and covers the spell `o` (CR 601.2i, 611.2a: two such
+/// rules are both about this spell), whenever it was cast: the rows of the turn, and the effects that
+/// lower its cost ([`costmods::Active::next_used`]). It marks the spell when a row says that it can't be
+/// countered.
 #[cold]
 #[inline(never)]
 fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -86,10 +88,19 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     use crate::marks::{link, turn_rule};
     use gx_prog::player_rule::{kind::CANT_BE_COUNTERED, spells};
-    if !crate::marks::any_mark(cx.g, link::TURN_RULE_PAGE) {
+    let prog = cx.env.derive.prog;
+    let rows = prog.has_turn_rules() && crate::marks::any_mark(cx.g, link::TURN_RULE_PAGE);
+    let r = cx.g.regions();
+    let costs = crate::control::player_rules::seats_have(prog, (r.ce, r.ce_free));
+    if !rows && !costs {
         return Ok(());
     }
-    let prog = cx.env.derive.prog;
+    if costs {
+        next_cost(cx, o)?;
+    }
+    if !rows {
+        return Ok(());
+    }
     let Some((_, seat, mask, copy)) = turn_rule::spell_at(cx.g, prog, usize::from(o.slot)) else {
         return Ok(());
     };
@@ -128,6 +139,36 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .with_a(o.to_u32())
             .with_b(u32::from(link::SPELL_UNCOUNTERABLE) | 1 << 16);
         cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
+}
+
+/// Ends each effect that lowers the cost of the caster's next spell and covers the spell `o`.
+fn next_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    // Engine point (CR 611.2a): wrong, it lowers the cost of every later spell too.
+    if gx_state::mutant::on("next-spell-cost-not-used-up") {
+        return Ok(());
+    }
+    let caster = cx.g.regions().slots.get(usize::from(o.slot));
+    let Some(caster) = caster.map(|s| s.controller()) else {
+        return Ok(());
+    };
+    let (mut batch, mut from) = (None, 0);
+    while let Some(k) = costmods::Active::next_used(cx, (caster, o), from)? {
+        let b = match batch {
+            Some(b) => b,
+            None => cx.batch()?,
+        };
+        batch = Some(b);
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
+        // Engine point (CR 611.2a): wrong, of two such effects the second is kept for a later spell.
+        if gx_state::mutant::on("next-spell-cost-uses-up-one") {
+            return Ok(());
+        }
+        from = k + 1;
     }
     Ok(())
 }

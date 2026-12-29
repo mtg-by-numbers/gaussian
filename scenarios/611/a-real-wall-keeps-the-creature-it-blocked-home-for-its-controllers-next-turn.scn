@@ -1,0 +1,74 @@
+# CR 611.2a, 500.7: the wall blocks a creature of p2 in the turn of p2, which is not the next one. The extra turn p2 takes after it is: that creature can't
+# attack there and the other can. In the turn of p2 after that both can.
+scenario a-real-wall-keeps-the-creature-it-blocked-home-for-its-controllers-next-turn
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag combat duration extra-turn oracle multiplayer
+def "Dust Wall" oracle 14895574-9c87-4e80-9bc9-cc3dd22a42b8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dust Wall" as @w
+card p2 battlefield "Plain Bear" as @a
+card p2 battlefield "Plain Bear" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @w @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op ADD_TURN p2
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a battlefield
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered attack @a p1
+not-offered attack @a p3
+offered attack @b p1
+
+[actions]
+p2 attack done
+p2 pass-to p3 upkeep
+p3 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered attack @a p1
+offered attack @b p1
+decision p2 attackers attackers

@@ -124,14 +124,30 @@ pub const ENLISTS: u8 = 34;
 /// player, and `c` the replacement qualifier of the action with the number of cards above its low byte. Never
 /// written: it is staged alone, only where such an effect is there. Appended.
 pub const ABOUT_TO: u8 = 36;
+/// A player rolled to visit their Attractions (CR 701.52a), by the turn-based action or an effect: `seat` the player
+/// and `b` the result. The [`VISITED`] rows of that roll follow it in its batch. Appended.
+pub const ROLLED_TO_VISIT: u8 = 39;
+/// An Attraction was visited (CR 701.52a): `a` the Attraction, `b` the result that is lit up on it and `seat` its
+/// controller, who rolled. Its visit ability hears it (CR 702.159a). Appended.
+pub const VISITED: u8 = 40;
+/// A player opened an Attraction (CR 701.51c): `a` the permanent, `seat` the player. Only when the instruction put it
+/// onto the battlefield, and written only in a program that hears it (`gx_prog::side::ACTS_ON`). Appended.
+pub const OPENED: u8 = 41;
+/// A player claimed the prize of an Attraction (CR 702.159b): `seat` the player. Written as [`OPENED`]. Appended.
+pub const CLAIMED: u8 = 42;
 /// A player collected evidence (CR 701.59a), as an instruction or as a cost: one `Act` in the batch that exiles
 /// the cards, `seat` the player. Written only in a program that hears it (`gx_prog::side::ACTS_ON`). Appended.
 pub const COLLECTED_EVIDENCE: u8 = 37;
+/// A permanent had its controller reveal the first card they drew in a turn (CR 603.2, 607.2d): `a` the permanent,
+/// `b` the card, `seat` the player; an `Act` for each such permanent, after the one `Reveal`. Written only in a
+/// program that hears one (`gx_prog::side::ACTS_ON`). Appended.
+pub const REVEALS_DRAWN: u8 = 38;
 
 /// Whether `k` is an act that a program records with the one `DESIGNATE` id for the acts of a player:
-/// the kinds from 23 to [`ROLLED`] that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
+/// the kinds from 23 to [`ROLLED`] and from [`ROLLED_TO_VISIT`] on that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
 pub fn recorded(k: u8) -> bool {
-    k > PROLIFERATED && k <= ROLLED && ALL.iter().any(|&(id, _)| id == k)
+    let told = k > PROLIFERATED && k <= ROLLED || k >= ROLLED_TO_VISIT;
+    told && ALL.iter().any(|&(id, _)| id == k)
 }
 
 /// Whether the amount of act `k` is its event's `b`: a scry's or surveil's cards (CR 701.22d, 701.25d), or
@@ -205,4 +221,9 @@ pub const ALL: &[(u8, &str)] = &[
     (ENLISTS, "ENLISTS"),
     (ABOUT_TO, "ABOUT_TO"),
     (COLLECTED_EVIDENCE, "COLLECTED_EVIDENCE"),
+    (REVEALS_DRAWN, "REVEALS_DRAWN"),
+    (ROLLED_TO_VISIT, "ROLLED_TO_VISIT"),
+    (VISITED, "VISITED"),
+    (OPENED, "OPENED"),
+    (CLAIMED, "CLAIMED"),
 ];

@@ -15,6 +15,7 @@
 //! | `PlayPermission` of cards in exile: those exiled with this, or those a filter names by owner or counter | `Change::PlayFromExile { .. }`, one for lands and spells ([`exiled`]) | 305.1, 601.3, 607.2a |
 //! | `Visibility` of the top card to the affected player | `look` of the static's first top permission | 401.5 |
 //! | `Visibility` of creatures others control to the affected player | `Change::LookFaceDown` | 708.5 |
+//! | `Visibility` of the cards exiled with this to the affected player | `Change::LookExiled` | 406.3, 607.2a |
 //! | `SpendManaAs` over the spells of a top permission | its `any_mana_type` or `any_colour` | 609.4b |
 //!
 //! `PlayLand` over the top card is the first row limited to land cards, and `Either` (lands and spells) is two
@@ -71,7 +72,8 @@ pub(super) fn owned(c: &Value) -> bool {
     match payload(c) {
         Some(("Visibility", v)) => {
             let cards = v.get("objects").unwrap_or(&Value::Null);
-            revealed(c).is_none() && (top_card(cards) || others_creatures(cards))
+            revealed(c).is_none()
+                && (top_card(cards) || others_creatures(cards) || linked_look(cards).is_some())
         }
         Some(("SpendManaAs", _)) => true,
         Some(("SpecialAction", v)) => played(v).is_some(),
@@ -138,6 +140,12 @@ fn exile_cards(v: &Value) -> Option<&Value> {
     let scope = args(v).get("scope").and_then(|s| s.get("Shared"));
     let exile = kind(v) == Some("Zone") && scope.and_then(Value::str) == Some("Exile");
     (exile && kind(args(v)) == Some("Card")).then_some(v)
+}
+
+/// The cards of a look at those exiled with this (CR 607.2a). A look at others by what they are, or by who
+/// exiled them, is not read: the reader names the cards as a permission to play them does.
+fn linked_look(v: &Value) -> Option<Result<ObjSet, Refusal>> {
+    linked_set(exile_cards(v)?)
 }
 
 /// `PlayFromExile` of the permission `p` (CR 305.1, 601.3, 607.2a): at the cards' own costs, with mana of
@@ -750,6 +758,22 @@ fn per_type(p: &Value, either: bool) -> Result<Change, Refusal> {
     Ok(Change::PlayFromGraveyardPerType)
 }
 
+/// The look of a `Visibility` that is a rule of its own; `None`: at the top card of the library, which goes
+/// with the permission beside it (CR 401.5).
+fn look(v: &Value) -> Result<Option<Change>, Refusal> {
+    if v.get("audience").and_then(Value::str) != Some("AffectedPlayer") {
+        return Err(shape("library visibility"));
+    }
+    let cards = v.get("objects").unwrap_or(&Value::Null);
+    // CR 708.5: a look at others' face-down creatures is no part of a permission.
+    if others_creatures(cards) {
+        return Ok(Some(Change::LookFaceDown));
+    }
+    // CR 406.3: a look at the cards exiled with this is one too.
+    let linked = linked_look(cards).transpose()?;
+    Ok(linked.map(|c| Change::LookExiled(Box::new(c))))
+}
+
 /// The changes that `rules`, the rules of one static this module owns, lower to: each permission in
 /// its order, the look and the way mana is spent as a part of the one they belong to.
 pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<Change>, Refusal> {
@@ -760,16 +784,11 @@ pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<
             "PlayPermission" => perms.push(v),
             "SpecialAction" => out.extend(once(v)?),
             "Visibility" => {
-                let seen = v.get("audience").and_then(Value::str) == Some("AffectedPlayer");
-                // CR 708.5: a look at others' face-down creatures is no part of a permission.
-                if seen && others_creatures(v.get("objects").unwrap_or(&Value::Null)) {
-                    out.push(Change::LookFaceDown);
-                    continue;
-                }
-                if !seen || beside.look {
+                let more = look(v)?;
+                if more.is_none() && core::mem::replace(&mut beside.look, true) {
                     return Err(shape("library visibility"));
                 }
-                beside.look = true;
+                out.extend(more);
             }
             _ if beside.spend.is_none() => beside.spend = Some(v),
             _ => return Err(shape("play permission")),

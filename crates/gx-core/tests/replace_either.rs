@@ -50,7 +50,7 @@ impl Prog {
                         Filter::Not(Box::new(Filter::Zone(Battlefield))),
                         Filter::Owner(Opponent),
                     ]),
-                    to: Destination::Exile,
+                    to: Destination::Exile, uncycled: false,
                 }),
             ],
             ..Card::default()

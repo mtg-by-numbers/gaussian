@@ -322,6 +322,14 @@ snow pip accepts any unit with `snow`.
   as steps end (CR 106.4, 500.5, 611.2a): it counts for no spell, the payer spends it after a plain
   unit of the same type (CR 601.2h), and the cleanup step's 514.2 turns it plain
   (`control::step::pool::wear`); `Effect::AddManaPersists` compiles to it.
+- Where a unit came from ("mana from a Treasure", CR 106.3) is asked by at most eight filters,
+  `Program::mana_sources`. `ADD_MANA` asks them of the source as it is, or as it was at the last look
+  before its own cost took it away (CR 113.7a), and the unit gets the class that is its own but for the
+  answers: a row of `mana_riders` or `mana_only` with a `Mark` (`mana_rider::marked`, the one place), so it
+  pays what the unmarked unit pays (CR 106.6). Pay counts the units of each question on the spell
+  (`link::MANA_FROM`), which the permanent keeps. A program whose rows do not hold every set of answers
+  refuses `compile:mana sources`; a marked source that makes persisting mana, or mana of its chosen
+  type, is a capacity stall. Only the mana of a cast is kept: an ability that asks what activated it refuses.
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
@@ -2849,6 +2857,7 @@ test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 | copy | cast a copy of the card, not the card | 707.12 |
 | any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
 | instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::INSTANT_FACE`, `SORCERY_FACE`, `PERMANENT_FACE`); a "mana value N or less" beside it is the op's cap, on the same face; any other test ("shares a card type with it", "mana value equal to ...") is a filter in the cap's place that each face has to pass (`FACE_FILTER`) | 601.3e, 715.3a, 709.3a |
+| exiled, exiled if | the spell is exiled instead of being put into a graveyard (`cast_flag::INTO_EXILE`). With `EXILE_FILTER`, the last free bit, only a spell that passes a filter is: its words stand behind those of the filter of the face, and it asks the face as it is cast ("if an instant or sorcery spell cast this way ...") | 614.1a, 715.3a |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
 
 </details>

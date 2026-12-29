@@ -82,7 +82,9 @@ pub(super) fn found_first(i: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
         return Some(Err(shape("player set Matching")));
     };
     let body = super::ability::body(a.get("body"), Vec::new()).map(|b| b.effects);
-    Some(body.and_then(|body| kept_loops(body, (outer, n), (false, c), false)))
+    // Those an earlier loop of the body kept are found already ([`took`]).
+    let earlier = kind(c) == Some("KeptPlayer");
+    Some(body.and_then(|body| kept_loops(body, (outer, n), (false, c), earlier)))
 }
 
 /// "Flip a coin for each opponent. For each flip you win ..., for each flip you lose ...": all the
@@ -188,6 +190,9 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
             } else {
                 PlayerRef::ActivePlayer
             }))
+        }
+        Some("EventSubject") if super::atkdef::reads_turn_player() => {
+            Some(Ok(PlayerRef::ActivePlayer))
         }
         // CR 109.5, 603.2: damage "to you" names one player more, the one who controls its source;
         // the release writes both the same way, and the engine's event player is the damaged one.

@@ -237,8 +237,8 @@ only the printed ones, `ability_by_routine` all of them.
 A filter that asks which kinds of ability an object has now ("creatures with no
 abilities") joins all of these in `chars::abilities`; the walk reads the grants it
 has recorded for the slot, any other site the entry's chain.
-"Hexproof from [quality]" given in layer 6 (CR 702.11d) keeps its colour byte there too
-(`chars_spill_kind::GRANTED_HEXPROOF`). A grant to an object that had no "hexproof from" at that
+"Hexproof from [quality]" given in layer 6 (CR 702.11d) keeps its colour byte or its one card type there too
+(`chars_spill_kind::GRANTED_HEXPROOF`); several card types are a part each. A grant to an object that had no "hexproof from" at that
 point is marked: what the face prints was lost before, and the grant does not give it back.
 The same chain keeps an object's base power and toughness (`chars_spill_kind::BASE_SIZE`)
 as layer 7b leaves them, only where they differ from the copied face's and only in a
@@ -270,24 +270,25 @@ with a quality (landwalk, "hexproof from", protection) comes with each quality t
 (CR 702.14a, 702.11d, 702.16b).
 
 - A static's part is `GrantKeywordsOf`: one word (`gx_prog::keyword_set`) holds the list and the set, which
-  is the creature cards in every graveyard, or those in exile, with a counter of one kind or not. It is
+  is the creature cards in every graveyard, or those in exile, with a counter of one kind or not, or the
+  cards of any type exiled with the source (`LINKED`, read by `ce::linked::members`, CR 607.2a). It is
   read each time the layer applies the part (CR 611.3a), so its entry asks for a full walk. A card there has
   what its face says; one that has lost its abilities has none. For each thing found the walk applies the
   `AddKeywords` part that any other grant is, so a loss of all abilities, a ban and the trace need no case
   of their own.
 - An effect finds the keywords once, as it is made (CR 611.2c): `KEYWORDS_OF` fills two registers from what
-  the permanents have now, and the `ADD_EFFECT` after it keeps them in its record. Its parts carry the list and
+  the permanents have now, or creature cards in a graveyard, and the `ADD_EFFECT` after it keeps them in its record. Its parts carry the list and
   each reads its own bits (`entry_part`); a reader of the part alone sees the whole list, which is never less.
   All plain keywords, the basic landwalks with one other, the "hexproof from" qualities and the colours of
-  protection fit in one record. A second landwalk of no basic type and each other protection are effects of
-  their own, made straight after it.
+  protection fit in one record. A second landwalk of no basic type, each card type of "hexproof from" and each
+  other protection are effects of their own, made straight after it.
 - Those later effects have the next timestamps, not the same one. No other effect can tell: nothing is made
   between them, they end together, and all of them only add.
 - An effect that doesn't have room for all its records and locked sets is a counted stall before the first is
   made.
-- No part gives "hexproof from" a card type, or a quality that a permanent's own choice names, and a shared
-  protection would keep the Auras that the first one keeps (CR 702.16n). So a list with hexproof, and an
-  effect whose list has protection, are refused by name.
+- No part gives a quality that a permanent's own choice names, and a shared protection would keep the Auras
+  that the first one keeps (CR 702.16n). So an effect whose list has protection is refused by name; so are the
+  cards exiled for an object's own delve, as a cost writes no link.
 
 The abilities a copy effect gives are linked in the same way to themselves alone (CR 607.5), also as a copy of
 the same card: `chars::chosen::Choices::copied` tells the effect by its number, `MADE_UNLINKED` keeps that beside a linked
@@ -369,7 +370,15 @@ resolving spell became in exile. The `Check` watch ends it as the card is there 
 left the battlefield, whoever controls either; a card that did not get to exile makes no record.
 A clock kind `NEXT_TURN_OF` (7) holds a player-control
 effect (CR 724.1) until the turn of the seat in its `regs[0]` begins; it is a
-clock kind, so a record of it costs the turn-start sweep and nothing else. The priority loop runs the `Check` watch
+clock kind, so a record of it costs the turn-start sweep and nothing else.
+"During that player's next turn" (`DURING_NEXT_TURN_OF`, 20; CR 611.2a, 500.7) names a seat in `until` and
+sleeps: `dur::asleep` says so, and every reader of the records that apply asks it. As a turn of that seat begins,
+`gx-core::control::step::ends` writes the record again in its place with the same locked set and timestamp, until
+end of turn; for "its controller's next turn" `until` is `OF_ITS_CONTROLLER` and the turn is that of whoever
+controls its one object as a turn begins, once what ended then has (CR 109.4); a skipped turn does not begin, and for a player who left it ends (CR 800.4m).
+"Its controller's next combat phase" (`END_OF_COMBAT_OF`, 15) is that of whoever controls its one object as the phase goes
+on, too; `until` only names the combat phase it was made in, which is not the next. Only rules take a sleeping one: a
+value found as it is made is refused (`engine:next turn effect changes`). The priority loop runs the `Check` watch
 before each state-based check, so the second ends at once. Cost: only routines
 that hold the op pay; one record is one `CeAdd` and the set is copied once.
 

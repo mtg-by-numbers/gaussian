@@ -382,6 +382,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         consts: ab.effect.consts,
     };
     let source_snow = cx.read(at + super::FLAGS, 1) as u8 & super::flag::SOURCE_SNOW != 0;
+    let source_from = cx.read(at + super::ROW, 1) as u8;
     let (answer, earlier) = resumed(cx, at)?;
     let env = &mut *cx.env;
     let mut ex = Exec::new(
@@ -402,6 +403,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         ex.set(gx_prog::op::Arg::Reg(reg), v);
     }
     ex.source_snow = Some(source_snow);
+    ex.source_from = Some(source_from);
     // CR 605.3b: a mana ability never uses the stack (`stack_obj == 0`), so
     // carry its routine id explicitly for `DELAY`, `REFLEX`, `ADD_EFFECT` and
     // `SHIELD` (CR 603.7, 611.2).

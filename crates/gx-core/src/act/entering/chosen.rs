@@ -76,17 +76,20 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
 }
 
 /// Whether `ev` is a mark row still waiting for its controller's answer, or
-/// an Aura's host row still waiting for its choice (CR 303.4f).
+/// an Aura's host row still waiting for its choice (CR 303.4f), or what an entering creature attacks (508.4).
 #[inline(always)]
 pub(crate) fn pending(ev: &Event) -> bool {
-    (ev.kind == K::LinkSet as u8 || ev.kind == K::Attach as u8) && waits(ev)
+    (ev.kind == K::LinkSet as u8
+        || ev.kind == K::Attach as u8
+        || ev.kind == K::DeclareAttacker as u8)
+        && waits(ev)
 }
 
 fn waits(ev: &Event) -> bool {
     let v = (ev.b >> 16) as u16;
     // CR 702.104a: tribute asks twice, the opponent to ask and then that opponent.
     let asking = link_of(ev) == Some(TRIBUTE_LINK) && v & 0xFF00 == TRIBUTE_ASKING;
-    (link_of(ev).is_some() && v == MARK_PENDING) || asking || super::aura::host_pending(ev)
+    (link_of(ev).is_some() && v == MARK_PENDING) || asking || super::aura::object_pending(ev)
 }
 
 /// Whether `ev` is a read-ahead or riot mark row still waiting for its

@@ -295,11 +295,20 @@ plain damage shields are not asked when each applies for all it can
 What another effect changes about an object that enters has one form, `gx_ir::enter::Changed`: what enters, whether
 only an object that wasn't cast, and the change (tapped, untapped, more counters, exiled instead; CR 614.1a, 614.1c,
 614.1d). `gx-front` `lower/replace.rs` reads it, `gx-compile` `replace/entering.rs` makes the row, for a permanent that
-says so and, as a shield row, for a spell or ability that says so for a time. The filter reads the object as it would
+says so and, as a shield row, for a spell or ability that says so for a time. Two more changes are shuffled into the
+owner's library instead (`routine::ZONE_REPL` argument `SHUFFLED`) and tapped and attacking (`ATTACKING`,
+[10](10-combat.md)). The filter reads the object as it would
 exist on the battlefield (CR 614.12); "wasn't cast" is a fact of the move, so it is the row's qualifier (`UNCAST`,
-`UNCAST_CARD`). A token that would be exiled instead of entering is not created (CR 701.7a). More counters are added
+`UNCAST_CARD`); so is "from exile or after being cast from exile" (`FROM_EXILE`), which reads where the spell was cast
+from in the facts of its object (CR 601.2a). Counters for the creature that the spell's own cost returned to a hand read
+the mana value the payment wrote down as that creature left (CR 608.2h). A token that would be exiled instead of entering is not created (CR 701.7a). More counters are added
 to those the object enters with, so what changes the number of counters sees them; several such effects are never
 ordered.
+
+"And it wasn't cycled" is a fact of the move too: the discard that pays for a card's own cycling carries a mark, and the
+row's qualifier `UNCYCLED` leaves that one out (CR 702.29a). "Has cycling" is asked of the object where it still is: a
+permanent that lost its abilities has none, one that copies a card with cycling has it (CR 613.1f, 707.2). No program
+gives cards in a hand cycling yet; the first that does is read here too.
 
 "Enters tapped" about a permanent that enters tapped already changes nothing, so it is
 left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It stays while an
@@ -911,6 +920,10 @@ it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::d
   the actions are checked again before a player gets priority (CR 704.3; `control::sba::followed`).
 - Two permanents whose texts do something to the permanent itself, or keep a card exiled with it (CR 607.2a), are two
   effects, and the affected player chooses (CR 616.1): their step is about `on::SOURCE` (`spends_its_own`).
+- A move to a graveyard that goes to exile and has "when you do, ..." or anything else behind it that no step says
+  has a row of its own for each object that moves (`replace::body::behind_move`; CR 614.6, 603.12a). The row names
+  the card in exile, not the object that left (CR 400.7), so a text can return it later. A text that asks what the
+  object was, or how many there were, is not read.
 - What a text moves in place of a loss could die at the same time, and then a player chooses where it goes: such a
   text is not read.
 - What is done *instead* of damage is part of that event (CR 614.6) and is never such a row: the front end refuses

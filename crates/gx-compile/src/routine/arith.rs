@@ -267,9 +267,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::DoorsOf(s) => doors_of(s, c, t),
         Expr::CrewedBy(o) => crewed_by(*o, c, t),
         Expr::Devoured(o) => devoured(*o, c, t),
-        Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),
-        Expr::ManaSpentColours(o) => mana_spent(*o, spent::COLOURS, c, t),
-        Expr::ManaSpentMaxColour(o) => mana_spent(*o, spent::MAX_COLOUR, c, t),
+        Expr::ManaSpent(o, _) | Expr::ManaSpentFrom(o, _) => mana_spent(*o, x, c, t),
+        Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => mana_spent(*o, x, c, t),
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => different(*p, s, c, t),
         Expr::LargestGroup(s, p) => largest_group(*p, s, c, t),
@@ -296,10 +295,21 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
     }
 }
 
+/// The query code of the mana spent that `x` asks for (`gx_prog::filter::mana_spent`).
+fn spent_code(x: &Expr, st: &crate::filter::Subtypes) -> Result<u8, Refusal> {
+    Ok(match x {
+        Expr::ManaSpent(_, mask) => *mask,
+        Expr::ManaSpentFrom(_, f) => st.mana_source(f)?,
+        Expr::ManaSpentColours(_) => spent::COLOURS,
+        _ => spent::MAX_COLOUR,
+    })
+}
+
 /// Mana spent to cast `o` (CR 601.2h, 207.2c, 105.4): `GET` of
-/// `prop::MANA_SPENT` with `arg` in its high byte. For `EventSubject` in a
+/// `prop::MANA_SPENT` with the query code of `x` in its high byte. For `EventSubject` in a
 /// trigger body, reads the one-member event group.
-fn mana_spent(o: ObjRef, arg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn mana_spent(o: ObjRef, x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let arg = spent_code(x, t.st)?;
     prop_of(o, u16::from(prop::MANA_SPENT) | (u16::from(arg) << 8), c, t)
 }
 

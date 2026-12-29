@@ -475,6 +475,11 @@ fn behind_move<G: EmitStore + Source + ?Sized>(
         let (Some(you), count) = (you, s.count(power)) else {
             break;
         };
+        let there = {
+            let o = ObjRef::from_u32(ev.a);
+            let incarnation = zone::next_incarnation(o.incarnation);
+            ObjRef { incarnation, ..o }.to_u32()
+        };
         let put = |on: u32| {
             Event::new(K::AddCounters, ev.batch)
                 .with_a(on)
@@ -485,13 +490,21 @@ fn behind_move<G: EmitStore + Source + ?Sized>(
             _ if count == 0 => {}
             (act::GAIN, _) => rows.insert_child(at, Event::gain_life(ev.batch, you, count, 0))?,
             (act::PUT, on::AFFECTED) => {
-                let o = ObjRef::from_u32(ev.a);
-                let there = ObjRef {
-                    slot: o.slot,
-                    incarnation: zone::next_incarnation(o.incarnation),
-                };
                 // The effects on counters are about permanents and players, not a card in exile (CR 110.1).
-                rows.insert_final(at, put(there.to_u32()))?;
+                rows.insert_final(at, put(there))?;
+            }
+            // Each object that moves has a text of its own, which waits behind all that goes on at that time.
+            (act::RUN, _) => {
+                let text = super::drawn::after_damage(ev.batch, (maker(g, e), s.what), 1, you);
+                // Engine points (CR 614.6, wrong): one text for all that moves; or it is about the
+                // object that was to move, which is no more.
+                let same = |r: &Event| super::drawn::one_text(r, &text);
+                if gx_state::mutant::on("replaced-move-one-text") && rows.rows().iter().any(same) {
+                    continue;
+                }
+                let gone = gx_state::mutant::on("replaced-move-text-of-what-left");
+                rows.result |= super::result::MODIFIED;
+                rows.push(text.with_c(if gone { ev.a } else { there }))?;
             }
             (act::PUT, on::SOURCE) if !rows.rows().iter().any(leaves) => {
                 // Engine point (CR 614.6, 700.1, wrong): each object that moves is an event of its own.

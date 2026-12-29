@@ -503,14 +503,72 @@ pub(super) fn step_behind(i: &Value, moved: Option<i64>) -> Option<BodyStep> {
     step(i, None).filter(here)
 }
 
+/// Anything else that `rest` has done behind a move that goes to exile instead, as a text the replacement's
+/// controller follows once for each object that moves (CR 614.6). It may name the card in exile; a text that
+/// reads what the object was, or how many there were, is not read. `moved` is the number the move's result has.
+pub(super) fn text_behind(rest: &[Value], moved: Option<i64>) -> Option<BodyStep> {
+    let whole = Value::Obj(vec![("instructions".into(), Value::Arr(rest.to_vec()))]);
+    let copy = of_the_moved(&whole, moved)?;
+    let since = crate::fields::mark();
+    let body = super::evsubj::beside(|| super::ability::body(Some(&copy), Vec::new())).ok()?;
+    crate::fields::read_rewritten(since, &whole, &copy);
+    Some(BodyStep {
+        times: 0,
+        fixed: 1,
+        ..one(BodyAct::Run(Box::new(body)))
+    })
+}
+
+/// `v` with the card a move put into exile named as what an ability has beside its event's objects, and with
+/// a reflexive trigger of that move put wherever it is reached; `None` where it reads more of the event.
+fn of_the_moved(v: &Value, moved: Option<i64>) -> Option<Value> {
+    if in_exile_query(v) {
+        return Some(Value::Obj(vec![(
+            "kind".into(),
+            Value::Str("EventStackObject".into()),
+        )]));
+    }
+    let each = |v: &Value| of_the_moved(v, moved);
+    match v {
+        Value::Obj(all) => {
+            let of_event = [
+                "EventSubject",
+                "EventDestination",
+                "EventAmount",
+                "Recorded",
+            ];
+            if kind(v).is_some_and(|k| of_event.contains(&k)) {
+                return None;
+            }
+            let out = (all.iter()).map(|(k, v)| Some((k.clone(), each(v)?)));
+            let out = Value::Obj(out.collect::<Option<_>>()?);
+            if kind(v) != Some("ReflexiveTrigger") {
+                return Some(out);
+            }
+            // One that has a target of its own is not read (CR 603.12).
+            let targets = field(field(args(v), "announcement"), "targets").arr();
+            let of_it = moved.is_some()
+                && field(args(v), "performed").int() == moved
+                && targets.is_none_or(<[_]>::is_empty);
+            of_it.then(|| super::lanes::m1_t12::waits_for_nothing(&out, None))
+        }
+        Value::Arr(all) => Some(Value::Arr(
+            all.iter().map(each).collect::<Option<Vec<_>>>()?,
+        )),
+        other => Some(other.clone()),
+    }
+}
+
 /// Whether `on` is the one card where the replaced move put it, in exile.
 fn in_exile(on: &Value) -> bool {
-    let query = args(args(on));
+    kind(on) == Some("Objects") && kind(args(on)) == Some("One") && in_exile_query(args(args(on)))
+}
+
+/// Whether `query` is the one card where the replaced move put it, in exile.
+fn in_exile_query(query: &Value) -> bool {
     let of = args(query);
     let place = args(field(of, "objects"));
-    kind(on) == Some("Objects")
-        && kind(args(on)) == Some("One")
-        && kind(query) == Some("Query")
+    kind(query) == Some("Query")
         && field(of, "index").int() == Some(0)
         && kind(field(of, "objects")) == Some("InZone")
         && field(place, "zone").str() == Some("Exile")

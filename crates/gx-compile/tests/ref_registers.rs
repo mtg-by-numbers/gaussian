@@ -64,7 +64,7 @@ fn gives(ins: &Instr, held: impl Fn(Arg) -> u8) -> u8 {
         | O::ChooseRandom | O::Manifest | O::CreateToken | O::CreateTokenCopy
         | O::CreateTokenCopyTapped | O::CopyStackObject | O::CopyStackObjectSame
         | O::CopyStackObjectTo | O::CopyStackObjectFor | O::CopyValue | O::SoleTarget
-        | O::EventLoad => REF,
+        | O::EventLoad | O::OpenAttraction => REF,
         // A property that names an object or a player is dead for an object that is gone.
         O::Get if names_someone(c) => REF,
         _ => NUM,

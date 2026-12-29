@@ -26,7 +26,7 @@
 //! Cost: a flag read per candidate when the program has a rule; a scan of
 //! the effect records only for a creature with the requirement.
 
-use gx_state::event::emit::ce_scope;
+use gx_state::event::emit::{ce_scope, dur};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -321,7 +321,6 @@ fn this_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
 ) -> bool {
-    use gx_state::event::emit::dur;
     let seat = crate::control::step::active(cx.g);
     let phase = crate::control::step::combat_of(cx.g, seat);
     let r = cx.g.regions();
@@ -330,9 +329,7 @@ fn this_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         rec.scope == scope
             && rec.dur_kind == dur::END_OF_COMBAT_OF
             && !gx_state::zone::bit(r.ce_free, k)
-            // Engine point (CR 611.2c): wrong, the order goes with whoever controls it now.
-            && (gx_view::ce::is_that_combat(rec.until, phase)
-                || gx_state::mutant::on("next-combat-follows-control"))
+            && gx_view::ce::is_that_combat(rec.until, phase, u.controller)
     })
 }
 
@@ -484,7 +481,7 @@ fn collect_attack_players<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             .ce_free
             .get(k / 32)
             .is_some_and(|w| w & (1 << (k % 32)) != 0);
-        if free || rec.scope != me {
+        if free || rec.scope != me || dur::asleep(rec.dur_kind) {
             continue;
         }
         let marked = prog
@@ -554,6 +551,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     checks::Defending::Permanent {
                         seat: w.controller,
                         walker: true,
+                        ctl: w.controller,
                     },
                 ))
             {
@@ -585,6 +583,7 @@ fn best_objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 checks::Defending::Permanent {
                     seat: w.controller,
                     walker: true,
+                    ctl: w.controller,
                 },
             ))
         {

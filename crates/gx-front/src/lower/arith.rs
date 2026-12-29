@@ -159,6 +159,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "ObjectProperty" => Ok(object_property(args(v))?),
         "CastX" | "EventActivationX" => Ok(event_x(v)?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
+        "ManaSpentFrom" => mana_from(args(v).get("object"), args(v).get("sources")),
         "CountCounters" => counters(args(v)),
         "Earlier" => devoured(args(v))?,
         "EventHistory" => return crewed_by(args(v)).or_else(|| super::history::number(v)),
@@ -187,6 +188,11 @@ fn player_number(a: &Value) -> Option<Result<Expr, Refusal>> {
         "CommanderColorIdentity" => Expr::IdentityColours(of().filter(|p| *p == PlayerRef::You)?),
         "Life" => Expr::Life(of()?),
         "Speed" => Expr::Speed(of()?), // CR 702.179f
+        // CR 701.52a: each Attraction once.
+        "AttractionsVisitedThisTurn" if of() == Some(PlayerRef::You) => Expr::Watched {
+            edge: gx_ir::arith::WatchEdge::Visited,
+            filter: Box::new(gx_ir::filter::Filter::Any),
+        },
         _ => return None,
     };
     Some(Ok(e))
@@ -492,6 +498,48 @@ pub(super) fn was_mana_spent(c: &Value) -> Option<Filter> {
         true => Filter::ManaWasSpent,
         false => Filter::Not(Box::new(Filter::ManaWasSpent)),
     })
+}
+
+/// The mana spent to cast the object `o` that came from `sources` (CR 106.3, 601.2h).
+fn mana_from(o: Option<&Value>, sources: Option<&Value>) -> Result<Expr, Refusal> {
+    let none = || shape("mana of no source");
+    let o = o.ok_or_else(none)?;
+    let o = match kind(o) {
+        Some("EventSubject") => ObjRef::EventSubject,
+        _ => match obj_ref(o)? {
+            o @ (ObjRef::Source | ObjRef::Target(_)) => o,
+            _ => return Err(shape("mana spent on another object")),
+        },
+    };
+    let of = super::filter::filter(sources.ok_or_else(none)?)?;
+    Ok(Expr::ManaSpentFrom(o, Box::new(of)))
+}
+
+/// The test of the mana spent on the object `o` that the filter `f` makes (CR 601.2h): that some of it, or at
+/// least a number of it, came from sources of a kind. `None` for any other filter.
+pub(super) fn spent_test(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    let a = args(f);
+    let test = |sources, cmp, n| {
+        let spent = Num::Expr(Box::new(mana_from(Some(o), sources)?));
+        Ok(Cond::Compare(spent, cmp, n))
+    };
+    let counted = || {
+        if ["color", "payers"]
+            .iter()
+            .any(|k| a.get(k) != Some(&Value::Null))
+        {
+            return Err(shape("mana spent by colour or payer"));
+        }
+        let (Some(cmp), Some(n)) = (a.get("comparison"), a.get("value")) else {
+            return Err(shape("mana spent"));
+        };
+        test(a.get("sources"), comparison(cmp)?, operand(n)?)
+    };
+    match kind(f)? {
+        "ManaSpentFrom" => Some(test(Some(a), Cmp::Ge, Num::Fixed(1))),
+        "ManaSpent" => Some(counted()),
+        _ => None,
+    }
 }
 
 /// `ManaSpent`: mana or distinct colours spent to cast `object` matching

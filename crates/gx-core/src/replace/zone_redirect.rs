@@ -37,7 +37,9 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
 use gx_view::repl_index::routine::SPELL_TO_HAND;
-pub(super) use gx_view::repl_index::routine::{REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED};
+pub(super) use gx_view::repl_index::routine::{
+    ATTACKING, REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED,
+};
 use gx_view::repl_index::{filter, routine};
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
@@ -135,7 +137,7 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
     arg: u16,
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
-    if arg == TAPPED {
+    if arg == TAPPED || arg == ATTACKING {
         let tapped = if ev.cause == Cause::Create as u8 {
             ev.with_flags(ev.flags() | enter_face::CREATE_TAPPED)
         } else {
@@ -143,6 +145,9 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
         };
         if let Some(r) = rows.ev.get_mut(at) {
             *r = tapped;
+        }
+        if arg == ATTACKING {
+            crate::act::joins::arrive(g, rows, at)?;
         }
         return Ok(result::MODIFIED);
     }

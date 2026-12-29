@@ -108,7 +108,8 @@ fn write_votes(o: &mut Out, f: &mut For<'_>, p: &Posed) {
 /// client can label each option (additive, #2437): `"colour"` (CR 105.1, 0 to
 /// 4 for W U B R G), `"player"` (a seat, CR 800.4g), `"damage"` (an amount,
 /// CR 510.1c), `"as-unblocked"` (1: the attacker assigns its damage as though it weren't
-/// blocked, 0: not, CR 609.4), `"type"` (a creature-type subtype id, CR 205.3m), `"name"` (a
+/// blocked, 0: not, CR 609.4), `"type"` (a creature-type subtype id, CR 205.3m), `"target"` (a player or
+/// permanent that what enters attacks or enchants, CR 508.4, 303.4f), `"name"` (a
 /// card-name index, CR 201.4) or `"word"` (a word's index, CR 607.2f). Absent
 /// for every other decision. Cost: one frame read.
 fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
@@ -129,6 +130,7 @@ fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
         // CR 510.1c, 609.4: one yes or no, not an amount.
         kind::DAMAGE if reg != 0 => "as-unblocked",
         kind::DAMAGE => "damage",
+        kind::TYPE if choose::placed(f.g, p.decision.frame).is_some() => "target",
         kind::TYPE => "type",
         kind::NAME => "name",
         kind::WORD => "word",
@@ -140,8 +142,23 @@ fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
 /// Writes `"about"`, the object a number is chosen for where one is asked for each of several objects
 /// (CR 608.2d: how many counters go onto this one), and `"later"`, how many objects are asked about after it,
 /// from [`choose::number_for`]. A number of a total offers at most what leaves one for each of those. Absent
-/// for every other decision, and for an object the seat may not know. Cost: one frame read, and for a number a decode of the ops of its loop.
+/// for every other decision, and for an object the seat may not know. Where the question is what an entering object
+/// attacks or enchants (CR 508.4, 303.4f), it is that object; a token, which isn't there yet, has its `"card"` alone. Cost: one frame read, and for a number a decode of the ops of its loop.
 fn write_about(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
+    if let Some(x) = choose::placed(f.g, p.decision.frame) {
+        match x.token {
+            None => {
+                write_known(o, f, "about", x.object);
+            }
+            Some(card) => {
+                o.obj_at("about");
+                o.int("card", i64::from(card));
+                o.end_obj();
+                f.defs.saw(card);
+            }
+        }
+        return;
+    }
     let r = EmitStore::regions(f.g);
     let Some(n) = choose::number_for(prog, r.frames, r.control.used, r.slots, p.decision.frame)
     else {

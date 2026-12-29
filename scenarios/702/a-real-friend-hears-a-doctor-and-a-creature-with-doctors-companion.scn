@@ -1,0 +1,61 @@
+# A creature draws a card as its controller casts a spell of one creature type, or a creature spell with doctor's
+# companion (CR 702.124m), and none for another creature spell.
+scenario a-real-friend-hears-a-doctor-and-a-creature-with-doctors-companion
+cites 702.124m
+source cr-rule 702.124m
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Good Friend" oracle cf66067b-8f5e-46f6-9d61-cffb8875d858
+def "Calm Teacher" oracle 0e61a062-f13a-4958-91de-909650c662a8
+def "Third Clock" oracle 2a73db99-5e31-49a8-91e7-b28b3434585d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Good Friend" as @g
+card p1 hand "Calm Teacher" as @b
+card p1 hand "Third Clock" as @t
+card p1 hand "Plain Cub" as @no
+mana p1 {W}{W}{G}{G}{G}{G}{U}{U}{U}{U}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @no
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+
+[expect]
+stack 2

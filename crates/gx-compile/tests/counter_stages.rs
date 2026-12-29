@@ -13,7 +13,7 @@ use gx_ir::ability::{Ability, ActCond};
 use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, KeywordFamily, ObjRef};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::StaticCond;
@@ -157,9 +157,17 @@ fn a_leveler_is_level_up_and_its_gated_bands() {
         stage("5", "null", false, "[5,5]", FIRST_STRIKE)
     );
     let card = lower::lower(&face(&leveler(COST, &bands))).expect("lowers");
-    let [Ability::Activated { limits, body, .. }, size1, fly, size2, first] = &card.abilities[..]
+    // The last says that the card has level up, for whoever asks (CR 702.87a, 113.10).
+    let [
+        Ability::Activated { limits, body, .. },
+        size1,
+        fly,
+        size2,
+        first,
+        Ability::Keyword(Keyword::Word(KeywordFamily::LevelUp)),
+    ] = &card.abilities[..]
     else {
-        panic!("level up and four statics, got {:?}", card.abilities);
+        panic!("level up, four statics and its word, got {:?}", card.abilities);
     };
     assert!(limits.sorcery);
     assert!(matches!(

@@ -49,6 +49,24 @@ fn the_leaf_compiles_to_one_masked_atom_and_evaluates() {
     assert!(pf::test(&neg, &with(0), &cx));
 }
 
+/// A keyword that no bit shows is a number and no mask: it passes on the one bit that says so, which a
+/// mask of another family never sets, and two of them in one filter refuse.
+#[test]
+fn a_word_is_asked_by_its_number() {
+    let st = Subtypes::default();
+    let of = |k| Filter::HasFamily(k);
+    let at = |f: &Filter| compile_with(f, Site::SpellTarget, &st, fills::TARGET);
+    let f = at(&of(KeywordFamily::Modular)).expect("target site");
+    assert_eq!((f.asked_words(), f.asked_families()), (1 << family::word::MODULAR, 0));
+    let cx = FilterCx::default();
+    assert!(pf::test(&f, &with(f.word_byte(1 << family::word::MODULAR)), &cx));
+    assert!(!pf::test(&f, &with(f.word_byte(1 << family::word::FADING)), &cx));
+    let two = |k| Filter::AnyOf(vec![of(KeywordFamily::Modular), of(k)]);
+    for k in [KeywordFamily::Fading, KeywordFamily::Kicker] {
+        assert_eq!(at(&two(k)).unwrap_err(), "engine:two keyword words of one filter");
+    }
+}
+
 /// A target, a routine's filter operand and a trigger's subject take the atom;
 /// a cost, a blocking rule, a state condition and a site that fills nothing
 /// (a cost reduction's spell filter among them) refuse by name.
@@ -120,6 +138,21 @@ fn cycling_is_a_printed_ability_of_a_card_in_a_graveyard() {
     for zone in [None, Some(Zone::Battlefield), Some(Zone::Hand)] {
         let e = of(zone).expect_err("elsewhere").to_string();
         assert_eq!(e, "engine:cycling outside a graveyard", "{zone:?}");
+    }
+}
+
+/// What is about to go to a graveyard, and the spell of a permission, are asked for cycling as they are;
+/// the spell for no other ability (CR 113.10, 601.3e).
+#[test]
+fn cycling_is_asked_of_what_moves_and_of_a_permitted_spell() {
+    let st = Subtypes::default();
+    let of = |k, fills| compile_with(&Filter::HasFamily(k), Site::Other, &st, fills);
+    for fills in [fills::GOING, fills::PERMITTED] {
+        assert!(of(KeywordFamily::Cycling, fills).expect("read now").reads_abilities_printed());
+    }
+    of(KeywordFamily::Convoke, fills::GOING).expect("read of the object");
+    for k in [KeywordFamily::Convoke, KeywordFamily::AnyAbility] {
+        assert_eq!(of(k, fills::PERMITTED).expect_err("not read").to_string(), SITE);
     }
 }
 

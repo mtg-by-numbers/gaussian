@@ -1,0 +1,72 @@
+# As assassins deal combat damage, a card of that type or one with freerunning (CR 702.173a) in the graveyard is
+# exiled and copied. A card with neither is no target.
+scenario a-real-assassin-copies-a-card-with-freerunning-or-one-of-its-type
+cites 702.173a
+source cr-rule 702.173a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Bold Twin" oracle 31af65c3-602b-4ac9-a25f-dccb88f8f751
+def "Long View" oracle 2e338e09-5758-4cc2-9143-21f050a28677
+def "Grey Jester" oracle 10e0ccdf-9a31-402a-9fbf-f501ce63fa52
+def "Pale Flame" oracle 3479a4e6-c67d-4958-8a47-43d3a2f69bb1
+def "Fern Hollow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Fern Hollow" x 5
+card p1 battlefield "Bold Twin" as @g
+card p1 graveyard "Long View" as @run
+card p1 graveyard "Grey Jester" as @type
+card p1 graveyard "Pale Flame" as @no
+card p2 graveyard "Long View" as @theirs
+await-copy @copy @run
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+offered target @run
+offered target @type
+not-offered target @no
+not-offered target @theirs
+
+[actions]
+p1 choose target @run
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @run exile
+decision p1 choose
+offered choose @copy
+not-offered choose @run
+
+[actions]
+p1 choose @copy
+p1 choose 1
+
+[expect]
+zone @copy stack
+zone @type graveyard

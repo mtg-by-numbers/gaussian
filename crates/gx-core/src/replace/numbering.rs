@@ -37,6 +37,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
     // commander), and 903.9b is tested only in a game that can hold a
     // commander, as the refresh does (W5-8, W6-8).
     let commanders = repl_index::commander::game_has(&f);
+    let attractions = gx_view::attraction::any(prog);
     let grants = repl_index::yard_grant::collect(prog, &f, (ch.chars, copies));
     for (si, slot) in f.slots.iter().enumerate().take(f.slot_high) {
         let src = ObjRef {
@@ -88,11 +89,14 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         i = next;
         // The rules entries that follow, in this order: its shield and finality counters' (CR 122.1c,
         // 122.1h), a commander's (903.9b), its draw entry while it is in a library (121.1), an
+        // Attraction card's (718.6), an
         // unearthed permanent's (702.84a) and a spell's own (702.88a, 614.1a, 702.27a).
         let rules = [
             (commanders && repl_index::commander_here(slot, f.n)).then(repl_index::commander_def),
             (commanders && repl_index::commander_drawable(slot, f.n))
                 .then(repl_index::commander_draw_def),
+            (attractions && repl_index::junkyard::here(prog, slot, f.n))
+                .then(repl_index::junkyard::def),
             repl_index::unearth_here(&f, slot, si).then(repl_index::unearth_def),
         ];
         let rules = repl_index::counter_defs(&f, slot)

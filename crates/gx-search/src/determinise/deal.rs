@@ -100,9 +100,10 @@ impl Redeal {
                     continue;
                 };
                 units.copy_from_slice(sorted);
-                shuffle(&mut rng, units);
+                let k = c - self.apart[t];
+                shuffle(&mut rng, units, k);
                 let lib = zone::segment(r.order, r.zones, r.index, zone::library(t));
-                p.apply_pins(t, &mut rng, units, slots, (lib, r.slots));
+                p.apply_pins(t, &mut rng, &mut units[..k], &slots[..k], (lib, r.slots));
                 for ((&u, &s), src) in units.iter().zip(slots).zip(heads.iter_mut()) {
                     if let Some(x) = r.slots.get_mut(usize::from(s)) {
                         moved += u32::from(put(x, (u >> 32) as Head, (u >> 16) as u16));
@@ -114,7 +115,7 @@ impl Redeal {
                 for (k, slot) in idx.iter_mut().enumerate() {
                     *slot = k as u16;
                 }
-                shuffle(&mut rng, idx);
+                shuffle(&mut rng, idx, c - self.apart[t]);
                 for ((&pi, &s), src) in idx.iter().zip(slots).zip(heads.iter_mut()) {
                     let u = sorted[usize::from(pi)];
                     if let Some(x) = r.slots.get_mut(usize::from(s)) {
@@ -185,6 +186,7 @@ impl Redeal {
         let mut origin = [0u16; OWNERS];
         let mut mixed = [false; OWNERS];
         let mut has_base = [false; OWNERS];
+        self.apart = [0; OWNERS];
         for h in zones.iter() {
             let (start, len) = (usize::from(h.start), usize::from(h.len));
             for &s in order.get(start..start + len).unwrap_or(&[]) {
@@ -205,6 +207,8 @@ impl Redeal {
                 }
                 mixed[t] |= origin[t] != x.origin;
                 has_base[t] |= x.base != 0;
+                // The zones of the walk end with the Attraction decks, so its cards are the run's last ones.
+                self.apart[t] += usize::from(x.zone == zone::attraction_deck(t));
                 *d = s;
                 *hd = head(x);
                 count[t] = k + 1;
@@ -231,12 +235,13 @@ impl Redeal {
             let old = *h;
             *h = ((old >> 16) & 0xFFFF_FF00_0000) | ((old & 0xFF) << 16) | u64::from(s);
         }
-        heads.sort_unstable();
+        let k = c - self.apart[t];
+        sort(heads, k);
         if save_sorted && let Some(dst) = self.sorted_units.get_mut(t * lay::S..t * lay::S + c) {
             save_u64_sorted(dst, heads, slots, o, rng.is_none());
         }
         if let Some(rng) = rng {
-            shuffle(rng, heads);
+            shuffle(rng, heads, k);
         }
         let mut moved = 0;
         for (h, &s) in heads.iter_mut().zip(slots) {
@@ -280,22 +285,23 @@ impl Redeal {
             };
             *u = whole(h, o) << 16 | u128::from(s);
         }
-        units.sort_unstable();
+        let k = c - self.apart[t];
+        sort(units, k);
         if save_sorted && let Some(dst) = self.sorted_units.get_mut(t * lay::S..t * lay::S + c) {
             save_wide_sorted(dst, units, slots, rng.is_none());
         }
         if let Some(rng) = rng {
             if let Some(p) = pins {
-                shuffle(rng, units);
+                shuffle(rng, units, k);
                 let lib = zone::segment(order, zones, zindex, zone::library(t));
-                p.apply_pins(t, rng, units, slots, (lib, store_slots));
+                p.apply_pins(t, rng, &mut units[..k], &slots[..k], (lib, store_slots));
                 return write_back_wide(units, slots, heads, store_slots);
             }
             let idx = &mut perm[..c];
             for (k, slot) in idx.iter_mut().enumerate() {
                 *slot = k as u16;
             }
-            shuffle(rng, idx);
+            shuffle(rng, idx, k);
             return write_back_indexed(units, idx, slots, heads, store_slots);
         }
         write_back_wide(units, slots, heads, store_slots)
@@ -370,10 +376,21 @@ fn sort_tie_runs(units: &mut [u128]) {
     }
 }
 
-/// Fisher-Yates over `v`, last position first, one `below` per position.
-fn shuffle<T>(rng: &mut Xoshiro256, v: &mut [T]) {
-    for k in (1..v.len()).rev() {
-        let j = rng.below(k as u32 + 1) as usize;
-        v.swap(k, j);
+/// Sorts the units of a run, its first `k` and those of the Attraction deck after them each among themselves.
+fn sort<T: Ord>(units: &mut [T], k: usize) {
+    let (own, apart) = units.split_at_mut(k);
+    own.sort_unstable();
+    apart.sort_unstable();
+}
+
+/// Fisher-Yates over the first `k` of `v`, last position first, one `below` per position; then the same over the rest,
+/// an Attraction deck (CR 718.2), whose cards are never in a library or a hand.
+fn shuffle<T>(rng: &mut Xoshiro256, v: &mut [T], k: usize) {
+    let (own, apart) = v.split_at_mut(k);
+    for part in [own, apart] {
+        for k in (1..part.len()).rev() {
+            let j = rng.below(k as u32 + 1) as usize;
+            part.swap(k, j);
+        }
     }
 }

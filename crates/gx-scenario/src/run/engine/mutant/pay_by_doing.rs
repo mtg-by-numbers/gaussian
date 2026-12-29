@@ -185,8 +185,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ActAlwaysPossible,
-        &["118.12"],
+        &["118.12", "121.2b"],
         &[
+            "a-real-offer-to-draw-passes-players-who-cannot",
             "a-real-return-costs-as-many-counters-as-the-mana-value",
             "a-real-elemental-heals-nobody-when-no-counter-comes-off",
             "a-real-automaton-with-one-counter-around-asks-nothing",

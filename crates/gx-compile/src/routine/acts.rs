@@ -29,11 +29,15 @@ pub(crate) fn kind_of(deed: PlayerDeed) -> Option<u8> {
         PlayerDeed::GivesGift => acts::GAVE_GIFT,
         PlayerDeed::ChoosesRingBearer => acts::CHOSE_BEARER,
         PlayerDeed::CollectsEvidence => acts::COLLECTED_EVIDENCE,
+        PlayerDeed::RollsToVisit => acts::ROLLED_TO_VISIT,
+        PlayerDeed::OpensAttraction => acts::OPENED,
+        PlayerDeed::ClaimsPrize => acts::CLAIMED,
         PlayerDeed::RingTempts
         | PlayerDeed::Proliferates
         | PlayerDeed::CompletesDungeon
         | PlayerDeed::Shuffles
         | PlayerDeed::WinsFlip
+        | PlayerDeed::RollsADie
         | PlayerDeed::BecomesMonarch => return None,
     })
 }

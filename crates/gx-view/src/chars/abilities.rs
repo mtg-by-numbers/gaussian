@@ -46,9 +46,29 @@ pub(super) fn fill(
     if f.reads_abilities_now() {
         c.printed |= now(prog, e, given);
     }
+    if f.reads_abilities_printed() {
+        c.printed |= cycling(prog, e);
+    }
     if f.reads_base_size() {
         c.set_base_size(base_size(prog, e, given));
     }
+}
+
+/// [`printed::CYCLING`] when the object of `e` has it: the face it has now prints it, and it did not lose
+/// its abilities (CR 613.1f, 702.29b).
+#[cold]
+#[inline(never)]
+fn cycling(prog: &dyn Program, e: &ChEntry) -> u8 {
+    let face = copy_val::face(e.copy);
+    // Engine point (CR 702.29b): no card has it.
+    if face & copy_val::PROFILE != 0
+        || lost_all(e) && !gx_state::mutant::on("cycling-is-never-lost")
+        || super::subtype::seen_in_a_hand_alone()
+    {
+        return 0;
+    }
+    let card = copy_val::card(e.copy);
+    prog.printed_abilities(card, super::printed_face(prog, card, face)) & printed::CYCLING
 }
 
 /// The base power and toughness of the object of `e` (CR 208.4b): what the walk kept after layer

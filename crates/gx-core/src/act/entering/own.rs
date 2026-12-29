@@ -276,7 +276,7 @@ fn entering_ctl<G: EmitStore + ?Sized>(g: &mut G, (si, ev): (usize, &Event)) -> 
 /// The player "you" names in the amount of a counted entry (CR 614.12, 109.5):
 /// the controller the object will have, not the one its slot names before the
 /// move (in a graveyard, its owner).
-pub(super) fn counted_ctl<G: EmitStore + ?Sized>(g: &mut G, si: usize, ev: &Event) -> u8 {
+pub(crate) fn counted_ctl<G: EmitStore + ?Sized>(g: &mut G, si: usize, ev: &Event) -> u8 {
     // Engine point: wrong, the slot's controller before the move.
     if gx_state::mutant::on("counted-entry-reads-slot-controller")
         && ev.cause != Cause::Create as u8

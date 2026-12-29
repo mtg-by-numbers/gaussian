@@ -1,0 +1,50 @@
+# p1 controls an attacking creature and a creature (Oracle id ff9f5bbb) whose effect is for p1's creatures.
+# p3 puts one onto the battlefield under their own control in that combat: it enters untapped and is not
+# attacking (CR 508.4).
+scenario an-opponents-real-creature-does-not-enter-attacking
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag oracle replace enter multiplayer combat
+def "Border Guide" oracle ff9f5bbb-43c4-481e-9bd7-db9f246355ae
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Call" oracle 0eeab568-9186-4813-87e7-9c1e6a7c76e7
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Border Guide" as @k
+card p1 battlefield "Moss Bear" as @a
+card p3 graveyard "Moss Bear" as @b
+card p3 hand "Dark Call" as @r
+card p3 battlefield "Black Mire" x 7
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @r target @b
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @b battlefield
+untapped @b

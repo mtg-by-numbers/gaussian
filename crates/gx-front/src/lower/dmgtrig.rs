@@ -118,6 +118,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Scries(_) | TriggerEvent::GetsEnergy(_) => AMOUNT,
         // CR 706.2: the highest result of the instruction that rolled.
         TriggerEvent::Does(PlayerDeed::RollsDice, _) => ROLLED,
+        TriggerEvent::Does(PlayerDeed::RollsADie | PlayerDeed::RollsToVisit, _) => AMOUNT,
         // CR 701.57b, 608.2h: the number they discovered for.
         TriggerEvent::Does(PlayerDeed::Discovers, _) => AMOUNT,
         // CR 701.37c: the X of the ability that made it monstrous.
@@ -151,12 +152,30 @@ pub(super) fn after_damage<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Whether `ev` is one die rolled, or a roll to visit: its amount is the result (CR 706.2, 701.52a).
+fn is_roll(ev: &Value) -> bool {
+    let event = ev.get("Player").and_then(|p| p.get("event"));
+    matches!(
+        event.and_then(Value::str),
+        Some("RollsADie" | "RollsToVisit")
+    )
+}
+
+/// Runs `f`, the lowering of the "if" of a trigger on `ev` (CR 603.4), with `EventAmount` lowered when `ev` is a roll:
+/// a trigger on a roll to visit that asks for its result.
+pub(super) fn roll_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
+    if is_roll(ev) {
+        return event_condition(ev, f);
+    }
+    f()
+}
+
 /// Runs `f`, the lowering of the condition of the trigger event `ev`, with
 /// `EventAmount` lowered when `ev` is damage: "is dealt 3 or more damage" (CR 603.2, 120.3).
 pub(super) fn event_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     // A batch's damage has no one amount to compare.
     let one = |d: &Value| !batched(d);
-    let on = if ev.get("Damage").is_some_and(one) {
+    let on = if ev.get("Damage").is_some_and(one) || is_roll(ev) {
         EVENT
     } else {
         NONE

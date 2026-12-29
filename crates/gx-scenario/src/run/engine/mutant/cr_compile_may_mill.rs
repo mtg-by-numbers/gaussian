@@ -35,6 +35,8 @@ group! {
     /// "You may cast an instant or sorcery spell" and "a noncreature spell" ask the front face
     /// its card shows, not the face the spell would have (wrong, CR 601.3e).
     CastTypeAskedOfTheCard,
+    /// "If an instant or sorcery spell cast this way" is any spell cast this way (wrong, CR 614.1a).
+    CastExilesEvery,
     /// "Tap any number. When you do" makes no trigger for a tap of none (wrong, CR 107.1c,
     /// 603.12).
     TapOfNoneIsNotDone,
@@ -197,6 +199,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[NO_EQUIPMENT, HOST_GONE],
     ),
     (M::OnceMarkWithoutTheCast, &["608.2g"], &[DECLINED]),
+    (M::CastExilesEvery, &["614.1a"], &["a-card-a-real-thief-casts-is-exiled-when-countered-only-if-it-was-cast-as-a-sorcery"]),
     (
         M::CastTypeAskedOfTheCard,
         &["601.3e"],
@@ -263,6 +266,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MayAttachNothingAsks, "gx-compile::routine::flow"),
     (M::OnceMarkWithoutTheCast, "gx-compile::routine::flow"),
     (M::CastTypeAskedOfTheCard, "gx-compile::effects"),
+    (M::CastExilesEvery, "gx-compile::effects"),
     (M::TapOfNoneIsNotDone, "gx-compile::routine::reflexive"),
     (
         M::EachPlayerMillsInTurn,
@@ -311,6 +315,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::MayAttachNothingAsks => "may-attach-nothing-asks",
         M::OnceMarkWithoutTheCast => "once-mark-without-the-cast",
         M::CastTypeAskedOfTheCard => "cast-type-asked-of-the-card",
+        M::CastExilesEvery => "cast-exiles-every-spell",
         M::TapOfNoneIsNotDone => "tap-of-none-is-not-done",
         M::EachPlayerMillsInTurn => "each-player-mills-in-turn",
         M::EachPlayerExilesInTurn => "each-player-exiles-in-turn",

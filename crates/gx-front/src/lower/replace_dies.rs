@@ -30,7 +30,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// created instead (CR 614.1a, 614.6, 111.1): the battlefield-to-graveyard
 /// move of exactly that set, replaced by the move to exile and one creation
 /// of a token under you.
-pub(super) fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
+fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
     if field(zone, "from").str() != Some("Battlefield")
         || field(zone, "to").str() != Some("Graveyard")
     {
@@ -162,18 +162,48 @@ pub(super) fn instead(x: &Value) -> Option<Repl> {
         return discard_instead(x, e, ins);
     }
     let z = event.get("ZoneChange")?;
-    zone_change(x, z, ins).or_else(|| and_then(x, z, ins))
+    zone_change(x, z, ins)
+        // Tokens alone are a rider of the move itself.
+        .or_else(|| dies_exile_instead(z, x).filter(|_| battlefield(x)))
+        .or_else(|| and_then(x, z, ins))
+}
+
+/// Whether the replacement `x` is that of a permanent, while it is one (CR 113.6).
+fn battlefield(x: &Value) -> bool {
+    field(x, "active").str() == Some("Battlefield")
 }
 
 /// "Exile it instead" and what is done with it (CR 614.6): the move alone is one of the shapes above.
 fn and_then(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
     let (one, rest) = ins.split_first().filter(|(_, rest)| !rest.is_empty())?;
     let result = field(args(one), "result").int();
-    let then = (rest.iter())
+    let steps = (rest.iter())
         .map(|i| super::replace_body::step_behind(i, result))
-        .collect::<Option<Vec<_>>>()?;
+        .collect::<Option<Vec<_>>>();
+    let then = match steps {
+        Some(then) => then,
+        None => vec![super::replace_body::text_behind(rest, result)?],
+    };
     let moved = Box::new(zone_change(x, z, core::slice::from_ref(one))?);
     Some(Repl::MovedThen { moved, then })
+}
+
+/// Where the instruction `i` has the object of the event go: a change of its destination, or its own move
+/// to exile in place of the event.
+fn goes(i: &Value) -> Option<&str> {
+    let op = field(args(i), "operation");
+    let a = args(op);
+    let of = field(a, "objects");
+    let itself = kind(i) == Some("Effect")
+        && kind(op) == Some("Move")
+        && kind(of) == Some("One")
+        && kind(args(of)) == Some("EventSubject")
+        && plain_exile(field(a, "destination"))
+        && field(a, "qualifiers").arr().is_some_and(<[_]>::is_empty);
+    if itself {
+        return Some("Exile");
+    }
+    change(i)?.get("SetDestination")?.str()
 }
 
 /// "If this would be destroyed, regenerate it" (CR 701.19b, 614.8): the
@@ -220,7 +250,7 @@ fn discard_instead(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
         && kind(args(causes)) == Some("OpponentsOf")
         && kind(opponents) == Some("AbilityController")
         && matches!(field(e, "effect_only"), Value::Bool(false))
-        && change(one)?.get("SetDestination")?.str() == Some("OwnersBattlefield");
+        && goes(one) == Some("OwnersBattlefield");
     ok.then_some(Repl::SelfDiscardedInstead {
         by: Relation::Opponent,
         to: Destination::BattlefieldYours,
@@ -233,9 +263,10 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
     if field(z, "to").str() != Some("Graveyard") || z.obj()?.len() != 3 {
         return None;
     }
-    let objects = filter::filter(field(z, "objects")).ok()?;
+    let (objects, uncycled) = but_cycled(field(z, "objects"))?;
     if !field(z, "from").is_null() {
-        return dies_instead(x, field(z, "from"), objects, ins);
+        // Nothing is cycled from the battlefield (CR 702.29a).
+        return dies_instead(x, field(z, "from"), objects, ins).filter(|_| !uncycled);
     }
     let any_card_or_token = Filter::AllOf(vec![
         Filter::AnyOf(vec![Filter::Card, Filter::Token]),
@@ -246,12 +277,11 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
         // exiled instead (CR 614.1a). Schema 240 spells this
         // `AllOf[AnyOf[IsCard, Token], OwnedBy(All)]`.
         ("Battlefield", [one]) if objects == Filter::Any || objects == any_card_or_token => {
-            (change(one)?.get("SetDestination")?.str() == Some("Exile")).then_some(
-                Repl::ToGraveyardInstead {
-                    objects: Filter::Any,
-                    to: Destination::Exile,
-                },
-            )
+            (goes(one) == Some("Exile")).then_some(Repl::ToGraveyardInstead {
+                objects: Filter::Any,
+                to: Destination::Exile,
+                uncycled: false,
+            })
         }
         ("Battlefield", [one]) => {
             let spell_cards = Filter::AllOf(vec![
@@ -288,19 +318,19 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
             } else {
                 simplify_filter(objects)
             };
-            (change(one)?.get("SetDestination")?.str() == Some("Exile")).then_some(
-                Repl::ToGraveyardInstead {
-                    objects: norm,
-                    to: Destination::Exile,
-                },
-            )
+            (goes(one) == Some("Exile")).then_some(Repl::ToGraveyardInstead {
+                objects: norm,
+                to: Destination::Exile,
+                uncycled,
+            })
         }
         // CR 614.1a, 113.6: the source itself, wherever it is.
         ("Everywhere", [one]) => (objects == Filter::SameObject(ObjRef::Source)
-            && change(one)?.get("SetDestination")?.str() == Some("Exile"))
+            && goes(one) == Some("Exile"))
         .then_some(Repl::ToGraveyardInstead {
             objects,
             to: Destination::Exile,
+            uncycled: false,
         }),
         ("Everywhere", [reveal, shuffle]) => (objects == Filter::SameObject(ObjRef::Source)
             && reveals_source(reveal)
@@ -308,6 +338,24 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
         .then_some(Repl::SelfToLibraryShuffled { reveal: true }),
         _ => None,
     }
+}
+
+/// The objects of `v`, and whether it leaves out a card that was cycled: the one that this move discards
+/// to pay for its own cycling, since a card that moves again is a new object (CR 400.7, 702.29a).
+fn but_cycled(v: &Value) -> Option<(Filter, bool)> {
+    let cycled = |p: &&Value| {
+        let of = args(args(p));
+        kind(p) == Some("Not")
+            && kind(args(p)) == Some("History")
+            && field(of, "event").str() == Some("Cycled")
+            && field(of, "window").str() == Some("ThisGame")
+    };
+    let parts = args(v).arr().filter(|_| kind(v) == Some("AllOf"));
+    if !parts.is_some_and(|p| p.iter().any(|p| cycled(&p))) {
+        return Some((filter::filter(v).ok()?, false));
+    }
+    let rest = (parts?.iter()).filter(|p| !cycled(p)).map(filter::filter);
+    Some((Filter::AllOf(rest.collect::<Result<_, _>>().ok()?), true))
 }
 
 /// Drops trivial `Filter::Any` conjuncts and duplicate `AnyOf` arms so general
@@ -351,7 +399,7 @@ fn simplify_filter(f: Filter) -> Filter {
 /// body is `None`; `gx-compile` decides which filters it can name.
 fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Option<Repl> {
     let [one] = ins else { return None };
-    let to = match change(one)?.get("SetDestination")?.str()? {
+    let to = match goes(one)? {
         "Exile" => Destination::Exile,
         "OwnersHand" => Destination::Hand,
         // Two that die at one time go into the library in the order their owner chooses (CR 401.4),

@@ -1062,7 +1062,8 @@ no bound per object).
 than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs`), so a per-turn row like the pair.
 
 - Combat damage is already recorded: `DAMAGE_SEAT` and its reader `damage_seats` (`marks.rs`). The 2
-  combat cards need lowering only.
+  combat cards need lowering only. Since #6576 the row is written only for a program with a filter that
+  asks (`Program::reads_combat_seats`), and `Filter::reads_combat_seats` is what each reader asks first.
 - Any damage takes a new id `DAMAGE_SEAT_ANY` (`0x7E0C`), written like the combat row right after its
   damage row (`toxic::seat_records`), so a source that damages several players at once keeps them all,
   behind the same gate as the pair: one row per source that dealt damage to a

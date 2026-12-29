@@ -96,7 +96,7 @@ impl Cards {
                     Filter::Any,
                     Filter::Not(Box::new(Filter::Token)),
                 ]),
-                to: Destination::Exile,
+                to: Destination::Exile, uncycled: false,
             })],
             tap: [def_of(Changed::plain(Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),

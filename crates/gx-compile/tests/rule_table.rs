@@ -84,7 +84,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let l = Filter::Type(CardType::Land);
     let (you, z) = (
         CantAttackYou {
-            walkers: false,
+            what: gx_ir::rule::Attacked::Player,
             owner: false,
         },
         ManaCost::default(),
@@ -112,7 +112,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 71] = [
+    let table: [Row; 73] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -199,6 +199,15 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(ManaBecomes(None), "player rule", pr),
         rr(RadiationGainsLife, "player rule", pr),
         rr(SurveilMore(2), "player rule", pr),
+        rr(
+            RevealFirstDraw {
+                own_turn: true,
+                may: false,
+            },
+            "player rule",
+            pr,
+        ),
+        rr(AttacksWithOne { you: true }, "player rule", pr),
         rr(KeepsAtZeroLife, "player rule", pr),
         rr(UntapLimit(1, Filter::Any), "player rule", pr),
         rr(
@@ -273,6 +282,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | ManaBecomes(_)
             | RadiationGainsLife
             | SurveilMore(_)
+            | RevealFirstDraw { .. }
+            | AttacksWithOne { .. }
             | CantBeRegenerated
             | CantHappen(_)
             | DecidesBlocks

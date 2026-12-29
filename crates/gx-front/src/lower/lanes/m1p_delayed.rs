@@ -298,6 +298,7 @@ pub(super) const OUTER: &[&str] = &[
     "Result",
     "EventSubject",
     "EventDestination",
+    "EventStackObject",
     "Query",
     "BlockPair",
     "AttachedToCurrentOrLastKnown",
@@ -728,7 +729,7 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
         return Some(ObjRef::Paid(k));
     }
     let r = match kind(x)? {
-        "Result" | "Query" | "EventDestination" | "AuraAfterEnchantedLeft" => {
+        "Result" | "Query" | "EventDestination" | "EventStackObject" | "AuraAfterEnchantedLeft" => {
             crate::lower::filter::obj_ref(x).ok()?
         }
         _ => return None,
@@ -740,6 +741,8 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
         ("Result", ObjRef::SourceBecame) => Some(ObjRef::SourceBecame),
         // CR 400.7, 603.7c: the object a return to the battlefield made.
         ("Result", ObjRef::Returned(k)) => Some(ObjRef::Returned(k)),
+        // The object a text has beside its event's, a card that a replaced move put into exile.
+        ("EventStackObject", ObjRef::EventOther) => Some(ObjRef::EventOther),
         ("Query" | "EventDestination", ObjRef::SourceBecame | ObjRef::EventDestination) => {
             Some(ObjRef::EventDestination)
         }

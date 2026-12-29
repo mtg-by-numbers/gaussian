@@ -271,7 +271,7 @@ fn two_bans_of_one_instruction_are_two_effects() {
         panic!("a ban on casting and one on attacks: {made:?}");
     };
     let rule = Rule::CantAttackYou {
-        walkers: false,
+        what: gx_ir::rule::Attacked::Player,
         owner: false,
     };
     assert_eq!(x.changes, vec![Change::Rule(Box::new(rule))]);

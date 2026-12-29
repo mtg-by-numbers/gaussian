@@ -50,7 +50,7 @@ fn hand_cast(free: bool) -> Effect {
         set,
         free,
         count: 1,
-        into_exile: false,
+        into_exile: None,
     }))
 }
 

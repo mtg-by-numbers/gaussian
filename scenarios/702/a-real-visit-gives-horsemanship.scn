@@ -1,0 +1,33 @@
+# The Attraction is visited: creatures of its controller with power 2 or less gain horsemanship.
+scenario a-real-visit-gives-horsemanship
+cites 702.159a
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Carousel" oracle fab271da-bc9b-44fa-b3db-fb2dfd2724b0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Beast" oracle 2b732c6a-f09c-4ac0-ae3a-1d8820b69aba
+
+[setup]
+card p1 battlefield "Stand-in Carousel" as @a
+card p1 battlefield "Stand-in Bear" as @f
+card p1 battlefield "Stand-in Beast" as @g
+tape die 6 2
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @f horsemanship
+not-keyword @g horsemanship

@@ -817,6 +817,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("PlayerState") => return player_state(a),
         // Written by `super::players::took` only: a player an earlier loop kept.
         Some("KeptPlayer") => Cond::Kept(super::filter::player_ref(a)?),
+        // Written by `players::took` alone: whether the one operation can be done now (CR 121.3).
+        Some("CanDo") => match &super::ability::effects_of(a)?[..] {
+            [one] => Cond::Can(Box::new(one.clone())),
+            _ => return Err(shape("can do")),
+        },
         // CR 701.24a: "if you search your library this way".
         Some("Searched") => return super::library::zones::searched(c),
         // CR 102.1: "during your turn".
@@ -1070,7 +1075,9 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if super::counter::had_any(a) {
         return Ok(Cond::SubjectHadCounters);
     }
-    if let Some(c) = spent_on(o, f).or_else(|| exiled_count(o, f)) {
+    if let Some(c) =
+        (spent_on(o, f).or_else(|| super::arith::spent_test(o, f))).or_else(|| exiled_count(o, f))
+    {
         return c;
     }
     if kind(o) == Some("EventSubject") && args(f).str() == Some("ManaSpentBelowManaValue") {

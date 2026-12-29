@@ -1,0 +1,62 @@
+# CR 121.2b, 121.3: opponents of p3 can't draw more than one card each turn. p2 can't draw four, so nobody asks and p1's
+# creature gets its counters. p3 is no opponent of their own: in the next turn of p1 they draw four.
+scenario a-real-opponent-who-may-draw-one-card-is-not-offered-four
+cites 121.2b 118.12
+source cr-rule 121.2b
+seats 4
+format commander
+tag draw prohibition choice counters oracle multiplayer
+def "Talent Thief" oracle ce70f16c-ea45-4f1d-aafb-34a5d05d31e7
+def "One Draw" oracle ab26fbe2-e808-48b9-8d0d-3fbb6c3d554f
+
+[setup]
+card p1 battlefield "Talent Thief" as @k
+card p3 battlefield "One Draw" as @n counter loyalty 5
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @k +1/+1 2
+count p2 hand 0
+decision p1 priority end
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 choose yes
+
+[expect]
+count p3 hand 5
+counter @k +1/+1 2

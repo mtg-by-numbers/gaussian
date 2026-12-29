@@ -1,0 +1,70 @@
+# Every creature dies beside the Tomb (a051dee0). Of p1's cards the Cleric with cycling is exiled, and so is the Pale Shape that copies it (CR 614.1a,
+# 707.2). The Cleric that lost its abilities has no cycling as it dies and goes to the graveyard, like the Bear and p2's Cleric.
+scenario a-real-tomb-exiles-a-dying-creature-that-has-cycling-as-it-dies
+cites 614.1a 707.2
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace exile cycling oracle multiplayer
+def "Dry Tomb" oracle a051dee0-60c8-4f58-84cb-55460c097115
+def "Turning Cleric" oracle 13e2a2c3-5ab5-4de4-96ca-5f9c72137000
+def "Dull Word" oracle d2d41f12-18d8-473b-9308-3f02d7d791f0
+def "Pale Shape" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Clean Slate" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Dry Tomb" as @t
+card p1 battlefield "Turning Cleric" as @a
+card p1 battlefield "Turning Cleric" as @lost
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Turning Cleric" as @c
+card p1 hand "Dull Word" as @w
+card p1 hand "Pale Shape" as @m
+card p1 hand "Clean Slate" as @all
+card p1 battlefield "White Land" x 12
+card p1 battlefield "Blue Land" x 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+power @m 2
+
+[actions]
+p1 cast @w target @lost
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @lost 0
+
+[actions]
+p1 cast @all
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @m exile
+zone @lost graveyard
+zone @b graveyard
+zone @c graveyard

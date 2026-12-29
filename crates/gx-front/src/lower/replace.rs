@@ -33,7 +33,7 @@ use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Another, CounterRider, DamageClass, Deed, Repl};
-use gx_ir::enter::{Changed, Entering};
+use gx_ir::enter::{Came, Changed, Entering};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow, RedirectTo};
 use gx_ir::value::Value as Num;
@@ -91,8 +91,6 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         super::replace_body::repl(event, x)?
     } else if let Some(object) = event.get("Object") {
         super::replace_draw::of_object(object, x)?
-    } else if let Some(zone) = event.get("ZoneChange") {
-        super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
         // Every token the engine makes is made by a spell's or an ability's
         // effect (CR 111.1), so tokens "an effect would create" are every
@@ -128,19 +126,23 @@ fn of_player(event: &Value, x: &Value) -> Option<Repl> {
 }
 
 /// What enters is changed, for as long as the effect is there (CR 614.1c, 614.1d, 614.12): an `Enter` of
-/// objects, "that wasn't cast" apart, whose body is one change.
+/// objects, where they come from apart, whose body is one change.
 fn entering(e: &Value, x: &Value) -> Option<Repl> {
     if e.obj()?.len() != 1 {
         return None;
     }
-    let (of, uncast) = uncast(e.get("objects")?);
+    let (of, came) = came(e.get("objects")?);
     let objects = filter::filter(&of).ok()?;
     // The source is not on the battlefield as it enters itself.
     if matches!(objects, Filter::SameObject(_)) {
         return None;
     }
-    let [one] = field(field(x, "body"), "instructions").arr()? else {
-        return None;
+    let body = field(field(x, "body"), "instructions").arr()?;
+    let [one] = body else {
+        return attacking(body).then(|| {
+            let to = Entering::Attacking;
+            Repl::Entering(Box::new(Changed { objects, came, to }))
+        });
     };
     let [(k, v)] = change(one)?.obj()? else {
         return None;
@@ -149,6 +151,7 @@ fn entering(e: &Value, x: &Value) -> Option<Repl> {
         ("SetTapped", Value::Bool(true)) => Entering::Tapped,
         ("SetTapped", Value::Bool(false)) => Entering::Untapped,
         ("SetDestination", v) if v.str() == Some("Exile") => Entering::Exiled,
+        ("SetDestination", v) if v.str() == Some("OwnersLibraryShuffled") => Entering::Shuffled,
         ("AddCounters", v) => match filter::number(field(v, "amount")).ok()? {
             Num::Fixed(n) => Entering::With(
                 super::counter::object_kind(field(v, "kind")).ok()?,
@@ -158,30 +161,56 @@ fn entering(e: &Value, x: &Value) -> Option<Repl> {
         },
         _ => return None,
     };
-    Some(Repl::Entering(Box::new(Changed {
-        objects,
-        uncast,
-        to,
-    })))
+    Some(Repl::Entering(Box::new(Changed { objects, came, to })))
 }
 
-/// The filter `of` without its part "that wasn't cast" (CR 601.2), and whether it has one.
-fn uncast(of: &Value) -> (Value, bool) {
-    let is = |p: &Value| {
+/// Whether the changes of `body` are "tapped and attacking", whom or what being its controller's choice (CR
+/// 508.4).
+fn attacking(body: &[Value]) -> bool {
+    let [tapped, joins] = body else { return false };
+    let at = |c: &Value| {
+        let x = field(field(c, "Entry"), "Attacking");
+        x.obj().is_some_and(|m| m.len() == 2)
+            && field(x, "or_planeswalker") == &Value::Bool(false)
+            && field(x, "player").is_null()
+    };
+    change(tapped).and_then(|c| c.get("SetTapped")) == Some(&Value::Bool(true))
+        && change(joins).is_some_and(at)
+}
+
+/// The filter `of` without its part that says where the object comes from, and what that part says: "that
+/// wasn't cast" (CR 601.2), or "from exile or after being cast from exile" (CR 601.2a).
+fn came(of: &Value) -> (Value, Came) {
+    let uncast = |p: &Value| {
         kind(p) == Some("Not")
             && kind(args(p)) == Some("Cast")
             && (args(args(p)).obj()).is_some_and(|m| m.iter().all(|(_, v)| v.is_null()))
     };
-    let Some(parts) = args(of).arr().filter(|_| kind(of) == Some("AllOf")) else {
-        return (of.clone(), false);
+    let exile = Filter::EnteredFrom(Zone::Exile);
+    let cast = Filter::CastFrom(Zone::Exile);
+    let either = |p: &Value| {
+        kind(p) == Some("AnyOf")
+            && matches!(filter::filter(p), Ok(Filter::AnyOf(v)) if v == [exile.clone(), cast.clone()])
     };
-    let rest: Vec<Value> = parts.iter().filter(|p| !is(p)).cloned().collect();
-    let has = rest.len() < parts.len();
+    let Some(parts) = args(of).arr().filter(|_| kind(of) == Some("AllOf")) else {
+        return (of.clone(), Came::Anywhere);
+    };
+    let said = |p: &Value| match p {
+        p if uncast(p) => Came::Uncast,
+        p if either(p) => Came::FromExile,
+        _ => Came::Anywhere,
+    };
+    let mut says = parts.iter().map(said).filter(|&c| c != Came::Anywhere);
+    let (Some(one), None) = (says.next(), says.next()) else {
+        return (of.clone(), Came::Anywhere);
+    };
+    let plain = |p: &&Value| said(p) == Came::Anywhere;
+    let rest: Vec<Value> = parts.iter().filter(plain).cloned().collect();
     let all = vec![
         ("kind".into(), Value::Str("AllOf".into())),
         ("args".into(), Value::Arr(rest)),
     ];
-    (Value::Obj(all), has)
+    (Value::Obj(all), one)
 }
 
 /// Splits a `Replacement` ability whose event is `ReplacementEvent::Either`

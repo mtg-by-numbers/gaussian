@@ -875,6 +875,15 @@ relinks for that slot.
 
 </details>
 
+### A spell that was given cascade (CR 702.85a, 113.10)
+
+"Whenever you cast a spell with cascade" asks what the spell has as it is cast, not only what its face prints. An
+ability that gives cascade to a player's spells is itself a cast row that reveals and casts, so the compiler marks it
+(`gx_prog::spell::this::GIVES_CASCADE`). A row whose filter asks for cascade and whose spell prints none walks the
+candidates of the same cast for a marked row that hears it (`gx-core::trigger::program::given_cascade`): static givers
+and delayed "the next spell" givers alike, in any order. A spell that prints cascade, and a row that does not ask,
+never walk.
+
 ## How the reference engines do it
 
 ![One square per gorge rule id over CR 603, coloured by status.](img/08-gorge-cr603.svg)

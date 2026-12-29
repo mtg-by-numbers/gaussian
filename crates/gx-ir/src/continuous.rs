@@ -84,6 +84,11 @@ pub enum Duration {
     /// It is an effect of its own source, and for as long as it lasts that object has lost the ability
     /// that made it (CR 613.1f).
     UntilPaid(crate::cost::ManaCost),
+    /// During the next turn of that player, found as the effect is made (the controller of the effect's one object:
+    /// as a turn begins, CR 109.4): never the turn it is made in, also
+    /// when an extra turn of that player comes first (CR 611.2a, 500.7). Until then the effect applies to
+    /// nothing; for a player who left the game, it ends as that turn would have begun (CR 800.4m).
+    DuringNextTurnOf(crate::filter::PlayerRef),
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

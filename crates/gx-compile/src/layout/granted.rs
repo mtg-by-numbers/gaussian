@@ -290,6 +290,13 @@ fn grant_keyword(
             target,
             once_each_turn,
         }) => Some(grant_equip(cost, Some(target), *once_each_turn, st, list)),
+        Ability::Keyword(Keyword::Word(_)) => {
+            let row = crate::statics::StaticRow {
+                words: crate::filter::family::words(core::slice::from_ref(a)),
+                ..Default::default()
+            };
+            Some(push_static(row, list).map(|k| vec![Op::GrantStatic(k)]))
+        }
         Ability::Casting(c) => way(c).map(|c| grant_way(c?, list)),
         _ => None,
     }

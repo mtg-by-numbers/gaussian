@@ -229,10 +229,22 @@ pub enum CopyTest {
 pub struct Changed {
     /// What enters, read as it would exist on the battlefield (CR 614.12).
     pub objects: Filter,
-    /// Only an object that wasn't cast (CR 601.2, 707.10).
-    pub uncast: bool,
+    /// Where it has to come from.
+    pub came: Came,
     /// What is changed.
     pub to: Entering,
+}
+
+/// Where the objects of a [`Changed`] come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Came {
+    /// From anywhere.
+    #[default]
+    Anywhere,
+    /// It wasn't cast (CR 601.2, 707.10).
+    Uncast,
+    /// It enters from exile, or after being cast from exile (CR 601.2a).
+    FromExile,
 }
 
 impl Changed {
@@ -241,7 +253,7 @@ impl Changed {
     pub fn plain(objects: Filter, to: Entering) -> crate::ability::Repl {
         crate::ability::Repl::Entering(Box::new(Self {
             objects,
-            uncast: false,
+            came: Came::Anywhere,
             to,
         }))
     }
@@ -258,6 +270,10 @@ pub enum Entering {
     With(Counter, u8),
     /// It is exiled instead (CR 614.1a).
     Exiled,
+    /// It is shuffled into its owner's library instead (CR 614.1a, 701.24a).
+    Shuffled,
+    /// It enters tapped and attacking; its controller chooses whom or what (CR 508.4, 614.1d).
+    Attacking,
 }
 
 /// "As this enters, you may pay this" (CR 614.1c, 614.12a, 118.12), and what hangs on it.

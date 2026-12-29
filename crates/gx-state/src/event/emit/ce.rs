@@ -142,23 +142,42 @@ pub mod dur {
         matches!(kind, WHILE_TAPPED | WHILE_CONTROLLED_AND_TAPPED)
     }
 
-    /// Until the next combat phase of the seat that [`combat_seat`] reads from `until` ends (CR 611.2a, 511.3).
-    /// Made in one of that seat's combat phases, `until` is that phase ([`combat_phase`]), which is not the
-    /// next. When that player has left the game it ends as their turn would have begun (CR 800.4m).
+    /// Until the next combat phase of whoever controls the one object in `scope` by then ends (CR 611.2a, 109.4,
+    /// 511.3). Made in a combat phase, `until` is that phase ([`combat_phase`]), which is not the next; else
+    /// [`OF_ITS_CONTROLLER`]. It ends with its object too (CR 400.7).
     pub const END_OF_COMBAT_OF: u8 = 15;
 
     /// Until the record's controller pays for its end (CR 116.2c, 611.2a): a special action ends it, no check
     /// does while its one object is there. The cost is the program's, by the record's routine and part.
     pub const UNTIL_PAID: u8 = 19;
 
+    /// During the next turn of the seat in `until`, never the turn it was made in (CR 611.2a, 500.7). Made, it
+    /// waits ([`asleep`]). As that turn begins the record is written again as [`END_OF_TURN`] with its own
+    /// timestamp; a turn that is skipped is not that turn, and when that player has left the game it ends as
+    /// the turn would have begun (CR 800.4m).
+    pub const DURING_NEXT_TURN_OF: u8 = 20;
+
+    /// The `until` of [`DURING_NEXT_TURN_OF`] for "its controller's next turn" (CR 611.2a, 109.4), and of an
+    /// [`END_OF_COMBAT_OF`] that no combat phase saw made: the turn of
+    /// whoever controls the one object in `scope` as that turn begins, not as the effect is made.
+    pub const OF_ITS_CONTROLLER: u32 = 0xFF;
+
+    /// Whether an effect of duration `kind` is made and does nothing yet (CR 611.2a): the one answer that
+    /// each reader of the records asks.
+    #[inline]
+    pub fn asleep(kind: u8) -> bool {
+        // Engine point (CR 611.2a): wrong, it applies from the moment it is made.
+        kind == DURING_NEXT_TURN_OF && !crate::mutant::on("next-turn-effect-applies-at-once")
+    }
+
     /// The name of the combat phase numbered `phase` (from 1) of turn `turn`, in which `seat` is active.
     pub const fn combat_phase(seat: u8, phase: u8, turn: u32) -> u32 {
         seat as u32 | (phase as u32) << 8 | turn << 16
     }
 
-    /// The seat whose combat phase `until` of an [`END_OF_COMBAT_OF`] record waits for.
-    pub const fn combat_seat(until: u32) -> u8 {
-        until as u8
+    /// The seat that is active in the combat phase named `phase` ([`combat_phase`]).
+    pub const fn combat_seat(phase: u32) -> u8 {
+        phase as u8
     }
 
     /// Whether the turn of seat `active` is the "your next turn" of `seat` (CR 611.2a), for what was made
@@ -196,6 +215,7 @@ pub mod dur {
                 | NEXT_TURN_OF
                 | END_OF_YOUR_NEXT_TURN
                 | END_OF_COMBAT_OF
+                | DURING_NEXT_TURN_OF
         )
     }
 }

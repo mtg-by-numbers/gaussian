@@ -450,6 +450,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 
 </details>
 
+Attractions are in (718, 701.51, 701.52, 702.159); Contraptions are not. One printing of each card: the
+numbers lit up are those of the printing the card data names, though CR 718.1 lets others have other
+numbers. All of it reads the lights in one place (`gx_view::attraction::lights`). A copy of an Attraction
+has the lights of the card it copies (702.159a, 707.2); only a card with the back itself goes to the
+junkyard (718.6), so a token or an ordinary card that copies one goes to the graveyard.
+
 #### Ante (6 ids)
 
 <details>

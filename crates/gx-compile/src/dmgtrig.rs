@@ -126,7 +126,9 @@ pub fn this_bits(x: &DamageEvent) -> u8 {
 /// made one of all the damage its group is (CR 510.2, 603.2c). A group's test holds for its
 /// first row alone when it is "at least"; any other one is refused.
 pub(crate) fn amount_row(ev: &TriggerEvent, c: Cond) -> Result<Cond, Refusal> {
-    if c.kind != cond::EVENT_DAMAGE || matches!(ev, TriggerEvent::Explores(_)) {
+    if c.kind != cond::EVENT_DAMAGE
+        || matches!(ev, TriggerEvent::Explores(_) | TriggerEvent::Does(..))
+    {
         return Ok(c);
     }
     let TriggerEvent::Damage(x) = ev else {
