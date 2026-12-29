@@ -332,6 +332,8 @@ pub(crate) fn row_with_watches(
         }
         // These write `rows` themselves (`pushed`).
         Casting::Convoke
+        | Casting::If(..)
+        | Casting::ReducePerOpponent(_)
         | Casting::OnlyIf(_)
         | Casting::Improvise
         | Casting::Delve
@@ -356,14 +358,6 @@ pub(crate) fn row_with_watches(
         Casting::Entwine(c) => entwine(c, st, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
-        // CR 702.125a: a reduction for each opponent still in the game.
-        Casting::ReducePerOpponent(m) => {
-            return crate::routine::m1p::castcond::per_opponent(m, st, rows);
-        }
-        // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
-        Casting::If(cond, rule) => {
-            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows);
-        }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
         // one permission a face.
@@ -409,6 +403,10 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             },
         ),
+        // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a condition holds.
+        Casting::If(k, rule) => crate::routine::m1p::costred::conditional_row(k, rule, st, rows),
+        // CR 702.125a: a reduction for each opponent still in the game.
+        Casting::ReducePerOpponent(m) => crate::routine::m1p::castcond::per_opponent(m, st, rows),
         // CR 601.3: a condition beside a record that says nothing else.
         Casting::OnlyIf(c) => crate::routine::m1p::castcond::only_if(c, st, rows),
         Casting::Retrace => yard::retrace(rows),

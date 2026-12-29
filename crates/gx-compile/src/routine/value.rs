@@ -279,17 +279,23 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok(format!("r{d}"))
         }
         Value::Share(i) => damage::share(*i, t),
-        // CR 608.2c: the number while the condition holds, else 0; no number for one that cannot be
-        // asked (608.2b).
-        Value::When(k, v) => {
-            let yes = super::flow::test(k, c, t)?;
-            if **v != Value::Fixed(1) {
-                let n = amount(v, c, t)?;
-                t.lines.push(format!("MUL {yes}, {yes}, {n}"));
-            }
-            Ok(yes)
-        }
+        Value::When(k, v) => when(k, v, c, t),
     }
+}
+
+/// CR 608.2c: the number `v` while `k` holds, else 0; none for a condition that cannot be asked (608.2b).
+fn when(
+    k: &gx_ir::flow::Cond,
+    v: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let yes = super::flow::test(k, c, t)?;
+    if *v != Value::Fixed(1) {
+        let n = amount(v, c, t)?;
+        t.lines.push(format!("MUL {yes}, {yes}, {n}"));
+    }
+    Ok(yes)
 }
 
 /// The operand of "defending player" of `o` (CR 506.2, 508.5). The source's
