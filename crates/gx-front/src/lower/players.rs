@@ -39,8 +39,9 @@
 pub(crate) mod chosen;
 pub(super) mod dealt;
 pub(super) mod quality;
+pub(in crate::lower) mod secret;
 pub(in crate::lower) mod took;
-mod vote;
+pub(super) mod vote;
 pub(super) mod who;
 pub(super) mod willing;
 mod word;
@@ -74,7 +75,10 @@ pub(super) fn found_first(i: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let plain =
         a.get("starting_with").is_none_or(Value::is_null) && is_false(a.get("in_chosen_direction"));
     let own = |c: &&Value| only_bound(c, n);
-    let Some(c) = (m.get("condition").filter(own)).filter(|_| plain && its(a) && its(m)) else {
+    let one = m.get("condition").and_then(secret::of_one);
+    let Some(c) =
+        (one.as_ref().or(m.get("condition")).filter(own)).filter(|_| plain && its(a) && its(m))
+    else {
         return Some(Err(shape("player set Matching")));
     };
     let body = super::ability::body(a.get("body"), Vec::new()).map(|b| b.effects);
@@ -595,7 +599,8 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
     };
     let n = binding_of(set)?;
     let (outer, m) = matching_raw(set)?;
-    let mut c = raw(m, "condition")?;
+    let one = secret::of_one(raw(m, "condition")?);
+    let mut c = one.as_ref().or(raw(m, "condition"))?;
     let not = raw_kind(c) == Some("Not");
     if not {
         c = raw(c, "args")?;
@@ -616,9 +621,10 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
     if !BY_KEPT.contains(&name)
         || !(earlier || !one_pass && found_first_of(c, n))
         || amounts.iter().filter_map(|k| raw(a, k)).any(|x| {
-            OTHERS
-                .iter()
-                .any(|k| holds(x, k) && !(*k == "AbilityController" && still(x)))
+            !secret::is_settled(x)
+                && OTHERS
+                    .iter()
+                    .any(|k| holds(x, k) && !(*k == "AbilityController" && still(x)))
         })
     {
         return None;
@@ -679,7 +685,8 @@ fn kept_loops(
     };
     let is = |cond: Cond, not: bool| if not { Cond::Not(Box::new(cond)) } else { cond };
     let found = super::flow::condition(c)?;
-    if earlier {
+    // What was chosen secretly is settled with the reveal: nothing the loop does changes who is one of them.
+    if earlier || kind(c) == Some("ChoseExtreme") {
         return Ok(vec![each(is(found, not), act)]);
     }
     Ok(vec![

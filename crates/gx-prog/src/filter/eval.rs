@@ -35,6 +35,10 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
 /// meld partner (CR 701.42b), the source's own (201.5) or the one chosen for it (607.2d), or the card
 /// name `value` names (201.4).
 fn bears_name(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
+    if a.kind == atom::NAME_IS && a.value == atom::NO_NAME {
+        // CR 201.2a: nothing shares "no name", so [`shares`] can't say it.
+        return (i16::from(c.name == 0), 1);
+    }
     let want = match a.kind {
         atom::MELD_PARTNER => cx.meld_name,
         atom::SOURCE_NAME if a.value == atom::NAME_CHOSEN => cx.chosen_name,

@@ -10,6 +10,8 @@
 //! | Event | Tally |
 //! |---|---|
 //! | life gained or lost (CR 119.3), damage dealt to a player by any source (CR 120.3) | points of the player, of every player, or of the opponents (every seat's less your own, CR 800.4a) |
+//! | damage dealt to one permanent (CR 120.3) | its points, by any source, one player's or a kind of source ([`permanent_damaged`]) |
+//! | excess damage dealt to a permanent (CR 120.10) | its controller's, as "at least one" and "none" |
 //! | a card drawn (CR 121.2), a land played (CR 305.1) | the player's |
 //! | a spell cast (CR 601.2i), a permanent sacrificed (CR 701.21a), a card discarded (CR 701.9a) | the players', any kind of object the shared filter reads |
 //! | a token created (CR 111.2) | your own: any token, or one of four predefined kinds (CR 111.10) |
@@ -109,6 +111,13 @@ fn commander_casts(h: &Value, filtered: &Value) -> Result<Expr, Refusal> {
 
 /// The history `h` measures a tally as it is kept: points by their total, events by their number.
 fn measured(h: &Value, points: bool) -> Result<(), Refusal> {
+    if points && is_excess(at(at(h, "event"), "Damage")) {
+        return Err(shape("history excess damage as a number"));
+    }
+    // The measure of a source's damage is read with the event ([`sources`]).
+    if by_source(h) {
+        return Ok(());
+    }
     let want = if points { "TotalAmount" } else { "Occurrences" };
     is(h, "measure", want, "history measure")
 }
@@ -223,6 +232,9 @@ fn tally(h: &Value) -> Answer<(Expr, bool)> {
     let ev = at(h, "event");
     let read = match ev.get("AnyOf") {
         Some(v) => Some(any_event(v.arr()?)?),
+        None if by_source(h) => {
+            Some(sources(at(ev, "Damage"), at(h, "measure")).map(|e| (e, true)))
+        }
         None => event(ev),
     };
     // CR 506.1: the attackers of one combat are another count, refused by its own name.
@@ -233,6 +245,9 @@ fn tally(h: &Value) -> Answer<(Expr, bool)> {
     let read = read?;
     if at(h, "window").str() == Some("LastTurn") {
         return Some(read.and_then(|(e, points)| Ok((earlier(Turns::Last, e)?, points))));
+    }
+    if at(h, "window").str() == Some("ThisGame") {
+        return Some(read.and_then(|(e, points)| Ok((earlier(Turns::Game, e)?, points))));
     }
     Some(is(h, "window", "ThisTurn", window).and(read))
 }
@@ -323,6 +338,14 @@ fn event(ev: &Value) -> Answer<(Expr, bool)> {
         (false, read)
     } else if let Some(b) = ev.get("Batch") {
         (true, counters(b, at(b, "event").get("Counters")?))
+    } else if let Some(a) = ev.get("Activated") {
+        let of = at(a, "abilities");
+        let loyalty = kind(of) == Some("OnStack") && args(of).str() == Some("Loyalty");
+        loyalty.then_some(())?;
+        (false, by(WatchEdge::LoyaltyActivated, a, "objects"))
+    } else if let Some(t) = ev.get("Turn") {
+        (at(t, "point").str() == Some("ExtraTurnBegins")).then_some(())?;
+        (false, by(WatchEdge::ExtraTurnBegan, t, "objects"))
     } else {
         (false, zone_change(ev.get("ZoneChange")?))
     };
@@ -513,6 +536,9 @@ fn created(p: &Value) -> Result<Expr, Refusal> {
 /// any source is a tally the engine always keeps, combat or other damage a watch over its source.
 fn damaged(d: &Value) -> Result<Expr, Refusal> {
     is(d, "grouping", "SourceRecipient", "history grouping")?;
+    if let Some(to) = at(d, "recipients").get("Objects") {
+        return permanent_damaged(d, to);
+    }
     is(d, "subject", "Recipient", "history event")?;
     let who = at(d, "recipients")
         .get("Players")
@@ -542,6 +568,101 @@ fn damaged(d: &Value) -> Result<Expr, Refusal> {
         return Err(shape("history source"));
     }
     count(edge, players(who)?, filter(of)?)
+}
+
+/// Whether the history `h` measures the sources of damage, not what was dealt it.
+fn by_source(h: &Value) -> bool {
+    let measure = at(h, "measure").str();
+    at(h, "event").get("Damage").is_some()
+        && matches!(measure, Some("DistinctSources" | "MostFromOneSource"))
+}
+
+/// The sources you controlled of the `Damage` event `d` (CR 120.4, 109.5): how many there are, or the
+/// most points of one of them, as `measure` says. Any damage to anything, or combat damage to players.
+fn sources(d: &Value, measure: &Value) -> Result<Expr, Refusal> {
+    is(d, "grouping", "SourceRecipient", "history grouping")?;
+    is(d, "subject", "Source", "history event")?;
+    let (to, by) = (at(d, "recipients"), at(d, "source_kind").str());
+    let players = to.get("Players").and_then(kind);
+    let combat = match (at(d, "kind").str(), to.str(), players, by) {
+        (Some("Any"), Some("Any"), None, Some("Any")) => false,
+        // A source of combat damage is a permanent (CR 510.2).
+        (Some("Combat"), None, Some("All"), Some("Any" | "Permanent")) => true,
+        _ => return Err(shape("history event")),
+    };
+    let (who, kinds) = clause(at(d, "sources"), "ControlledBy")?;
+    if who != Some(YOU) || !kinds.iter().all(|k| kind(k) == Some("Any") || source(k)) {
+        return Err(shape("history source"));
+    }
+    Ok(Expr::DealtBy {
+        combat,
+        from: Box::new(all(&kinds)?),
+        most: measure.str() == Some("MostFromOneSource"),
+    })
+}
+
+/// The damage of the `Damage` event `d` the permanents `to` were dealt: any damage to one permanent,
+/// by any source, by one player's or by some kind of source (CR 120.3), or whether permanents of a
+/// kind were dealt excess damage (CR 120.10), for the players who controlled them.
+fn permanent_damaged(d: &Value, to: &Value) -> Result<Expr, Refusal> {
+    let of = at(d, "sources");
+    is(d, "source_kind", "Any", "history source")?;
+    if is_excess(d) {
+        is(d, "subject", "Source", "history event")?;
+        if kind(of) != Some("Any") {
+            return Err(shape("history source"));
+        }
+        let (who, kinds) = clause(to, "ControlledBy")?;
+        if !kinds.iter().all(|k| what(k)) {
+            return Err(shape("history recipient"));
+        }
+        let who = who.unwrap_or(PlayerSet::All);
+        return count(WatchEdge::ExcessDealt, who, all(&kinds)?);
+    }
+    is(d, "kind", "Any", "history event")?;
+    is(d, "subject", "Recipient", "history event")?;
+    if kind(to) != Some("SameObject") {
+        return Err(shape("history recipient"));
+    }
+    let (by, kinds) = clause(of, "ControlledBy")?;
+    let by = match by {
+        None => None,
+        Some(PlayerSet::One(p)) => Some(p),
+        Some(_) => return Err(shape("history source")),
+    };
+    // "By other sources": than the permanent itself, which the watch has as its own source.
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let from = kinds.iter().map(|k| match kind(k) {
+        Some("Any") => Ok(Filter::Any),
+        Some("Not") if args(k) == to => {
+            crate::fields::read(k);
+            Ok(other.clone())
+        }
+        Some("Name") => filter(k),
+        _ if source(k) => filter(k),
+        _ => Err(shape("history source")),
+    });
+    let mut from = from.collect::<Result<Vec<_>, _>>()?;
+    let from = match from.len() {
+        0 => Filter::Any,
+        1 => from.remove(0),
+        _ => Filter::AllOf(from),
+    };
+    Ok(Expr::DealtTo {
+        to: match super::filter::obj_ref(args(to))? {
+            // CR 603.2: the object of an event about the source alone is the source.
+            ObjRef::EventSubject if super::evsubj::own_event() => ObjRef::Source,
+            o => o,
+        },
+        by,
+        from: Box::new(from),
+    })
+}
+
+/// Whether the `Damage` event `d` is of excess damage, which the watch counts by the time it is dealt
+/// and not by its points.
+fn is_excess(d: &Value) -> bool {
+    at(d, "kind").str() == Some("Excess")
 }
 
 /// The points of any damage dealt to the players `who` by the permanents that are what `d` says: of

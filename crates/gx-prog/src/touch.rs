@@ -205,7 +205,8 @@ impl Leg {
                 () => z::GRAVEYARD,
             })
         } else if mode(tally::ACT_HISTORY) {
-            tally::history_of(&self.filter).map_or(Touch::ALL, |(id, _)| tally::touch(id))
+            let all = tally::asked(self).map(|(id, ..)| tally::touch(id));
+            all.reduce(Touch::and).unwrap_or(Touch::ALL)
         } else if mode(leg::MAX_SPEED) {
             Touch::of(f::DESIGNATION)
         } else if mode(leg::SOURCE_MATCHES) && has(leg::HOST_UNTAPPED) {

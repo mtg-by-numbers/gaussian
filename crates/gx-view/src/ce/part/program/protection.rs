@@ -84,8 +84,8 @@ macro_rules! items {
             false
         }
         /// Whether some [`granted_static`](Self::granted_static) says that a player can't play lands
-        /// (CR 101.2, 305.2).
-        fn gives_land_ban(&self) -> bool {
+        /// (CR 101.2, 305.2), or that the legend rule doesn't apply to some permanents (CR 704.5j).
+        fn gives_wide_rule(&self) -> bool {
             false
         }
     };

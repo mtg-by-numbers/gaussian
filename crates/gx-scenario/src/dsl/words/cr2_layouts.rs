@@ -23,6 +23,7 @@ pub struct LevelMark {
     pub statics: usize,
     pub activated: usize,
     pub triggered: usize,
+    pub replacements: usize,
 }
 
 /// One `level-up {COST}` bar on a Class def (CR 717.2a).
@@ -80,6 +81,15 @@ impl Cr2LayoutsWords {
             .find(|m| idx >= m.triggered)
             .map_or(1, |m| m.level)
     }
+
+    /// Minimum Class level of `d.repl.defs[idx]` (default 1).
+    pub fn replacement_level(&self, idx: usize) -> u8 {
+        self.marks
+            .iter()
+            .rev()
+            .find(|m| idx >= m.replacements)
+            .map_or(1, |m| m.level)
+    }
 }
 
 fn level(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -98,6 +108,7 @@ fn level(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         statics: d.statics.list.len(),
         activated: d.activated.len(),
         triggered: d.triggered.len(),
+        replacements: d.repl.defs.len(),
     });
     Ok(())
 }

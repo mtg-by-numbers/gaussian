@@ -265,6 +265,10 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
                 ex.name = names.id(&name);
             }
             ex.given = given(card, r.enter.copy_given.drain(..))?;
+            if let Some(COp::GrantTrigger(k)) = r.enter.copy_then.take() {
+                ex.then = super::trigger_routine(card, k)
+                    .ok_or("a copy's \"when you do\" has no routine")?;
+            }
             let id = match ex.flags & copy::flag::IF_CREATURE {
                 0 => t.id(&mut seen, ex)?,
                 _ => t.tested(ex)?,

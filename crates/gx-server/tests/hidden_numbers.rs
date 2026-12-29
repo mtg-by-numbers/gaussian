@@ -1014,6 +1014,38 @@ fn a_token_and_a_commander_are_told_by_their_slot() {
     }
 }
 
+/// CR 702.143a, 702.37c, 708.5: a card shown from a hand and hidden again, then exiled face down (as a foretold card
+/// is) or cast face down, is named by another number there than the one it was shown with.
+#[test]
+fn a_shown_card_exiled_or_cast_face_down_has_another_number() {
+    for place in [zone::exile(N), zone::stack(N)] {
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let mut nums = Numbers::new(3, 0);
+        let hand = pack_dest(zone::hand(1), Pos::Bottom);
+        let made = Event::zone_move(0, 11, hand, Cause::Create).with_b(7 | 1 << 24);
+        let h = happen(&mut g, &mut d, made);
+        follow(&mut nums, &mut g, 0, &[h]);
+        let had = nums.num(0, 11);
+        let at = |g: &St| g.obj(11).expect("live").to_u32();
+        let shown = Event::new(K::Reveal, 0).with_a(at(&g)).with_b(15);
+        let shown = happen(&mut g, &mut d, shown);
+        let hidden = Event::new(K::Conceal, 0).with_a(at(&g)).with_b(13);
+        let hidden = happen(&mut g, &mut d, hidden);
+        let went = Event::zone_move(0, at(&g), pack_dest(place, Pos::Bottom), Cause::Effect);
+        let mut went = happen(&mut g, &mut d, went);
+        let down = Event::new(K::TurnFaceDown, 0).with_a(at(&g));
+        let down = happen(&mut g, &mut d, down);
+        went.objs = down.objs;
+        let lines = follow(&mut nums, &mut g, 0, &[shown, hidden, went, down]);
+        assert_eq!(numbers(&lines[0], "\"o\":"), [(i64::from(had), true)], "{lines:?}");
+        let now = nums.num(0, 11);
+        assert_ne!(now, had, "zone {place}");
+        for l in lines.iter().skip(2) {
+            assert_eq!(numbers(l, "\"o\":"), [(i64::from(now), false)], "{lines:?}");
+        }
+    }
+}
+
 /// CR 708.5: a card shown from a hand and then put face down onto the battlefield, all told in one message, is named by
 /// the number it had in the hand and then by another.
 #[test]

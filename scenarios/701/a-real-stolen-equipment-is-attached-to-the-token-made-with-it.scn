@@ -1,0 +1,34 @@
+# Two seats. A real instant takes an opponent's Equipment, makes a 0/0 token and attaches the
+# Equipment to it (CR 701.3a). With one token nothing is asked; the Equipment's own +2/+1 keeps
+# the token alive when state-based actions are next checked (CR 704.5f).
+scenario a-real-stolen-equipment-is-attached-to-the-token-made-with-it
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle attach token
+def "Card A" oracle 4c95b2fe-d107-44f9-b877-8bd4799f5a65
+def "Card B" oracle 394fae8f-3757-4e08-b97c-5d7c451f4e72
+
+[setup]
+card p1 hand "Card A" as @spell
+card p2 battlefield "Card B" as @gear
+await @germ "0/0"
+mana p1 {2}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose target @gear
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+tokens p1 1 creature
+attached @gear @germ
+controller @gear p1
+stats @germ 2 1

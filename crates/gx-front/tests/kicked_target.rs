@@ -132,19 +132,37 @@ fn same_targets_lower_without_a_kicked_only_slot() {
     );
 }
 
+/// CR 601.2b, 601.2c, 702.33g: where the kicked text names another target, the spell has the one
+/// of the text it was cast with. An "up to" word among targets that are not shared is refused.
 #[test]
-fn different_targets_refuse() {
-    let a = branch(
-        "Kicker",
-        RED,
-        &spell(
-            &[&CREATURE.replace("\"slot\":1", "\"slot\":0")],
-            &[DESTROY_0],
-        ),
-        &spell(&[ARTIFACT_OR_ENCHANTMENT], &[DESTROY_0]),
-    );
+fn different_targets_are_one_of_each_kind_of_cast() {
+    let creature = CREATURE.replace("\"slot\":1", "\"slot\":0");
+    let kicked = |paid: &str| {
+        branch(
+            "Kicker",
+            RED,
+            &spell(&[paid], &[DESTROY_0]),
+            &spell(&[ARTIFACT_OR_ENCHANTMENT], &[DESTROY_0]),
+        )
+    };
+    let card = lowered("Instant", &kicked(&creature)).expect("lowers");
+    let Ability::Spell(b) = &card.abilities[1] else {
+        panic!("expected a spell");
+    };
+    let [unpaid, paid] = b.targets.as_slice() else {
+        panic!("one target of each kind: {:?}", b.targets);
+    };
+    assert!(matches!(
+        unpaid.kind,
+        TargetKind::UnkickedOnly(TargetBase::Object(_))
+    ));
+    assert!(matches!(
+        paid.kind,
+        TargetKind::KickedOnly(TargetBase::Object(_))
+    ));
+    let up_to = creature.replace("Exactly", "UpTo");
     assert_eq!(
-        lowered("Instant", &a).unwrap_err(),
+        lowered("Instant", &kicked(&up_to)).unwrap_err(),
         "shape:kicker branch targets"
     );
 }

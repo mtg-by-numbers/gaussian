@@ -14,7 +14,7 @@
 
 use super::Hooks;
 use super::m1_t15::effect_op;
-use super::pick_read::reads;
+use crate::lower::picks::reads;
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;

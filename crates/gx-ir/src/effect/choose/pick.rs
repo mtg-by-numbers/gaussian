@@ -37,6 +37,28 @@ pub struct Pick {
     /// anything is done with a pick, and all the picks are one set (CR 101.4, 608.2d). The number is
     /// the [`PlayerRef::Bound`] that names the seat in `by` and `from`.
     pub each: Option<(Seats, u8)>,
+    /// The picks are one of two piles the offered objects are separated into, and `rest` the other
+    /// (CR 700.3): either may be empty. A [`ChoosePile`] right after it says which is chosen.
+    pub pile: bool,
+    /// Each pick of `each` is a vote: the picks kept are the objects with the most votes, every one of them in
+    /// a tie (CR 701.38a).
+    pub votes: bool,
+}
+
+/// One of the two piles a [`Pick`] made is chosen (CR 700.3): from then on `chosen` names its
+/// objects and `other` those of the other pile. A pile is no object (700.3b), and nothing has
+/// moved (700.3c).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ChoosePile {
+    /// Who chooses.
+    pub by: PlayerRef,
+    /// The id of the picks, and of the chosen pile afterwards.
+    pub chosen: u8,
+    /// The id of what was not picked, and of the pile not chosen afterwards.
+    pub other: u8,
+    /// Piles each player made of their own objects: one is chosen for each of these seats, whose
+    /// objects are this set, with the number the seat is bound to in it.
+    pub each: Option<(Seats, u8, ObjSet)>,
 }
 
 /// What the objects of one [`Pick`] must have in common or add up to (CR 608.2d).

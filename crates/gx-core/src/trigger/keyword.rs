@@ -119,6 +119,19 @@ pub const fn is_keyword_trigger(ability: u16) -> bool {
 /// `Program::ward_costs` (bits 0..7), not packed in the code.
 const WARD_TABLE: u16 = 0x80;
 
+/// The ability code of a granted ward whose compact code is `code` (CR 702.21a, 613.1f): life in the
+/// codes from [`WARD_LIFE`](gx_view::chars::WARD_LIFE), else mana.
+pub(super) fn granted_ward(code: u16) -> u16 {
+    if code & 0xF0 != u16::from(gx_view::chars::WARD_LIFE) {
+        return WARD_BASE | code;
+    }
+    // Engine point (CR 119.4): wrong, a granted ward that costs life costs as much generic mana.
+    if gx_state::mutant::on("granted-life-ward-costs-mana") {
+        return WARD_BASE | code & 0x0F;
+    }
+    WARD_LIFE_BASE | code & 0x0F
+}
+
 /// Packs a ward mana cost into a [`WARD_BASE`] ability code, whole (CR 702.21a):
 /// the compact form when it round-trips exactly (generic at most 15, at most one
 /// other lane, with count 1), else the index of `pips` in `prog.ward_costs()`.

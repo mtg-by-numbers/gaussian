@@ -16,6 +16,8 @@
 //!   `chars::adopt::row_moves` takes the root's row of its card's old slot;
 //!   every other dealt slot's `CHARS_BASE` and every blanked owner's `LINK` are
 //!   marked dirty, one generation more, so the views that read identity refresh;
+//! - **drawn**: what another player secretly chose and `d` doesn't know (CR 101.4), evenly from the answers there
+//!   can be ([`draw_answers`]); in a seat root it is blank;
 //! - **refused**: a root whose open undo records hold a hidden slot's earlier
 //!   identity or a hidden owner's link record ([`Refused::MarkHoldsHidden`]).
 //!
@@ -23,15 +25,18 @@
 //! ([`world_seed`]); the deal draws from `Xoshiro256::from_seed(ws)` and the
 //! world's header generator is `Xoshiro256::from_seed(child(ws, CHANCE))`.
 
+mod answers;
 mod deal;
 mod marks;
 mod memory;
 
+pub use answers::{draw_answers, unseen_answer};
 pub use memory::{BeliefPins, MAX_HAND_PINS, MAX_LIB_BOTTOM, MAX_LIB_TOP, ObservationMemory};
 
 use crate::clair::Sight;
 
 use gx_policy::seed::{self, tag};
+use gx_state::event::emit::{SECRET_LINK, secret};
 use gx_state::event::facet;
 use gx_state::event::{DerivedRegions, EmitDerived, EmitStore};
 use gx_state::play::fork as n4;
@@ -98,6 +103,8 @@ pub struct Redeal {
     /// Owner slots of the links the last blank touched.
     pub(crate) link_owners: Box<[u16]>,
     pub(crate) n_links: usize,
+    /// Whether the last pass over the links met a secret answer the seat doesn't know: each world draws it.
+    pub(crate) secrets: bool,
     /// The root's pinned slots, for the last [`Self::mark_derived`].
     pub(crate) pinned: [u32; adopt::WORDS],
     /// The root's slots whose `ce` entries go with their card, with `pinned`.
@@ -150,6 +157,7 @@ impl Redeal {
             sorted_units: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
             link_owners: vec![0; lay::S / 2].into_boxed_slice(),
             n_links: 0,
+            secrets: false,
             pinned: [0; adopt::WORDS],
             riders: [0; adopt::WORDS],
             plain: [0; adopt::WORDS],
@@ -222,6 +230,9 @@ impl Redeal {
         let (hidden, moved) = self.deal_identities(g, seat, ws);
         reseed_chance(g, ws);
         let links_blanked = self.blank_hidden_links(g, seat);
+        if self.secrets {
+            draw_answers(g, seat, ws);
+        }
         let (rows_moved, rows_marked) = self.mark_derived((root_g, root_d), d);
         Ok(Dealt {
             hidden,
@@ -276,6 +287,9 @@ impl Redeal {
         } else {
             self.blank_hidden_links(g, seat)
         };
+        if self.secrets {
+            draw_answers(g, seat, ws);
+        }
         let (rows_moved, rows_marked) = if hit {
             self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
         } else {
@@ -393,10 +407,14 @@ impl Redeal {
         // all views, so a masked world of a fenced seat root needs no link pass.
         let links_blanked = if fenced {
             self.n_links = 0;
+            self.secrets = sr.cached_redeal().0.secrets;
             0
         } else {
             self.blank_hidden_links(g, seat)
         };
+        if self.secrets {
+            draw_answers(g, seat, ws);
+        }
         let (rows_moved, rows_marked) = if hit {
             self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
         } else {
@@ -461,6 +479,12 @@ impl Redeal {
         let n = r.n;
         let len = r.links.len();
         self.n_links = 0;
+        self.secrets = false;
+        let known = match self.sight {
+            Sight::Masked | Sight::Hands => secret::known(r.seat_facts, seat),
+            // Research only: who sees all sees what the players chose.
+            Sight::Peek => u8::MAX,
+        };
         let mut k = 0;
         for (wi, &word) in r.links_free.iter().enumerate() {
             let mut live = !word;
@@ -473,6 +497,13 @@ impl Redeal {
                 }
                 let l = &mut r.links[idx];
                 let owner = usize::from(l.owner as u16);
+                if l.link == SECRET_LINK {
+                    if secret::hidden(l.value, known) {
+                        l.value = secret::covered(l.value);
+                        self.secrets = true;
+                    }
+                    continue;
+                }
                 if l.owner != 0
                     && !seat_view::link_is_public(l.link)
                     && r.slots.get(owner).is_some_and(|s| self.deals(s, seat, n))

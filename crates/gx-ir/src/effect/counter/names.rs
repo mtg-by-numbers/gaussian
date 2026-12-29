@@ -151,6 +151,7 @@ pub const PLAIN_COUNTERS: &[&str] = &[
     "Eon",
     "Currency",
     "Mannequin",
+    "Luck",
 ];
 
 /// The first counter-pool id of a [`super::Counter::Plain`]: the named kinds below
@@ -175,9 +176,15 @@ pub const fn plain_counter_id(i: u8) -> Option<u8> {
     }
 }
 
-// A longer list needs more ids than a byte has left (0xFF is "any kind").
-const _: () =
-    assert!(PLAIN_COUNTERS.len() <= PLAIN_ABOVE as usize + (0xFF - PLAIN_COUNTER_HIGH) as usize);
+/// The end of the ids above [`PLAIN_COUNTER_HIGH`]: from here an operand names a register and no
+/// kind (`gx_prog::op::COUNTER_IN`).
+pub const PLAIN_COUNTER_END: u8 = 0xF0;
+
+// A longer list has to step over the registers (and 0xFF, "any kind").
+const _: () = assert!(
+    PLAIN_COUNTERS.len()
+        <= PLAIN_ABOVE as usize + (PLAIN_COUNTER_END - PLAIN_COUNTER_HIGH) as usize
+);
 
 /// The keyword counters (CR 122.1b), named as the parser writes them without
 /// the `Counter` suffix. Append only: a [`super::Counter::Keyword`] is an index into

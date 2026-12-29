@@ -5,6 +5,7 @@
 //! condition together ([`super::pool_ok`]).
 
 use gx_prog::part::{Does, Part, To, flag, from};
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
 
 /// The zones the part `p` takes from for `seat`, the battlefield first.
@@ -19,14 +20,17 @@ pub(in crate::control) fn zones(p: Part, seat: u8, n: usize) -> impl Iterator<It
     .filter_map(move |(f, z)| p.draws(f).then_some(z))
 }
 
-/// Whether an object in zone `z` may be taken for the part `p` by `seat`, with `n` seats in the
-/// game: a behold's hand card (CR 701.4a) or a craft material of the graveyard (CR 702.167a) as well
-/// as a permanent.
-pub(in crate::control) fn takes_from(p: Part, z: u8, seat: u8, n: usize) -> bool {
-    let s = usize::from(seat);
+/// Whether the object `o` is where the part `p` takes from for `seat`, with `n` seats in the game: a
+/// behold's hand card (CR 701.4a) or a craft material of the graveyard (CR 702.167a) as well as a
+/// permanent. A token or a copy in a hand or graveyard is no card and pays nothing, though it is
+/// there until the next check of state-based actions (CR 108.2, 111.7, 704.5d, 704.5e).
+#[inline]
+pub(in crate::control) fn takes_from(p: Part, o: &Slot, seat: u8, n: usize) -> bool {
+    let (s, z) = (usize::from(seat), o.zone);
     if z == zone::battlefield(n) {
-        p.draws(from::FIELD)
-    } else if z == zone::hand(s) {
+        return p.draws(from::FIELD);
+    }
+    let there = if z == zone::hand(s) {
         p.draws(from::HAND)
             && (p.from != from::FIELD | from::HAND || !gx_state::mutant::on("behold-hand-unread"))
     } else {
@@ -35,7 +39,8 @@ pub(in crate::control) fn takes_from(p: Part, z: u8, seat: u8, n: usize) -> bool
             && (p.from != from::FIELD | from::YARD
                 || p.to == To::Forage
                 || !gx_state::mutant::on("craft-yard-unread"))
-    }
+    };
+    there && !zone::no_card(o, n)
 }
 
 /// Whether the part `p` needs an object in zone `z` controlled by its payer: a permanent (CR 109.5),

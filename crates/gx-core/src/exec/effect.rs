@@ -406,31 +406,15 @@ impl Exec<'_> {
     }
 
     /// Whether `v` names the object an open batch's staged move onto the
-    /// battlefield makes: the slot's next incarnation, with the move of its
-    /// current one staged (CR 400.7, 611.2e). Outside a batch no object is
-    /// pending, so the move has been applied and `v` is live or stale.
+    /// battlefield makes, a card's or a token's ([`crate::act::entering::made`], CR 111.1, 400.7,
+    /// 611.2e). Outside a batch no object is pending, so the move has been
+    /// applied and `v` is live or stale.
     fn entering_in_batch<G: EmitStore + ?Sized>(&self, g: &mut G, v: u32) -> bool {
         if !self.open || v < SEAT_LIMIT || gx_state::mutant::on("entry-effect-after-entry") {
             return false;
         }
-        let new = ObjRef::from_u32(v);
-        let r = g.regions();
-        let bf = zone::battlefield(r.n);
-        let Some(s) = r.slots.get(usize::from(new.slot)) else {
-            return false;
-        };
-        if zone::next_incarnation(s.incarnation) != new.incarnation {
-            return false;
-        }
-        let old = ObjRef {
-            slot: new.slot,
-            incarnation: s.incarnation,
-        };
-        self.work.staged.iter().take(self.staged).any(|ev| {
-            ev.event_kind() == Some(K::ZoneMove)
-                && ev.a == old.to_u32()
-                && zone::unpack_dest(ev.c()).0 == bf
-        })
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        crate::act::entering::made(g, staged, staged.len(), v)
     }
 
     /// The scope of an effect on the object `v` names: the live object, or the
@@ -643,7 +627,7 @@ impl Exec<'_> {
         self.stage_less(g, d, (rec, set), pc)?;
         self.end_older_copies(g, &rec, pc)?;
         if suspect {
-            self.flag_designation(g, scope, gx_state::facts::id::SUSPECTED, true, pc)?;
+            self.flag_designation(g, scope, (gx_state::facts::id::SUSPECTED, 0), true, pc)?;
         }
         self.drop_arrival_triggers(g, (rid, part, set), pc)
     }

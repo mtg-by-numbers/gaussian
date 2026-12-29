@@ -6,7 +6,6 @@
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set (you control), count: AsManyAsCan 1 }` then `Move { Selected(r) -> OwnersHand }` | `Effect::ChooseMove { player: You, set, to: Hand }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped, states: [Attacking { player: null, or_planeswalker: false }]] (you control) }` | `Effect::PutAttacking { from: filter }` (CR 508.4, 506.3) |
-//! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
 //! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n \| AnyNumber }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
 //! | the same over cards of any player's graveyard, the chooser any player; a plain arrival under the controller is `Destination::BattlefieldYours` when the chooser is not the controller | `Effect::ChooseCards { set: Zone { Graveyard, players }, to: None \| Some(BattlefieldYours) }` (CR 608.2d, 110.2a, 400.3) |
 //! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` (a creature card among the cards milled by the earlier instruction) | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
@@ -371,57 +370,6 @@ fn you_control(f: &Filter) -> bool {
     }
 }
 
-/// Whether `ins[at..at + 3]` is "create a token, then attach this to it":
-/// `CreateTokens` (result `r`), a choice of one of `Created(r)` by the
-/// controller (result `s`), and `Attach` of the source to `Result(s)`.
-pub(super) fn create_and_attach(ins: &[Value], at: usize) -> bool {
-    let shape = || {
-        let (Some(r), "CreateTokens", _) = effect_op(ins.get(at)?)? else {
-            return None;
-        };
-        let (Some(s), "ChooseObjects", ca) = effect_op(ins.get(at + 1)?)? else {
-            return None;
-        };
-        let created = field(ca, "objects");
-        let one = field(ca, "count").get("AsManyAsCan").map(crate::lower::constant);
-        let (_, "Attach", aa) = effect_op(ins.get(at + 2)?)? else {
-            return None;
-        };
-        let what = field(aa, "attachments");
-        let host = field(aa, "host");
-        Some(
-            kind(field(ca, "player")) == Some("AbilityController")
-                && empty(ca.get("constraints"))
-                && kind(created) == Some("Created")
-                && args(created).int() == Some(r)
-                && one == Some(Some(1))
-                && kind(what) == Some("One")
-                && kind(args(what)) == Some("Source")
-                && kind(host) == Some("Result")
-                && field(args(host), "result").int() == Some(s)
-                && crate::lower::before(args(host)) == Some(false)
-                && field(args(host), "index").int() == Some(0),
-        )
-    };
-    shape() == Some(true)
-}
-
-/// "Create a token, then attach this Equipment to it" (CR 701.3a, 111.1):
-/// the one token the instruction makes, `Effect::CreateTokenAndAttach`.
-fn token_and_attach(op: &Value) -> Result<Effect, Refusal> {
-    match crate::lower::ability::effects(op)?.as_slice() {
-        // Test-only wrong lowering (docs/hld/16-scenarios.md, "Oracle
-        // faces"): the token is made and nothing is attached.
-        [e @ Effect::CreateTokens(_)] if crate::toggle::on("created-token-attach-dropped") => {
-            Ok(e.clone())
-        }
-        [Effect::CreateTokens(k)] if k.count == gx_ir::value::Value::Fixed(1) => {
-            Ok(Effect::CreateTokenAndAttach(k.clone()))
-        }
-        _ => Err(shape("create and attach")),
-    }
-}
-
 /// Matches "untap up to `n` [permanents]" at `ins[at]` and `ins[at + 1]`: the
 /// ability's controller chooses up to a constant `n` of a battlefield set,
 /// then the choice untaps. Returns `n` and the set's JSON.
@@ -479,9 +427,6 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     // "That land's controller attaches this to a land of their choice."
     if let Some(r) = crate::lower::attach::pair(ins, at) {
         return Some(r);
-    }
-    if create_and_attach(ins, at) {
-        return Some((3, token_and_attach(field(args(&ins[at]), "operation"))));
     }
     if let Some((n, objects)) = untap_up_to(ins, at) {
         return Some((2, untap_chosen(n, objects)));

@@ -37,7 +37,7 @@
 //! | `NO_ATTACK` | `0x71` | `a` = creature |
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
 //! | `NO_BLOCK` | `0x81` | retired: no block decision lists it (the block declaration is one pick list of `BLOCK` pairs and `DONE`); the code stays reserved |
-//! | `TARGET` | `0x90` | `b` = target; a copy's new targets (CR 707.10c) list a target the copy has only while it is legal (CR 115.1), else `DONE` keeps it (resolution treats it by CR 608.2b) |
+//! | `TARGET` | `0x90` | `b` = target (`REF_NONE` for an ability on the stack, which has no ref, CR 113), `x` = for an ability on the stack, its 0-based place counted from the bottom over all abilities on the stack without a ref (copies, which have a reference of their own, CR 707.10, are not counted; else `0`); a copy's new targets (CR 707.10c) and a changed target list a target it has only while it is legal (CR 115.1), else `DONE` keeps it (resolution treats it by CR 608.2b) |
 //! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered, and for a mode chosen again (CR 700.2d); a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
 //! | `NUMBER` | `0x92` | `x` = chosen number; for a shield split, `a` = the source ("Replacement order") |
 //! | `YES` | `0xA0` | — |
@@ -553,6 +553,15 @@ pub const fn owner_flag(owner_seat: Option<u8>) -> u8 {
 pub const fn flag_owner(flags: u8) -> Option<u8> {
     let v = flags & 0x0F;
     if v == 0 { None } else { Some(v - 1) }
+}
+
+/// Packs a `TARGET` canonical action naming an ability on the stack (CR 113,
+/// #7878): `b` is [`REF_NONE`], `x` is its 0-based position from the bottom
+/// over all abilities on the stack without a ref (copies, which have a
+/// reference of their own, CR 707.10, are not counted), and `flags` carries
+/// `owner_seat`.
+pub const fn target_ability_action(pos: u16, owner_seat: Option<u8>) -> u64 {
+    pack(act::TARGET, 0, REF_NONE, pos, owner_flag(owner_seat))
 }
 
 /// Sorts canonical action options ascending in place without allocating.

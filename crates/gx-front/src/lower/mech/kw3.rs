@@ -268,6 +268,7 @@ fn equip_token(
             pt: Some(pt),
             abilities: Vec::new(),
             back: None,
+            tapped: false,
         },
     });
     let effect = if toggle::on(wrong) {
@@ -308,6 +309,7 @@ fn fabricate(n: i32) -> Ability {
             pt: Some((1, 1)),
             abilities: Vec::new(),
             back: None,
+            tapped: false,
         },
     }));
     let counters = counter(ObjRef::Source, n);

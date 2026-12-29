@@ -9,6 +9,7 @@ use super::{Who, counter_id, counts, grant_filter};
 use crate::filter::{Refusal, Subtypes};
 use crate::replace::ProgFilters;
 use gx_ir::arith::Expr;
+use gx_ir::change::Change;
 use gx_ir::enter::Grant as IrGrant;
 use gx_ir::filter::{
     Filter, KeywordFamily, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
@@ -141,6 +142,79 @@ impl super::Rows {
             self.grant(becomes(b, part, st, filters)?)?;
         }
         Ok(())
+    }
+
+    /// Adds the ability that the object enters with, its row to `granted` and its effect to `spell`, the table of the
+    /// face's own effects; then puts each of the entry's two clauses where its test is read (CR 614.1c, 702.33d).
+    pub(crate) fn enters_with(
+        &mut self,
+        x: &gx_ir::enter::Entry,
+        st: &Subtypes,
+        (spell, granted): (
+            &mut crate::effects::Table,
+            &mut Vec<crate::layout::granted::Granted>,
+        ),
+    ) -> Result<(), Refusal> {
+        let ability = |(when, a): &(Option<gx_ir::flow::Cond>, Box<gx_ir::ability::Ability>)| {
+            crate::routine::linked::refuse_given(a)?;
+            let test = when.as_ref().map(|c| super::tests(c, st)).transpose();
+            test.map(|t| (t, Change::GrantAbility(a.clone())))
+        };
+        let mut gains: Vec<_> = x.with.iter().map(ability).collect::<Result<_, _>>()?;
+        if let (Some(k), Some(test)) = (&x.gives, super::clause(x, st)?)
+            && self.gives_if != Some(test)
+        {
+            gains.push((Some([test, Cond::NONE]), Change::GrantKeyword(k.clone())));
+        }
+        // "If you do, it gains haste until end of turn": of the copy alone, which is under no other test.
+        let of_copy = x.copy.iter().flat_map(|c| &c.gains);
+        gains.extend(of_copy.map(|c| (None, Change::GrantKeyword(c.clone()))));
+        for (test, change) in gains {
+            let test = match test {
+                Some([k, Cond::NONE]) => Some(k),
+                None => None,
+                Some(_) => return Err("engine:enter ability".into()),
+            };
+            let part = crate::effects::enters_with(change, st, spell, granted)?;
+            if self.with.replace((test, part)).is_some() {
+                return Err("engine:enter ability twice".into());
+            }
+        }
+        self.clauses()
+    }
+
+    /// The entry reads the ability's test with pair 0 if that has one of its own, and the keyword's with pair 1.
+    fn clauses(&mut self) -> Result<(), Refusal> {
+        let refuse = || Err("engine:enter ability".into());
+        if self.copy.is_some() && self.with.is_none_or(|w| w.0.is_none()) {
+            return Ok(());
+        }
+        let own = [&self.counted, &self.counted_too, &self.devours, &self.copy];
+        let alone = own.iter().all(|c| c.is_none()) && self.tapped_if.is_none();
+        let Some(first) = self.pair0_test else {
+            let Some((test, _)) = self.with else {
+                return Ok(());
+            };
+            // With no counter under it, the test is the ability's alone.
+            if self.pair1_if.is_none() && self.counters[1].0 == 0 && self.either.is_none() {
+                self.pair1_if = test;
+            }
+            return if alone && self.pair1_if == test {
+                Ok(())
+            } else {
+                refuse()
+            };
+        };
+        if !alone || self.either.is_some() {
+            return refuse();
+        }
+        if self.with.is_some_and(|w| w.0 != Some(first)) || self.gives_if == Some(first) {
+            self.counters.swap(0, 1);
+            self.pair0_test = self.pair1_if.replace(first);
+        }
+        let with = self.with.is_none_or(|w| w.0 == self.pair0_test);
+        let gives = self.gives_if.is_none() || self.gives_if == self.pair1_if;
+        if with && gives { Ok(()) } else { refuse() }
     }
 }
 

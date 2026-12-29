@@ -12,7 +12,7 @@
 //! and never below zero (CR 107.1b). The kinds taken: a count of objects ("the
 //! top X cards, where X is the number of ..."), the opponents you attacked this
 //! turn, a property of one object (power, mana value), X as announced, a count of
-//! kinds or a sum over a set, and a sum, difference or product of those.
+//! kinds or a sum over a set, a number bound earlier in the body, and a sum, difference or product of those.
 //! The number may not read the result of this same exile; any other kind refuses by name.
 //!
 //! | `duration` | `PlayUntil` | CR |
@@ -449,6 +449,8 @@ fn counted(count: &Value) -> bool {
         Some("Constant") => args(count).int().is_some_and(|n| n >= 0),
         // "That many": the damage of the trigger's event (CR 603.2, 120.3).
         Some("CountObjects" | "ObjectProperty" | "AnnouncedX" | "EventAmount") => true,
+        // CR 701.38b: the votes for a word (`players::vote`).
+        Some("BoundValue") => true,
         // CR 120.10: the excess damage an earlier instruction dealt (`crate::lower::excess`).
         Some("CountDistinct" | "Aggregate" | "CountCounters" | "ExcessDamage") => true,
         Some("CountPlayers") => kind(args(count)) == Some("OpponentsAttackedBy"),

@@ -50,7 +50,7 @@ fn supported_event(ev: &TriggerEvent) -> bool {
         | TriggerEvent::NthOfTurn(..)
         // CR 506.5: the declaration's alone test is a printed row's; no
         // delayed record carries it, so a delayed one stays refused.
-        | TriggerEvent::AttacksAlone(_)
+        | TriggerEvent::AttacksAlone(..)
         | TriggerEvent::UnlocksThisDoor
         | TriggerEvent::FullyUnlocks(_)
         | TriggerEvent::Mutates(_) => false,

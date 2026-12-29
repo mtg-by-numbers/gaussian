@@ -11,7 +11,7 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::ability::{Ability, Alone, TriggerEvent};
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
@@ -145,7 +145,7 @@ fn main_phases(t: &Value) -> Option<Vec<Value>> {
     };
     Some(vec![
         with("FirstMainPhaseBegins"),
-        with("SecondMainPhaseBegins"),
+        with("PostcombatMainPhaseBegins"),
     ])
 }
 
@@ -319,7 +319,7 @@ fn is_pure_source_event(e: &TriggerEvent) -> bool {
         | T::Leaves(objects)
         | T::LeavesAlive(objects)
         | T::Attacks(objects)
-        | T::AttacksAlone(objects)
+        | T::AttacksAlone(objects, _)
         | T::Blocks(objects)
         | T::BecomesTapped(objects)
         | T::Sacrifices { objects, .. } => *objects == src,
@@ -349,7 +349,8 @@ fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
         (T::Leaves(_), T::Leaves(_))
         | (T::LeavesAlive(_), T::LeavesAlive(_))
         | (T::Attacks(_), T::Attacks(_))
-        | (T::AttacksAlone(_), T::AttacksAlone(_))
+        | (T::AttacksAlone(_, Alone::Combat), T::AttacksAlone(_, Alone::Combat))
+        | (T::AttacksAlone(_, Alone::Player), T::AttacksAlone(_, Alone::Player))
         | (T::Blocks(_), T::Blocks(_))
         | (T::BecomesTapped(_), T::BecomesTapped(_)) => true,
         _ => false,
@@ -363,7 +364,7 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
         | T::Leaves(objects)
         | T::LeavesAlive(objects)
         | T::Attacks(objects)
-        | T::AttacksAlone(objects)
+        | T::AttacksAlone(objects, _)
         | T::Blocks(objects)
         | T::BecomesTapped(objects)
         | T::Sacrifices { objects, .. } => Some(objects),
@@ -404,7 +405,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::Step { step, .. } => Class::Step(*step as u8),
         // One engine event, the declaration of attackers, by a creature or by a player, so an
         // alternative pair of these is never provably disjoint (CR 508.1, 508.3a, 603.2c).
-        T::Attacks(_) | T::AttacksAlone(_) => Other(0),
+        T::Attacks(_) | T::AttacksAlone(..) => Other(0),
         T::AttacksDefender { .. } | T::AttacksEnchanted { .. } => Other(0),
         T::AttacksWith { .. } | T::AttacksTogether { .. } => Other(0),
         T::AttacksPlayer { .. } | T::AttacksEachDefender { .. } => Other(0),
@@ -523,7 +524,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::Leaves(f)
         | T::LeavesAlive(f)
         | T::Attacks(f)
-        | T::AttacksAlone(f)
+        | T::AttacksAlone(f, _)
         | T::Blocks(f)
         | T::BlocksAttacker(f)
         | T::BecomesTapped(f)

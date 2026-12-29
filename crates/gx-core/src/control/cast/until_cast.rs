@@ -74,8 +74,9 @@ fn end_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Uses up each of the caster's "the next spell can't be countered" rows that covers the spell `o`
-/// (CR 601.2i, 611.2a: two such rules are both about this spell) and marks the spell.
+/// Uses up each of the caster's "next spell" rows that covers the spell `o` (CR 601.2i, 611.2a: two such
+/// rules are both about this spell), whenever it was cast, and marks the spell when one of them says that
+/// it can't be countered.
 #[cold]
 #[inline(never)]
 fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -83,7 +84,7 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     o: ObjRef,
 ) -> Result<(), StepError> {
     use crate::marks::{link, turn_rule};
-    use gx_prog::player_rule::kind::{CANT_BE_COUNTERED, NEXT_UNCOUNTERABLE};
+    use gx_prog::player_rule::{kind::CANT_BE_COUNTERED, spells};
     if !crate::marks::any_mark(cx.g, link::TURN_RULE_PAGE) {
         return Ok(());
     }
@@ -91,19 +92,14 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some((_, seat, mask, copy)) = turn_rule::spell_at(cx.g, prog, usize::from(o.slot)) else {
         return Ok(());
     };
-    let (id, want) = turn_rule::pack(seat, NEXT_UNCOUNTERABLE, 0);
-    let (mut batch, mut from) = (None, 0);
-    loop {
-        let r = cx.g.regions();
-        let found = crate::marks::used_rows(r.links_free, r.links.len()).find(|&k| {
-            k >= from
-                && r.links.get(k).is_some_and(|x| {
-                    x.link == id && x.value & 0x7F == want && (x.value >> 7) & mask != 0
-                })
-        });
-        let Some(k) = found else {
-            break;
-        };
+    let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)).copied() else {
+        return Ok(());
+    };
+    let types = turn_rule::types_at(prog, (s.status, s.card, s.face));
+    let up = s.status & gx_state::zone::status::FACE_DOWN == 0;
+    let spell = (types, up.then_some((s.card, s.face)));
+    let (mut batch, mut from, mut shield) = (None, 0, false);
+    while let Some(row) = turn_rule::next_row(cx.g, prog, (seat, from), spell) {
         let b = match batch {
             Some(b) => b,
             None => cx.batch()?,
@@ -111,20 +107,44 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         batch = Some(b);
         // Engine point (CR 611.2a): wrong, the rule covers every later spell too.
         if !gx_state::mutant::on("next-uncounterable-not-used-up") {
-            cx.emit_with(&Event::new(K::LinkClear, b).with_c(k as u32), &[])?;
+            used_up(cx, b, row)?;
         }
-        from = k + 1;
+        shield |= row.n & spells::AS_FLASH == 0;
+        from = row.at + 1;
     }
     // CR 707.12: a copy that is cast was cast, so this turn's rule covers it; the mark says so, as a
     // copy put straight on the stack (CR 707.10) never comes here.
-    if batch.is_none() && copy && turn_rule::any(cx.g, seat, CANT_BE_COUNTERED, |n| n & mask != 0) {
-        batch = Some(cx.batch()?);
+    if !shield && copy && turn_rule::any(cx.g, seat, CANT_BE_COUNTERED, |n| n & mask != 0) {
+        shield = true;
     }
-    if let Some(b) = batch {
+    if shield {
+        let b = match batch {
+            Some(b) => b,
+            None => cx.batch()?,
+        };
         let ev = Event::new(K::LinkSet, b)
             .with_a(o.to_u32())
             .with_b(u32::from(link::SPELL_UNCOUNTERABLE) | 1 << 16);
         cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
+}
+
+/// Clears the row, and the creature type beside it.
+fn used_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: u16,
+    row: crate::marks::turn_rule::Next,
+) -> Result<(), StepError> {
+    use crate::marks::link::NEXT_SPELL_TYPE;
+    let r = cx.g.regions();
+    let ty = crate::marks::used_rows(r.links_free, r.links.len()).find(|&k| {
+        r.links
+            .get(k)
+            .is_some_and(|x| x.link == NEXT_SPELL_TYPE && x.owner == row.owner)
+    });
+    for k in [Some(row.at), ty].into_iter().flatten() {
+        cx.emit_with(&Event::new(K::LinkClear, b).with_c(k as u32), &[])?;
     }
     Ok(())
 }

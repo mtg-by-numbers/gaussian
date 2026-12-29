@@ -99,6 +99,7 @@ impl Offer {
         let free = (self.moving.get(i / 64)).is_some_and(|w| w >> (i % 64) & 1 == 0);
         if self.link == AMPLIFY_LINK {
             return s.zone == zone::hand(usize::from(self.seat))
+                && !zone::no_card(s, r.n)
                 && free
                 && self.mine.as_ref().is_some_and(|m| shares(prog, m, &e));
         }

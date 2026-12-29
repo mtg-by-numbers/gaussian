@@ -22,7 +22,7 @@
 use gx_state::event::emit::act_kind;
 use gx_state::event::emit::kind_of;
 use gx_state::event::emit::{NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag};
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, designation, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
@@ -335,6 +335,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         Some(K::Act) if act_kind::counts(ev.cause) => ev.b,
         // CR 603.10a: what the look-back match kept (`carry`).
         Some(K::ZoneMove) => u32::from(x.amount),
+        // CR 701.37c: the X of the ability that made the permanent monstrous.
+        Some(K::Designate) if ev.c() & 0xff == u32::from(designation::MONSTROUS) => ev.c() >> 8,
         _ => 0,
     };
     let amount = u16::try_from(amount).unwrap_or(u16::MAX);

@@ -11,14 +11,15 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{AbilityRow, compile};
 use gx_ir::ability::{Ability, ActCond, Limits};
+use gx_ir::arith::History;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::value::Value;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::Filter as ProgFilter;
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::{Leg, leg, tally};
 use gx_prog::spell_legs;
 
 fn activated(cond: ActCond) -> Ability {
@@ -87,4 +88,46 @@ fn a_counted_maximum_is_a_max_per_turn_leg_with_a_bit() {
     assert_ne!(l.filter, ProgFilter::ANY, "the subtype is tested");
     let fixed = one(ActCond::MaxPerTurn(3));
     assert_eq!((fixed.kind, fixed.n), (spell_legs::MAX_PER_TURN, 3));
+}
+
+/// CR 602.5: a lead of an opponent, a card count asked of everyone, a completed dungeon.
+#[test]
+fn a_lead_everyones_cards_and_a_dungeon_are_legs_of_their_own() {
+    let lands = Filter::Type(CardType::Land);
+    let l = one(ActCond::OpponentLeads { by: 1, filter: lands });
+    assert_eq!((l.kind, l.n), (spell_legs::REQUIRES_OPPONENT, spell_legs::OPP_MORE | 1));
+    let cards = |exact| ActCond::CardsIn { zone: Zone::Hand, n: 2, exact };
+    let own = one(ActCond::Not(Box::new(cards(false))));
+    let l = one(ActCond::SomePlayer(Box::new(ActCond::Not(Box::new(cards(false))))));
+    assert_eq!((l.kind, l.n), (spell_legs::REQUIRES_OPPONENT, own.n | spell_legs::ANYONE));
+    assert_eq!(l.filter, own.filter);
+    let l = one(ActCond::DungeonCompleted);
+    assert_eq!((l.kind, l.n), (leg::REQUIRES_CONTROL, leg::MAX_SPEED | leg::DUNGEON));
+}
+
+/// CR 602.5, 500.4: two counts of the turn in one leg, each with its own comparison and constant.
+#[test]
+fn either_of_two_counts_is_one_leg() {
+    let of = |history, cmp, n| {
+        Box::new(ActCond::TurnHistory { who: PlayerSet::One(PlayerRef::You), history, cmp, n })
+    };
+    let (a, b) = (of(History::LifeGained, Cmp::Ge, 3), of(History::Draws, Cmp::Ge, 2));
+    let (first, second) = (one((*a).clone()), one((*b).clone()));
+    let l = one(ActCond::Either(a, b.clone()));
+    let asked: Vec<_> = tally::asked(&l).collect();
+    let each: Vec<_> = tally::asked(&first).chain(tally::asked(&second)).collect();
+    assert_eq!((l.kind, l.n, asked.len()), (first.kind, first.n, 2));
+    assert_eq!(asked, each);
+    // The bit that says "a tally" in this leg says something else in a leg of another kind.
+    let mut other = gx_prog::spell::Leg { kind: leg::LIFE, ..l };
+    assert_eq!(tally::asked(&other).count(), 0);
+    let opponent = gx_prog::spell::Leg { kind: spell_legs::REQUIRES_OPPONENT, ..l };
+    assert_eq!(tally::asked(&opponent).count(), 2, "an opponent's tally is one too");
+    let everyone = gx_prog::spell::Leg { n: l.n | leg::CARDS_IN, ..opponent };
+    assert_eq!(tally::asked(&everyone).count(), 0);
+    tally::rename(&mut other, |_| Ok::<_, ()>(Some(1))).expect("nothing to name");
+    assert_eq!(other.filter, l.filter);
+    let lands = ActCond::Controls { n: 1, filter: Filter::Type(CardType::Land) };
+    let bad = legs(ActCond::Either(b, Box::new(lands)));
+    assert_eq!(bad.err().as_deref(), Some("compile:activation mode"));
 }

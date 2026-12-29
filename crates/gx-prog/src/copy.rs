@@ -85,6 +85,8 @@ pub struct CopyExcept {
     pub add_keywords: u64,
     /// The other abilities added to the face's (CR 707.9a).
     pub given: [Given; GIVEN],
+    /// The routine of "when you do", for a permanent that enters as this copy (CR 603.12, 707.9e); 0 for none.
+    pub then: u16,
     /// The name id the copy has (CR 707.9b, 201.2), `0` for the copied name.
     pub name: u32,
 }
@@ -101,6 +103,7 @@ impl CopyExcept {
         add_supertypes: 0,
         add_keywords: 0,
         given: [Given::None; GIVEN],
+        then: 0,
         name: 0,
     };
 }

@@ -56,3 +56,15 @@ zone @h graveyard
 zone @h2 hand
 zone @imp graveyard
 decision p1 choose
+
+# The next draws are replaced or not with the rows of the first still held.
+[actions]
+p1 choose 32771
+p1 choose 32771
+p1 choose @b
+p1 choose @h2
+
+[expect]
+zone @l0 graveyard
+zone @h2 graveyard
+count p1 stack 0

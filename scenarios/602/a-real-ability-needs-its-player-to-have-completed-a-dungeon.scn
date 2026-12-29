@@ -1,0 +1,108 @@
+# CR 602.5, 309.7: p1 has a dungeon but has not completed it, so the ability is not offered; once it is completed it is, to p1
+# alone. It exiles cards until one is no land, and p1 casts that one without paying its mana cost.
+scenario a-real-ability-needs-its-player-to-have-completed-a-dungeon
+cites 602.5 309.7
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction dungeon oracle multiplayer
+def "Old Tome" oracle 6ec54d84-7026-45a3-a7d7-37cd5c9a8463
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Old Tome" as @tome
+card p1 battlefield "Gate" as @gate
+card p1 battlefield "Isle" x 24
+card p2 battlefield "Old Tome" as @tome2
+card p2 battlefield "Isle" x 4
+turn p1 main1
+priority p1
+card p1 library "Isle" x 4
+card p1 library "Bear" as @free
+card p1 library "Bear" x 7
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p2 choose done
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+dungeons-completed p1 0
+not-offered activate @tome 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+dungeons-completed p1 1
+offered activate @tome 1
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @tome2 1
+
+[actions]
+p2 pass-to p1 main2
+p1 activate @tome ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @free
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @free battlefield
+controller @free p1

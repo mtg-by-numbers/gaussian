@@ -44,11 +44,12 @@ pub(in crate::lower) mod kept;
 use super::lanes::Answer;
 use super::lanes::entered_ref::ENTERED;
 use super::lanes::m1_thisway::{
-    EFFECT, REMOVERS, Swap, atoms, index, lowered_copy, map_node, mover, with,
+    EFFECT, REMOVERS, Swap, atoms, index, lowered_copy, map_node, with,
 };
 use super::lanes::m1p_delayed::HELD_SET;
 use crate::json::Value;
 use crate::lower::filter::set;
+use crate::lower::results::{ARMS, Place, mover};
 use crate::lower::{Refusal, args, kind, results, shape, untap_next};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
@@ -570,9 +571,6 @@ fn leavers(v: &Value) -> usize {
     }
 }
 
-/// The arms of an `If` or an `Optional`.
-const ARMS: [&str; 3] = ["body", "then", "otherwise"];
-
 /// How many instructions leave a set before the one that reads `n` in the same arm of `x`;
 /// `None` when none reads it.
 fn left_before(x: &Value, n: &Value) -> Option<usize> {
@@ -618,24 +616,6 @@ fn holds(v: &Value, n: &Value) -> bool {
         }
 }
 
-/// The instruction of `x`, or of the arms in it, with result `r`, when its operation is a
-/// mover: its operation. A trigger's own body is not entered.
-fn find(x: &Value, r: i64) -> Option<&Value> {
-    let a = args(x);
-    if kind(x) == Some("Effect") {
-        let op = a.get("operation")?;
-        return (a.get("result").and_then(Value::int) == Some(r)).then_some(op);
-    }
-    // A loop's body runs once for each player or object: no pass's set is the instruction's.
-    if !matches!(kind(x), Some("If" | "Optional" | "ForEachPlayer")) {
-        return None;
-    }
-    ARMS.iter().find_map(|arm| {
-        let ins = a.get(arm)?.get("instructions").and_then(Value::arr)?;
-        ins.iter().find_map(|i| find(i, r))
-    })
-}
-
 /// The effect index and the operation of the instruction that `r` names, before position `j`
 /// of `ins` or (`within`) inside `ins[j]` itself.
 ///
@@ -649,64 +629,23 @@ pub(in crate::lower) fn producer<'a>(
     r: i64,
 ) -> Result<Option<(i64, &'a Value)>, Refusal> {
     let upto = (j + 1).min(ins.len());
-    let Some(i) = ins[..upto].iter().position(|x| find(x, r).is_some()) else {
+    let Some(m) = results::made(&ins[..upto], r).filter(|m| leaves(m.op)) else {
         return Ok(None);
     };
-    let Some(op) = find(&ins[i], r).filter(|o| leaves(o)) else {
-        return Ok(None);
-    };
-    let nested = kind(&ins[i]) != Some("Effect");
-    let one = if i == j {
-        left_before(&ins[i], n) == Some(1)
+    let (nested, within) = (m.place != Place::Alone, m.at == j);
+    let one = if within {
+        left_before(&ins[j], n) == Some(1)
     } else {
-        leavers(&ins[i]) == 1
+        leavers(&ins[m.at]) == 1
     };
-    if (nested && !one) || (!nested && i == j) {
+    if (nested && !one) || (!nested && within) {
         return Ok(None);
     }
-    // CR 608.2d: a choice and the move of what was chosen are one effect.
-    let pick = if !nested && picked(op).is_some_and(|s| i > 0 && chooses(&ins[i - 1], s)) {
-        i - 1
-    } else {
-        i
-    };
-    // A choice among cards just shown lowers from the copy `shown_set` marks, so its effects
-    // are counted there.
-    let shown = match ins[..=i.min(j)].iter().any(shown_choice) {
-        true => match super::lanes::shown_set::marked_copy(&ins[..=i.min(j)]) {
-            Some(copy) => copy,
-            None => return Ok(None),
-        },
-        false => ins[..=i.min(j)].to_vec(),
-    };
-    let paid = nested && i == j && after_payment(ins, j, n);
+    let inside = within.then(|| usize::from(after_payment(ins, j, n)));
     // A prefix that does not lower by itself is another lane's (a look and its take are one
     // effect): that lane reads its own results.
-    let Ok(at) = results::start(&shown[..pick - usize::from(paid)]) else {
-        return Ok(None);
-    };
-    if i < j && results::start(&shown) != Ok(at + 1) {
-        return Ok(None);
-    }
-    Ok(Some((
-        i64::try_from(at).map_err(|_| shape("this way source"))?,
-        op,
-    )))
-}
-
-/// Whether `x` is a choice among the cards of an earlier reveal.
-fn shown_choice(x: &Value) -> bool {
-    fn holds(v: &Value, k: &str) -> bool {
-        match v {
-            Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
-            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-            _ => false,
-        }
-    }
-    let op = args(x)
-        .get("operation")
-        .filter(|o| kind(o) == Some("ChooseObjects"));
-    kind(x) == Some("Effect") && op.is_some_and(|o| holds(o, "Observed"))
+    let at = results::effect_of(ins, &m, inside).ok().flatten();
+    Ok(at.map(|at| (at, m.op)))
 }
 
 /// The result id of the choice or the search whose objects mover `op` moves.
@@ -717,17 +656,12 @@ fn picked(op: &Value) -> Option<i64> {
     args(o).int().filter(|_| kind(o) == Some("Selected"))
 }
 
-/// Whether `x` is the choice of result `s`.
-fn chooses(x: &Value, s: i64) -> bool {
-    find(x, s).is_some_and(|op| kind(x) == Some("Effect") && kind(op) == Some("ChooseObjects"))
-}
-
 /// Whether `op` moved at most one object, one that an earlier instruction of `ins[..=j]`
 /// chose: the object its `Result` names.
 pub(in crate::lower) fn moved_one_choice(ins: &[Value], j: usize, op: &Value) -> bool {
     let Some(s) = picked(op) else { return false };
     let upto = (j + 1).min(ins.len());
-    let Some(by) = ins[..upto].iter().find_map(|x| find(x, s)) else {
+    let Some(by) = results::made(&ins[..upto], s).map(|m| m.op) else {
         return false;
     };
     let one = |k: &str| {
@@ -739,11 +673,8 @@ pub(in crate::lower) fn moved_one_choice(ins: &[Value], j: usize, op: &Value) ->
 
 /// Whether the choice `s` among `ins` picks cards of a player's zone: no token is among them.
 fn picks_cards(ins: &[Value], s: i64) -> bool {
-    ins.iter().any(|x| match find(x, s) {
-        Some(op) if kind(op) == Some("ChooseObjects") => {
-            all_cards(args(op).get("objects").unwrap_or(&Value::Null))
-        }
-        _ => false,
+    results::made(ins, s).is_some_and(|m| {
+        kind(m.op) == Some("ChooseObjects") && args(m.op).get("objects").is_some_and(all_cards)
     })
 }
 
@@ -837,7 +768,7 @@ fn came_from<'a>(ins: &'a [Value], op: &'a Value) -> Option<&'a str> {
     if matches!(kind(op), Some("Destroy" | "Sacrifice")) {
         return Some("Battlefield");
     }
-    let by = picked(op).and_then(|s| ins.iter().find_map(|x| find(x, s)));
+    let by = picked(op).and_then(|s| results::made(ins, s).map(|m| m.op));
     let mut of = args(by.unwrap_or(op)).get("objects")?;
     loop {
         let a = args(of);

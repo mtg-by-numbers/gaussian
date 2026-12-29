@@ -222,10 +222,6 @@ pub enum Effect {
         /// They enter tapped.
         tapped: bool,
     },
-    // M1L-21 (seam M1-IR2)
-    /// Create tokens that enter tapped (CR 111.1, 614.1d): the entry is a
-    /// replacement as they enter, so no "becomes tapped" event occurs.
-    CreateTokensTapped(Box<crate::tokens::CreateTokens>),
     // M1S-11 (seam M1-IR2)
     /// `objects` return to the battlefield under their owners' control when
     /// `until` leaves the battlefield (CR 610.3a).
@@ -553,11 +549,12 @@ pub enum Effect {
     /// (CR 614.1a, 614.6): a turn-duration replacement evaluated live against
     /// each dying permanent, including permanents that enter later in the turn.
     DieExileMatching { objects: Filter },
-    /// Put `set` onto the battlefield under `controller`, attached to `host` (CR 303.4h-i, 110.2a).
+    /// Put `set` onto the battlefield under `controller`, attached to `host` (CR 303.4h-i, 110.2a). One among
+    /// several is chosen by you, no target, as the effect puts it there (CR 608.2d).
     PutAttached {
         set: ObjSet,
         controller: crate::filter::PlayerRef,
-        host: ObjRef,
+        host: AttachHost,
     },
     /// The named player chooses whether the steps happen: "target opponent may ..."
     /// (CR 608.2d; D-LABEL append). The steps name their own players.
@@ -889,6 +886,14 @@ pub enum Effect {
     /// One player rolls dice as one instruction (CR 706.1), whose results are read as the
     /// `Value::Bound`s of [`Dice::keep`].
     RollDice(Box<Dice>),
+    /// One of the two piles that a pick with `pile` made is chosen (CR 700.3).
+    ChoosePile(Box<ChoosePile>),
+    // numbers (appended)
+    /// The object is attached to the player (CR 701.3a, 303.4b). Where it can't enchant that player, or
+    /// already does, nothing happens (CR 303.4j, 701.3b).
+    AttachToPlayer(ObjRef, PlayerRef),
+    /// A secret choice, or the reveal of all of them (CR 101.4).
+    Secret(crate::secret::Secret),
 }
 
 /// Dice that one player rolls in one instruction ([`Effect::RollDice`]).

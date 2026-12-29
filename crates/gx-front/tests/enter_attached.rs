@@ -39,7 +39,10 @@ const SOURCE: &str = r#"{"kind":"Source"}"#;
 fn host_of(v: &Value) -> Result<(ObjRef, bool), String> {
     match effects_of(v)?.as_slice() {
         [Effect::TokensEnter(x)] => match x.state {
-            EnterState::AttachedTo(h) => Ok((h, matches!(x.make, Effect::CreateTokensTapped(_)))),
+            EnterState::AttachedTo(h) => Ok((
+                h,
+                matches!(&x.make, Effect::CreateTokens(k) if k.face.tapped),
+            )),
             s => Err(format!("{s:?}")),
         },
         x => Err(format!("{x:?}")),

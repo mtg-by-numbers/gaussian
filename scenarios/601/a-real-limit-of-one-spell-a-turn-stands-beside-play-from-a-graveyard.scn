@@ -1,0 +1,51 @@
+# p1 can't cast more than one spell each turn and may play lands and cast spells from their graveyard
+# (Oracle id 72177c93; CR 101.2, 601.3). They cast a card from there and then neither the other card there
+# nor the one in their hand is offered, a land from there still is.
+scenario a-real-limit-of-one-spell-a-turn-stands-beside-play-from-a-graveyard
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag cast graveyard prohibition oracle multiplayer
+def "Stand-in Teacher" oracle 72177c93-ed1f-47bd-99a6-ad229a292d46
+def "Stand-in Hymn" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+def "Stand-in Prayer" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Wood Lot" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Teacher"
+card p1 graveyard "Stand-in Hymn" as @hymn
+card p1 graveyard "Stand-in Hymn" as @again
+card p1 graveyard "Wood Lot" as @lot
+card p1 hand "Stand-in Prayer" as @prayer
+mana p1 {W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @hymn grave-limited
+castable-as @again grave-limited
+offered cast @prayer
+playable @lot
+
+[actions]
+p1 cast @hymn as grave-limited
+
+[expect]
+not-offered cast @prayer
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hymn exile
+not-castable-as @again grave-limited
+not-offered cast @prayer
+playable @lot

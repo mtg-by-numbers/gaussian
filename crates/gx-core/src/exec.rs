@@ -60,9 +60,9 @@ pub(crate) mod party_size;
 pub(crate) mod pay;
 mod rand;
 mod route;
-pub(crate) use route::entered_attacker;
 pub(crate) use route::prepare::copy_rows as prepared_copy_rows;
 pub(crate) use route::prepare::remake as remake_prepared_copy;
+pub(crate) use route::{chosen_by, entered_attacker, entered_blocker};
 pub(crate) use route::{exiled_by, is_over, origin, origin_is_over};
 mod seat_ops;
 mod sets;
@@ -477,12 +477,10 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let n = g.regions().n;
-                let (inc, zn, owner) = {
-                    let Some(s) = g.regions().slots.get(si) else {
-                        return Ok(None);
-                    };
-                    (s.incarnation, s.zone, s.owner() as usize)
+                let Some(&s) = g.regions().slots.get(si) else {
+                    return Ok(None);
                 };
+                let (inc, zn, owner) = (s.incarnation, s.zone, usize::from(s.owner()));
                 // CR 701.21a: the sacrificing seat must control the permanent,
                 // by layer 2 (`chars`, D12).
                 let ctl = if op == Opcode::Sacrifice {
@@ -511,7 +509,7 @@ impl<'w> Exec<'w> {
                     ),
                     // CR 701.9a: a discarded card leaves its owner's hand.
                     Opcode::Discard => (
-                        zn == zone::hand(owner),
+                        zn == zone::hand(owner) && !zone::no_card(&s, n),
                         zone::graveyard(owner),
                         Cause::Discard,
                     ),
@@ -734,7 +732,14 @@ impl<'w> Exec<'w> {
             self.kill(a);
             return Ok(());
         };
-        let s = Self::seat(g, raw, pc, op)? as usize;
+        // A sum of damage is the permanent's, every other tally a player's.
+        let sum = raw >= SEAT_LIMIT
+            && gx_prog::spell::tally::sum_of(self.work.derive.prog.history_watches(), Self::imm(c))
+                .is_some();
+        let s = match sum {
+            true => raw as usize,
+            false => Self::seat(g, raw, pc, op)? as usize,
+        };
         gx_prog::spell::tally::assert_read(self.work.derive.prog.tally_reads(), Self::imm(c));
         let source = self.ctx_of(gx_prog::op::Ctx::Source);
         let n = tally::read_for(g, self.work.derive.prog, (s, Self::imm(c)), source)

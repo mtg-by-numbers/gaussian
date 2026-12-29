@@ -48,7 +48,9 @@ the answer of a land that shows a card, so a file with it is refused; since revi
 card's number and was 1 before, so a file with that mark is refused too. Since revision 10 a card's facts word
 says which alternative cost was paid, where it held the place of one of the card's own costs, and that the card
 was discarded this turn, which was mark 0x7E90: a file with either is refused. Since revision 11 nothing reads
-0x7C00, a rule for the rest of the game, so a file with it is refused. When a record changed in the same revision,
+0x7C00, a rule for the rest of the game, so a file with it is refused. Since revision 12 byte 18 of the turn's frame
+counts its main phases; it stays 0 in these files, and only a trigger of a second main phase reads it. When a record
+changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.
 Both ways the script asserts that nothing but the schema, that version and the hash moved.

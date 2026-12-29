@@ -612,6 +612,15 @@ pub(crate) fn moved_to(t: &mut Text<'_>, from: u8, to: u8) -> bool {
     true
 }
 
+/// The set at key `k` is what its register holds from here on: a choice among piles changes which
+/// objects are the pile chosen (CR 700.3).
+pub(crate) fn renewed(k: usize, t: &mut Text<'_>) {
+    let from = t.lines.len();
+    for l in t.this_way.left.iter_mut().filter(|l| l.at == k) {
+        l.from = from;
+    }
+}
+
 /// The set register at key `k`, when no line since changed it.
 pub(crate) fn set_at(k: usize, allow_batched: bool, t: &Text<'_>) -> Result<u8, Refusal> {
     let Some((reg, from)) = t.this_way.first_set(k) else {

@@ -1,0 +1,52 @@
+# The second ability of a real creature (Oracle id 334e83cd-b513-4bd4-89a2-86875667e6c4): each opponent who lost life
+# this turn sacrifices a creature with the greatest power among those they control. p2 has a 4/7 and a 2/2 and
+# loses the 4/7; p3 has two 2/2 and chooses; p4 lost no life and keeps a creature (CR 701.21a). Four seats.
+scenario a-real-dwarf-has-only-opponents-who-lost-life-sacrifice-their-strongest
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag sacrifice oracle multiplayer
+def "Card A" oracle 334e83cd-b513-4bd4-89a2-86875667e6c4
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Big Myr" oracle c53ba31a-ba27-4e17-9a92-311acb1cab29
+
+[setup]
+card p1 battlefield "Card A" as @x
+mana p1 {4}
+card p2 battlefield "Plain Bear" as @a2
+card p2 battlefield "Big Myr" as @b2
+card p3 battlefield "Plain Bear" as @a3
+card p3 battlefield "Plain Bear" as @b3
+card p4 battlefield "Big Myr" as @a4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p1 op LOSE_LIFE p3 1
+p1 activate @x ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @b2
+
+[expect]
+zone @b2 battlefield
+
+[actions]
+p3 choose @b3
+
+[expect]
+decision p1 priority main1
+zone @x graveyard
+zone @a2 battlefield
+zone @b2 graveyard
+zone @a3 battlefield
+zone @b3 graveyard
+zone @a4 battlefield

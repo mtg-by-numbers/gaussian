@@ -18,7 +18,7 @@ use super::MAX_RESULTS;
 use crate::marks::link;
 use crate::replace::ReplError;
 use crate::trigger::layer6;
-use gx_state::event::emit::DEALT_COMBAT;
+use gx_state::event::emit::{DEALT_COMBAT, NOT_BY_EFFECT};
 use gx_state::event::{EmitStore, Event, EventKind as K, counter};
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::{self, ObjRef};
@@ -174,7 +174,9 @@ where
     let hit = if kw & chars::kw::INFECT != 0 {
         Event::new(K::AddCounters, ev.batch)
             .with_seat(to as u8)
+            .with_b(src)
             .with_c(u32::from(counter::POISON) | poison(n) << 8)
+            .with_cause(NOT_BY_EFFECT)
     } else {
         Event::lose_life(ev.batch, loser_of(to, seats), n, src)
     };
@@ -270,7 +272,9 @@ where
     Ok(Some(
         Event::new(K::AddCounters, ev.batch)
             .with_seat(to)
-            .with_c(u32::from(counter::POISON) | u32::from(n) << 8),
+            .with_b(ev.a)
+            .with_c(u32::from(counter::POISON) | u32::from(n) << 8)
+            .with_cause(NOT_BY_EFFECT),
     ))
 }
 

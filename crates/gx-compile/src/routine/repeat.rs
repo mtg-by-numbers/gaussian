@@ -35,7 +35,10 @@ pub(super) fn line(
     }
     let alone = |e: &Effect| match e {
         Effect::CreateTokens(_) | Effect::Proliferate(_) | Effect::AddPart { .. } => true,
-        Effect::KeywordAct(k) => matches!(**k, KeywordAct::TimeTravel | KeywordAct::Did(..)),
+        Effect::KeywordAct(k) => matches!(
+            **k,
+            KeywordAct::TimeTravel | KeywordAct::Did(..) | KeywordAct::ExtraTurn(_)
+        ),
         _ => false,
     };
     if !body.iter().all(alone) {

@@ -7,6 +7,7 @@
 //! | `If { not HasKeywordFamily(Suspend) of the card, then: that EffectOn }` | the same: a card that has suspend gains nothing | 702.62a |
 //! | `EffectOn { subject: EachSpell(type, Cast by you), effects: [SpellEffect / CantBeCountered], until: EndOfTurn }` | `Effect::TurnRule(Rule::SpellsCantBeCountered(type, false))` | 101.2, 611.2c |
 //! | `EffectOn { subject: EachSpell(cast by you, or from your hand), effects: [SpellEffect / Cascade], until: EndOfTurn }` | a delayed trigger on each such cast of the turn | 702.85a, 603.7b |
+//! | `EffectOn { subject: you, effects: [FuturePlayerEffect / the next spell of a filter as though it had flash] }`, or `EffectOn { subject: NextSpell(your next of a filter this turn), effects: [SpellEffect / MayCastAsThoughItHadFlash] }` | `Effect::TurnRule(Rule::NextSpellFlash(filter))` | 601.3e, 611.2a |
 //! | `EffectOn { subject: Objects, effects: [SpellOrPermanentEffect / SetColor], until }` | the continuous effect that sets the colours | 105.3, 611.2c |
 //! | `EffectOn { subject: Objects, effects: [PermanentRule / AttacksEachCombatIfAble], until }` | the continuous effect of `Rule::MustAttack`; until the end of its controller's next combat phase: `Rule::MustAttackThatCombat` | 508.1d, 611.2a |
 //! | `EffectOn { subject, effects: [ExiledCardEffect / IsPlotted] }` | `Effect::ExiledGains(cards, Plotted)` | 702.170d |
@@ -67,7 +68,8 @@ fn gain(a: &Value) -> Option<ExiledGain> {
 
 /// `EffectOn` (CR 702.62a, 702.170d).
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
-    if let Some(e) = shield(a).or_else(|| cascades(a)).or_else(|| lasting(a)) {
+    let one = shield(a).or_else(|| cascades(a)).or_else(|| next_flash(a));
+    if let Some(e) = one.or_else(|| lasting(a)) {
         return e;
     }
     let gain = gain(a).ok_or_else(|| shape("effect on an object"))?;
@@ -103,6 +105,43 @@ fn cascades(a: &Value) -> Option<Result<Effect, Refusal>> {
         return Some(Err(shape("effect on an object duration")));
     }
     Some(super::mech::kw3::cast_grant::cascade_this_turn(each))
+}
+
+/// The controller's next spell of a kind may be cast as though it had flash (CR 601.3e, 611.2a), or
+/// `None`. The release says it of the player, with the spells as an operand, or of the next spell itself.
+fn next_flash(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [term] = field(a, "effects").arr()? else {
+        return None;
+    };
+    let t = args(term);
+    let said = (field(t, "family").str()?, field(t, "form").str()?);
+    let subject = field(a, "subject");
+    let (who, spells) = match said {
+        // CR 701.18b: a land of that kind is a card played too and uses the permission up, which the
+        // rule of the next spell does not see.
+        ("FuturePlayerEffect", "NextCardPlayedThisCanCanBePlayedAsThoughItHadFlash") => {
+            return Some(Err(shape("next card played with flash")));
+        }
+        ("FuturePlayerEffect", "MayCastTheirNextSpellThisTurnAsThoughItHadFlash") => {
+            let [f] = field(t, "operands").arr()? else {
+                return None;
+            };
+            let p = subject.get("Players").filter(|p| kind(p) == Some("One"));
+            (p.map(args), (kind(f) == Some("Filter")).then_some(args(f)))
+        }
+        ("SpellEffect", "MayCastAsThoughItHadFlash") => {
+            let n = subject.get("NextSpell")?;
+            let turn = matches!(n.get("this_turn"), Some(Value::Bool(true)));
+            let anywhere = turn && null(n.get("from"));
+            (n.get("caster"), n.get("spells").filter(|_| anywhere))
+        }
+        _ => return None,
+    };
+    let yours = who.and_then(kind) == Some("AbilityController");
+    let Some(spells) = spells.filter(|_| yours && null(a.get("until"))) else {
+        return Some(Err(shape("effect on an object subject")));
+    };
+    Some(super::filter::filter(spells).map(|f| Effect::TurnRule(Rule::NextSpellFlash(f))))
 }
 
 /// What an object is or must do for a stated time, written as the continuous effect it is (CR 611.2,

@@ -80,6 +80,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Text change on a creature that gained a granted ability: granted text unchanged | 612.3 |
 | Spliced arcane text resolves with the spell; the card stays in hand | 612.10 |
 | "Untapped creatures you control get +1/+1": tapping a creature ends the bonus, untapping it brings it back (`a-static-reaches-only-untapped-creatures`) | 611.3a, 110.5 |
+| A permission to play lands from the top of the library while an opponent controls more lands: equal numbers are not more, and it ends when that opponent leaves (real card) (`a-real-permission-ends-with-the-opponent-who-had-more-lands`; wrong engine `rule-with-nobody-ahead`) | 611.3a |
 | "Commander creatures you control get +1/+1": the commander in the command zone is in no scope, and the bonus follows it onto the battlefield (`a-static-reaches-only-commander-creatures`) | 611.3a, 903.3 |
 | "Creatures attacking you get -1/-0": the one attacking the static's controller loses power; one attacking another seat or a planeswalker does not (`a-static-reaches-only-creatures-attacking-you`) | 611.3a, 508.1b |
 

@@ -26,6 +26,7 @@ use super::{fill, hole, may};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerRef;
 
 /// Compiles `MayOnceEachTurn(steps)` for the ability index the routine was
 /// compiled for (`Text::once`).
@@ -43,6 +44,15 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
             if matches!(&**cast, [Effect::PlayCards(_)]) && !looks.iter().any(casts) =>
         {
             self::cast(looks, cast, idx, c, t)?;
+        }
+        // CR 608.2d: the pick list is the question, and one picked is the yes.
+        [Effect::ChoosePermanent(PlayerRef::You, set), rest @ ..] if !rest.is_empty() => {
+            // Two wrong compiles (scenario mutants, CR 603.2h): the mark is never written, or the offer writes it.
+            let mark = (!crate::toggle::on("chosen-copy-never-spends-the-turn")).then_some(idx);
+            if crate::toggle::on("chosen-copy-refused-spends-the-turn") {
+                t.lines.push(format!("ONCE_MARK #{idx}"));
+            }
+            super::may_choose_permanent(set, rest, mark, c, t)?;
         }
         _ if steps.iter().any(casts) => return Err("engine:once each turn of a cast".into()),
         _ => may::line_once(steps, Some(idx), None, c, t)?,

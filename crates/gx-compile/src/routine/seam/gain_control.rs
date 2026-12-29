@@ -25,6 +25,15 @@ fn add(t: &mut Text<'_>, part: usize, obj: String, target_0: bool, seat: u8, sav
     t.lines.push(format!("LOAD r0, r{sv}"));
 }
 
+/// What is true of the permanent `on` while a player may gain control of it (CR 400.7): it is on the
+/// battlefield, the object it was.
+pub(in crate::routine) fn there(on: ObjRef) -> Filter {
+    Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::SameObject(on),
+    ])
+}
+
 /// Compiles `Effect::GainControlThen(to, on, then)` into `t`.
 pub(in crate::routine) fn line(
     to: PlayerRef,
@@ -60,12 +69,11 @@ fn gains(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let there = Filter::Zone(Zone::Battlefield);
     let member = on == ObjRef::EventSubject;
     let live = if member {
-        filter_ref(c, &there, t)?
+        filter_ref(c, &Filter::Zone(Zone::Battlefield), t)?
     } else {
-        filter_ref(c, &Filter::AllOf(vec![there, Filter::SameObject(on)]), t)?
+        filter_ref(c, &there(on), t)?
     };
     let mark = t.next;
     let who = player(&to, t)?;

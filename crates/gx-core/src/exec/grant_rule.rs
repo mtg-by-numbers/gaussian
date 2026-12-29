@@ -26,8 +26,10 @@ use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
 use super::At;
+use crate::marks::link::NEXT_SPELL_TYPE;
 use crate::marks::turn_rule::{self, pack};
-use gx_prog::player_rule::UNTIL_NEXT_TURN;
+use gx_prog::player_rule::kind::NEXT_SPELL;
+use gx_prog::player_rule::{UNTIL_NEXT_TURN, spells};
 use gx_state::store::ObjRef;
 
 impl Exec<'_> {
@@ -65,6 +67,22 @@ impl Exec<'_> {
         };
         let (turn, value) = pack(seat, kind as u8, n as u8);
         let value = value | if until { turn_rule::UNTIL_TURN } else { 0 };
+        // CR 607.2d: a rule about the next spell of "the chosen type" keeps the type beside it; with none
+        // chosen there is no such rule.
+        if kind == u16::from(NEXT_SPELL) && n & spells::SET == 0 {
+            let mut cx = gx_prog::filter::FilterCx {
+                source: slot(Ctx::Source),
+                ..Default::default()
+            };
+            crate::chosen::fill_ability(g, &mut cx, self.stack_obj);
+            if cx.chosen_type == 0 {
+                return Ok(());
+            }
+            let ty = Event::new(K::LinkSet, 1)
+                .with_a(owner)
+                .with_b(u32::from(NEXT_SPELL_TYPE) | u32::from(cx.chosen_type) << 16);
+            self.stage(ty, pc)?;
+        }
         let ev = Event::new(K::LinkSet, 1)
             .with_a(owner)
             .with_b(u32::from(turn) | (u32::from(value) << 16))

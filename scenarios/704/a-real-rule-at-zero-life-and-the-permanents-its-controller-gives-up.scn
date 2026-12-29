@@ -1,0 +1,80 @@
+# p1 doesn't lose the game for having 0 or less life, and sacrifices a permanent for each 1 life they lose
+# (Oracle id 600b9ab8). 3 damage takes them from 1 to -2, and they stay (CR 704.5a): they give up three of
+# their own permanents, never one of p2 (CR 701.17a), and the rule is not among them. 3 more damage, and
+# they have two permanents left: both go, the rule with them, and p1 loses the game.
+scenario a-real-rule-at-zero-life-and-the-permanents-its-controller-gives-up
+cites 704.5a 701.17a
+source cr-rule 704.5a
+seats 4
+format commander
+tag sba life sacrifice player keyword oracle multiplayer
+def "Stand-in Lich" oracle 600b9ab8-36dc-4f02-b48c-091348d132ac
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Lich" as @lich
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Bear" as @d
+card p2 battlefield "Stand-in Bear" as @theirs
+card p2 hand "Stand-in Spark" as @spark
+card p2 hand "Stand-in Spark" as @again
+life p1 1
+mana p2 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spark target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 -2
+alive p1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered choose @theirs
+offered choose @lich
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose @c
+
+[expect]
+zone @a graveyard
+zone @c graveyard
+zone @d battlefield
+alive p1
+
+[actions]
+p2 cast @again target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @lich
+p1 choose @d
+
+[expect]
+lost p1
+zone @theirs battlefield

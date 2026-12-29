@@ -7,6 +7,7 @@
 //! Cost: one program flag test per precombat main phase when no face has a
 //! chapter ability.
 
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -66,6 +67,7 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let ev = Event::new(K::AddCounters, 0)
             .with_a(o.to_u32())
             .with_c(1 << 8 | u32::from(kind))
+            .with_cause(NOT_BY_EFFECT)
             .with_seat(a as u8);
         stage(cx, n, ev)?;
         n += 1;

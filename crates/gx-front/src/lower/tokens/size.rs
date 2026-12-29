@@ -7,7 +7,7 @@
 //!
 //! The number is read once, as the token is made, after any earlier
 //! instruction of the same effect (a count of what "was destroyed this way"
-//! reads that instruction's result, CR 608.2c). Only an untapped token of one
+//! reads that instruction's result, CR 608.2c). Only a token of one
 //! player qualifies; the caller says so with `plain`. The two
 //! numbers are read together, power first; a constant side is a number too
 //! (a 1/X token). A size where `plain` is false, or a number the shared number

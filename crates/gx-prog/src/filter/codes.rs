@@ -163,9 +163,15 @@ pub mod prop {
     /// How many times the resolving activated ability was activated this turn (CR 602.2, 602.5b);
     /// the operand is not read ([`crate::spell::names_activations`]).
     pub const ACTIVATED_THIS_TURN: u8 = 56;
+    /// What the players secretly chose for the resolving object, once revealed (CR 101.4): the high byte says what
+    /// is asked ([`super::secret`]). No value when there is no such answer.
+    pub const SECRET: u8 = 57;
     /// The names of the object in one word ([`crate::table::name::both`]; CR 201.2, 709.5), as it is or
     /// as it last existed (CR 608.2h); 0 for an object without a name.
     pub const NAMES: u8 = 58;
+    /// How many creatures crewed the permanent this turn (CR 702.122b, 702.122c), those that have left
+    /// the battlefield too (CR 608.2h).
+    pub const CREWED_BY: u8 = 59;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
@@ -192,6 +198,22 @@ pub mod prop {
         ENDURING_STORY,
         START_LIFE,
     ];
+}
+
+/// The high byte of `GET ... #SECRET` ([`prop::SECRET`]), and `REVEAL_ANSWERS`' operand.
+pub mod secret {
+    /// The answer of the seat the operand names; its first, had it more than one.
+    pub const OF_SEAT: u8 = 0;
+    /// The highest answer; the operand isn't read.
+    pub const MOST: u8 = 1;
+    /// The lowest answer; the operand isn't read.
+    pub const LEAST: u8 = 2;
+    /// How many answers are the one the operand holds.
+    pub const HOW_MANY: u8 = 3;
+    /// `REVEAL_ANSWERS`: every player sees every answer now.
+    pub const SHOW: u16 = 0;
+    /// `REVEAL_ANSWERS`: the resolution is done with them.
+    pub const FORGET: u16 = 1;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in
@@ -265,6 +287,8 @@ pub mod values {
     pub const PLANESWALKER_TYPES: u8 = 11;
     /// The names of their unlocked doors (CR 709.5, 709.5j).
     pub const DOOR_NAMES: u8 = 12;
+    /// The size of the largest group with a card type in common (CR 205.2a).
+    pub const ONE_CARD_TYPE: u8 = 13;
     /// Set beside a code: the routine's own source is left out ("other").
     pub const OTHER: u8 = 0x80;
     /// Set beside a code: the members of a set register are counted, not the objects a filter
@@ -299,7 +323,7 @@ pub mod values {
             false => None,
         };
         let most = if set.is_some() { REGISTERS } else { 1 };
-        if prop > DOOR_NAMES || reg >= most {
+        if prop > ONE_CARD_TYPE || reg >= most {
             return None;
         }
         Some(Asked {

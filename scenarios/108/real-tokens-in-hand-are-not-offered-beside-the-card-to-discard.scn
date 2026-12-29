@@ -1,0 +1,43 @@
+# A creature spell cast free wants a card discarded (Oracle id 9bc5ed59-ae13-40df-94b9-c56c32673857), with two
+# returned tokens and one card in hand: the card is what is discarded, and no token is offered (CR 108.2).
+scenario real-tokens-in-hand-are-not-offered-beside-the-card-to-discard
+cites 108.2
+source cr-rule 108.2
+seats 2
+format duel
+tag token discard cast oracle
+def "Stand-in Free" oracle a1cdcb8c-1e12-4d39-aa4a-db678a80df9c
+def "Stand-in Orc" oracle 9bc5ed59-ae13-40df-94b9-c56c32673857
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Free" as @s
+mana p1 {3}{U}{U}
+card p1 battlefield "Stand-in Bear" token as @t
+card p1 battlefield "Stand-in Brute" token as @u
+card p1 hand "Stand-in Orc" as @h
+card p1 hand "Stand-in Land" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @t target @u
+p1 pass
+p2 pass
+p1 choose @h
+
+[expect]
+offered choose @l
+not-offered choose @t
+not-offered choose @u
+
+[actions]
+p1 choose @l
+
+[expect]
+zone @l graveyard
+zone @h stack

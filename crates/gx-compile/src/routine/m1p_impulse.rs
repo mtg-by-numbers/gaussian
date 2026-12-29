@@ -10,7 +10,7 @@
 //! (`gx_core::control::cast::origin::exile_permit`). The op exiles the top `n`
 //! cards (all there are when the library is shorter, CR 121.6a) and marks each
 //! for the player. The count is a constant, X or a count of objects (read as
-//! the op runs); a bound or shared number refuses `engine:impulse amount`, as
+//! the op runs), or a number kept before; a shared number refuses `engine:impulse amount`, as
 //! does a negative constant; a mana ability refuses `engine:impulse in a mana
 //! ability` (it exiles a card from a library); `choose_one` refuses
 //! `engine:impulse choose one` until a lane builds the choice (the release has
@@ -143,7 +143,7 @@ fn emit(
     // (`gx-core::exec::m1p_impulse`).
     let n = match n {
         Value::Fixed(k) => format!("#{k}"),
-        Value::Bound(_) | Value::Share(_) | Value::Kicks | Value::When(..) => {
+        Value::Share(_) | Value::Kicks | Value::When(..) => {
             return Err("engine:impulse amount".into());
         }
         other => crate::routine::value::amount(other, c, t)?,

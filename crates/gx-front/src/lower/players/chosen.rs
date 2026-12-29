@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `ChooseValue { kind: Player, choosers: One(p), options: [Players(All or OpponentsOf(p))], count: Exactly 1 }` | [`KeywordAct::ChosePlayer`]; in the instructions after it "the chosen player" (`Chosen`) is [`PlayerRef::Bound`], up to the next such choice |
 //! | `ChooseAtRandom { kind: Player, options: [the same] }` | the same with `at_random`: nobody chooses |
-//! | `ChooseObjects`, `CreateContinuousEffect` or `Move` with one `OneOf(All or OpponentsOf(p))` ("an opponent chooses", "an opponent gains control") | the same choice by the controller, then the instruction with that player |
+//! | `ChooseObjects`, `CreateContinuousEffect` or `Move` with one `OneOf(All or OpponentsOf(p))` ("an opponent chooses", "an opponent gains control"), or a `SeparatePiles` one of them makes | the same choice by the controller, then the instruction with that player |
 //! | the same with `OneOf(One(p))` | the instruction with `p` |
 //! | `GiveControl { players: OpponentsOf(p) or All, objects: One(the source or a target) }` | the same choice, then [`Effect::GainControlThen`] to that player; `players: One(p)` is no choice (CR 613.1b, 611.2a) |
 //! | `SetController(Extreme { highest, players: All })` (control goes to the player ahead of all the others) | a loop over the players in which the one with more than each other ([`Cond::Leads`]) gains it (CR 102.1, 608.2h) |
@@ -21,8 +21,9 @@ use crate::json::Value;
 use crate::lower::filter::{obj_ref, player_ref, player_set};
 use crate::lower::{Refusal, args, kind, shape, statics::is_inert};
 use gx_ir::effect::{Effect, KeywordAct};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
+use gx_ir::library::{Chosen, Library};
 use gx_ir::players::{ForEach, Seats};
 
 /// The first binding number of a chosen player: past every loop's.
@@ -146,7 +147,12 @@ fn holds(v: &Value, k: &str) -> bool {
 }
 
 /// The operations whose acting player [`rest`] lets the controller pick.
-const BY_ONE_OF: [&str; 3] = ["ChooseObjects", "CreateContinuousEffect", "Move"];
+const BY_ONE_OF: [&str; 4] = [
+    "ChooseObjects",
+    "CreateContinuousEffect",
+    "Move",
+    "SeparatePiles",
+];
 
 /// The sets of the `OneOf`s in `v`, in the order they are met.
 fn one_ofs<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
@@ -179,7 +185,48 @@ fn pick(chooser: Option<PlayerRef>, from: &Value, binding: u8) -> Result<Effect,
         chooser: chooser.unwrap_or(PlayerRef::You),
         from,
         at_random: chooser.is_none(),
+        gains: None,
     })))
+}
+
+/// The choice `first` with what it is for, when the one thing done with the chosen player (`next`) is that
+/// they gain control of a permanent, or that cards come onto the battlefield under their control (CR 608.2d).
+/// Only the instruction that chooses names the player, so none after it reads the choice ([`rest`]).
+fn made_for(first: &mut Effect, next: Option<&Effect>) {
+    let Effect::KeywordAct(k) = first else {
+        return;
+    };
+    let KeywordAct::ChosePlayer { binding, gains, .. } = &mut **k else {
+        return;
+    };
+    let by = PlayerRef::Bound(*binding);
+    *gains = match next {
+        Some(Effect::GainControlThen(p, on @ (ObjRef::Source | ObjRef::Target(_)), _))
+            if *p == by =>
+        {
+            Some(ObjSet::One(*on))
+        }
+        Some(Effect::Library(l)) => match &**l {
+            Library::Put {
+                from: Chosen::Set(s),
+                controller,
+                ..
+            } if *controller == by => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+}
+
+/// The player `v` names, and before that the controller's choice when it is one of a set (CR 608.2d):
+/// the choice is the effect `base` of the body.
+pub(crate) fn one_of(v: &Value, base: usize) -> Result<(Option<Effect>, PlayerRef), Refusal> {
+    if kind(v) != Some("OneOf") || kind(args(v)) == Some("One") {
+        return Ok((None, player_ref(v)?));
+    }
+    let binding = u8::try_from(FIRST + base).map_err(|_| shape("chosen player"))?;
+    let first = pick(Some(PlayerRef::You), args(v), binding)?;
+    Ok((Some(first), PlayerRef::Bound(binding)))
 }
 
 /// The effects of a `GiveControl` with arguments `a`: control of the source or of one target goes to
@@ -238,6 +285,11 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
         for (o, c) in ins[from..].iter().zip(list) {
             crate::fields::read_rewritten(since, o, c);
         }
+        if look(|| chooses_player(inst)) == Some(false)
+            && let [first, rest @ ..] = &mut out[..]
+        {
+            made_for(first, rest.first());
+        }
         Ok(out)
     };
     if look(|| chooses_player(inst))? {
@@ -261,6 +313,10 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
     let set = look(|| {
         let mut sets = Vec::new();
         BY_ONE_OF.iter().find_map(|k| op(inst, k))?;
+        // CR 608.2c: who chooses a pile is named with the piles made (`lanes::pick_set`).
+        if op(inst, "SeparatePiles").is_some_and(|a| kind(at(a, "chooser")) == Some("OneOf")) {
+            return None;
+        }
         one_ofs(inst, &mut sets);
         <[&Value; 1]>::try_from(sets).ok().map(|[s]| s)
     })??;

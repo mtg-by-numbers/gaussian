@@ -36,8 +36,8 @@ fn land_plays(plays: u32, evaluation: &str) -> String {
     )
 }
 
-/// A creature with one activated ability: `{T}: <the effect>`.
-fn tapper(effect: &str) -> String {
+/// A creature with one activated ability: `{T}: <the operation>`.
+fn tapper(operation: &str) -> String {
     format!(
         r#"{{
             "characteristics": {{
@@ -53,7 +53,7 @@ fn tapper(effect: &str) -> String {
                     "announcement": {{"modes": null, "targets": []}},
                     "body": {{"instructions": [{{
                         "kind": "Effect",
-                        "args": {{"operation": {{"kind": "CreateContinuousEffect", "args": {effect}}}, "result": 4294967295}}
+                        "args": {{"operation": {operation}, "result": 4294967295}}
                     }}]}},
                     "cost": {{"parts": ["TapSymbol"]}},
                     "limits": {{
@@ -72,7 +72,14 @@ fn tapper(effect: &str) -> String {
     )
 }
 
+/// What `{T}: <the continuous effect>` lowers to.
 fn effect_of(effect: &str) -> Result<Vec<Effect>, String> {
+    operation(&format!(
+        r#"{{"kind": "CreateContinuousEffect", "args": {effect}}}"#
+    ))
+}
+
+fn operation(operation: &str) -> Result<Vec<Effect>, String> {
     let rec = FaceRec {
         oracle_id: "00000000-0000-0000-0000-000000000000".into(),
         name: "Ossuary Warden".into(),
@@ -83,7 +90,7 @@ fn effect_of(effect: &str) -> Result<Vec<Effect>, String> {
         face_index: 0,
         printed_pt: "Known".into(),
         meld: None,
-        card: json(&tapper(effect)),
+        card: json(&tapper(operation)),
     };
     let card = lower::lower(&rec)?;
     let Ability::Activated { body, .. } = &card.abilities[0] else {
@@ -291,4 +298,28 @@ fn a_ban_on_a_shared_mana_value_needs_the_spell_cast() {
     };
     assert!(ban("ManaValues").is_err());
     assert!(ban("Colors").is_err());
+}
+
+/// The next sorcery spell may be cast as though it had flash (CR 601.3e, 611.2a). The next sorcery CARD
+/// PLAYED is another rule: a land of a kind is played too and would use it up (CR 701.18b), so it refuses
+/// by name.
+#[test]
+fn the_next_spell_takes_flash_and_the_next_card_played_refuses() {
+    use gx_ir::filter::{CardType, Filter};
+    let next = |form: &str| {
+        let term = format!(
+            r#"{{"kind": "Term", "args": {{"family": "FuturePlayerEffect", "form": "{form}",
+                "operands": [{{"kind": "Filter", "args": {{"kind": "CardType", "args": "Sorcery"}}}}]}}}}"#
+        );
+        operation(&format!(
+            r#"{{"kind": "EffectOn", "args": {{"effects": [{term}], "until": null, "subject":
+                {{"Players": {{"kind": "One", "args": {{"kind": "AbilityController"}}}}}}}}}}"#
+        ))
+    };
+    assert_eq!(
+        next("MayCastTheirNextSpellThisTurnAsThoughItHadFlash"),
+        Ok(vec![Effect::TurnRule(Rule::NextSpellFlash(Filter::Type(CardType::Sorcery)))])
+    );
+    let played = next("NextCardPlayedThisCanCanBePlayedAsThoughItHadFlash");
+    assert!(played.is_err_and(|e| e.contains("next card played with flash")));
 }

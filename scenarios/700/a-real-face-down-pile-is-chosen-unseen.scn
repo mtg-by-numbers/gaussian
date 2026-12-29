@@ -1,0 +1,68 @@
+# 78bed291: p1 looks at four cards and puts two face up, which everybody sees. p3 chooses the face-down pile: it
+# goes to the hand of p1 and stays unknown to the others, and the face-up pile goes to the graveyard.
+scenario a-real-face-down-pile-is-chosen-unseen
+cites 700.3 701.20a
+source cr-rule 700.3
+seats 4
+format commander
+tag pile oracle multiplayer
+def "Card A" oracle 78bed291-0ec7-466f-bc7a-9dae7d0b56ae
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 library "Card B" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Card B" as @c4
+card p1 library "Card B" as @c5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+known @c1 p1
+not-known @c1 p3
+not-known @c4 p2
+offered choose @c4
+offered choose done
+not-offered choose @c5
+[actions]
+p1 choose @c1
+p1 choose @c2
+p1 choose done
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+[actions]
+p1 choose p3
+[expect]
+decision p3 choose
+known @c1 p3
+known @c2 p2
+not-known @c3 p3
+not-known @c4 p3
+not-known @c4 p2
+zone @c3 library
+[actions]
+p3 choose 0
+[expect]
+decision p1 priority
+zone @c3 hand
+zone @c4 hand
+not-known @c3 p3
+not-known @c4 p2
+zone @c1 graveyard
+zone @c2 graveyard

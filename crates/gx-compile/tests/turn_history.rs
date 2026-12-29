@@ -757,3 +757,30 @@ fn event_subject_watched_and_turn_history_compile_with_event_seat() {
         spell::turn_history(tally::LIFE_LOST | tally::EVENT_SEAT, gxcmp::GE, 1)
     );
 }
+
+/// CR 120.3, 608.2h, 109.4: the damage dealt to an object is read of the object, and what one player's
+/// sources dealt the ability's own source of that player; of another object it refuses by name. The
+/// filter may name the damaged permanent there, and in no other watch.
+#[test]
+fn damage_dealt_to_an_object_is_read_of_it_or_of_a_player() {
+    use gx_ir::filter::ObjRef;
+    let st = Subtypes::default();
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let of = |to, by, from: &Filter| {
+        let e = Expr::DealtTo { to, by, from: Box::new(from.clone()) };
+        let life = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Expr(Box::new(e)));
+        compile(&Body { effects: vec![life], ..Body::default() }, &st)
+    };
+    let local = tally::watch_local(0);
+    for by in [None, Some(PlayerRef::You)] {
+        let c = of(ObjRef::Source, by, &other).expect("compiles");
+        assert_eq!(c.watches.len(), 1);
+        assert_eq!(c.watches[0].edge, tally::edge::DEALT_TO);
+        assert!(reads(&c, local), "{:?}", c.ops);
+    }
+    let err = of(ObjRef::AttachedToSource, Some(PlayerRef::You), &Filter::Any).expect_err("refuses");
+    assert!(err.contains("damage dealt to another object"), "{err}");
+    let entered = Expr::Watched { edge: WatchEdge::Entered, filter: Box::new(other) };
+    let k = Cond::Compare(Value::Expr(Box::new(entered)), Cmp::Ge, Value::Fixed(1));
+    assert!(compile(&intervening(k), &st).is_err());
+}

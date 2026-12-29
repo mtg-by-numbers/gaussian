@@ -694,9 +694,27 @@ fn clear_arrivals<
     Ok(())
 }
 
+/// How many permanents were tapped to crew `of` this turn (CR 702.122b): one row for each pair, which
+/// stays when the creature leaves (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn crewed_by<B: ?Sized>(r: &gx_state::event::emit::Regions<'_, B>, of: u32) -> u32 {
+    let rows = crate::marks::used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i));
+    let tag = crate::trigger::link::tag(of);
+    let theirs = rows.filter(|x| x.link == crate::marks::link::CREWED && x.value == tag);
+    // Engine point (CR 608.2h): wrong, a creature that has left is not counted.
+    let here = gx_state::mutant::on("crewed-by-those-still-there");
+    let there = |x: &&gx_state::store::d05_cast_resolve::LinkedAbilityRecord| {
+        !here
+            || gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(x.owner))
+                .is_some()
+    };
+    theirs.filter(there).count() as u32
+}
+
 /// `GET` of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
 /// 601.2a): gift promised or given, alternative cost paid, renowned, monstrous and
-/// the zone cast from; `None` for any other property.
+/// the zone cast from, and of what crewed it (CR 702.122b); `None` for any other property.
 pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
@@ -704,6 +722,9 @@ pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     p: u8,
 ) -> Option<u32> {
     use gx_prog::filter::prop;
+    if p == prop::CREWED_BY {
+        return Some(crewed_by(&g.regions(), v));
+    }
     let flag = matches!(
         p,
         prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::MONSTROUS | prop::CAST_FROM

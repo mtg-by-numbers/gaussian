@@ -1,0 +1,54 @@
+# The Aura token that a real creature (Oracle id 64c986f0-e786-419c-9b51-8c316c8fae0e) makes is on p2's creature, which attacks p3 and is removed from combat while the trigger waits. It is on the battlefield and attacks nobody, so it gets nothing and its controller loses 2 life (CR 506.4).
+scenario a-real-aura-drains-for-a-creature-removed-from-combat
+cites 608.2h 506.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger token attach lki oracle multiplayer
+def "Stand-in Obligator" oracle 64c986f0-e786-419c-9b51-8c316c8fae0e
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Obligator" as @scriv
+card p2 battlefield "Ash Bear" as @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scriv p4
+p1 choose target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @host p3
+p1 op REMOVE_FROM_COMBAT @host
+
+[expect]
+stack 1
+zone @host battlefield
+out-of-combat @host
+life p2 40
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+power @host 3
+life p2 38

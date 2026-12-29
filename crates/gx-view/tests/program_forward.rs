@@ -513,6 +513,7 @@ impl Program for NonDefault {
     fn has_first_counter(&self) -> bool { true }
     fn has_activated_trigger(&self) -> bool { true }
     fn has_miracle(&self) -> bool { true }
+    fn gives_split_second(&self) -> bool { false }
     fn miracle(&self, _: u16, _: u8) -> bool { true }
     fn has_restricted_mana(&self) -> bool {
         true
@@ -732,6 +733,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);
     assert!(p.has_madness() && p.madness_x(0, 0) == 1);
     assert!(p.has_miracle() && p.miracle(0, 0));
+    assert!(!p.gives_split_second());
     assert!(p.has_first_tap() && p.has_first_counter() && p.has_activated_trigger());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     assert!(p.has_restricted_mana());

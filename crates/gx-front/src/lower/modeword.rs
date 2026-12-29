@@ -5,7 +5,7 @@ use super::lanes::m1_t4::{
     Allow, MAX_TARGETS, Var, field_mut, fixed_places, rewrite, spread_specs, var_of,
 };
 use crate::json::Value;
-use gx_ir::effect::{TargetCount, TargetTotal};
+use gx_ir::effect::{TargetCount, TargetTotal, TotalCap, TotalProp};
 use gx_ir::filter::Relation;
 
 /// Spread announcement, body, up-to places, per-player seat filters, fixed
@@ -77,11 +77,15 @@ pub fn spread_mode(
     };
     let spread = spread_specs(specs, allow, room.unwrap_or(MAX_TARGETS))?;
     // CR 601.2c: a total bounds no count, so "any number" with one that shares the
-    // eight places could leave a legal choice unoffered: refuse it here.
+    // eight places could leave a legal choice unoffered: refuse it here. Targets of different
+    // players are at most one a player: seven are one of each opponent at the largest table.
     let short = |(start, places, var): (u8, u8, Var)| {
-        var == Var::Any
-            && usize::from(places) < MAX_TARGETS
-            && spread.totals.iter().any(|t| t.start == start)
+        let least = |t: &TargetTotal| {
+            let a_player = (t.prop, t.cap) == (TotalProp::Controller, TotalCap::Apart);
+            MAX_TARGETS - usize::from(a_player)
+        };
+        let mut own = spread.totals.iter().filter(|t| t.start == start);
+        var == Var::Any && own.any(|t| usize::from(places) < least(t))
     };
     if spread.var.is_some_and(short) {
         return None;

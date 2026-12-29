@@ -12,7 +12,7 @@
 
 use gx_prog::part::{self, Does, Part, To, flag, from};
 use gx_prog::spell::{Ability, Leg};
-use gx_state::event::emit::CYCLED;
+use gx_state::event::emit::{CYCLED, NOT_BY_EFFECT};
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant;
@@ -190,7 +190,7 @@ fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // Mutant: the blight puts one counter whatever its count.
         let one = mutant::on("cast-blight-one-counter");
         let word = u32::from(MINUS_ONE) | u32::from(if one { 1 } else { n }) << 8;
-        let ev = Event::new(EventKind::AddCounters, 0);
+        let ev = Event::new(EventKind::AddCounters, 0).with_cause(NOT_BY_EFFECT);
         // Mutant: the blight puts no counter.
         let puts = !mutant::on("blight-cost-no-counters");
         return puts.then(|| ev.with_a(o.to_u32()).with_c(word));

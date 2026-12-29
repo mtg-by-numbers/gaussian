@@ -195,7 +195,15 @@ fn asked<G: EmitStore>(
         super::mixed::referred(&refs).for_each(&mut note);
     } else {
         let held = zone::segment(r.order, r.zones, r.index, field);
-        held.iter().for_each(|&i| note(usize::from(i)));
+        for &i in held {
+            // CR 108.2: a copy or token off the battlefield and stack is no card.
+            if r.slots
+                .get(usize::from(i))
+                .is_some_and(|sl| !zone::no_card(sl, r.n))
+            {
+                note(usize::from(i));
+            }
+        }
     }
     ask
 }

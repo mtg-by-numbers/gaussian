@@ -16,6 +16,7 @@
 
 use gx_prog::filter::atom::ANY_COUNTER;
 use gx_prog::spell::{Ability, Leg, leg};
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -251,7 +252,10 @@ fn take_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// its payer in `seat`: the player who pays a cost removes or puts the
 /// counters (CR 602.2b, 118.3, 122.6).
 pub(super) fn named(ev: Event, by: By) -> Event {
-    let ev = ev.with_b(by.src);
+    let ev = match ev.event_kind() {
+        Some(K::AddCounters) => ev.with_b(by.src).with_cause(NOT_BY_EFFECT),
+        _ => ev.with_b(by.src),
+    };
     // Engine point (`gx-scenario` `eng_counter_putter`): the row names no payer,
     // so "you remove" hears the active player.
     if gx_state::mutant::on("counter-cost-names-no-payer") {

@@ -11,9 +11,11 @@
 //! | `Rule::NoMaxHandSize` | [`kind::HAND_SIZE`] | 402.2 | built |
 //! | `Rule::HandSizeBy(n)` | [`kind::HAND_SIZE`], `n` | 402.2 | built |
 //! | `Rule::HandSizeIs(v)` | [`kind::HAND_SIZE_IS`], `n`, or [`kind::HAND_SIZE_LESS`] a count | 402.2, 613.11 | built (0 to 31; a condition too; any other number refuses `engine:hand size number`) |
-//! | `Rule::CantActivateSome(which, f)` | [`kind::CANT_ACTIVATE`], the sources in the filter | 602.5 | built |
+//! | `Rule::KeepsAtZeroLife` | [`kind::KEEPS_AT_ZERO_LIFE`] | 704.5a, 101.2 | built (a condition refuses `engine:player rule scope`) |
+//! | `Rule::CantActivateSome(which, f)` | [`kind::CANT_ACTIVATE`], the sources in the filter | 602.5 | built (during combat too) |
 //! | `Rule::LoyaltyMay(l, f)` | [`kind::LOYALTY_GRANT`], `n` a [`loyalty`], the permanents in the filter | 606.3 | built (a condition too) |
 //! | `Rule::CantCrew` | [`kind::CANT_CREW`], the creatures in the filter | 702.122d | built |
+//! | `Rule::CrewsByToughness`, `Rule::SaddlesByToughness` | [`kind::TAPS_BY_TOUGHNESS`], `n` a [`by_toughness`], the creatures in the filter | 702.122a, 702.171a | built |
 //! | `Rule::CantBeAttached(a)` | [`kind::CANT_BE_ATTACHED`] | 301.5, 303.4c | built (of the permanent itself, or of what it is attached to) |
 //! | `Rule::CantBeTargeted(f)` | [`kind::CANT_BE_TARGETED`], `f` in a condition row | 115.1, 101.2 | built |
 //! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (1 to 31; a condition on the seat too) |
@@ -47,7 +49,7 @@ use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
-use gx_prog::player_rule::{PlayerRule, from_exile, gate, kind, loyalty, ward, whom};
+use gx_prog::player_rule::{PlayerRule, by_toughness, from_exile, gate, kind, loyalty, ward, whom};
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
 const fn of_kind(kind: u8, n: u8) -> PlayerRule {
@@ -83,6 +85,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             },
             Rule::HandSizeBy(n) => of_kind(kind::HAND_SIZE, *n as u8),
             Rule::HandSizeIs(v) => hand_size(v)?,
+            Rule::KeepsAtZeroLife => of_kind(kind::KEEPS_AT_ZERO_LIFE, 0),
             // The amount shares its byte with the condition (`gate`).
             Rule::DamageFloor(n) if (1..32).contains(n) => of_kind(kind::DAMAGE_FLOOR, *n),
             Rule::UntapLimit(n, f) if (1..32).contains(n) => PlayerRule {
@@ -185,12 +188,14 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
 }
 
 /// Whether `c`, said of objects, is a rule the engine asks of an object: what can't target it (CR 115.1)
-/// which of its abilities can't be activated (CR 602.5), that it can't crew (CR 702.122d) or what can't
-/// be attached to it (CR 303.4c).
+/// which of its abilities can't be activated (CR 602.5), that it can't crew (CR 702.122d) or does so with
+/// its toughness (CR 702.122a), or what can't be attached to it (CR 303.4c).
 pub(crate) const fn is_guard(c: &Change) -> bool {
     matches!(c, Change::Rule(r) if matches!(**r, Rule::CantBeTargeted(_)
             | Rule::CantActivateSome(..)
             | Rule::CantCrew
+            | Rule::CrewsByToughness
+            | Rule::SaddlesByToughness
             | Rule::CantBeAttached(_)))
 }
 
@@ -297,10 +302,15 @@ fn guard_rules(
         }
         let by = match &**r {
             Rule::CantBeTargeted(by) => by,
-            Rule::CantCrew if zone == 0 => {
+            Rule::CantCrew | Rule::CrewsByToughness | Rule::SaddlesByToughness if zone == 0 => {
+                let (kind, n) = match &**r {
+                    Rule::CantCrew => (kind::CANT_CREW, 0),
+                    Rule::CrewsByToughness => (kind::TAPS_BY_TOUGHNESS, by_toughness::CREW),
+                    _ => (kind::TAPS_BY_TOUGHNESS, by_toughness::SADDLE),
+                };
                 face.player_rules.push(PlayerRule {
-                    kind: kind::CANT_CREW | whom::EACH,
-                    n: 0,
+                    kind: kind | whom::EACH,
+                    n,
                     filter,
                 });
                 continue;
@@ -439,6 +449,24 @@ fn takes_condition(c: &Change) -> bool {
     }
 }
 
+/// Compiles bans on activating abilities that hold during combat (CR 506.1, 602.5) into `face`: a bit of
+/// each ([`gx_prog::player_rule::unusable::IN_COMBAT`]). No other rule keeps that condition.
+fn in_combat(
+    free: &StaticAbility,
+    st: &Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    let from = face.player_rules.len();
+    row(free, st, &mut face.player_rules)?;
+    for r in face.player_rules.iter_mut().skip(from) {
+        if r.what() != kind::CANT_ACTIVATE {
+            return Err("engine:player rule scope".to_owned());
+        }
+        r.n |= gx_prog::player_rule::unusable::IN_COMBAT;
+    }
+    Ok(())
+}
+
 /// The conditions that hold together when `c` does.
 fn in_all(c: &gx_ir::statics::StaticCond) -> Vec<&gx_ir::statics::StaticCond> {
     match c {
@@ -461,6 +489,9 @@ fn permit_while(
         cond: None,
         ..s.clone()
     };
+    if s.cond == Some(StaticCond::DuringCombat) {
+        return in_combat(&free, st, face);
+    }
     let rider = |c: &Change| matches!(c, Change::CastEnters { .. });
     if !free.changes.iter().all(|c| rider(c) || takes_condition(c)) {
         return refused();
@@ -565,6 +596,14 @@ pub(crate) fn seat_cond(
             }
             _ => Err("engine:player rule scope".to_owned()),
         },
+        // CR 109.4, 611.3a: asked of each opponent still in the game, whenever the rule is.
+        StaticCond::OpponentHasMore(m) => {
+            // Wrong compile (scenario mutant `RuleWithNobodyAhead`): the rule holds always.
+            if crate::toggle::on("rule-with-nobody-ahead") {
+                return Ok(gx_prog::spell::Cond::NONE);
+            }
+            crate::replace::turn::repl_cond(&IrCond::OpponentHasMore(m.clone()), st, false)
+        }
         StaticCond::LifeAtLeast(n) => {
             at_least(Value::Expr(Box::new(Expr::Life(PlayerRef::You))), *n, st)
         }
@@ -832,6 +871,7 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
         kind::HAND_SIZE
             | kind::HAND_SIZE_IS
             | kind::HAND_SIZE_LESS
+            | kind::KEEPS_AT_ZERO_LIFE
             | kind::EXTRA_LANDS
             | kind::CANT_PLAY_LANDS
             | kind::UNTAP_LIMIT

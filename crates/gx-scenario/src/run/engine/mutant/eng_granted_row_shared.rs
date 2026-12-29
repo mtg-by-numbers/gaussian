@@ -34,7 +34,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::GrantedRowSharedNamesFirst,
         &["113.10a"],
-        &["a-printed-and-granted-mana-ability-are-one-row-per-colour"],
+        &[
+            "a-printed-and-granted-mana-ability-are-one-row-per-colour",
+            "a-real-saga-gives-the-same-mana-abilities-in-two-chapters",
+        ],
     ),
     (
         M::GrantedChoiceDropped,

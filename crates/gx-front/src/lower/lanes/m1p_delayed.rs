@@ -648,6 +648,26 @@ pub(in crate::lower) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64,
     with(inst, "args", with(args(inst), "operation", op))
 }
 
+/// The instruction of `x` that makes tokens: itself, or the one a loop over objects does for each, whose tokens
+/// are all made at once (CR 608.2f). A populate makes its token as a token creation does (CR 701.36a).
+fn makes_tokens(x: &Value) -> Option<&Value> {
+    if kind(x) == Some("ForEachObject") {
+        let body = args(x).get("body").and_then(|b| b.get("instructions"));
+        let [one] = body.and_then(Value::arr)? else {
+            return None;
+        };
+        return makes_tokens(one);
+    }
+    let op = args(x).get("operation").unwrap_or(&Value::Null);
+    let populates = || {
+        args(op)
+            .get("action")
+            .is_some_and(|a| a.get("Populate").is_some())
+    };
+    let makes = kind(op) == Some("CreateTokens") || (kind(op) == Some("Keyword") && populates());
+    (kind(x) == Some("Effect") && makes).then_some(x)
+}
+
 /// Rewrites an immediate `CreateDelayedTrigger` referencing only `Created(r)`
 /// of a single earlier `CreateTokens` in `before` into [`OP_HELD`] (CR 603.7c, 400.7).
 fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option<Value> {
@@ -665,20 +685,10 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
         _ => None,
     })?;
     let r = r?;
-    // A populate makes its token as a token creation does (CR 701.36a).
-    let is_create = |x: &Value| {
-        let op = args(x).get("operation").unwrap_or(&Value::Null);
-        kind(x) == Some("Effect")
-            && (kind(op) == Some("CreateTokens")
-                || (kind(op) == Some("Keyword")
-                    && args(op)
-                        .get("action")
-                        .is_some_and(|a| a.get("Populate").is_some())))
-    };
-    let i = before
-        .iter()
-        .position(|x| is_create(x) && args(x).get("result").and_then(Value::int) == Some(r))?;
-    if before.iter().filter(|x| is_create(x)).count() != 1 {
+    let i = before.iter().position(|x| {
+        makes_tokens(x).is_some_and(|x| args(x).get("result").and_then(Value::int) == Some(r))
+    })?;
+    if before.iter().filter(|x| makes_tokens(x).is_some()).count() != 1 {
         return None;
     }
     let n = if i == 0
@@ -705,7 +715,7 @@ fn held_affected(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Opti
         args(v).int().filter(|_| kind(v) == Some("Affected"))
     })?;
     let acts = &["CreateContinuousEffect", "SetTapped"];
-    let (n, _) = super::m1_thisway::mover(before, before.len(), r?, acts).ok()??;
+    let (n, _) = crate::lower::results::mover(before, before.len(), r?, acts).ok()??;
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "affected"))
 }
 
@@ -866,10 +876,10 @@ fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
     (kind(op) == Some("Move")
         && args(op).get("destination").and_then(|d| d.get("Battlefield")).is_some()
         && (kind(objects) == Some("Zone")
-            || super::m1_earlier::matching(objects)
+            || crate::lower::results::matching(objects)
             || super::shown_set::tested(objects)))
     .then_some(())?;
-    let marked = super::m1_earlier::prefix(before, i).ok()?;
+    let marked = crate::lower::results::prefix(before, i).ok()?;
     let upto = marked.as_deref().or(before.get(..=i))?;
     results::index(before.get(..i)?, upto).ok()?
 }

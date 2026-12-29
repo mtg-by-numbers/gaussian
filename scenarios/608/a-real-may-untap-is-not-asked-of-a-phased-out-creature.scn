@@ -1,0 +1,29 @@
+# Whenever its controller casts a spell a creature (Oracle id 275f70e9) may be untapped. It phases out before the trigger
+# resolves, and is treated as though it doesn't exist (CR 702.26b), so nothing is asked (CR 608.2d).
+scenario a-real-may-untap-is-not-asked-of-a-phased-out-creature
+cites 608.2d 702.26b
+source cr-rule 608.2d
+seats 2
+format duel
+tag choice trigger oracle
+def "Watch Flier" oracle 275f70e9-a5b8-4eeb-935d-8f4cffc3293b
+def "Kind Words" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+
+[setup]
+card p1 battlefield "Watch Flier" as @c tapped
+card p1 hand "Kind Words" as @k
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 op PHASE_OUT @c
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+decision p1 priority main1

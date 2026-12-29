@@ -51,3 +51,31 @@ fn each_seat_sees_the_same_options_of_an_open_choice() {
         "the options were read in the four views: {seen}"
     );
 }
+
+/// Nobody is asked who gains control of what has gone (CR 608.2d, 400.7).
+#[test]
+fn a_new_controller_of_nothing_is_not_asked_for_after_an_undo_or_a_load() {
+    for name in [
+        "603/a-real-land-replayed-before-the-end-step-asks-for-no-new-controller",
+        "400/a-real-creature-back-in-hand-asks-for-no-new-controller",
+        "400/a-real-source-that-left-returns-under-nobody-and-asks-for-no-opponent",
+        "608/a-real-token-that-exiles-itself-cannot-return-and-asks-for-no-opponent",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// A step that can't be done is not asked about, and one that still can is (CR 608.2d).
+#[test]
+fn an_optional_step_that_cannot_be_done_is_undone_saved_and_loaded() {
+    for name in [
+        "608/a-real-equipment-that-has-left-gives-the-creature-nothing",
+        "608/a-real-aura-is-not-asked-to-return-when-its-creature-has-left",
+        "608/a-real-counter-for-a-creature-that-entered-is-not-asked-when-it-has-left",
+        "608/a-real-copy-of-a-creature-that-has-left-is-still-asked-for",
+        "608/a-real-division-of-counters-is-asked-for-while-one-target-is-left",
+        "608/a-real-untapped-blocked-attacker-may-still-be-removed-from-combat",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

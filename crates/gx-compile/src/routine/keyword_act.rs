@@ -99,7 +99,8 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             chooser,
             from,
             at_random: false,
-        } => pick_player::bind(*binding, chooser, from, t),
+            gains,
+        } => pick_player::bind(*binding, chooser, (from, gains.as_ref()), c, t),
         KeywordAct::ChosePlayer { binding, from, .. } => {
             pick_player::bind_random(*binding, from, t)
         }
@@ -486,9 +487,13 @@ fn monstrosity(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
         guard = Some((m, t.pc()));
         t.lines.push(String::new());
     }
+    // CR 701.37c: other abilities of the permanent may refer to an announced X.
+    let refers = matches!(n, Value::X) && !crate::toggle::on("monstrous-x-forgotten");
     let n = super::amount(n, c, t)?;
     t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, {n}"));
-    t.lines.push(format!("DESIGNATE {o}, #{OBJ_MONSTROUS}, #0"));
+    let x = if refers { &n } else { "#0" };
+    t.lines
+        .push(format!("DESIGNATE {o}, #{OBJ_MONSTROUS}, {x}"));
     let end = t.pc();
     if let Some((m, at)) = guard
         && let Some(l) = t.lines.get_mut(at)

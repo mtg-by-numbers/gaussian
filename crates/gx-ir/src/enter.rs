@@ -128,9 +128,23 @@ pub enum Choose {
     CardType(u16),
     /// Odd or even (CR 107.1; zero is even).
     Parity,
+    /// One of the creature types that this list of [`Choose::TYPE_LISTS`] names (CR 205.3m), kept like
+    /// any creature type.
+    TypeAmong(u8),
 }
 
 impl Choose {
+    /// The lists of creature types that cards offer, each in the order of the text.
+    pub const TYPE_LISTS: [&[&str]; 1] = [&[
+        "Elemental",
+        "Elf",
+        "Faerie",
+        "Giant",
+        "Goblin",
+        "Kithkin",
+        "Merfolk",
+        "Treefolk",
+    ]];
     /// The mask of a choice of any land type.
     pub const ANY_LAND_TYPE: u8 = 0x20;
     /// The mask of a choice of any of the five basic land types.
@@ -161,10 +175,33 @@ pub struct CopyEntry {
     pub tapped: bool,
     /// The counters the same replacement adds when it is a copy (CR 614.1c, 122.6).
     pub with: Vec<CopyCounters>,
+    /// The same replacement adds the counters that the copied object has, as many of each kind (CR 122.1, 614.1c).
+    pub counters_of: bool,
+    /// "If you do, it gains haste until end of turn": what it has besides, no part of the copy (CR 611.2a, 614.1c).
+    pub gains: Vec<Keyword>,
+    /// "When you do, ...": its reflexive trigger, whose event names the copied object (CR 603.12, 707.9e).
+    pub then: Option<Box<crate::effect::Body>>,
     /// The exceptions of the same replacement, part of what the copy is (CR 707.9a, 707.9b).
     pub except: crate::tokens::CopyExcept,
     /// It is a copy only until end of turn; then it is the printed card again (CR 611.2a, 707.2).
     pub until_end_of_turn: bool,
+}
+
+impl CopyEntry {
+    /// A copy of what passes `filter`, and nothing else.
+    #[must_use]
+    pub fn of(filter: Filter) -> Self {
+        Self {
+            filter,
+            tapped: false,
+            with: Vec::new(),
+            counters_of: false,
+            gains: Vec::new(),
+            then: None,
+            except: crate::tokens::CopyExcept::default(),
+            until_end_of_turn: false,
+        }
+    }
 }
 
 /// Counters a permanent enters with only as a copy (CR 614.1c, 614.12): `n` of `kind` when `test` holds.
@@ -283,6 +320,9 @@ pub struct Entry {
     /// counters of its one conditional amount ([`Value::When`]), for as long as it is there (CR 614.1c,
     /// 702.33d). No ability of the card, so a copy of the permanent does not have it (CR 707.2).
     pub gives: Option<Keyword>,
+    /// "It enters with ... and with '[ability]'": the ability it has for as long as it is there, and the test that
+    /// stands under if any (CR 614.1c, 702.33d, 702.138c). No ability of the card either.
+    pub with: Option<(Option<crate::flow::Cond>, Box<crate::ability::Ability>)>,
     /// "It enters with your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a).
     pub either: Option<CounterChoice>,
     /// What its [`Choose::Devour`] sacrifices when that isn't creatures (devour [quality], CR 702.82c).

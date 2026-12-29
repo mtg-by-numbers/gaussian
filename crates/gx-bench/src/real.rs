@@ -232,8 +232,8 @@ impl Program for RealBook {
     fn gives_cast_ban(&self) -> bool {
         self.statics.any_given_ban()
     }
-    fn gives_land_ban(&self) -> bool {
-        self.statics.any_given_land_ban()
+    fn gives_wide_rule(&self) -> bool {
+        self.statics.any_given_wide_rule()
     }
     fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
         self.spell_row(self.dfc.row_of(card, f))
@@ -290,6 +290,9 @@ impl Program for RealBook {
         match source {
             level_src::PLAYER_RULE if self.cases.rule_solved(row, i) => level_src::SOLVED,
             level_src::PLAYER_RULE => self.class.rule_min(row, i),
+            level_src::REPLACEMENT if self.cases.repl_solved(row, i) => level_src::SOLVED,
+            level_src::REPLACEMENT => self.class.repl_min(row, i),
+            level_src::COST_MOD => self.class.cost_min(row, i),
             // The compiler refuses every other list's level-gated record.
             _ => 0,
         }
@@ -459,6 +462,9 @@ impl Program for RealBook {
     fn has_dynamic_static_conds(&self) -> bool { self.statics.any_dynamic() }
     #[rustfmt::skip]
     fn has_hand_stack_reads(&self) -> bool { self.statics.any_hand_stack() }
+    fn gives_split_second(&self) -> bool {
+        self.statics.split_second()
+    }
     #[rustfmt::skip]
     fn has_unless_rules(&self) -> bool { self.statics.any_unless() }
     fn has_count_status(&self) -> bool {

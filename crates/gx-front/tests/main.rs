@@ -341,6 +341,7 @@ files! {
     search_pair = "search_pair.rs",
     search_up_to = "search_up_to.rs",
     search_zones = "search_zones.rs",
+    secret_choice = "secret_choice.rs",
     selfhit = "selfhit.rs",
     set_life = "set_life.rs",
     shared_name = "shared_name.rs",

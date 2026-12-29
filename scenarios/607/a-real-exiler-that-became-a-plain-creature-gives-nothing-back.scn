@@ -1,7 +1,7 @@
 # A creature that exiled a card (0c31edd0) becomes a copy of a creature with no abilities (14221c18) and dies:
 # it has no leave ability, and the card stays in exile.
 scenario a-real-exiler-that-became-a-plain-creature-gives-nothing-back
-cites 607.5 707.2
+cites 607.5
 source cr-rule 607.5
 seats 4
 format commander

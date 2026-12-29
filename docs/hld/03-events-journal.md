@@ -185,7 +185,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 16 | status | `ControlChange` | a obj, seat, b ce record, flags as the turn begins | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
 | 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION`, `SEAT_MARKS` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it); ids 12 to 40 are the facts registry's (`gx-state::facts`: object designations in the facts word, seat facts, [01](01-store-identity-zones.md#facts-word)) |
 | 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION`, `SEAT_MARKS` | the same designations ending; a seat's commander pending-return bit (903.9a) writes `SEAT_MARKS` alone |
-| 19 | counter | `AddCounters` | a obj or seat, b the source object that puts them (0 if none; CR 122.6), c counter id and n; the seat field names the player who puts them on an object (CR 122.6a), or the seat holding them | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
+| 19 | counter | `AddCounters` | a obj or seat, b the source object that puts them (0 if none; CR 122.6), c counter id and n; the seat field names the player who puts them on an object (CR 122.6a), or the seat holding them (its cause byte is 1, `NOT_BY_EFFECT`, for a cost, the lore counter of a turn and a result of damage; CR 614.16) | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
 | 21 | life | `GainLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | gain life (119) |
 | 22 | life | `LoseLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | lose life, pay life (119.4) |
@@ -895,7 +895,15 @@ journalled and undone with the rest of the turn. The sweep reads each seat's 48 
 **Per-object marks.** The per-turn class is the id range `0x7E00-0x7EFF` of one registry (`gx-core/src/marks.rs`).
 Id `0x7E02` on a source holds the seat mask it dealt combat damage to; writing each combat damage row rewrites
 the row in the same batch (it is no row of the batch's replacement staging: nothing replaces a record), so a second
-recipient adds a bit. Id `0x7E96` on an object holds who put counters on it this turn, those it entered with included (CR 122.6, 122.6a):
+recipient adds a bit. Ids `0x7EA0` to `0x7EA3` on a permanent hold the damage it was dealt this turn (CR 120.3), a row for each player who
+controlled a source: the seat in bits 0 to 2, the points above them, at most 8,191. A sum is a watch of the edge
+`DEALT_TO`, whose filter is asked of the source as the damage is dealt; `act::tally::sums` writes the row after the batch
+and `GET_TALLY` reads it, given the permanent, or given a player for what their sources dealt the ability's own source. The
+row stays when the permanent leaves (CR 608.2h). The edges `DEALT_BY` and `COMBAT_DEALT_BY` keep the same rows on the
+source of the damage, for the player who controlled it then: `GET_TALLY` answers the most points of one source, or with
+`BIT_COUNT` how many sources there are. Each source that deals damage in a turn needs a row, and
+the pool has 325 at four seats for these and all other links: with one such sum about 105 attackers that all connect fit in one combat, with two fewer than 95. A program holds at most four sums; a fifth fails its build by name, and
+a full link pool stops the game (`Staging`, or `Links` in the middle of a batch whose other rows fill it), never with a sum that is too small. Id `0x7E96` on an object holds who put counters on it this turn, those it entered with included (CR 122.6, 122.6a):
 bits 0 to 7 the seats that put any, bits 8 to 15 those that put a +1/+1 counter. `act::counters_put` writes it in the
 batch of the `AddCounters` row, and only for a program that asks (`rare` bit 17); the filter atom `COUNTERS_PUT` reads
 it. Id `0x7E98` on a permanent that was tapped to crew another holds the tag of that one, `0x7E99` the same for saddle,
@@ -918,7 +926,7 @@ The cost of the links choice is a linear scan of used rows on read, which is why
 What happened in an earlier turn ("if you lost life last turn", "if you haven't been dealt combat damage since your last turn",
 CR 500.1, 603.4) is one row a program keeps for each seat, `gx-prog::spell::tally::Kept`: over a count of one turn, a
 fixed tally or a watch, either the count of the turn just before (`span::LAST_TURN`) or whether there was any since the seat's own turn
-(`span::SINCE_OWN_TURN`). A card names it as a watch with a `span`, `gx-bench::real::watches` gives the program at most four such rows (ids 60
+(`span::SINCE_OWN_TURN`), or in any turn of the game before this one (`span::THIS_GAME`, read with this turn's count). A card names it as a watch with a `span`, `gx-bench::real::watches` gives the program at most four such rows (ids 60
 to 63) and refuses a fifth by name, and `gx-core::control::turn` writes them just before `TurnBegin`, when everything of the old turn has
 happened, a second cleanup step included (514.3a), and its counts still stand. Every seat's row is kept from the first turn on, so a card that enters later
 finds it. A skipped turn writes nothing new (500.11). It is asked as "at least one" or "none", never as a number. A program with no such card keeps no

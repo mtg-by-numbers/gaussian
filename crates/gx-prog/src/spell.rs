@@ -219,6 +219,13 @@ pub fn names_activations(ops: &[Op]) -> bool {
     gets(ops, crate::filter::prop::ACTIVATED_THIS_TURN)
 }
 
+/// Whether the routine `ops` counts what crewed a permanent this turn (CR 702.122b): a program that has
+/// one notes it as a crew cost is paid ([`crate::rare::CREWED`]).
+#[must_use]
+pub fn names_crew(ops: &[Op]) -> bool {
+    gets(ops, crate::filter::prop::CREWED_BY)
+}
+
 /// Whether `ops` hold a `GET` of property `prop`.
 fn gets(ops: &[Op], prop: u8) -> bool {
     ops.iter().any(|w| {
@@ -353,8 +360,10 @@ impl ModePick {
 
 /// A count of modes that a condition decides as they are chosen (CR 700.2, 601.2b, 603.3c;
 /// `Program::mode_when`); `Program::mode_pick` is then the least and the most of both.
-/// The cast listing tests a spell's legal modes against that least: a spell that must choose
-/// more modes while its condition holds needs the condition asked there too (no card does).
+/// The cast listing tests a spell's legal modes against that least, of a condition on a paid cost against
+/// the count without it, and against none if that is a count with it; whether the cost may be paid is then
+/// asked for the count with it. A spell that must
+/// choose more modes while another condition holds needs the condition asked there too (no card does).
 /// A spell without modes keeps the answer instead: asked as it becomes cast (CR 601.2i), it is
 /// bit 0 of the spell's mode word if it holds, else bit 1.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -950,11 +959,14 @@ pub mod leg {
     pub const HOST_UNTAPPED: u16 = 0x0002;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests max speed:
     /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
-    /// 702.179e, 602.5b). The rest of `n`, but [`BLESSING`]'s bit, and the filter are unused.
+    /// 702.179e, 602.5). The rest of `n`, but the bits of [`BLESSING`] and [`DUNGEON`], and the filter are unused.
     pub const MAX_SPEED: u16 = 0x0100;
     /// With [`MAX_SPEED`]: activate only if the activator has the city's blessing instead (CR
     /// 702.131c, 602.5b).
     pub const BLESSING: u16 = 0x0001;
+    /// With [`MAX_SPEED`]: activate only if the activator has completed a dungeon instead (CR 309.7,
+    /// 602.5).
+    pub const DUNGEON: u16 = 0x0002;
     /// Put `n & 0xFF` counters of the kind `n >> 8` on the source as a cost (CR
     /// 118.3, 602.2b), in the cost stage under the activation's undo mark
     /// (`gx-core::control::activate::costs::counters`).

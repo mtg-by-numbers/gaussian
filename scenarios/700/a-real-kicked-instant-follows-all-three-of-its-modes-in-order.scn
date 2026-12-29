@@ -1,0 +1,60 @@
+# CR 700.2, 700.2d, 702.33d: "choose one; if this spell was kicked, choose any number instead". The real {1}{G}
+# instant with kicker {2}{G} (Oracle id a5e28749-18ea-4a2b-b7d9-905cf2913d4e) is kicked and all three modes are
+# chosen: two +1/+1 counters make the 2/2 a 4/4, then its controller gains 4 life, the power it has by then, and
+# then it fights the other 2/2. Cast without its kicker it has one mode, and no second is asked for.
+scenario a-real-kicked-instant-follows-all-three-of-its-modes-in-order
+cites 700.2d 700.2a
+source cr-rule 700.2d
+seats 4
+format commander
+tag cast kicker modes oracle multiplayer
+def "Stand-in Order" oracle a5e28749-18ea-4a2b-b7d9-905cf2913d4e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 20
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Order" as @k
+card p1 hand "Stand-in Order" as @u
+mana p1 {G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u kick 0
+p1 choose 1
+
+[expect]
+offered choose p1
+not-offered mode done
+
+[actions]
+p1 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 22
+counter @b +1/+1 0
+
+[actions]
+p1 cast @k kick 1 mode 0 mode 1 mode 2 target @b target p1 target @b target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 2
+life p1 26
+zone @c graveyard
+zone @b battlefield
+damage @b 2
+zone @k graveyard

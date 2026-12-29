@@ -121,8 +121,8 @@ pub(in crate::lower) fn cond(c: &Value) -> Option<Result<Cond, Refusal>> {
         .filter(|_| kind(c) == Some("ObjectMatches"))?;
     Some((|| {
         let at = u8::try_from(i).map_err(|_| shape("this way source"))?;
-        let moved = if super::lanes::m1_earlier::marked(c) {
-            super::lanes::m1_earlier::moved(c)?
+        let moved = if super::results::marked(c) {
+            super::results::moved(c)?
         } else {
             let f = filter(args(c).get("filter").unwrap_or(&Value::Null))?;
             ObjSet::MovedWhere(at, Box::new(f))

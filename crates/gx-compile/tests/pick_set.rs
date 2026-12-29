@@ -34,6 +34,8 @@ fn body(n: i32, at_random: bool, rest: Option<u8>) -> Body {
             keep: KEPT,
             rest,
             each: None,
+            pile: false,
+            votes: false,
         })),
         Effect::Move(ObjSet::Moved(KEPT), Destination::Hand),
     ];

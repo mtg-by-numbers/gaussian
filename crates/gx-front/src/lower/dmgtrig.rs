@@ -29,7 +29,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
-mod recipient;
+pub(super) mod recipient;
 pub use recipient::lowered as recipient_lowered;
 
 /// [`IN_BODY`]: not a damage trigger's body.
@@ -119,6 +119,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Does(PlayerDeed::RollsDice, _) => ROLLED,
         // CR 701.57b, 608.2h: the number they discovered for.
         TriggerEvent::Does(PlayerDeed::Discovers, _) => AMOUNT,
+        // CR 701.37c: the X of the ability that made it monstrous.
+        TriggerEvent::BecomesMonstrous(_) => AMOUNT,
         // CR 603.2c, 122.6: the counters one event puts on, or takes from, one object.
         TriggerEvent::CountersPut { .. } | TriggerEvent::CountersRemoved { each: false, .. } => {
             AMOUNT

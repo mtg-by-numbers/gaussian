@@ -310,15 +310,26 @@ impl Exec<'_> {
         // CR 903.3, 707.2: departed physical card keeps its slot marker; token or copy has none.
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
         let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
-        if f.reads_defender() {
-            let at = (self.group, raw);
-            c.defender = crate::control::combat::departed_code(g, at, cx.controller, f);
-        }
+        self.fill_departed_attack(g, (&mut c, f), (raw, cx.controller));
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, raw);
         gx_view::chars::fill_family(&mut c, f, &[], prog, &e); // CR 702.51a: the face it had
         crate::filter_cx::shared::fill_departed(&mut c, f, g, (&d.view(), prog), (&e, &cx)); // CR 109.3
         pf::test(f, &c, &cx)
+    }
+
+    /// Whom the departed object `o` was attacking as it left, as `you` reads it, for a filter that asks
+    /// (CR 608.2h, 508.1b).
+    #[inline]
+    pub(super) fn fill_departed_attack<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (c, f): (&mut pf::Candidate, &pf::Filter),
+        (o, you): (u32, u8),
+    ) {
+        if f.reads_defender() {
+            c.defender = crate::control::combat::departed_code(g, (self.group, o), you, f);
+        }
     }
 
     /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:
@@ -748,8 +759,8 @@ impl Exec<'_> {
         if p == prop::MANA_SPENT {
             return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
         }
-        if p == prop::CHOSEN {
-            return Ok(crate::chosen::value(g, self.stack_obj, v, arg).map(u32::from));
+        if matches!(p, prop::CHOSEN | prop::SECRET) {
+            return Ok(self.choice_of(g, p, v, arg));
         }
         if crate::trigger::BESIDE.contains(&p) {
             return Ok(crate::trigger::beside(g, self.stack_obj, p));

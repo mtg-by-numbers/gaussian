@@ -8,7 +8,7 @@
 //! abilities that lower as a card's do ([`super::ability::ability`]: no
 //! second lowering), a count the engine reads (a constant, X or a count of
 //! objects, [`super::filter::number`]), created by one player and put onto
-//! the battlefield, tapped (`Effect::CreateTokensTapped`, CR 111.1, 614.1d)
+//! the battlefield, tapped (`TokenFace::tapped`, CR 111.1, 614.1d)
 //! or untapped, optionally attached, attacking or blocking as they enter
 //! ([`super::token_entry`], `Effect::TokensEnter`). Everything else refuses
 //! with a named kind, `engine:token <feature>`, so the census counts it: `controller` (a set
@@ -130,6 +130,29 @@ pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
 /// `CreateTokens` operations so it never shadows parser-emitted bindings (0..).
 pub(super) const SYNTHETIC_BINDING: u8 = u8::MAX;
 
+/// The one player `players` names, or the player of a loop over the seats it does (CR 101.4, 111.2).
+pub(super) fn makers(players: &Value) -> Result<(PlayerRef, Option<Seats>), Refusal> {
+    let each = PlayerRef::Bound(SYNTHETIC_BINDING);
+    Ok(match player_set(players)? {
+        PlayerSet::One(p) => (p, None),
+        PlayerSet::All => (each, Some(Seats::All)),
+        PlayerSet::Opponents(PlayerRef::You) => (each, Some(Seats::Opponents)),
+        _ => return Err("engine:token controller".into()),
+    })
+}
+
+/// `body` once for each of the `seats` that [`makers`] gave, or as it is for one player.
+pub(super) fn by_makers(seats: Option<Seats>, body: Vec<Effect>) -> Vec<Effect> {
+    match seats {
+        None => body,
+        Some(seats) => vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding: SYNTHETIC_BINDING,
+            seats,
+            body,
+        }))],
+    }
+}
+
 /// The arguments of one `CreateTokens` operation as one or more effects:
 /// multiple recipes emit sequential `CreateTokens` effects (CR 111.1, 701.7a),
 /// and multi-player sets (`All`, `Opponents(You)`) wrap them in a
@@ -139,24 +162,15 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::lanes::effect("CreateTokens", a) {
         return r.map(|e| vec![e]);
     }
+    if let Some(r) = super::lanes::m1p_copytok::copy_one(a) {
+        return r;
+    }
     let entry = super::token_entry::read(a)?;
     let tapped = entry.tapped;
-    let (who, seats) = match player_set(field(a, "players"))? {
-        PlayerSet::One(p) => (p, None),
-        PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
-        PlayerSet::Opponents(PlayerRef::You) => {
-            (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::Opponents))
-        }
-        _ => return Err("engine:token controller".into()),
-    };
+    let (who, seats) = makers(field(a, "players"))?;
     // One set of tokens that enter so is one player's.
     if entry.state.is_some() && seats.is_some() {
         return Err("engine:token controller".into());
-    }
-    // CR 101.4: a tapped creation for several players would need the batch the
-    // for-each-player body opens (`routine::players`); refused until built.
-    if tapped && seats.is_some() {
-        return Err("engine:token tapped controller".into());
     }
     let list = field(a, "tokens").arr().unwrap_or(&[]);
     if list.is_empty() || entry.fights() && list.len() > 1 {
@@ -164,7 +178,7 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     let mut out = Vec::with_capacity(list.len());
     for t in list {
-        let (made_face, size) = match field(t, "recipe").get("Named") {
+        let (mut made_face, size) = match field(t, "recipe").get("Named") {
             Some(n) => (named(n, field(t, "words"))?, None),
             None => {
                 let Some(d) = field(t, "recipe").get("Defined") else {
@@ -174,11 +188,12 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
                         .map_or("?", |(k, _)| k.as_str());
                     return Err(format!("TokenRecipe::{k}"));
                 };
-                let (mut f, size) = size::face(d, !tapped && seats.is_none())?;
+                let (mut f, size) = size::face(d, seats.is_none())?;
                 super::predefined::complete(&mut f, t)?;
                 (f, size)
             }
         };
+        made_face.tapped = tapped;
         let made = Box::new(CreateTokens {
             count: number(field(t, "amount"))?,
             who,
@@ -186,21 +201,11 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
         });
         out.push(entry.of(if let Some((p, n)) = size {
             Effect::CreateTokensSized(made, (p, n))
-        } else if tapped {
-            Effect::CreateTokensTapped(made)
         } else {
             Effect::CreateTokens(made)
         }));
     }
-    if let Some(seats) = seats {
-        Ok(vec![Effect::ForEachPlayer(Box::new(ForEach {
-            binding: SYNTHETIC_BINDING,
-            seats,
-            body: out,
-        }))])
-    } else {
-        Ok(out)
-    }
+    Ok(by_makers(seats, out))
 }
 
 /// A recipe that is a card's name alone (CR 111.11). `words` says where the
@@ -260,6 +265,7 @@ fn clue_face() -> TokenFace {
             },
         }],
         back: None,
+        tapped: false,
     }
 }
 
@@ -372,6 +378,7 @@ fn amass(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         pt: Some((0, 0)),
         abilities: Vec::new(),
         back: None,
+        tapped: false,
     };
     let make = Effect::CreateTokens(Box::new(CreateTokens {
         count: Num::Fixed(1),
@@ -499,14 +506,7 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         None | Some(Value::Null) => Num::Fixed(1),
         Some(t) => number(t)?,
     };
-    let (who, seats) = match player_set(field(a, "actor"))? {
-        PlayerSet::One(p) => (p, None),
-        PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
-        PlayerSet::Opponents(PlayerRef::You) => {
-            (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::Opponents))
-        }
-        _ => return Err("engine:token controller".into()),
-    };
+    let (who, seats) = makers(field(a, "actor"))?;
     // Each time is one act of the player (CR 701.16a).
     let once = || {
         let did = KeywordAct::Did(who, PlayerDeed::Investigates);

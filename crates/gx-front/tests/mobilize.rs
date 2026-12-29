@@ -45,9 +45,10 @@ fn mobilize_makes_attacking_warriors_and_sacrifices_them() {
         panic!("tokens attacking, then a delayed trigger");
     };
     assert_eq!(x.state, EnterState::Attacking(None), "each token's controller chooses");
-    let Effect::CreateTokensTapped(made) = &x.make else {
-        panic!("tapped");
+    let Effect::CreateTokens(made) = &x.make else {
+        panic!("tokens");
     };
+    assert!(made.face.tapped);
     assert_eq!(made.count, Num::Fixed(2));
     assert_eq!(made.who, PlayerRef::You);
     assert_eq!(made.face.types, vec![CardType::Creature]);
@@ -77,7 +78,7 @@ fn mobilize_with_a_count_reads_it_on_resolution() {
     assert!(matches!(
         body.effects.first(),
         Some(Effect::TokensEnter(x))
-            if matches!(&x.make, Effect::CreateTokensTapped(m) if !matches!(m.count, Num::Fixed(_)))
+            if matches!(&x.make, Effect::CreateTokens(m) if m.face.tapped && !matches!(m.count, Num::Fixed(_)))
     ));
 }
 

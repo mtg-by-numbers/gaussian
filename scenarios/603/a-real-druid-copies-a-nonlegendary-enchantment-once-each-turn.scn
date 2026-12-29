@@ -1,0 +1,48 @@
+scenario a-real-druid-copies-a-nonlegendary-enchantment-once-each-turn
+cites 603.2h
+source cr-rule 603.2h
+seats 2
+format duel
+tag token copy chosen once oracle
+def "Thread Druid" oracle 1bcc8ca6-5fd0-4fc9-8f0c-f81d8abf9249
+def "Toll Wall" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Night Vigor" oracle 00cb93a8-5d33-4c6a-9e2a-4b3560f76f3f
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Thread Druid" as @d
+card p1 battlefield "Bear" as @b
+card p1 battlefield "Night Vigor" as @a attached @b
+card p1 battlefield "Toll Wall" as @t
+await-copy @x @t
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @d p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 order 0
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @t
+offered choose @a
+not-offered choose @d
+
+[actions]
+p1 choose @t
+
+[expect]
+tokens p1 1 enchantment
+decision p1 choose

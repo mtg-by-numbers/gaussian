@@ -150,7 +150,7 @@ mod subs;
 mod worn;
 mod zone;
 pub use codec::MAX_WORDS;
-pub use codes::{mana_spent, prop, seats, values};
+pub use codes::{mana_spent, prop, seats, secret, values};
 pub use operand::Operand;
 pub use subs::{MAX_SUBS, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, object_subtypes};
 

@@ -40,7 +40,8 @@ fn asks(op: Opcode) -> bool {
 
 /// Whether `op` changes something another player sees. A payment is made as it is chosen (CR 118.12),
 /// a scry or surveil is each player's own look at cards all of them have looked at (701.22c), and
-/// what an owner does to the order of their library nobody sees (401.4).
+/// what an owner does to the order of their library nobody sees (401.4). An answer put out of sight is part of
+/// the choice (101.4), and a test of a set's members changes nothing.
 fn acts(i: &Instr) -> bool {
     use Opcode as O;
     let op = i.op;
@@ -54,6 +55,7 @@ fn acts(i: &Instr) -> bool {
         op.info().group,
         OpGroup::Control | OpGroup::Register | OpGroup::Query | OpGroup::Choice
     );
+    let quiet = quiet || matches!(op, O::HideAnswer | O::InSet);
     !quiet && !matches!(op, O::PayCost | O::Search | O::Scry | O::Surveil | O::LookAt | O::TakeTop)
 }
 

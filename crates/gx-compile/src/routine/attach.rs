@@ -5,6 +5,7 @@
 //! | `Effect::Attach { what, to }`, neither the event's object | `ATTACH_TO what, to` | 701.3a |
 //! | either one `ObjRef::EventSubject`, in a trigger body | `FOR_EACH_OBJ m, #group, #end`; `ATTACH_TO` with `m` in its place; `NEXT` | 603.2, 608.2h |
 //! | `Effect::AttachToChosen { what, player, set }` | the set's members into `s` (`FOR_EACH_OBJ`, `SET_ADD`); `SET_OP s, s, #5` (`#6 + r` for the object of register `r`) keeps those `what` can be attached to; `CHOOSE_HAND` among `s`; `FOR_EACH_IN m, s, #end`; `ATTACH_TO what, m`; `NEXT` (one pick list, an empty pick attaches nothing) | 608.2d, 701.3a |
+//! | `Effect::AttachToPlayer(what, player)` | `DESIGNATE what, #DESIGNATE_ATTACH_TO_PLAYER, player` | 701.3a, 303.4b |
 //! | `KeywordAct::AttachChosen { what, player, picks, host }` | the host in `h`, or `FOR_EACH_IN h` of the hosts; the members of `what` into `s`; `SET_OP s, s, #22 + h` keeps those that can be attached to it; `CHOOSE_HAND` among `s`; `ATTACH_TO` of each | 608.2d, 701.3a |
 //! | `EventSubject` outside a trigger | refused `engine:event subject outside a trigger` | 603.2 |
 //!
@@ -129,23 +130,48 @@ pub(super) fn choose_host(
     if t.batched {
         return Err("engine:choose host in a batch".into());
     }
-    let ObjSet::Zone {
-        zone: Zone::Battlefield,
-        players: None,
-        filter,
-    } = set
-    else {
-        return Err("engine:choose host set".into());
-    };
-    if *what == ObjRef::EventSubject {
-        return Err("engine:choose host attachment".into());
-    }
     // Wrong compile (scenario mutant, CR 608.2d): "you may attach it" has to be done.
     let upto = upto && !crate::toggle::on("attach-each-forced");
+    if *what != ObjRef::EventSubject {
+        let mark = t.next;
+        let a = resolve_obj(*what, t)?;
+        host_among(&a, who, set, upto, c, t)?;
+        t.next = mark;
+        return Ok(());
+    }
+    if !t.trigger {
+        return Err("engine:event subject outside a trigger".into());
+    }
+    // The event's object that left is no member, so nothing is asked (CR 608.2h, 701.3b).
+    super::evmember::each(c, t, |c, t, a| host_among(a, who, set, upto, c, t))
+}
+
+/// The pick of [`choose_host`] for the attachment in operand `a`, and the attachment.
+fn host_among(
+    a: &str,
+    who: &PlayerRef,
+    set: &ObjSet,
+    upto: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // One of the objects just created (CR 111.1, 608.2c), or a permanent of a battlefield set.
+    let filter = match set {
+        ObjSet::Created(_) => {
+            super::created::ready(t)?;
+            None
+        }
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => Some(filter),
+        _ => return Err("engine:choose host set".into()),
+    };
     let s = super::sacrifice::free_set(t, "choose host")?;
-    let mark = t.next;
-    let a = resolve_obj(*what, t)?;
-    if crate::toggle::on("choose-host-chooser-only") {
+    if let Some(filter) = filter
+        && crate::toggle::on("choose-host-chooser-only")
+    {
         // Test-only wrong compile (CR 701.3a): the pick of a sacrifice, only
         // permanents the chooser controls.
         let f = filter_ref(c, filter, t)?;
@@ -156,18 +182,33 @@ pub(super) fn choose_host(
         t.lines.push(format!("CHOOSE_OBJ r{s}, {f}, r{k}"));
     } else {
         // The set's own filter, read from the ability's controller, says whose.
-        members(filter, s, c, t)?;
+        match filter {
+            Some(filter) => members(filter, s, c, t)?,
+            None => t.lines.push(format!("SET_OP s{s}, s0, #1")),
+        }
         // Wrong compile (CR 608.2d): a permanent it cannot be attached to is a
         // choice too, and picking it does nothing.
         if !crate::toggle::on("choose-host-offers-what-it-cannot-enchant") {
             t.lines
-                .push(format!("SET_OP s{s}, s{s}, #{}", hosts_code(&a)?));
+                .push(format!("SET_OP s{s}, s{s}, #{}", hosts_code(a)?));
         }
         let seat = player(who, t)?;
         let k = t.reg()?;
         let min = u8::from(!upto);
+        // One token is "it", and nothing is asked (CR 608.2c). Wrong compile (scenario mutant): it is.
+        let it = filter.is_none() && !upto && !crate::toggle::on("created-host-asked-of-one");
+        let one = it.then(|| {
+            t.lines.push(format!("COUNT_SET r{k}, s{s}, #0"));
+            t.lines.push(format!("LE r{k}, r{k}, #1"));
+            t.lines.push(String::new());
+            t.pc() - 1
+        });
         emit_choose_hand_word(k, &seat, min, 1, choose_hand::AMONG, c, t);
         t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{k}"));
+        let end = t.pc();
+        if let Some(l) = one.and_then(|at| t.lines.get_mut(at)) {
+            *l = format!("JUMP_IF r{k}, #{end}");
+        }
     }
     let host = t.reg()?;
     let head = t.pc();
@@ -178,7 +219,6 @@ pub(super) fn choose_host(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{host}, s{s}, #{end}");
     }
-    t.next = mark;
     Ok(())
 }
 
@@ -200,10 +240,11 @@ pub(super) fn members(
     Ok(())
 }
 
-/// `SET_OP`'s codes that name a scalar register, `HOSTS_OF + r` and `FIT_ON + r`
+/// `SET_OP`'s codes that name a scalar register, `HOSTS_OF + r`, `FIT_ON + r` and `ENTERS_ON + r`
 /// (`gx-core::exec::sets::set_op`).
 const HOSTS_OF: u8 = 6;
 const FIT_ON: u8 = HOSTS_OF + 16;
+const ENTERS_ON: u8 = FIT_ON + 16;
 
 /// The register that `SET_OP`'s `code` names.
 pub(super) fn code_reg(code: u16) -> Option<u8> {
@@ -386,6 +427,7 @@ fn hosts(
         }
         AttachHost::Among(ObjSet::Created(_)) => one_created(who, c, t).map(Host::Set),
         AttachHost::Among(set) => pick(set, who, (1, 1), c, t).map(Host::Set),
+        AttachHost::Player(_) => Err("engine:choose host set".into()),
     }
 }
 
@@ -421,15 +463,20 @@ pub(super) fn one_created(
 pub(super) fn put_attached(
     set: &ObjSet,
     controller: &PlayerRef,
-    host: ObjRef,
+    host: &AttachHost,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let who = player(controller, t)?;
     let alone = t.batched;
     c.library = true;
-    if host != ObjRef::EventSubject {
-        let host_op = resolve_obj(host, t)?;
+    if *host != AttachHost::Object(ObjRef::EventSubject) {
+        let host_op = match host {
+            AttachHost::Object(o) => resolve_obj(*o, t)?,
+            AttachHost::Player(p) => player(p, t)?,
+            AttachHost::Among(among) => return put_on_chosen(set, &who, among, c, t),
+            AttachHost::Each(_) => return Err("engine:put attached to each".into()),
+        };
         if matches!(set, ObjSet::Found(0)) {
             if !super::library::searched(t) {
                 return Err("compile:selected without search".into());
@@ -484,6 +531,66 @@ pub(super) fn put_attached(
     Ok(())
 }
 
+/// Puts the one object of `set` onto the battlefield under `who` attached to one of `among`: the controller chooses
+/// among those that it could be attached to as it enters (`SET_OP` [`ENTERS_ON`], CR 303.4h, 608.2d). With none
+/// an Aura stays where it is and an Equipment enters unattached (CR 303.4i, 301.5e): its own host fits neither.
+fn put_on_chosen(
+    set: &ObjSet,
+    who: &str,
+    among: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched || !c.adds.is_empty() {
+        return Err("engine:choose host in a batch".into());
+    }
+    // Several would enter at once, each on a host of its own.
+    let ObjSet::One(what) = set else {
+        return Err("engine:choose host of several".into());
+    };
+    if *what == ObjRef::EventSubject {
+        return Err("engine:choose host attachment".into());
+    }
+    let mark = t.next;
+    let from = match what {
+        // CR 400.7e: an Aura's own card, put into a graveyard with what it enchanted.
+        ObjRef::SourceBecame => super::follow::source_destination(t)?,
+        what => resolve_obj(*what, t)?,
+    };
+    let (o, h) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{o}, {from}"));
+    super::if_there(&format!("r{o}"), t, |t| {
+        let s = match among {
+            ObjSet::Created(_) => one_created(&PlayerRef::You, c, t)?,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            } => {
+                let s = super::sacrifice::free_set(t, "choose host")?;
+                members(filter, s, c, t)?;
+                t.lines
+                    .push(format!("SET_OP s{s}, s{s}, #{}", ENTERS_ON + o));
+                let k = t.reg()?;
+                let seat = player(&PlayerRef::You, t)?;
+                emit_choose_hand_word(k, &seat, 1, 1, choose_hand::AMONG, c, t);
+                t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{k}"));
+                s
+            }
+            _ => return Err("engine:choose host set".into()),
+        };
+        t.lines.push(format!("LOAD r{h}, r{o}"));
+        let head = t.pc();
+        t.lines
+            .push(format!("FOR_EACH_IN r{h}, s{s}, #{}", head + 2));
+        t.lines.push(format!("NEXT #{head}"));
+        t.lines.push(format!("PUT_ATTACHED r{o}, {who}, r{h}"));
+        Ok(())
+    })?;
+    t.next = mark;
+    Ok(())
+}
+
 /// The `Attach`, `PutAttached` and `DelayedTrigger` instructions, split out of
 /// `line` to keep it under the lint's length limit; any other effect is not
 /// routed here.
@@ -492,12 +599,18 @@ pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Effect::DelayedTrigger(d) => super::delayed_trigger::line(d, c, t),
         Effect::Attach { what, to } => line(*what, *to, c, t),
         Effect::AttachToChosen { .. } => choose_host(e, false, c, t),
+        Effect::AttachToPlayer(what, to) => {
+            let (o, seat) = (resolve_obj(*what, t)?, player(to, t)?);
+            let id = gx_prog::enter::DESIGNATE_ATTACH_TO_PLAYER;
+            t.lines.push(format!("DESIGNATE {o}, #{id}, {seat}"));
+            Ok(())
+        }
         Effect::ChoosePermanent(..) => picked::line(e, c, t),
         Effect::PutAttached {
             set,
             controller,
             host,
-        } => put_attached(set, controller, *host, c, t),
+        } => put_attached(set, controller, host, c, t),
         Effect::LookAtRandomInHand { player, n } => super::m1p::look::random_hand(player, *n, c, t),
         _ => Err("compile:effect routed to attach::later".into()),
     }

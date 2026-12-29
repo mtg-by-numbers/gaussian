@@ -662,6 +662,9 @@ pub(super) fn move_matching(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if super::pick::one_pile_shown(k, t.effects) {
+        return super::pile::moved(k, f, d, c, t);
+    }
     if d == Destination::LibraryBottomRandom {
         // CR 401.4, 400.7, 608.2c: collect the remaining cards and move them
         // to the bottom of their owner's library in a random order (position 4).

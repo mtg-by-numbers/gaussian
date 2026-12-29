@@ -1,0 +1,39 @@
+# A real Equipment (Oracle id a5a18764-eb29-4bd8-a2e9-0ce55f4f6c88) triggers
+# when a high-mana-value creature enters and offers to attach itself to that
+# creature. If the creature leaves the battlefield before the trigger resolves,
+# attaching is impossible (CR 701.3b), so no yes-or-no choice is posed (CR 608.2d).
+scenario a-real-optional-attach-is-not-asked-when-the-creature-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format standard
+tag trigger attach choice oracle
+def "Card A" oracle a5a18764-eb29-4bd8-a2e9-0ce55f4f6c88
+def "Card B" oracle eef931d8-4048-4c33-bd8c-0f67d1083ee6
+def "Card C" oracle ad0e6b12-a6bd-4860-9eac-68b2492d9567
+
+[setup]
+card p1 battlefield "Card A" as @equip
+card p1 battlefield "Card B" as @sac
+card p1 hand "Card C" as @big
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {5}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @big
+p1 pass
+p2 pass
+p1 order 0
+p1 activate @sac ability 0 target p2
+p1 choose @big
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @big graveyard

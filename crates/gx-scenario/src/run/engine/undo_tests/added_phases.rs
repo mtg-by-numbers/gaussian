@@ -15,3 +15,16 @@ fn equal_added_phases_are_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// The turn's count of main phases (CR 505.1b) is undone, saved and loaded with the turn.
+#[test]
+fn the_count_of_main_phases_is_undone_saved_and_loaded() {
+    for name in [
+        "505/a-real-second-main-phase-is-the-second-though-the-combat-phase-is-skipped",
+        "505/a-real-added-main-phase-is-the-second-and-the-printed-one-the-third",
+        "505/a-real-main-phase-added-after-the-second-is-the-third",
+        "505/a-real-second-main-phase-trigger-comes-once-in-a-turn-of-four-main-phases",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

@@ -82,7 +82,13 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     use Rule::*;
     let c = Filter::Type(CardType::Creature);
     let l = Filter::Type(CardType::Land);
-    let (you, z) = (CantAttackYou { walkers: false, owner: false }, ManaCost::default());
+    let (you, z) = (
+        CantAttackYou {
+            walkers: false,
+            owner: false,
+        },
+        ManaCost::default(),
+    );
     let set = ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
@@ -106,7 +112,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 60] = [
+    let table: [Row; 66] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -115,14 +121,23 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         plain(MustAttack, MUST_ATTACK),
         plain(CantUntap, CANT_UNTAP),
         rr(NoMaxHandSize, "player rule", pr),
-        rr(LoyaltyMay(gx_ir::rule::Loyalty::Twice, Filter::Any), "player rule", pr),
+        rr(
+            LoyaltyMay(gx_ir::rule::Loyalty::Twice, Filter::Any),
+            "player rule",
+            pr,
+        ),
         rr(ExtraLands(1), "player rule", pr),
         rr(Hexproof, "player rule", pr),
         rr(Shroud, "player rule", pr),
         rr(PlayerProtection(Filter::Any), "player rule", pr),
         eo(MustBeBlockedByAll, BLOCKED_BY_ALL, "lure", "LureRequire/0"),
         eo(mb, BE_BLOCKED, "combat req", "BeBlockedRequire/0"),
-        eo(MustAttackThatCombat, THAT_COMBAT, "combat req", "engine:combat req scope"),
+        eo(
+            MustAttackThatCombat,
+            THAT_COMBAT,
+            "combat req",
+            "engine:combat req scope",
+        ),
         rr(mbm, "lure", "LureRequire/0"),
         rr(mah, "combat req", "AttackHostController/0"),
         rr(you, "attack where", "CantAttackYou/0"),
@@ -148,16 +163,38 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(MayStayTapped, "player rule", pr),
         rr(CantBeCountered, "player rule", pr),
         rr(SpellsCantBeCountered(Filter::Any, true), "player rule", pr),
+        rr(NextSpellFlash(Filter::Any), "player rule", pr),
         rr(NoLegendRule, "player rule", pr),
         rr(CantPlayLands, "player rule", pr),
         rr(DecidesBlocks, "player rule", pr),
         rr(HandSizeBy(-1), "player rule", pr),
         rr(HandSizeIs(gx_ir::value::Value::Fixed(8)), "player rule", pr),
         rr(CantBeTargeted(Filter::Spell), "player rule", pr),
-        rr(CantActivateSome(gx_ir::rule::Activated::NotMana, Filter::Any), "player rule", pr),
+        rr(
+            CantActivateSome(gx_ir::rule::Activated::NotMana, Filter::Any),
+            "player rule",
+            pr,
+        ),
         rr(CantCrew, "player rule", pr),
-        rr(CantBeAttached(gx_ir::rule::Attachment::Aura), "player rule", pr),
+        rr(CrewsByToughness, "player rule", pr),
+        rr(SaddlesByToughness, "player rule", pr),
+        rr(
+            MustBeBlockedBy(c.clone()),
+            "combat req",
+            "BeBlockedRequire/2",
+        ),
+        rr(
+            MustBeBlockedByTwo,
+            "combat req",
+            "engine:must be blocked by two alone",
+        ),
+        rr(
+            CantBeAttached(gx_ir::rule::Attachment::Aura),
+            "player rule",
+            pr,
+        ),
         rr(DamageFloor(1), "player rule", pr),
+        rr(KeepsAtZeroLife, "player rule", pr),
         rr(UntapLimit(1, Filter::Any), "player rule", pr),
         rr(
             CantBeRegenerated,
@@ -220,15 +257,26 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             Shroud | PlayerProtection(_) => {}
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
             LoyaltyMay(..) | CantBlockUnless(_) => {}
-            MayStayTapped | CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_)
+            MayStayTapped
+            | CantBeCountered
+            | NoLegendRule
+            | CantPlayLands
+            | HandSizeBy(_)
             | HandSizeIs(_)
+            | KeepsAtZeroLife
             | CantBeRegenerated
             | CantHappen(_)
             | DecidesBlocks
+            | NextSpellFlash(_)
             | SpellsCantBeCountered(..) => {}
-            CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CantBeAttached(_) | DamageFloor(_) | UntapLimit(..) => {}
+            CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CrewsByToughness
+            | SaddlesByToughness | CantBeAttached(_) | DamageFloor(_) | UntapLimit(..) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
-            MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
+            MustBeBlocked
+            | MustBeBlockedBy(_)
+            | MustBeBlockedByTwo
+            | MustBeBlockedByAllMatching(_)
+            | MustAttackHostController => {}
             MustAttackThatCombat => {}
             CantAttackYou { .. }
             | CantAttackUnless(_)

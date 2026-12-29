@@ -1,0 +1,58 @@
+# 9d2aea05: two votes for each word. Cards are revealed until two are creatures, which enter; the rest is shuffled
+# back. Then p1 puts up to two permanent cards from hand onto the battlefield; the sorcery in hand is no choice.
+scenario a-real-vote-reveals-as-many-creatures-and-puts-as-many-cards-from-the-hand
+cites 701.38b
+source cr-rule 701.38b
+seats 4
+format commander
+tag vote oracle multiplayer
+def "Card A" oracle 9d2aea05-f55c-4355-950f-bfdc4e985e80
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 library "Card C" as @l1
+card p1 library "Card B" as @b1
+card p1 library "Card C" as @l2
+card p1 library "Card B" as @b2
+card p1 library "Card B" as @b3
+card p1 hand "Card C" as @h1
+card p1 hand "Card B" as @h2
+card p1 hand "Card A" as @h3
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {4}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 1
+p3 choose 0
+p4 choose 1
+[expect]
+decision p1 choose
+zone @b1 battlefield
+zone @b2 battlefield
+count p1 library 9
+offered choose @h1
+offered choose @h2
+offered choose done
+not-offered choose @h3
+[actions]
+p1 choose @h1
+p1 choose @h2
+[expect]
+decision p1 priority
+zone @h1 battlefield
+zone @h2 battlefield
+zone @h3 hand

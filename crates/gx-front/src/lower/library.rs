@@ -55,7 +55,7 @@ pub(crate) mod zones;
 use super::filter::{filter, number, player_ref, player_set, refuse, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
-use gx_ir::effect::{Counter, Destination, Effect};
+use gx_ir::effect::{AttachHost, Counter, Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_ir::value::Value as Amount;
@@ -584,8 +584,8 @@ enum BfState {
     Attacking(Option<PlayerRef>),
     /// Enters transformed (CR 712.11a) or flipped (CR 710.2).
     Turned(Turned),
-    /// Enters attached to an object (CR 303.4h, 301.5e).
-    AttachedTo(ObjRef),
+    /// Enters attached to an object or a player (CR 303.4h, 301.5e).
+    AttachedTo(AttachHost),
 }
 
 /// A `Move` of a non-selected object set onto the battlefield (CR 400.6,
@@ -608,7 +608,14 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     }
     if let Some(h) = s.get("AttachedTo") {
         // CR 303.4h: any one object the text names; the program refuses what it cannot resolve.
-        return super::filter::obj_ref(h).map(BfState::AttachedTo);
+        return super::filter::obj_ref(h).map(|o| BfState::AttachedTo(AttachHost::Object(o)));
+    }
+    if let Some(p) = s.get("AttachedToPlayer") {
+        return player_ref(p).map(|p| BfState::AttachedTo(AttachHost::Player(p)));
+    }
+    if let Some(f) = s.get("AttachedToChosen") {
+        // CR 608.2d: one of them, chosen as the effect puts it there; no target.
+        return chosen_host(f).map(BfState::AttachedTo);
     }
     let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
         return Err(shape("arrival"));
@@ -616,6 +623,20 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     super::token_entry::defender(atk)
         .map(BfState::Attacking)
         .map_err(|_| shape("arrival"))
+}
+
+/// "Attached to a creature you control", "attached to that token": the permanents that pass the filter `f`,
+/// or the objects just created, of which it is one.
+fn chosen_host(f: &Value) -> Result<AttachHost, Refusal> {
+    let made = (kind(f) == Some("InSet")).then(|| object_set(args(f)));
+    Ok(AttachHost::Among(match made {
+        Some(Ok(set @ ObjSet::Created(_))) => set,
+        _ => ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: filter(f)?,
+        },
+    }))
 }
 
 /// The face-down state `s` of an arrival, with what the text says the card is (CR 708.2). `None`: another state,

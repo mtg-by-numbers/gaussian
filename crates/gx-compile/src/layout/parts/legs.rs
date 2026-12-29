@@ -6,7 +6,9 @@
 
 use gx_ir::cost::{CostPart, PowerTap};
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::spell;
 
 use super::super::MAX_FLEX;
@@ -237,23 +239,89 @@ pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
     });
 }
 
-/// CR 601.2f, 118.7: a reduction that is not paid, but lowers the generic part
-/// by `amount` while one opponent controls `k` or more permanents of the
-/// filter; `n` holds the amount in its low byte and `k` in its high byte.
-fn reduce_if_leg(
-    amount: u8,
-    k: u8,
-    f: &gx_ir::filter::Filter,
-    st: &Subtypes,
-) -> Result<spell::Leg, Refusal> {
-    if amount == 0 || k == 0 {
-        return Err("compile:reduce if count".into());
+/// The leg of a change of an activation's generic mana (CR 601.2f, 118.7), for the two numbers the engine
+/// counts: {1} less for each permanent of the activator's that passes a filter, and N less while an
+/// opponent controls K or more. Any other number refuses.
+fn mana_change_leg(more: bool, by: &Value, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let why = || Refusal::from("engine:activation cost number");
+    if more {
+        return Err(why());
     }
-    Ok(spell::Leg {
-        kind: spell::leg::REDUCE_IF,
-        n: u16::from(amount) | u16::from(k) << 8,
-        filter: filter::compile(f, Site::Other, st)?,
+    match by {
+        Value::Count(set) => {
+            let ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: f,
+            } = &**set
+            else {
+                return Err(why());
+            };
+            let f = held(f).ok_or_else(why)?;
+            Ok(spell::Leg {
+                kind: spell::leg::REDUCE_EACH,
+                n: 1,
+                filter: filter::compile_with(&f, Site::Other, st, filter::fills::ACTIVATION)?,
+            })
+        }
+        Value::When(c, n) => {
+            let (Cond::OpponentCount(f, Cmp::Ge, Value::Fixed(k)), Value::Fixed(n)) = (&**c, &**n)
+            else {
+                return Err(why());
+            };
+            let byte = |n: i32| u8::try_from(n).ok().filter(|n| *n > 0).ok_or_else(why);
+            let (n, k) = (byte(*n)?, byte(*k)?);
+            Ok(spell::Leg {
+                kind: spell::leg::REDUCE_IF,
+                n: u16::from(n) | u16::from(k) << 8,
+                filter: filter::compile(&held(f).ok_or_else(why)?, Site::Other, st)?,
+            })
+        }
+        _ => Err(why()),
+    }
+}
+
+/// What a permanent of one player is past being theirs, which the leg asks by itself; `None` when `f`
+/// does not say that it is theirs, or asks for another zone or player beside it: the leg counts
+/// permanents alone (CR 109.2).
+fn held(f: &Filter) -> Option<Filter> {
+    let mut leaves = Vec::new();
+    clauses(f, &mut leaves);
+    let mine = Filter::Controller(Relation::You);
+    leaves.contains(&mine).then_some(())?;
+    let plain = [
+        mine,
+        Filter::Permanent,
+        Filter::Any,
+        Filter::Zone(Zone::Battlefield),
+    ];
+    leaves.retain(|x| !plain.contains(x));
+    if leaves.iter().any(places) {
+        return None;
+    }
+    Some(match leaves.len() {
+        0 => Filter::Any,
+        1 => leaves.pop()?,
+        _ => Filter::AllOf(leaves),
     })
+}
+
+/// Whether `f` asks where an object is or who controls it, at any depth of its "and", "or" and "not".
+fn places(f: &Filter) -> bool {
+    match f {
+        Filter::Zone(_) | Filter::Controller(_) => true,
+        Filter::Not(x) => places(x),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(places),
+        _ => false,
+    }
+}
+
+/// The clauses of `f`, nested `AllOf`s opened.
+fn clauses(f: &Filter, out: &mut Vec<Filter>) {
+    match f {
+        Filter::AllOf(v) => v.iter().for_each(|x| clauses(x, out)),
+        x => out.push(x.clone()),
+    }
 }
 
 /// Collect evidence `n` (CR 701.59a): exile graveyard cards of total mana value `n` or more.
@@ -338,23 +406,14 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::TapUntapped { .. } | CostPart::TapX { .. } | CostPart::TapPower { .. } => {
             tap_leg(part, st)?
         }
-        // CR 601.2f, 118.7: not paid, but lowers the mana cost's generic part
-        // by `per` for each counted permanent (`gx-core::control::activate::
-        // costs::reduce`).
-        CostPart::ReduceGenericEach { per, filter: f } => spell::Leg {
-            kind: leg::REDUCE_EACH,
-            n: u16::from(*per),
-            filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
-        },
+        // CR 601.2f, 118.7: not paid, but changes the mana cost's generic part
+        // (`gx-core::control::activate::costs::reduce`).
+        CostPart::ManaChange { more, by } => mana_change_leg(*more, by, st)?,
         // Seam M1-IR2 (M1S-1, M1T-3): built by those lanes.
         // CR 118.3, 602.2b, 400.3, 406.2: return a permanent the activator
         // controls to its owner's hand, or exile it, the activator choosing
         // which. "Another" and a move of the source itself stay refused.
         CostPart::Move { set, count, to } => move_leg(set, *count, *to, st)?,
-        CostPart::ReduceGenericIf {
-            amount,
-            opponent_controls: (k, f),
-        } => reduce_if_leg(*amount, *k, f, st)?,
         // CR 118.3, 602.2b, 122.6: counters put on or removed from the source
         // as a cost. The legs carry the count in bits 0 to 7 and the kind in
         // bits 8 to 15.
@@ -366,7 +425,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::RemoveCounters {
             from: ObjRef::Source,
             counter,
-            count: gx_ir::value::Value::Fixed(n),
+            count: Value::Fixed(n),
         } => remove_self_leg(*counter, *n)?,
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
@@ -597,8 +656,8 @@ pub(crate) fn move_set_reason(set: &ObjSet, to: Destination) -> &'static str {
 /// pays from the seat's identity (`gx-core::control::activate::costs::
 /// identity_life`); or half the activator's life rounded up (CR 107.1a), read
 /// as the cost is paid. Any other amount is refused.
-fn life_leg(v: &gx_ir::value::Value) -> Result<spell::Leg, Refusal> {
-    use gx_ir::{arith::Expr, value::Value};
+fn life_leg(v: &Value) -> Result<spell::Leg, Refusal> {
+    use gx_ir::arith::Expr;
     let any = |kind, n| spell::Leg {
         kind,
         n,
@@ -619,8 +678,8 @@ fn life_leg(v: &gx_ir::value::Value) -> Result<spell::Leg, Refusal> {
 
 /// Whether `v` is "half your life, rounded up" (CR 107.1a, 119.4): the one
 /// life amount besides a fixed number and the identity count a cost pays.
-pub(crate) fn is_half_life(v: &gx_ir::value::Value) -> bool {
-    use gx_ir::{arith::Expr, arith::Round, value::Value};
+pub(crate) fn is_half_life(v: &Value) -> bool {
+    use gx_ir::arith::{Expr, Round};
     let Value::Expr(e) = v else { return false };
     matches!(
         &**e,

@@ -55,16 +55,25 @@ func (c *canonGame) handle(d *decision.Decision) {
 				return xcanon.Pack(xcanon.ActTarget, 0, xcanon.SeatRef(uint8(o.Player)), 0, 0), true
 			}
 			// A target that is an ability on the stack has no ref in the
-			// contract: it encodes as RefNone (CR 113, #3720).
+			// contract (CR 113, #3720): it encodes as RefNone with x set to
+			// its 0-based position from the bottom over all uncopied
+			// abilities on the stack (copies have a ref of their own,
+			// CR 707.10; #7878).
 			r, ok := c.deal.ref(o.Obj)
+			var x uint16
 			if !ok {
 				if c.e != nil && isAbilityObject(c.e.G.Obj(o.Obj)) {
 					r = xcanon.RefNone
+					pos, found := stackAbilityPos(c.e.G, o.Obj)
+					if !found {
+						return 0, false
+					}
+					x = pos
 				} else {
 					r = c.ref(o.Obj)
 				}
 			}
-			return xcanon.Pack(xcanon.ActTarget, 0, r, 0, c.ownerFlags(o.Obj)), true
+			return xcanon.Pack(xcanon.ActTarget, 0, r, x, c.ownerFlags(o.Obj)), true
 		})
 	case decision.KModes:
 		if c.mayUnlessDiscard(d) {
@@ -95,6 +104,29 @@ func (c *canonGame) handle(d *decision.Decision) {
 	default:
 		c.unencodable("%s decision has no canonical form", d.Kind)
 	}
+}
+
+// stackAbilityPos returns the 0-based position of ability object id counted
+// from the bottom over all uncopied abilities on g.Stack (copies have a ref of
+// their own and are not counted; CR 113, 707.10, #7878).
+func stackAbilityPos(g *state.Game, id state.ObjID) (uint16, bool) {
+	if g == nil {
+		return 0, false
+	}
+	pos := 0
+	for _, sid := range g.Stack {
+		if !isAbilityObject(g.Obj(sid)) {
+			continue
+		}
+		if sid == id {
+			if pos > 0xFFFF {
+				return 0, false
+			}
+			return uint16(pos), true
+		}
+		pos++
+	}
+	return 0, false
 }
 
 // yesNo poses a two-way ask: the yes option and the no option.

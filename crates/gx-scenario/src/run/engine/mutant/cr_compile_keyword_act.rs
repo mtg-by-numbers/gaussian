@@ -12,6 +12,8 @@ group! {
     /// Monstrosity puts its counters even on a permanent that is monstrous
     /// already (wrong, CR 701.37a).
     MonstrosityRepeats,
+    /// What made a permanent monstrous does not say its X: another ability reads 0 (wrong, CR 701.37c).
+    MonstrousXForgotten,
     /// A phase-out is done one at a time: only the first chosen target phases
     /// out and the others stay (wrong, CR 702.26a).
     PhaseOutOneByOne,
@@ -79,6 +81,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-monstrosity-puts-its-counters-once",
             "a-real-becomes-monstrous-trigger-fires-once",
+        ],
+    ),
+    (
+        M::MonstrousXForgotten,
+        &["701.37c"],
+        &[
+            "a-real-creature-made-monstrous-for-x-names-that-many-targets",
+            "a-real-creature-that-is-gone-still-knows-the-x-that-made-it-monstrous",
+            "a-real-creature-made-monstrous-for-x-makes-that-many-tokens-of-that-size",
         ],
     ),
     (
@@ -195,8 +206,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong compile or engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::ExtraTurnForController, "gx-compile::routine::keyword_act"),
+    (
+        M::ExtraTurnForController,
+        "gx-compile::routine::keyword_act",
+    ),
     (M::MonstrosityRepeats, "gx-compile::routine::keyword_act"),
+    (M::MonstrousXForgotten, "gx-compile::routine::keyword_act"),
     (M::PhaseOutOneByOne, "gx-compile::routine::keyword_act"),
     (M::BecomeNightIsDay, "gx-compile::routine::keyword_act"),
     (M::NightReadsAsDay, "gx-compile::routine::keyword_act"),
@@ -211,12 +226,21 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::trigger::program::keyword",
     ),
     (M::AirbendOnlyExiles, "gx-compile::routine::keyword_act"),
-    (M::AirbendFirstTargetOnly, "gx-compile::routine::keyword_act"),
+    (
+        M::AirbendFirstTargetOnly,
+        "gx-compile::routine::keyword_act",
+    ),
     (M::FightNotAnAct, "gx-core::exec::damage::fight"),
     (M::ClashEveryPlayer, "gx-compile::routine::clash"),
     (M::ClashNoCardIsZero, "gx-compile::routine::clash"),
-    (M::SkipNextHitsController, "gx-compile::routine::keyword_act"),
-    (M::SkipNextCollapsesStack, "gx-compile::routine::keyword_act"),
+    (
+        M::SkipNextHitsController,
+        "gx-compile::routine::keyword_act",
+    ),
+    (
+        M::SkipNextCollapsesStack,
+        "gx-compile::routine::keyword_act",
+    ),
     (M::SkipNextWrongPart, "gx-compile::routine::keyword_act"),
     (M::MountStaysUnsaddled, "gx-compile::routine::keyword_act"),
     (M::SaddledAtAnyTime, "gx-front::lower::ability::tapcost"),
@@ -239,6 +263,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ExtraTurnForController => Some("extra-turn-for-controller"),
         M::MonstrosityRepeats => Some("monstrosity-repeats"),
+        M::MonstrousXForgotten => Some("monstrous-x-forgotten"),
         M::PhaseOutOneByOne => Some("phase-out-one-by-one"),
         M::BecomeNightIsDay => Some("become-night-is-day"),
         M::NightReadsAsDay => Some("night-reads-as-day"),

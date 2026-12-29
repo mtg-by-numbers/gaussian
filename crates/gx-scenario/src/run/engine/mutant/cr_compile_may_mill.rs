@@ -15,8 +15,14 @@ group! {
     /// (wrong, CR 608.2d).
     MayPutNothingAsks,
     /// "Tap or untap", "add or remove a counter" and "turn face up or put a counter" offer the
-    /// action that can't be done now, and so do fabricate and endure (wrong, CR 608.2d).
+    /// action that can't be done now, and so do fabricate and endure and every "you may" (wrong, CR 608.2d).
     ImpossibleOptionOffered,
+    /// "You may untap it and remove it from combat" is not asked about an untapped creature, though it can still be
+    /// removed (wrong, CR 608.2d).
+    OneImpossiblePartIsEnough,
+    /// "This creature may become a copy of it" is not asked once that creature has left, though it is copied as it last
+    /// existed (wrong, CR 608.2d, 608.2h).
+    WhatHasLeftIsNotCopied,
     /// "Tap all" or "untap all" is not offered while there is none to tap or untap, though it
     /// applies to however many there are (wrong, CR 608.2d).
     AllOfNoneImpossible,
@@ -53,6 +59,27 @@ const NO_COLOUR: &str = "a-creature-that-left-is-not-asked-to-become-any-colour"
 const NO_POWER: &str = "a-dinosaur-that-left-is-not-asked-to-take-a-power";
 const NO_ATTACKER: &str = "an-attacker-that-left-is-not-asked-to-become-a-creature";
 const TAPPED: &str = "a-real-tap-or-untap-offers-only-what-can-be-done";
+
+const EQUIPMENT_GONE: &str = "a-real-equipment-that-has-left-gives-the-creature-nothing";
+const NO_HOST: &str = "a-real-optional-attach-is-not-asked-when-the-creature-has-left";
+const NO_AURA: &str = "a-real-aura-is-not-asked-to-return-when-its-creature-has-left";
+const NO_COUNTER: &str = "a-real-optional-counter-is-not-asked-when-the-source-has-left";
+const NO_COUNTERS: &str =
+    "a-real-counter-for-a-creature-that-entered-is-not-asked-when-it-has-left";
+const NO_TAP: &str = "a-real-optional-tap-is-not-asked-on-a-tapped-creature";
+const UNTAP_GONE: &str = "a-real-may-untap-is-not-asked-once-the-permanent-has-left";
+const PHASED: &str = "a-real-may-untap-is-not-asked-of-a-phased-out-creature";
+const NO_TRANSFORM: &str = "a-real-optional-transform-is-not-asked-when-the-source-has-left";
+const NO_FLIP: &str = "a-real-flip-is-not-asked-when-the-creature-has-left";
+const NO_EXCHANGE: &str = "a-real-exchange-of-control-is-not-asked-when-the-enchantment-has-left";
+const NO_SUSPICION: &str = "a-real-suspicion-is-not-asked-of-an-attacker-that-has-left";
+const BLOCKED_GONE: &str = "a-real-blocked-attacker-that-has-left-is-not-asked-about";
+const COPY_LEFT: &str = "a-real-copy-of-a-creature-that-has-left-is-still-asked-for";
+const COPY_FLYER: &str = "a-real-copy-of-a-flyer-that-has-left-is-still-asked-for";
+const COPY_FACE_DOWN: &str = "a-real-copy-of-a-face-down-creature-that-has-left-is-still-asked-for";
+const COPY_CARD: &str = "a-real-copy-of-a-card-that-has-left-its-graveyard-is-still-asked-for";
+const ONE_LEFT: &str = "a-real-division-of-counters-is-asked-for-while-one-target-is-left";
+const STILL_BLOCKED: &str = "a-real-untapped-blocked-attacker-may-still-be-removed-from-combat";
 
 const FABRICATE: &str = "a-real-fabricate-creature-takes-counters-or-servos";
 const ENDURE: &str = "a-real-endure-with-the-creature-gone-makes-the-token-and-asks-nothing";
@@ -91,7 +118,40 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ImpossibleOptionOffered,
         &["608.2d", "101.3", "701.26a"],
-        &[REMOVE, FACE_UP, COPY, TAPPED, ONE_CARD, NO_BIRD, NO_COLOUR, NO_POWER, NO_ATTACKER],
+        &[
+            REMOVE,
+            FACE_UP,
+            COPY,
+            TAPPED,
+            ONE_CARD,
+            NO_BIRD,
+            NO_COLOUR,
+            NO_POWER,
+            NO_ATTACKER,
+            EQUIPMENT_GONE,
+            NO_HOST,
+            NO_AURA,
+            NO_COUNTER,
+            NO_COUNTERS,
+            NO_TAP,
+            PHASED,
+            NO_TRANSFORM,
+            NO_FLIP,
+            NO_EXCHANGE,
+            NO_SUSPICION,
+            BLOCKED_GONE,
+        ],
+    ),
+    (M::ImpossibleOptionOffered, &["701.26b"], &[UNTAP_GONE]),
+    (
+        M::OneImpossiblePartIsEnough,
+        &["608.2d"],
+        &[STILL_BLOCKED, ONE_LEFT],
+    ),
+    (
+        M::WhatHasLeftIsNotCopied,
+        &["608.2d"],
+        &[COPY_LEFT, COPY_FLYER, COPY_CARD, COPY_FACE_DOWN],
     ),
     (M::ImpossibleOptionOffered, &["702.123a"], &[FABRICATE]),
     (M::ImpossibleOptionOffered, &["701.63a"], &[ENDURE]),
@@ -141,6 +201,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DestroyIndestructibleAsks, "gx-compile::routine::flow"),
     (M::MayPutNothingAsks, "gx-compile::routine::flow"),
     (M::ImpossibleOptionOffered, "gx-compile::routine::flow"),
+    (M::OneImpossiblePartIsEnough, "gx-compile::routine::flow"),
+    (M::WhatHasLeftIsNotCopied, "gx-compile::routine::flow"),
     (M::AllOfNoneImpossible, "gx-compile::routine::flow"),
     (M::MayAttachNothingAsks, "gx-compile::routine::flow"),
     (M::OnceMarkWithoutTheCast, "gx-compile::routine::flow"),
@@ -167,6 +229,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::DestroyIndestructibleAsks => "may-destroy-indestructible-asks",
         M::MayPutNothingAsks => "may-put-nothing-asks",
         M::ImpossibleOptionOffered => "impossible-option-offered",
+        M::OneImpossiblePartIsEnough => "one-impossible-part-is-enough",
+        M::WhatHasLeftIsNotCopied => "what-has-left-cannot-be-copied",
         M::AllOfNoneImpossible => "all-of-none-is-impossible",
         M::MayAttachNothingAsks => "may-attach-nothing-asks",
         M::OnceMarkWithoutTheCast => "once-mark-without-the-cast",

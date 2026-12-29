@@ -1,0 +1,35 @@
+# Two seats. A real kicker instant counters a spell of mana value 2 or less, and any spell when it
+# was kicked (CR 702.33g). With a spell of mana value 4 on the stack it can be cast only kicked.
+scenario a-real-counterspell-not-kicked-is-offered-only-the-cheap-spell
+cites 702.33g
+source cr-rule 702.33g
+seats 2
+format duel
+tag oracle kicker target counter
+def "Card A" oracle 38c43f30-0e01-4dcd-88fc-f1de318a5e29
+def "Card B" oracle 292e7135-8804-43f2-a486-51ef97b83f77
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p1 hand "Card B" as @big
+card p2 hand "Card A" as @stop
+mana p1 {2}{W}{W}
+mana p2 {U}{U}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @big
+p1 choose target @bear
+p1 pass
+p2 cast @stop kick 1
+p2 choose target @big
+p2 pass
+p1 pass
+
+[expect]
+zone @big graveyard
+zone @stop graveyard

@@ -36,6 +36,7 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::ChooseAmongBy(..)
                 | gx_ir::effect::Effect::ChooseCreatureType(_)
                 | gx_ir::effect::Effect::ChooseCardName(..)
+                | gx_ir::effect::Effect::Secret(_)
         )
     })
 }
@@ -202,10 +203,8 @@ pub(crate) fn ability_row(
 /// a row does (CR 104.4b, 733.4).
 fn compared(legs: &[spell::Leg], tally: &mut gx_prog::spell::tally::Clamp) {
     for l in legs {
-        if l.n & gx_prog::spell::tally::ACT_HISTORY != 0
-            && let Some((id, _)) = gx_prog::spell::tally::history_of(&l.filter)
-        {
-            tally.compares(id, i32::from(l.n & 0xFF));
+        for (id, _, n) in gx_prog::spell::tally::asked(l) {
+            tally.compares(id, i32::from(n));
         }
     }
 }
@@ -324,9 +323,16 @@ fn entry(
     crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
     let to = (&mut row.effects.spell, &mut row.repl_filters);
     row.enter.others_become(x, st, to)?;
+    let to = (&mut row.effects.spell, &mut *granted);
+    row.enter.enters_with(x, st, to)?;
     if let Some(c) = &x.copy {
         let given = &c.except.add_abilities;
         row.enter.copy_given = crate::effects::copy_ops(given, st, granted)?;
+        // CR 603.12: a row of its own that only the entry puts.
+        if let Some(body) = &c.then {
+            let k = crate::routine::reflexive::row(body, None, st, granted)?;
+            row.enter.copy_then = Some(crate::statics::Op::GrantTrigger(k));
+        }
     }
     Ok(())
 }

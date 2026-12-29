@@ -325,4 +325,4 @@ With the release linked the class held 12 rows at `2e36eca50` (the earlier pull 
 - scenario cites that named a rule the scenario does not exercise, dropped: 702.47b, 702.47c, 702.47d and 702.47e from the four splice-cost-leg scenarios (they prove 702.47a and 601.2h); 702.47 added to the arcane-splice scenario;
 - claim now `gx partial`: 700.3c, 700.3d (a scenario each, no mutant fails either on the rule), 702.47 (702.47c and 702.47e have no scenario).
 
-Left: a mutant for 700.3c and 700.3d (needs a wrong compile in `gx-compile::routine::library::piles`), and a scenario each for 702.47c and 702.47e.
+Left: a mutant for 700.3c (needs a wrong compile in `gx-compile::routine::pile`; 700.3d has `PileNeedsAnObject`), and a scenario each for 702.47c and 702.47e.

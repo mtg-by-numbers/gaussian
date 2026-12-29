@@ -107,7 +107,7 @@ fn about_source(ev: &TriggerEvent) -> bool {
         | TriggerEvent::BecomesTapped(f)
         | TriggerEvent::BecomesUntapped(f)
         | TriggerEvent::Attacks(f)
-        | TriggerEvent::AttacksAlone(f)
+        | TriggerEvent::AttacksAlone(f, _)
         | TriggerEvent::Blocks(f) => is_self_source(f),
         _ => false,
     }
@@ -174,7 +174,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::BecomesPlotted(_)
         | TriggerEvent::BecomesUntapped(_)
         | TriggerEvent::Attacks(_)
-        | TriggerEvent::AttacksAlone(_)
+        | TriggerEvent::AttacksAlone(..)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::AttacksEnchanted { .. }
         | TriggerEvent::Blocks(_)
@@ -262,7 +262,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::BecomesPlotted(_)
             | TriggerEvent::BecomesUntapped(_)
             | TriggerEvent::Attacks(_)
-            | TriggerEvent::AttacksAlone(_)
+            | TriggerEvent::AttacksAlone(..)
             | TriggerEvent::AttacksDefender { .. }
             | TriggerEvent::AttacksEnchanted { .. }
             | TriggerEvent::Blocks(_)
@@ -292,7 +292,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let source_attacks = matches!(
         ev,
         TriggerEvent::Attacks(f)
-            | TriggerEvent::AttacksAlone(f)
+            | TriggerEvent::AttacksAlone(f, _)
             | TriggerEvent::BecomesBlocked(f)
             | TriggerEvent::AttacksUnblocked(f)
             if is_self_source(f)
@@ -300,7 +300,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let any_attacks = matches!(
         ev,
         TriggerEvent::Attacks(_)
-            | TriggerEvent::AttacksAlone(_)
+            | TriggerEvent::AttacksAlone(..)
             | TriggerEvent::BecomesBlocked(_)
             | TriggerEvent::AttacksUnblocked(_)
     );

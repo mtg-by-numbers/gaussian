@@ -1,0 +1,50 @@
+scenario a-real-king-copies-a-token-chosen-as-the-ability-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag token copy chosen saga oracle
+def "Small King Tale" oracle 2148820c-85b6-4598-adf2-10873001a779
+def "Clean Water" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Small King Tale" as @k
+card p1 hand "Clean Water" as @l
+card p1 battlefield "Bear" as @b
+await @t "Moogle"
+await-copy @x @t
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+stats @t 1 2
+has-keyword @t lifelink
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @k lore 2

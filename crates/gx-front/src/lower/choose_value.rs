@@ -4,6 +4,7 @@
 //! | `ChooseValue` of one value by `One(AbilityController)` | [`Choose`] |
 //! |---|---|
 //! | `CreatureType`, no options | [`Choose::CreatureType`] (CR 205.3m); as an ability resolves one type may be left out ("other than Wall") |
+//! | `CreatureType`, the ones a card lists, as a permanent enters | [`Choose::TypeAmong`] (CR 205.3m) |
 //! | `Color`, any or `Other` than one | [`Choose::Colour`], [`Choose::ColourExcept`] (CR 105.1) |
 //! | `Player`, any or an opponent | [`Choose::Player`], [`Choose::Opponent`] (CR 607.2d) |
 //! | `CardName`, one `CardsInOracle` term | [`Choose::CardName`] with the cards the term leaves (CR 201.4, 201.4a) |
@@ -79,6 +80,9 @@ fn value(a: &Value) -> Result<(Choose, Option<&str>), Refusal> {
     };
     let of = match (kind, options) {
         (Some("CreatureType"), []) => Ok(Choose::CreatureType),
+        (Some("CreatureType"), some) if except.is_none() => {
+            among(some).map(Choose::TypeAmong).ok_or_else(refuse)
+        }
         (Some("BasicLandType"), []) => Ok(Choose::LandType(Choose::BASIC_LAND_TYPES)),
         (Some("LandType"), []) => Ok(Choose::LandType(Choose::ANY_LAND_TYPE)),
         (Some("LandType"), some) => basic_lands(some).map(Choose::LandType),
@@ -113,6 +117,16 @@ fn card_types(options: &[Value], except: &[Value]) -> Result<u16, Refusal> {
         some => mask(some)?,
     };
     Ok(all & !mask(except)?)
+}
+
+/// The list of creature types that `all` is ([`Choose::TYPE_LISTS`]; CR 205.3m).
+fn among(all: &[Value]) -> Option<u8> {
+    let named: Vec<&str> = all
+        .iter()
+        .map(|o| word(o, "CreatureType"))
+        .collect::<Option<_>>()?;
+    let at = Choose::TYPE_LISTS.iter().position(|l| *l == named)?;
+    u8::try_from(at).ok()
 }
 
 /// How many card types there are (CR 205.2a).

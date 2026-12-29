@@ -82,8 +82,7 @@ fn conditions_refuse() {
     }
 }
 
-// `CostPart::Move` is built (tests/move_cost.rs) and `CostPart::ReduceGenericIf`
-// is built (tests/activate_reduce_if.rs): no cost part is left to refuse.
+// `CostPart::Move` is built (tests/move_cost.rs): no cost part is left to refuse.
 
 // `TriggerEvent::State` is built (tests/state_trigger.rs): no trigger event of the
 // seam is left to refuse.

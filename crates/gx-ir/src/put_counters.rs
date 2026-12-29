@@ -4,7 +4,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md) (module map row in [00-overview](../../../docs/hld/00-overview.md#module-map)).
 
 use crate::effect::Counter;
-use crate::filter::Filter;
+use crate::filter::{Filter, PlayerSet};
 
 /// Which counters, on what, put by whom, and how many are put instead (CR
 /// 614.1a). Counters a permanent enters with are put on it (CR 122.6), and one
@@ -13,8 +13,12 @@ use crate::filter::Filter;
 pub struct PutCounters {
     /// The kind of counter; `None` is every kind.
     pub kind: Option<Counter>,
-    /// The permanents the counters are put on.
-    pub objects: Filter,
+    /// The permanents the counters are put on; `None` when only players get them.
+    pub objects: Option<Filter>,
+    /// The players who get them; `None` when only permanents do.
+    pub players: Option<PlayerSet>,
+    /// Only counters an effect puts, not a cost, a turn-based action or damage (CR 614.16).
+    pub by_effect: bool,
     /// Who puts them (CR 122.6a).
     pub by: Putter,
     /// How many are put instead.

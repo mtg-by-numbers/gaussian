@@ -72,16 +72,22 @@ pub enum Chooser {
     AtRandom,
 }
 
-/// A characteristic a [`TargetTotal`] sums (CR 202.3, 208.1).
+/// A characteristic a [`TargetTotal`] sums or compares (CR 202.3, 208.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TotalProp {
     /// Mana value.
     ManaValue,
     /// Power.
     Power,
+    /// Toughness, compared alone.
+    Toughness,
+    /// Names, compared alone (CR 201.2b).
+    Name,
+    /// The controller, compared alone (CR 109.4).
+    Controller,
 }
 
-/// The bound of a [`TargetTotal`] (the sum is at most the cap).
+/// What a [`TargetTotal`] asks: the sum is at most the cap, or the targets compare so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TotalCap {
     /// A number written on the card.
@@ -89,18 +95,22 @@ pub enum TotalCap {
     /// The X announced with the spell or ability, or the source's cast X for a
     /// triggered ability (CR 107.3a, 107.3m).
     X,
+    /// "With different ...": no two targets are the same in it (CR 201.2b).
+    Apart,
+    /// "With equal ...": all targets are the same in it.
+    Alike,
 }
 
-/// "Total `prop` N or less" over the `places` targets from `start` (CR 601.2c).
+/// "Total `prop` N or less", or "with different" or "equal `prop`", over the `places` targets from `start` (CR 601.2c).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TargetTotal {
     /// The word's first target.
     pub start: u8,
     /// The places it spreads over.
     pub places: u8,
-    /// What is summed.
+    /// What is summed or compared.
     pub prop: TotalProp,
-    /// The most the sum may be.
+    /// The most the sum may be, or how they compare.
     pub cap: TotalCap,
 }
 

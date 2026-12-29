@@ -284,8 +284,7 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
         return Ok(Change::ProhibitGameEnd { win: true });
     }
     if tag(action) == "LoseGame" {
-        // No card in the four decks fills the reason; a loss for a reason is
-        // a narrower rule and keeps its own refusal.
+        // A loss for a reason is a narrower rule: `player_rule` lowers the one for 0 or less life.
         let body = action.get("LoseGame").unwrap_or(&Value::Null);
         if !is_inert(body.get("reason").unwrap_or(&Value::Null)) {
             return Err(shape("prohibition reason"));

@@ -10,7 +10,7 @@ use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_layouts::M;
 use gx_prog::spell::{On, Timing, seat};
-use gx_view::ce::part::layout;
+use gx_view::ce::part::{layout, level_src};
 
 /// Class level gates on one card row (CR 717.2a).
 #[derive(Default)]
@@ -21,6 +21,8 @@ pub(super) struct ClassLevels {
     pub(super) triggers: Vec<u8>,
     /// `(min, up_to)` of activated ability `i` (bar = `(0, N)`, gated = `(M, 0)`).
     pub(super) abilities: Vec<(u8, u8)>,
+    /// Minimum Class level of replacement definition `i` (`0`/`1` = always, `N >= 2`).
+    pub(super) replacements: Vec<u8>,
 }
 
 impl ClassLevels {
@@ -30,6 +32,14 @@ impl ClassLevels {
 
     pub(super) fn trigger_min(&self, i: u8) -> u8 {
         self.triggers.get(usize::from(i)).copied().unwrap_or(0)
+    }
+
+    /// `Program::record_min_level`: only a def's replacements have a level here.
+    pub(super) fn record_min(&self, source: u8, i: u8) -> u8 {
+        match source {
+            level_src::REPLACEMENT => self.replacements.get(usize::from(i)).copied().unwrap_or(0),
+            _ => 0,
+        }
     }
 }
 
@@ -79,6 +89,11 @@ fn class_row(d: &Def, row: &mut Row) -> Result<(), String> {
     }
     for idx in 0..d.triggered.len() {
         row.class_levels.triggers.push(cl.triggered_level(idx));
+    }
+    for idx in 0..d.repl.defs.len() {
+        row.class_levels
+            .replacements
+            .push(cl.replacement_level(idx));
     }
     for idx in 0..d.activated.len() {
         row.class_levels

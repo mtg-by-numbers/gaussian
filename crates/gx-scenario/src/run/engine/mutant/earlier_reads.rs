@@ -131,11 +131,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::YoursReadsAll, "gx-front::lower::lanes::m1_earlier"),
+    (M::YoursReadsAll, "gx-front::lower::results"),
     (M::DiedAnywhere, "gx-front::lower::result_set"),
-    (M::FilterIgnored, "gx-front::lower::lanes::m1_earlier"),
+    (M::FilterIgnored, "gx-front::lower::results"),
     (M::AssumedDone, "gx-front::lower::found_read"),
-    (M::SourceRead, "gx-front::lower::lanes::m1_earlier"),
+    (M::SourceRead, "gx-front::lower::results"),
     (M::TargetAsked, "gx-front::lower::misread"),
     (M::OnePermissionOfSeveral, "gx-front::lower::player_rule::named"),
     (M::ChosenMoveForgotten, "gx-front::lower::lanes::pick_set"),

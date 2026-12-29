@@ -174,6 +174,24 @@ pub struct NumberFor {
     pub later: Option<u16>,
 }
 
+/// Whether the number question of the frame at byte `at` is a secret one (CR 101.4): its answer goes to
+/// `HIDE_ANSWER`, the op after it. Cost: a decode of two ops.
+pub fn is_secret(prog: &dyn Program, frames: &[u8], used: u16, slots: &[Slot], at: u16) -> bool {
+    let next = |back: u16| {
+        let f = frame_at(frames, used, at).filter(|f| f.kind == FrameKind::Choose)?;
+        let d = frame_at(
+            frames,
+            used,
+            le(frames, usize::from(f.at) + DEST, 2)? as u16,
+        )
+        .filter(|d| d.kind == FrameKind::Resolve)?;
+        let pc = d.pc.checked_sub(back)?;
+        crate::control::resolve::fused::instr_in(prog, slots, frames, usize::from(d.at), pc)
+    };
+    next(0).is_some_and(|i| i.op == Opcode::HideAnswer)
+        && next(1).is_some_and(|i| i.op == Opcode::ChooseValue)
+}
+
 /// The object the number question of the frame at byte `at` is about: the one that the loop around the
 /// suspended `CHOOSE_VALUE` of a `Resolve` frame is at. `None` for any other decision, and for a number asked
 /// once. Cost: a decode for each op from the loop's head to the question.

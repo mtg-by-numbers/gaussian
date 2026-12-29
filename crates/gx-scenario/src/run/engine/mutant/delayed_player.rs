@@ -19,6 +19,8 @@ group! {
     /// The card name a delayed trigger was made with is lost with the ability that chose it
     /// (wrong, CR 603.7c, 201.4).
     KeptNameForgotten,
+    /// Every main phase after the first is the second one (wrong, CR 505.1b).
+    LaterMainIsSecond,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -27,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NextMainIsPrecombat, "next-main-is-precombat"),
     (M::KeptNumberForgotten, "delayed-number-forgotten"),
     (M::KeptNameForgotten, "delayed-name-forgotten"),
+    (M::LaterMainIsSecond, "later-main-is-second"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -68,6 +71,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7c"],
         &["a-real-delayed-trigger-hears-only-creatures-of-the-name-chosen-as-it-was-made"],
     ),
+    (
+        M::LaterMainIsSecond,
+        &["505.1b"],
+        &[
+            "a-real-added-main-phase-is-the-second-and-the-printed-one-the-third",
+            "a-real-main-phase-added-after-the-second-is-the-third",
+            "a-real-second-main-phase-trigger-comes-once-in-a-turn-of-four-main-phases",
+        ],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -76,4 +88,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NextMainIsPrecombat, "gx-core::trigger::observe"),
     (M::KeptNumberForgotten, "gx-core::trigger"),
     (M::KeptNameForgotten, "gx-core::trigger::dmgtrig"),
+    (M::LaterMainIsSecond, "gx-core::trigger::observe"),
 ];

@@ -103,7 +103,8 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
 }
 
 /// Whether the `promised` branch is the `unpromised` one and then more, which reads what it kept
-/// ([`Effect::Kept`]): the common part is done once, whatever was promised (CR 608.2c, 702.174j).
+/// ([`Effect::Kept`]), or with a rule for the turn, which one resolution makes once: the common part is
+/// done once, whatever was promised (CR 608.2c, 702.174j).
 fn kept_start(promised: &[Effect], unpromised: &[Effect]) -> bool {
     let Some(start) = promised.get(..unpromised.len()) else {
         return false;
@@ -113,7 +114,7 @@ fn kept_start(promised: &[Effect], unpromised: &[Effect]) -> bool {
         e => e.clone(),
     };
     promised.len() > start.len()
-        && start.iter().any(|e| matches!(e, Effect::Kept(..)))
+        && (start.iter()).any(|e| matches!(e, Effect::Kept(..) | Effect::TurnRule(..)))
         && start.iter().zip(unpromised).all(|(a, b)| bare(a) == *b)
 }
 

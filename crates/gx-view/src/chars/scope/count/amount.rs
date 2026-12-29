@@ -163,11 +163,16 @@ impl Walk<'_, '_> {
         self.f.seats.get(s).map_or(0, |x| x.life)
     }
 
-    /// The cards in zone `z` (CR 402.1, 404.1).
+    /// The cards in zone `z` (CR 108.2, 402.1, 404.1).
     pub(in crate::chars::scope) fn held(&self, z: u8) -> i32 {
-        zone::header_of(self.f.index, z)
-            .and_then(|h| self.f.zones.get(h))
-            .map_or(0, |z| z.len.into())
+        zone::cards_in(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            self.f.slots,
+            z,
+            self.f.n,
+        ) as i32
     }
 
     /// The cards exiled with `e`'s source under `link` (CR 607.2a), or their power or toughness

@@ -145,7 +145,7 @@ fn detain_set(set: gx_ir::filter::ObjSet) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// "Take an extra turn": the actor is one player ("you" or a target); a count
-/// is a constant of 1 to 4, unrolled into one turn each (CR 500.7).
+/// is a constant of 1 to 4, unrolled into one turn each, or a number read as it resolves (CR 500.7, 608.2h).
 fn extra_turn(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     super::statics::check_keys(x, &["times"]).map_err(|_| shape("extra turn"))?;
     let n = match x.get("times") {
@@ -154,13 +154,16 @@ fn extra_turn(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
             Some(n) if (1..=MAX_EXTRA_TURNS).contains(&n) => n as usize,
             _ => return Err(shape("extra turn times")),
         },
-        Some(_) => return Err(shape("extra turn times")),
+        Some(_) => 0,
     };
     let PlayerSet::One(p) = player_set(actor)? else {
         return Err(shape("extra turn actor"));
     };
     let turn = Effect::KeywordAct(Box::new(KeywordAct::ExtraTurn(p)));
-    Ok(vec![turn; n])
+    match x.get("times") {
+        Some(t) if n == 0 => Ok(vec![Effect::Repeat(number(t)?, vec![turn])]),
+        _ => Ok(vec![turn; n]),
+    }
 }
 
 /// "Monstrosity N": the source permanent's controller is the actor and the
@@ -798,6 +801,7 @@ pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
         abilities: Vec::new(),
         name: None,
         back: None,
+        tapped: false,
     };
     let token = Effect::CreateTokens(Box::new(CreateTokens {
         count: Num::Fixed(1),
@@ -885,6 +889,7 @@ pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         abilities: Vec::new(),
         name: None,
         back: None,
+        tapped: false,
     };
     // Mutant: the ability's controller decides and gets the token.
     let who = if crate::toggle::on("endure-ability-controller") {

@@ -20,7 +20,8 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
-use super::m1_thisway::{mover, with};
+use super::m1_thisway::with;
+use crate::lower::results::mover;
 use super::pick_set::{KEPT_SET, KEPT_WHERE};
 use crate::json::Value;
 use crate::lower::results;
@@ -208,6 +209,15 @@ fn counters_on(arrival: &Value, counters: &[Value], idx: usize) -> Result<Vec<Ef
 
 /// The effects of the arrival's `changes` on the objects the effect at `idx` makes, as they enter (CR 611.2e, 613.1).
 pub(crate) fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
+    changes_for(changes, &Value::Str("Indefinite".into()), idx)
+}
+
+/// [`changes_on`] for the `duration` the words give (CR 611.2a).
+pub(crate) fn changes_for(
+    changes: &Value,
+    duration: &Value,
+    idx: usize,
+) -> Result<Vec<Effect>, Refusal> {
     // Wrong engine (scenario mutant, CR 611.2e): it enters as its card says and nothing more.
     if crate::toggle::on("arrival-changes-missing") {
         return Ok(Vec::new());
@@ -217,7 +227,7 @@ pub(crate) fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Ref
     let make = Value::Obj(vec![
         ("affected".into(), Value::Obj(vec![("Objects".into(), created)])),
         ("changes".into(), changes.clone()),
-        ("duration".into(), s("Indefinite")),
+        ("duration".into(), duration.clone()),
         ("evaluation".into(), s("Snapshot")),
         ("source".into(), Value::Obj(vec![("kind".into(), s("Source"))])),
     ]);

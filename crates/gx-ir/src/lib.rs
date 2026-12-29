@@ -48,6 +48,7 @@ pub mod players;
 pub mod put_counters;
 pub mod rule;
 pub mod scoped;
+pub mod secret;
 pub mod shield;
 pub mod statics;
 pub mod tokens;

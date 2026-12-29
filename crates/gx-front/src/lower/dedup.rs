@@ -101,7 +101,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
 
 /// The abilities one printed ability `a` lowers to when it is one of the
 /// families that split it, `None` otherwise: a replacement on several events
-/// (CR 614.1, 614.6), several statics under one condition (CR 611.3a), a
+/// (CR 614.1, 614.6), several statics under one condition (CR 611.3a), several rules about players, a
 /// counter band (CR 722.2), a partner ability at deck construction
 /// (CR 702.124a).
 fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
@@ -110,6 +110,7 @@ fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         .or_else(|| super::replace::abilities(a))
         .or_else(|| super::statics::conditional_list(a))
         .or_else(|| super::statics::protection_from_colours(a))
+        .or_else(|| super::player_rule::apart(a))
         .or_else(|| super::stages::abilities(a))
         .or_else(|| super::cmdr::deck_abilities(a))
         .or_else(|| mech::kw2::impending::abilities(a))

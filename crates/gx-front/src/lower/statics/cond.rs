@@ -33,6 +33,8 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {
             Ok(StaticCond::DuringYourTurn)
         }
+        // CR 506.1: from the beginning of combat step to the end of combat step.
+        Some("Window") if a.str() == Some("Combat") => Ok(StaticCond::DuringCombat),
         // CR 726, 303.4: the controller of the source's host is the monarch.
         Some("PlayerState") if host_monarch(a) => Ok(StaticCond::HostControllerIsMonarch),
         Some("ExistsPlayer") => {
@@ -180,6 +182,8 @@ fn read(c: &Value) -> Result<StaticCond, Refusal> {
         Cond::OpponentCounters(k, Cmp::Ge, Num::Fixed(n @ 1..=255)) => {
             StaticCond::OpponentCountersAtLeast(k, u8::try_from(n).map_err(|_| refuse())?)
         }
+        // CR 102.2, 109.4, 611.3a: while some opponent has more of what is counted.
+        Cond::OpponentHasMore(m) => StaticCond::OpponentHasMore(m),
         _ => return Err(refuse()),
     })
 }

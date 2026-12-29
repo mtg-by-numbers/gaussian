@@ -1,0 +1,59 @@
+# p1's creature (Oracle id 9e4fb4b1) becomes monstrous for X = 2: its other
+# ability makes two 2/2 tokens (CR 701.37c). Another of them is made monstrous for X = 1 on top of
+# that: each ability reads the X of its own creature.
+scenario a-real-creature-made-monstrous-for-x-makes-that-many-tokens-of-that-size
+cites 701.37c
+source cr-rule 701.37c
+seats 4
+format commander
+tag counters monstrosity x token oracle
+def "Stand-in Hydra" oracle 9e4fb4b1-9b28-4a49-b4ac-d5549c08594d
+
+[setup]
+card p1 battlefield "Stand-in Hydra" as @two
+card p1 battlefield "Stand-in Hydra" as @one
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @two x 2
+p1 activate @one x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @one +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @two +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 5

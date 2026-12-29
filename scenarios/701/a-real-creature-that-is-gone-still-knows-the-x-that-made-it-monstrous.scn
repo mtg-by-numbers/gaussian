@@ -1,0 +1,98 @@
+# p1's creature (Oracle id 42410e81) becomes monstrous for X = 1 and goads up to one target creature.
+# p2 destroys it in response: the ability still has its target, and goads it: it has to attack, and
+# not p1 (CR 701.37c, 113.7a, 701.15b).
+# A creature that is made monstrous for X = 0 names no target.
+scenario a-real-creature-that-is-gone-still-knows-the-x-that-made-it-monstrous
+cites 701.37c
+source cr-rule 701.37c
+seats 4
+format commander
+tag monstrosity goad x target oracle multiplayer
+def "Stand-in Hydra" oracle 42410e81-f4a6-4501-82e4-6e745934976c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Hydra" as @hydra
+card p1 battlefield "Stand-in Hydra" as @plain
+card p2 battlefield "Moss Bear" as @bear
+card p3 battlefield "Moss Bear" as @other
+card p2 hand "Stand-in Dart" as @dart
+card p2 hand "Stand-in Dart" as @dart2
+mana p1 {2}{R}{R}
+mana p2 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hydra x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @bear
+offered target @other
+
+[actions]
+p1 choose target @bear
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 cast @dart target @hydra
+p2 cast @dart2 target @hydra
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hydra graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 activate @plain x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @plain +1/+1 0
+decision p1 priority
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @bear p3
+not-offered attack @bear p1

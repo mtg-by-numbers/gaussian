@@ -28,10 +28,10 @@ pub const FOLLOW_SOURCE_GRAVE: Arg = Arg::Imm(0xFFFE);
 /// exile (CR 400.7, 400.7e, 713.8c).
 pub const FOLLOW_SOURCE_EXILE: Arg = Arg::Imm(0xFFFD);
 
-/// `ENTER_ATTACKING`'s third operand: the op speaks of what the ops after it put onto the battlefield
-/// (CR 508.4), and its first operand is not read.
+/// The third operand of `ENTER_ATTACKING`, and of `ENTER_BLOCKING` ([`next_attack::NEXT`] alone): the op
+/// speaks of what the ops after it put onto the battlefield (CR 508.4, 509.4), and its first operand is not read.
 pub mod next_attack {
-    /// They attack the target as they enter.
+    /// They attack the target, or block the attacker, as they enter.
     pub const NEXT: u16 = 1;
     /// With no target to attack they attack the first opponent, until their controller chooses.
     pub const ANY: u16 = 2;

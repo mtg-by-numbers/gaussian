@@ -66,21 +66,38 @@ fn random_problem(rng: &mut Rng, big_boards: &mut usize) -> BlockProblem {
             }
         }
     }
+    random_kinds(rng, &mut prob);
     prob
 }
 
+/// Rewards of a second blocker, and attackers that must be blocked by a creature of some kind.
+fn random_kinds(rng: &mut Rng, prob: &mut BlockProblem) {
+    for a in 0..prob.na {
+        prob.att_rew_2[a] = rng.usize(1 + usize::from(prob.att_rew[a])) as u16;
+    }
+    for _ in 0..rng.usize(3) {
+        if prob.na > 0 {
+            prob.must_be_blocked_by(rng.usize(prob.na), rng.next_u64() & ((1 << prob.nb) - 1));
+        }
+    }
+}
+
+/// Every declaration from blocker `b` on, who has made `made` blocks, of attackers before `from`.
 fn oracle_dfs(
     prob: &BlockProblem,
-    b: usize,
+    (b, from, made): (usize, usize, u16),
     skip_mask: u64,
     extra_a: Option<usize>,
-    counts: &mut [u8; MAX_TEST_SIDE],
+    by: &mut [u64; MAX_TEST_SIDE],
     pair_reward: i32,
     best: &mut Option<i32>,
 ) {
     if b == prob.nb {
         let mut total = pair_reward;
-        for (a, &cnt) in counts.iter().enumerate().take(prob.na) {
+        for (a, &who) in by.iter().enumerate().take(prob.na) {
+            let cnt = who.count_ones() as u8;
+            total += { prob.by_some.asked(a) }.filter(|k| k & who != 0).count() as i32;
+            let (one, two) = (i32::from(prob.att_rew[a]), i32::from(prob.att_rew_2[a]));
             let rem_cap = prob.a_cap[a].saturating_sub(u16::from(extra_a == Some(a)));
             if u16::from(cnt) > rem_cap {
                 return;
@@ -96,49 +113,55 @@ fn oracle_dfs(
                 if cnt < need {
                     return;
                 }
+                total += if cnt > 0 { two } else { 0 };
                 continue;
             }
+            total += [0, one, one + two][usize::from(cnt.min(2))];
             if owed > 0 {
                 if cnt < owed {
                     return;
                 }
-            } else {
-                if fresh >= 2 && cnt > 0 && cnt < fresh {
-                    return;
-                }
-                if cnt > 0 {
-                    total += i32::from(prob.att_rew[a]);
-                }
+            } else if fresh >= 2 && cnt > 0 && cnt < fresh {
+                return;
             }
         }
         *best = Some(best.map_or(total, |cur| cur.max(total)));
         return;
     }
 
-    // Blocker `b` blocks nothing.
-    oracle_dfs(prob, b + 1, skip_mask, extra_a, counts, pair_reward, best);
-    if skip_mask & (1u64 << b) != 0 {
+    // Blocker `b` blocks nothing more.
+    oracle_dfs(
+        prob,
+        (b + 1, 0, 0),
+        skip_mask,
+        extra_a,
+        by,
+        pair_reward,
+        best,
+    );
+    if skip_mask & (1u64 << b) != 0 || made == prob.b_cap[b] {
         return;
     }
 
-    // Blocker `b` blocks one attacker `a` (tax-free completions only).
-    for a in 0..prob.na {
+    // Blocker `b` blocks one more attacker `a` (tax-free completions only).
+    for a in from..prob.na {
         let bit = 1u64 << a;
         if prob.free[b] & bit == 0 {
             continue;
         }
-        let delta = i32::from(prob.blk_req[b]) + i32::from(prob.pair_lure(b, a));
-        counts[a] += 1;
+        let own = if made == 0 { prob.blk_req[b] } else { 0 };
+        let delta = i32::from(own) + i32::from(prob.pair_lure(b, a));
+        by[a] |= 1 << b;
         oracle_dfs(
             prob,
-            b + 1,
+            (b, a + 1, made + 1),
             skip_mask,
             extra_a,
-            counts,
+            by,
             pair_reward + delta,
             best,
         );
-        counts[a] -= 1;
+        by[a] &= !(1 << b);
     }
 }
 
@@ -146,8 +169,8 @@ fn brute_force_masked(prob: &BlockProblem, skip_mask: u64, extra_a: Option<usize
     if extra_a.is_some_and(|a| prob.a_cap[a] == 0) {
         return None;
     }
-    let (mut counts, mut best) = ([0u8; MAX_TEST_SIDE], None);
-    oracle_dfs(prob, 0, skip_mask, extra_a, &mut counts, 0, &mut best);
+    let (mut by, mut best) = ([0; MAX_TEST_SIDE], None);
+    oracle_dfs(prob, (0, 0, 0), skip_mask, extra_a, &mut by, 0, &mut best);
     best
 }
 
@@ -182,17 +205,49 @@ fn max_reward_matches_exhaustive_enumeration() {
     }
 }
 
+/// Creatures that may block an additional creature: the most, and each block that is part of a best
+/// declaration, against every declaration in which nobody blocks one attacker twice (CR 509.1a, 509.1c).
+#[test]
+fn creatures_that_block_twice_match_exhaustive_enumeration() {
+    const MARK: u8 = 100;
+    let mut rng = Rng(SEED);
+    let (mut n, mut a) = ([FlowNode::ZERO; 128], [FlowArc::ZERO; 1024]);
+    for board in 0..BOARDS {
+        let mut prob = random_capped_problem(&mut rng);
+        (0..prob.nb).for_each(|b| prob.b_cap[b] = 1 + rng.usize(3) as u16);
+        let most = prob.max_reward(&mut n, &mut a, 0, None);
+        assert_eq!(most, brute_force(&prob), "seed={SEED:#x} board={board}");
+        let Some(most) = most else { continue };
+        for (i, j) in (0..prob.nb).flat_map(|i| (0..prob.na).map(move |j| (i, j))) {
+            if !prob.is_legal(i, j) {
+                continue;
+            }
+            // The pair is made whatever it costs: marked, the best declaration has it if any has.
+            let mut with = prob.clone();
+            with.free[i] |= 1 << j;
+            with.pair_lure[i][j] += MARK;
+            let want = brute_force(&with).is_some_and(|v| v - i32::from(MARK) >= most);
+            assert_eq!(
+                prob.extendable(&mut n, &mut a, most, i, j),
+                want,
+                "seed={SEED:#x} board={board} pair=({i}, {j})"
+            );
+        }
+    }
+}
+
 fn step_problem(prob: &BlockProblem, b: usize, a: usize) -> BlockProblem {
     let mut next = BlockProblem::empty();
     next.na = prob.na;
     for j in 0..prob.na {
         next.a_row[j] = prob.a_row[j];
         next.att_rew[j] = prob.att_rew[j];
+        next.att_rew_2[j] = prob.att_rew_2[j];
         next.a_owed_min[j] = prob.a_owed_min[j];
         next.a_fresh_min[j] = prob.a_fresh_min[j];
         next.a_cap[j] = prob.a_cap[j];
     }
-    next.att_rew[a] = 0;
+    (next.att_rew[a], next.att_rew_2[a]) = (prob.att_rew_2[a], 0);
     next.a_cap[a] = prob.a_cap[a].saturating_sub(1);
     if prob.a_fresh_min[a] >= 2 {
         next.a_fresh_min[a] = 0;
@@ -211,6 +266,12 @@ fn step_problem(prob: &BlockProblem, b: usize, a: usize) -> BlockProblem {
         next.legal[dst] = prob.legal[i];
         next.free[dst] = prob.free[i];
         next.nb += 1;
+    }
+    let gone = 1u64 << b;
+    for j in 0..prob.na {
+        for k in { prob.by_some.asked(j) }.filter(|k| j != a || k & gone == 0) {
+            next.must_be_blocked_by(j, k & (gone - 1) | (k >> 1 & !(gone - 1)));
+        }
     }
     next
 }
@@ -236,6 +297,7 @@ fn extendable_always_admits_free_witness_step() {
                     continue;
                 }
                 let m_next = prob
+                    .obeyed_by(b, a)
                     .max_reward(&mut nodes, &mut arcs, 1u64 << b, Some(a))
                     .expect("extendable pair must have a valid remainder");
                 let next = step_problem(&prob, b, a);
@@ -293,6 +355,7 @@ fn random_capped_problem(rng: &mut Rng) -> BlockProblem {
         }
         prob.set_attacker_cap(a, [0, 1, 2, 3, u16::MAX][rng.usize(5)]);
     }
+    random_kinds(rng, &mut prob);
     prob
 }
 
@@ -352,8 +415,8 @@ fn exhaustive_dfs_equivalence_with_skip_mask_and_caps() {
                 let sk = brute_force_masked(&p, nx, None).is_some_and(|r| r >= m);
                 assert_eq!(p.can_skip_blocker(&mut n, &mut a, m, mask, b), sk);
                 for j in (0..p.na).filter(|&j| p.is_legal(b, j)) {
-                    let ex =
-                        brute_force_masked(&p, nx, Some(j)).is_some_and(|r| p.gain(b, j) + r >= m);
+                    let ex = brute_force_masked(&p.obeyed_by(b, j), nx, Some(j))
+                        .is_some_and(|r| p.gain(b, j) + r >= m);
                     assert_eq!(p.extendable_excluding(&mut n, &mut a, m, mask, b, j), ex);
                 }
             }

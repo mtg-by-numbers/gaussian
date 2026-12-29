@@ -1,0 +1,39 @@
+scenario a-real-copy-has-the-counters-of-each-kind-that-the-copied-permanent-has
+cites 614.1c
+source cr-rule 614.1c
+seats 2
+format duel
+tag copy entry counters oracle
+def "Reign Breaker" oracle af03149b-9307-443c-aefa-69bda52607ba
+def "Tin Mind" oracle 010630c6-5d7b-43e0-90a9-3e3cef9a4e6b
+def "Slow Rug" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+
+[setup]
+card p1 hand "Reign Breaker" as @e
+card p1 battlefield "Tin Mind" as @l counter +1/+1 2 counter shield 1 counter stun 3
+card p2 battlefield "Slow Rug" as @r
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+
+[expect]
+offered choose @r
+
+[actions]
+p1 choose @l
+
+[expect]
+stats @e 2 3
+counter @e +1/+1 2
+counter @e shield 1
+counter @e stun 3
+counter @l +1/+1 2
+zone @l battlefield
+zone @e battlefield

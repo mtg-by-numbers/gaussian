@@ -136,6 +136,7 @@ pub const KEYWORD_FROM: u8 = 0x80;
 pub const KEYWORD_TO: u8 = 0xB0;
 // CR 122.1b: the ids of the plain kinds start again where the keyword counters end.
 const _: () = assert!(gx_ir::effect::PLAIN_COUNTER_HIGH == KEYWORD_TO);
+const _: () = assert!(gx_ir::effect::PLAIN_COUNTER_END as u16 == gx_prog::op::COUNTER_IN);
 
 /// The counter-pool id of keyword counter `i` (CR 122.1b, 613.1f):
 /// [`KEYWORD_FROM`] plus its keyword's signature bit, which layer 6 reads as

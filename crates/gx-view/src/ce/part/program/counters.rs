@@ -80,7 +80,7 @@ macro_rules! items {
                 | flag(self.has_delayed_source(), r::DELAYED_SOURCE)
                 | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
                 | flag(
-                    self.has_player_rules() && (wide() || self.gives_land_ban()),
+                    self.has_player_rules() && (wide() || self.gives_wide_rule()),
                     r::WIDE_RULE,
                 )
                 | flag(self.has_player_rules() && guard(), r::TARGET_BAN)

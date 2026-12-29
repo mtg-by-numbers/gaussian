@@ -1,0 +1,37 @@
+# CR 107.1c, 601.2b, 903.8: no mode of the instant with kicker (Oracle id a5e28749) can be chosen, since every player
+# has shroud (Oracle id 028bc726) and there is no creature. It is p1's commander: from the
+# command zone too it may be cast kicked, with none of them.
+scenario a-real-kicked-commander-is-castable-from-the-command-zone-with-no-mode
+cites 107.1c
+source cr-rule 107.1c
+seats 4
+format commander
+tag cast kicker modes shroud oracle multiplayer
+def "Stand-in Order" oracle a5e28749-18ea-4a2b-b7d9-905cf2913d4e
+def "Stand-in Mask" oracle 028bc726-0e86-4c53-9648-625153ae4b01
+
+[setup]
+commander p1 "Stand-in Order" command as @k
+mana p1 {G}{G}{G}{G}{G}
+card p1 battlefield "Stand-in Mask" as @l1
+card p2 battlefield "Stand-in Mask" as @l2
+card p3 battlefield "Stand-in Mask" as @l3
+card p4 battlefield "Stand-in Mask" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @k
+
+[actions]
+p1 cast @k kick 1
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @k stack
+pool p1 0

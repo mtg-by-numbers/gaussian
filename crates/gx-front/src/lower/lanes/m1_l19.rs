@@ -387,7 +387,7 @@ const EXILED_TOP: u8 = 3;
 /// A return of the source, or of the object an event moved, to the battlefield.
 const RETURN: u8 = 4;
 /// A one-object choice of a permanent that a later instruction reads
-/// (`super::pick_read`, CR 608.2c, 608.2d).
+/// (`crate::lower::picks`, CR 608.2c, 608.2d).
 const PICKED_ONE: u8 = 5;
 /// A face-up exile of the source, or of the card its own event made.
 const SELF: u8 = 6;
@@ -450,7 +450,7 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
             let n = seen.iter().filter(|e| e.2 == RETURN).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
         } else if let Some(id) = super::m1_l19_made::amass_result(inst)
-            .or_else(|| super::pick_read::is_pick(ins, j))
+            .or_else(|| crate::lower::picks::is_pick(ins, j))
         {
             let n = seen.iter().filter(|e| e.2 == PICKED_ONE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, PICKED_ONE));
@@ -725,7 +725,7 @@ fn paid_moves(inst: &Value, seen: &Seen, paid: &[(i64, Seen)]) -> Result<Option<
             .and_then(|pa| pa.get("body"))
             .and_then(|b| b.get("instructions"))
             .and_then(Value::arr)
-        && let Some(id) = super::pick_read::pick_id(one)
+        && let Some(id) = crate::lower::picks::pick_id(one)
     {
         let prior = seen.iter().filter(|e| e.2 == PICKED_ONE).count()
             + paid

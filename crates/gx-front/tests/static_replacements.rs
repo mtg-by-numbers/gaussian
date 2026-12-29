@@ -502,32 +502,28 @@ fn another_number_of_counters_put_on_this_permanent() {
             Ok(Ability::Replacement(Repl::PutCounters(Box::new(
                 PutCounters {
                     kind: None,
-                    objects: gx_front::ir::filter::Filter::SameObject(
+                    objects: Some(gx_front::ir::filter::Filter::SameObject(
                         gx_front::ir::filter::ObjRef::Source
-                    ),
+                    )),
+                    players: None,
+                    by_effect: false,
                     by: Putter::Any,
                     change,
                 }
             ))))
         );
     }
-    let one = pair("Add", 1);
-    for (more, to, want) in [
-        (
-            format!(r#""players":{YOU},"effect_only":false"#),
-            &one,
-            "replaced counters on players",
-        ),
-        (
-            r#""players":null,"effect_only":true"#.into(),
-            &one,
-            "replaced counters of an effect",
-        ),
-        (plain.into(), &pair("Add", 0), "replaced counter number"),
-    ] {
-        let err = format!("{:?}", ability::ability(&put_counters(&more, to)));
-        assert!(err.contains(want), "{err}");
-    }
+    // CR 122.1, 614.16: on a player too, and only those an effect puts.
+    let more = |more: &str| match ability::ability(&put_counters(more, &pair("Add", 1))) {
+        Ok(Ability::Replacement(Repl::PutCounters(p))) => (p.players, p.by_effect),
+        other => panic!("{other:?}"),
+    };
+    let you = gx_front::ir::filter::PlayerSet::One(gx_front::ir::filter::PlayerRef::You);
+    let on_you = format!(r#""players":{YOU},"effect_only":false"#);
+    assert_eq!(more(&on_you), (Some(you), false));
+    assert_eq!(more(r#""players":null,"effect_only":true"#), (None, true));
+    let err = format!("{:?}", ability::ability(&put_counters(plain, &pair("Add", 0))));
+    assert!(err.contains("replaced counter number"), "{err}");
 }
 
 /// A replacement of one event of `players` that is cancelled for `then`.

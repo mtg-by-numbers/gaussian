@@ -1,0 +1,49 @@
+# CR 108.2: a spell copy returned to hand mid-resolution is not a card and is not discarded when
+# an effect has its owner discard their hand. Only the real card is discarded, so the discard
+# watcher triggers once (no trigger ordering needed, 1 life gained, not 2).
+scenario a-spell-copy-in-hand-is-not-discarded-with-the-hand
+cites 108.2
+source cr-rule 108.2
+seats 2
+format duel
+tag copy discard
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT_SAME r1, r0, ctx.controller; RET"
+def "Bounce Discard Hand" instant cost {U} target spell does "MOVE r0, #1, #0; DISCARD ctx.controller, #99, #0; RET"
+def "Discard Mirror" enchantment triggered discard "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Discard Mirror" as @watch
+card p1 hand "Spark Jab" as @s
+card p1 hand "Echo Rite" as @t
+card p1 hand "Bounce Discard Hand" as @b
+card p1 hand "Filler Card" as @real
+mana p1 {U}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+await-spell-copy @c @s
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 cast @t target @s
+p1 pass
+p2 pass
+p1 cast @b target @c
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @real graveyard
+stale @c
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+decision p1 priority

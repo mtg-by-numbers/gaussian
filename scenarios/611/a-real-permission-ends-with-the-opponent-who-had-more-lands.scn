@@ -1,0 +1,34 @@
+# aece819e: only p3 has more lands than p1. p2 has fewer, which takes nothing away. When p3 leaves the game nobody has
+# more, and the land on top of the library is no longer offered.
+scenario a-real-permission-ends-with-the-opponent-who-had-more-lands
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static oracle multiplayer
+def "Card A" oracle aece819e-3678-48bc-9677-d06ebfa58b4e
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card F" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card C"
+card p3 battlefield "Card C"
+card p3 battlefield "Card C"
+card p1 library "Card C" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+[expect]
+playable @top
+[actions]
+p3 concede
+[expect]
+lost p3
+decision p1 priority
+not-playable @top

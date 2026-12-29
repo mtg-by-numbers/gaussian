@@ -8,9 +8,10 @@ gx_alloc::install!();
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::cost::ManaCost;
 use gx_front::ir::effect::Effect;
+use gx_front::ir::flow::Cond;
 use gx_front::ir::modal::PickBy;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, anyof};
+use gx_front::lower::{ability, anyof, kicker_branch};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -97,6 +98,40 @@ fn choose_two_spell_lowers() {
     assert_eq!(pick.surcharge, ManaCost::default());
     let firsts: Vec<u8> = pick.modal.modes.iter().map(|(f, _)| *f).collect();
     assert_eq!(firsts, [0, 0, 0, 1]);
+}
+
+/// CR 601.2b, 700.2, 702.33d: a spell of the same modes kicked and not, "choose both" of them when it is kicked,
+/// lowers to one pick with the two counts; kicked modes that say something else refuse.
+#[test]
+fn choose_both_when_kicked_lowers() {
+    let branch = |kicked: &[String]| {
+        let cost = r#"{"parts":[{"Mana":[{"Generic":2}]}]}"#;
+        let plain = [mode(&[], GAIN), mode(&[ARTIFACT], DESTROY_TARGET)];
+        let args = vec![
+            ("keyword".into(), Value::Str("Kicker".into())),
+            ("cost".into(), json(cost)),
+            ("paid".into(), spell_modes(kicked, 2, 2, "null")),
+            ("unpaid".into(), spell_modes(&plain, 1, 1, "null")),
+        ];
+        let a = Value::Obj(vec![
+            ("kind".into(), Value::Str("CostBranch".into())),
+            ("args".into(), Value::Obj(args)),
+        ]);
+        kicker_branch::abilities(&a, true, &[]).expect("a kicker branch")
+    };
+    let lowered = branch(&[mode(&[], GAIN), mode(&[ARTIFACT], DESTROY_TARGET)]);
+    let Ok([Ability::Casting(_), Ability::Spell(b)]) = lowered.as_deref() else {
+        panic!("a kicker and a spell, got {lowered:?}");
+    };
+    let [Effect::ModalPick(pick)] = b.effects.as_slice() else {
+        panic!("expected ModalPick, got {:?}", b.effects);
+    };
+    assert_eq!((b.targets.len(), pick.min, pick.max), (1, 1, 2));
+    let when = pick.when.as_deref().expect("counts by a condition");
+    assert_eq!(when.cond, Cond::Kicked);
+    assert_eq!((when.then, when.otherwise), ((2, 2), (1, 1)));
+    let other = branch(&[mode(&[], DRAW), mode(&[ARTIFACT], DESTROY_TARGET)]);
+    assert_eq!(refusal(other), "shape:modes count");
 }
 
 /// CR 700.2, 702.120a: an escalate spell (`min 1, max 3`, mana surcharge `{G}`)

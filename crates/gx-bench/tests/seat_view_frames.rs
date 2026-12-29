@@ -277,7 +277,7 @@ fn redact_frames_equals_the_blob_redaction() {
         );
         *copy = **g;
         seat_view::redact_slots(&mut copy.slots, seat, N);
-        seat_view::redact_links(&mut copy.links, &copy.slots, seat, N);
+        seat_view::redact_links(&mut copy.links, (&copy.slots, &copy.seat_facts), seat, N);
         let cleared =
             seat_view::redact_frames(&mut copy.frames, &copy.control, &copy.slots, seat, N);
         seat_view::redact_counts(&mut copy.frames, &mut copy.control, seat);

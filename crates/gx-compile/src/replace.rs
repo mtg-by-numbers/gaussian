@@ -52,6 +52,8 @@ pub mod kind {
     pub const REMOVE_COUNTERS: u8 = 20;
     /// A zone move (`ZoneMove`).
     pub const ZONE_MOVE: u8 = 0;
+    /// A turn begins (`TurnBegin`, CR 500.1).
+    pub const TURN_BEGIN: u8 = 38;
     /// A card draw (`Draw`, CR 121.2).
     pub const DRAW: u8 = 1;
     /// A seat's departure (`SeatLeaves`, CR 104.3).
@@ -576,7 +578,6 @@ fn prevent_then(you: bool, dk: DamageClass, then: DamageThen) -> Result<ReplDef,
 fn amount_def(r: &Repl) -> ReplDef {
     let (kind, qualifier, form, n) = match r {
         Repl::GainLifeTimes(n) => (kind::GAIN_LIFE, qual::ANY, routine::MULTIPLY, *n),
-        Repl::GetEnergyTimes(n) => (kind::ADD_COUNTERS, qual::ENERGY, routine::MULTIPLY, *n),
         Repl::GainLifePlus(n) => (kind::GAIN_LIFE, qual::ANY, routine::ADD, *n),
         _ => unreachable!("amount_def: not an amount replacement"),
     };
@@ -649,10 +650,11 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::TokensEach { kind, tokens } => {
             return token_rows::tokens_each(kind, tokens.len(), out, pf);
         }
-        Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
+        Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) => amount_def(r),
+        Repl::GainLifeInstead { .. } | Repl::LoseLifeTimes { .. } | Repl::Deed { .. } => {
+            less::def(r)?
+        }
         Repl::PutCounters(p) => put_counters::def(p, pf)?,
-        Repl::GainLifeInstead { players, lose } => less::gain_def(players, *lose)?,
-        Repl::LoseLifeTimes { players, factor } => less::lose_def(players, *factor)?,
         Repl::DrawInstead { .. } | Repl::TextInstead(..) => drawn::def(r, out, pf)?,
         Repl::TokensTimes(n) => token_rows::times(*n, filter::YOU),
         Repl::AnyTokensTimes(n) if crate::toggle::on("any-tokens-times-is-yours") => {

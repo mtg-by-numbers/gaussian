@@ -479,7 +479,7 @@ fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
 
 /// Whether the instruction `ins[at]` acts on the set the instruction right
 /// before it chose (`ChooseObjects`, then an operation on `Selected` of it).
-pub(super) fn chose(ins: &[Value], at: usize) -> bool {
+pub(in crate::lower) fn chose(ins: &[Value], at: usize) -> bool {
     let Some(prev) = at.checked_sub(1).map(|i| &ins[i]) else {
         return false;
     };

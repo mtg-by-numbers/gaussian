@@ -1,0 +1,25 @@
+scenario a-real-creature-kicked-with-its-first-kicker-has-no-ability-of-the-second
+cites 702.33f 614.1c
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker entry ability oracle
+def "Tide Volver" oracle 03a4cbe2-cf35-4c2c-b035-666f994ffd09
+
+[setup]
+card p1 hand "Tide Volver" as @e
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e kick 1 kick 0
+p1 pass
+p2 pass
+
+[expect]
+stats @e 5 5
+has-keyword @e flying
+not-offered activate @e

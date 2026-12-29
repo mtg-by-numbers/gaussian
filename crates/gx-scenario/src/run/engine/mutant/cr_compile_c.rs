@@ -211,15 +211,11 @@ group! {
     /// A real card's chosen pile is treated as one object: one card of it goes to the hand
     /// and the rest of the pile goes with the other pile (wrong, CR 700.3b).
     PileIsOneObject,
-    /// A real card's set of another zone, separated into two piles, has its controller
-    /// choose the pile instead of the player the card names (wrong, CR 700.3).
-    PileSetYouChoose,
-    /// A real card's two piles of a set of another zone are not cut apart: the other pile
-    /// keeps the cards the first holds (wrong, CR 700.3a).
-    PileSetOverlap,
-    /// A real card's chosen pile of a set of another zone is treated as one object: only
-    /// its first card takes the chosen pile's fate (wrong, CR 700.3b).
-    PileSetIsOneObject,
+    /// The separator of a real card may not leave a pile empty (wrong, CR 700.3d).
+    PileNeedsAnObject,
+    /// The pile a real card has chosen of one opponent's two is chosen of every opponent's
+    /// (wrong, CR 700.3).
+    EachPileSwapsAll,
     /// A delayed trigger over the token its creating ability made holds
     /// nothing, so the token is never sacrificed (wrong, CR 603.7c).
     HeldCreatedEmpty,
@@ -561,7 +557,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PilesYouChoose,
         &["700.3"],
-        &["an-opponent-chooses-the-pile-the-controller-separated"],
+        &[
+            "an-opponent-chooses-the-pile-the-controller-separated",
+            "the-player-a-card-names-chooses-which-pile-of-creatures-is-destroyed",
+        ],
     ),
     (
         M::PilesNameChooserFirst,
@@ -582,27 +581,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PileIsOneObject,
         &["700.3b"],
-        &["a-chosen-pile-moves-as-its-cards-not-as-one-object"],
-    ),
-    (
-        M::PileSetYouChoose,
-        &["700.3"],
-        &["the-player-a-card-names-chooses-which-pile-of-creatures-is-destroyed"],
-    ),
-    (
-        M::PileSetIsOneObject,
-        &["700.3b"],
-        &["every-creature-of-the-chosen-pile-is-destroyed-not-one-of-them"],
-    ),
-    (
-        M::PileSetOverlap,
-        &["700.3a"],
-        &["a-graveyard-card-is-in-exactly-one-pile-exiled-or-returned"],
+        &[
+            "a-chosen-pile-moves-as-its-cards-not-as-one-object",
+            "every-creature-of-the-chosen-pile-is-destroyed-not-one-of-them",
+        ],
     ),
     (
         M::PilesOverlap,
         &["700.3a"],
-        &["every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take"],
+        &[
+            "every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take",
+            "a-graveyard-card-is-in-exactly-one-pile-exiled-or-returned",
+        ],
+    ),
+    (
+        M::PileNeedsAnObject,
+        &["700.3d"],
+        &["an-opponent-who-picks-no-card-leaves-one-pile-empty-and-the-other-whole"],
+    ),
+    (
+        M::EachPileSwapsAll,
+        &["700.3"],
+        &["a-real-pile-is-chosen-of-each-opponent-after-all-have-separated"],
     ),
     (
         M::HeldCreatedEmpty,
@@ -778,15 +778,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::AttachEachAsksOnce, "gx-compile::routine::attach"),
     (M::AttachMayAsksYesNo, "gx-compile::routine::attach"),
-    (M::PilesYouSeparate, "gx-compile::routine::piles"),
-    (M::PilesOverlap, "gx-compile::routine::piles"),
-    (M::PileSetYouChoose, "gx-compile::routine::pile_set"),
-    (M::PileSetOverlap, "gx-compile::routine::pile_set"),
-    (M::PileSetIsOneObject, "gx-compile::routine::pile_set"),
-    (M::PilesYouChoose, "gx-compile::routine::piles"),
-    (M::PilesNameChooserFirst, "gx-compile::routine::piles"),
-    (M::PileChoiceLostWithItsChooser, "gx-compile::routine::piles"),
-    (M::PileIsOneObject, "gx-compile::routine::piles"),
+    (M::PilesYouSeparate, "gx-compile::routine::pick"),
+    (M::PilesOverlap, "gx-compile::routine::pick"),
+    (M::PilesYouChoose, "gx-compile::routine::pile"),
+    (M::PilesNameChooserFirst, "gx-front::lower::lanes::pick_set"),
+    (M::PileChoiceLostWithItsChooser, "gx-compile::routine::pile"),
+    (M::PileIsOneObject, "gx-compile::routine::pile"),
+    (M::PileNeedsAnObject, "gx-compile::routine::pick"),
+    (M::EachPileSwapsAll, "gx-compile::routine::pile"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldEventSubjectIsSource, "gx-compile::routine::delayed_trigger"),
@@ -867,13 +866,12 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachMayAsksYesNo => "attach-may-asks-yes-no",
         M::PilesYouSeparate => "piles-you-separate",
         M::PilesOverlap => "piles-overlap",
-        M::PileSetYouChoose => "pile-set-you-choose",
-        M::PileSetOverlap => "pile-set-overlap",
-        M::PileSetIsOneObject => "pile-set-is-one-object",
         M::PilesYouChoose => "piles-you-choose",
         M::PilesNameChooserFirst => "piles-name-chooser-first",
         M::PileChoiceLostWithItsChooser => "pile-choice-lost-with-its-chooser",
         M::PileIsOneObject => "pile-is-one-object",
+        M::PileNeedsAnObject => "pile-needs-an-object",
+        M::EachPileSwapsAll => "each-pile-swaps-all",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
         M::HeldEventSubjectIsSource => "held-event-subject-is-source",

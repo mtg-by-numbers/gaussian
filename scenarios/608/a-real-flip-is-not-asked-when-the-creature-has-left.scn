@@ -1,0 +1,28 @@
+# At the end step a creature with two ki counters (Oracle id 2358ffc2) may be flipped. It is destroyed before the
+# trigger resolves. Only a permanent flips (CR 710.4), so nothing is asked (CR 608.2d).
+scenario a-real-flip-is-not-asked-when-the-creature-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+engine-only "the creature is destroyed by an op: that nothing is asked is the fact, and casting a removal spell adds nothing"
+tag choice trigger oracle
+def "Vigil" oracle 2358ffc2-6663-4ef3-b3a4-b036a4733ac6
+
+[setup]
+card p1 battlefield "Vigil" as @v counter ki 2
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 op DESTROY @v
+p1 pass
+p2 pass
+
+[expect]
+zone @v graveyard
+decision p1 priority end

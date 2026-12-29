@@ -53,9 +53,7 @@ const WANT: &[Want] = &[
 
 fn made(e: &Effect) -> Option<&CreateTokens> {
     match e {
-        Effect::CreateTokens(k)
-        | Effect::CreateTokensTapped(k)
-        | Effect::CreateTokensSized(k, ..) => Some(k),
+        Effect::CreateTokens(k) | Effect::CreateTokensSized(k, ..) => Some(k),
         Effect::TokensEnter(x) => made(&x.make),
         _ => None,
     }

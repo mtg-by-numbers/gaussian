@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Alone, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -28,7 +28,7 @@ fn gain() -> Effect {
 }
 
 fn alone() -> TriggerEvent {
-    TriggerEvent::AttacksAlone(Filter::SameObject(ObjRef::Source))
+    TriggerEvent::AttacksAlone(Filter::SameObject(ObjRef::Source), Alone::Combat)
 }
 
 #[test]

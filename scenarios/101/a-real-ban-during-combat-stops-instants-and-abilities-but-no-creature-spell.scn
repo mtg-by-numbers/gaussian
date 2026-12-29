@@ -1,0 +1,53 @@
+# p2 controls a permanent that stops instant spells and all abilities but mana abilities during combat
+# (Oracle id bf45f579; CR 101.2, 506.1). In the beginning of combat step p1 can't cast an instant or use a
+# creature's damage ability, but a mana ability and a creature card with flash are offered. In the main
+# phase before it, and once the permanent is gone, all of it is offered.
+scenario a-real-ban-during-combat-stops-instants-and-abilities-but-no-creature-spell
+cites 101.2 506.1
+source cr-rule 101.2
+seats 4
+format commander
+tag prohibition combat timing oracle multiplayer
+def "Stand-in Arena" oracle bf45f579-539c-4ffe-89df-4896a394158f
+def "Stand-in Prayer" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Ambusher" oracle 1d5e32b1-1a2d-4b3d-80f2-f8c688b90587
+def "Stand-in Giant" oracle adff8c13-8909-47d0-acad-ba63597f2e96
+
+[setup]
+card p2 battlefield "Stand-in Arena" as @arena
+card p1 battlefield "Stand-in Pinger" as @ping
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 hand "Stand-in Prayer" as @prayer
+card p1 hand "Stand-in Ambusher" as @ambush
+mana p1 {1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @prayer
+offered activate @ping 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 op ADD_MANA p1 402688
+p1 op ADD_MANA p1 139264
+p1 op ADD_MANA p1 74752
+
+[expect]
+not-offered cast @prayer
+not-offered activate @ping 0
+offered activate @giant 0
+offered cast @ambush
+
+[actions]
+p1 op EXILE @arena
+
+[expect]
+decision p1 priority begin-combat
+offered cast @prayer
+offered activate @ping 0

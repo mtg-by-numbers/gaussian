@@ -624,8 +624,8 @@ fn checked_add_times(base: &Pips, step: &Pips, times: u8) -> Option<Pips> {
     Some(out)
 }
 
-/// Whether a spell with `unkicked_only` targets whose unkicked cast failed can
-/// still be cast kicked (CR 702.33d, 601.2b, 601.2c, 601.2f).
+/// Whether a spell with `unkicked_only` targets, or with modes of which it chooses "any number" once
+/// kicked, whose unkicked cast failed can still be cast kicked (CR 702.33d, 601.2b, 601.2c, 601.2f).
 #[cold]
 #[inline(never)]
 pub(super) fn castable<
@@ -648,7 +648,10 @@ pub(super) fn castable<
     let Some(mut base) = (in_hand || command)
         .then(|| prog.spell(card, face))
         .flatten()
-        .filter(announce::has_unkicked_only)
+        .and_then(|s| {
+            let bare = super::modes::several::modeless_kicked(prog, &s);
+            bare.or(announce::has_unkicked_only(&s).then_some(s))
+        })
     else {
         return Ok(false);
     };
@@ -659,6 +662,29 @@ pub(super) fn castable<
     if command {
         base.cost = total::with_generic(base.cost, super::super::commander::tax(cx.g, slot));
     }
+    any_paid(cx, seat, (slot, card, face), &base, memo, (true, 2))
+}
+
+/// Whether `base`, cast as `branch` says, can be cast with one of its kickers paid (CR 702.33b, 702.33d,
+/// 601.2f).
+#[cold]
+#[inline(never)]
+pub(super) fn any_paid<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    base: &Spell<'_>,
+    memo: &mut super::Listing<MODS, FLEX>,
+    branch: (bool, u8),
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
     let incarnation =
         cx.g.regions()
             .slots
@@ -676,9 +702,12 @@ pub(super) fn castable<
         let Some(additional) = checked_add_times(&base.additional, &rec.pips, 1) else {
             continue;
         };
-        let ks = Spell { additional, ..base };
+        let ks = Spell {
+            additional,
+            ..*base
+        };
         if kick_cost::payable(cx, seat, obj, rec)?
-            && origin::printed_testable_for(cx, seat, (slot, card, face), &ks, memo, (true, 2))?
+            && origin::printed_testable_for(cx, seat, (slot, card, face), &ks, memo, branch)?
         {
             ok = true;
             break;

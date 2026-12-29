@@ -1,0 +1,74 @@
+# p1 controls a creature with a rule that they don't lose the game for having 0 or less life (Oracle id
+# 31932df4). They pay 3 of their 3 life and stay in the game with 0 (CR 101.2, 704.5a), but can't pay 3
+# more (CR 119.4). Damage takes them to -3. A spell destroys the creature, and nobody gets priority
+# before p1 loses the game: it is the next check. p3 has 0 life and no such rule, and lost at the first.
+scenario a-real-rule-keeps-its-controller-at-zero-life-until-its-source-leaves
+cites 704.5a 101.2
+source cr-rule 704.5a
+seats 4
+format commander
+tag sba life player keyword oracle multiplayer
+def "Stand-in Regent" oracle 31932df4-0be8-45c4-8b22-84119d9c20ba
+def "Stand-in Shade" oracle 624d4bda-448f-43d1-92b6-53a77afe2374
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Doom" oracle 8f968470-ce00-43a3-95f5-2e3fe987be19
+
+[setup]
+card p1 battlefield "Stand-in Regent" as @regent
+card p1 battlefield "Stand-in Shade" as @shade
+card p2 hand "Stand-in Spark" as @spark
+card p2 hand "Stand-in Doom" as @doom
+life p1 3
+life p3 0
+mana p2 {R}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p4 pass
+
+[expect]
+lost p3
+offered activate @shade
+
+[actions]
+p1 activate @shade
+
+[expect]
+life p1 0
+alive p1
+not-offered activate @shade
+
+[actions]
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+alive p1
+
+[actions]
+p2 cast @spark target p1
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 -3
+alive p1
+
+[actions]
+p2 cast @doom target @regent
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+lost p1
+alive p2
+alive p4

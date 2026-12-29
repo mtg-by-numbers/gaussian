@@ -20,7 +20,7 @@
 //! | `r7` over a `CAST` | the pick of a face is delivered there |
 //!
 //! An op with another register that its operands do not show has no line in [`shown`], or its number is
-//! known to [`hidden`], and refuses the body. [`holds`] then follows the finished routine along every path and refuses it when a read could
+//! known to [`hidden`], and refuses the body; so does a hand pick by a rule ([`by_rule`]). [`holds`] then follows the finished routine along every path and refuses it when a read could
 //! meet another register's value.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md) "Routine compile".
@@ -73,13 +73,15 @@ fn shown(op: Opcode) -> Shown {
     match op {
         O::Load | O::Add | O::Sub | O::Mul | O::Div | O::DivUp | O::Min | O::Max => Shown::Writes,
         O::Eq | O::Ne | O::Lt | O::Le | O::Mode | O::TargetShare | O::Test => Shown::Writes,
-        O::Get | O::Count | O::CountSet | O::ChooseMay | O::Follow => Shown::Writes,
+        O::Get | O::GetTally | O::Count | O::CountSet | O::ChooseMay | O::Follow => Shown::Writes,
         O::ForEachObj | O::ForEachSeat | O::ForEachIn | O::Next => Shown::Writes,
         O::ChooseObj | O::ChooseHand => Shown::Set,
         O::Ret | O::Jump | O::JumpIf | O::JumpIfNot | O::BatchOpen | O::BatchClose => {
             Shown::MayWrite
         }
-        O::SetOp | O::SetAdd | O::CollectNext | O::TakeTop | O::MoveSet => Shown::MayWrite,
+        O::SetOp | O::SetAdd | O::CollectNext | O::TakeTop | O::MoveSet | O::FightEach => {
+            Shown::MayWrite
+        }
         O::CountCounters | O::ChooseSeat | O::Search | O::Roll | O::PayCost => Shown::MayWrite,
         O::Move | O::PutOntoBattlefield | O::Destroy | O::Sacrifice | O::Exile => Shown::MayWrite,
         O::Discard | O::Mill | O::Draw | O::Shuffle | O::Counter => Shown::MayWrite,
@@ -160,17 +162,26 @@ fn counters(op: Opcode, slot: Slot, n: u16) -> Set {
 }
 
 /// Where the filter that number `n` of an op names starts among the words after `base` constants.
-fn filter_at(op: Opcode, n: u16, base: usize) -> Result<Option<usize>, Refusal> {
+fn filter_at(op: Opcode, n: u16, base: usize) -> Option<usize> {
     use Opcode as O;
     match op {
-        O::Test | O::ForEachObj | O::Count | O::ChooseObj | O::Search => {
-            Ok(usize::from(n).checked_sub(base))
+        // Of a hand pick by a rule ([`by_rule`]) no line comes here.
+        O::Test | O::ForEachObj | O::Count | O::ChooseObj | O::Search | O::ChooseHand => {
+            usize::from(n).checked_sub(base)
         }
-        // Another number than 0 may be a rule of the pick, which may name a register.
-        O::ChooseHand if n != 0 => Err(FULL.into()),
-        O::ChooseHand => Ok(0usize.checked_sub(base)),
-        _ => Ok(None),
+        _ => None,
     }
+}
+
+/// Whether line `l` is a hand pick whose number is a rule and not a filter's
+/// (`gx_prog::op::choose_hand::rule`): it may name a register the pass does not move. A finished
+/// line no longer says which of the two it is, so any number but 0 counts; an unfinished one names
+/// a filter by `#@F`.
+pub(super) fn by_rule(l: &str) -> bool {
+    let number = l
+        .strip_prefix("CHOOSE_HAND ")
+        .and_then(|l| l.split(", ").nth(1));
+    number.is_some_and(|n| n != "#0" && !n.starts_with("#@F"))
 }
 
 /// The registers the index `ix` of a `PAY_COST` names: the scale's and the payer's.
@@ -219,7 +230,7 @@ fn step(line: &str, base: usize, words: &[u32]) -> Result<Step, Refusal> {
             (Slot::Other, Part::Reg(r)) => s.dst2 = Some(r),
             (_, Part::Reg(r)) => s.reads |= bit(r),
             (_, Part::Num(n)) if hidden(op, slot, n).is_some() => return Err(FULL.into()),
-            (Slot::Filter, Part::Num(n)) => s.filter = filter_at(op, n, base)?,
+            (Slot::Filter, Part::Num(n)) => s.filter = filter_at(op, n, base),
             _ => {}
         }
     }
@@ -571,7 +582,8 @@ fn paid(ix: u16, to: &dyn Fn(u8) -> u8) -> Result<u16, Refusal> {
 /// The registers op `line` reads and those it writes, one bit each, for a check over finished
 /// routines. Of an op with no line in [`shown`], those its operands show and [`hidden`] finds.
 pub fn uses(line: &str, base: usize, words: &[u32]) -> (u16, u16) {
-    let Ok(s) = step(line, base, words) else {
+    let known = (!by_rule(line)).then(|| step(line, base, words));
+    let Some(Ok(s)) = known else {
         let (name, rest) = line.split_once(' ').unwrap_or((line, ""));
         let Some(op) = Opcode::from_name(name) else {
             return (0, 0);
@@ -735,5 +747,59 @@ mod tests {
         let text = "FOLLOW r8, #65534, #3\nMOVE r8, #2, #0\nRET\nFOLLOW r8, #65534, r9\nMOVE r8, #2, #0\nMOVE r9, #2, #0\nRET";
         let done = on_eight(text, 0).expect("fits with jump target");
         assert!(done[0].ends_with(", #3"), "{done:?}");
+    }
+
+    /// A count of what happened this turn shows both its registers.
+    #[test]
+    fn a_tally_moves_with_its_registers() {
+        let done = on_eight(
+            "FOR_EACH_SEAT r8, #0, #4\nGET_TALLY r9, r8, #1\nDRAW r8, r9\nNEXT #0\nRET",
+            0,
+        );
+        let done = done.expect("fits");
+        let at = done[0][14..16].to_owned();
+        assert!(done[1].ends_with(&format!(", {at}, #1")), "{done:?}");
+        assert!(
+            !done[1].starts_with(&format!("GET_TALLY {at},")),
+            "{done:?}"
+        );
+        assert!(done[2].starts_with(&format!("DRAW {at}, ")), "{done:?}");
+    }
+
+    /// The register the filter of a hand pick compares with moves in the filter's words too.
+    #[test]
+    fn the_filter_of_a_hand_pick_moves_with_its_register() {
+        use super::{Filter, kind};
+        let mut f = Filter::ANY;
+        (f.ops_n, f.ops[0].kind, f.ops[0].reg) = (1, kind::REG, 9);
+        let mut words = [0; 64];
+        assert_ne!(f.encode(&mut words), 0);
+        let text = [
+            "LOAD r9, #3",
+            "LOAD r8, #1",
+            "CHOOSE_HAND r0, #2, r8",
+            "RET",
+        ];
+        let mut lines = text.map(str::to_owned);
+        fit(&mut lines, &mut words, 2, 0).expect("fits");
+        let at: u8 = lines[0][6..7].parse().expect("a register");
+        assert!(
+            at < 8 && !lines[2].ends_with(&format!("r{at}")),
+            "{lines:?}"
+        );
+        assert_eq!(Filter::decode(&words).map(|f| f.ops[0].reg), Some(at));
+    }
+
+    /// The number of a hand pick is a filter's while it is written as one, else maybe a rule's.
+    #[test]
+    fn a_hand_pick_by_a_rule_is_told_from_one_by_a_filter() {
+        for (line, rule) in [
+            ("CHOOSE_HAND r1, #@F0, r9", false),
+            ("CHOOSE_HAND r1, #0, r9", false),
+            ("CHOOSE_HAND r1, #156, r9", true),
+            ("CHOOSE_OBJ r1, #156, r9", false),
+        ] {
+            assert_eq!(super::by_rule(line), rule, "{line}");
+        }
     }
 }

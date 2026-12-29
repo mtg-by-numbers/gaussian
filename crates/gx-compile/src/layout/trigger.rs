@@ -500,7 +500,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::LeavesAlive(f) => (On::LeaveAlive, seat::ANY, f),
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
-        T::Attacks(f) | T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
+        T::Attacks(f) | T::AttacksAlone(f, _) => (On::Attacks, seat::ANY, f),
         T::Blocks(f) | T::BecomesBlockedBy(f) | T::BlocksAttacker(f) => block_row(ev, f),
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),

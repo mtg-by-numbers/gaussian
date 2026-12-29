@@ -25,7 +25,7 @@
 //! second member of the row's [`cond::ALL_OF`] (CR 603.4). Refused: an "if" of several parts
 //! there, a batch around it, and "this" or "another" among the attackers.
 
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Alone, TriggerEvent};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{self, Cond, cond, this};
@@ -93,7 +93,7 @@ fn beside(
 ) -> Result<(Row, u8), Refusal> {
     let whole = matches!(
         ev,
-        TriggerEvent::AttacksAlone(_)
+        TriggerEvent::AttacksAlone(..)
             | TriggerEvent::AttacksTogether { .. }
             | TriggerEvent::AttacksWith { .. }
     );
@@ -132,8 +132,8 @@ fn declared(
     bits: u8,
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
-    if matches!(ev, TriggerEvent::AttacksAlone(_)) {
-        return alone(got);
+    if let TriggerEvent::AttacksAlone(_, of) = ev {
+        return alone(got, *of, st);
     }
     if let TriggerEvent::AttacksTogether { attackers, min, .. } = ev {
         return together(attackers, *min, got, st);
@@ -258,10 +258,27 @@ fn per_player(
 
 /// The row of "attacks alone" (CR 506.5, 603.2): the plain attack row with a
 /// trigger-time [`cond::ATTACKS_ALONE`]. The row has one condition, so an
-/// intervening "if" or a turn limit beside it is refused by name.
-fn alone(got: (Cond, u8)) -> Result<(Cond, u8), Refusal> {
+/// intervening "if" or a turn limit beside it is refused by name. "Attacks a player alone" is
+/// the count of the creatures declared as attacking that player, which is one: the attacker
+/// (CR 508.1b).
+fn alone(got: (Cond, u8), of: Alone, st: &Subtypes) -> Result<(Cond, u8), Refusal> {
     if got.0.kind != cond::NONE || got.1 != 0 {
         return Err("engine:attacks alone with an intervening if".into());
+    }
+    // Wrong compile (CR 508.1b): alone against a player is read as alone in the whole combat.
+    if of == Alone::Player && !crate::toggle::on("alone-against-a-player-is-alone-in-combat") {
+        let any = Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), Filter::Attacking]);
+        // Wrong compile (CR 508.1b): the others that attack that player don't count.
+        let others = crate::toggle::on("alone-against-a-player-in-company");
+        return Ok((
+            Cond {
+                kind: cond::ATTACKERS_ON_PLAYER,
+                filter: filter::compile(&any, Site::Other, st)?,
+                cmp: if others { cmp::GE } else { cmp::EQ },
+                value: 1,
+            },
+            0,
+        ));
     }
     let kind = if crate::toggle::on("attacks-alone-fires-for-any-attack") {
         cond::NONE

@@ -357,10 +357,18 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         );
         let yard = ys
             .iter()
+            .filter(|&&si| is_card(r.slots, si, r.n))
             .filter_map(|&si| chars::get(&v, usize::from(si)).map(|e| chars::types(&e)));
         add_yard(yard, records, totals);
     }
     Ok(())
+}
+
+/// Whether `si` holds a real card (CR 108.2).
+fn is_card(slots: &[gx_state::store::d01_store_identity_zones::Slot], si: u16, n: usize) -> bool {
+    slots
+        .get(usize::from(si))
+        .is_some_and(|s| !zone::no_card(s, n))
 }
 
 /// Adds one to each graveyard-counting record's total per card of its types.

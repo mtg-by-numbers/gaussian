@@ -79,7 +79,7 @@ fn a_computed_count_is_an_operand() {
     let (args, _) = impulse(&b).expect("compiles");
     assert_ne!(args[1], Arg::Imm(0), "the count is read, not a constant");
     let b = body(PlayerRef::You, Value::Bound(0), false, PlayUntil::ThisTurn);
-    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse amount"));
+    assert_eq!(impulse(&b).err().as_deref(), Some("compile:unbound value"));
 }
 
 /// A count of objects is counted into a register before the op, not folded.

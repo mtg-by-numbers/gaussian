@@ -1,0 +1,50 @@
+# A real sorcery (Oracle id 8e9576c1-b0c2-4be5-9005-35b51164f78e) with one of each mode: it destroys a permanent that has
+# left the battlefield before it resolves, and returns the first object put into the game. Nothing happens to the target
+# that left, the other comes back, and the modes not chosen have no target (CR 700.2c). Four seats.
+scenario a-real-spell-returns-the-first-object-though-its-other-target-left
+cites 700.2c
+source cr-rule 700.2c
+seats 4
+format commander
+tag modal target oracle multiplayer
+def "Card A" oracle 8e9576c1-b0c2-4be5-9005-35b51164f78e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Plain Bear" as @first
+card p1 hand "Card A" as @spell
+mana p1 {W}{W}{B}{B}{3}
+card p1 battlefield "Plain Bear" as @own
+card p1 graveyard "Plain Bear" as @stays
+card p2 battlefield "Plain Bear" as @a2
+card p3 battlefield "Plain Bear" as @a3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose 4
+p1 choose done
+p1 choose target @a2
+p1 choose target @first
+p1 op MOVE @a2 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @first battlefield
+zone @a2 hand
+zone @own battlefield
+zone @a3 battlefield
+zone @stays graveyard
+zone @spell graveyard
+life p1 40
+life p2 40

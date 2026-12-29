@@ -1,0 +1,81 @@
+# A real sorcery (Oracle id 8e9576c1-b0c2-4be5-9005-35b51164f78e) destroys one permanent and returns one card from the
+# graveyard; of its eight possible targets it has two. It is copied by a real instant (Oracle id
+# a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) with a new target for the first mode only. The copy has the modes chosen for
+# the spell and no other (CR 707.10), so it destroys the new target and returns the card; the spell then destroys its
+# own target and finds the card gone. Four seats.
+scenario a-real-copy-of-a-spell-of-eight-targets-keeps-its-modes
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag copy modal target oracle multiplayer
+def "Card A" oracle 8e9576c1-b0c2-4be5-9005-35b51164f78e
+def "Card B" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card B" as @echo
+mana p1 {W}{W}{B}{B}{R}{R}{R}{R}{R}
+card p1 battlefield "Plain Bear" as @own
+card p1 graveyard "Plain Bear" as @back
+card p1 graveyard "Plain Bear" as @stays
+card p2 battlefield "Plain Bear" as @a2
+card p3 battlefield "Plain Bear" as @a3
+card p4 battlefield "Plain Bear" as @a4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose 4
+p1 choose done
+p1 choose target @a2
+p1 choose target @back
+p1 cast @echo target @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a3
+p1 choose target @back
+
+[expect]
+decision p1 priority main1
+zone @a3 battlefield
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a2 battlefield
+zone @a3 graveyard
+zone @a4 battlefield
+zone @own battlefield
+zone @back battlefield
+zone @stays graveyard
+zone @spell stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a2 graveyard
+zone @a4 battlefield
+zone @own battlefield
+zone @back battlefield
+zone @stays graveyard
+zone @spell graveyard

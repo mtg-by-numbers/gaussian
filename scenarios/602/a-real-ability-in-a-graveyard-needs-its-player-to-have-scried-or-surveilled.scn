@@ -1,0 +1,95 @@
+# CR 602.5, 701.22, 701.25, 500.4: p2 scries, which is not p1. Then p1 scries and the creature may come back from the graveyard.
+# In p2's turn that is forgotten; p1 scries in it, and the other one may come back then.
+scenario a-real-ability-in-a-graveyard-needs-its-player-to-have-scried-or-surveilled
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction this-turn oracle multiplayer
+def "Test Cleric" oracle c612ba0a-5134-45fa-a762-f4621bda4f83
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Glance" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 graveyard "Test Cleric" as @dead
+card p1 graveyard "Test Cleric" as @dead2
+card p1 hand "Glance" as @look
+card p1 hand "Glance" as @look3
+card p1 hand "Bear" as @bear
+card p1 battlefield "Isle" x 6
+card p1 battlefield "White Land" x 6
+card p1 battlefield "Gate" as @gate
+card p2 hand "Glance" as @look2
+card p2 battlefield "Isle" x 2
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 cast @look2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose done
+
+[expect]
+not-offered activate @dead
+
+[actions]
+p1 cast @look
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+offered activate @dead
+
+[actions]
+p1 activate @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead battlefield
+counter @dead finality 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @dead2
+
+[actions]
+p1 cast @look3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @dead2

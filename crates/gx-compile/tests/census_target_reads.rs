@@ -29,6 +29,7 @@ use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Library, Pair};
+use gx_ir::secret::{Answer, Secret};
 use gx_ir::tokens::EnterState;
 use gx_ir::value::Value;
 
@@ -247,6 +248,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Type(_)
         | Filter::Subtype(_)
         | Filter::Named(_)
+        | Filter::Nameless
         | Filter::Supertype(_)
         | Filter::Colour(_)
         | Filter::Colourless
@@ -338,7 +340,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::PartySize(p)
             | Expr::OpponentsAttacked(p)
             | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
-            Expr::DungeonsCompleted(p) | Expr::Speed(p) => player_ref(*p, seen),
+            Expr::DungeonsCompleted(p) | Expr::Speed(p) | Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::PlayersLost
             | Expr::EventAmount
@@ -346,6 +348,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::RollDie(_)
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
+            | Expr::Secret(Answer::Highest | Answer::Lowest)
             | Expr::Performed(_)
             | Expr::Excess(..)
             | Expr::Devotion(_)
@@ -358,14 +361,20 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::ConvokeCount(_)
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
+            | Expr::DealtBy { .. }
             | Expr::WatchedBy { .. }
             | Expr::Earlier(..) => {}
             Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
+            Expr::DealtTo { to, by, .. } => {
+                obj_ref(*to, seen);
+                by.iter().for_each(|p| player_ref(*p, seen));
+            }
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             Expr::Of(_, o)
             | Expr::CountersOn(_, o)
+            | Expr::CrewedBy(o)
             | Expr::ManaSpent(o, _)
             | Expr::ManaSpentColours(o)
             | Expr::ManaSpentMaxColour(o) => {
@@ -434,6 +443,17 @@ fn cond(c: &Cond, seen: &mut Seen) {
 fn measure(m: &Measure, seen: &mut Seen) {
     if let Measure::Count(f) = m {
         filter(f, seen);
+    }
+}
+
+/// What is attached goes on.
+fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
+    match h {
+        gx_ir::effect::AttachHost::Object(o) => obj_ref(*o, seen),
+        gx_ir::effect::AttachHost::Player(p) => player_ref(*p, seen),
+        gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => {
+            obj_set(s, seen)
+        }
     }
 }
 
@@ -552,9 +572,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }
-        Effect::CreateTokens(k)
-        | Effect::CreateTokenAndAttach(k)
-        | Effect::CreateTokensTapped(k) => {
+        Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
@@ -583,7 +601,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         } => {
             obj_set(set, seen);
             player_ref(*controller, seen);
-            obj_ref(*host, seen);
+            attach_host(host, seen);
         }
         Effect::Continuous(ce) => {
             recipient(&ce.on, seen);
@@ -801,17 +819,18 @@ fn effect(e: &Effect, seen: &mut Seen) {
             } => {
                 obj_set(what, seen);
                 player_ref(*player, seen);
-                match host {
-                    gx_ir::effect::AttachHost::Object(o) => obj_ref(*o, seen),
-                    gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => {
-                        obj_set(s, seen)
-                    }
-                }
+                attach_host(host, seen);
             }
             gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
-            gx_ir::effect::KeywordAct::ChosePlayer { chooser, from, .. } => {
+            gx_ir::effect::KeywordAct::ChosePlayer {
+                chooser,
+                from,
+                gains,
+                ..
+            } => {
                 player_ref(*chooser, seen);
                 player_set(from, seen);
+                gains.iter().for_each(|s| obj_set(s, seen));
             }
             gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
                 obj_set(set, seen);
@@ -887,11 +906,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::WinGame(_)
         | Effect::ModesUnchosen { .. }
         | Effect::ChooseCreatureType(_) => {}
-        Effect::ChooseCardName(p, _) | Effect::AddPart { whose: p, .. } => player_ref(*p, seen),
+        Effect::ChooseCardName(p, _) | Effect::AddPart { whose: p, .. } | Effect::Secret(Secret::Number(p, ..)) => player_ref(*p, seen),
+        Effect::Secret(Secret::Reveal) => {}
         Effect::EmblemFor(p, _) => player_set(p, seen),
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);
+        }
+        Effect::AttachToPlayer(o, p) => {
+            obj_ref(*o, seen);
+            player_ref(*p, seen);
         }
         Effect::MoveCounters {
             from, to, count, ..
@@ -986,6 +1010,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::Kept(_, e) => effect(e, seen),
+        Effect::ChoosePile(x) => player_ref(x.by, seen),
         Effect::Pick(x) => {
             player_ref(x.by, seen);
             obj_set(&x.from, seen);

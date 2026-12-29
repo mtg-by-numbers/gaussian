@@ -80,13 +80,19 @@ fn other_players_who_get_the_emblem_are_named() {
 
 #[test]
 fn a_conditional_or_keyword_ability_refuses() {
-    for k in ["Conditional", "Replacement", "Keyword"] {
+    for k in ["Conditional", "Keyword"] {
         let one = format!(r#"{{"kind":"{k}","args":{{}}}}"#);
         assert_eq!(
             ability::effect(&emblem(&[&one], YOU)),
             Err("shape:emblem".to_owned())
         );
     }
+    // A replacement is an ability an emblem may have; one that does not lower keeps its own refusal.
+    let one = r#"{"kind":"Replacement","args":{}}"#;
+    assert_eq!(
+        ability::effect(&emblem(&[one], YOU)),
+        Err("Ability::Replacement".to_owned())
+    );
 }
 
 /// The emblem is a new object: the body of the trigger that makes it

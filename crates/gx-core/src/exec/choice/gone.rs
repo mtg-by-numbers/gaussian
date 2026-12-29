@@ -1,48 +1,16 @@
-//! `gx-core::exec::choice::gone`: "you may tap it" once it has left, and "you may draw a card" or "you may gain life"
-//! for a player who can't (CR 608.2d, 701.26a, 400.7, 118.12, 119.7, 121.3).
+//! `gx-core::exec::choice::gone`: "you may draw a card" or "you may gain life" for a player who can't, and
+//! counters that can't be put or taken (CR 608.2d, 118.12, 119.7, 121.3, 614.17b).
 //!
-//! A player can't choose what is impossible, and only a permanent can be tapped or untapped. So a `CHOOSE_MAY` whose
-//! yes begins with the `TAP` or `UNTAP` of an object that is no longer the permanent it was is not asked, and its
-//! register reads no.
-//!
-//! Cost: one op decoded for each "you may", and one slot read for each that begins with a tap.
+//! A player can't choose what is impossible. What the state of the objects a text names makes impossible (a tap of a
+//! permanent that has left) the compiled text asks itself (`gx-compile::routine::flow::may::needs`).
 
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
 use gx_view::repl_index;
 
 use super::super::counters::movable_counters;
-use super::super::obj_ops::live_existing;
 use super::super::{Exec, Routine, amount};
-
-/// The one op of the kind `does` that a yes to the `CHOOSE_MAY reg, seat` at `pc` does, by its place: beside it are
-/// only what reads whether it happened, the tests and the `REFLEX` of "when you do" (`gx-compile::routine::reflexive`).
-/// `None` when a yes does anything else, so that the question stands.
-fn guarded(
-    routine: &Routine<'_>,
-    reg: Arg,
-    pc: u16,
-    does: impl Fn(Opcode) -> bool,
-) -> Option<(u16, Instr)> {
-    let op = |at: u16| Instr::decode(*routine.ops.get(usize::from(at))?).ok();
-    let body = pc.saturating_add(1);
-    let [r, Arg::Imm(end), _] = op(body).filter(|i| i.op == Opcode::JumpIfNot)?.args else {
-        return None;
-    };
-    let mut done = None;
-    for at in (body.saturating_add(1)..end).take_while(|_| r == reg) {
-        let ins = op(at)?;
-        match ins.op {
-            x if does(x) && done.is_none() => done = Some((at, ins)),
-            Opcode::Test => {}
-            Opcode::Mul | Opcode::JumpIf | Opcode::Jump | Opcode::Reflex if done.is_some() => {}
-            _ => return None,
-        }
-    }
-    done
-}
 
 impl Exec<'_> {
     /// The kinds of counter in `kinds` that the pick of a kind into `reg` at `pc` can't take, a bit for each of the
@@ -253,33 +221,6 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         crate::replace::barred(g, d, &mut self.work.derive, (ev, &[])).unwrap_or(false)
-    }
-
-    /// Whether a yes to the `CHOOSE_MAY reg, seat` at `pc` could only tap or untap one object, and that object is not on
-    /// the battlefield ([`guarded`]).
-    pub(super) fn skip_tap_of_gone<G: EmitStore + ?Sized>(
-        &self,
-        g: &mut G,
-        routine: &Routine<'_>,
-        reg: Arg,
-        pc: u16,
-    ) -> bool {
-        // Engine point (CR 608.2d): wrong, the player is asked about a permanent that has left.
-        if gx_state::mutant::on("may-tap-of-gone-asked") {
-            return false;
-        }
-        let taps = |op| matches!(op, Opcode::Tap | Opcode::Untap);
-        let Some((at, ins)) = guarded(routine, reg, pc, taps) else {
-            return false;
-        };
-        let Ok(object) = self.val(routine, ins.args[0], at, ins.op) else {
-            return false;
-        };
-        let bf = zone::battlefield(g.regions().n);
-        !object
-            .and_then(|v| live_existing(g, v))
-            .and_then(|si| g.regions().slots.get(si))
-            .is_some_and(|s| s.zone == bf)
     }
 
     /// CR 118.12, 119.7, 121.3: a player who can't draw cards or can't gain life can't choose to do so, also when it is

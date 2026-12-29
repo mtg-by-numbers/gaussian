@@ -92,7 +92,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// The store's blob as `seat` gets it.
-    fn seat_blob(&mut self, seat: u8) -> Result<Vec<u8>, String> {
+    pub(super) fn seat_blob(&mut self, seat: u8) -> Result<Vec<u8>, String> {
         *self.copy = *self.g;
         if self.g.regions().mb.open_marks() > 0 {
             self.copy.clear_marks();

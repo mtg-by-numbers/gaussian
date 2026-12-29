@@ -1045,6 +1045,142 @@ func TestStackAbilityTakesNoCreatedRef(t *testing.T) {
 	}
 }
 
+// TestStackAbilityTargetCodes pins #7878 (CR 113, 115.1): stack abilities
+// targeted via KTarget encode with B=RefNone and X equal to their 0-based
+// position from the bottom over all abilities on g.Stack (spells are skipped).
+func TestStackAbilityTargetCodes(t *testing.T) {
+	pebble := refFixtureCard(t)
+	newAbility := func(g *state.Game, owner state.PlayerID) state.ObjID {
+		ab := g.AddObject(nil, owner)
+		ab.Zone = state.ZStack
+		ab.Ability = &cards.SA{Kind: "DB", API: "GainLife"}
+		g.Stack = append(g.Stack, ab.ID)
+		return ab.ID
+	}
+	newSpell := func(g *state.Game, owner state.PlayerID) state.ObjID {
+		sp := g.AddObject(pebble, owner)
+		sp.Zone = state.ZStack
+		g.Stack = append(g.Stack, sp.ID)
+		return sp.ID
+	}
+	poseTargets := func(t *testing.T, c *canonGame, buf *bytes.Buffer, ids []state.ObjID) []uint64 {
+		t.Helper()
+		c.deal.g = c.e.G
+		opts := make([]decision.Option, len(ids))
+		for i, id := range ids {
+			opts[i] = decision.Option{Index: i, Kind: "target", Obj: id}
+		}
+		d := &decision.Decision{Seq: 1, Player: 0, Kind: decision.KTarget, Min: 1, Max: 1, Options: opts}
+		c.handle(d)
+		_ = c.sink.w.Flush()
+		trace := buf.String()
+		if strings.Contains(trace, "duplicate canonical action") {
+			t.Fatalf("duplicate canonical action in trace:\n%s", trace)
+		}
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		if len(decs) != 1 {
+			t.Fatalf("posed %d decisions, want 1:\n%s", len(decs), trace)
+		}
+		return decs[0].opts
+	}
+
+	t.Run("two_abilities_one_player", func(t *testing.T) {
+		c, buf := newTestCanonGame(0)
+		ab0 := newAbility(c.e.G, 0)
+		ab1 := newAbility(c.e.G, 0)
+		got := poseTargets(t, c, buf, []state.ObjID{ab0, ab1})
+		want := []uint64{
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 0, xcanon.OwnerFlag(0)),
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 1, xcanon.OwnerFlag(0)),
+		}
+		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Fatalf("got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("one_ability_each_player", func(t *testing.T) {
+		c, buf := newTestCanonGame(0)
+		ab0 := newAbility(c.e.G, 0)
+		ab1 := newAbility(c.e.G, 1)
+		got := poseTargets(t, c, buf, []state.ObjID{ab0, ab1})
+		want := []uint64{
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 0, xcanon.OwnerFlag(0)),
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 1, xcanon.OwnerFlag(1)),
+		}
+		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Fatalf("got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("ability_and_spell", func(t *testing.T) {
+		c, buf := newTestCanonGame(1)
+		sp := newSpell(c.e.G, 0)
+		ab := newAbility(c.e.G, 0)
+		got := poseTargets(t, c, buf, []state.ObjID{sp, ab})
+		want := []uint64{
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.DealtRef(0, 0), 0, xcanon.OwnerFlag(0)),
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 0, xcanon.OwnerFlag(0)),
+		}
+		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Fatalf("got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("two_abilities_separated_by_spell", func(t *testing.T) {
+		c, buf := newTestCanonGame(1)
+		sp := newSpell(c.e.G, 1)
+		ab0 := newAbility(c.e.G, 0)
+		ab1 := newAbility(c.e.G, 0)
+		c.e.G.Stack = []state.ObjID{ab0, sp, ab1}
+		got := poseTargets(t, c, buf, []state.ObjID{ab0, sp, ab1})
+		want := []uint64{
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.DealtRef(0, 0), 0, xcanon.OwnerFlag(1)),
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 0, xcanon.OwnerFlag(0)),
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 1, xcanon.OwnerFlag(0)),
+		}
+		if len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+			t.Fatalf("got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("copied_ability_on_stack", func(t *testing.T) {
+		c, buf := newTestCanonGame(0)
+		ab0 := newAbility(c.e.G, 0)
+		cp := c.e.G.AddObject(nil, 0)
+		cp.Zone = state.ZStack
+		cp.IsCopy = true
+		cp.Ability = &cards.SA{Kind: "DB", API: "GainLife"}
+		c.e.G.Stack = append(c.e.G.Stack, cp.ID)
+		ab1 := newAbility(c.e.G, 0)
+		got := poseTargets(t, c, buf, []state.ObjID{ab0, cp.ID, ab1})
+		want := []uint64{
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.CreatedRef(0), 0, xcanon.OwnerFlag(0)),
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 0, xcanon.OwnerFlag(0)),
+			xcanon.Pack(xcanon.ActTarget, 0, xcanon.RefNone, 1, xcanon.OwnerFlag(0)),
+		}
+		if len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+			t.Fatalf("got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("off_stack_ability_stops_unencodable", func(t *testing.T) {
+		c, buf := newTestCanonGame(0)
+		ab := c.e.G.AddObject(nil, 0)
+		ab.Zone = state.ZExile
+		ab.Ability = &cards.SA{Kind: "DB", API: "GainLife"}
+		c.deal.g = c.e.G
+		d := &decision.Decision{
+			Seq: 1, Player: 0, Kind: decision.KTarget, Min: 1, Max: 1,
+			Options: []decision.Option{{Index: 0, Kind: "target", Obj: ab.ID}},
+		}
+		c.handle(d)
+		_ = c.sink.w.Flush()
+		if !c.stopped || !strings.Contains(buf.String(), "unencodable") {
+			t.Fatalf("off-stack ability must stop as unencodable; stopped=%v trace:\n%s", c.stopped, buf.String())
+		}
+	})
+}
+
 func parseStandinRegistry(t *testing.T, scripts ...string) *cards.Registry {
 	t.Helper()
 	reg := cards.NewRegistry()

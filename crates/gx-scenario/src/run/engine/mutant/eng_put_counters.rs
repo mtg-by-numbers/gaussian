@@ -35,6 +35,12 @@ group! {
     MayMoveAPickedCounterAsks,
     /// "You may remove a counter" is asked though none is there (wrong, CR 608.2d).
     MayRemoveNoCounterAsks,
+    /// "If an effect would put counters" hears those of a cost, a turn-based action or damage (wrong, CR 614.16).
+    CountersOfNoEffectReplaced,
+    /// Counters another replacement puts in place of a cost's are still no effect's (wrong, CR 614.16).
+    ChangedCountersKeepNoEffect,
+    /// The player who gets counters is heard as the one who puts them (wrong, CR 122.6a).
+    PlayerCountersByTheirHolder,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +59,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KindAskedForAGoneDestination, "kind-asked-for-a-gone-destination"),
     (M::MayMoveAPickedCounterAsks, "may-move-a-picked-counter-always-asks"),
     (M::MayRemoveNoCounterAsks, "may-remove-no-counter-asks"),
+    (M::CountersOfNoEffectReplaced, "put-by-effect-hears-any"),
+    (M::ChangedCountersKeepNoEffect, "changed-counters-keep-no-effect"),
+    (M::PlayerCountersByTheirHolder, "player-counters-by-their-holder"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -158,6 +167,30 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-remove-a-counter-of-one-kind-is-asked-only-while-one-is-there",
         ],
     ),
+    (
+        M::CountersOfNoEffectReplaced,
+        &["614.1a"],
+        &[
+            "a-real-enchantment-doubles-the-counters-an-effect-puts-and-not-those-of-a-cost",
+            "a-real-enchantment-does-not-double-the-counters-of-wither-damage",
+            "a-real-enchantment-does-not-double-the-lore-counter-of-a-turn",
+            "a-real-enchantment-doubles-counters-of-an-effect-and-not-of-infect-damage",
+        ],
+    ),
+    (
+        M::ChangedCountersKeepNoEffect,
+        &["614.1a"],
+        &["a-real-cost-changed-by-another-effect-is-doubled-as-an-effect"],
+    ),
+    (
+        M::PlayerCountersByTheirHolder,
+        &["122.6a"],
+        &[
+            "a-real-creature-doubles-what-its-player-puts-and-halves-what-opponents-put",
+            "a-real-creature-adds-one-to-the-counters-its-player-puts-on-themself",
+            "a-real-creature-doubles-the-poison-its-players-toxic-creature-gives",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -176,4 +209,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KindAskedForAGoneDestination, "gx-core::exec::choice"),
     (M::MayMoveAPickedCounterAsks, "gx-core::exec::counters"),
     (M::MayRemoveNoCounterAsks, "gx-core::exec::counters"),
+    (M::CountersOfNoEffectReplaced, "gx-core::replace::put_counters"),
+    (M::ChangedCountersKeepNoEffect, "gx-core::replace::put_counters"),
+    (M::PlayerCountersByTheirHolder, "gx-core::replace::filters"),
 ];

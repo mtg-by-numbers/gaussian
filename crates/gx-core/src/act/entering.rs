@@ -69,7 +69,7 @@ use exceptions::Exceptions;
 use gx_prog::enter::counted;
 use gx_prog::filter::FilterCx;
 use gx_prog::spell::Cond;
-use gx_state::event::emit::{enter_face, kind_of};
+use gx_state::event::emit::{enter_face, host_seat, kind_of};
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
@@ -904,7 +904,8 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
     let live = |g: &mut G, v: u32| store::resolve(g.regions().slots, ObjRef::from_u32(v)).is_some();
     match kind_of(ev.kind) {
         Some(K::Attach) => {
-            (aura::host_pending(ev) || live(g, ev.b)) && (live(g, ev.a) || made(g, rows, at, ev.a))
+            (aura::host_pending(ev) || player_host(g, ev.b) || live(g, ev.b))
+                && (live(g, ev.a) || made(g, rows, at, ev.a))
         }
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::SetFace) if meld::is_meld_face(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
@@ -918,6 +919,12 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
             g.regions().operands_resolve(ev, prev)
         }
     }
+}
+
+/// Whether the `Attach` operand `host` is a player still in the game (CR 303.4h, 800.4a).
+fn player_host<G: EmitStore + ?Sized>(g: &mut G, host: u32) -> bool {
+    let left = zone::left_seats(&g.regions().header.seat_fields);
+    host_seat(host).is_some_and(|s| left & (1 << s) == 0)
 }
 
 /// Whether row `at` names the object a move before it makes and has no

@@ -41,16 +41,26 @@ group! {
     LifeFloorForEachSource,
     /// A gain of life in the same damage event is not seen by the floor (CR 120.4d).
     LifeFloorLeavesGainsOut,
+    /// "Doesn't lose for having 0 or less life" is not read (CR 101.2, 704.5a).
+    ZeroLifeRuleUnread,
+    /// A player with that rule at 0 or less life loses for no other reason either (CR 704.5c).
+    ZeroLifeRuleStopsAnyLoss,
     /// "Can't untap more than" is not read (CR 502.3).
     UntapLimitUnread,
     /// Such a limit is on every permanent, whatever it names (CR 502.3).
     UntapLimitOnAnything,
     /// "Can't be activated" is not read (CR 602.5).
     ActivationBanUnread,
+    /// Such a ban during combat holds in every phase (CR 506.1).
+    CombatBanAlways,
     /// A rule about objects does not read what was chosen for its permanent (CR 607.2d).
     ObjectRuleReadsNoChoice,
     /// "Can't crew" is not read (CR 702.122d).
     CrewBanUnread,
+    /// "Crews using its toughness" is not read (CR 702.122a).
+    TapByToughnessUnread,
+    /// Such a rule for one of crewing and saddling serves the other too (CR 702.171a).
+    TapByToughnessForEitherCost,
     /// "Can't be enchanted" and "can't be equipped" are not read (CR 303.4c, 704.5n).
     AttachBanUnread,
     /// An attachment that is phased out is there for all who read attachments (CR 702.26b).
@@ -92,11 +102,19 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LifeFloorStopsAnyLoss, "life-floor-stops-any-loss"),
     (M::LifeFloorForEachSource, "life-floor-for-each-source"),
     (M::LifeFloorLeavesGainsOut, "life-floor-leaves-gains-out"),
+    (M::ZeroLifeRuleUnread, "zero-life-rule-unread"),
+    (M::ZeroLifeRuleStopsAnyLoss, "zero-life-rule-stops-any-loss"),
     (M::UntapLimitUnread, "untap-limit-unread"),
     (M::UntapLimitOnAnything, "untap-limit-on-anything"),
     (M::ActivationBanUnread, "activation-ban-unread"),
+    (M::CombatBanAlways, "combat-ban-always"),
     (M::ObjectRuleReadsNoChoice, "object-rule-reads-no-choice"),
     (M::CrewBanUnread, "crew-ban-unread"),
+    (M::TapByToughnessUnread, "tap-by-toughness-unread"),
+    (
+        M::TapByToughnessForEitherCost,
+        "tap-by-toughness-for-either-cost",
+    ),
     (M::AttachBanUnread, "attach-ban-unread"),
     (M::PhasedAttachmentCounts, "phased-attachment-counts"),
     (M::PlayerShroudUnread, "player-shroud-unread"),
@@ -111,6 +129,9 @@ const SPELL: &str =
     "a-real-creature-spell-of-its-controller-cant-be-countered-while-the-rule-lasts";
 const ANY_SPELL: &str =
     "a-real-creature-spell-of-any-player-cant-be-countered-but-another-spell-can";
+const COMBAT_INSTANTS: &str =
+    "a-real-ban-during-combat-stops-instants-and-abilities-but-no-creature-spell";
+const LEGENDS_A_TURN: &str = "a-real-legend-rule-spares-the-permanents-of-a-player-for-a-turn";
 const LEGENDS: &str = "a-real-legend-rule-spares-the-permanents-of-the-player-who-says-so";
 const TOKENS: &str =
     "a-real-token-the-legend-rule-passes-over-is-not-counted-with-the-card-it-copies";
@@ -171,9 +192,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ObjectRuleUnread,
         &["101.2", "704.5j"],
-        &[SPELL, ANY_SPELL, LEGENDS, TOKENS],
+        &[SPELL, ANY_SPELL, LEGENDS, TOKENS, LEGENDS_A_TURN],
     ),
-    (M::ObjectRuleIsItsObjects, &["101.2", "704.5j"], &[SPELL, LEGENDS]),
+    (
+        M::ObjectRuleIsItsObjects,
+        &["101.2", "704.5j"],
+        &[SPELL, LEGENDS],
+    ),
     (M::LandPlayBanUnread, &["101.2", "305.2"], &[LANDS, TURN]),
     (
         M::LandThatCantEnterOffered,
@@ -212,6 +237,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ability-of-a-creature-that-changed-hands-is-still-its-controllers"],
     ),
     (
+        M::ZeroLifeRuleUnread,
+        &["704.5a", "101.2"],
+        &[
+            "a-real-rule-keeps-its-controller-at-zero-life-until-its-source-leaves",
+            "a-real-player-kept-at-less-than-zero-life-still-loses-by-an-effect",
+            "a-real-rule-at-zero-life-and-the-permanents-its-controller-gives-up",
+        ],
+    ),
+    (
+        M::ZeroLifeRuleStopsAnyLoss,
+        &["704.5b", "704.5c"],
+        &["a-real-rule-at-zero-life-stops-no-loss-for-poison-or-an-empty-library"],
+    ),
+    (
         M::LifeFloorStopsAnyLoss,
         &["616.1f"],
         &["a-real-life-floor-stops-damage-and-no-other-loss-of-life"],
@@ -248,10 +287,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-real-limits-on-what-untaps-hold-together",
         ],
     ),
+    (M::CombatBanAlways, &["506.1"], &[COMBAT_INSTANTS]),
     (
         M::ActivationBanUnread,
         &["101.2", "606.1", "607.2", "702.29a"],
         &[
+            COMBAT_INSTANTS,
             "a-real-ban-on-abilities-of-creatures-leaves-their-mana-abilities",
             "a-real-ability-on-the-stack-resolves-though-its-creatures-may-use-none-now",
             "a-real-ban-on-a-chosen-name-reaches-a-card-in-a-hand",
@@ -274,6 +315,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-name-bans-a-token-copy-and-every-loyalty-ability-of-its-source",
             "a-real-ban-on-a-chosen-name-waits-until-the-permanent-is-face-up",
         ],
+    ),
+    (
+        M::TapByToughnessUnread,
+        &["702.171a"],
+        &[
+            "a-real-creature-crews-with-its-toughness-and-saddles-with-its-power",
+            "a-real-copy-of-a-creature-that-saddles-with-its-toughness-does-too",
+        ],
+    ),
+    (
+        M::TapByToughnessForEitherCost,
+        &["702.171a"],
+        &["a-real-creature-crews-with-its-toughness-and-saddles-with-its-power"],
     ),
     (
         M::CrewBanUnread,
@@ -316,9 +370,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PlayerProtectionUnread,
-        &["702.16e", "702.16c"],
+        &["702.16e", "702.16c", "702.16b"],
         &[
             "a-real-player-with-protection-from-a-type-is-dealt-no-damage-by-it",
+            "a-real-player-with-protection-from-each-opponent-is-no-target-of-theirs",
+            "a-real-player-with-protection-from-each-opponent-takes-no-damage-of-theirs",
             "a-real-player-with-protection-from-everything-sheds-a-curse",
             "a-real-player-whose-life-is-locked-has-protection-until-their-next-turn",
         ],
@@ -348,28 +404,36 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::ChangedHandSizeIsNone, "gx-core::control::player_rules"),
     (M::OldestHandSizeCounts, "gx-core::control::player_rules"),
-    (M::EarlierHandSizeChangeCounts, "gx-core::control::player_rules"),
-    (M::GivenRuleIsAsOldAsItsPermanent, "gx-core::control::player_rules"),
+    (
+        M::EarlierHandSizeChangeCounts,
+        "gx-core::control::player_rules",
+    ),
+    (
+        M::GivenRuleIsAsOldAsItsPermanent,
+        "gx-core::control::player_rules",
+    ),
     (M::ExemptLegendStillCounted, "gx-core::control::sba"),
     (M::TargetBanUnread, "gx-core::target"),
     (M::TargetBanReadsTheSourcesController, "gx-core::target"),
     (M::LifeFloorStopsAnyLoss, "gx-core::replace"),
     (M::LifeFloorForEachSource, "gx-core::replace"),
+    (M::ZeroLifeRuleUnread, "gx-core::control::sba"),
+    (M::ZeroLifeRuleStopsAnyLoss, "gx-core::control::sba"),
     (M::UntapLimitUnread, "gx-core::control::step"),
     (M::UntapLimitOnAnything, "gx-core::control::step"),
     (M::ActivationBanUnread, "gx-core::control::player_rules"),
+    (M::CombatBanAlways, "gx-core::control::player_rules"),
+    (M::ObjectRuleReadsNoChoice, "gx-core::control::player_rules"),
+    (M::CrewBanUnread, "gx-core::control::player_rules"),
+    (M::TapByToughnessUnread, "gx-core::control::player_rules"),
     (
-        M::ObjectRuleReadsNoChoice,
+        M::TapByToughnessForEitherCost,
         "gx-core::control::player_rules",
     ),
-    (M::CrewBanUnread, "gx-core::control::player_rules"),
     (M::AttachBanUnread, "gx-view::sba_cand::attach"),
     (M::AttachBanUnread, "gx-core::act::entering::aura"),
     (M::PhasedAttachmentCounts, "gx-state::event::emit"),
     (M::PlayerShroudUnread, "gx-core::control::player_rules"),
-    (
-        M::PlayerProtectionUnread,
-        "gx-core::control::player_rules",
-    ),
+    (M::PlayerProtectionUnread, "gx-core::control::player_rules"),
     (M::PlayerAuraFlagOff, "gx-view::sba_cand"),
 ];

@@ -8,8 +8,13 @@
 //! | the same, or one step of a selection, with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
 //! | the constraint `DifferentProperty`, `DifferentNames` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
 //! | `ForEachPlayer` of every player or opponent around one `ChooseObjects`, read after it | the one `Pick`, `each` the loop: all the picks are one set | 101.4, 608.2d |
+//! | the same loop around "may choose any number, then move or reveal them" | the same `Pick`, then one move of the whole set, under its owners' control | 101.4, 110.2a |
 //! | `Zone { filter: InSet(Selected(r) or Unselected(r)) and more }`, of the zone offered | the members of that set that pass the rest | 608.2c |
 //! | `WithSelections { steps, action }`, a step's chooser `Chance` or one player | one `Effect::Pick` for each step, then the action | 608.2c, 608.2d |
+//! | `SeparatePiles { separator, objects, chooser }` | a `Pick` of any number with `pile`, then `Effect::ChoosePile`; after them `Selected(r)` is the chosen pile and `Unselected(r)` the other; with a face-down pile the picks are the face-up one, revealed before the choice | 700.3, 701.20a |
+//! | `Piles { actor, 2, names: face up, face down }`, then `ChoosePile { an opponent, then: OwnersHand }` | the same, with the move of the chosen pile | 700.3 |
+//! | `ForEachPlayer { Piles { the player, 2, objects } }`, then `ChoosePile { One(p), from the same players }` | the same two, `each` the loop; `Zone { InPile }` is every chosen pile | 700.3, 101.4 |
+//! | `Sacrifice` of a pile by the player, or the players, whose objects were separated | the sacrifice of the set, each object by its controller | 701.21a |
 //! | `PutCounters` of one placement with a `selection`, not one permanent its controller picks (`ability::unions`) | the same `Pick`, then the counters on it | 608.2d, 122.1 |
 //! | `Selected(r)`, `Prepared(k)`, `One(Result r)` after it | `ObjSet::Moved(id)` | 608.2c |
 //! | `Unselected(r)`, or the offered set "other than" `Result r` | `ObjSet::Moved(id + 64)`: what was offered and not picked | 608.2c |
@@ -34,9 +39,10 @@ use crate::lower::arith::named;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
 use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::players::plain_loop;
+use crate::lower::players::vote::OBJECT;
 use crate::lower::result_set::{CARDS, kept, player_cards};
 use crate::lower::{Refusal, args, constant, kind, null, shape};
-use gx_ir::effect::{Effect, KEPT, Pick, PickRule};
+use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
 use gx_ir::players::Seats;
 
@@ -170,6 +176,21 @@ struct Reads<'a> {
     shown: Option<PlayerSet>,
     /// The loop over players the pick is made in.
     each: Option<(Seats, u8)>,
+    /// The picks are one of two piles.
+    piles: Option<Piles<'a>>,
+    /// Each pick is a vote, as `players::vote` says (CR 701.38a).
+    votes: bool,
+}
+
+/// The rest of a text that separates objects into two piles (CR 700.3).
+#[derive(Clone, Copy)]
+struct Piles<'a> {
+    /// Who chooses one of them.
+    chooser: &'a Value,
+    /// The players who control the objects separated, when the text says so.
+    whose: Option<&'a Value>,
+    /// The picks are the face-up pile, shown to all, and the other pile stays face down.
+    face_down: bool,
 }
 
 impl Reads<'_> {
@@ -204,6 +225,7 @@ impl Reads<'_> {
             "Transition" if !self.prepared && !self.many && field(args(v), "result").int() == Some(self.r) => at(self.id),
             "Union" if !self.also.is_empty() && selections(v)? == self.all() => at(self.id),
             "Zone" if self.others(v) => at(self.id + IDS),
+            "Zone" if self.piles.is_some() && in_pile(v) => at(self.id),
             _ => None,
         }
     }
@@ -277,6 +299,7 @@ impl Reads<'_> {
             Some("ObjectMatches") if self.result(field(a, "object")) => {
                 Some(any_of(kept_where(Value::Int(self.id), field(a, "filter"))))
             }
+            Some("Sacrifice") => self.given_up(a).map(|x| node("Sacrifice", x)),
             _ => self.names(v).or_else(|| self.in_kept(v)),
         };
         if new.is_some() {
@@ -319,10 +342,27 @@ impl Reads<'_> {
         total(Value::Int(self.id), a)
     }
 
+    /// The sacrifice `a` of a pile by those who control the objects separated: each sacrifices their own
+    /// (CR 701.21a), so it is a sacrifice of the set by every player.
+    fn given_up(&self, a: &Value) -> Option<Value> {
+        let whose = self.piles?.whose?;
+        let set = self.names(field(a, "objects"))?;
+        let who = field(a, "players");
+        if !field(a, "choose").is_null() || who != whose {
+            return None;
+        }
+        // CR 701.21a: the controllers of the objects separated, compared above.
+        for k in ["index", "slot"] {
+            let _ = args(args(who)).get(k);
+        }
+        Some(with(&with(a, "objects", set), "players", node("All", Value::Null)))
+    }
+
     /// Whether `v` still names the picks in a way [`Self::mark`] did not take.
     fn left(&self, v: &Value) -> bool {
         let a = args(v);
         let own = match kind(v) {
+            Some("InPile") => self.piles.is_some(),
             Some("Prepared") => self.prepared && a.int() == Some(self.r),
             Some("Selected" | "Unselected" | "Observed" | "Recorded") => {
                 !self.prepared && a.int().is_some_and(|r| r == self.r || self.also.contains(&r))
@@ -338,6 +378,13 @@ impl Reads<'_> {
             _ => false,
         }
     }
+}
+
+/// Whether `v` is every permanent in a chosen pile.
+fn in_pile(v: &Value) -> bool {
+    let a = args(v);
+    let f = field(a, "filter");
+    kind(f) == Some("InPile") && args(f).is_null() && field(a, "kind").str() == Some("Permanent")
 }
 
 /// Whether every object of the offered set `v` is a card and no permanent: cards of a player's zone,
@@ -370,6 +417,21 @@ pub(crate) fn run(
     at: usize,
     base: usize,
 ) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    let Some(mut copy) = each_picks_then_acts(ins.get(at)?) else {
+        return choice(ins, at, base);
+    };
+    let acts = copy.len();
+    copy.extend_from_slice(&ins[at + 1..]);
+    let since = crate::fields::mark();
+    let (_, out) = choice(&copy, 0, base)?;
+    if out.is_ok() {
+        crate::fields::read_rewritten(since, &ins[at], &Value::Arr(copy[..acts].to_vec()));
+    }
+    Some((ins.len() - at, out))
+}
+
+/// [`run`] of a choice, or a loop with nothing but one in its body.
+fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     let all = ins.len() - at;
     let inst = ins.get(at)?;
     let (inst, each) = match kind(inst)? {
@@ -385,6 +447,10 @@ pub(crate) fn run(
     let op = field(a, "operation");
     let r = field(a, "result").int();
     match kind(op)? {
+        "SeparatePiles" if each.is_none() => Some((all, separated(args(op), r, &ins[at + 1..], base))),
+        "Piles" => Some((all, by_piles(ins, args(op), each, (at, base))?)),
+        // CR 701.38a: a vote for an object is a pick that each player makes, and counts.
+        OBJECT => Some((all, chosen(args(op), r, &ins[at + 1..], (base, None, each), true))),
         "ChooseObjects" => {
             let x = args(op);
             let before = at.checked_sub(1).filter(|_| each.is_none());
@@ -395,7 +461,7 @@ pub(crate) fn run(
                     *first = one.clone();
                 }
                 let since = crate::fields::mark();
-                let out = chosen(x, r, &rest, (base, None, each));
+                let out = chosen(x, r, &rest, (base, None, each), false);
                 if let (Ok(_), Some(one), Some(first)) = (&out, &after, rest.first()) {
                     crate::fields::read_rewritten(since, one, first);
                 }
@@ -410,7 +476,7 @@ pub(crate) fn run(
                 ObjSet::Zone { players, .. } => players,
                 _ => None,
             });
-            let out = chosen(&y, r, &ins[at + 1..], (base, whose, None));
+            let out = chosen(&y, r, &ins[at + 1..], (base, whose, None), false);
             if out.is_ok() {
                 crate::fields::read_rewritten(since, from, &offered);
             }
@@ -425,6 +491,26 @@ pub(crate) fn run(
         "PutCounters" if each.is_none() => Some((1, picked_counters(op, a, base + at)?)),
         _ => None,
     }
+}
+
+/// The instruction `ins[at]`, piles `x` made by one player or, in a loop, by `each`, and the choice of one
+/// of them right after it; then the rest.
+fn by_piles(
+    ins: &[Value],
+    x: &Value,
+    each: Option<(Seats, u8)>,
+    (at, base): (usize, usize),
+) -> Option<Result<Vec<Effect>, Refusal>> {
+    let next = field(args(ins.get(at + 1)?), "operation");
+    let next = (kind(next) == Some("ChoosePile")).then(|| args(next))?;
+    let rest = &ins[at + 2..];
+    Some(match each {
+        None => one_separates((x, next), rest, (at, base)),
+        Some(each) => {
+            let by_all = field(args(&ins[at]), "players");
+            each_separates((x, next), (by_all, each), rest, (at, base))
+        }
+    })
 }
 
 /// The whole hand of one player the instruction `x` reveals, and its result (CR 701.20a).
@@ -489,6 +575,74 @@ fn each_moves(v: &Value, each: (Seats, u8), r: Option<i64>) -> Option<&Value> {
     (set && plain_loop(a)? == each && !binds(op)).then_some(one)
 }
 
+/// A loop over players in which each picks and then does something with what they picked, such as cards of
+/// their hand that they put onto the battlefield, as the loop in which each picks
+/// and then what is done, once, with all the picks (CR 101.4, 608.2d). Who may do it picks none in place of
+/// not doing it. `None` when what is done names the player in a way the picks do not tell.
+fn each_picks_then_acts(v: &Value) -> Option<Vec<Value>> {
+    let a = (kind(v) == Some("ForEachPlayer")).then(|| args(v))?;
+    plain_loop(a)?;
+    let b = field(a, "binding").int()?;
+    let me = |p: &Value| kind(p) == Some("Bound") && args(p).int() == Some(b);
+    let body = |x: &Value| field(field(x, "body"), "instructions").arr().map(<[Value]>::to_vec);
+    let whole = body(a)?;
+    let may = match whole.as_slice() {
+        [one] if kind(one) == Some("Optional") && me(field(args(one), "decider")) => Some(args(one)),
+        _ => None,
+    };
+    let steps = may.map_or_else(|| Some(whole.clone()), body)?;
+    let [pick, acts @ ..] = steps.as_slice() else {
+        return None;
+    };
+    let choose = field(args(pick), "operation");
+    let x = args(choose);
+    // One object at most is a choice and a move of its own (`Effect::ChooseMove`).
+    if acts.is_empty() || !many(field(x, "count")) || kind(choose) != Some("ChooseObjects") || !me(field(x, "player")) {
+        return None;
+    }
+    // "They may": of a number that is not up to them, all or none is another choice than fewer.
+    if may.is_some() && *field(x, "count") != Value::Str("AnyNumber".into()) && field(x, "count").get("UpTo").is_none() {
+        return None;
+    }
+    let of_theirs = theirs(field(x, "objects"), me);
+    let acts: Option<Vec<Value>> = acts.iter().map(|act| done_at_once(act, of_theirs, me)).collect();
+    let alone = with(a, "body", obj(vec![("instructions", Value::Arr(vec![pick.clone()]))]));
+    let mut out = vec![node("ForEachPlayer", alone)];
+    out.extend(acts?);
+    Some(out)
+}
+
+/// Whether every object of `v` is a card in a zone of the player `me`, who owns it (CR 400.1, 108.3).
+fn theirs(v: &Value, me: impl Fn(&Value) -> bool) -> bool {
+    let of = field(field(args(v), "scope"), "Players");
+    let who = field(of, "players");
+    kind(v) == Some("Zone") && kind(who) == Some("One") && me(args(who))
+}
+
+/// The move, or the reveal, `v` of what the player `me` picked, as one of what every player did.
+fn done_at_once(v: &Value, of_theirs: bool, me: impl Fn(&Value) -> bool) -> Option<Value> {
+    let op = (kind(v) == Some("Effect")).then(|| field(args(v), "operation"))?;
+    if !matches!(kind(op), Some("Move" | "Reveal")) {
+        return None;
+    }
+    let (a, there) = (args(op), field(args(op), "destination"));
+    let on = field(there, "Battlefield");
+    let one = if of_theirs && me(field(field(on, "controller"), "Player")) {
+        // Wrong lowering (scenario mutant `EachPickEntersUnderYou`, CR 110.2a).
+        let whose = if crate::toggle::on("each-pick-enters-under-you") {
+            obj(vec![("Player", Value::Obj(vec![("kind".into(), Value::Str("AbilityController".into()))]))])
+        } else {
+            Value::Str("Owner".into())
+        };
+        let on = with(on, "controller", whose);
+        let a = with(a, "destination", with(there, "Battlefield", on));
+        with(v, "args", with(args(v), "operation", with(op, "args", a)))
+    } else {
+        v.clone()
+    };
+    (!binds(&one)).then_some(one)
+}
+
 /// Whether `v` names the player a loop is at.
 fn binds(v: &Value) -> bool {
     kind(v) == Some("Bound")
@@ -500,18 +654,19 @@ fn binds(v: &Value) -> bool {
 }
 
 /// A `ChooseObjects` with result `r`, then `rest`; `shown`: whose hand was revealed right before;
-/// `each`: the loop it stands in alone.
+/// `each`: the loop it stands in alone; `votes`: each pick is a vote.
 fn chosen(
     x: &Value,
     r: Option<i64>,
     rest: &[Value],
     (base, shown, each): (usize, Option<PlayerSet>, Option<(Seats, u8)>),
+    votes: bool,
 ) -> Result<Vec<Effect>, Refusal> {
     let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
     let (mut at_random, mut enters, mut kinds, mut rule) = (false, false, None, None);
     for c in field(x, "constraints").arr().unwrap_or(&[]) {
         match (c.str(), c.get("CanMoveTo")) {
-            (Some("AtRandom"), _) => at_random = true,
+            (Some("AtRandom"), _) => at_random = !crate::toggle::on("pick-at-random-dropped"),
             // A hand with counters is no place a card is asked to be able to go to.
             (_, Some(to)) if (field(field(to, "destination"), "OwnersHand").get("counters"))
                 .and_then(Value::arr).is_some_and(|n| !n.is_empty()) => return Err(constraint(c)),
@@ -529,7 +684,7 @@ fn chosen(
         }
     }
     let from = field(x, "objects");
-    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown, each };
+    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown, each, piles: None, votes };
     if let Some(kinds) = kinds {
         let sets = of_each(x, kinds, false).filter(|_| !at_random && rule.is_none()).ok_or_else(|| shape("pick for each"))?;
         return picked(field(x, "player"), (&one_of(false), false, None), (reads, sets), rest, base);
@@ -548,6 +703,139 @@ fn chosen(
         }
     }
     out
+}
+
+/// "Separate these into two piles", then `rest`: the picks are one pile.
+fn separated(
+    x: &Value,
+    r: Option<i64>,
+    rest: &[Value],
+    base: usize,
+) -> Result<Vec<Effect>, Refusal> {
+    let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
+    let from = field(x, "objects");
+    let face_down = one_face_down(field(x, "visibility"))?;
+    let piles = Piles { chooser: field(x, "chooser"), whose: controllers(from), face_down };
+    let apart = rest.first().and_then(both_moves);
+    if let Some(moves) = apart {
+        let whole: Vec<_> = moves.iter().chain(&rest[1..]).cloned().collect();
+        let since = crate::fields::mark();
+        let out = separated(x, Some(r), &whole, base);
+        if out.is_ok() {
+            let of = args(field(args(&rest[0]), "operation")).arr().unwrap_or(&[]);
+            for (old, new) in of.iter().zip(&moves) {
+                crate::fields::read_rewritten(since, old, field(args(new), "operation"));
+            }
+        }
+        return out;
+    }
+    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: true, also: &[], enters: false, shown: None, each: None, piles: Some(piles), votes: false };
+    picked(field(x, "separator"), (&any_number(), false, None), (reads, Vec::new()), rest, base)
+}
+
+/// Whether the piles are a face-down one and a face-up one, as the member `v` says.
+fn one_face_down(v: &Value) -> Result<bool, Refusal> {
+    if v.is_null() {
+        return Ok(false);
+    }
+    match (field(v, "first").str(), field(v, "second").str()) {
+        (Some("FaceDown"), Some("FaceUp")) | (Some("FaceUp"), Some("FaceDown")) => Ok(true),
+        _ => Err(shape("pile face down")),
+    }
+}
+
+/// The two moves of the instruction `x`, "put that pile there and the other there", one after the other.
+fn both_moves(x: &Value) -> Option<Vec<Value>> {
+    let op = (kind(x) == Some("Effect")).then(|| field(args(x), "operation"))?;
+    let two = (kind(op) == Some("Together")).then(|| args(op).arr()).flatten()?;
+    let of = |m: &Value, k: &str| kind(m) == Some("Move") && kind(field(args(m), "objects")) == Some(k);
+    let [a, b] = two else {
+        return None;
+    };
+    (of(a, "Selected") && of(b, "Unselected"))
+        .then(|| two.iter().map(|m| with(x, "args", with(args(x), "operation", m.clone()))).collect())
+}
+
+/// One player separates objects into a face-up and a face-down pile, `x`, and a player chooses one, which
+/// goes to its owners' hands, `next`; then `rest`.
+fn one_separates(
+    (x, next): (&Value, &Value),
+    rest: &[Value],
+    (at, base): (usize, usize),
+) -> Result<Vec<Effect>, Refusal> {
+    let who = field(x, "actor");
+    let names: Vec<_> = field(x, "names").arr().unwrap_or(&[]).iter().filter_map(Value::str).collect();
+    let two = constant(field(x, "count")) == Some(2) && names == ["face up", "face down"];
+    if !two || kind(who) != Some("One") || !field(x, "chooser").is_null() {
+        return Err(shape("piles"));
+    }
+    let plain = matches!(field(next, "random"), Value::Null | Value::Bool(false))
+        && ["from", "object"].iter().all(|k| field(next, k).is_null())
+        && field(next, "names").arr().is_none_or(<[Value]>::is_empty);
+    if !plain || field(next, "then").str() != Some("OwnersHand") {
+        return Err(shape("pile choice"));
+    }
+    let n = i64::try_from(at).ok().filter(|n| *n < IDS - STEPS - PLACED - 1).ok_or_else(|| shape("pick read"))?;
+    let id = i64::from(KEPT) + STEPS + PLACED + n;
+    // "An opponent chooses": the separator names which (CR 608.2d).
+    let by = field(next, "actor");
+    let chooser = match kind(by) {
+        Some("OpponentsOf") => node("OneOf", by.clone()),
+        Some("One") => args(by).clone(),
+        _ => return Err(shape("pile choice")),
+    };
+    let there = obj(vec![("counters", Value::Arr(Vec::new())), ("states", Value::Arr(Vec::new()))]);
+    let set = with(&node(KEPT_SET, Value::Int(id)), CARDS, Value::Bool(true));
+    let taken = node("Move", obj(vec![("destination", obj(vec![("OwnersHand", there)])), ("objects", set)]));
+    let mut then = vec![node("Effect", obj(vec![("operation", taken)]))];
+    then.extend(rest.iter().cloned());
+    let from = field(x, "objects");
+    let piles = Piles { chooser: &chooser, whose: None, face_down: true };
+    let reads = Reads { r: -1, prepared: false, id, from, many: true, also: &[], enters: false, shown: None, each: None, piles: Some(piles), votes: false };
+    picked(args(who), (&any_number(), false, None), (reads, Vec::new()), &then, base)
+}
+
+/// Each player of `by_all` separates objects of theirs into two piles, `x`, and one player chooses one
+/// pile of each, `next`; then `rest`.
+fn each_separates(
+    (x, next): (&Value, &Value),
+    (by_all, each): (&Value, (Seats, u8)),
+    rest: &[Value],
+    (at, base): (usize, usize),
+) -> Result<Vec<Effect>, Refusal> {
+    let (who, chooser) = (field(x, "actor"), field(next, "actor"));
+    let nameless = |v: &Value| field(v, "names").arr().is_none_or(<[Value]>::is_empty);
+    let two = constant(field(x, "count")) == Some(2) && nameless(x) && field(x, "chooser").is_null();
+    if !two || kind(who) != Some("One") {
+        return Err(shape("piles"));
+    }
+    let plain = matches!(field(next, "random"), Value::Null | Value::Bool(false))
+        && ["then", "object"].iter().all(|k| field(next, k).is_null())
+        && nameless(next);
+    if !plain || kind(chooser) != Some("One") || field(next, "from") != by_all {
+        return Err(shape("pile choice"));
+    }
+    let n = i64::try_from(at).ok().filter(|n| *n < IDS - STEPS - PLACED - 1).ok_or_else(|| shape("pick read"))?;
+    let from = field(x, "objects");
+    let whose = controllers(from).filter(|w| *w == who).map(|_| by_all);
+    let piles = Piles { chooser: args(chooser), whose, face_down: false };
+    let reads = Reads { r: -1, prepared: false, id: i64::from(KEPT) + STEPS + PLACED + n, from, many: true, also: &[], enters: false, shown: None, each: Some(each), piles: Some(piles), votes: false };
+    picked(args(who), (&any_number(), false, None), (reads, Vec::new()), rest, base)
+}
+
+/// The players the filter of the battlefield set `v` says control its objects.
+fn controllers(v: &Value) -> Option<&Value> {
+    let f = field(args(v), "filter");
+    let by = |x: &&Value| kind(x) == Some("ControlledBy");
+    match kind(f) {
+        Some("AllOf") => args(f).arr()?.iter().find(by).map(args),
+        _ => Some(f).filter(by).map(args),
+    }
+}
+
+/// "Any number".
+fn any_number() -> Value {
+    Value::Str("AnyNumber".into())
 }
 
 /// "Up to one".
@@ -686,6 +974,8 @@ fn picked_counters(
         enters: false,
         shown: None,
         each: None,
+        piles: None,
+        votes: false,
     };
     let since = crate::fields::mark();
     let out = picked(field(sel, "player"), (count, false, None), (reads, Vec::new()), &after, at);
@@ -790,6 +1080,8 @@ fn steps_from(
         enters: false,
         shown: None,
         each: None,
+        piles: None,
+        votes: false,
     };
     if !later.is_empty() {
         return Err(shape("pick in several steps"));
@@ -845,21 +1137,40 @@ fn picked(
     let (n, up_to) = counted(count)?;
     let several = matches!(sets[..], [ObjSet::Union(_), ..]);
     let mut sets = sets.into_iter();
-    let mut out = vec![Effect::Pick(Box::new(Pick {
+    let from = sets.next().ok_or_else(|| shape("pick set"))?;
+    let (keep, left) = (id(reads.id)?, id(reads.id + IDS)?);
+    let up = reads.piles.is_some_and(|p| p.face_down).then(|| {
+        // Wrong lowering (scenario mutant): the pile that is face down is shown.
+        let down = crate::toggle::on("piles-show-the-face-down-one");
+        Effect::Reveal(ObjSet::Moved(if down { left } else { keep }))
+    });
+    let (first, chosen) = match reads.piles {
+        Some(p) => pile_choice(p, &reads, &from, base + 1 + usize::from(up.is_some()))?,
+        None => (None, None),
+    };
+    let pick = Effect::Pick(Box::new(Pick {
         by,
-        from: sets.next().ok_or_else(|| shape("pick set"))?,
+        from,
         also: sets.collect(),
         n,
         up_to,
         at_random,
         rule,
-        keep: id(reads.id)?,
-        rest: holds(&marked, reads.id + IDS).then(|| id(reads.id + IDS)).transpose()?,
+        keep,
+        rest: (chosen.is_some() || holds(&marked, reads.id + IDS)).then_some(left),
         each: reads.each,
-    }))];
+        pile: chosen.is_some(),
+        votes: reads.votes,
+    }));
+    // Wrong lowering (scenario mutant `PilesNameChooserFirst`, CR 608.2c): who will choose is named first.
+    let mut out: Vec<Effect> = if crate::toggle::on("piles-name-chooser-first") {
+        first.into_iter().chain([pick]).chain(up).chain(chosen).collect()
+    } else {
+        [pick].into_iter().chain(up).chain(first).chain(chosen).collect()
+    };
     let since = crate::fields::mark();
     let list = marked.arr().unwrap_or(&[]);
-    out.extend(instructions_at(list, base + 1)?);
+    out.extend(instructions_at(list, base + out.len())?);
     // A card of several zones enters attached to the source alone, read before this lane.
     if several && out.iter().any(|e| matches!(e, Effect::PutAttached { .. })) {
         return Err(shape("pick attached"));
@@ -868,6 +1179,25 @@ fn picked(
         crate::fields::read_rewritten(since, o, n);
     }
     Ok(out)
+}
+
+/// The choice of one of the piles `reads` keeps, out of the objects `from`: the effect `at` of the body,
+/// after the naming of the player who chooses when the controller picks one (CR 608.2c, 700.3).
+fn pile_choice(
+    p: Piles<'_>,
+    reads: &Reads<'_>,
+    from: &ObjSet,
+    at: usize,
+) -> Result<(Option<Effect>, Option<Effect>), Refusal> {
+    let (first, by) = crate::lower::players::chosen::one_of(p.chooser, at)?;
+    let id = |n: i64| u8::try_from(n).map_err(|_| shape("pick read"));
+    let choice = ChoosePile {
+        by,
+        chosen: id(reads.id)?,
+        other: id(reads.id + IDS)?,
+        each: reads.each.map(|(seats, k)| (seats, k, from.clone())),
+    };
+    Ok((first, Some(Effect::ChoosePile(Box::new(choice)))))
 }
 
 /// How many are picked, and whether fewer may be (CR 609.3).

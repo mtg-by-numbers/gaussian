@@ -190,10 +190,15 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     seat: u8,
     kicked: bool,
 ) -> Result<bool, StepError> {
+    // Engine point (wrong, CR 601.2c, 700.2a): the cost is offered whatever targets and modes there are.
+    if kicked && gx_state::mutant::on("kick-dead-end-unchecked") {
+        return Ok(false);
+    }
+    if spell.modes != 0 && super::modes::several::kick_dead_end(cx, spell, (o, seat), kicked)? {
+        return Ok(true);
+    }
     if !has_kick_targets(spell)
-        || kicked
-            && (!spell.targets.last().is_some_and(|t| t.kicked_only)
-                || gx_state::mutant::on("kick-dead-end-unchecked"))
+        || kicked && !spell.targets.last().is_some_and(|t| t.kicked_only)
         || (!kicked && !has_unkicked_only(spell))
     {
         return Ok(false);

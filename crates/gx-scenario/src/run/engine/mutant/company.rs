@@ -1,5 +1,5 @@
 // group: Company + HOMES + SCOPED + POINTS
-//! Engine points: who may attack or block together (CR 506.5, 508.1c, 508.1d, 509.1b), behind
+//! Engine points: who may or must attack or block together (CR 506.5, 508.1c, 508.1d, 509.1b, 509.1c), behind
 //! `gx_state::mutant::on("name")` in a debug build (docs/hld/16-scenarios.md, "Engine points").
 
 group! {
@@ -20,6 +20,12 @@ group! {
     TakenBackForEver,
     /// A check on who blocks together takes the place of one on who attacks (wrong, CR 508.1c).
     CompanyOfBothRoles,
+    /// "Must be blocked by an Eldrazi if able" is obeyed by a creature of any kind (wrong, CR 509.1c).
+    BeBlockedByAnyKind,
+    /// "Must be blocked by two or more creatures if able" asks for one (wrong, CR 509.1c).
+    BeBlockedByTwoUnread,
+    /// One block of a creature that may block two obeys a requirement twice (wrong, CR 509.1a, 509.1c).
+    OneBlockGoesTwoWays,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,11 +33,20 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CompanyUnread, "company-unread"),
     (M::TakenBackForEver, "company-taken-back-for-ever"),
     (M::CompanyOfBothRoles, "company-of-both-roles"),
+    (M::BeBlockedByAnyKind, "be-blocked-by-any-kind"),
+    (M::BeBlockedByTwoUnread, "be-blocked-by-two-unread"),
+    (M::OneBlockGoesTwoWays, "one-block-goes-two-ways"),
     (M::CountsItselfAsCompany, "company-counts-itself"),
     (M::AnyKindIsCompany, "company-of-any-kind"),
     (M::LimitOfCreaturesOneMore, "company-limit-one-more"),
-    (M::RequirementsBesideCompanyUnread, "company-requirements-unread"),
-    (M::BlockersOfEveryPlayerAreCompany, "company-of-every-player"),
+    (
+        M::RequirementsBesideCompanyUnread,
+        "company-requirements-unread",
+    ),
+    (
+        M::BlockersOfEveryPlayerAreCompany,
+        "company-of-every-player",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -104,6 +119,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.1c"],
         &["sixteen-real-creatures-that-cannot-attack-alone-leave-a-limit-of-one-in-force"],
     ),
+    (
+        M::BeBlockedByAnyKind,
+        &["509.1c"],
+        &["a-real-equipped-creature-must-be-blocked-by-one-creature-of-a-kind"],
+    ),
+    (
+        M::BeBlockedByTwoUnread,
+        &["509.1c"],
+        &["a-real-creature-must-be-blocked-by-two-if-able"],
+    ),
+    (
+        M::OneBlockGoesTwoWays,
+        &["509.1c"],
+        &["a-real-creature-that-may-block-two-obeys-two-requirements-with-one-block"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -114,6 +144,15 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountsItselfAsCompany, "gx-core::control::combat"),
     (M::AnyKindIsCompany, "gx-core::control::combat"),
     (M::LimitOfCreaturesOneMore, "gx-core::control::combat"),
-    (M::RequirementsBesideCompanyUnread, "gx-core::control::combat"),
-    (M::BlockersOfEveryPlayerAreCompany, "gx-core::control::combat"),
+    (
+        M::RequirementsBesideCompanyUnread,
+        "gx-core::control::combat",
+    ),
+    (
+        M::BlockersOfEveryPlayerAreCompany,
+        "gx-core::control::combat",
+    ),
+    (M::BeBlockedByAnyKind, "gx-core::control::combat"),
+    (M::BeBlockedByTwoUnread, "gx-core::control::combat"),
+    (M::OneBlockGoesTwoWays, "gx-core::control::combat"),
 ];

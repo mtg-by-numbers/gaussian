@@ -21,6 +21,10 @@ fn belongs(ev: &Event) -> bool {
             crate::act::entering::changed::is(ev)
                 && !gx_state::mutant::on("entry-effect-ranked-alone")
         }
+        // What says that the creation in front of it enters attacking or blocking stays behind it (CR 508.4, 509.4).
+        Some(K::DeclareAttacker) => {
+            crate::act::joins::is(ev) && !gx_state::mutant::on("arrival-marker-ranked-alone")
+        }
         _ => false,
     }
 }

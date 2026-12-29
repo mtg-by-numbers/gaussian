@@ -30,6 +30,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-planeswalkers-static-emblem-outlives-its-maker",
             "a-real-planeswalkers-triggered-emblem-outlives-its-maker",
             "a-second-real-emblem-stacks-with-the-first",
+            "a-real-emblem-prevents-all-but-one-of-each-sources-damage",
         ],
     ),
     (

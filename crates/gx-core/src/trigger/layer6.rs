@@ -18,7 +18,7 @@ use gx_view::ce::part::{Op, Program};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Source, Work};
 
-use super::keyword::{WARD_BASE, initial_ward};
+use super::keyword::initial_ward;
 use super::{TrigError, step_error};
 use crate::control::StepError;
 
@@ -69,7 +69,7 @@ where
                 if code != 0 {
                     match wards.get_mut(n) {
                         Some(dst) => {
-                            *dst = WARD_BASE | code;
+                            *dst = super::keyword::granted_ward(code);
                             n += 1;
                         }
                         None => full = true,

@@ -316,11 +316,7 @@ fn read_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<usize, StepError> {
     let prog = cx.env.derive.prog;
     match prog.trigger_count(spell.routine) {
-        // Engine point (CR 601.2c, 603.3d): the read number never bounds the run.
-        Some(read)
-            if usize::from(read.start) == place
-                && !gx_state::mutant::on("run-read-count-ignored") =>
-        {
+        Some(read) if usize::from(read.start) == place => {
             super::super::trigger::count::read_count(cx, (o, by), (ability, spell), read)
         }
         _ => Ok(usize::MAX),

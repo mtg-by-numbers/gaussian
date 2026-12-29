@@ -18,9 +18,7 @@
 //! tests of which read names which objects are [`super`]'s. A mover in a loop over
 //! players keeps one set, what all its passes moved; a trigger's own body reads its own results.
 
-use super::{
-    ARMS, Read, cards_only, fits, leaves, moved_one_choice, names, parse, result, sent_to,
-};
+use super::{Read, cards_only, fits, leaves, moved_one_choice, names, parse, result, sent_to};
 use crate::json::Value;
 use crate::lower::ability::instructions_at;
 use crate::lower::lanes::Answer;
@@ -29,6 +27,7 @@ use crate::lower::lanes::m1p_delayed::held_kept;
 use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
 use crate::lower::lanes::shown_set::one_found;
 use crate::lower::players::dealt::at_least_one;
+use crate::lower::results::ARMS;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{Effect, KEPT};
 

@@ -94,7 +94,15 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .filter(|l| matches!(l.kind, leg::DISCARD | leg::DISCARD_RANDOM))
         .map(|l| usize::from(l.n))
         .sum();
-    hand(cx.g, seat).len() >= want
+    let r = cx.g.regions();
+    zone::cards_in(
+        r.order,
+        r.zones,
+        r.index,
+        r.slots,
+        zone::hand(usize::from(seat)),
+        r.n,
+    ) >= want
 }
 
 /// A random index below `n` through the env's source, as the game's other

@@ -1,0 +1,38 @@
+scenario an-opponent-mills-four-cards-more-than-a-real-spell-says
+cites 701.17a 614.5
+source cr-rule 701.17a
+seats 2
+format duel
+tag replace mill amount oracle
+def "Dream Drain" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Water Stone" oracle f8d2a94f-7be1-4b17-8556-398dde531360
+
+[setup]
+card p1 battlefield "Water Stone"
+card p1 hand "Dream Drain" as @m1
+card p1 hand "Dream Drain" as @m2
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m1 target p2
+p1 pass
+p2 pass
+
+[expect]
+count p2 graveyard 9
+count p2 library 11
+count p1 graveyard 1
+
+[actions]
+p1 cast @m2 target p1
+p1 pass
+p2 pass
+
+[expect]
+count p1 library 15
+count p1 graveyard 7
+count p2 graveyard 9

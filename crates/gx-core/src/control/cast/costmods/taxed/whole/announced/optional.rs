@@ -13,6 +13,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
+use super::super::super::super::super::modes::several::by_kick;
 use super::super::super::super::super::modes::{all_modes, extra_of, target_range};
 use super::super::super::super::super::{FLAGS, MAX_MODES, flag};
 use super::super::super::Asker;
@@ -90,7 +91,15 @@ pub(in crate::control::cast) fn kicks<
     let mut refuses = |cx: &mut Ctx<'_, '_, J, L, G, C>, times: u8| {
         let more = plus([0; 8], &rec.pips, times);
         if !rec.entwine() {
-            return no_targets(cx, &mut q, more);
+            // CR 700.2: a paid cost can ask for every mode, or for none.
+            let least = by_kick(prog, spell.routine, true).map(|p| p.least());
+            return match least {
+                Some(0) => Ok(false),
+                Some(all) if all == spell.modes => {
+                    q.refuses(cx, 0..spell.targets.len().min(8), (more, 0))
+                }
+                _ => no_targets(cx, &mut q, more),
+            };
         }
         let pick = prog.mode_pick(spell.routine);
         let all = extra_of(prog, spell.routine, pick, all_modes(spell));

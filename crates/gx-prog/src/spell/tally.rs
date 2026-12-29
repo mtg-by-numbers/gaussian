@@ -293,6 +293,9 @@ pub mod edge {
                 | CYCLED
                 | UPKEEP_BEGAN
                 | INVESTIGATED
+                | EXCESS_DEALT
+                | LOYALTY_ACTIVATED
+                | EXTRA_TURN_BEGAN
         )
     }
 
@@ -350,6 +353,28 @@ pub mod edge {
     pub const UPKEEP_BEGAN: u8 = 20;
     /// A player investigated (CR 701.16a); the filter is any.
     pub const INVESTIGATED: u8 = 22;
+    /// Excess damage dealt to a permanent (CR 120.10), one for each batch that deals it some: counted
+    /// for the player who controls it as it is dealt, the filter asked of it then.
+    pub const EXCESS_DEALT: u8 = 21;
+    /// Damage dealt to a permanent (CR 120.3): no seat's count. Its points are kept on the permanent
+    /// (`gx-core::marks::link::DAMAGE_SUM`), apart for each controller of a source; the filter is asked of the
+    /// source as the damage is dealt, its own source being the permanent.
+    pub const DEALT_TO: u8 = 23;
+    /// Damage a source dealt (CR 120.4): no seat's count. Its points are kept on the source
+    /// (`gx-core::marks::link::DAMAGE_SUM`), apart for each player who controlled it as it dealt some; the filter
+    /// is asked of the source then.
+    pub const DEALT_BY: u8 = 24;
+    /// [`DEALT_BY`] of combat damage dealt to a player alone (CR 510.2).
+    pub const COMBAT_DEALT_BY: u8 = 25;
+    /// Whether a watch of edge `e` is a sum kept on an object (`gx-core::marks::link::DAMAGE_SUM`).
+    pub const fn is_sum(e: u8) -> bool {
+        matches!(e, DEALT_TO | DEALT_BY | COMBAT_DEALT_BY)
+    }
+    /// A loyalty ability activated (CR 606.2, 602.2a), for the player who activated it, as it is put on
+    /// the stack; the filter is any.
+    pub const LOYALTY_ACTIVATED: u8 = 26;
+    /// An extra turn began (CR 500.7), counted for the player whose turn it is; the filter is any.
+    pub const EXTRA_TURN_BEGAN: u8 = 27;
     /// The flag of the edge of an object that moved between two zones ([`moved`]).
     pub const MOVED: u8 = 0x40;
     /// The zone codes of [`moved`], `gx_state::zone::ZoneKind`'s numbers.
@@ -411,6 +436,9 @@ pub mod span {
     /// The turns since the seat's own last turn ended, this turn left out: 1 when it happened in
     /// one of them, else 0.
     pub const SINCE_OWN_TURN: u8 = 2;
+    /// The turns of the game before this one: 1 when it happened in one of them, else 0. Never a number:
+    /// the turn that ends may be written twice, where the next one is skipped (CR 500.11, 614.10).
+    pub const THIS_GAME: u8 = 3;
 }
 
 /// The first id of what the row keeps of earlier turns (`gx_state::event::tally::HISTORY_FROM`):
@@ -435,7 +463,7 @@ impl Kept {
     pub fn next(self, was: u16, now: u16, own: bool) -> u16 {
         match self.span {
             span::LAST_TURN => now,
-            _ if own => 0,
+            span::SINCE_OWN_TURN if own => 0,
             _ => u16::from(was != 0 || now != 0),
         }
     }
@@ -512,6 +540,35 @@ pub fn own_entry(watches: &[Watch], id: u16, seat: u8, value: u16) -> bool {
         .is_some_and(|f| value & f != 0 && value & ((1 << OWN_SEAT_BITS) - 1) == u16::from(seat))
 }
 
+/// Most sums ([`edge::is_sum`]) one program holds, a mark each (`gx-core::marks::link::DAMAGE_SUM`). One
+/// more is a build error.
+pub const MAX_SUMS: usize = 4;
+/// The most points one `DAMAGE_SUM` row holds; more stays there.
+pub const MAX_POINTS: u16 = u16::MAX >> OWN_SEAT_BITS;
+
+/// Which `DAMAGE_SUM` mark tally `id` reads, flags ignored; `None` for any other tally.
+pub fn sum_of(watches: &[Watch], id: u16) -> Option<usize> {
+    let is = |w: &&Watch| edge::is_sum(w.edge);
+    let k = usize::from((id & 0xFF).checked_sub(WATCH_FROM)?);
+    watches.get(k).filter(is)?;
+    let i = watches.iter().take(k).filter(is).count();
+    (i < MAX_SUMS).then_some(i)
+}
+
+/// The value of a `DAMAGE_SUM` row: `points`, at most [`MAX_POINTS`], from the sources of `seat`.
+pub fn damage_sum(seat: u8, points: u32) -> u16 {
+    let n = points.min(u32::from(MAX_POINTS)) as u16;
+    n << OWN_SEAT_BITS | u16::from(seat) & ((1 << OWN_SEAT_BITS) - 1)
+}
+
+/// The seat and the points of a `DAMAGE_SUM` row's `value`.
+pub const fn damage_sum_parts(value: u16) -> (u8, u16) {
+    (
+        (value & ((1 << OWN_SEAT_BITS) - 1)) as u8,
+        value >> OWN_SEAT_BITS,
+    )
+}
+
 /// The mark (`gx-core::marks::link::COUNTERS_PUT`) on an object that counters were put on this
 /// turn (CR 122.6, those it entered with included): the seats that put any in bits 0 to 7, those
 /// that put a +1/+1 counter in bits 8 to 15. It is gone as the next turn begins, and it is kept
@@ -532,7 +589,8 @@ pub const fn counters_put_bits(mark: u16, you: u8) -> u8 {
 pub const EVERY_SEAT: u16 = 0x100;
 /// A flag on an id `GET_TALLY` reads: the number of bits set in the stored
 /// mask, not the number (`OPPONENTS_ATTACKED`, CR 508.6). The id must carry it
-/// when it is in [`MASKS`].
+/// when it is in [`MASKS`]. On a sum kept on the sources ([`edge::DEALT_BY`]): the number of a
+/// player's sources, not the most points one of them dealt.
 pub const BIT_COUNT: u16 = 0x1000;
 /// A flag on [`OPPONENTS_ATTACKED`] as `GET_TALLY` reads it: only the opponents
 /// attacked in the declare attackers step it is now (CR 702.121a, 508.1), not in
@@ -590,11 +648,63 @@ pub const fn history_filter(id: u16, cmp: u8) -> crate::filter::Filter {
 /// The tally id and comparison code a [`history_filter`] carries.
 pub const fn history_of(f: &crate::filter::Filter) -> Option<(u16, u8)> {
     let c = &f.clauses[0];
-    if f.n == 1 && c.mask == 0 && c.want <= u16::MAX as u128 {
+    if (f.n == 1 || f.n == 2) && c.mask == 0 && c.want <= u16::MAX as u128 {
         Some(((c.want & 0xFFF) as u16, (c.want >> 12) as u8))
     } else {
         None
     }
+}
+
+/// `f`, a [`history_filter`], with a second tally that may pass in the place of the first (CR 602.5):
+/// its id, comparison and constant, in the second clause.
+pub const fn or_history(
+    mut f: crate::filter::Filter,
+    (id, cmp, n): Asked,
+) -> crate::filter::Filter {
+    f.clauses[1].want = id as u128 | (cmp as u128) << 12 | (n as u128) << 16;
+    f.n = 2;
+    f
+}
+
+/// What a leg asks of a tally: its id, the `crate::filter::cmp` code and the constant.
+pub type Asked = (u16, u8, u8);
+
+/// What an [`ACT_HISTORY`] leg asks: one tally, or two of which one is enough ([`or_history`]). None for
+/// any other leg.
+pub fn asked(l: &super::Leg) -> impl Iterator<Item = Asked> {
+    // The bit says something else in a leg of another kind, and beside a count of cards.
+    let kind = matches!(
+        l.kind,
+        super::leg::REQUIRES_CONTROL | crate::spell_legs::REQUIRES_OPPONENT
+    );
+    let of_tallies = kind && l.n & (ACT_HISTORY | super::leg::CARDS_IN) == ACT_HISTORY;
+    let first = of_tallies.then(|| history_of(&l.filter)).flatten();
+    let w = l.filter.clauses[1].want;
+    let second = first
+        .filter(|_| l.filter.n == 2)
+        .map(|_| ((w & 0xFFF) as u16, (w >> 12 & 0xF) as u8, (w >> 16) as u8));
+    let first = first.map(|(id, cmp)| (id, cmp, l.n as u8));
+    first.into_iter().chain(second)
+}
+
+/// Writes the ids of the tallies `l` asks for anew, in the order of [`asked`]; `to` answers `None` for one
+/// that stays.
+pub fn rename<E>(
+    l: &mut super::Leg,
+    mut to: impl FnMut(u16) -> Result<Option<u16>, E>,
+) -> Result<(), E> {
+    let mut all = asked(l);
+    let (first, second) = (all.next(), all.next());
+    drop(all);
+    let Some((id, cmp, _)) = first else {
+        return Ok(());
+    };
+    let mut f = history_filter(to(id)?.unwrap_or(id), cmp);
+    if let Some((id, cmp, n)) = second {
+        f = or_history(f, (to(id)?.unwrap_or(id), cmp, n));
+    }
+    l.filter = f;
+    Ok(())
 }
 
 /// Tallies a seat's `history` row holds (`gx_state::event::tally::COUNT`).

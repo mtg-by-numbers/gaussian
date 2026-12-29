@@ -50,8 +50,11 @@ pub mod set_op {
     /// `FIT_ON + r`: the members of `b` that can be attached to the object of
     /// scalar register `r` now.
     pub const FIT_ON: u16 = HOSTS_OF + 16;
+    /// `ENTERS_ON + r`: the members of `b` that the card of scalar register `r`, put onto the battlefield under
+    /// the ability's controller now, could be attached to as it enters (CR 303.4h, 301.5e).
+    pub const ENTERS_ON: u16 = FIT_ON + 16;
     /// One past the last code.
-    pub const END: u16 = FIT_ON + 16;
+    pub const END: u16 = ENTERS_ON + 16;
     /// `TAKES + k`: `a` = the members of `b` that a counter of kind `k` (1 to 255) can be put on now
     /// (CR 122.1, 608.2d, 614.17c).
     pub const TAKES: u16 = 0x100;
@@ -470,7 +473,8 @@ impl Exec<'_> {
     /// [`set_op::HOSTS`], [`set_op::HOSTS_OF`]: register `left` holds the
     /// members of `right` that `what` can be attached to, or with
     /// [`set_op::FIT_ON`] that can be attached to it, by its and their
-    /// characteristics now; none when `what` is no live permanent.
+    /// characteristics now, or with [`set_op::ENTERS_ON`] that it could enter attached to; none when `what` is
+    /// no live permanent, or no card that could enter.
     #[cold]
     #[inline(never)]
     fn keep_hosts<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -492,16 +496,15 @@ impl Exec<'_> {
                 let bit = rest.isolate_lowest_one();
                 rest ^= bit;
                 let h = w * 8 + bit.trailing_zeros() as usize;
-                let pair = |x| {
-                    if code < set_op::FIT_ON {
-                        (x, h)
-                    } else {
-                        (h, x)
-                    }
+                let Some(x) = me else { continue };
+                let ok = if code < set_op::FIT_ON {
+                    self.can_attach(g, d, (x, h), pc)?
+                } else if code < set_op::ENTERS_ON {
+                    self.can_attach(g, d, (h, x), pc)?
+                } else {
+                    self.enters_on(g, d, (x, h), pc)?
                 };
-                if let Some(x) = me
-                    && self.can_attach(g, d, pair(x), pc)?
-                {
+                if ok {
                     v |= bit;
                 }
             }

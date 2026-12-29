@@ -110,7 +110,12 @@ fn line(
     let seat = match who {
         None => barred(lists, seat, c, t)?,
         // A villainous choice can take an impossible option (CR 701.55b), any other can't.
-        Some(_) if lists.iter().flat_map(|l| l.first()).any(can_be_impossible) => {
+        Some(_)
+            if lists
+                .iter()
+                .flat_map(|l| l.first())
+                .any(|e| can_be_impossible(e, t)) =>
+        {
             return Err("compile:impossible option of another player".into());
         }
         Some(_) => seat,
@@ -132,9 +137,11 @@ fn barred(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let first = |l: &Vec<Effect>| l.first().is_some_and(can_be_impossible);
+    let first: Vec<bool> = (lists.iter())
+        .map(|l| l.first().is_some_and(|e| can_be_impossible(e, t)))
+        .collect();
     // With no option left the first list runs and does nothing: true of one step alone.
-    if lists.iter().all(first) && lists[0].len() > 1
+    if first.iter().all(|&x| x) && lists[0].len() > 1
         || lists.iter().flat_map(|l| l.first()).any(|e| {
             matches!(
                 e,
@@ -147,13 +154,13 @@ fn barred(
     {
         return Err("compile:option that can be impossible".into());
     }
-    if !lists.iter().any(first) || crate::toggle::on("impossible-option-offered") {
+    if !first.contains(&true) || crate::toggle::on("impossible-option-offered") {
         return Ok(seat);
     }
     let word = t.reg()?;
     t.lines.push(format!("ADD r{word}, {seat}, #0"));
     for (i, list) in lists.iter().enumerate() {
-        let Some(e) = list.first().filter(|e| can_be_impossible(e)) else {
+        let Some(e) = list.first().filter(|_| first[i]) else {
             continue;
         };
         let mark = t.next;

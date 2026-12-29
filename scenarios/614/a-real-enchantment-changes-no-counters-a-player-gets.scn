@@ -1,0 +1,46 @@
+# Card A (Oracle id 01546b7d) of p1 is about counters put on permanents (CR 614.16). The ability of p2's creature
+# with infect (Oracle id 22446354) gives p1 one poison counter, a result of its damage (CR 120.3b), and an
+# instant's effect gives p1 two energy counters (Oracle id 4262a726): neither is doubled.
+# The +1/+1 counter an instant puts on p1's creature is two.
+scenario a-real-enchantment-changes-no-counters-a-player-gets
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters poison energy infect oracle
+def "Stand-in Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @own
+card p1 hand "Stand-in Growth" as @g
+card p1 battlefield "Stand-in Season"
+card p2 battlefield "Stand-in Thrower" as @theirs
+card p1 hand "Stand-in Insight" as @i
+mana p1 {U}{G}
+mana p2 {R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @theirs ability 0 target p1
+p2 pass
+p1 pass
+p2 pass
+p1 cast @i
+p1 pass
+p2 pass
+p2 pass
+p1 cast @g target @own
+p1 pass
+p2 pass
+
+[expect]
+poison p1 1
+energy p1 2
+counter @own +1/+1 2

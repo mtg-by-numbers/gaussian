@@ -9,6 +9,7 @@
 //! the expr does not name the announced X. A word beside another "up to"
 //! word or in a modal ability keeps its refusal. A lone word whose effects act
 //! on it as a set is one place and a run word instead (`xrun::read`, #4344).
+//! The X of a trigger on its source becoming monstrous is the event's amount (CR 701.37c).
 //!
 //! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
 
@@ -144,7 +145,44 @@ fn exact(a: &Value) -> Option<Value> {
     (raw(x, "kind")?.str()? == "Triggered" && raw(c, "kind")?.str()? != "Constant").then(|| c.clone())
 }
 
+/// The triggered ability `a` of a permanent that becomes monstrous, its X the event's amount (CR 701.37c):
+/// a trigger announces none, and refers to the X of the ability that made it monstrous.
+pub(super) fn monstrous_x(a: &Value) -> Option<Value> {
+    let mut out = a.clone();
+    let x = inner(&mut out)?;
+    let ev = raw(raw(raw(x, "args")?, "event")?, "Object")?;
+    let own = raw(ev, "objects")?;
+    (raw(x, "kind")?.str()? == "Triggered"
+        && raw(ev, "event")?.str()? == "BecomesMonstrous"
+        && raw(own, "kind")?.str()? == "SameObject"
+        && raw(raw(own, "args")?, "kind")?.str()? == "Source"
+        && names(x, "AnnouncedX"))
+    .then(|| event_x(&mut out))?;
+    Some(out)
+}
+
+/// Every announced X in `v` made the amount of the event.
+fn event_x(v: &mut Value) {
+    if raw(v, "kind").and_then(Value::str) == Some("AnnouncedX") {
+        *v = Value::Obj(vec![("kind".into(), Value::Str("EventAmount".into()))]);
+        return;
+    }
+    match v {
+        Value::Obj(m) => m.iter_mut().for_each(|(_, x)| event_x(x)),
+        Value::Arr(xs) => xs.iter_mut().for_each(event_x),
+        _ => {}
+    }
+}
+
 fn ability(a: &Value) -> Answer<Ability> {
+    if let Some(copy) = monstrous_x(a) {
+        let since = crate::fields::mark();
+        let lowered = crate::lower::ability::ability(&copy);
+        if lowered.is_ok() {
+            crate::fields::read_rewritten(since, a, &copy);
+        }
+        return Some(lowered);
+    }
     if let Some(n) = big_word_cap(a) {
         return crate::lower::xrun::read(a, gx_ir::value::Value::Fixed(n)).map(Ok);
     }

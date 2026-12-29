@@ -20,6 +20,16 @@ group! {
     /// Any objects may be picked together, whatever they must differ in or may add up to (wrong, CR
     /// 608.2d).
     PickRuleIgnored,
+    /// Of a real card's face-up and face-down piles the face-down one is shown (wrong, CR 700.3).
+    FaceDownPileIsShown,
+    /// A face-down pile that a real card has put into a hand is known to every player there
+    /// (wrong, CR 700.3).
+    FaceDownPileIsTold,
+    /// What each player may put onto the battlefield from their hand enters under the control of the
+    /// ability's controller (wrong, CR 101.4, 110.2a).
+    EachPickEntersUnderYou,
+    /// A rule "as long as an opponent has more" is there whatever they have (wrong, CR 611.3a).
+    RuleWithNobodyAhead,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -34,6 +44,10 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::PickUpToSwapped => Some("pick-up-to-swapped"),
+        M::FaceDownPileIsShown => Some("piles-show-the-face-down-one"),
+        M::FaceDownPileIsTold => Some("face-down-pile-is-told"),
+        M::EachPickEntersUnderYou => Some("each-pick-enters-under-you"),
+        M::RuleWithNobodyAhead => Some("rule-with-nobody-ahead"),
         _ => None,
     }
 }
@@ -67,6 +81,35 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-returns-up-to-as-many-as-the-colours-spent"],
     ),
     (
+        M::EachPickEntersUnderYou,
+        &["101.4"],
+        &["a-real-offer-to-each-opponent-puts-all-they-picked-from-hand-at-once"],
+    ),
+    (
+        M::RuleWithNobodyAhead,
+        &["611.3a"],
+        &[
+            "a-real-permission-to-play-lands-from-the-top-while-an-opponent-has-more",
+            "a-real-permission-ends-with-the-opponent-who-had-more-lands",
+        ],
+    ),
+    (
+        M::FaceDownPileIsShown,
+        &["700.3"],
+        &[
+            "a-real-face-down-pile-is-chosen-unseen",
+            "a-real-face-up-pile-is-chosen-and-the-other-is-buried",
+        ],
+    ),
+    (
+        M::FaceDownPileIsTold,
+        &["700.3"],
+        &[
+            "a-real-face-down-pile-is-chosen-unseen",
+            "a-real-creature-whose-controller-gets-the-face-down-pile",
+        ],
+    ),
+    (
         M::PickRuleIgnored,
         &["608.2d", "701.8a", "701.23", "201.2b", "709.4b"],
         &[
@@ -90,4 +133,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SeatAtRandomTakesFirst, "gx-core::exec::choice"),
     (M::PickUpToSwapped, "gx-compile::routine::pick"),
     (M::PickRuleIgnored, "gx-core::control::choose::rule"),
+    (M::FaceDownPileIsShown, "gx-front::lower::lanes::pick_set"),
+    (M::FaceDownPileIsTold, "gx-compile::routine::pile"),
+    (M::EachPickEntersUnderYou, "gx-front::lower::lanes::pick_set"),
+    (M::RuleWithNobodyAhead, "gx-compile::player_rule"),
 ];

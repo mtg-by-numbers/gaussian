@@ -380,9 +380,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
                 .unwrap_or_else(|| affected_ok_hot(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
             && damage_to::entry_ok(g, prog, ch, &e, ev)
-            && tokens::once_for_event(&e, ev, staged, |r| {
-                affected_ok(g, prog, ch, &e, (r, staged))
-            })
+            && milled::once_for_event(g, prog, ch, (&e, ev), staged)
         {
             repl_index::insert(&mut out, i);
         }
@@ -560,6 +558,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         routine::MULTIPLY | routine::ADD if ev.event_kind() == Some(K::AddCounters) => {
             put_counters::apply(rows, at, id)
         }
+        routine::MULTIPLY | routine::ADD if milled::mills(&ev) => milled::more(g, rows, at, id)?,
         routine::MULTIPLY | routine::ADD => {
             if let Some(n) = ev
                 .event_kind()

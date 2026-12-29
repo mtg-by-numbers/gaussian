@@ -176,9 +176,7 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
             Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
                 vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
             }
-            Effect::CreateTokens(t)
-            | Effect::CreateTokensTapped(t)
-            | Effect::CreateTokensSized(t, ..) => {
+            Effect::CreateTokens(t) | Effect::CreateTokensSized(t, ..) => {
                 out |= token_produced(&t.face, choices);
                 continue;
             }

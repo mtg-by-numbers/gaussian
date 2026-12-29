@@ -303,6 +303,9 @@ macro_rules! forward_program {
         fn has_target_totals(&$s) -> bool {
             $inner.has_target_totals()
         }
+        fn gives_split_second(&$s) -> bool {
+            $inner.gives_split_second()
+        }
         fn has_hand_stack_reads(&$s) -> bool {
             $inner.has_hand_stack_reads()
         }
@@ -582,8 +585,8 @@ macro_rules! forward_program {
         fn gives_cast_ban(&$s) -> bool {
             $inner.gives_cast_ban()
         }
-        fn gives_land_ban(&$s) -> bool {
-            $inner.gives_land_ban()
+        fn gives_wide_rule(&$s) -> bool {
+            $inner.gives_wide_rule()
         }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)

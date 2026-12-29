@@ -6,9 +6,12 @@
 //! | `attachments: One(r)`, `host: h` | `Effect::Attach { what: r, to: h }` |
 //! | `attachments` of any other set (`Targets(i)`, `Created(i)`, a battlefield set) | the same for each of its objects (`each_object`) |
 //! | `ChooseObjects { player: you \| ControllerOf(..), objects: battlefield set, count: AsManyAsCan 1 }`, then `Attach { attachments: One(Source \| Target(i)), host: Result(choice) }` | `Effect::AttachToChosen { what, player, set }`: one pick list, no target (CR 608.2d, 115.10) |
+//! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
+//! | the same choice among `Created(i)`, and `attachments: One(EventSubject)` | the same: "attach it to the token", of several tokens to one of them (CR 111.1, 608.2c) |
 //! | `AttachChosen { attachments: battlefield set, count, hosts }` | `KeywordAct::AttachChosen`: the things are picked as it resolves (CR 608.2d) |
 //! | `PayCost(PlayerAction(ChooseObjects(you, one, battlefield set)))`, then `If(PaymentChosen)` of `AttachChosen` to the choice and nothing otherwise | the same with a host picked first: the parser spells "choose a creature" as a payment made by choosing |
 //! | `AttachEach { .., each_host: true, hosts: Objects(s) }` | the same for each object of `s`, a choice for each |
+//! | `AttachEach { attachments: One(r), hosts: Players(One(p)) }` | `Effect::AttachToPlayer(r, p)` |
 //! | `AttachEach { attachments: s, count: AnyNumber, hosts: Objects(h) }`, not `each_host` | for each object of `s`, "you may" `AttachToChosen` among `h` |
 //! | `attachments: One(EventSubject)` or `host: EventSubject`, in a zone-change trigger's body | `ObjRef::EventSubject` (CR 603.2, 608.2h) |
 //!
@@ -33,6 +36,7 @@ pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     match k {
         "Attach" => Some(attach(a)),
         "AttachChosen" => Some(host(field(a, "hosts")).and_then(|h| attach_chosen(a, h))),
+        "AttachEach" if kind(field(a, "hosts")) == Some("Players") => Some(to_player(a)),
         "AttachEach" => {
             Some(each_own(a).unwrap_or_else(|| each(a).and_then(|h| attach_chosen(a, h))))
         }
@@ -64,6 +68,24 @@ fn each_own(a: &Value) -> Option<Result<Effect, Refusal>> {
             },
         )
     })
+}
+
+/// `AttachEach` of one Aura to one player (CR 701.3a, 303.4b): there is nothing to choose.
+fn to_player(a: &Value) -> Result<Effect, Refusal> {
+    super::statics::check_keys(a, &["actor", "attachments", "hosts"])
+        .map_err(|_| shape("attach to a player"))?;
+    let (what, host) = (field(a, "attachments"), args(field(a, "hosts")));
+    let (Some("One"), PlayerSet::One(to), PlayerSet::One(_)) = (
+        kind(what),
+        player_set(host)?,
+        player_set(field(a, "actor"))?,
+    ) else {
+        return Err(shape("attach to a player"));
+    };
+    if !matches!(field(a, "each_host"), Value::Null | Value::Bool(false)) {
+        return Err(shape("attach to a player"));
+    }
+    Ok(Effect::AttachToPlayer(object(args(what))?, to))
 }
 
 /// `AttachEach`: a choice of its own for each host. One choice of several attachments among
@@ -135,7 +157,38 @@ fn attach_chosen(a: &Value, host: AttachHost) -> Result<Effect, Refusal> {
 /// The effect the instructions at `ins[at]` that choose a permanent and attach to it lower to, and
 /// how many they are; `None` for any other instruction (CR 608.2d, 701.3a).
 pub(super) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
-    to_chosen(ins, at).or_else(|| paid_choice(ins, at))
+    token_and_attach(ins, at)
+        .or_else(|| to_chosen(ins, at))
+        .or_else(|| paid_choice(ins, at))
+}
+
+/// "Create a token, then attach this Equipment to it" (CR 701.3a, 111.1): the one token the
+/// instruction makes, `Effect::CreateTokenAndAttach`; its controller's pick where more are made.
+fn token_and_attach(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    let (Some(made), "CreateTokens", _) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (ca, what) = host_choice(ins, at + 1)?;
+    let among = field(ca, "objects");
+    let own = kind(among) == Some("Created")
+        && args(among).int() == Some(made)
+        && kind(field(ca, "player")) == Some("AbilityController")
+        && kind(args(what)) == Some("Source");
+    own.then(|| {
+        let made = super::ability::effects(field(args(&ins[at]), "operation"));
+        let one = made.and_then(|made| match made.as_slice() {
+            // Test-only wrong lowering (docs/hld/16-scenarios.md, "Oracle
+            // faces"): the token is made and nothing is attached.
+            [e @ Effect::CreateTokens(_)] if crate::toggle::on("created-token-attach-dropped") => {
+                Ok(e.clone())
+            }
+            [Effect::CreateTokens(k)] if k.count == gx_ir::value::Value::Fixed(1) => {
+                Ok(Effect::CreateTokenAndAttach(k.clone()))
+            }
+            _ => Err(shape("create and attach")),
+        });
+        (3, one)
+    })
 }
 
 /// An `Effect` instruction's `(result, operation kind, operation arguments)`.
@@ -218,13 +271,14 @@ fn host_choice(ins: &[Value], at: usize) -> Option<(&Value, &Value)> {
         .arr()
         .is_some_and(<[Value]>::is_empty)
         && one == Some(Some(1))
-        && kind(objects) == Some("Zone")
-        && field(args(objects), "scope")
-            .get("Shared")
-            .and_then(Value::str)
-            == Some("Battlefield")
+        && (kind(objects) == Some("Created")
+            || kind(objects) == Some("Zone")
+                && field(args(objects), "scope")
+                    .get("Shared")
+                    .and_then(Value::str)
+                    == Some("Battlefield"))
         && kind(what) == Some("One")
-        && matches!(kind(args(what)), Some("Source" | "Target"))
+        && matches!(kind(args(what)), Some("Source" | "Target" | "EventSubject"))
         && kind(host) == Some("Result")
         && field(args(host), "result").int() == Some(res)
         && super::before(args(host)) == Some(false)
@@ -268,15 +322,16 @@ fn to_chosen(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>
         };
         if !matches!(
             set,
-            ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                ..
-            }
+            ObjSet::Created(_)
+                | ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    ..
+                }
         ) {
             return Err(shape("choose host set"));
         }
-        let what: ObjRef = obj_ref(args(what))?;
+        let what = object(args(what))?;
         Ok(Effect::AttachToChosen { what, player, set })
     };
     Some((2, lowered()))

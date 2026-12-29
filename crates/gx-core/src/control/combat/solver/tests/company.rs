@@ -42,18 +42,18 @@ fn every(
     b: usize,
     (skip, extra_a): (u64, Option<usize>),
     (set, reward): (SlotSet, i32),
-    counts: &mut [u8; MAX_TEST_SIDE],
+    by: &mut [u64; MAX_TEST_SIDE],
     best: &mut Option<i32>,
 ) {
     if b == p.nb {
         let mut total = None;
-        judge(p, extra_a, counts, reward, &mut total);
+        judge(p, extra_a, by, reward, &mut total);
         if let Some(v) = total.filter(|_| co.legal(&set)) {
             *best = Some(best.map_or(v, |x| x.max(v)));
         }
         return;
     }
-    every(p, co, b + 1, (skip, extra_a), (set, reward), counts, best);
+    every(p, co, b + 1, (skip, extra_a), (set, reward), by, best);
     if skip & (1 << b) != 0 {
         return;
     }
@@ -61,17 +61,17 @@ fn every(
     set_slot(&mut more, b as u16);
     for a in (0..p.na).filter(|&a| p.free[b] & (1 << a) != 0) {
         let gain = i32::from(p.blk_req[b]) + i32::from(p.pair_lure(b, a));
-        counts[a] += 1;
+        by[a] |= 1 << b;
         every(
             p,
             co,
             b + 1,
             (skip, extra_a),
             (more, reward + gain),
-            counts,
+            by,
             best,
         );
-        counts[a] -= 1;
+        by[a] &= !(1 << b);
     }
 }
 
@@ -79,14 +79,14 @@ fn every(
 fn judge(
     p: &BlockProblem,
     extra_a: Option<usize>,
-    counts: &mut [u8; MAX_TEST_SIDE],
+    by: &mut [u64; MAX_TEST_SIDE],
     reward: i32,
     out: &mut Option<i32>,
 ) {
     if extra_a.is_some_and(|a| p.a_cap[a] == 0) {
         return;
     }
-    oracle_dfs(p, p.nb, 0, extra_a, counts, reward, out);
+    oracle_dfs(p, (p.nb, 0, 0), 0, extra_a, by, reward, out);
 }
 
 #[test]
@@ -104,9 +104,9 @@ fn the_best_completion_with_company_matches_every_declaration() {
         }
         let plain = p.max_reward(&mut n, &mut a, 0, None);
         p.set_company(co, declared);
-        let mut counts = [0u8; MAX_TEST_SIDE];
+        let mut by = [0; MAX_TEST_SIDE];
         let mut want = None;
-        every(&p, &co, 0, (0, None), (declared, 0), &mut counts, &mut want);
+        every(&p, &co, 0, (0, None), (declared, 0), &mut by, &mut want);
         let got = p.max_reward(&mut n, &mut a, 0, None);
         assert_eq!(got, want, "board {board}");
         split += u32::from(got != plain);
@@ -118,12 +118,12 @@ fn the_best_completion_with_company_matches_every_declaration() {
             for j in (0..p.na).filter(|&j| p.is_legal(b, j)) {
                 let mut rest = None;
                 every(
-                    &p,
+                    &p.obeyed_by(b, j),
                     &co,
                     0,
                     (1 << b, Some(j)),
                     (me, 0),
-                    &mut counts,
+                    &mut by,
                     &mut rest,
                 );
                 let ex = rest.is_some_and(|r| p.gain(b, j) + r >= m);

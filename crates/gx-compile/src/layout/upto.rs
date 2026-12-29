@@ -11,6 +11,7 @@
 //! Cost: one pass over a body's targets at compile time; nothing at run time
 //! for a row whose mask is 0.
 
+use super::MAX_TARGETS;
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Chooser, Target, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
@@ -58,8 +59,9 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
 }
 
 /// The total caps of body `b` (CR 601.2c; `Program::target_totals`): each row
-/// sums one characteristic over the word's targets, `places` in a row from
-/// `start`, all of them `UpTo` places of one word.
+/// sums or compares one characteristic over the word's targets, `places` in a row from
+/// `start`, all of them `UpTo` places of one word. A word of any number of targets that compare
+/// refuses until its picks may be a run (#4344).
 pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
     use gx_ir::effect::{TotalCap, TotalProp};
     use gx_prog::spell as sp;
@@ -74,15 +76,26 @@ pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
             if !word.is_some_and(|w| w.iter().all(|t| matches!(t.kind, TargetKind::UpTo(..)))) {
                 return Err("compile:target total".into());
             }
+            // CR 601.2c: targets that compare with each other bound no number, so a word that fills
+            // every place may have one more legal target; of different players there are only eight.
+            let compared = matches!(t.cap, TotalCap::Apart | TotalCap::Alike);
+            if compared && t.prop != TotalProp::Controller && usize::from(t.places) == MAX_TARGETS {
+                return Err("compile:registers".into());
+            }
             Ok(sp::TargetTotal {
                 mask: (lo..hi).fold(0u8, |m, i| m | 1 << i),
                 prop: match t.prop {
                     TotalProp::ManaValue => sp::TotalProp::ManaValue,
                     TotalProp::Power => sp::TotalProp::Power,
+                    TotalProp::Toughness => sp::TotalProp::Toughness,
+                    TotalProp::Name => sp::TotalProp::Name,
+                    TotalProp::Controller => sp::TotalProp::Controller,
                 },
                 cap: match t.cap {
                     TotalCap::Fixed(n) => sp::TotalCap::Fixed(n),
                     TotalCap::X => sp::TotalCap::CastX,
+                    TotalCap::Apart => sp::TotalCap::Apart,
+                    TotalCap::Alike => sp::TotalCap::Alike,
                 },
             })
         })

@@ -385,6 +385,13 @@ fn try_may_pick(
                 },
             to: Destination::Hand,
         } => super::sacrifice::choose_move_optional(first, c, t),
+        // CR 603.12: "you may exile a creature you control. When you do".
+        Effect::ChooseAct(x)
+            if super::reflexive::moves_picked(x)
+                && matches!(rest, [Effect::Reflexive { after: 0, .. }]) =>
+        {
+            super::choose_act::one_act(x, true, c, t)
+        }
         Effect::AttachToChosen {
             player: PlayerRef::You,
             ..
@@ -425,7 +432,7 @@ fn try_may_pick(
             may_discard_one(c, t)
         }
         Effect::ChoosePermanent(PlayerRef::You, set) if !rest.is_empty() => {
-            return Some(may_choose_permanent(set, rest, c, t));
+            return Some(may_choose_permanent(set, rest, None, c, t));
         }
         Effect::Discard(x) => super::discard::may(x, c, t)?,
         _ => return None,
@@ -509,10 +516,12 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 
 /// Compiles `May([ChoosePermanent(You, set), rest..])` as one up-to-one pick
 /// list over `set` (`min = 0, max = 1`); with no candidate or on `DONE`,
-/// `FOR_EACH_IN` skips `rest` (CR 608.2c, 608.2d).
+/// `FOR_EACH_IN` skips `rest` (CR 608.2c, 608.2d). `once` is the mark of "only once each turn",
+/// written when something was picked (CR 603.2h).
 fn may_choose_permanent(
     set: &gx_ir::filter::ObjSet,
     rest: &[Effect],
+    once: Option<u8>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -523,6 +532,9 @@ fn may_choose_permanent(
     t.lines.push(format!("LOAD r{reg}, #0"));
     let set_reg = super::attach::pick(set, &PlayerRef::You, (0, 1), c, t)?;
     let head = hole(t);
+    if let Some(idx) = once {
+        t.lines.push(format!("ONCE_MARK #{idx}"));
+    }
     t.picked.push(reg);
     let found_before = t.found_live;
     let step_mark = t.next;

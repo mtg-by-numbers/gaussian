@@ -157,14 +157,18 @@ impl Exec<'_> {
                 let Some(slot) = r.slots.get(usize::from(si)) else {
                     break;
                 };
-                ObjRef {
-                    slot: si,
-                    incarnation: slot.incarnation,
-                }
-                .to_u32()
+                (!zone::no_card(slot, r.n)).then(|| {
+                    ObjRef {
+                        slot: si,
+                        incarnation: slot.incarnation,
+                    }
+                    .to_u32()
+                })
             };
             i += 1;
-            if self.passes(g, d, f, o, pc)? {
+            if let Some(o) = o
+                && self.passes(g, d, f, o, pc)?
+            {
                 if n == want {
                     hit = Some(o);
                 }

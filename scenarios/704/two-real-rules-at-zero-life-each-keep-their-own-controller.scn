@@ -1,0 +1,44 @@
+# p1 and p3 each control a rule that its controller doesn't lose the game for having 0 or less life
+# (Oracle ids f9279f8f, 31932df4), and both have less than 1. p4 has 0 and none, and loses at the first
+# check (CR 704.5a). As the rule of p1 is destroyed, p1 loses the game, and p3 stays (CR 101.2, 109.5).
+scenario two-real-rules-at-zero-life-each-keep-their-own-controller
+cites 704.5a 101.2
+source cr-rule 704.5a
+seats 4
+format commander
+tag sba life player keyword oracle multiplayer
+def "Stand-in Regent" oracle 31932df4-0be8-45c4-8b22-84119d9c20ba
+def "Stand-in Ascent" oracle f9279f8f-3d19-4f5b-b194-cb8c65313b7e
+def "Stand-in Calm" oracle fd591199-9f7a-4147-a150-13279dbb4498
+
+[setup]
+card p1 battlefield "Stand-in Ascent" as @ascent
+card p3 battlefield "Stand-in Regent" as @regent
+card p2 hand "Stand-in Calm" as @calm
+life p1 0
+life p3 -2
+life p4 0
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @calm target @ascent
+
+[expect]
+lost p4
+alive p1
+alive p3
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+lost p1
+alive p3

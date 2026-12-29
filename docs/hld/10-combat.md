@@ -565,6 +565,10 @@ controller chooses, not the ability's), so one defender is no question
 (508.4, 508.7, 101.3). A player the triggering event names lowers to
 `ENTER_ATTACKING` at `ctx.event_a`, with no choice.
 
+Tokens made in an open batch ("for each creature attacking you, create a token that's blocking it", 509.4) are not
+there before the batch closes: `ENTER_BLOCKING -, attacker, #1` in front of the creation marks what the batch puts
+onto the battlefield (`act::joins`), and each is put onto the block as it enters, by the rows the plain op stages.
+
 What enters attacking is an attacking creature as it enters, so "attacking creatures get +1/+0" applies to
 it before anything asks what entered (508.4, 611.3c). So an `ENTER_ATTACKING` with a third operand
 (`gx-prog::op::next_attack`) stands in front of the creation or the put: until the next op of its kind, it

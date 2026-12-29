@@ -498,3 +498,52 @@ fn no_seat_can_tell_that_the_discarded_card_was_just_drawn() {
     }
     assert!(!told[0].is_empty(), "p1 knows which of the two is in the hand");
 }
+
+/// CR 800.4g: p3 leaves while asked, p1 names p4, and p4 chooses for p3. p4 alone can tell two such numbers apart, not
+/// p3, whose number it counts as.
+#[test]
+fn the_number_chosen_for_a_player_who_left_is_known_to_who_chose_it() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+    let board = "scenarios/101/a-real-secret-number-chosen-for-a-player-who-left-counts-as-that-players.scn";
+    let text = std::fs::read_to_string(root.join(board)).expect("scenario");
+    let (before, _) = text
+        .split_once("p4 choose 0\n")
+        .expect("p4's answer for p3");
+    let play = |n: u8| {
+        let text = format!("{before}p4 choose {n}\n");
+        twin::seats(&dsl::parse(&text).expect("parses")).expect("plays")
+    };
+    let apart = |a: Vec<_>, b: Vec<_>| [0, 1, 2, 3].map(|s: usize| a[s] != b[s]);
+    assert_eq!(apart(play(0), play(200)), [false, false, false, true]);
+}
+
+/// CR 101.4: two games that differ only in the number p2 chose secretly. Right behind that answer, and until the last
+/// player has answered, p2 alone can tell them apart; with the reveal everybody can.
+#[test]
+fn no_seat_can_tell_what_another_chose_secretly_before_all_is_revealed() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+    let board = "scenarios/101/a-real-secret-number-that-all-choose-is-the-highest-and-the-lowest.scn";
+    let text = std::fs::read_to_string(root.join(board)).expect("scenario");
+    let (before, after) = text.split_once("p2 choose 3\n").expect("p2's answer");
+    let after = after.split("[expect]").next().unwrap_or_default();
+    let rest: Vec<&str> = after.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(rest, ["p3 choose 3", "p4 choose 3"]);
+    for told in 0..=rest.len() {
+        let play = |n: u8| {
+            let more = rest[..told].join("\n");
+            let text = format!("{before}p2 choose {n}\n{more}\n");
+            twin::seats(&dsl::parse(&text).expect("parses")).expect("plays")
+        };
+        let (a, b) = (play(0), play(200));
+        for seat in 0..4 {
+            let same = a[seat] == b[seat];
+            assert_eq!(same, seat != 1 && told < rest.len(), "p{}, {told} more answers", seat + 1);
+        }
+    }
+}

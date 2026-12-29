@@ -346,6 +346,34 @@ pub enum Expr {
     /// one of them and a copy is not (CR 707.10). One count for each ability of each source
     /// object (CR 400.7). Only the body of an activated ability reads it.
     TimesActivated,
+    // conditions, appended (D-LABEL append)
+    /// The points of damage dealt this turn to the permanent `to` (CR 120.3, 608.2h), also once it is
+    /// gone: by every source that passes `from` as it deals it, or by those that `by` controlled then.
+    /// In `from`, `Filter::SameObject(ObjRef::Source)` is the damaged permanent itself.
+    DealtTo {
+        /// The permanent dealt the damage.
+        to: ObjRef,
+        /// Whose sources; `None` for everyone's.
+        by: Option<PlayerRef>,
+        /// What the source must be.
+        from: Box<crate::filter::Filter>,
+    },
+    /// Of the damage the sources of the ability's controller dealt this turn (CR 120.4, 109.5, 608.2h), each
+    /// source an object that the player controlled as it dealt it, also once it is gone: the number of
+    /// those sources, or the most points one of them dealt.
+    DealtBy {
+        /// Only combat damage dealt to a player.
+        combat: bool,
+        /// What the source must be, as it deals the damage.
+        from: Box<crate::filter::Filter>,
+        /// The most points from one source; `false` for the number of sources.
+        most: bool,
+    },
+    /// The number of creatures that crewed the permanent this turn (CR 702.122b, 702.122c), those that
+    /// have left the battlefield too (CR 608.2h).
+    CrewedBy(ObjRef),
+    /// A number read of the revealed secret choices (CR 101.4).
+    Secret(crate::secret::Answer),
 }
 
 /// The turns [`Expr::Earlier`] looks back on.
@@ -356,6 +384,8 @@ pub enum Turns {
     /// The turns since the counted player's own last turn ended, this one left out: 1 when it
     /// happened in any of them, else 0.
     SinceTheirs,
+    /// Every turn of the game so far, this one with them (CR 104.1): asked as "at least once" and "never".
+    Game,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
@@ -429,6 +459,22 @@ pub enum WatchEdge {
     Cycled,
     /// A player investigated (CR 701.16a), each time they did.
     Investigated,
+    /// Damage dealt to a permanent (CR 120.3): its points are kept on that permanent, apart for each
+    /// controller of a source, and read by [`Expr::DealtTo`] alone. The filter is asked of the source.
+    DealtToPermanent,
+    /// Damage dealt by a source, or with `combat` only combat damage to a player: its points are kept on
+    /// that source, apart for each player who controlled it, and read by [`Expr::DealtBy`] alone.
+    DealtBySource {
+        /// Only combat damage dealt to a player.
+        combat: bool,
+    },
+    /// Excess damage dealt to a permanent (CR 120.10), once each time it is dealt some: counted for the
+    /// player who controlled the permanent then. The filter is asked of the permanent.
+    ExcessDealt,
+    /// A loyalty ability a player activated (CR 606.2, 602.2a), whatever its cost and effect.
+    LoyaltyActivated,
+    /// An extra turn of a player that began (CR 500.7); one that was skipped did not (CR 500.11).
+    ExtraTurnBegan,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

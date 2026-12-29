@@ -118,7 +118,7 @@ pub fn zone(n: Option<&str>) -> Result<Zone, Refusal> {
 /// An `Expr` that is a number the engine reads: a constant or X.
 pub fn number(v: &Value) -> Result<Num, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::number(v) {
+    if let Some(r) = super::lanes::number(v).or_else(|| super::results::number(v)) {
         return r;
     }
     match kind(v) {
@@ -996,10 +996,30 @@ pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// "Other than it": the objects of a zone without one named object, the set `v` with members `a`.
+fn without_one(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
+    let out = a.get("excluding").filter(|x| kind(x) == Some("One"));
+    let Some(o) = out.map(|x| obj_ref(args(x))).transpose()? else {
+        return refuse("ObjectSet", v);
+    };
+    match set(a.get("objects").unwrap_or(&Value::Null))? {
+        ObjSet::Zone {
+            zone,
+            players,
+            filter,
+        } => Ok(ObjSet::Zone {
+            zone,
+            players,
+            filter: and(filter, Filter::Not(Box::new(Filter::SameObject(o)))),
+        }),
+        _ => refuse("ObjectSet", v),
+    }
+}
+
 /// An `ObjectSet`.
 pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::set(v) {
+    if let Some(r) = super::lanes::set(v).or_else(|| super::results::set(v)) {
         return r;
     }
     let a = args(v);
@@ -1050,25 +1070,7 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             let (player, n) = super::library::top(v)?;
             Ok(ObjSet::Top(Box::new(Top { player, n })))
         }
-        // "Other than it": a zone's objects without one named object.
-        Some("Difference") => {
-            let out = a.get("excluding").filter(|x| kind(x) == Some("One"));
-            let Some(o) = out.map(|x| obj_ref(args(x))).transpose()? else {
-                return refuse("ObjectSet", v);
-            };
-            match set(a.get("objects").unwrap_or(&Value::Null))? {
-                ObjSet::Zone {
-                    zone,
-                    players,
-                    filter,
-                } => Ok(ObjSet::Zone {
-                    zone,
-                    players,
-                    filter: and(filter, Filter::Not(Box::new(Filter::SameObject(o)))),
-                }),
-                _ => refuse("ObjectSet", v),
-            }
-        }
+        Some("Difference") => without_one(v, a),
         Some("Matching") => matching_zone(v, a),
         Some("EventGroup") => Ok(ObjSet::EventGroup),
         // CR 510.2, 608.2c: the sources of a damage trigger's recipient group.

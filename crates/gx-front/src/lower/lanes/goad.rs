@@ -123,7 +123,9 @@ pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         } if crate::toggle::on("set-goad-holds-later-creatures") => {
             Ok(vec![goaded(Recipient::Live(s))])
         }
+        // CR 601.2c: the picks of a word of any number, goaded together.
         ObjSet::One(_)
+        | ObjSet::RunWord
         | ObjSet::Zone {
             zone: Zone::Battlefield,
             ..

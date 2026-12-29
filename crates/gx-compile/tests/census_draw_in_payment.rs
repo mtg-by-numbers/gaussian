@@ -34,9 +34,8 @@ fn draws(p: &CostPart) -> bool {
         | CostPart::RemoveCounters { .. }
         | CostPart::TapUntapped { .. }
         | CostPart::TapPower { .. }
-        | CostPart::ReduceGenericEach { .. }
+        | CostPart::ManaChange { .. }
         | CostPart::Move { .. }
-        | CostPart::ReduceGenericIf { .. }
         | CostPart::PutCountersOnSource { .. }
         | CostPart::Loyalty(_)
         | CostPart::LoyaltyX

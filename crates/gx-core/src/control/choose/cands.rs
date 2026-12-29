@@ -47,7 +47,7 @@ fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -
         return false;
     };
     match k {
-        kind::HAND => s.zone == zone::hand(seat as usize),
+        kind::HAND => s.zone == zone::hand(seat as usize) && !zone::no_card(s, r.n),
         kind::PERMANENT => {
             s.zone == zone::battlefield(r.n)
                 && s.status & status::PHASED_OUT == 0
@@ -150,5 +150,21 @@ pub(super) fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, 
     if framed(k) {
         return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i)) || mixed::seat_left(g, at);
     }
+    if k == kind::HAND {
+        return hand_left(g, v, at, seat);
+    }
     (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
+}
+
+/// [`any_left`] of a choice from the seat's hand: only its cards are looked at.
+fn hand_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8) -> bool {
+    for j in 0.. {
+        let r = g.regions();
+        let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
+        let Some(&i) = hand.get(j) else { break };
+        if open(g, v, at, kind::HAND, seat, usize::from(i)) {
+            return true;
+        }
+    }
+    false
 }

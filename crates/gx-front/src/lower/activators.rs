@@ -10,8 +10,7 @@
 //! | `keyword`: `PowerUp`, with `once` | [`ActCond::PowerUp`] | 702.193a |
 //! | `condition` | [`Limits::cond`], read by [`act_cond::cond`] | 602.5b |
 //! | `modifiers`: at most so many times a turn | [`ActCond::MaxPerTurn`], [`ActCond::MaxPerTurnCount`] | 602.5b |
-//! | `modifiers`: {1} less for each of your permanents | [`CostPart::ReduceGenericEach`] | 601.2f, 118.7 |
-//! | `modifiers`: {N} less if an opponent controls K or more | [`CostPart::ReduceGenericIf`] | 601.2f, 118.7 |
+//! | `modifiers`: generic mana less or more, by a number, under a condition | [`CostPart::ManaChange`] | 601.2f, 118.7 |
 //!
 //! There is one modifier at most, and a turn limit takes the condition's one place. Every other
 //! node refuses `shape:activation limits`, `shape:activation cost modifier` or
@@ -24,6 +23,7 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use crate::toggle;
 use gx_ir::ability::{AbilitySort, ActCond, Limits};
+use gx_ir::arith::Expr;
 use gx_ir::cost::CostPart;
 use gx_ir::filter::Filter;
 use gx_ir::value::Value as Num;
@@ -66,7 +66,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Re
     let none = Value::Arr(Vec::new());
     let mods = if theirs { &none } else { mods };
     let most = max_per_turn(mods)?;
-    let red = if most.is_some() { None } else { reduce(mods)? };
+    let red = if most.is_some() { None } else { change(mods)? };
     let any_player = any_player(l)? || theirs;
     let once = once(l)?;
     let set = |k: &str| matches!(l.get(k), Some(Value::Bool(true)));
@@ -141,40 +141,58 @@ fn keyword(word: Option<&str>, lim: &mut Limits) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The one modifier of `mods`, `None` when there is none (CR 601.2f).
-fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
+/// The one modifier of `mods`, `None` when there is none (CR 601.2f): the generic mana it takes off or
+/// adds, a number read by the one reader of numbers and its condition by the one reader of conditions.
+fn change(mods: &Value) -> Result<Option<CostPart>, Refusal> {
+    let bad = || shape("activation cost modifier");
     let m = match mods.arr() {
         None | Some([]) => return Ok(None),
         Some([m]) if kind(m) == Some("ActivationRule") => m,
-        Some(_) => return Err(shape("activation cost modifier")),
+        Some(_) => return Err(bad()),
     };
     let cost = field(args(m), "Cost");
-    let c = field(cost, "condition");
-    if null(Some(c)) {
-        let bad = || shape("activation cost modifier");
-        let filter = counted(reduction(cost).ok_or_else(bad)?).ok_or_else(bad)?;
-        return Ok(Some(CostPart::ReduceGenericEach { per: 1, filter }));
-    }
-    let bad = || shape("conditional activation reduction");
-    let amount = match number(reduction(cost).ok_or_else(bad)?) {
-        Ok(Num::Fixed(n)) => u8::try_from(n).ok().filter(|n| *n >= 1).ok_or_else(bad)?,
+    let modifier = field(cost, "modifier");
+    let (more, by) = match (modifier.get("Reduce"), modifier.get("Increase")) {
+        (Some(r), None) => (false, less_mana(r)?),
+        (None, Some(r)) => (true, more_mana(r).ok_or_else(bad)??),
         _ => return Err(bad()),
     };
-    let opponent_controls = act_cond::opponent_controls(c).ok_or_else(bad)?;
-    Ok(Some(CostPart::ReduceGenericIf {
-        amount,
-        opponent_controls,
-    }))
+    let c = field(cost, "condition");
+    let by = if null(Some(c)) {
+        by
+    } else {
+        Num::When(Box::new(super::flow::condition(c)?), Box::new(by))
+    };
+    Ok(Some(CostPart::ManaChange { more, by }))
 }
 
-/// The amount of the one reduction of the modifier `cost`, of generic mana alone (CR 118.7).
-fn reduction(cost: &Value) -> Option<&Value> {
-    let r = field(cost, "modifier").get("Reduce")?;
-    let [one] = r.get("reductions")?.arr()? else {
+/// The amount of the one reduction of `r`, of generic mana alone (CR 118.7).
+fn less_mana(r: &Value) -> Result<Num, Refusal> {
+    let bad = || shape("activation cost modifier");
+    let [one] = field(r, "reductions").arr().unwrap_or(&[]) else {
+        return Err(bad());
+    };
+    let l = super::casting::amount::less(one, number)?;
+    if l.colour.is_some() || r.get("spill_into_generic") != Some(&Value::Bool(true)) {
+        return Err(bad());
+    }
+    Ok(match l.count {
+        None => Num::Fixed(l.each.into()),
+        Some(n) if l.each == 1 => n,
+        Some(n) => Num::Expr(Box::new(Expr::Mul(Num::Fixed(l.each.into()), n))),
+    })
+}
+
+/// The number of times one `{1}` is added by the increase `r`; `None` for any other increase.
+fn more_mana(r: &Value) -> Option<Result<Num, Refusal>> {
+    let [part] = r.get("parts")?.arr()? else {
         return None;
     };
-    (r.get("spill_into_generic") == Some(&Value::Bool(true)) && null(one.get("color")))
-        .then(|| field(one, "amount"))
+    let one = part.get("Repeated")?;
+    let [symbol] = one.get("part")?.get("Mana")?.arr()? else {
+        return None;
+    };
+    (symbol.get("Generic")?.int() == Some(1)).then(|| number(field(one, "times")))
 }
 
 /// The filter of a count of the activator's permanents, which the leg counts.

@@ -249,6 +249,7 @@ fn samples() -> Vec<Filter> {
         F::HasFamily(KeywordFamily::Convoke),
         F::AttackingPlayerOrWalker(r),
         F::Named("Stand-in".into()),
+        F::Nameless,
         F::SharesNameWith(ObjRef::Target(0)),
         F::CastFrom(Zone::Hand),
         F::IsAttached,
@@ -346,6 +347,7 @@ fn listed(f: &Filter) {
         | F::HasFamily(_)
         | F::AttackingPlayerOrWalker(_)
         | F::Named(_)
+        | F::Nameless
         | F::SharesNameWith(_)
         | F::CastFrom(_)
         | F::IsAttached

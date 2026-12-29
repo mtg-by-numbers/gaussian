@@ -238,7 +238,7 @@ impl OpGroup {
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
-/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused). It starts
+/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"). It starts
 /// past the last row; a hole below it (0xC1 to 0xDB) is assignable too.
 pub const FREE: (u8, u8) = (0xDF, 0xFF);
 
@@ -551,7 +551,7 @@ ops! {
     WinGame = 0x98 "WIN_GAME" Turn [Obj None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
-    EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
+    EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj IndexOr] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
     Reselect = 0x9C "RESELECT" Turn [Obj Val None] reads [COMBAT ZONE CONTROL SEAT_STATUS] chars []
         emits [ReselectAttack Designate ChoiceMade];
     BecomeBlocked = 0x9D "BECOME_BLOCKED" Turn [Obj None None] reads [COMBAT] chars [] emits [DeclareBlocker];
@@ -618,6 +618,10 @@ ops! {
     RunShare = 0xBC "RUN_SHARE" Overflow [Dst Obj Index] reads [STACK] chars [] emits [];
     // CR 115.7a: the one target of stack object `a` becomes another legal target; unchanged when there is none.
     MustChangeTarget = 0xBD "MUST_CHANGE_TARGET" Overflow [Obj None None] reads [STACK] chars [] emits [];
+    // CR 101.4: the answer in register `a`, that seat `b` chose secretly, moves to the resolving object; the register is 0.
+    HideAnswer = 0xBE "HIDE_ANSWER" Overflow [Dst Obj None] reads [LINK] chars [] emits [LinkSet];
+    // The resolving object's secret answers are shown to all at once (`filter::secret::SHOW`), or freed (`FORGET`).
+    RevealAnswers = 0xBF "REVEAL_ANSWERS" Overflow [Index None None] reads [LINK] chars [] emits [LinkSet LinkClear];
     // CR 601.3, 611.2a: the seat `b` may play the card `a` as permission `idx` of the routine says (`Program::permit_made`).
     Permit = 0xC0 "PERMIT" Overflow [Obj Obj Index] reads [LINK ZONE TURN] chars [] emits [LinkSet];
     // CR 707.9, 707.10: a copy with exceptions. The first operand is `copy::pack_op` of the register, whether

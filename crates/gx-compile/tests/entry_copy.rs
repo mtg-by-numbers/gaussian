@@ -16,11 +16,8 @@ use gx_prog::spell::cond;
 fn entry(tapped: bool) -> Entry {
     Entry {
         copy: Some(CopyEntry {
-            filter: Filter::Type(CardType::Creature),
             tapped,
-            with: Vec::new(),
-            except: Default::default(),
-            until_end_of_turn: false,
+            ..CopyEntry::of(Filter::Type(CardType::Creature))
         }),
         ..Entry::default()
     }

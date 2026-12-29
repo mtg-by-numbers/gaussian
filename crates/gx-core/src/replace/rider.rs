@@ -29,7 +29,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{EMPTY, ReplIndex, permanent, reflex, routine};
+use gx_view::repl_index::{EMPTY, ReplIndex, permanent, qual, reflex, routine};
 
 /// Tag, in the high half of `a`, of a staged creation row whose token is made in place of a move: the low bits are
 /// the slot of the object that moves, or [`DEALT`]. Any other row has the card there, which `b` has too, and a row an older
@@ -225,6 +225,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
 ) -> Result<(), ReplError> {
     if routine::form(e.routine) == routine::MADNESS {
         return madness(g, ch, rows, at, e);
+    }
+    if e.qualifier == qual::MILLED {
+        return crate::control::rad::recount(g, prog, rows, at);
     }
     if super::then_from::is_from(e.routine) {
         return super::then_from::after(g, prog, ch, rows, at, e);

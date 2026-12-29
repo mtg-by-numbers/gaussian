@@ -20,7 +20,9 @@ use gx_state::store::d10_combat::{FlowArc, FlowNode};
 use super::Unit;
 use super::checks::Active;
 
+mod by_some;
 mod company;
+use by_some::{BySome, solve_branch};
 use company::Together;
 
 /// Most blockers or attackers modeled in one seat's block flow.
@@ -65,6 +67,11 @@ pub(super) struct BlockProblem {
     b_cap: [u16; MAX_SIDE],
     a_row: [u16; MAX_SIDE],
     att_rew: [u16; MAX_SIDE],
+    /// What the second creature more obeys beside [`Self::att_rew`] of the first (CR 509.1c): never
+    /// more than it, so the flow takes the first unit first.
+    att_rew_2: [u16; MAX_SIDE],
+    /// The attackers that must be blocked by a creature of some kind (CR 509.1c).
+    by_some: BySome,
     /// Lure requirement weight for legal pair `(b_idx, a_idx)` (CR 509.1c),
     /// per pair so filtered lures (`Check::by`) compel only matching blockers.
     pair_lure: [[u8; MAX_SIDE]; MAX_SIDE],
@@ -91,6 +98,8 @@ impl BlockProblem {
             b_cap: [1; MAX_SIDE],
             a_row: [0; MAX_SIDE],
             att_rew: [0; MAX_SIDE],
+            att_rew_2: [0; MAX_SIDE],
+            by_some: BySome::NONE,
             pair_lure: [[0; MAX_SIDE]; MAX_SIDE],
             a_owed_min: [0; MAX_SIDE],
             a_fresh_min: [0; MAX_SIDE],
@@ -157,11 +166,17 @@ impl BlockProblem {
         }
         if let Some(w) = self.att_rew.get_mut(j) {
             // CR 509.1c: "must be blocked if able" is already satisfied once >= 1 blocker exists.
-            *w = if counts.0 == 0 {
-                active.be_blocked_req(a).min(MAX_WEIGHT)
-            } else {
-                0
+            let (one, two) = active.be_blocked_req(a);
+            let (one, two) = (one.min(MAX_WEIGHT), two.min(one).min(MAX_WEIGHT));
+            let (first, second) = match counts.0 {
+                0 => (one, two),
+                1 => (two, 0),
+                _ => (0, 0),
             };
+            *w = first;
+            if let Some(w) = self.att_rew_2.get_mut(j) {
+                *w = second;
+            }
         }
         if let Some(o) = self.a_owed_min.get_mut(j) {
             *o = if counts.1 > 0 && min > counts.0 {
@@ -247,7 +262,7 @@ impl BlockProblem {
         let br = self.blk_req.get(b_idx).copied().unwrap_or(0);
         let lr = self.pair_lure(b_idx, a_idx);
         let ar = self.att_rew.get(a_idx).copied().unwrap_or(0);
-        i32::from(br) + i32::from(lr) + i32::from(ar)
+        i32::from(br) + i32::from(lr) + i32::from(ar) + self.by_some.gain(b_idx, a_idx)
     }
 
     /// Maximum additional tax-free requirements obeyable across `2^k` fresh
@@ -325,9 +340,16 @@ impl BlockProblem {
         } else {
             (skip_mask | (1u64 << b_idx), None)
         };
-        let rest = match &self.together {
-            Some(t) => self.together(nodes, arcs, t, (mask, extra_b, Some(a_idx), Some(b_idx))),
-            None => self.max_reward_with(nodes, arcs, mask, extra_b, Some(a_idx)),
+        let blocked;
+        let after = if self.by_some.gain(b_idx, a_idx) == 0 {
+            self
+        } else {
+            blocked = self.obeyed_by(b_idx, a_idx);
+            &blocked
+        };
+        let rest = match &after.together {
+            Some(t) => after.together(nodes, arcs, t, (mask, extra_b, Some(a_idx), Some(b_idx))),
+            None => after.max_reward_with(nodes, arcs, mask, extra_b, Some(a_idx)),
         };
         rest.is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
     }
@@ -367,7 +389,8 @@ impl BlockProblem {
             }
             let bit = 1u64 << j;
             let mut free_cnt = 0usize;
-            let mut touched = self.att_rew.get(j).copied().unwrap_or(0) > 0;
+            let mut touched =
+                self.att_rew.get(j).copied().unwrap_or(0) > 0 || self.by_some.about(j);
             for i in 0..self.nb {
                 if skip_mask & (1u64 << i) != 0 {
                     continue;
@@ -421,6 +444,19 @@ impl<'a> Graph<'a> {
             n_nodes,
             n_arcs: 0,
         })
+    }
+
+    /// One more node, if there is room.
+    fn add_node(&mut self) -> Option<u16> {
+        let at = self.n_nodes;
+        *self.nodes.get_mut(at)? = FlowNode {
+            dist: INF,
+            potential: 0,
+            first: NO_ARC,
+            prev: NO_ARC,
+        };
+        self.n_nodes += 1;
+        Some(at as u16)
     }
 
     fn add_edge(&mut self, u: u16, v: u16, cap: u16, cost: i16) -> bool {
@@ -565,29 +601,28 @@ fn attacker_state(
     j: usize,
     extra_a: Option<usize>,
     active_menace: u64,
-) -> (u16, bool, i16) {
+) -> (u16, bool, (i16, i16)) {
     let owed = u16::from(prob.a_owed_min.get(j).copied().unwrap_or(0));
     let fresh = u16::from(prob.a_fresh_min.get(j).copied().unwrap_or(0));
+    // Fits: both are capped at MAX_WEIGHT (16) in `push_attacker`.
+    let first = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
+    let second = prob.att_rew_2.get(j).copied().unwrap_or(0) as i16;
     if extra_a == Some(j) {
         if fresh >= 2 {
-            return (fresh - 1, true, 0);
+            return (fresh - 1, true, (second, 0));
         }
-        return (owed.saturating_sub(1), true, 0);
+        return (owed.saturating_sub(1), true, (second, 0));
     }
     if owed > 0 {
-        return (owed, true, 0);
+        return (owed, true, (first, second));
     }
     if fresh >= 2 {
         if active_menace & (1u64 << j) != 0 {
-            // Fits: `att_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
-            let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
-            return (fresh, true, rew);
+            return (fresh, true, (first, second));
         }
-        return (0, false, 0);
+        return (0, false, (0, 0));
     }
-    // Fits: `att_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
-    let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
-    (0, true, rew)
+    (0, true, (first, second))
 }
 
 /// Remaining sink capacity for attacker `j` under `MaxBlockers`, or `None` if
@@ -602,9 +637,8 @@ fn attacker_cap(prob: &BlockProblem, j: usize, extra_a: Option<usize>, lb: u16) 
     (lb <= rem).then_some(rem)
 }
 
-/// Solves one menace branch of `prob`; `None` if a lower bound or capacity
-/// cannot be satisfied. `chosen` names blockers that must block, and then holds those that do.
-fn solve_branch(
+/// [`solve_branch`] with a node for each of [`BySome`] as it stands.
+fn solve_apart(
     prob: &BlockProblem,
     nodes: &mut [FlowNode],
     arcs: &mut [FlowArc],
@@ -613,8 +647,7 @@ fn solve_branch(
     active_menace: u64,
 ) -> Option<i32> {
     let force = chosen.as_deref().copied().unwrap_or(0);
-    let n_nodes = 2 + prob.nb + prob.na;
-    let mut g = Graph::new(nodes, arcs, n_nodes)?;
+    let mut g = Graph::new(nodes, arcs, 2 + prob.nb + prob.na)?;
     let cap_max = u16::try_from(prob.nb).unwrap_or(u16::MAX);
     let mut sum_lb = add_source_arcs(&mut g, prob, skip_mask, force, extra_b)?;
 
@@ -632,6 +665,9 @@ fn solve_branch(
         let a_node = (2 + prob.nb + j) as u16;
         if !add_sink_arcs(&mut g, a_node, lb, att_rew, sink_cap)
             || !add_pair_arcs(&mut g, prob, j, a_node, skip_mask, (extra_b, extra_a))
+            || (prob.by_some)
+                .add_arcs(&mut g, prob, (j, a_node), skip_mask, (extra_b, extra_a))
+                .is_none()
         {
             return None;
         }
@@ -697,26 +733,31 @@ fn add_source_arcs(
     Some(sum_lb)
 }
 
-fn add_sink_arcs(g: &mut Graph<'_>, a_node: u16, lb: u16, att_rew: i16, cap_max: u16) -> bool {
+fn add_sink_arcs(
+    g: &mut Graph<'_>,
+    a_node: u16,
+    lb: u16,
+    (first, second): (i16, i16),
+    cap_max: u16,
+) -> bool {
     let mut rem = cap_max;
-    if lb >= 1 && rem >= 1 {
-        if !g.add_edge(a_node, SNK, 1, -BIG - att_rew) {
+    let mut due = lb;
+    // A unit each while it obeys something; then those that are only needed.
+    for reward in [first, second].into_iter().filter(|&r| r > 0) {
+        if rem == 0 {
+            return true;
+        }
+        let floor = if due > 0 { BIG } else { 0 };
+        if !g.add_edge(a_node, SNK, 1, -floor - reward) {
             return false;
         }
-        rem -= 1;
-        let extra_lb = (lb - 1).min(rem);
-        if extra_lb >= 1 {
-            if !g.add_edge(a_node, SNK, extra_lb, -BIG) {
-                return false;
-            }
-            rem -= extra_lb;
-        }
-    } else if att_rew > 0 && rem >= 1 {
-        if !g.add_edge(a_node, SNK, 1, -att_rew) {
-            return false;
-        }
-        rem -= 1;
+        (rem, due) = (rem - 1, due.saturating_sub(1));
     }
+    let due = due.min(rem);
+    if due > 0 && !g.add_edge(a_node, SNK, due, -BIG) {
+        return false;
+    }
+    rem -= due;
     rem == 0 || g.add_edge(a_node, SNK, rem, 0)
 }
 
@@ -733,7 +774,11 @@ fn add_pair_arcs(
         if skip_mask & (1u64 << i) != 0 || (extra_b == Some(i) && extra_a == Some(j)) {
             continue;
         }
-        if prob.free.get(i).copied().unwrap_or(0) & bit != 0 {
+        // One way for each pair. Engine point (CR 509.1a): wrong, a creature that may block two goes
+        // both ways, and obeys a lure twice with one block.
+        let straight =
+            prob.by_some.gain(i, j) == 0 || gx_state::mutant::on("one-block-goes-two-ways");
+        if prob.free.get(i).copied().unwrap_or(0) & bit != 0 && straight {
             let b_node = (2 + i) as u16;
             // Fits: `pair_lure` is capped at MAX_WEIGHT (16); `blk_req` sits on SRC->b_node.
             let lr = i16::from(prob.pair_lure(i, j));

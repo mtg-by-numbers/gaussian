@@ -46,6 +46,8 @@
 //! until end of turn), and then maybe `SetTapped`, lowers to [`Entry::copy`]: it may enter as a copy
 //! of a permanent that passes the filter (CR 614.1c, 614.12, 707.2, 707.9a). Another exception
 //! refuses by its kind, another zone or duration `shape:enter copy zone`, `shape:enter copy until`.
+//! A `CountersOf` the copied object is [`CopyEntry::counters_of`], a `ReflexiveTrigger` behind it
+//! [`CopyEntry::then`].
 //!
 //! The change `SetController` to one of the opponents of its controller lowers to
 //! [`Choose::Under`](gx_ir::enter::Choose::Under) (CR 616.1b); any other player refuses `shape:enter controller`.
@@ -71,7 +73,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::effect::{Counter, Effect};
+use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{
     Becomes, Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant,
 };
@@ -471,7 +473,7 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
         .ok_or_else(|| shape("enter copy exceptions"))
         .and_then(super::lanes::m1p_copytok::except)?;
     let of = args(first).get("result").and_then(Value::int);
-    let (tapped, with) = copy_additions(rest, of, &mut except)?;
+    let more = copy_additions(rest, of, &mut except)?;
     let until_end_of_turn = match copy.get("until") {
         None | Some(Value::Null) => false,
         Some(u) if u.str() == Some("EndOfTurn") => true,
@@ -480,10 +482,9 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
     Ok(Entry {
         copy: Some(CopyEntry {
             filter: copied(copy.get("objects").ok_or_else(|| shape("enter copy"))?)?,
-            tapped,
-            with,
             except,
             until_end_of_turn,
+            ..more
         }),
         ..Entry::default()
     })
@@ -522,43 +523,122 @@ fn copied(objects: &Value) -> Result<Filter, Refusal> {
     })
 }
 
-/// What `rest` says of the copy that result `of` records: whether it enters tapped, and its counters (CR 614.1c,
-/// 614.1d); an ability it has goes to `except` (CR 707.9a).
+/// What `rest` says of the copy that result `of` records: whether it enters tapped, its counters (CR 614.1c,
+/// 614.1d), and what follows "when you do" (CR 603.12); an ability it has goes to `except` (CR 707.9a).
 fn copy_additions(
     rest: &[Value],
     of: Option<i64>,
     except: &mut CopyExcept,
-) -> Result<(bool, Vec<CopyCounters>), Refusal> {
-    let (mut tapped, mut with) = (false, Vec::new());
+) -> Result<CopyEntry, Refusal> {
+    let mut out = CopyEntry::of(Filter::Any);
     for i in rest {
         if let Some(c) = change_of(i) {
-            match c.get("SetTapped") {
-                Some(Value::Bool(true)) if !tapped => tapped = true,
-                Some(_) => return Err(shape("enter copy")),
-                None => with.push(copy_counters(c, CopyTest::Always)?),
+            copy_change(c, of, &mut out)?;
+            continue;
+        }
+        if let Some(body) = when_copied(i, of) {
+            if out.then.replace(Box::new(body?)).is_some() {
+                return Err(shape("enter copy"));
             }
             continue;
         }
-        let (test, then) = copy_condition(i, of).ok_or_else(|| shape("enter copy"))?;
-        let test = match filter::filter(test)? {
-            // "If you control that creature" asks of the copied one, for the copy is always yours.
-            f @ Filter::Controller(Relation::You) => CopyTest::Copied(f),
-            f @ Filter::Type(_) => CopyTest::Result(f),
-            _ => return Err(shape("enter copy condition")),
-        };
-        for i in then {
-            let c = change_of(i).ok_or_else(|| shape("enter copy"))?;
-            match copied_change(c) {
-                // CR 707.9f: the one condition an exception has is that the copy is a creature.
-                Some(a) if test == CopyTest::Result(Filter::Type(CardType::Creature)) => {
-                    super::lanes::m1p_copytok::if_creature(a, except)?;
-                }
-                Some(_) => return Err(shape("enter copy condition")),
-                None => with.push(copy_counters(c, test.clone())?),
+        conditional_addition(i, of, &mut out, except)?;
+    }
+    Ok(out)
+}
+
+/// "If it's a creature, ...": what the instruction `i` says of the copy under a test ([`copy_additions`]).
+fn conditional_addition(
+    i: &Value,
+    of: Option<i64>,
+    out: &mut CopyEntry,
+    except: &mut CopyExcept,
+) -> Result<(), Refusal> {
+    let (test, then) = copy_condition(i, of).ok_or_else(|| shape("enter copy"))?;
+    let test = match filter::filter(test)? {
+        // "If you control that creature" asks of the copied one, for the copy is always yours.
+        f @ Filter::Controller(Relation::You) => CopyTest::Copied(f),
+        f @ Filter::Type(_) => CopyTest::Result(f),
+        _ => return Err(shape("enter copy condition")),
+    };
+    for i in then {
+        let c = change_of(i).ok_or_else(|| shape("enter copy"))?;
+        match copied_change(c) {
+            // CR 707.9f: the one condition an exception has is that the copy is a creature.
+            Some(a) if test == CopyTest::Result(Filter::Type(CardType::Creature)) => {
+                super::lanes::m1p_copytok::if_creature(a, except)?;
             }
+            Some(_) => return Err(shape("enter copy condition")),
+            None => out.with.push(copy_counters(c, test.clone())?),
         }
     }
-    Ok((tapped, with))
+    Ok(())
+}
+
+/// One `EventChange` `c` of the copy that result `of` records into `out`.
+fn copy_change(c: &Value, of: Option<i64>, out: &mut CopyEntry) -> Result<(), Refusal> {
+    match c.get("SetTapped") {
+        Some(Value::Bool(true)) if !out.tapped => out.tapped = true,
+        Some(_) => return Err(shape("enter copy")),
+        None if counters_of(c, of) && !out.counters_of => out.counters_of = true,
+        None if gained_until(c).is_some() => {
+            let one = gained_until(c).unwrap_or(&Value::Null);
+            match super::statics::change(one)? {
+                Change::GrantKeyword(k) => out.gains.push(k),
+                _ => return Err(shape("enter copy")),
+            }
+        }
+        None => out.with.push(copy_counters(c, CopyTest::Always)?),
+    }
+    Ok(())
+}
+
+/// Whether the change `c` adds the counters that the object which result `of` records has, as many of each kind
+/// (CR 122.1).
+fn counters_of(c: &Value, of: Option<i64>) -> bool {
+    let Some(x) = c.get("Entry").and_then(|e| e.get("CountersOf")) else {
+        return false;
+    };
+    let from = x.get("object").unwrap_or(&Value::Null);
+    kind(from) == Some("Recorded")
+        && args(from).get("result").and_then(Value::int) == of
+        && of.is_some()
+        && x.get("one_of_each") == Some(&Value::Bool(false))
+}
+
+/// "When you do, ..." of the copy that result `of` records (CR 603.12): the body of the instruction `i`, whose
+/// event names the copied object. The object that enters is its source.
+fn when_copied(i: &Value, of: Option<i64>) -> Option<Result<Body, Refusal>> {
+    let op = args(i)
+        .get("operation")
+        .filter(|op| kind(op) == Some("ReflexiveTrigger"))?;
+    let a = args(op);
+    let plain = a.get("condition").is_none_or(Value::is_null);
+    if of.is_none() || a.get("performed").and_then(Value::int) != of || !plain {
+        return Some(Err(shape("enter copy")));
+    }
+    let named = |k: &str| Value::Obj(vec![("kind".into(), Value::Str(k.into()))]);
+    let copied = |v: &Value| match kind(v)? {
+        "EventSubject" => Some(named("Source")),
+        // "For as long as you control this creature": whose ability it is.
+        "ControllerOf" if kind(args(v)) == Some("EventSubject") => Some(named("AbilityController")),
+        "Result"
+            if args(v).get("result").and_then(Value::int) == of
+                && args(v).get("index").and_then(Value::int) == Some(0) =>
+        {
+            Some(named("EventSubject"))
+        }
+        "Earlier" if args(v).get("what").and_then(Value::str) == Some("Selected") => {
+            Some(named("EventSubject"))
+        }
+        _ => None,
+    };
+    let since = crate::fields::mark();
+    let read = super::dmgtrig::recipient::replaced(a, &copied);
+    let out = super::ability::announcement(read.get("announcement"))
+        .and_then(|targets| super::ability::body(read.get("body"), targets));
+    crate::fields::read_rewritten(since, a, &read);
+    Some(out)
 }
 
 /// The counters that the change `c` adds to the copy under `test` (CR 614.1c, 122.6).
@@ -629,10 +709,14 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
         return Err(shape("enter condition"));
     }
     let c = a.get("condition").ok_or_else(|| shape("enter condition"))?;
-    if let Some(d) = then.neither_becomes.filter(|_| then.gives.is_none()) {
+    if let Some(d) = then
+        .neither_becomes
+        .filter(|_| then.gives.is_none() && then.with.is_none())
+    {
         return day::conditional(&then, d, flow::condition(c)?);
     }
-    if then.gives.is_some() && (then.tapped || then.counters.is_empty()) {
+    let gains = then.gives.is_some() || then.with.is_some();
+    if gains && (then.tapped || then.counters.is_empty()) {
         return Err(shape("enter ability"));
     }
     match (then.tapped, then.counters.is_empty()) {
@@ -658,6 +742,7 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
             Ok(Entry {
                 counters,
                 gives: then.gives,
+                with: then.with.map(|(_, a)| (Some(cond), a)),
                 ..Entry::default()
             })
         }
@@ -766,6 +851,35 @@ pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
     })
 }
 
+/// The one change that `c`, an `EventChange`, makes to what enters.
+fn gained(c: &Value) -> Option<&Value> {
+    let all = c.get("Entry").and_then(|x| x.get("Changes"))?;
+    match all.arr() {
+        Some([one]) => Some(one),
+        _ => None,
+    }
+}
+
+/// The one change that `c` makes to what enters until end of turn.
+fn gained_until(c: &Value) -> Option<&Value> {
+    let until = c.get("Entry").and_then(|x| x.get("ChangesUntil"))?;
+    let turn = until.get("duration").and_then(Value::str) == Some("EndOfTurn");
+    match until.get("changes").and_then(Value::arr) {
+        Some([one]) if turn => Some(one),
+        _ => None,
+    }
+}
+
+/// "With flying" or "with '[ability]'" into `e` (CR 614.1c): `conditional` says when.
+fn gains(one: &Value, e: &mut Entry) -> Result<(), Refusal> {
+    match super::statics::change(one)? {
+        Change::GrantKeyword(k) if e.gives.is_none() => e.gives = Some(k),
+        Change::GrantAbility(a) if e.with.is_none() => e.with = Some((None, a)),
+        _ => return Err(shape("enter ability")),
+    }
+    Ok(())
+}
+
 /// One `EventChange` into `e`: tapped (CR 614.1d) or counters (614.1c, 122.6).
 fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
     let c = c.unwrap_or(&Value::Null);
@@ -810,18 +924,8 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
         e.either = Some(counter_choice(a)?);
         return Ok(());
     }
-    // "With flying" beside the counters (CR 614.1c): `conditional` says when.
-    if let Some([one]) = c
-        .get("Entry")
-        .and_then(|x| x.get("Changes"))
-        .and_then(Value::arr)
-        && e.gives.is_none()
-    {
-        let Change::GrantKeyword(k) = super::statics::change(one)? else {
-            return Err(shape("enter ability"));
-        };
-        e.gives = Some(k);
-        return Ok(());
+    if let Some(one) = gained(c) {
+        return gains(one, e);
     }
     let name = match c {
         Value::Obj(m) => m.first().map(|(k, _)| k.as_str()).unwrap_or("?"),

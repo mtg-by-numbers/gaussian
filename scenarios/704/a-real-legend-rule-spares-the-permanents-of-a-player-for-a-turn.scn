@@ -1,0 +1,76 @@
+# p1's land (Oracle id dc0a51d4) becomes a copy of p1's legendary creature until end of turn, and the
+# legend rule doesn't apply to permanents p1 controls this turn: p1 keeps both, and a third with that
+# name cast afterwards too, since the effect names permanents by who controls them (CR 611.2c). As the
+# turn ends the land is a land again, the other two are under the rule once more, and p1 keeps one
+# (CR 704.5j).
+scenario a-real-legend-rule-spares-the-permanents-of-a-player-for-a-turn
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag copy legendary sba oracle multiplayer
+def "Stand-in Vault" oracle dc0a51d4-5b7e-4987-b1fe-349fd118a625
+def "Stand-in Hero" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+card p1 battlefield "Stand-in Vault" as @vault
+card p1 battlefield "Stand-in Hero" as @hero
+card p1 hand "Stand-in Hero" as @third
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {5}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vault ability 1 target @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+has-type @vault creature
+zone @hero battlefield
+
+[actions]
+p1 cast @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @third battlefield
+zone @hero battlefield
+zone @vault battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-type @vault creature
+offered choose @hero
+offered choose @third
+
+[actions]
+p1 choose @third
+
+[expect]
+zone @hero graveyard
+zone @third battlefield

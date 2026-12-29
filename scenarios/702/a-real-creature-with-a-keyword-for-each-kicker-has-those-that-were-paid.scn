@@ -1,0 +1,39 @@
+scenario a-real-creature-with-a-keyword-for-each-kicker-has-those-that-were-paid
+cites 702.33f 614.1c
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker entry keyword oracle
+def "Brook Volver" oracle 3ae86510-f828-48f8-adab-759df4b5544e
+
+[setup]
+card p1 hand "Brook Volver" as @f
+card p1 hand "Brook Volver" as @g
+card p1 hand "Brook Volver" as @e
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e kick 1 kick 1
+p1 pass
+p2 pass
+p1 cast @f kick 1 kick 0
+p1 pass
+p2 pass
+p1 cast @g kick 0 kick 1
+p1 pass
+p2 pass
+
+[expect]
+stats @e 4 4
+has-keyword @e first-strike
+has-keyword @e trample
+stats @f 3 3
+has-keyword @f first-strike
+not-keyword @f trample
+stats @g 2 2
+not-keyword @g first-strike
+has-keyword @g trample

@@ -1,0 +1,67 @@
+# Four seats. A real creature can't be blocked by creatures without a name (Oracle id
+# 0361b9b7-9097-4aae-aa06-c63a5fb47a76). A creature that is face down has no name (CR 708.2a), and neither has the
+# one that is face up and became a copy of it (CR 707.2). A token that copies a creature with a name has that name.
+scenario creatures-without-a-name-cannot-block-a-real-creature
+cites 509.1b 708.2a
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat copy oracle multiplayer
+def "Stand-in Boaster" oracle 0361b9b7-9097-4aae-aa06-c63a5fb47a76
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shape" oracle 400c9fd8-c307-4b27-af6a-73e100717881
+def "Stand-in Mirror" oracle 57276db8-9d8d-4587-ae88-dfdc44343f17
+
+[setup]
+card p1 battlefield "Stand-in Boaster" as @a
+card p2 battlefield "Moss Bear" as @hidden face-down
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Stand-in Shape" as @shape
+card p2 battlefield "Stand-in Mirror" as @mirror
+await-copy @tok @bear
+mana p2 {2}{U}{4}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 activate @shape
+p2 choose target @shape
+p2 choose target @hidden
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 activate @mirror
+p2 choose target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @tok battlefield
+stats @shape 2 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @hidden @a
+not-offered block @shape @a
+offered block @bear @a
+offered block @tok @a

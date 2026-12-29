@@ -1,0 +1,66 @@
+# p1's first extra turn is skipped (CR 500.11), so p1 has begun none (eaa47a9b): when the ship hits a turn later, p1 takes one.
+scenario a-real-spacecraft-counts-no-extra-turn-that-was-skipped
+cites 500.11
+source cr-rule 500.11
+seats 4
+format commander
+tag extra turn history spacecraft skip oracle multiplayer
+def "Stand-in Ship" oracle eaa47a9b-79ad-4f42-a98b-dcf76138207c
+def "Stand-in Whale" oracle 53b2c8f2-db9a-4ab0-a4e8-17385b2fa3bd
+
+[setup]
+card p1 battlefield "Stand-in Ship" as @s counter charge 8
+card p1 battlefield "Stand-in Whale" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_TURN p1
+p1 op SKIP_NEXT p1 4
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 end
+p2 pass-to p3 upkeep
+p3 pass-to p3 end
+p3 pass-to p4 upkeep
+p4 pass-to p4 end
+p4 pass-to p1 upkeep
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 attack done
+p1 pass-to p1 damage
+
+[expect]
+life p2 37
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep

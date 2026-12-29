@@ -12,7 +12,8 @@ group! {
     /// target, merging slot 0 with the required unkicked target (wrong, CR
     /// 702.33d, 601.2c).
     KickedAnyNumberMinOne,
-    /// A total cap on an any-number word is not kept (CR 601.2c).
+    /// A total cap on an any-number word is not kept, nor "with different names" or "with equal
+    /// toughness" (CR 601.2c, 201.2b).
     TotalDropped,
     /// A total of mana value is read as one of power, and the reverse (CR 601.2c).
     TotalPropSwapped,
@@ -27,6 +28,8 @@ group! {
     TargetsApartDropped,
     /// "One or more target creatures become red": none of them may be chosen (CR 601.2c).
     OneOrMoreMayBeNone,
+    /// "For each color, up to one target card of that color": each may be of any colour (CR 601.2c).
+    OneForEachAnyQuality,
     /// "Instead 7 damage to each of them": the amount is divided as before (CR 608.2c).
     DividedInsteadIgnored,
 }
@@ -36,19 +39,33 @@ const KICKED_ZERO: &str = "a-real-kicked-any-number-spell-casts-with-no-creature
 const KICKED_ONE: &str = "a-real-kicked-any-number-spell-offers-done-with-one-creature";
 const MV8: &str = "a-real-sorcery-targets-allies-with-total-mana-value-eight-or-less";
 const POW10: &str = "a-real-sorcery-targets-creature-cards-with-total-power-ten-or-less";
-const XCAP: &str = "a-real-creature-destroys-artifacts-and-enchantments-of-total-mana-value-x-or-less";
+const XCAP: &str =
+    "a-real-creature-destroys-artifacts-and-enchantments-of-total-mana-value-x-or-less";
 const MV10: &str = "a-real-graveyard-creature-returns-artifacts-of-total-mana-value-ten-or-less";
 
 const THREE: &str = "three-real-targets-from-one-graveyard-are-chosen-only-where-three-stand";
 const UP_TO_TWO: &str = "a-real-up-to-two-target-word-takes-both-from-the-first-ones-graveyard";
+
+const NAMES: &str = "a-real-spell-returns-cards-with-different-names-alone";
+const PLAYERS: &str = "a-real-tiered-spell-destroys-creatures-of-different-players";
+const COLOURS: &str = "a-real-spell-returns-one-card-as-each-colour";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill on `[expect]`.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KickedAnyNumberKeepsOne, &["702.33d"], &[KICKED]),
-    (M::KickedAnyNumberMinOne, &["702.33d"], &[KICKED_ZERO, KICKED_ONE]),
-    (M::TotalDropped, &["601.2c"], &[MV8, POW10, XCAP, MV10]),
+    (
+        M::KickedAnyNumberMinOne,
+        &["702.33d"],
+        &[KICKED_ZERO, KICKED_ONE],
+    ),
+    (
+        M::TotalDropped,
+        &["601.2c"],
+        &[MV8, POW10, XCAP, MV10, NAMES, PLAYERS],
+    ),
+    (M::OneForEachAnyQuality, &["601.2c"], &[COLOURS]),
     (M::TotalPropSwapped, &["601.2c"], &[MV8, POW10, XCAP, MV10]),
     (M::TotalCapPlusOne, &["601.2c"], &[MV8, MV10]),
     (M::TotalCapXZero, &["601.2c"], &[XCAP]),
@@ -85,6 +102,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TotalCapXZero, "gx-front::lower::lanes::m1_t4"),
     (M::OneGraveyardDropped, "gx-front::lower::lanes::m1_t4"),
     (M::TargetsApartDropped, "gx-front::lower::lanes::m1_t4"),
+    (M::OneForEachAnyQuality, "gx-front::lower::total_word"),
     (M::OneOrMoreMayBeNone, "gx-front::lower::xrun"),
     (M::DividedInsteadIgnored, "gx-front::lower::lanes::m1_t5"),
 ];
@@ -100,6 +118,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::TotalCapXZero => "total-cap-x-zero",
         M::OneGraveyardDropped => "one-graveyard-dropped",
         M::TargetsApartDropped => "targets-apart-dropped",
+        M::OneForEachAnyQuality => "one-for-each-any-quality",
         M::OneOrMoreMayBeNone => "one-or-more-may-be-none",
         M::DividedInsteadIgnored => "divided-instead-ignored",
     }

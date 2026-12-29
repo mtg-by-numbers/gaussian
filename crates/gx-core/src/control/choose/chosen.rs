@@ -93,6 +93,7 @@ fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
     let (ids, of) = match ask {
         Question::Subtype(of) => (1..type_end(prog), of),
         Question::BasicLand(_) => (1..type_end(prog), ty::LAND),
+        Question::Listed(_) => (1..type_end(prog), ty::CREATURE | ty::KINDRED),
         // A name has a rule of its own (`choose::name`).
         Question::Name => (0..0, 0),
         Question::Colour
@@ -104,8 +105,8 @@ fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
     ids.filter(move |&id| (of == 0 || is_type(prog, of, id)) && listed(prog, ask, id))
 }
 
-/// Whether value `id` is on the list of `ask`, if it has one: basic land types (CR 305.6) or card
-/// types (CR 205.2a).
+/// Whether value `id` is on the list of `ask`, if it has one: basic land types (CR 305.6), creature
+/// types (CR 205.3m) or card types (CR 205.2a).
 fn listed(prog: &dyn Program, ask: Question, id: u16) -> bool {
     // Engine point (CR 607.2d): wrong, the list the card names is not kept to.
     if gx_state::mutant::on("entry-choice-list-ignored") {
@@ -115,6 +116,10 @@ fn listed(prog: &dyn Program, ask: Question, id: u16) -> bool {
         Question::BasicLand(of) => {
             let at = prog.basic_land_subtypes().iter().position(|&b| b == id);
             at.is_some_and(|i| of >> i & 1 != 0)
+        }
+        Question::Listed(at) => {
+            let list = chosen::TYPE_LISTS.get(usize::from(at));
+            list.is_some_and(|l| prog.subtype_name(id).is_some_and(|n| l.contains(&n)))
         }
         Question::CardType(of) => of.checked_shr(u32::from(id)).is_some_and(|t| t & 1 != 0),
         _ => true,
@@ -145,7 +150,7 @@ pub(crate) fn set_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// The frame kind that poses `ask`.
 pub(crate) const fn frame_kind(ask: Question) -> u8 {
     match ask {
-        Question::Subtype(_) | Question::BasicLand(_) => kind::TYPE,
+        Question::Subtype(_) | Question::BasicLand(_) | Question::Listed(_) => kind::TYPE,
         Question::Colour => kind::COLOUR,
         Question::Option(_) | Question::Number | Question::CardType(_) => kind::WORD,
         Question::Seat => kind::PLAYER,

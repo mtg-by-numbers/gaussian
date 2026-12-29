@@ -60,8 +60,9 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, the rows of a token
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
-/// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters.
-pub const OBJECT_MARKS: [u16; 39] = [
+/// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters. The secret answers
+/// (`SECRET_CHOICE`) are freed as their object's routine ends; here only those of one that never came to its end.
+pub const OBJECT_MARKS: [u16; 41] = [
     crate::marks::link::LINK_ORIGIN,
     crate::marks::link::SPELL_UNCOUNTERABLE,
     crate::marks::link::MODES_GAME,
@@ -75,6 +76,7 @@ pub const OBJECT_MARKS: [u16; 39] = [
     crate::marks::link::MADNESS,
     crate::marks::link::GIVEN_SUSPEND,
     crate::marks::link::REPL_REFLEX,
+    crate::marks::link::COPIED_WHEN,
     crate::marks::link::ALT_HASTE,
     crate::marks::link::MANA_RIDER,
     crate::marks::link::PREPARED_COPY,
@@ -101,6 +103,7 @@ pub const OBJECT_MARKS: [u16; 39] = [
     crate::marks::link::ENTERS_TAPPED,
     crate::marks::link::ENTERED_KEYWORD,
     crate::marks::link::LAST_ATTACKS,
+    crate::marks::link::SECRET_CHOICE,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from

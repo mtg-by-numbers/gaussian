@@ -33,7 +33,12 @@ fn lists_sizes(by_card: &[Entry]) -> bool {
 impl Entries {
     /// The entries of `rows` (card id = index + 1).
     pub fn of(rows: &[Row]) -> Self {
-        let by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
+        let mut by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
+        for (card, e) in (1u16..).zip(&mut by_card) {
+            if let Some(w) = &mut e.with {
+                w.routine = card;
+            }
+        }
         let any = by_card.iter().any(Entry::any);
         let any_sizes = lists_sizes(&by_card);
         let mut grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();

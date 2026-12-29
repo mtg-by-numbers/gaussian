@@ -1,0 +1,38 @@
+# Card A (Oracle id 01546b7d) of p1 doubles the counters an effect puts on a permanent of p1. The ability of p2's
+# creature with infect (Oracle id 22446354) deals 1 damage to p1's creature: its -1/-1 counter is a result of the
+# damage (CR 120.3d), not put by an effect, so it is one (CR 614.16). An instant of p2 (Oracle id 0040db73) puts
+# a -1/-1 counter on another one: two.
+scenario a-real-enchantment-doubles-counters-of-an-effect-and-not-of-infect-damage
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters damage infect oracle
+def "Stand-in Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+def "Stand-in Minus" oracle 0040db73-ac11-4c15-a1ac-5a2c4c085f09
+def "Stand-in Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+
+[setup]
+card p1 battlefield "Stand-in Season"
+card p2 battlefield "Stand-in Thrower" as @theirs
+card p1 battlefield "Stand-in Elephant" as @hit
+card p1 battlefield "Stand-in Elephant" as @put
+card p2 hand "Stand-in Minus" as @minus
+mana p2 {R}{R}{B}{B}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @theirs ability 0 target @hit
+p2 pass
+p1 pass
+p2 cast @minus target @put
+p2 pass
+p1 pass
+
+[expect]
+counter @hit -1/-1 1
+counter @put -1/-1 2

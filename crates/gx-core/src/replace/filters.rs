@@ -4,6 +4,7 @@
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md) ("Decider", "Algorithms").
 //! Moved out of `replace.rs` unchanged.
 
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
@@ -292,7 +293,7 @@ pub fn source(ev: &Event) -> Option<u32> {
     }
 }
 
-/// Whether the player who puts counters on an object passes entry `e`'s source
+/// Whether the player who puts counters on an object or a player passes entry `e`'s source
 /// filter (CR 122.6, 122.6a): "you put" and "an opponent puts" read the seat
 /// the row names.
 #[cold]
@@ -302,6 +303,8 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
     // Engine point (CR 122.6a; wrong): the player is the permanent's controller.
     let putter = if gx_state::mutant::on("counter-putter-is-recipient-controller") {
         controller_of(g, ch, ev.a)
+    } else if ev.a == 0 {
+        giver_of(g, ch, ev)
     } else {
         match (ev.seat(), ev.b) {
             // A cost, a turn-based action or damage names no seat: the counters
@@ -314,6 +317,19 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
     };
     matches!(e.source_filter, filter::YOU | filter::OPPONENT)
         && relation_ok(e.source_filter, false, putter, you)
+}
+
+/// The player who gives a player the counters of row `ev`, whose seat field names who gets them: the
+/// controller of the source of the damage (CR 120.3b), else of the spell or ability that does it.
+fn giver_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> Option<u8> {
+    // Engine point (CR 122.6a; wrong): the player who gets them.
+    if gx_state::mutant::on("player-counters-by-their-holder") {
+        return Some(ev.seat());
+    }
+    if ev.cause == NOT_BY_EFFECT {
+        return source_controller(g, ch, ev.b);
+    }
+    crate::control::cause::now(g, ch).map(|c| c.seat)
 }
 
 /// Whether the controller of the spell or ability causing a discard passes
@@ -348,7 +364,7 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if e.source_filter == filter::ANY {
         return true;
     }
-    if ev.event_kind() == Some(K::AddCounters) && ev.a != 0 {
+    if ev.event_kind() == Some(K::AddCounters) {
         return putter_ok(g, ch, e, ev);
     }
     if ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Discard as u8 {

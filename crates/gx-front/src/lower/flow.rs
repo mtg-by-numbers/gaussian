@@ -695,7 +695,8 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     // CR 500.1, 102.1: a part of the turn, and whose.
     let period = super::period::cond(c).map(Ok);
     let first = || super::casting::when::first_turns(c).map(|n| n.map(Cond::FirstTurns));
-    if let Some(cond) = period.or_else(first).or_else(|| super::found_read::cond(c)) {
+    let found = || super::found_read::cond(c).or_else(|| super::players::secret::extreme(c));
+    if let Some(cond) = period.or_else(first).or_else(found) {
         return cond;
     }
     Ok(match kind(c) {

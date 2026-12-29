@@ -92,11 +92,6 @@ fn colours(f: &TokenFace) -> u8 {
 
 /// One face as a card row.
 pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
-    made(f, false, st)
-}
-
-/// One face as a card row, entering tapped when `tapped` (CR 614.1d).
-fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
     // CR 111.11: a token named by a card's name is that card, whose row the link gives it: this
     // face's own stays empty. The card must be in the program.
     if f.card_named().is_some_and(|n| named_card(n, st).is_none()) {
@@ -106,7 +101,7 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
     let back = match &f.back {
         None => None,
         Some(b) if b.back.is_some() => return Err("engine:token back face".into()),
-        Some(b) => Some(Box::new(made(b, false, st)?)),
+        Some(b) => Some(Box::new(face(b, st)?)),
     };
     let card = Card {
         types: f.types.clone(),
@@ -117,7 +112,7 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
         abilities: f.abilities.clone(),
         paragraphs: Vec::new(),
     };
-    let mut row = layout::compile(&card, st).map_err(|_| "engine:token ability".to_owned())?;
+    let mut row = layout::compile(&card, st).map_err(|e| format!("engine:token ability {e}"))?;
     // A printed devoid keeps the row colourless (CR 702.114a, 604.3), and
     // colours the token sets for itself stay.
     if !f.abilities.contains(&Ability::Keyword(Keyword::Devoid))
@@ -128,13 +123,14 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
     // CR 707.2, 110.5: "tapped" belongs to the making effect, not to the face.
     // Scoped wrong compile: it is the face's own entry, which a copy copies.
     if crate::toggle::on("token-tapped-on-face") {
-        row.enter.tapped |= tapped;
+        row.enter.tapped |= f.tapped;
     } else {
-        row.enter.made_tapped = tapped;
+        // Wrong compile (scenario mutant, CR 614.1d): a token made tapped enters untapped.
+        row.enter.made_tapped = f.tapped && !crate::toggle::on("tapped-token-enters-untapped");
     }
     Ok(Face {
         key: f.clone(),
-        tapped,
+        tapped: f.tapped,
         name: f.name(),
         row: Box::new(row),
         back,
@@ -143,13 +139,16 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
 }
 
 /// An emblem's face (CR 114.1, 114.3): a row of its one ability, with no
-/// types, no cost, no size and no name. Only a static, triggered or
-/// activated ability is one (CR 113.6, 114.4).
+/// types, no cost, no size and no name. Only a static, triggered,
+/// activated or replacement ability is one (CR 113.6, 114.4).
 fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
     let one = |a: &Ability| {
         matches!(
             a,
-            Ability::Activated { .. } | Ability::Triggered { .. } | Ability::Static(_)
+            Ability::Activated { .. }
+                | Ability::Triggered { .. }
+                | Ability::Static(_)
+                | Ability::Replacement(_)
         )
     };
     if !abilities.iter().all(one) {
@@ -164,7 +163,7 @@ fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
         abilities: abilities.to_vec(),
         paragraphs: Vec::new(),
     };
-    let mut row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
+    let mut row = layout::compile(&card, st).map_err(|e| format!("engine:emblem ability {e}"))?;
     // CR 114.4, 602.2: its activated ability works in the command zone, where the emblem is. A
     // mana ability of an emblem is not marked: what a payment may use is read elsewhere. Nor is one
     // it gives to other objects, which stands behind its own rows and works where they are.
@@ -188,6 +187,7 @@ fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
         abilities: abilities.to_vec(),
         name: None,
         back: None,
+        tapped: false,
     };
     Ok(Face {
         key,
@@ -224,6 +224,7 @@ fn ring_emblem(st: &Subtypes) -> Result<Face, Refusal> {
         abilities: Vec::new(),
         name: None,
         back: None,
+        tapped: false,
     };
     Ok(Face {
         key,
@@ -241,7 +242,7 @@ fn ring_emblem(st: &Subtypes) -> Result<Face, Refusal> {
 pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
     for e in crate::walk::all(&b.effects) {
-        let (k, tapped) = match e {
+        let k = match e {
             Effect::CreateEmblem(a) => {
                 out.push(emblem(std::slice::from_ref(&**a), st)?);
                 continue;
@@ -255,13 +256,13 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
                 out.push(ring_emblem(st)?);
                 continue;
             }
-            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => (k, false),
-            Effect::CreateTokensTapped(k) => (k, true),
-            Effect::CreateTokensSized(k, ..) => (k, false),
+            Effect::CreateTokens(k)
+            | Effect::CreateTokenAndAttach(k)
+            | Effect::CreateTokensSized(k, ..) => k,
             _ => continue,
         };
         if k.count != Value::Fixed(0) {
-            out.push(made(&k.face, tapped, st)?);
+            out.push(face(&k.face, st)?);
         }
     }
     Ok(out)
@@ -297,7 +298,6 @@ pub fn named_cards(c: &Card) -> impl Iterator<Item = &str> {
         .filter_map(|e| match e {
             Effect::CreateTokens(k)
             | Effect::CreateTokenAndAttach(k)
-            | Effect::CreateTokensTapped(k)
             | Effect::CreateTokensSized(k, ..) => k.face.card_named(),
             _ => None,
         })
@@ -390,7 +390,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         Repl::TokensOf { change, .. } => repl_rows(change, r, st),
         Repl::GainLifePlus(_)
         | Repl::GainLifeTimes(_)
-        | Repl::GetEnergyTimes(_)
+        | Repl::Deed { .. }
         | Repl::PutCounters(_)
         | Repl::GainLifeInstead { .. }
         | Repl::LoseLifeTimes { .. }

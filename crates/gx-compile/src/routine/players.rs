@@ -38,11 +38,12 @@ use super::choose_among::map as map_lists;
 use super::{Compiled, Text, filter_ref, line as effect};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{ChooseCards, Effect, LifeFor, Recipient};
+use gx_ir::effect::{AttachHost, ChooseCards, Effect, LifeFor, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats, Who};
+use gx_ir::secret::{Answer, Secret};
 use gx_ir::tokens::EnterState;
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -228,9 +229,18 @@ fn made_with_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
 }
 
 /// "It deals damage to each player equal to the number of lands they control": one event for all
-/// of them, each amount read for its own player (CR 101.4, 120.3).
+/// of them, each amount read for its own player (CR 101.4, 120.3). So is damage to each player of whom
+/// something is true.
 fn only_damage(body: &[Effect]) -> bool {
-    matches!(body, [Effect::Damage { .. } | Effect::DamageFrom { .. }])
+    match body {
+        [Effect::Damage { .. } | Effect::DamageFrom { .. }] => true,
+        [
+            Effect::If {
+                then, otherwise, ..
+            },
+        ] => otherwise.is_empty() && only_damage(then),
+        _ => false,
+    }
 }
 
 /// Refuses a routine in which players who act at the same time, with nothing to choose, make
@@ -279,6 +289,14 @@ fn turn(
     // CR 608.2c: what this one player did, read later in the same turn of the loop.
     let measured = t.performed.arm(&x.body, t.this_way.at)?;
     let done = (0..keep).try_for_each(|i| {
+        // CR 611.2e: compiled with the tokens before it.
+        if super::entering::follows(&x.body, i) {
+            return Ok(());
+        }
+        // Wrong compile (scenario mutant, CR 611.2e): the tokens enter without what is said of them.
+        if !crate::toggle::on("loop-tokens-enter-unchanged") {
+            super::entering::leave(&x.body, i, c, t)?;
+        }
         if collects_created && super::created::collects(&x.body, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }
@@ -286,6 +304,7 @@ fn turn(
         let open = (measured == Some(i)).then(|| super::arith::performed_open(&step, c, t));
         let open = open.transpose()?;
         effect(&step, c, t)?;
+        super::entering::taken(t)?;
         if let Some(regs) = open {
             super::arith::performed_after(&step, t.this_way.at, regs, c, t)?;
         }
@@ -483,6 +502,7 @@ fn makes_or_moves(e: &Effect) -> bool {
         e,
         Effect::CreateTokens(_)
             | Effect::CreateTokensSized(..)
+            | Effect::CreateTokenCopies(_)
             | Effect::CreateTokenAndAttach(_)
             | Effect::PutAttached { .. }
             | Effect::Move(..)
@@ -610,6 +630,7 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
         Expr::DungeonsCompleted(p) => Expr::DungeonsCompleted(player(p, k, r)),
         Expr::Speed(p) => Expr::Speed(player(p, k, r)),
+        Expr::Secret(Answer::Of(p)) => Expr::Secret(Answer::Of(player(p, k, r))),
         Expr::OpponentsAttacked(p) => Expr::OpponentsAttacked(player(p, k, r)),
         Expr::OpponentsAttackedThisCombat(p) => Expr::OpponentsAttackedThisCombat(player(p, k, r)),
         Expr::CommanderCasts(p) => Expr::CommanderCasts(player(p, k, r)),
@@ -910,6 +931,7 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
         Effect::ExchangeLife(p, with) => {
             Effect::ExchangeLife(player(p, k, r), life_for(with, k, r))
         }
+        Effect::AttachToPlayer(what, p) => Effect::AttachToPlayer(*what, player(p, k, r)),
         // CR 608.2c, 701.26: "untap each nonland permanent they control", at each seat.
         Effect::Tap(s) => Effect::Tap(super::bound_count::set(s, k, r)),
         Effect::Untap(s) => Effect::Untap(super::bound_count::set(s, k, r)),
@@ -922,6 +944,9 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             Effect::MayCast(Box::new([all(&a[0]), all(&a[1])]))
         }
         Effect::ChooseCardName(p, of) => Effect::ChooseCardName(player(p, k, r), *of),
+        Effect::Secret(Secret::Number(p, lo, hi)) => {
+            Effect::Secret(Secret::Number(player(p, k, r), *lo, *hi))
+        }
         Effect::ChooseAmongBy(p, v) => {
             let all = |l: &Vec<Effect>| l.iter().map(|x| bind(x, k, r)).collect();
             Effect::ChooseAmongBy(player(p, k, r), v.iter().map(all).collect())
@@ -966,7 +991,10 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
         } => Effect::PutAttached {
             set: set.clone(),
             controller: player(controller, k, r),
-            host: *host,
+            host: match host {
+                AttachHost::Player(p) => AttachHost::Player(player(p, k, r)),
+                h => h.clone(),
+            },
         },
         Effect::CopySpell(x) => Effect::CopySpell(Box::new(gx_ir::effect::CopySpell {
             controller: player(&x.controller, k, r),
@@ -1303,29 +1331,43 @@ pub(super) fn highest(
     Ok(format!("r{acc}"))
 }
 
-/// The register holding 1 when the source's defending player (CR 506.2) has
-/// the most life, ties included (CR 702.105a, 119.1), else 0: no seat in the
-/// game has more life than that player. A source that attacks nobody (or a
-/// planeswalker's controller's side only) has no defending player: a dead
-/// register, so the routine does nothing (CR 608.2b).
+/// The register holding 1 when the player the source is attacking has the most life, ties included
+/// (CR 508.1b, 119.1), else 0: no seat in the game has more life than that player. It is asked again as the
+/// ability resolves (CR 603.4), of the player it is attacking then and not of its defending player, whom a
+/// creature keeps after it was removed from combat (CR 506.4, 508.5). One that attacks nobody, or a permanent,
+/// leaves a dead register, so the routine does nothing. A player who has left the game is no player of whom
+/// that is asked, though the creature still attacks them (CR 102.1, 800.4e). One that has left the battlefield answers as it last
+/// was (CR 608.2h).
 pub(super) fn defender_most_life(t: &mut Text<'_>) -> Result<String, Refusal> {
     let acc = t.reg()?;
     let mark = t.next;
-    let (d, mine, s, k) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
-    t.lines
-        .push(format!("GET r{d}, ctx.self, #{}", prop::DEFENDING));
+    let (d, mine, s, k, plays) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    // Wrong compile (CR 506.4, 603.4): a creature removed from combat still attacks its defending player.
+    let asked = if crate::toggle::on("most-life-asks-the-defending-player") {
+        prop::DEFENDING
+    } else {
+        prop::ATTACKED
+    };
+    t.lines.push(format!("GET r{d}, ctx.self, #{asked}"));
     t.lines.push(format!("GET r{mine}, r{d}, #{}", prop::LIFE));
     t.lines.push(format!("LOAD r{acc}, #0"));
+    t.lines.push(format!("LOAD r{plays}, #0"));
     let head = open(t);
     t.lines.push(format!("GET r{k}, r{s}, #{}", prop::LIFE));
     t.lines.push(format!("LT r{k}, r{mine}, r{k}"));
     t.lines.push(format!("MAX r{acc}, r{acc}, r{k}"));
+    t.lines.push(format!("EQ r{k}, r{s}, r{d}"));
+    t.lines.push(format!("MAX r{plays}, r{plays}, r{k}"));
     close(
         head,
         |e| format!("FOR_EACH_SEAT r{s}, #{}, #{e}", seats::ALL),
         t,
     );
     t.lines.push(format!("EQ r{acc}, r{acc}, #0"));
+    // Wrong compile (CR 102.1, 800.4i): one who has left the game still counts among the players.
+    if !crate::toggle::on("most-life-counts-who-left") {
+        t.lines.push(format!("MIN r{acc}, r{acc}, r{plays}"));
+    }
     t.next = mark;
     Ok(format!("r{acc}"))
 }

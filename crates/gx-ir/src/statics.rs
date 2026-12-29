@@ -67,6 +67,8 @@ pub enum StaticCond {
     /// Applies only during its controller's turn: the controller is the
     /// active player (CR 102.1, 500.1, 611.3a). "During your turn".
     DuringYourTurn,
+    /// Applies only during combat (CR 506.1, 611.3a): kept by a ban on activating abilities.
+    DuringCombat,
     // M1Z-4 (seam M1Z-3)
     /// Applies only while the controller of the object the static's source is
     /// attached to is the monarch (CR 726, 611.3a).
@@ -234,6 +236,9 @@ pub enum StaticCond {
         /// The least number.
         n: u8,
     },
+    /// Applies only while some opponent of the static's controller has more of what is measured
+    /// than the controller (CR 102.2, 109.4, 611.3a): it serves only a rule for players.
+    OpponentHasMore(crate::flow::Measure),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

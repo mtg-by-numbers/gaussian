@@ -748,7 +748,9 @@ fn another_number_of_counters_on_itself_alone_is_refused() {
         abilities: vec![Ability::Replacement(Repl::PutCounters(Box::new(
             PutCounters {
                 kind: None,
-                objects,
+                objects: Some(objects),
+                players: None,
+                by_effect: false,
                 by: Putter::Any,
                 change: CounterChange::Plus(1),
             },

@@ -1,0 +1,65 @@
+# CR 510.2, 109.5, 120.4, 608.2h: two creatures of p1 deal combat damage to players at once and one is sacrificed after it; a third
+# is blocked and deals it to a creature alone, and a fourth deals damage that is no combat damage: two tokens.
+scenario a-real-spell-counts-the-creatures-that-dealt-combat-damage-to-a-player
+cites 120.4 608.2h
+source cr-rule 120.4
+seats 4
+format commander
+tag damage this-turn combat oracle multiplayer
+def "Two Feasts" oracle abcb5b99-bf5e-402f-97a2-abb1ab39dd72
+def "Red Man" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Wall" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+autopay
+card p1 graveyard "Two Feasts" as @feast
+card p1 battlefield "Red Man" as @one
+card p1 battlefield "Red Man" as @two
+card p1 battlefield "Red Man" as @three
+card p1 battlefield "Pinger" as @ping1
+card p1 battlefield "Altar" as @altar
+card p1 battlefield "Red Land" x 2
+card p2 battlefield "Wall" as @wall
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @ping1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p3
+p1 attack @three p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @three
+p1 pass-to p1 main2
+p1 activate @altar sacrifice @two
+p1 cast @feast face 2 as aftermath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @wall 3
+zone @two graveyard
+tokens p1 2
+zone @feast exile

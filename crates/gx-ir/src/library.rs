@@ -182,37 +182,6 @@ pub enum Pair {
     },
 }
 
-// SIGN: #3499, appended
-/// What happens to the objects of one pile once a pile is chosen (CR 700.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PileFate {
-    /// Each object is destroyed (CR 701.8a).
-    Destroy,
-    /// Each object is exiled, face up (CR 406.1).
-    Exile,
-    /// Each object is put onto the battlefield under the controller's control (CR 400.6, 110.2a).
-    Battlefield,
-}
-
-// SIGN: #3499, appended
-/// "Separate `set` into two piles. `chooser` chooses one": the controller separates every
-/// object of `set` (a set in any zone, worked out as the instruction begins) into two piles,
-/// either of which may be empty (CR 700.3, 700.3d); `chooser` chooses one; `chosen` happens
-/// to each object of the chosen pile and `other` to each of the other. Every object is in
-/// exactly one pile (700.3a), a pile is not an object (700.3b), and nothing moves while the
-/// piles are made (700.3c).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SeparateSet {
-    /// The objects separated.
-    pub set: ObjSet,
-    /// Who chooses a pile; `None` is one of the controller's opponents, picked by the controller.
-    pub chooser: Option<PlayerRef>,
-    /// What happens to each object of the chosen pile.
-    pub chosen: Option<PileFate>,
-    /// What happens to each object of the other pile.
-    pub other: Option<PileFate>,
-}
-
 // SIGN: #7300, appended
 /// `searcher` searches `owner`'s zones, all named ones together, for up to `max` cards passing
 /// the filter, or for up to one card of each of several filters (CR 701.23a, 701.23b). The found
@@ -532,20 +501,6 @@ pub enum Library {
         /// The player it attacks, or `None` for the controller's choice.
         at: Option<PlayerRef>,
     },
-    // SIGN: #5159 batch d, appended
-    /// `player` reveals the top `n` cards of their library (CR 701.20a); an opponent
-    /// `player` chooses separates them into two piles, either of which may be empty
-    /// (CR 700.3, 700.3d); `player` puts one pile into their hand and the other where `rest`
-    /// says (CR 401.4: [`Rest::BottomChosen`], an order they choose; [`Rest::Graveyard`]).
-    /// The cards stay in the library while they are separated (CR 700.3c).
-    RevealPiles {
-        /// Whose library, who reveals and chooses a pile.
-        player: PlayerRef,
-        /// How many cards from the top.
-        n: u8,
-        /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
-        rest: Rest,
-    },
     // SIGN: #3495, appended
     /// [`Library::RevealArrange`] onto the battlefield under `player`'s
     /// control, each card taken entering with `count` counters of `counter`
@@ -568,23 +523,6 @@ pub enum Library {
         /// Where the others go.
         rest: Rest,
     },
-    // SIGN: #3499, appended
-    /// [`Library::RevealPiles`] with the roles swapped: `player` separates the revealed cards
-    /// into two piles and an opponent chooses one (CR 700.3, 700.3d); `player` puts the
-    /// chosen pile into their hand and the other where `rest` says (CR 401.4). Each card in a
-    /// pile is still an individual card and the pile is not an object (CR 700.3b).
-    RevealPilesChosen {
-        /// Whose library, who reveals and separates, and who takes the chosen pile.
-        player: PlayerRef,
-        /// How many cards from the top.
-        n: u8,
-        /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
-        rest: Rest,
-    },
-    // SIGN: #3499, appended
-    /// The controller separates a set of objects in any zone into two piles and a player
-    /// chooses one (CR 700.3): see [`SeparateSet`].
-    SeparateSet(Box<SeparateSet>),
     // SIGN: #5515, appended
     /// The controller may play (only cast when `cast_only`) the single card
     /// `card` names from exile until `until` (CR 305.1, 601.3, 611.2a).

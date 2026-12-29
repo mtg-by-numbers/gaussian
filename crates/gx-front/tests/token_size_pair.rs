@@ -67,8 +67,11 @@ fn two_constants_stay_a_face_constant() {
 }
 
 #[test]
-fn a_size_on_a_tapped_token_or_a_number_not_lowered_refuses() {
-    assert_eq!(effects_of(&op(&format!("[{ONE},{X}]"), TAPPED)), Err("engine:token pt".to_owned()));
+fn a_size_on_a_tapped_token_lowers_and_a_number_not_lowered_refuses() {
+    // CR 614.1c, 111.3: the token's face says that it enters tapped, and the effect its size.
+    let v = op(&format!("[{ONE},{X}]"), TAPPED);
+    assert!(matches!(effects_of(&v).unwrap().as_slice(),
+        [Effect::CreateTokensSized(k, (Num::Fixed(1), Num::X))] if k.face.tapped));
     let bad = r#"{"kind":"NoSuchNumber"}"#;
     assert!(effects_of(&op(&format!("[{ONE},{bad}]"), PLAIN)).is_err());
 }

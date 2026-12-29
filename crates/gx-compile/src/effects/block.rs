@@ -137,7 +137,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
     }
     let one = matches!(
         x.on,
-        Recipient::Target(_) | Recipient::Objects(ObjSet::One(_))
+        Recipient::Target(_) | Recipient::Objects(ObjSet::One(_) | ObjSet::Entering(_))
     );
     if let Rule::MustAttackPlayer(_) = r {
         return if one {

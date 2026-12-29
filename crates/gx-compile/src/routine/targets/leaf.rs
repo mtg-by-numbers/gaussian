@@ -60,11 +60,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
-            CostPart::ReduceGenericEach { filter: f, .. }
-            | CostPart::ReduceGenericIf {
-                opponent_controls: (_, f),
-                ..
-            } => filter(f, seen),
+            CostPart::ManaChange { by, .. } => value(by, seen),
             // M1P-0b (seam M1P): costs of the loyalty and additional-cost lanes.
             CostPart::Loyalty(_) | CostPart::LoyaltyX => {}
             CostPart::OneOf(v) => {
@@ -181,9 +177,6 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::RevealMatching { .. }
         | Library::RevealTops { .. }
         | Library::RevealAtRandom { .. } => reveal_reads(l, seen),
-        Library::RevealPiles { player, .. } | Library::RevealPilesChosen { player, .. } => {
-            player_ref(*player, seen)
-        }
         // CR 702.75a: `n` and `link` are numbers, so no target is named.
         Library::Hideaway { .. } => {}
         // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the
@@ -211,7 +204,6 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(pick, seen);
         }
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
-        Library::SeparateSet(s) => separate_reads(s, seen),
         Library::MayPlayUntil { card, .. } => obj_ref(*card, seen),
         Library::MayPlayLinked { .. } => {}
     }
@@ -269,12 +261,6 @@ fn arrange_reads(l: &Library, seen: &mut Seen) {
         value(n, seen);
         filter(pick, seen);
     }
-}
-
-/// The set and the chooser a `SeparateSet` names.
-fn separate_reads(s: &gx_ir::library::SeparateSet, seen: &mut Seen) {
-    obj_set(&s.set, seen);
-    s.chooser.iter().for_each(|p| player_ref(*p, seen));
 }
 
 fn put_reads(l: &Library, seen: &mut Seen) {

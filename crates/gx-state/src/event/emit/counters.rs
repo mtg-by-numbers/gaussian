@@ -2,8 +2,23 @@
 
 use super::*;
 
+/// `AddCounters` cause: no effect puts the counters (CR 614.16). They are paid as a cost (CR 118.3),
+/// the lore counter of a turn-based action (CR 703.4f) or a result of damage (CR 120.3b, 120.3d).
+pub const NOT_BY_EFFECT: u8 = 1;
+
 /// A spill cell found by kind: its predecessor, its index, the cell.
 type SpillHit = (u16, u16, CounterCell);
+
+/// The kind that a counter row's operand `c` names.
+#[inline(always)]
+fn kind_of(c: u32) -> u8 {
+    let id = (c & 0xff) as u8;
+    // Engine point: a kind from 0xEC up is held as the one below it (wrong, CR 122.1).
+    if id >= 0xEC && crate::mutant::on("high-counter-kind-is-the-one-below") {
+        return id - 1;
+    }
+    id
+}
 
 impl<B: MarkOps> Regions<'_, B> {
     /// Writes spill cell `ci`'s value `v` (its cell already saved); with
@@ -37,7 +52,7 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             K::RemoveCounters
         };
-        let id = (ev.c() & 0xff) as u8;
+        let id = kind_of(ev.c());
         let n = ev.c() >> 8;
         // CR 122.1: a counter row names its object in `a`, a seat in `seat`
         // only (`a` is 0 there, and an object ref is never 0); an object row

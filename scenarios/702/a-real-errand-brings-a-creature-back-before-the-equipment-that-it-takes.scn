@@ -1,0 +1,36 @@
+# A Spree card returns the creature first, so the Equipment it returns next can be attached to it (CR 608.2c).
+scenario a-real-errand-brings-a-creature-back-before-the-equipment-that-it-takes
+cites 702.172
+source cr-rule 702.172
+seats 2
+format duel
+tag attach zone spree oracle
+def "Final Errand" oracle 55cba59c-932c-4295-87dc-9179fbdfbd53
+def "Long Spear" oracle 07fdc0b0-7131-411d-b0a8-f667165a64b8
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Final Errand" as @l
+card p1 graveyard "Long Spear" as @a
+card p1 graveyard "Bear" as @b
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @l
+p1 choose 0
+p1 choose 2
+p1 choose done
+p1 choose @b
+p1 choose @a
+p1 pass
+p2 pass
+p1 choose @b
+
+[expect]
+zone @b battlefield
+attached @a @b
+stats @b 4 2

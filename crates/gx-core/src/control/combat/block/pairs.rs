@@ -83,6 +83,9 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             super::add_solver_edge(cx, &mut prob, (i, b), (j, a), mine, active);
         }
     }
+    for (j, a) in a_units.iter().map_while(Option::as_ref).enumerate() {
+        active.kinds(cx, &mut prob, (j, a), &b_units);
+    }
     if active.has_block_company() {
         set_company(cx, seat, &mut prob, mine, active);
     }

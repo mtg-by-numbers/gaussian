@@ -52,9 +52,12 @@ pub fn max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((most + over).max(0) as u32)
 }
 
-fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
-    let r = g.regions();
-    zone::segment(r.order, r.zones, r.index, zone::hand(s)).len() as u32
+/// How many cards seat `s` holds over `max`, 0 for none.
+fn hand_over<G: EmitStore>(g: &mut G, s: usize, max: u32) -> u32 {
+    let (r, z) = (g.regions(), zone::hand(s));
+    let want = (max as usize).saturating_add(1);
+    let have = zone::cards_from(r.order, r.zones, r.index, r.slots, (z, r.n), want);
+    (have as u32).saturating_sub(max)
 }
 
 /// CR 514.1: with more cards than the maximum hand size, the active seat
@@ -72,7 +75,8 @@ pub(super) fn discard_to_hand_size<
     f: FrameRef,
     a: usize,
 ) -> Result<bool, StepError> {
-    let over = hand_count(cx.g, a).saturating_sub(max_hand(cx, a)?);
+    let max = max_hand(cx, a)?;
+    let over = hand_over(cx.g, a, max);
     if over == 0 {
         return Ok(false);
     }

@@ -36,22 +36,32 @@ group! {
     BarredWaits,
     /// "Can't have or gain" only takes the keyword away (CR 113.11).
     BarredOnlyLoses,
+    /// Split second counts on a spell only when it is printed (CR 702.61a, 113.10).
+    SplitSecondPrintedAlone,
+    /// A given ward that costs life costs as much mana (CR 702.21a, 119.4).
+    LifeWardCostsMana,
+    /// What an object is given about its player does nothing (CR 113.10, 401.5).
+    RuleOfThePlayerUnread,
 }
 
-const KEPT: &str = "a-real-permanent-with-protection-from-your-opponents-keeps-it-under-one-of-them";
+const KEPT: &str =
+    "a-real-permanent-with-protection-from-your-opponents-keeps-it-under-one-of-them";
 const TWO: &str = "two-real-effects-of-two-players-protect-one-permanent-from-each-other-player";
 const LEFT: &str = "a-real-protection-from-a-players-opponents-outlasts-that-player";
 const OUTSIDE: &str =
     "a-real-protection-from-creatures-your-opponents-control-reaches-spells-exile-and-tokens";
 const CARDS: &str =
     "a-real-protection-from-creatures-your-opponents-control-reaches-creature-cards";
-const ABILITY: &str = "a-real-protection-from-a-player-stops-their-ability-of-another-players-permanent";
+const ABILITY: &str =
+    "a-real-protection-from-a-player-stops-their-ability-of-another-players-permanent";
+const PLAYER: &str = "a-real-player-with-protection-from-each-opponent-is-no-target-of-theirs";
 const CASTER: &str = "a-real-protection-from-a-player-asks-who-casts-a-spell-and-not-who-owns-it";
 
 const OWN: &str = "a-real-enchantment-protects-each-creature-from-each-of-its-own-colours";
 const AMONG: &str =
     "a-real-creature-has-protection-from-each-colour-among-its-controllers-permanents";
-const AMONG_AURA: &str = "a-real-auras-protection-from-the-colours-among-its-controllers-permanents-keeps-that-aura";
+const AMONG_AURA: &str =
+    "a-real-auras-protection-from-the-colours-among-its-controllers-permanents-keeps-that-aura";
 const RESOLVED: &str =
     "a-real-creature-gives-protection-from-the-colours-a-permanent-has-as-it-resolves";
 const PALE: &str =
@@ -87,6 +97,9 @@ pub const POINTS: &[(M, &str)] = &[
         M::BarredWaits,
         "barred-keyword-waits-for-the-end-of-the-ban",
     ),
+    (M::SplitSecondPrintedAlone, "given-split-second-unread"),
+    (M::LifeWardCostsMana, "granted-life-ward-costs-mana"),
+    (M::RuleOfThePlayerUnread, "given-player-rule-unread"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -144,9 +157,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::OneOfItsColours, &["702.16b"], &[OWN, RESOLVED]),
-    (M::OpponentsOfItsController, &["702.16k"], &[KEPT, TWO, LEFT]),
+    (
+        M::OpponentsOfItsController,
+        &["702.16k"],
+        &[KEPT, TWO, LEFT],
+    ),
     (M::SpellOfItsOwner, &["702.16k"], &[CASTER]),
-    (M::AbilityOfItsSourceAlone, &["702.16k"], &[ABILITY]),
+    (M::AbilityOfItsSourceAlone, &["702.16k"], &[ABILITY, PLAYER]),
     (M::PermanentsAlone, &["702.16b"], &[CARDS, OUTSIDE]),
     (
         M::GivenHexproofRestoresLost,
@@ -169,6 +186,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.11"],
         &[OUTLIVES, NEWER, OF_TWO, SPLIT, HIDE, VENOM, READ],
     ),
+    (
+        M::SplitSecondPrintedAlone,
+        &["702.61a"],
+        &["a-real-creature-gives-split-second-to-its-controllers-instants-and-sorceries"],
+    ),
+    (
+        M::LifeWardCostsMana,
+        &["702.21a"],
+        &["a-real-creature-gives-the-others-a-ward-that-costs-life"],
+    ),
+    (
+        M::RuleOfThePlayerUnread,
+        &["401.5"],
+        &["a-real-equipment-lets-the-controller-of-its-creature-look-at-the-top-card"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -188,6 +220,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BarredGivenLater, "gx-view::ce"),
     (M::BarredWaits, "gx-core::exec::effect::left_out"),
     (M::BarredOnlyLoses, "gx-compile::statics"),
+    (M::SplitSecondPrintedAlone, "gx-core::control::priority"),
+    (M::LifeWardCostsMana, "gx-core::trigger::keyword"),
+    (M::RuleOfThePlayerUnread, "gx-core::control::player_rules"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -199,7 +234,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::AbilityOfItsSourceAlone
         | M::GivenHexproofRestoresLost
         | M::BarredGivenLater
-        | M::BarredWaits => None,
+        | M::BarredWaits
+        | M::SplitSecondPrintedAlone
+        | M::LifeWardCostsMana
+        | M::RuleOfThePlayerUnread => None,
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),
         M::PermanentsAlone => Some("protection-from-permanents-alone"),
         M::ProwessIsAWord => Some("granted-prowess-is-a-word"),

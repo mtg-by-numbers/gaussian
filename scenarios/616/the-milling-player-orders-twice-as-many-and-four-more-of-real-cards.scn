@@ -1,0 +1,45 @@
+scenario the-milling-player-orders-twice-as-many-and-four-more-of-real-cards
+cites 616.1 701.17a
+source cr-rule 616.1
+seats 2
+format duel
+tag replace mill order oracle
+def "Dream Drain" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Water Stone" oracle f8d2a94f-7be1-4b17-8556-398dde531360
+def "Grim Player" oracle 274b999f-f193-48fd-9a4a-0fdaf535e6c3
+
+[setup]
+card p1 battlefield "Water Stone"
+card p1 battlefield "Grim Player"
+card p1 hand "Dream Drain" as @m1
+card p1 hand "Dream Drain" as @m2
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 40
+card p2 library "Filler Card" x 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m1 target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+count p2 graveyard 0
+
+[actions]
+p2 choose 0
+
+[expect]
+count p2 graveyard 18
+
+[actions]
+p1 cast @m2 target p2
+p1 pass
+p2 pass
+p2 choose 1
+
+[expect]
+count p2 graveyard 32
+count p2 library 8
