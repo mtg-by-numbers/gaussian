@@ -105,7 +105,7 @@ impl Guide {
         let at = controls(ZOMBIE_TYPE).encode(&mut words);
         controls(SOLDIER_TYPE).encode(&mut words[at..]);
         let mut ops = [Op::ZERO; 4];
-        let text = format!("RET; COUNT r1, #0; COUNT r2, #{at}; RET");
+        let text = format!("RET\nCOUNT r1, #0\nCOUNT r2, #{at}\nRET");
         assemble(&text, &mut ops).unwrap();
         let held = [1, 2].map(|k| CastExtra {
             number: Some(CountRead {
