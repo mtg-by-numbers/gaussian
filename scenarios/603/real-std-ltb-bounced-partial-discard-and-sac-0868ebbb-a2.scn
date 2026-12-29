@@ -1,0 +1,62 @@
+# CR 603.6c, 609.3: a real {3}{B} enchantment (Oracle id
+# 0868ebbb-2fe9-4f53-9697-acad8cda5ec1) triggers when it leaves the battlefield
+# to discard three cards, lose 6 life, and sacrifice three creatures. Returned
+# to hand on an opponent's turn when p1 holds only one card and controls only
+# two creatures, the trigger still fires and performs as much as possible:
+# discarding both cards in hand, losing all 6 life, and sacrificing both
+# creatures. Four seats.
+scenario real-std-ltb-bounced-partial-discard-and-sac-0868ebbb-a2
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag oracle multiplayer trigger ltb bounce sacrifice
+def "Stand-in Pact" oracle 0868ebbb-2fe9-4f53-9697-acad8cda5ec1
+def "Stand-in Return" oracle dc4a4996-108a-4aac-850f-2d9f76403446
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pact" as @pact
+card p1 battlefield "Stand-in Bear" as @c1
+card p1 battlefield "Stand-in Bear" as @c2
+card p1 hand "Stand-in Bear" as @h1
+card p2 hand "Stand-in Return" as @boom
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {U}{U}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @boom target @pact
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @pact hand
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+life p1 34
+zone @h1 graveyard
+zone @pact graveyard
+
+[actions]
+p1 choose @c1
+p1 choose @c2
+
+[expect]
+zone @c1 graveyard
+zone @c2 graveyard
+life p1 34

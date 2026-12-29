@@ -1,0 +1,67 @@
+# Four seats. CR 608.1 (rulings 2024-07-26, 2024-11-08): a real {B} 1/1 black
+# squirrel creature (Oracle id be3c7e4c-81fd-49e7-8fb5-5eb83994dafd) has an
+# activated ability ({T}, Pay 1 life: Draw a card) restricted to turns in which
+# three or more cards left its controller's graveyard or they sacrificed a
+# Food. Initially it is not offered; after sacrificing a non-token Food
+# artifact it becomes legal, pays 1 life and taps onto the stack (stack 1), and
+# resolves to draw a card.
+scenario real-std-squirrel-activate-after-food-sac-be3c7e4c-a0
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle standard multiplayer activated condition food-sacrifice pay-life draw
+def "Stand-in Squirrel" oracle be3c7e4c-81fd-49e7-8fb5-5eb83994dafd
+def "Stand-in Food" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Squirrel" as @sq
+card p1 battlefield "Stand-in Food" as @food
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @sq 0
+
+[actions]
+p1 activate @food ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @food graveyard
+life p1 43
+zone @d1 hand
+offered activate @sq 0
+
+[actions]
+p1 activate @sq ability 0
+
+[expect]
+tapped @sq
+life p1 42
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d2 hand
+count p1 hand 2

@@ -1,0 +1,80 @@
+# CR 603.3 (ruling 2024-04-12): a real {4}{G}{G} 6/5 Spider (Oracle id
+# 18a5fe34-0c97-486c-b09a-80535a99e982) triggers whenever it becomes the target
+# of a spell or ability an opponent controls to optionally draw a card. P1's own
+# spell targeting it does not trigger it; on p2's turn, p2 activating a
+# creature's ping ability targeting it triggers and lets p1 draw a card before
+# the ping resolves. Four seats.
+scenario real-std-becomes-target-opponent-ability-draws-18a5fe34-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger target ability draw
+def "Stand-in Spider" oracle 18a5fe34-0c97-486c-b09a-80535a99e982
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Spider" as @sp sick
+card p1 hand "Stand-in Growth" as @pump
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Pinger" as @ping
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pump target @sp
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @sp 9
+zone @d1 library
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @ping ability 0 target @sp
+
+[expect]
+count p1 stack 1
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+damage @sp 0
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @d1 hand
+zone @d2 library
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+damage @sp 1

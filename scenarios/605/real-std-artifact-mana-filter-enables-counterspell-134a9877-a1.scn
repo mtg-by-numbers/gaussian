@@ -1,0 +1,57 @@
+# CR 605.3a: a real {2} artifact (Oracle id
+# 134a9877-5cfb-4a2a-a0f0-930dce45f58b) has a mana ability paying {1} and
+# tapping to add one mana of any color. With {1}{U} in pool while p2's spell is on the stack on
+# p2's turn, p1 cannot cast a {U}{U} counterspell; activating the filter adds
+# {U} immediately without using the stack so p1 casts the counterspell. Four
+# seats.
+scenario real-std-artifact-mana-filter-enables-counterspell-134a9877-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana filter counterspell
+def "Stand-in Prism" oracle 134a9877-5cfb-4a2a-a0f0-930dce45f58b
+def "Stand-in Stop" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Prism" as @prism
+card p1 hand "Stand-in Stop" as @stop
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}
+mana p2 {R}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bolt target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+offered activate @prism 1
+
+[actions]
+p1 activate @prism ability 1
+
+[expect]
+tapped @prism
+count p1 stack 0
+castable @stop
+
+[actions]
+p1 cast @stop target @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt graveyard
+life p1 40

@@ -1,0 +1,81 @@
+# Four seats. CR 603.3, 510.3a: a real 7/7 warp Leviathan (Oracle id
+# face2dc0-37ba-4efe-b900-b5521567c943) triggers whenever a controlled creature
+# deals combat damage to a player to optionally draw that many cards. Warped
+# in for {2}{U}{U} during main1 while a 2/2 Bear and 3/3 Centaur attack p2 and
+# p3 simultaneously, both triggers fire: p1 declines the 2-card draw and
+# accepts the 3-card draw, drawing exactly 3 cards.
+scenario real-std-leviathan-combat-damage-two-triggers-decline-face2dc0-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat-damage warp draw decline multiplayer
+def "Stand-in Leviathan" oracle face2dc0-37ba-4efe-b900-b5521567c943
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Stand-in Leviathan" as @lev
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Centaur" as @cent
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lev
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lev battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 attack @cent p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 37
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+count p1 hand 3
+count p1 library 5

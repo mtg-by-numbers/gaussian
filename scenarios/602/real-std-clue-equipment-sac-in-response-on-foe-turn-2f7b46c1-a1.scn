@@ -1,0 +1,71 @@
+# CR 602.2b, 608.2b: a real {U} Clue Equipment (Oracle id
+# 2f7b46c1-3d82-4fd9-9882-589315cab47b) activates {2}, Sacrifice to draw a card
+# at instant speed. On p2's turn in response to removal targeting it while
+# attached to a 2/2 creature, sacrificing it as cost immediately drops the
+# creature from 3/3 back to 2/2 before the draw resolves and fizzles the
+# removal spell. Four seats.
+scenario real-std-clue-equipment-sac-in-response-on-foe-turn-2f7b46c1-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated sacrifice draw instant-speed
+def "Stand-in Gear" oracle 2f7b46c1-3d82-4fd9-9882-589315cab47b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Disench" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p1 battlefield "Stand-in Gear" as @eq attached @bear
+card p1 library "Stand-in Wood" as @draw
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Disench" as @dis
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}
+mana p2 {1}{W}
+turn p2 main1
+priority p2
+
+[expect]
+power @bear 3
+toughness @bear 3
+
+[actions]
+p2 cast @dis target @eq
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0
+
+[expect]
+zone @eq graveyard
+power @bear 2
+toughness @bear 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @draw hand
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @dis graveyard
+count p2 stack 0

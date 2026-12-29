@@ -1,0 +1,57 @@
+# Four seats. CR 602.2b: a real {1}{G} artifact (Oracle id
+# 61822bbe-0407-4425-b8d7-0263a8c521ec) has a sorcery-only activation costing
+# {3}{W}{U}{B}{R}{G} and sacrificing itself to create a 4/4 all-colour flying
+# lifelink Dragon token whose entry trigger deals 3 damage to any target. On
+# p2's turn the sorcery-only ability is not offered; on p1's main1 activating
+# sacrifices the artifact upfront, creates the 4/4 Dragon token, and its entry
+# lifelink damage reduces p2 to 37 while raising p1 to 43.
+scenario real-std-sac-artifact-dragon-token-lifelink-ping-61822bbe-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice token lifelink damage multiplayer
+def "Stand-in Relic" oracle 61822bbe-0407-4425-b8d7-0263a8c521ec
+
+[setup]
+card p1 battlefield "Stand-in Relic" as @rel
+mana p1 {3}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @rel 5
+
+[actions]
+p1 activate @rel ability 5
+
+[expect]
+zone @rel graveyard
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @drg "4/4 Dragon"
+has-keyword @drg flying
+has-keyword @drg lifelink
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p1 43

@@ -1,0 +1,77 @@
+# Four seats. CR 603.3, 113.7a: a real {1} Food Clue artifact (Oracle id
+# 7c8e4f29-53e0-4242-8ef8-7a9476dce178) triggers on entry to scry 2. When p1
+# sacrifices the artifact to its own draw-and-life ability in response to the
+# entry trigger, the first library card is drawn first and the entry scry 2
+# still resolves with its source gone to send the next card to the bottom and
+# keep the third on top for a follow-up cantrip.
+scenario real-std-food-clue-etb-scry-two-7c8e4f29-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb scry source-gone multiplayer
+def "Stand-in Food" oracle 7c8e4f29-53e0-4242-8ef8-7a9476dce178
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 hand "Stand-in Food" as @fc
+card p1 hand "Stand-in Cantrip" as @draw
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Wurm" as @top2
+card p1 library "Stand-in Plains" as @top3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fc battlefield
+stack 1
+
+[actions]
+p1 activate @fc ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fc graveyard
+zone @top1 hand
+life p1 43
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @top2
+p1 choose done
+p1 cast @draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top3 hand
+zone @top2 library

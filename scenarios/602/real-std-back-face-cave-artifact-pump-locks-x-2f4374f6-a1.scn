@@ -1,0 +1,75 @@
+# CR 602.1c (ruling 2023-11-10): a real transforming Cave land (back face of
+# Oracle id 2f4374f6-c695-4a5d-a6d6-0e41eaa587ca) activates for {2}{R}, {T} as
+# a sorcery to give target creature haste and +X/+0 until end of turn where X
+# is artifacts p1 controls. Not offered on p2's turn; resolving with two
+# artifacts locks X=2 on a summoning-sick 2/2 (4/2) so destroying an artifact
+# afterward still leaves it at 4/2 to attack p2 for 4. Four seats.
+scenario real-std-back-face-cave-artifact-pump-locks-x-2f4374f6-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated transform haste pump
+def "Stand-in Cave" oracle 2f4374f6-c695-4a5d-a6d6-0e41eaa587ca
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Crag" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Shatter" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Cave" as @cave back-face
+card p1 battlefield "Stand-in Ring" as @r1
+card p1 battlefield "Stand-in Ring" as @r2
+card p1 battlefield "Stand-in Crag" as @m1
+card p1 battlefield "Stand-in Crag" as @m2
+card p1 battlefield "Stand-in Crag" as @m3
+card p1 hand "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bear" as @w1 tapped
+card p2 hand "Stand-in Shatter" as @dis
+card p2 battlefield "Stand-in Meadow" as @p1
+card p2 battlefield "Stand-in Meadow" as @p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @cave 1
+
+[actions]
+p1 pass
+p2 pass-to p1 main1
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @cave ability 1 target @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @w1 haste
+power @w1 4
+toughness @w1 2
+
+[actions]
+p1 pass
+p2 cast @dis target @r1 pay @p1 pay @p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r1 graveyard
+power @w1 4
+toughness @w1 2

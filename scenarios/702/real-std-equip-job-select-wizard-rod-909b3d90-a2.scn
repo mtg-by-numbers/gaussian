@@ -1,0 +1,87 @@
+# Four seats. CR 702.6a (rulings 2025-06-06): a real {1}{B} Equipment with
+# Job select (Oracle id 909b3d90-5762-461b-b49a-004a9e72733d) has equip {3}
+# and gives equipped creature +1/+0, subtype Wizard, and a noncreature-cast
+# trigger dealing 1 damage to each opponent. While a spell is on the stack,
+# equip is not offered beside an instant-speed ability; once clear, equip
+# targets only p1's creatures (not p2's), pays {3} to attach to an allied 2/2
+# making it a 3/2 Wizard, and casting a noncreature spell deals 1 damage to p2,
+# p3, and p4.
+scenario real-std-equip-job-select-wizard-rod-909b3d90-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle standard multiplayer equip activated wizard
+def "Stand-in Rod" oracle 909b3d90-5762-461b-b49a-004a9e72733d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bell" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 battlefield "Stand-in Rod" as @eq
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bell" as @bell
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Cantrip" as @c1
+card p1 hand "Stand-in Cantrip" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+
+[expect]
+not-offered activate @eq 0
+offered activate @bell 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0
+
+[expect]
+offered target @ally
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @ally
+power @ally 3
+toughness @ally 2
+subtype @ally Wizard
+pool p1 1
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+life p4 39
+life p1 40

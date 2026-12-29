@@ -1,0 +1,91 @@
+# CR 603.3, 111.1: a real {2}{R}{W} 2/4 Advisor (Oracle id
+# 0a66ce8b-af99-411f-8ecb-52a5d2f6af3d) triggers on entry to create a 1/1 red
+# Mercenary token with a sorcery-only tap ability granting +1/+0 to target
+# creature its controller controls. The token's ability is not offered on an
+# opponent's turn; on p1's next main phase activating it targets only p1's
+# creature and is copied by the Advisor's second ability for +2/+0 total. Four
+# seats.
+scenario real-std-etb-mercenary-token-sorcery-pump-0a66ce8b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters token mercenary
+def "Stand-in Advisor" oracle 0a66ce8b-af99-411f-8ecb-52a5d2f6af3d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Advisor" as @adv
+card p1 battlefield "Stand-in Bear" as @ally sick
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @adv
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @merc "1/1 Mercenary"
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @merc 0
+
+[actions]
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+offered activate @merc 0
+
+[actions]
+p1 activate @merc ability 0
+
+[expect]
+decision p1 choose
+offered choose @ally
+not-offered choose @foe
+
+[actions]
+p1 choose @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @ally 4
+toughness @ally 2

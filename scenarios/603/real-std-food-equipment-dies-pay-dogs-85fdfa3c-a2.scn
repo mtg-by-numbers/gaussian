@@ -1,0 +1,92 @@
+# Four seats. CR 603.3, 603.10a: a real {W} Food Equipment (Oracle id
+# 85fdfa3c-4912-496a-bbcb-1ae13a34e917) triggers when put into a graveyard from
+# the battlefield, letting its controller pay {1}{W} to create two 1/1 white
+# Dog creature tokens. Sacrificing one copy to its own Food ability puts the
+# leaves-the-battlefield trigger on the stack above the life-gain ability;
+# paying {1}{W} creates two 1/1 Dog tokens and the Food ability then gains 3
+# life. When p2 destroys a second copy and p1 declines to pay, no extra Dogs
+# are created.
+scenario real-std-food-equipment-dies-pay-dogs-85fdfa3c-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger leaves-battlefield food tokens
+def "Stand-in Haunch" oracle 85fdfa3c-4912-496a-bbcb-1ae13a34e917
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+
+[setup]
+card p1 battlefield "Stand-in Haunch" as @h1
+card p1 battlefield "Stand-in Haunch" as @h2
+card p2 hand "Stand-in Shatter" as @shatter
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{W}{W}
+mana p2 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @h1 ability 0
+
+[expect]
+zone @h1 graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+token @d1 "1/1 Dog"
+token @d2 "1/1 Dog"
+pool p1 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 cast @shatter target @h2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @h2 graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+tokens p1 2 creature
+pool p1 2

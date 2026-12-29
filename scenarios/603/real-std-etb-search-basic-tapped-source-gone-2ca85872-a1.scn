@@ -1,0 +1,71 @@
+# CR 603.3, 113.7a: a real {4}{G} 4/3 Spider (Oracle id
+# 2ca85872-9436-4515-af50-c13e59605627) triggers on entry to search p1's
+# library for a basic land card, put it onto the battlefield tapped, and
+# shuffle. Destroying it in response does not stop the trigger; only the basic
+# land (not a nonbasic land or creature) is offered and enters tapped. Four
+# seats.
+scenario real-std-etb-search-basic-tapped-source-gone-2ca85872-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters search land tapped
+def "Stand-in Hero" oracle 2ca85872-9436-4515-af50-c13e59605627
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Citadel" oracle 8dc067bf-f78f-4ac4-b6e7-b305c42cf0bc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+card p1 hand "Stand-in Hero" as @hero
+card p1 library "Stand-in Wood" as @basic
+card p1 library "Stand-in Citadel" as @nonbasic
+card p1 library "Stand-in Bear" as @cr
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Doom" as @kill
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{G}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @kill target @hero
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @hero graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @nonbasic
+not-offered choose @cr
+offered choose done
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic battlefield
+tapped @basic
+zone @nonbasic library

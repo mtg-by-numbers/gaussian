@@ -1,0 +1,101 @@
+# CR 301.5a, 702.6a, 608.2b: a real {B} Equipment (Oracle id
+# 0540eaca-0e03-4831-955a-192ae2b87d35) has Equip {2} and grants equipped
+# creature +2/+1. Equip is not offered on an opponent's turn; on p1's main phase
+# it attaches to a controlled creature (not an opponent's) and buffs it to 4/3.
+# Re-equipping to a second creature whose target dies in response fizzles and
+# leaves the Equipment attached to the first creature. Four seats.
+scenario real-std-equip-move-and-fizzle-stays-attached-0540eaca-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle multiplayer equip target fizzle
+def "Stand-in Blade" oracle 0540eaca-0e03-4831-955a-192ae2b87d35
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @blade
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Wood" as @w3
+card p1 battlefield "Stand-in Wood" as @w4
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 hand "Stand-in Doom" as @kill
+card p2 battlefield "Stand-in Fen" as @f1
+card p2 battlefield "Stand-in Fen" as @f2
+card p2 battlefield "Stand-in Fen" as @f3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @blade 0
+
+[actions]
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+offered activate @blade 0
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @blade ability 0
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @foe
+
+[actions]
+p1 choose @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @a1
+power @a1 4
+toughness @a1 3
+
+[actions]
+p1 activate @w3
+p1 activate @w4
+p1 activate @blade ability 0 target @a2
+p1 pass
+p2 cast @kill target @a2 pay @f1 pay @f2 pay @f3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a2 graveyard
+attached @blade @a1
+power @a1 4
+toughness @a1 3

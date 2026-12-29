@@ -1,0 +1,50 @@
+# CR 605.3a, 106.6: a real {2}{R} artifact (Oracle id
+# 19cf5798-4600-4a66-b1c7-de77bde157d0) taps via its second mana ability to add
+# {R}{R} spendable only to cast instant and sorcery spells. Activating that
+# ability adds 2 restricted red mana that enables casting a {R} instant while
+# leaving a {R} creature uncastable before and after the instant. Four seats.
+scenario real-std-tablet-restricted-rr-instant-sorcery-only-19cf5798-a2
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana restriction instant
+def "Stand-in Tablet" oracle 19cf5798-4600-4a66-b1c7-de77bde157d0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Dwarf" oracle b40c5f3e-7080-4828-9215-79727c7a911f
+
+[setup]
+card p1 battlefield "Stand-in Tablet" as @tab
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Dwarf" as @dwarf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @tab 1
+pool p1 0
+
+[actions]
+p1 activate @tab ability 1
+
+[expect]
+tapped @tab
+pool p1 2
+castable @bolt
+not-castable @dwarf
+
+[actions]
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+pool p1 1
+not-castable @dwarf

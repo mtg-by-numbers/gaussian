@@ -1,0 +1,97 @@
+# Four seats. CR 603.3, 603.4: a real {R} 1/1 red shaman creature (Oracle id
+# b6fb79c3-cd32-4045-8177-e52841eea65b) has an intervening-if upkeep trigger
+# that creates a 5/5 flying red Dragon token only if its controller controls
+# six or more lands both at trigger time and on resolution. On p1's upkeep with
+# 5 lands it does not trigger; on p2's upkeep with 6 lands it triggers, but p2
+# sacrifices a land in response leaving 5 lands so the intervening-if fails on
+# resolution (no token); on p1's next upkeep after playing a 6th land it
+# triggers and creates the 5/5 flying Dragon token.
+scenario real-std-upkeep-six-lands-intervening-dragon-b6fb79c3-a0
+cites 603.3 603.4
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger upkeep intervening-if recheck dragon-token
+def "Stand-in Shaman" oracle b6fb79c3-cd32-4045-8177-e52841eea65b
+def "Stand-in Village" oracle b6c7c708-5212-4100-b954-b77855b27915
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Shaman" as @s1
+card p1 battlefield "Stand-in Plains" x 5
+card p1 hand "Stand-in Plains" as @land6
+card p2 battlefield "Stand-in Shaman" as @s2
+card p2 battlefield "Stand-in Village" as @p2_sac
+card p2 battlefield "Stand-in Plains" as @p2_w1
+card p2 battlefield "Stand-in Plains" as @p2_w2
+card p2 battlefield "Stand-in Plains" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p1 main1
+p1 play @land6
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p2 activate @p2_w1
+p2 activate @p2_w2
+p2 activate @p2_sac ability 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2_sac graveyard
+tokens p2 0 creature
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @drg "5/5 Dragon"
+has-keyword @drg flying

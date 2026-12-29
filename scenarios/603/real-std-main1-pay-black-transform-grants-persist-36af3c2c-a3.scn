@@ -1,0 +1,82 @@
+# CR 603.3, 701.28a (ruling 2025-11-17): a real {3}{W}{W} transforming God
+# (Oracle id 36af3c2c-49d7-46ea-ab02-c254b332448e) triggers at p1's first main
+# phase to optionally pay {B} and transform into its back face, which grants
+# other nontoken creatures p1 controls persist. Does not trigger on p2's main1;
+# paying {B} on p1's main1 transforms it so p1's Bear returns with a -1/-1
+# counter when p2 destroys it. Four seats.
+scenario real-std-main1-pay-black-transform-grants-persist-36af3c2c-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger main1 transform persist dfc
+def "Stand-in God" oracle 36af3c2c-49d7-46ea-ab02-c254b332448e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in God" as @god tapped
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p1 battlefield "Stand-in Swamp" as @sw
+card p2 battlefield "Stand-in Swamp" as @s1
+card p2 battlefield "Stand-in Swamp" as @s2
+card p2 battlefield "Stand-in Swamp" as @s3
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 activate @sw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+back-face-up @god
+
+[actions]
+p1 pass
+p2 activate @s1
+p2 activate @s2
+p2 activate @s3
+p2 cast @kill target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+power @bear 1
+toughness @bear 1

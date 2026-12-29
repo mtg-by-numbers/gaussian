@@ -1,0 +1,81 @@
+# Four seats. CR 602.1c, 603.7: a real 3/3 flying legendary Angel (Oracle id
+# d9060fff-0b65-4b3d-930d-6e36315b802c) has a {3}{U}{U} activated ability
+# creating a delayed combat-damage trigger to draw two cards until end of turn.
+# Activating it twice in the same main phase stacks two independent delayed
+# triggers, so dealing unblocked combat damage to p2 fires both and draws four
+# cards total.
+scenario real-std-angel-twice-delayed-combat-draw-d9060fff-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated delayed-trigger combat-damage draw multiplayer
+def "Stand-in Angel" oracle d9060fff-0b65-4b3d-930d-6e36315b802c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @ang
+mana p1 {6}{U}{U}{U}{U}
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Stand-in Bear" as @d4
+card p1 library "Stand-in Bear" as @d5
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @ang 0
+
+[actions]
+p1 activate @ang ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ang ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ang p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d1 hand
+zone @d2 hand
+zone @d3 hand
+zone @d4 hand
+zone @d5 library
+count p1 hand 4

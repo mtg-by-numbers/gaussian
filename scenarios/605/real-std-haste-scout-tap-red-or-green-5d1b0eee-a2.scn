@@ -1,0 +1,58 @@
+# Four seats. CR 605.3b: a real {R}{G} 1/2 legendary Scout with haste (Oracle
+# id 5d1b0eee-3a7a-4f22-a40d-7658a368962a) taps to add {R} or {G} without using
+# the stack. Because it has haste, both tap mana abilities are offered on the
+# turn it is cast; tapping for {R} adds one red mana without using the stack,
+# making a red instant castable while a green instant is not.
+scenario real-std-haste-scout-tap-red-or-green-5d1b0eee-a2
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana haste creature multiplayer
+def "Stand-in Scout" oracle 5d1b0eee-3a7a-4f22-a40d-7658a368962a
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Pump" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+
+[setup]
+card p1 hand "Stand-in Scout" as @sc
+card p1 hand "Stand-in Bolt" as @red
+card p1 hand "Stand-in Pump" as @green
+mana p1 {R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sc battlefield
+offered activate @sc 0
+offered activate @sc 1
+
+[actions]
+p1 activate @sc ability 0
+
+[expect]
+tapped @sc
+stack 0
+pool p1 1
+castable @red
+not-castable @green
+
+[actions]
+p1 cast @red target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37

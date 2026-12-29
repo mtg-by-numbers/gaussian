@@ -1,0 +1,92 @@
+# CR 603.3, 611.2c: a real {W}{U}{B}{R}{G} 5/5 Spider (Oracle id
+# 0334a2f8-a74a-44c9-ba64-d9b7fabe160c) triggers at beginning of combat on its
+# controller's turn to grant other Spiders they control flying, first strike,
+# trample, lifelink, and haste until end of turn. P1's summoning-sick Spider
+# gains all five keywords and attacks through a ground blocker with lifelink,
+# while p1's non-Spider and p2's Spider do not gain them, and p2's combat does
+# not trigger it. Four seats.
+scenario real-std-combat-other-spiders-five-keywords-0334a2f8-a5
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger combat keywords
+def "Stand-in Hero" oracle 0334a2f8-a74a-44c9-ba64-d9b7fabe160c
+def "Stand-in Weaver" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @hero
+card p1 battlefield "Stand-in Weaver" as @ally_sp sick
+card p1 battlefield "Stand-in Bear" as @ally_bear sick
+card p2 battlefield "Stand-in Weaver" as @foe_sp
+card p2 battlefield "Stand-in Bear" as @foe_bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @ally_sp flying
+has-keyword @ally_sp first-strike
+has-keyword @ally_sp trample
+has-keyword @ally_sp lifelink
+has-keyword @ally_sp haste
+not-keyword @ally_bear flying
+not-keyword @ally_bear haste
+not-keyword @foe_sp flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ally_sp p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @foe_bear @ally_sp
+offered block @foe_sp @ally_sp
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p1 42
+
+[actions]
+p1 pass-to p2 begin-combat
+
+[expect]
+count p1 stack 0
+not-keyword @ally_sp flying

@@ -1,0 +1,73 @@
+# Four seats. CR 603.3: a real {2}{W} 2/2 flying Bird (Oracle id
+# 7423b3b9-56eb-4cf2-8ada-135918219c4b) triggers on dealing combat damage to a
+# player to let its controller search for a card with the same name and put it
+# into hand. Two copies hitting two different opponents trigger twice; the first
+# finds the sole remaining copy in the library and the second declines cleanly.
+scenario real-std-bird-combat-damage-search-same-name-7423b3b9-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat-damage search multiplayer
+def "Stand-in Bird" oracle 7423b3b9-56eb-4cf2-8ada-135918219c4b
+
+[setup]
+card p1 battlefield "Stand-in Bird" as @b1
+card p1 battlefield "Stand-in Bird" as @b2
+card p1 library "Stand-in Bird" as @b3
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 1 2 3 4 5 6 7
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 38
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @b3 hand
+count p1 hand 1

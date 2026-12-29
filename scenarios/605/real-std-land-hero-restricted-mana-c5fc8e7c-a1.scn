@@ -1,0 +1,53 @@
+# Four seats. CR 602.2, 605.3a: a real land (Oracle id
+# c5fc8e7c-a87e-4586-a13c-d30e0a3aafbf) has a tap mana ability producing any
+# color restricted to casting a Hero spell or activating a Hero source's
+# ability. The produced mana cannot cast a non-Hero spell of that color, but
+# pays for both a Hero spell and a Hero creature's activated ability.
+scenario real-std-land-hero-restricted-mana-c5fc8e7c-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle activated mana-ability restriction hero multiplayer
+def "Stand-in Land" oracle c5fc8e7c-a87e-4586-a13c-d30e0a3aafbf
+def "Stand-in Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Stand-in Hero" oracle 161ff063-b784-43c7-b608-f78be3daa5b2
+
+[setup]
+card p1 battlefield "Stand-in Land" as @l1
+card p1 battlefield "Stand-in Land" as @l2
+card p1 hand "Stand-in Dwarf" as @nonhero
+card p1 hand "Stand-in Hero" as @hero
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l1 ability 1
+
+[expect]
+tapped @l1
+count p1 stack 0
+pool p1 1
+not-castable @nonhero
+
+[actions]
+p1 activate @l2 ability 4
+
+[expect]
+pool p1 2
+castable @hero
+
+[actions]
+p1 cast @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hero battlefield
+pool p1 0

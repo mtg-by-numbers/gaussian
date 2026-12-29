@@ -1,0 +1,83 @@
+# Four seats. CR 602.1c: a real {1}{R} 2/2 Raccoon Bard (Oracle id
+# 50c038a4-6546-4a15-a117-176849edaa3d) taps as a sorcery to give target
+# creature its controller controls haste until end of turn. While untapped on
+# p2's turn the ability is not offered; on p1's main1 after casting two
+# summoning-sick creatures it taps to give one haste so that creature can
+# attack p2 immediately while the other cannot.
+scenario real-std-sorcery-tap-grant-haste-50c038a4-a0
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated haste sorcery-only multiplayer
+def "Stand-in Bard" oracle 50c038a4-6546-4a15-a117-176849edaa3d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bard" as @bard
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+card p1 battlefield "Stand-in Wood" as @g3
+card p1 battlefield "Stand-in Wood" as @g4
+card p1 hand "Stand-in Bear" as @b1
+card p1 hand "Stand-in Bear" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @bard 0
+
+[actions]
+p1 pass-to p1 main1
+p1 cast @b1 pay @g1 pay @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b2 pay @g3 pay @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @bard 0
+
+[actions]
+p1 activate @bard ability 0 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bard
+has-keyword @b1 haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @b1 p2
+not-offered attack @b2 p2
+
+[actions]
+p1 attack @b1 p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 38

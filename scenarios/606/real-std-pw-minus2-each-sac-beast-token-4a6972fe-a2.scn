@@ -1,0 +1,73 @@
+# Four seats. CR 606.2, 606.3: a real {3}{B}{B} planeswalker (Oracle id
+# 4a6972fe-348a-4a19-a1d0-bdf8f1f9c792) has a -2 loyalty ability that makes
+# each player sacrifice a creature and creates a 4/4 green Beast token with
+# trample only if its controller sacrificed a creature this way. Activating
+# with no creature forces p2 to sacrifice (exiled by the replacement ability)
+# without creating a token; on p1's next turn sacrificing a Bear creates the
+# 4/4 trampling Beast token.
+scenario real-std-pw-minus2-each-sac-beast-token-4a6972fe-a2
+cites 606.2 606.3
+source cr-rule 606.2
+seats 4
+format commander
+tag oracle planeswalker loyalty sacrifice token trample multiplayer
+def "Stand-in Hunter" oracle 4a6972fe-348a-4a19-a1d0-bdf8f1f9c792
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Hunter" as @pw counter loyalty 5
+card p1 battlefield "Stand-in Wood" as @f1
+card p1 battlefield "Stand-in Wood" as @f2
+card p1 hand "Stand-in Bear" as @p1b
+card p2 battlefield "Stand-in Bear" as @p2b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 1
+
+[expect]
+loyalty @pw 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2b
+
+[expect]
+zone @p2b exile
+tokens p1 0 creature
+not-offered activate @pw 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @p1b pay @f1 pay @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @pw ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @p1b
+
+[expect]
+loyalty @pw 1
+zone @p1b graveyard
+token @beast "4/4 Beast"
+has-keyword @beast trample

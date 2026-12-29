@@ -1,0 +1,103 @@
+# Four seats. CR 603.3: a real {1}{R} red Equipment (Oracle id
+# bb67d0a4-864e-4f46-8538-fdd920bf0197) triggers on entering to let its
+# controller discard a card and draw two cards if they do. Even when p2
+# destroys the Equipment in response to its ETB trigger, p1 still discards a
+# card and draws two; under p2 with an empty hand, the trigger cannot discard
+# and draws zero cards.
+scenario real-std-equip-etb-discard-draw-two-source-gone-bb67d0a4-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb rummage source-gone empty-hand
+def "Stand-in Blade" oracle bb67d0a4-864e-4f46-8538-fdd920bf0197
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Blade" as @eq1
+card p1 hand "Stand-in Bear" as @disc
+card p2 hand "Stand-in Shatter" as @shat
+card p2 hand "Stand-in Blade" as @eq2
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 battlefield "Stand-in Peak" as @r2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 activate @r1
+p2 activate @r2
+p2 cast @shat target @eq1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @eq1 graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @disc
+
+[actions]
+p1 choose @disc
+
+[expect]
+zone @disc graveyard
+count p1 hand 2
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @r1
+p2 activate @r2
+p2 cast @eq2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @eq2 battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose done
+
+[actions]
+p2 choose done
+
+[expect]
+count p2 hand 1

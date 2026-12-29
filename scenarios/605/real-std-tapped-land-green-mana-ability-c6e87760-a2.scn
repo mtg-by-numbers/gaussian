@@ -1,0 +1,61 @@
+# Four seats. CR 602.1, 605.3a: a real land (Oracle id
+# c6e87760-4cd0-4281-82d4-7a377ea960ad) enters tapped and has a tap mana
+# ability adding one green mana. On the turn it is played it enters tapped so
+# the mana ability is not offered; after untapping on its controller's next
+# turn it activates without using the stack and pays for a creature spell.
+scenario real-std-tapped-land-green-mana-ability-c6e87760-a2
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle activated mana-ability enters-tapped multiplayer
+def "Stand-in Canopy" oracle c6e87760-4cd0-4281-82d4-7a377ea960ad
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Canopy" as @canopy
+card p1 hand "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Wood" as @wood
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @canopy
+
+[expect]
+zone @canopy battlefield
+tapped @canopy
+not-offered activate @canopy 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+untapped @canopy
+offered activate @canopy 0
+
+[actions]
+p1 activate @canopy ability 0
+
+[expect]
+tapped @canopy
+count p1 stack 0
+pool p1 1
+
+[actions]
+p1 activate @wood
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+pool p1 0

@@ -1,0 +1,125 @@
+# Four seats. CR 603.3, 122.1a: a real {1}{G}{U} 2/2 legendary Hero (Oracle id
+# b0ed9fbe-324d-467a-a326-c6f85a4c688a) triggers on attacking to let its
+# controller pay {1} and, via a reflexive trigger, put a +1/+1 counter on
+# target creature. Paying {1} puts the reflexive trigger on the stack targeting
+# an ally; even when p2 kills the attacking Hero in response to the reflexive
+# trigger, the reflexive trigger still resolves and puts the +1/+1 counter on
+# the target. A second copy attacking under p2 without paying puts no counter.
+scenario real-std-attack-pay-one-reflexive-counter-b0ed9fbe-a0
+cites 603.3 122.1a
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger attack reflexive-trigger source-gone
+def "Stand-in Hero" oracle b0ed9fbe-324d-467a-a326-c6f85a4c688a
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @hero1
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 battlefield "Stand-in Grove" as @g1
+card p2 battlefield "Stand-in Hero" as @hero2
+card p2 battlefield "Stand-in Mire" as @b1
+card p2 battlefield "Stand-in Mire" as @b2
+card p2 battlefield "Stand-in Mire" as @b3
+card p2 hand "Stand-in Kill" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hero1 p3
+p1 attack done
+
+[expect]
+stack 1
+
+[actions]
+p1 activate @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered target @elf
+
+[actions]
+p1 choose target @elf
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @b1
+p2 activate @b2
+p2 activate @b3
+p2 cast @kill target @hero1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @hero1 graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @elf +1/+1 1
+power @elf 2
+toughness @elf 2
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @hero2 p4
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose no
+
+[actions]
+p2 choose no
+
+[expect]
+stack 0
+counter @hero2 +1/+1 0

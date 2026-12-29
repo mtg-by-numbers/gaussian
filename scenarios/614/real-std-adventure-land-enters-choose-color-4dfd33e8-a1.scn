@@ -1,0 +1,67 @@
+# Four seats. CR 614.12: a real land (Oracle id
+# 4dfd33e8-7e30-493b-8564-f7df5f0257aa) enters tapped and has its controller
+# choose a colour as it enters, which its mana ability then produces. Played by
+# p1 choosing green and by p2 choosing black, each remembers its own chosen
+# colour and produces only that colour on the following turn.
+scenario real-std-adventure-land-enters-choose-color-4dfd33e8-a1
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle replacement land choose-colour multiplayer
+def "Stand-in Crossroads" oracle 4dfd33e8-7e30-493b-8564-f7df5f0257aa
+def "Stand-in Pump" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Crossroads" as @l1
+card p1 hand "Stand-in Pump" as @green
+card p1 hand "Stand-in Bolt" as @red
+card p2 hand "Stand-in Crossroads" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose G
+
+[expect]
+zone @l1 battlefield
+tapped @l1
+chosen-colour @l1 G
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @l2
+p2 choose B
+
+[expect]
+zone @l2 battlefield
+tapped @l2
+chosen-colour @l2 B
+
+[actions]
+p2 pass-to p1 main1
+p1 activate @l1 ability 0
+
+[expect]
+pool p1 1
+castable @green
+not-castable @red

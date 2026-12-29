@@ -1,0 +1,57 @@
+# CR 603.3, 709.5d (ruling 2024-09-20): a real Room enchantment (Oracle id
+# 2af01e09-f233-4675-89cd-470816471c62) triggers when its {2}{R} left door is
+# unlocked to exile the top two cards of p1's library and allow playing them
+# until the end of p1's next turn. Casting the left door unlocks it on entry
+# and exiles a land and a creature; on p1's next turn p1 plays the exiled land
+# and casts the exiled creature. Four seats.
+scenario real-std-room-unlock-exile-two-play-next-turn-2af01e09-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger room impulse exile
+def "Stand-in Room" oracle 2af01e09-f233-4675-89cd-470816471c62
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 library "Stand-in Wood" as @ex1
+card p1 library "Stand-in Elf" as @ex2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+zone @ex1 exile
+zone @ex2 exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 play @ex1
+p1 cast @ex2 as impulse pay @ex1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ex1 battlefield
+zone @ex2 battlefield

@@ -1,0 +1,119 @@
+# Four seats. CR 603.3 (ruling 2023-11-10): a real {1}{W} 2/2 Soldier (Oracle id
+# b1ce2971-fffa-40b3-9bfd-29afdb929e74) triggers when attacking to let its
+# controller pay {2}{W}, firing a reflexive trigger that taps target creature.
+# Paying {2}{W} puts the reflexive trigger on the stack targeting p2's
+# creature; even after p2 kills the Soldier in response, the reflexive trigger
+# still resolves and taps p2's creature. Under p2 without paying, no reflexive
+# trigger is created.
+scenario real-std-attack-pay-2w-reflexive-tap-b1ce2971-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger attack reflexive-trigger source-gone
+def "Stand-in Soldier" oracle b1ce2971-fffa-40b3-9bfd-29afdb929e74
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Soldier" as @s1
+card p1 battlefield "Stand-in Plains" as @w1
+card p1 battlefield "Stand-in Plains" as @w2
+card p1 battlefield "Stand-in Plains" as @w3
+card p2 battlefield "Stand-in Bear" as @blocker
+card p2 battlefield "Stand-in Soldier" as @s2
+card p2 battlefield "Stand-in Mire" as @b1
+card p2 battlefield "Stand-in Mire" as @b2
+card p2 battlefield "Stand-in Mire" as @b3
+card p2 hand "Stand-in Kill" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s1 p2
+
+[expect]
+stack 1
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered target @blocker
+
+[actions]
+p1 choose target @blocker
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @b1
+p2 activate @b2
+p2 activate @b3
+p2 cast @kill target @s1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s1 graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @blocker
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @s2 p3
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+untapped @blocker

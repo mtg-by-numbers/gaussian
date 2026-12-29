@@ -1,0 +1,94 @@
+# CR 602.2b, 302.6 (ruling 2024-07-26): a real {3} 6/6 Vehicle (Oracle id
+# 0d81ea20-5e7d-4eea-b0ba-fe688f27df94) animates by tapping two untapped tokens
+# its controller controls. With only one token and one nontoken creature, the
+# ability is not offered; after two summoning-sick tokens are present on an
+# opponent's turn, tapping both animates the Vehicle into a 6/6 blocker that
+# kills p2's attacking 2/2. Four seats.
+scenario real-std-tap-two-sick-tokens-animate-vehicle-block-0d81ea20-a2
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated vehicle tokens block
+def "Stand-in Tumbler" oracle 0d81ea20-5e7d-4eea-b0ba-fe688f27df94
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Alarm" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Stand-in Tumbler" as @veh
+card p1 battlefield "Stand-in Bear" as @nontok
+card p1 battlefield "Stand-in Bear" as @t0 token
+card p1 hand "Stand-in Alarm" as @alarm
+card p2 battlefield "Stand-in Bear" as @atk
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{W}
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @veh 1
+
+[actions]
+p1 cast @alarm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @s1 "1/1 Soldier"
+token @s2 "1/1 Soldier"
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @veh 1
+
+[actions]
+p1 activate @veh ability 1
+p1 choose @s1
+p1 choose @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @veh 6
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @atk p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @veh @atk
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @atk graveyard
+zone @veh battlefield
+life p1 40

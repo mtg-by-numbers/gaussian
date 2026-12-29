@@ -1,0 +1,78 @@
+# Four seats. CR 605.3b, 117.1d: a real {R}{G} 2/2 Raccoon Bard (Oracle id
+# 9d14c7bd-7802-401c-b02b-c7f3c51b007f) has a mana ability tapping to add {R}
+# or {G} without using the stack. A summoning-sick copy cannot activate it; an
+# untapped non-sick copy under p1 taps for {R} (ability 0) so a {R} instant
+# becomes castable while a {G} creature does not, and on p2's turn p2 taps a
+# copy for {G} (ability 1) to cast a {G} creature.
+scenario real-std-raccoon-bard-rg-mana-9d14c7bd-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer mana-ability creature red-green
+def "Stand-in Bard" oracle 9d14c7bd-7802-401c-b02b-c7f3c51b007f
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Stand-in Bard" as @b1
+card p1 battlefield "Stand-in Bard" as @b_sick sick
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Elf" as @elf
+card p2 battlefield "Stand-in Bard" as @b2
+card p2 hand "Stand-in Elf" as @p2_elf
+card p2 hand "Stand-in Bolt" as @p2_bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @b1 0
+not-offered activate @b_sick 0
+
+[actions]
+p1 activate @b1 ability 0
+
+[expect]
+tapped @b1
+count p1 stack 0
+pool p1 1
+castable @bolt
+not-castable @elf
+not-offered activate @b1 0
+
+[actions]
+p1 cast @bolt target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @b2 ability 1
+
+[expect]
+tapped @b2
+count p2 stack 0
+pool p2 1
+castable @p2_elf
+not-castable @p2_bolt
+
+[actions]
+p2 cast @p2_elf
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2_elf battlefield
+pool p2 0

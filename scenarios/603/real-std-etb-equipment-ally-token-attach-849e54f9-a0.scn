@@ -1,0 +1,84 @@
+# Four seats. CR 603.3, 113.7a (ruling 2025-10-02): a real {2} Equipment
+# (Oracle id 849e54f9-7662-4186-859c-e4f52afbccac) triggers on entering to
+# create a 1/1 white Ally creature token and attach itself to that token,
+# boosting it to 2/1. On the first copy, the token is created and equipped as a
+# 2/1 Ally; on a second copy, p2 destroys the Equipment in response to the ETB
+# trigger and the trigger still creates an unequipped 1/1 white Ally token.
+scenario real-std-etb-equipment-ally-token-attach-849e54f9-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb equipment token attach source-gone
+def "Stand-in Blade" oracle 849e54f9-7662-4186-859c-e4f52afbccac
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+
+[setup]
+card p1 hand "Stand-in Blade" as @eq1
+card p1 hand "Stand-in Blade" as @eq2
+card p2 hand "Stand-in Shatter" as @shatter
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}
+mana p2 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @ally1 "Ally"
+attached @eq1 @ally1
+power @ally1 2
+toughness @ally1 1
+
+[actions]
+p1 cast @eq2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq2 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 cast @shatter target @eq2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @eq2 graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @ally2 "1/1 Ally"
+power @ally2 1
+toughness @ally2 1

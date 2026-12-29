@@ -1,0 +1,51 @@
+# Four seats. CR 106.6, 605.3b: a real {1}{G} artifact (Oracle id
+# 78b6dd40-c182-4037-a4d3-9fd012b2c584) taps to add one mana of any colour
+# restricted to casting a creature spell. Adding {G} does not use the stack,
+# cannot pay for a {G} instant, and with {1} generic pays for a {1}{G} creature
+# spell.
+scenario real-std-heirloom-creature-only-any-color-mana-78b6dd40-a0
+cites 106.6 605.3b
+source cr-rule 106.6
+seats 4
+format commander
+tag oracle mana restriction creature-spell multiplayer
+def "Stand-in Relic" oracle 78b6dd40-c182-4037-a4d3-9fd012b2c584
+def "Stand-in Pump" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Relic" as @rel
+card p1 battlefield "Stand-in Bear" as @target
+card p1 hand "Stand-in Pump" as @inst
+card p1 hand "Stand-in Bear" as @bear
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @rel 4
+
+[actions]
+p1 activate @rel ability 4
+
+[expect]
+tapped @rel
+stack 0
+pool p1 2
+not-castable @inst
+castable @bear
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+pool p1 0

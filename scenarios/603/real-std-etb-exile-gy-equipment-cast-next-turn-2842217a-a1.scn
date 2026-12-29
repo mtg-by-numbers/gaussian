@@ -1,0 +1,89 @@
+# CR 603.3: a real {3}{R}{R} 5/5 flying God (Oracle id
+# 2842217a-173e-4879-8b25-fefe2fc1123f) triggers on entry to exile target
+# Equipment, instant, or sorcery card from p1's graveyard and allow playing it
+# until the end of p1's next turn. Only the Equipment (not a creature or land)
+# is offered; across p2-p4 turns onto p1's next turn, p1 casts the exiled
+# Equipment from exile and triggers the God's noncreature damage ability. Four
+# seats.
+scenario real-std-etb-exile-gy-equipment-cast-next-turn-2842217a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters exile graveyard impulse
+def "Stand-in God" oracle 2842217a-173e-4879-8b25-fefe2fc1123f
+def "Stand-in Gear" oracle 15febce7-8320-4591-9535-ef11c8adecc2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in God" as @god
+card p1 graveyard "Stand-in Gear" as @eq
+card p1 graveyard "Stand-in Bear" as @cr
+card p1 graveyard "Stand-in Wood" as @land
+card p1 battlefield "Stand-in Fen" as @f1
+card p1 battlefield "Stand-in Fen" as @f2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @god
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @eq
+not-offered choose @cr
+not-offered choose @land
+
+[actions]
+p1 choose @eq
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @eq as impulse pay @f1 pay @f2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @god
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq battlefield
+attached @eq @god

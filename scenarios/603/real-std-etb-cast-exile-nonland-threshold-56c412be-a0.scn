@@ -1,0 +1,71 @@
+# Four seats. CR 603.3: a real {2}{U}{B} 4/2 Human Warlock (Oracle id
+# 56c412be-daab-4461-931f-1e2ea8ecd75d) triggers on entry if cast to make
+# target opponent reveal their hand and exile a nonland card of its
+# controller's choice, which its controller may cast with mana of any type
+# once threshold is met. Only the nonland card in p2's hand is offered (not
+# the basic land), and with seven cards in p1's graveyard p1 casts the exiled
+# red instant using green mana.
+scenario real-std-etb-cast-exile-nonland-threshold-56c412be-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb hand exile threshold multiplayer
+def "Stand-in Warlock" oracle 56c412be-daab-4461-931f-1e2ea8ecd75d
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Warlock" as @war
+card p1 graveyard "Stand-in Bear" x 7
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 hand "Stand-in Peak" as @land
+mana p1 {2}{U}{B}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @war
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bolt
+not-offered choose @land
+
+[actions]
+p1 choose @bolt
+
+[expect]
+zone @bolt exile
+zone @land hand
+castable-as @bolt held-any
+
+[actions]
+p1 cast @bolt as held-any target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @bolt graveyard

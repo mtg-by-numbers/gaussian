@@ -1,0 +1,125 @@
+# Four seats. CR 603.3 (rulings 2024-04-12): a real {G}{W}{U} 3/3 legendary
+# Faerie Rogue (Oracle id afacc200-16ff-40f3-9d43-268438131d24) triggers
+# whenever its controller casts a spell from anywhere other than hand, letting
+# them cast a permanent spell of equal or lesser mana value from hand without
+# paying its mana cost, or else put a land from hand onto the battlefield.
+# After playing a land for the turn, casting a MV 5 flashback sorcery from
+# graveyard offers a MV 4 artifact (not a MV 6 one) for free; casting a second
+# flashback sorcery and declining a MV 2 creature puts a second land onto the
+# battlefield despite the turn's land drop already being used.
+scenario real-std-cast-not-hand-free-perm-or-land-afacc200-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger cast-from-graveyard free-cast land-drop
+def "Stand-in Rogue" oracle afacc200-16ff-40f3-9d43-268438131d24
+def "Stand-in Flash" oracle 2b947703-751a-4d95-b5de-e2d6b1fcb502
+def "Stand-in Art4" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Stand-in Art6" oracle 04ea21b3-084b-4746-9b49-99b6ef4f0885
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 graveyard "Stand-in Flash" as @fb1
+card p1 graveyard "Stand-in Flash" as @fb2
+card p1 hand "Stand-in Grove" as @land0
+card p1 hand "Stand-in Grove" as @land1
+card p1 hand "Stand-in Art4" as @art4
+card p1 hand "Stand-in Art6" as @art6
+card p1 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {8}{R}{R}{R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land0
+
+[expect]
+zone @land0 battlefield
+
+[actions]
+p1 cast @fb1 as flashback
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art4
+offered choose @bear
+not-offered choose @art6
+
+[actions]
+p1 choose @art4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @art4 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fb1 exile
+stack 0
+
+[actions]
+p1 cast @fb2 as flashback
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+not-offered choose @art6
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @land1
+
+[actions]
+p1 choose @land1
+
+[expect]
+zone @land1 battlefield
+zone @bear hand
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fb2 exile
+stack 0

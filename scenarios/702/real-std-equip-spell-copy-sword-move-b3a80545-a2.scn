@@ -1,0 +1,84 @@
+# Four seats. CR 702.6a (ruling 2024-04-12): a real {3} Equipment (Oracle id
+# b3a80545-9a8a-46b2-9d8c-b0d66fb68a5d) has Equip {2}, which activates only as a
+# sorcery targeting a creature its controller controls. It cannot activate while
+# a spell is on the stack or on p2's turn, cannot target an opponent's
+# creature, and moving it from one creature to another transfers the +2/+2
+# bonus.
+scenario real-std-equip-spell-copy-sword-move-b3a80545-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle standard multiplayer equip sorcery-speed reattach
+def "Stand-in Blade" oracle b3a80545-9a8a-46b2-9d8c-b0d66fb68a5d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bell" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @blade
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bell" as @bell
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Bear" as @opp
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target p3
+
+[expect]
+stack 1
+not-offered activate @blade 0
+offered activate @bell 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @blade 0
+
+[actions]
+p1 activate @blade ability 0
+
+[expect]
+offered target @b1
+offered target @b2
+not-offered target @opp
+
+[actions]
+p1 choose target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @b1
+power @b1 4
+toughness @b1 4
+power @b2 2
+
+[actions]
+p1 activate @blade ability 0 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @b2
+power @b1 2
+toughness @b1 2
+power @b2 4
+toughness @b2 4
+not-offered activate @blade 0

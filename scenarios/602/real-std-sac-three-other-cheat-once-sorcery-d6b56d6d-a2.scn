@@ -1,0 +1,72 @@
+# Four seats. CR 602.2b, 602.5b, 602.5d: a real 5/5 legendary Dragon (Oracle
+# id d6b56d6d-e2f6-47f5-a9d1-cd0e17f94a0d) sacrifices three other creatures as
+# a sorcery once each turn to optionally put a creature card from hand onto the
+# battlefield. Not offered during combat, it sacrifices three Bears in main2
+# to put a 7/7 creature into play without casting, and even with three more
+# Bears left cannot activate a second time that turn.
+scenario real-std-sac-three-other-cheat-once-sorcery-d6b56d6d-a2
+cites 602.2b 602.5b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice sorcery-only once-per-turn multiplayer
+def "Stand-in Dragon" oracle d6b56d6d-e2f6-47f5-a9d1-cd0e17f94a0d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @drag
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bear" as @b3
+card p1 battlefield "Stand-in Bear" as @b4
+card p1 battlefield "Stand-in Bear" as @b5
+card p1 battlefield "Stand-in Bear" as @b6
+card p1 hand "Stand-in Centaur" as @giant
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+not-offered activate @drag 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+offered activate @drag 0
+
+[actions]
+p1 activate @drag ability 0 sacrifice @b1 sacrifice @b2 sacrifice @b3
+
+[expect]
+zone @b1 graveyard
+zone @b2 graveyard
+zone @b3 graveyard
+zone @giant hand
+count p1 stack 1
+not-offered activate @drag 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @giant
+
+[expect]
+zone @giant battlefield
+not-offered activate @drag 0

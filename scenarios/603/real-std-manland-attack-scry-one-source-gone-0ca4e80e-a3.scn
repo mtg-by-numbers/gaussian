@@ -1,0 +1,76 @@
+# CR 603.3, 113.7a: a real UR manland (Oracle id
+# 0ca4e80e-c19c-4b74-b531-c5a4dc5a8ba9) animates into a 2/1 Elemental and
+# triggers on attack to scry 1. Animated and attacking p2, destroying the
+# animated land in response to its attack trigger does not stop resolution:
+# p1 still scries 1 and bottoms the top card so the second card moves on top.
+# Four seats.
+scenario real-std-manland-attack-scry-one-source-gone-0ca4e80e-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack scry
+def "Stand-in Manland" oracle 0ca4e80e-c19c-4b74-b531-c5a4dc5a8ba9
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Manland" as @land
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Doom" as @kill
+card p2 battlefield "Stand-in Fen" as @f1
+card p2 battlefield "Stand-in Fen" as @f2
+card p2 battlefield "Stand-in Fen" as @f3
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{R}
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @land p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @land pay @f1 pay @f2 pay @f3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+
+[actions]
+p1 choose @top1
+
+[expect]
+library p1 @top2

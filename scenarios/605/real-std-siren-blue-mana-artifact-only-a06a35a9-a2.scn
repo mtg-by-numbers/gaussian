@@ -1,0 +1,81 @@
+# Four seats. CR 605.3b, 117.1d (ruling 2023-11-10): a real {1}{U} 1/2 flying
+# vigilance artifact creature (Oracle id a06a35a9-a23e-4a0a-90bc-84e7a52d2cef)
+# taps without using the stack to add {U} spendable only to cast an artifact
+# spell or activate an ability of an artifact source. A summoning-sick copy
+# cannot activate it; p1's untapped copy produces {U} that makes a {1} artifact
+# castable while a {U} instant stays uncastable. On p2's turn, p2 uses that
+# restricted {U} to activate an artifact's {1} filter ability.
+scenario real-std-siren-blue-mana-artifact-only-a06a35a9-a2
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer mana-ability restricted artifact-only
+def "Stand-in Siren" oracle a06a35a9-a23e-4a0a-90bc-84e7a52d2cef
+def "Stand-in Coat" oracle a54fb3de-0581-461e-be33-dc4f4d16a33e
+def "Stand-in Lens" oracle 80433c2c-5196-42e0-b9fa-d7b12783f5fd
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Siren" as @s1
+card p1 battlefield "Stand-in Siren" as @s_sick sick
+card p1 hand "Stand-in Coat" as @art
+card p1 hand "Stand-in Cantrip" as @inst
+card p2 battlefield "Stand-in Siren" as @s2
+card p2 battlefield "Stand-in Lens" as @p2_lens
+card p2 hand "Stand-in Bolt" as @p2_bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s1 0
+not-offered activate @s_sick 0
+
+[actions]
+p1 activate @s1 ability 0
+
+[expect]
+tapped @s1
+count p1 stack 0
+pool p1 1
+castable @art
+not-castable @inst
+not-offered activate @s1 0
+
+[actions]
+p1 cast @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @art battlefield
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @s2 ability 0
+p2 activate @p2_lens ability 3
+
+[expect]
+tapped @s2
+tapped @p2_lens
+pool p2 1
+castable @p2_bolt
+
+[actions]
+p2 cast @p2_bolt target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 37
+pool p2 0

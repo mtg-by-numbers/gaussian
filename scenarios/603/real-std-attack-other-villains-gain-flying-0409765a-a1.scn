@@ -1,0 +1,77 @@
+# CR 603.3, 611.2c: a real {5}{U/B} 4/6 flying Villain (Oracle id
+# 0409765a-bbb4-465e-99b3-3687bffc3cf9) triggers on attack to grant other
+# Villains its controller controls flying until end of turn. When it attacks,
+# p1's other Villain gains flying and evades a ground blocker, while p1's
+# non-Villain and p2's Villain do not gain flying; on the next turn the granted
+# flying has expired. Four seats.
+scenario real-std-attack-other-villains-gain-flying-0409765a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack flying
+def "Stand-in Flier" oracle 0409765a-bbb4-465e-99b3-3687bffc3cf9
+def "Stand-in Cat" oracle 976db753-9887-448a-8e67-ec7937b6505c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Flier" as @boss
+card p1 battlefield "Stand-in Cat" as @ally_v
+card p1 battlefield "Stand-in Bear" as @ally_b
+card p2 battlefield "Stand-in Cat" as @foe_v
+card p2 battlefield "Stand-in Bear" as @foe_b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @boss p2
+p1 attack @ally_v p2
+p1 attack @ally_b p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @ally_v flying
+not-keyword @ally_b flying
+not-keyword @foe_v flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @foe_b @ally_v
+offered block @foe_b @ally_b
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @ally_v flying

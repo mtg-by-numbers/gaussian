@@ -1,0 +1,60 @@
+# Four seats. CR 602.1c (ruling 2024-02-02): a real {2}{U} Equipment (Oracle id
+# 73b8adea-1786-44fc-b190-bf240b07f5b6) cloaks the top card of its controller's
+# library and attaches to it on entry, and pays {1}{U} to return itself to its
+# owner's hand. Activating the bounce ability in response to its own entry
+# trigger returns the Equipment to hand while the trigger still resolves to
+# cloak the top card as an unequipped face-down 2/2 with ward {2}.
+scenario real-std-cloak-coat-bounce-in-response-to-etb-73b8adea-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated bounce cloak equipment multiplayer
+def "Stand-in Coat" oracle 73b8adea-1786-44fc-b190-bf240b07f5b6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Coat" as @coat
+mana p1 {3}{U}{U}
+card p1 library "Stand-in Bear" as @top
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @coat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @coat battlefield
+stack 1
+offered activate @coat 0
+
+[actions]
+p1 activate @coat ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @coat hand
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+face-down @top
+stats @top 2 2
+has-keyword @top ward

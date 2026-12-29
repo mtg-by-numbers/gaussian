@@ -1,0 +1,64 @@
+# Four seats. CR 614.1c, 122.1a: a real {2}{B} 2/1 flying Bird (Oracle id
+# 99da512c-e222-4e5c-aa64-a276ed9ebe87) enters with a +1/+1 counter on it if a
+# creature died this turn. Casting a first copy before any creature has died
+# puts it onto the battlefield as a 2/1 with zero counters. After p1 destroys
+# p2's 2/2 with a burn spell, casting a second copy puts it onto the
+# battlefield with one +1/+1 counter as a 3/2.
+scenario real-std-bird-enters-counter-if-died-99da512c-a1
+cites 614.1c 122.1a
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle standard multiplayer replacement enters-with-counter morbid
+def "Stand-in Bird" oracle 99da512c-e222-4e5c-aa64-a276ed9ebe87
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Bird" as @b1
+card p1 hand "Stand-in Bird" as @b2
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{B}{B}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 battlefield
+counter @b1 +1/+1 0
+power @b1 2
+toughness @b1 1
+
+[actions]
+p1 cast @bolt target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+
+[actions]
+p1 cast @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 battlefield
+counter @b2 +1/+1 1
+power @b2 3
+toughness @b2 2

@@ -1,0 +1,84 @@
+# Four seats. CR 603.3 (ruling 2026-03-20): a real {R}{R/W}{W} 3/2 first-strike
+# Dwarf Cleric (Oracle id a02f9f42-4c3a-4a97-8667-68ba4617f193) triggers on
+# entering to exile target noncreature, nonland card from its controller's
+# graveyard and allow casting it until the end of their next turn. Targeting
+# offers an instant in graveyard and neither a creature nor a land; left uncast
+# on turn 1, the exiled instant remains castable on p1's next turn and deals 3
+# damage to p2.
+scenario real-std-etb-exile-gy-spell-next-turn-a02f9f42-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb exile graveyard impulse
+def "Stand-in Cleric" oracle a02f9f42-4c3a-4a97-8667-68ba4617f193
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Cleric" as @cleric
+card p1 graveyard "Stand-in Bolt" as @gy_inst
+card p1 graveyard "Stand-in Bear" as @gy_crea
+card p1 graveyard "Stand-in Wood" as @gy_land
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}{R}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cleric
+p1 choose 0
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cleric battlefield
+offered target @gy_inst
+not-offered target @gy_crea
+not-offered target @gy_land
+
+[actions]
+p1 choose target @gy_inst
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gy_inst exile
+castable-impulse @gy_inst
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+castable-impulse @gy_inst
+
+[actions]
+p1 activate @r1
+p1 cast @gy_inst as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @gy_inst graveyard

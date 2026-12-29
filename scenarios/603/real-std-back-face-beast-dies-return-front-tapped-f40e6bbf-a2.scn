@@ -1,0 +1,50 @@
+# Four seats. CR 603.3, 712.14 (rulings 2025-06-06): the back face of a real
+# transforming legendary Assassin (Oracle id f40e6bbf-1fed-4ec5-869d-18c2dd396d14)
+# is a 3/2 Werewolf Beast that triggers when it dies to return to the
+# battlefield tapped and front face up. Killed by p2's Bolt on p2's turn, it
+# goes to the graveyard, triggers, and returns tapped as the 2/2 front-face
+# Assassin.
+scenario real-std-back-face-beast-dies-return-front-tapped-f40e6bbf-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger dies dfc return-tapped front-face multiplayer
+def "Stand-in Beast" oracle f40e6bbf-1fed-4ec5-869d-18c2dd396d14
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @bst back-face
+card p2 hand "Stand-in Bolt" as @bolt
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bolt
+p2 choose target @bst
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bst graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bst battlefield
+tapped @bst
+power @bst 2
+toughness @bst 2
+subtype @bst Assassin

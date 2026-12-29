@@ -1,0 +1,77 @@
+# Four seats. CR 603.3: a real {2}{G} 2/4 Elf Druid (Oracle id
+# 5bd06f9e-9a42-455d-ad26-24bc04e51c7c) triggers on entry to optionally discard
+# a card and search its controller's library for a creature card if they do.
+# Declining on a first copy leaves hand intact and skips searching; accepting
+# on a second copy discards a card and offers only a creature card in the
+# library (not an instant), putting it revealed into hand.
+scenario real-std-etb-may-discard-search-creature-5bd06f9e-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb discard search creature multiplayer
+def "Stand-in Druid" oracle 5bd06f9e-9a42-455d-ad26-24bc04e51c7c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Druid" as @d1
+card p1 hand "Stand-in Druid" as @d2
+card p1 hand "Stand-in Bolt" as @disc
+mana p1 {4}{G}{G}
+card p1 library "Stand-in Bear" as @cr
+card p1 library "Stand-in Bolt" as @inst
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+zone @disc hand
+zone @cr library
+
+[actions]
+p1 cast @d2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @disc
+
+[expect]
+decision p1 choose
+offered choose @cr
+not-offered choose @inst
+offered choose done
+
+[actions]
+p1 choose @cr
+
+[expect]
+zone @disc graveyard
+zone @cr hand
+known-to @cr p2

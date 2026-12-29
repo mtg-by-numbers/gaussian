@@ -1,0 +1,80 @@
+# Four seats. CR 603.3: a real {7} colourless planeswalker (Oracle id
+# 5c58353a-fd60-4528-bf0d-669626cda0b2) triggers whenever its controller casts
+# a colourless spell to exile up to one target permanent that is one or more
+# colours. Casting a green creature does not trigger it; casting a colourless
+# artifact triggers, refuses a colourless permanent as target, and exiles p2's
+# green creature, while a second colourless spell may choose zero targets.
+scenario real-std-cast-colorless-exile-colored-perm-5c58353a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger cast colourless exile multiplayer
+def "Stand-in Walker" oracle 5c58353a-fd60-4528-bf0d-669626cda0b2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 7
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Bauble" as @cless
+card p1 hand "Stand-in Bear" as @green
+card p1 hand "Stand-in Bauble" as @a1
+card p1 hand "Stand-in Bauble" as @a2
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @green
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a1
+
+[expect]
+decision p1 choose
+offered target @foe
+not-offered target @cless
+not-offered target @pw
+
+[actions]
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe exile
+zone @cless battlefield
+
+[actions]
+p1 cast @a2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a2 battlefield
+zone @green battlefield

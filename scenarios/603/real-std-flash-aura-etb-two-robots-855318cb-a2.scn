@@ -1,0 +1,73 @@
+# Four seats. CR 603.3, 113.7a: a real {4}{U} Flash Aura (Oracle id
+# 855318cb-9382-4183-87c7-93bdfac86431) triggers on entering to create two 1/1
+# colorless Robot artifact creature tokens with flying. Cast with Flash on p2's
+# turn enchanting p1's creature, the ETB trigger goes on the stack; even when
+# p2 destroys the enchanted creature in response so the Aura goes to the
+# graveyard as a state-based action before the trigger resolves, the trigger
+# still resolves and creates both 1/1 flying Robot artifact creature tokens.
+scenario real-std-flash-aura-etb-two-robots-855318cb-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb flash aura tokens source-gone
+def "Stand-in Harness" oracle 855318cb-9382-4183-87c7-93bdfac86431
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Harness" as @aura
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 hand "Stand-in Kill" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}
+mana p2 {1}{B}{B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @aura target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aura battlefield
+attached @aura @ally
+power @ally 4
+toughness @ally 4
+stack 1
+
+[actions]
+p2 cast @kill target @ally
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ally graveyard
+zone @aura graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+token @r1 "1/1 Robot"
+token @r2 "1/1 Robot"
+has-type @r1 artifact
+has-type @r1 creature
+has-keyword @r1 flying
+has-keyword @r2 flying
+tokens p1 2 artifact

@@ -1,0 +1,46 @@
+# Four seats. CR 614.5 (rulings 2025-06-06): a real blue legendary artifact
+# (Oracle id f8d2a94f-7be1-4b17-8556-398dde531360) replaces any opponent's
+# milling of one or more cards with milling that many plus four instead. When
+# p1's own upkeep mill-3 resolves, p1 mills only 3 cards; when p2's upkeep
+# mill-3 resolves, p2 mills 3 + 4 = 7 cards instead.
+scenario real-std-crystal-replace-opp-mill-plus-four-f8d2a94f-a1
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag oracle replacement mill opponent multiplayer
+def "Stand-in Crystal" oracle f8d2a94f-7be1-4b17-8556-398dde531360
+def "Stand-in Miller" oracle d73913ea-44d0-408f-9f8b-8e91843f2826
+
+[setup]
+card p1 battlefield "Stand-in Crystal" as @crys
+card p1 battlefield "Stand-in Miller" as @p1m
+card p2 battlefield "Stand-in Miller" as @p2m
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 3
+count p1 library 7
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 graveyard 7
+count p2 library 3

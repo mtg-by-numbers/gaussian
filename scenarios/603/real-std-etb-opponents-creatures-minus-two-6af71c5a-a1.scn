@@ -1,0 +1,61 @@
+# Four seats. CR 603.3: a real {4}{U}{B} 4/4 vigilance legendary Avatar
+# (Oracle id 6af71c5a-2c1b-4120-b3c9-c3c70d94a5c9) triggers on entry to give
+# creatures opponents control -2/-2 until end of turn, and puts a +1/+1 counter
+# on itself whenever an opponent's creature dies. Casting it leaves p1's own
+# 2/2 untouched, kills p2's 2/2 (growing it to 5/5), and shrinks p3's 4/4 to
+# 2/2.
+scenario real-std-etb-opponents-creatures-minus-two-6af71c5a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb debuff dies counter multiplayer
+def "Stand-in Avatar" oracle 6af71c5a-2c1b-4120-b3c9-c3c70d94a5c9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Beast" oracle 51af8662-07e6-4771-8ff2-c54364987698
+
+[setup]
+card p1 hand "Stand-in Avatar" as @av
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Bear" as @p2b
+card p3 battlefield "Stand-in Beast" as @p3b
+mana p1 {4}{U}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @av
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @av battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own battlefield
+power @own 2
+toughness @own 2
+zone @p2b graveyard
+zone @p3b battlefield
+power @p3b 1
+toughness @p3b 1
+counter @av +1/+1 1
+power @av 5
+toughness @av 5

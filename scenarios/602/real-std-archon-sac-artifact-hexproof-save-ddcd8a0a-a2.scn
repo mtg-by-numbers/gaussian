@@ -1,0 +1,68 @@
+# Four seats. CR 602.2b, 608.2b: a real 5/5 flying legendary Archon (Oracle
+# id ddcd8a0a-7ac3-4400-a16f-8bb5aa50994e) has an activated ability paying {1}
+# and sacrificing an artifact to gain vigilance, lifelink, or hexproof until
+# end of turn. In response to p2's removal spell, activating it by sacrificing
+# an artifact uses the stack, chooses hexproof on resolution, and causes p2's
+# removal to fizzle so the Archon survives.
+scenario real-std-archon-sac-artifact-hexproof-save-ddcd8a0a-a2
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice hexproof fizzle multiplayer
+def "Stand-in Archon" oracle ddcd8a0a-7ac3-4400-a16f-8bb5aa50994e
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Archon" as @arch
+card p1 battlefield "Stand-in Bauble" as @art
+card p2 hand "Stand-in Murder" as @murd
+mana p1 {1}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @murd
+p2 choose target @arch
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @arch 0
+
+[actions]
+p1 activate @arch ability 0 sacrifice @art
+
+[expect]
+zone @art graveyard
+pool p1 0
+count p1 stack 1
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @murd graveyard
+zone @arch battlefield
+count p2 stack 0

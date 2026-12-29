@@ -1,0 +1,70 @@
+# CR 603.4: a real {5}{U}{B} 4/8 Villain (Oracle id
+# 2fecfbef-e521-4025-94ea-451c9abde3de) triggers at p1's end step if p1 has
+# fewer than eight cards in hand to draw cards equal to the difference.
+# Entering p1's end step with 6 cards triggers it; casting an instant in
+# response drops p1's hand to 5 so resolution draws 3 cards (not 2) to reach 8,
+# and p2's end step does not trigger it. Four seats.
+scenario real-std-end-step-draw-to-eight-recounts-after-instant-2fecfbef-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger intervening-if end-step draw
+def "Stand-in Planner" oracle 2fecfbef-e521-4025-94ea-451c9abde3de
+def "Stand-in Unsum" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Isl" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Planner" as @doc sick
+card p1 battlefield "Stand-in Isl" as @i1
+card p1 hand "Stand-in Unsum" as @unsum
+card p1 hand "Stand-in Wood" x 5
+card p1 library "Stand-in Wood" as @d1
+card p1 library "Stand-in Wood" as @d2
+card p1 library "Stand-in Wood" as @d3
+card p1 library "Stand-in Wood" as @d4
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Bear" as @p2bear tapped
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+count p1 hand 6
+
+[actions]
+p1 activate @i1
+p1 cast @unsum target @p2bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2bear hand
+count p1 hand 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 8
+zone @d3 hand
+zone @d4 library
+
+[actions]
+p1 pass-to p2 end
+
+[expect]
+count p1 stack 0

@@ -1,0 +1,118 @@
+# Four seats. CR 603.3: a real {2}{U} 4/4 flying Vehicle (Oracle id
+# 8aab9181-c306-471a-8061-9a7a7654dab5) triggers whenever its controller draws
+# their second card each turn to create a 1/1 colorless Thopter artifact
+# creature token with flying. On p1's turn, the first draw does not trigger it,
+# the second draw puts the trigger on the stack and creates a 1/1 flying
+# Thopter, and a third draw does not trigger it again. On p2's turn, drawing
+# two cards triggers it again for a second 1/1 flying Thopter.
+scenario real-std-vehicle-second-draw-thopter-8aab9181-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger second-draw token thopter
+def "Stand-in Ship" oracle 8aab9181-c306-471a-8061-9a7a7654dab5
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Ship" as @ship
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 hand "Stand-in Cantrip" as @c1
+card p1 hand "Stand-in Cantrip" as @c2
+card p1 hand "Stand-in Cantrip" as @c3
+card p1 hand "Stand-in Cantrip" as @c4
+card p1 hand "Stand-in Cantrip" as @c5
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tokens p1 0 creature
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t1 "1/1 Thopter"
+has-keyword @t1 flying
+tokens p1 1 creature
+
+[actions]
+p1 cast @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tokens p1 1 creature
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @u1
+p1 activate @u2
+p1 cast @c4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tokens p1 1 creature
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+token @t2 "1/1 Thopter"
+has-keyword @t2 flying
+tokens p1 2 creature

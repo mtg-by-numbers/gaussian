@@ -1,0 +1,81 @@
+# Four seats. CR 603.3, 301.5c: a real white Equipment (Oracle id
+# ffa3b20b-d77b-43d5-86ac-6a591df1877f) triggers on entry to create a 2/2
+# colorless Robot artifact creature token and attach itself to it, granting
+# +1/+2 and flying. Copy 1 creates the token and attaches to make a 3/4 flying
+# Robot; when p2 bounces copy 2 in response to its entry trigger, the trigger
+# still creates a 2/2 Robot that cannot be equipped and lacks flying.
+scenario real-std-equip-etb-robot-token-attach-and-source-gone-ffa3b20b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters equipment token attach source-gone multiplayer
+def "Stand-in Equip" oracle ffa3b20b-d77b-43d5-86ac-6a591df1877f
+def "Stand-in Bounce" oracle 2fa763ad-4d94-4c3a-a099-13ac22c09ce4
+
+[setup]
+card p1 hand "Stand-in Equip" as @e1
+card p1 hand "Stand-in Equip" as @e2
+card p2 hand "Stand-in Bounce" as @bnc
+mana p1 {8}{W}{W}
+mana p2 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e1 battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @rob1 "3/4 Robot"
+power @rob1 3
+toughness @rob1 4
+has-keyword @rob1 flying
+
+[actions]
+p1 cast @e2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @bnc
+p2 choose target @e2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @e2 hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @rob2 "2/2 Robot"
+power @rob2 2
+toughness @rob2 2
+not-keyword @rob2 flying
+count p1 battlefield 3

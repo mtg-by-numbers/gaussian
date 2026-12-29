@@ -1,0 +1,77 @@
+# Four seats. CR 603.4, 603.3 (rulings 2026-01-27): a real {B/R}{B/R} 3/2
+# legendary creature (Oracle id 86ef86de-104f-4eae-a2db-893b50e95ad7) triggers
+# whenever any player casts a spell if less mana was spent to cast it than its
+# mana value, dealing 3 damage to that player before the spell resolves. When
+# p2 casts a {U/P} sorcery (mana value 1) paying {U}, 1 mana equals mana value
+# 1 so the intervening-if fails and it does not trigger. When p2 casts a second
+# copy paying 2 life (0 mana spent < mana value 1), the trigger goes on the
+# stack above the spell and deals 3 damage to p2 before the sorcery resolves.
+scenario real-std-less-mana-spent-deals-three-86ef86de-a2
+cites 603.4 603.3
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle standard multiplayer trigger intervening-if mana-spent damage
+def "Stand-in Pair" oracle 86ef86de-104f-4eae-a2db-893b50e95ad7
+def "Stand-in Probe" oracle 1d67f5ff-1fce-45e5-b6a1-416c569351e2
+
+[setup]
+card p1 battlefield "Stand-in Pair" as @pair
+card p2 hand "Stand-in Probe" as @paid_u
+card p2 hand "Stand-in Probe" as @paid_life
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {U}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @paid_u
+p2 choose 0
+p2 choose target p3
+
+[expect]
+stack 1
+life p2 40
+pool p2 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 40
+count p2 stack 0
+
+[actions]
+p2 cast @paid_life
+p2 choose 1
+p2 choose target p3
+
+[expect]
+stack 2
+life p2 38
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 35
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+life p2 35

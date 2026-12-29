@@ -1,0 +1,88 @@
+# Four seats. CR 602.5d, 702.6a (ruling 2025-06-06): a real {2}{U} Equipment
+# with job select (Oracle id 4bf589ed-58f8-40ad-bcee-50cb99da02ca) creates a
+# 1/1 Hero token on entry and attaches to it, granting +1/+1, Rogue, and a
+# combat-damage draw trigger, and has Equip {4}. Equipping is sorcery-only
+# (not offered on p2's turn) and moves the Equipment from the Hero token onto
+# another creature p1 controls (not an opponent's creature), reverting the Hero
+# to 1/1 and making the new creature a 3/3 Rogue.
+scenario real-std-job-select-equip-move-creature-4bf589ed-a2
+cites 602.1c 702.6a
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated equip sorcery-only equipment multiplayer
+def "Stand-in Knife" oracle 4bf589ed-58f8-40ad-bcee-50cb99da02ca
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Knife" as @eq
+card p1 battlefield "Stand-in Bear" as @own
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 battlefield "Stand-in Shore" as @u4
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {6}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @hero "Hero"
+attached @eq @hero
+power @hero 2
+toughness @hero 2
+subtype @hero Rogue
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0 target @own
+
+[expect]
+pool p1 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @own
+power @hero 1
+toughness @hero 1
+not-subtype @hero Rogue
+power @own 3
+toughness @own 3
+subtype @own Rogue
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @eq 0

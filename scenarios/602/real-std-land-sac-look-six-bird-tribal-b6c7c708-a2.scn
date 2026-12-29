@@ -1,0 +1,66 @@
+# Four seats. CR 602.2b, 608.1: a real white tribal land (Oracle id
+# b6c7c708-5212-4100-b954-b77855b27915) has a third activated ability
+# ({1}{W}, {T}, Sacrifice) that looks at the top six library cards, lets its
+# controller reveal a Bat, Bird, Mouse, or Rabbit into hand, and puts the rest
+# on the bottom in a random order. Activating on p2's turn sacrifices the land
+# as cost before resolution, offers a Bird while excluding a non-matching
+# creature, and puts the other five cards on the bottom of library.
+scenario real-std-land-sac-look-six-bird-tribal-b6c7c708-a2
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle standard multiplayer activated sacrifice-cost look-six tribal opponent-turn
+def "Stand-in Village" oracle b6c7c708-5212-4100-b954-b77855b27915
+def "Stand-in Bird" oracle 00ab9841-934f-4a66-a98d-68d01661b1c9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Village" as @land
+card p1 battlefield "Stand-in Plains" as @w1
+card p1 battlefield "Stand-in Plains" as @w2
+card p1 library "Stand-in Bear" as @bear
+card p1 library "Stand-in Bird" as @bird
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w1
+p1 activate @w2
+p1 activate @land ability 2
+
+[expect]
+zone @land graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bird
+not-offered choose @bear
+
+[actions]
+p1 choose @bird
+
+[expect]
+zone @bird hand
+zone @bear library
+count p1 library 7

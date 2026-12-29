@@ -1,0 +1,76 @@
+# CR 603.3, 603.12 (ruling 2025-02-07): a real {2}{R} 3/2 Berserker (Oracle id
+# 3b601721-90ca-45d3-9a3a-19c719799bfa) triggers on entry to optionally
+# sacrifice a creature or Vehicle; when sacrificed, a reflexive trigger
+# destroys target artifact an opponent controls. Sacrificing a noncreature
+# Vehicle on resolution fires the reflexive trigger offering only p2's artifact
+# (not p1's artifact) and destroys it. Four seats.
+scenario real-std-etb-sac-vehicle-reflexive-destroys-foe-artifact-3b601721-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters sacrifice vehicle reflexive destroy
+def "Stand-in Berserk" oracle 3b601721-90ca-45d3-9a3a-19c719799bfa
+def "Stand-in Veh" oracle 3284010f-aeb2-493e-9252-3b953a192a94
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Stand-in Berserk" as @berk
+card p1 battlefield "Stand-in Veh" as @veh
+card p1 battlefield "Stand-in Ring" as @own_art
+card p2 battlefield "Stand-in Ring" as @foe_art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @berk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @berk battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @veh
+offered choose @berk
+not-offered choose @own_art
+
+[actions]
+p1 choose @veh
+
+[expect]
+zone @veh graveyard
+decision p1 choose
+offered choose @foe_art
+not-offered choose @own_art
+
+[actions]
+p1 choose @foe_art
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe_art graveyard
+zone @own_art battlefield

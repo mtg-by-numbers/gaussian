@@ -1,0 +1,78 @@
+# CR 603.3, 508.1b (ruling 2026-06-29): a real {1}{B}{G} 5/3 trample Wolf
+# (Oracle id 372d7086-b7dc-4b6d-bdf6-e9ed9c995456) cannot attack unless p1
+# controls two or more other Wolves and triggers at p1's upkeep to create a
+# 2/2 Wolf token. With only one other Wolf, p1's upkeep trigger creates a
+# second Wolf token unlocking the attack; after declaring the 5/3 attacker, p2
+# kills the other Wolf yet the 5/3 remains attacking and deals 5 damage. Four
+# seats.
+scenario real-std-upkeep-wolf-token-unlocks-attack-stays-after-kill-372d7086-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger upkeep wolf token attack-restriction
+def "Stand-in Alpha" oracle 372d7086-b7dc-4b6d-bdf6-e9ed9c995456
+def "Stand-in Wolf" oracle a35c2e20-eb90-4132-b65f-be1fcb569819
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Alpha" as @alpha
+card p1 battlefield "Stand-in Wolf" as @w1 tapped
+card p2 battlefield "Stand-in Swamp" as @s1
+card p2 battlefield "Stand-in Swamp" as @s2
+card p2 battlefield "Stand-in Swamp" as @s3
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @w2 "2/2 Wolf"
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @alpha p2
+
+[actions]
+p1 attack @alpha p2
+p1 attack done
+p1 pass
+p2 activate @s1
+p2 activate @s2
+p2 activate @s3
+p2 cast @kill target @w1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w1 graveyard
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 35

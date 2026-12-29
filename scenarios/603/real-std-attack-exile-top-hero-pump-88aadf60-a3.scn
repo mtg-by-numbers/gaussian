@@ -1,0 +1,114 @@
+# Four seats. CR 603.3: a real {2}{R}{W} 3/4 legendary Hero with vigilance and
+# haste (Oracle id 88aadf60-91f9-4932-a2bc-63365a139d36) triggers whenever its
+# controller attacks to optionally exile the top card of their library, giving
+# itself +2/+1 until end of turn if it is a Hero card and allowing that card to
+# be played this turn. Attacking with two creatures puts only one trigger on
+# the stack; exiling a Hero card boosts it to 5/5 for combat damage and makes
+# the exiled Hero castable in main2. Next turn, attacking with only another
+# creature still triggers it, and exiling a non-Hero card grants no bonus.
+scenario real-std-attack-exile-top-hero-pump-88aadf60-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger attack exile hero impulse
+def "Stand-in Fighter" oracle 88aadf60-91f9-4932-a2bc-63365a139d36
+def "Stand-in Hero" oracle 002cd9b4-efce-429f-82cd-d37352d2e932
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Fighter" as @hero
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 library "Stand-in Hero" as @top_hero
+card p1 library "Stand-in Bear" as @draw_t2
+card p1 library "Stand-in Bear" as @top_nonhero
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hero p2
+p1 attack @ally p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @top_hero exile
+power @hero 5
+toughness @hero 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+life p3 38
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+castable-impulse @top_hero
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+
+[expect]
+power @hero 3
+toughness @hero 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ally p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @top_nonhero exile
+power @hero 3
+toughness @hero 4

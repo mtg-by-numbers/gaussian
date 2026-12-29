@@ -1,0 +1,87 @@
+# Four seats. CR 603.3, 603.4 (ruling 2026-08-21): a real 2/4 legendary
+# Merfolk (Oracle id e70bb7f8-8098-49c5-929c-68f63cd821c5) triggers whenever
+# its controller attacks if they activated a loyalty ability this turn,
+# untapping target attacking creature and making it unblockable this turn.
+# Attacking without activating a loyalty ability does not trigger it; next turn
+# after activating a planeswalker's loyalty ability, attacking triggers, untaps
+# the Bear, and stops p2's Bear from blocking it.
+scenario real-std-attack-if-loyalty-untap-unblockable-e70bb7f8-a0
+cites 603.3 603.4
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger attack intervening-if loyalty unblockable multiplayer
+def "Stand-in Noble" oracle e70bb7f8-8098-49c5-929c-68f63cd821c5
+def "Stand-in Walker" oracle cbd483b5-5554-43ed-a729-535d01b0d5d3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Noble" as @nob
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 3
+card p1 battlefield "Stand-in Bear" as @atk
+card p2 battlefield "Stand-in Bear" as @blk
+card p1 library "Stand-in Bear" as @draw1
+card p1 library "Stand-in Bear" as @draw2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p3
+
+[expect]
+count p1 stack 0
+tapped @atk
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 activate @pw ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @draw1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @atk
+
+[expect]
+count p1 stack 1
+tapped @atk
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @atk
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 38

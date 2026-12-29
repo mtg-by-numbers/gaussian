@@ -1,0 +1,63 @@
+# CR 614.1a, 122.6 (ruling 2024-11-08): a real {4}{G} enchantment (Oracle id
+# 01546b7d-a233-4176-8843-d732074dc5b6) doubles counters put on permanents its
+# controller controls by effects, including a planeswalker entering with loyalty
+# counters, but does NOT double loyalty counters added as the cost of a loyalty
+# ability. P1's loyalty-3 planeswalker enters with 6 loyalty counters, then its
+# +2 ability raises it to 8 (not 10), while p2's enters with 3. Four seats.
+scenario real-std-double-pw-entry-not-loyalty-cost-01546b7d-a1
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle multiplayer replacement counters planeswalker
+def "Stand-in Doubler" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Doubler" as @doubler
+card p1 hand "Stand-in Walker" as @pw1
+card p2 hand "Stand-in Walker" as @pw2
+card p2 battlefield "Stand-in Isle" as @u1
+card p2 battlefield "Stand-in Isle" as @u2
+card p2 battlefield "Stand-in Isle" as @u3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pw1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pw1 battlefield
+loyalty @pw1 6
+
+[actions]
+p1 activate @pw1 ability 0
+
+[expect]
+loyalty @pw1 8
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 cast @pw2 pay @u1 pay @u2 pay @u3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @pw2 battlefield
+loyalty @pw2 3

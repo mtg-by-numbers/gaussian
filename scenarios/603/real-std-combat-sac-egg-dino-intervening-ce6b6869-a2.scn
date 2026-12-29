@@ -1,0 +1,96 @@
+# Four seats. CR 603.3, 603.4 (ruling 2023-11-10): a real 5/3 Dinosaur (Oracle
+# id ce6b6869-e4d7-4156-b66d-57fc224e4b20) triggers at the beginning of its
+# controller's combat if they control an Egg to sacrifice an Egg and create a
+# 3/3 Dinosaur token (which gains haste from its static ability). With two Eggs
+# out, p2 kills one before combat and the trigger still sacrifices the other to
+# make a hasty 3/3 that attacks p2 for 3; on the next turn with zero Eggs left,
+# the intervening-if prevents the ability from triggering at all.
+scenario real-std-combat-sac-egg-dino-intervening-ce6b6869-a2
+cites 603.3 603.4
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat intervening-if sacrifice token haste multiplayer
+def "Stand-in Hatcher" oracle ce6b6869-e4d7-4156-b66d-57fc224e4b20
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Hatcher" as @hat
+card p2 hand "Stand-in Bolt" as @bolt
+mana p1 {3}{R}{G}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @e1 "0/1 Egg"
+token @e2 "0/1 Egg"
+
+[actions]
+p1 pass
+p2 cast @bolt
+p2 choose target @e1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stale @e1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @e2
+
+[expect]
+stale @e2
+token @dino "3/3 Dinosaur"
+power @dino 3
+toughness @dino 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @dino p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 0

@@ -1,0 +1,72 @@
+# Four seats. CR 603.3: a real 2/2 Druid (Oracle id
+# f30aa897-7027-47e7-ae58-73cbc448c1f0) triggers on entry to optionally search
+# its controller's library for a basic land card, put it into hand, and
+# shuffle. A nonbasic land is not offered while a basic land is; the first copy
+# searches and shuffles, and a second copy declines without shuffling.
+scenario real-std-druid-etb-search-basic-land-decline-f30aa897-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters search basic-land optional multiplayer
+def "Stand-in Druid" oracle f30aa897-7027-47e7-ae58-73cbc448c1f0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Nonbasic" oracle c5fc8e7c-a87e-4586-a13c-d30e0a3aafbf
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Druid" as @d1
+card p1 hand "Stand-in Druid" as @d2
+mana p1 {2}{G}{G}
+card p1 library "Stand-in Nonbasic" as @nb
+card p1 library "Stand-in Wood" as @wood
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @wood
+not-offered choose @nb
+
+[actions]
+p1 choose @wood
+
+[expect]
+zone @wood hand
+events Shuffle 1
+
+[actions]
+p1 cast @d2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+events Shuffle 1

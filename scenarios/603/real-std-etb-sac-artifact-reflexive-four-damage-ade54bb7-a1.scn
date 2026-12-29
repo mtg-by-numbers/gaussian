@@ -1,0 +1,78 @@
+# Four seats. CR 603.3 (ruling 2026-01-27): a real {3}{R}{R} 4/3 trample
+# legendary artifact creature (Oracle id ade54bb7-3df8-4578-add8-1f85afee57ab)
+# triggers on entering to optionally sacrifice another artifact; when its
+# controller does, a reflexive trigger goes on the stack dealing 4 damage to
+# target creature. Only another artifact is offered to sacrifice (not itself or
+# a nonartifact creature); sacrificing creates the reflexive trigger waiting on
+# the stack until all four seats pass before destroying p2's 3/3.
+scenario real-std-etb-sac-artifact-reflexive-four-damage-ade54bb7-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb reflexive sacrifice damage
+def "Stand-in General" oracle ade54bb7-3df8-4578-add8-1f85afee57ab
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Stand-in General" as @gen
+card p1 battlefield "Stand-in Bauble" as @art
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Centaur" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gen
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gen battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art
+not-offered choose @gen
+not-offered choose @ally
+offered choose done
+
+[actions]
+p1 choose @art
+
+[expect]
+zone @art graveyard
+offered target @foe
+
+[actions]
+p1 choose target @foe
+
+[expect]
+stack 1
+zone @foe battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+count p1 stack 0

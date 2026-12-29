@@ -1,0 +1,75 @@
+# Four seats. CR 606.2, 606.3: a real {3}{B}{B} planeswalker (Oracle id
+# 4a6972fe-348a-4a19-a1d0-bdf8f1f9c792) has a +2 loyalty ability that gives up
+# to one target creature -4/-1 until its controller's next turn. Targeting p2's
+# 6/4 creature shrinks it to 2/3 through p2's combat (where it deals only 2
+# damage to p1) and wears off as p1's next turn begins, where p1 may also
+# activate the +2 with zero targets.
+scenario real-std-pw-plus2-minus4-1-until-next-turn-4a6972fe-a1
+cites 606.2 606.3
+source cr-rule 606.2
+seats 4
+format commander
+tag oracle planeswalker loyalty debuff duration multiplayer
+def "Stand-in Hunter" oracle 4a6972fe-348a-4a19-a1d0-bdf8f1f9c792
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 battlefield "Stand-in Hunter" as @pw counter loyalty 5
+card p2 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 0 target @wurm
+
+[expect]
+loyalty @pw 7
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @wurm 2
+toughness @wurm 3
+not-offered activate @pw 0
+not-offered activate @pw 1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @wurm p1
+p2 pass-to p2 main2
+
+[expect]
+life p1 38
+power @wurm 2
+toughness @wurm 3
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+power @wurm 6
+toughness @wurm 4
+
+[actions]
+p1 activate @pw ability 0 target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+loyalty @pw 9
+power @wurm 6
+toughness @wurm 4

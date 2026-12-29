@@ -1,0 +1,59 @@
+# Four seats. CR 603.3: a real black Equipment (Oracle id
+# eec81460-899d-4b4c-b33c-ce2ca704df17) triggers on entry to make target
+# opponent sacrifice a creature of their choice. Its controller cannot target
+# themselves; targeting p2 lets p2 choose which of their two Bears to
+# sacrifice, leaving p3's Bear untouched.
+scenario real-std-equip-etb-opp-sac-creature-choice-eec81460-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters sacrifice opponent-choice multiplayer
+def "Stand-in Gear" oracle eec81460-899d-4b4c-b33c-ce2ca704df17
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Gear" as @gear
+card p1 battlefield "Stand-in Bear" as @p1b
+card p2 battlefield "Stand-in Bear" as @p2a
+card p2 battlefield "Stand-in Bear" as @p2b
+card p3 battlefield "Stand-in Bear" as @p3b
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose p1
+offered choose p2
+offered choose p3
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2a
+
+[expect]
+zone @p2a graveyard
+zone @p2b battlefield
+zone @p1b battlefield
+zone @p3b battlefield

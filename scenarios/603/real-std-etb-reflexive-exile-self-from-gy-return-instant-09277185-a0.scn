@@ -1,0 +1,96 @@
+# CR 603.12, 113.7a (ruling 2025-04-04): a real {2}{U} 3/2 Citizen (Oracle id
+# 09277185-fccd-4747-aa79-f569c581022a) triggers on entry to optionally exile a
+# creature card from its controller's graveyard; when they do, a reflexive
+# trigger returns target instant or sorcery card from their graveyard to hand.
+# Destroyed in response to its entry trigger, it lands in p1's graveyard and can
+# exile itself to fire the reflexive trigger, returning an instant (not a land
+# or p2's card) to hand. Four seats.
+scenario real-std-etb-reflexive-exile-self-from-gy-return-instant-09277185-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger reflexive graveyard
+def "Stand-in Trawler" oracle 09277185-fccd-4747-aa79-f569c581022a
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Trawler" as @trawler
+card p1 graveyard "Stand-in Bolt" as @inst
+card p1 graveyard "Stand-in Wood" as @land
+card p2 graveyard "Stand-in Bear" as @p2_cr
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @trawler
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @trawler battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @trawler
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @trawler graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @trawler
+not-offered choose @p2_cr
+not-offered choose @inst
+offered choose done
+
+[actions]
+p1 choose @trawler
+
+[expect]
+zone @trawler exile
+decision p1 choose
+offered choose @inst
+not-offered choose @land
+
+[actions]
+p1 choose @inst
+
+[expect]
+count p1 stack 1
+decision p1 priority
+zone @inst graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @inst hand
+zone @land graveyard

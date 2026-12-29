@@ -1,0 +1,73 @@
+# Four seats. CR 603.3, 113.7a: a real {3}{W} 3/2 legendary Hero (Oracle id
+# 6d397d26-7e52-47b2-9880-2c10e90cfba4) triggers on entry to create two 1/1
+# white Soldier creature tokens and grants attacking creature tokens its
+# controller controls first strike. Casting it creates two 1/1 Soldier tokens
+# that next turn attack with first strike into p2's 2/1 blocker, killing the
+# blocker before regular combat damage and surviving.
+scenario real-std-etb-two-soldiers-attack-first-strike-6d397d26-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb token first-strike combat multiplayer
+def "Stand-in General" oracle 6d397d26-7e52-47b2-9880-2c10e90cfba4
+def "Stand-in Pilot" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+card p1 hand "Stand-in General" as @gen
+card p2 battlefield "Stand-in Pilot" as @blk
+mana p1 {3}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gen
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gen battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+token @s1 "1/1 Soldier"
+token @s2 "1/1 Soldier"
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s2 p3
+p1 attack @s1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @s1
+p1 pass-to p1 main2
+
+[expect]
+zone @blk graveyard
+zone @s1 battlefield
+life p3 39

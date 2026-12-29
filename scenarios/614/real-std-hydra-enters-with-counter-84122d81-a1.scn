@@ -1,0 +1,71 @@
+# Four seats. CR 614.1, 122.1a (rulings 2024-11-08): a real {2}{G} 0/0 Hydra
+# (Oracle id 84122d81-9634-4d3f-85a5-f6cf4303691a) enters with a +1/+1 counter
+# on it. Because its base toughness is 0, entering with the counter lets it
+# survive state-based actions as a 1/1; playing a land then doubles that
+# counter to two (2/2). A second copy cast by p2 also enters with one +1/+1
+# counter and survives as a 1/1.
+scenario real-std-hydra-enters-with-counter-84122d81-a1
+cites 614.1c 122.1a
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle standard multiplayer replacement enters-with-counter
+def "Stand-in Hydra" oracle 84122d81-9634-4d3f-85a5-f6cf4303691a
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Hydra" as @h1
+card p1 hand "Stand-in Wood" as @land1
+card p2 hand "Stand-in Hydra" as @h2
+card p2 battlefield "Stand-in Wood" as @p2_g1
+card p2 battlefield "Stand-in Wood" as @p2_g2
+card p2 battlefield "Stand-in Wood" as @p2_g3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h1 battlefield
+counter @h1 +1/+1 1
+power @h1 1
+toughness @h1 1
+
+[actions]
+p1 play @land1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @h1 +1/+1 2
+power @h1 2
+toughness @h1 2
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @p2_g1
+p2 activate @p2_g2
+p2 activate @p2_g3
+p2 cast @h2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @h2 battlefield
+counter @h2 +1/+1 1
+power @h2 1
+toughness @h2 1

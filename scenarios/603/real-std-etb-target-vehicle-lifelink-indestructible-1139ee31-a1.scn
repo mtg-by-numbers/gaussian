@@ -1,0 +1,92 @@
+# CR 603.3: a real {2}{W} 2/2 flying Bird (Oracle id
+# 1139ee31-cb6e-4ae6-a08b-252c46b2db97) triggers on entry to grant target
+# creature or Vehicle lifelink and indestructible until end of turn. A non-
+# Vehicle artifact is not offered; targeting an uncrewed Vehicle grants both
+# keywords so it survives a destroy spell, then crewing and attacking deals 4
+# lifelink combat damage to p2. Four seats.
+scenario real-std-etb-target-vehicle-lifelink-indestructible-1139ee31-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters vehicle indestructible lifelink
+def "Stand-in Bird" oracle 1139ee31-cb6e-4ae6-a08b-252c46b2db97
+def "Stand-in Vehicle" oracle 0e9d8e12-b9da-4452-a758-5caffd8a752e
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Shatter" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+
+[setup]
+card p1 hand "Stand-in Bird" as @bird
+card p1 battlefield "Stand-in Vehicle" as @veh
+card p1 battlefield "Stand-in Ring" as @ring
+card p2 hand "Stand-in Shatter" as @dis
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}
+mana p2 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bird
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @veh
+offered choose @bird
+not-offered choose @ring
+
+[actions]
+p1 choose @veh
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @veh indestructible
+has-keyword @veh lifelink
+
+[actions]
+p1 pass
+p2 cast @dis target @veh
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @veh battlefield
+zone @dis graveyard
+
+[actions]
+p1 activate @veh ability 0
+p1 choose @bird
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @veh p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p1 44

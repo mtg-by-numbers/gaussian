@@ -1,0 +1,82 @@
+# CR 603.3, 603.12, 702.12b: a real {1}{G} Plan enchantment (Oracle id
+# 3cd15225-e9b6-4998-b545-76536c72e948) triggers on Landfall to put a +1/+1
+# counter on target creature p1 controls and a plan counter on it, and triggers
+# when the fourth plan counter is put on it to sacrifice it and reflexively put
+# an indestructible counter on target creature p1 controls. Starting with 3
+# plan counters, playing a land adds the 4th counter, sacrifices the Plan, and
+# grants an indestructible counter to p1's Bear so it survives Murder. Four
+# seats.
+scenario real-std-fourth-plan-counter-sac-grants-indestructible-3cd15225-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger nth-counter sacrifice reflexive indestructible
+def "Stand-in Plan" oracle 3cd15225-e9b6-4998-b545-76536c72e948
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Plan" as @plan counter plan 3
+card p1 battlefield "Stand-in Bear" as @bear sick
+card p1 hand "Stand-in Wood" as @land
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 3
+toughness @bear 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plan graveyard
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @bear indestructible
+
+[actions]
+p1 pass
+p2 cast @kill target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear battlefield

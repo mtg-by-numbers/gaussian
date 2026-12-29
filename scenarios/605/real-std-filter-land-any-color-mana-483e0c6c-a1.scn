@@ -1,0 +1,62 @@
+# Four seats. CR 605.3b, 602.1a: a real land (Oracle id
+# 483e0c6c-8131-486c-b482-cc3396c9786b) has a filter mana ability paying {1}
+# and tapping to add one mana of any colour without using the stack. On p2's
+# turn p1 filters {1} into {U} to cast a blue instant (not a red instant),
+# while its sorcery-only non-mana ability is not offered on p2's turn and
+# another seat with no mana cannot activate the filter ability.
+scenario real-std-filter-land-any-color-mana-483e0c6c-a1
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana filter-land opponent-turn multiplayer
+def "Stand-in Tower" oracle 483e0c6c-8131-486c-b482-cc3396c9786b
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Tower" as @t1
+card p1 hand "Stand-in Cantrip" as @blue
+card p1 hand "Stand-in Bolt" as @red
+card p2 battlefield "Stand-in Tower" as @t2
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+offered activate @t2 0
+not-offered activate @t2 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @t1 2
+not-offered activate @t1 6
+
+[actions]
+p1 activate @t1 ability 2
+
+[expect]
+tapped @t1
+stack 0
+pool p1 1
+castable @blue
+not-castable @red
+
+[actions]
+p1 cast @blue
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blue graveyard
+count p1 hand 2

@@ -1,0 +1,58 @@
+# Four seats. CR 614.1c (ruling 2024-11-08): a real {5}{B}{B}{B} 5/2 legendary
+# Spirit (Oracle id 5ac65688-0a74-4dc4-b6cb-12bdf8aed01e) enters with a
+# divinity counter only if cast from hand, gaining indestructible while it has
+# one. Casting it as p1's commander from the command zone puts zero divinity
+# counters on it (not indestructible), whereas p2 casting a copy from hand
+# enters with a divinity counter and indestructible.
+scenario real-std-divinity-counter-command-zone-vs-hand-5ac65688-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle replacement commander hand counter indestructible multiplayer
+def "Stand-in Spirit" oracle 5ac65688-0a74-4dc4-b6cb-12bdf8aed01e
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+commander p1 "Stand-in Spirit" as @cmd
+card p2 hand "Stand-in Spirit" as @hand
+card p2 battlefield "Stand-in Bog" as @b1
+card p2 battlefield "Stand-in Bog" as @b2
+card p2 battlefield "Stand-in Bog" as @b3
+card p2 battlefield "Stand-in Bog" as @b4
+card p2 battlefield "Stand-in Bog" as @b5
+card p2 battlefield "Stand-in Bog" as @b6
+card p2 battlefield "Stand-in Bog" as @b7
+card p2 battlefield "Stand-in Bog" as @b8
+mana p1 {5}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmd battlefield
+counter @cmd divinity 0
+not-keyword @cmd indestructible
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @hand pay @b1 pay @b2 pay @b3 pay @b4 pay @b5 pay @b6 pay @b7 pay @b8
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @hand battlefield
+counter @hand divinity 1
+has-keyword @hand indestructible

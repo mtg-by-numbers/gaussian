@@ -1,0 +1,91 @@
+# Four seats. CR 603.3, 603.5: a real {2}{U} 2/2 Human Wizard (Oracle id
+# 991efbf1-299d-4892-aeab-8ff9827f7168) triggers on entering to optionally
+# search its controller's library for an artifact card with mana value 4 or 5,
+# reveal it, put it into hand, and shuffle. On the first copy, the search
+# offers only the mana-value-4 and mana-value-5 artifacts (not mana-value-3,
+# mana-value-6, or a mana-value-4 creature) and puts the mana-value-4 artifact
+# into hand. On a second copy, declining leaves the library unchanged.
+scenario real-std-etb-search-artifact-mv-four-five-991efbf1-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb search artifact
+def "Stand-in Mage" oracle 991efbf1-299d-4892-aeab-8ff9827f7168
+def "Stand-in Art3" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+def "Stand-in Art4" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Stand-in Art5" oracle 8c220dbd-6572-4715-aae6-dd09a4252d68
+def "Stand-in Art6" oracle 04ea21b3-084b-4746-9b49-99b6ef4f0885
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Mage" as @m1
+card p1 hand "Stand-in Mage" as @m2
+card p1 library "Stand-in Art3" as @a3
+card p1 library "Stand-in Art4" as @a4
+card p1 library "Stand-in Art5" as @a5
+card p1 library "Stand-in Art6" as @a6
+card p1 library "Stand-in Croc" as @c4
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @a4
+offered choose @a5
+not-offered choose @a3
+not-offered choose @a6
+not-offered choose @c4
+offered choose done
+
+[actions]
+p1 choose @a4
+
+[expect]
+zone @a4 hand
+zone @a5 library
+
+[actions]
+p1 cast @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+count p1 hand 1
+zone @a5 library

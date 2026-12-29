@@ -1,0 +1,88 @@
+# Four seats. CR 603.3 (rulings 2024-09-20): a real {1}{W}{W} 2/2 flying
+# Vehicle (Oracle id bde67dfb-706b-4942-a365-984ea6e97a2b) triggers on entering
+# to exile up to one target creature with toughness 5 or less and on leaving to
+# have the exiled card's owner manifest dread. A toughness-6 creature is not a
+# legal target; when p2 destroys the Vehicle before its ETB resolves, the
+# leaves trigger resolves first with no exiled card (no manifest dread), and
+# then the ETB trigger still permanently exiles p2's 2/2 creature.
+scenario real-std-vehicle-etb-exile-source-gone-before-ltb-bde67dfb-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb exile source-gone ltb-first
+def "Stand-in Ship" oracle bde67dfb-706b-4942-a365-984ea6e97a2b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dino" oracle a311daab-40dc-4433-9ed8-feab7c558bbf
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Ship" as @ship
+card p2 battlefield "Stand-in Bear" as @small
+card p2 battlefield "Stand-in Dino" as @big
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 battlefield "Stand-in Peak" as @r2
+card p2 hand "Stand-in Shatter" as @shat
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ship
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ship battlefield
+decision p1 choose
+offered target @small
+not-offered target @big
+
+[actions]
+p1 choose target @small
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @r1
+p2 activate @r2
+p2 cast @shat target @ship
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ship graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+count p2 battlefield 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @small exile
+zone @big battlefield
+count p2 battlefield 3
+count p2 graveyard 1

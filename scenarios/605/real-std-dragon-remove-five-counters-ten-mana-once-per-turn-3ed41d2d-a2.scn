@@ -1,0 +1,54 @@
+# CR 605.3a (ruling 2024-11-08): a real {6} 4/4 flying Dragon (Oracle id
+# 3ed41d2d-211b-4013-8562-8c64d54cc43a) activates by removing five +1/+1
+# counters to add ten colored mana once each turn without using the stack.
+# Starting with 10 +1/+1 counters on p2's turn, activating once immediately
+# adds 10 mana without using the stack and shrinks it to 9/9, while a second
+# activation is not offered this turn despite 5 counters remaining; on p3's
+# turn it is offered again. Four seats.
+scenario real-std-dragon-remove-five-counters-ten-mana-once-per-turn-3ed41d2d-a2
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana-ability remove-counters once-per-turn
+def "Stand-in Dragon" oracle 3ed41d2d-211b-4013-8562-8c64d54cc43a
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @drag counter +1/+1 10
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @drag 14
+toughness @drag 14
+pool p1 0
+offered activate @drag 0
+
+[actions]
+p1 activate @drag ability 0
+
+[expect]
+power @drag 9
+toughness @drag 9
+pool p1 10
+count p1 stack 0
+not-offered activate @drag 0
+
+[actions]
+p1 pass
+p2 pass-to p3 main1
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+offered activate @drag 0

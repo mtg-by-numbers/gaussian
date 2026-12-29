@@ -1,0 +1,66 @@
+# CR 603.3, 608.2b: a real {1}{W} 2/2 Flash Bird (Oracle id
+# 2bcc9f11-5b12-433e-9680-0f4b18aa521c) triggers on entry to optionally return
+# another permanent p1 controls to its owner's hand. Flashed in on p2's turn in
+# response to a destroy spell targeting p1's creature, it cannot bounce itself
+# and returns the targeted ally to hand so the destroy spell fizzles. Four
+# seats.
+scenario real-std-flash-etb-bounce-own-permanent-saves-from-kill-2bcc9f11-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters flash bounce fizzle
+def "Stand-in Bird" oracle 2bcc9f11-5b12-433e-9680-0f4b18aa521c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Bird" as @bird
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{W}
+mana p2 {1}{B}{B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @kill target @ally
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bird
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered choose @ally
+not-offered choose @bird
+offered choose done
+
+[actions]
+p1 choose @ally
+
+[expect]
+zone @ally hand
+zone @bird battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @kill graveyard
+zone @ally hand

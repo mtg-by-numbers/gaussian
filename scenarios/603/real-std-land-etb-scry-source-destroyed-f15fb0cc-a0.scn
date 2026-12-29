@@ -1,0 +1,64 @@
+# Four seats. CR 603.3, 113.7a: a real land (Oracle id
+# f15fb0cc-8e96-4f03-94d0-b51410415afd) triggers on entry to scry 1. Destroyed
+# by an opponent's instant while its entry trigger is on the stack, the trigger
+# still resolves, putting the top card on the bottom and exposing the second
+# card on top.
+scenario real-std-land-etb-scry-source-destroyed-f15fb0cc-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters land scry source-gone multiplayer
+def "Stand-in Land" oracle f15fb0cc-8e96-4f03-94d0-b51410415afd
+def "Stand-in LD" oracle 4d628f52-183a-4a89-b05f-50463a82513d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Land" as @land
+card p2 hand "Stand-in LD" as @ld
+mana p2 {3}{R}
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Bolt" as @c2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @ld
+p2 choose target @land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c1
+
+[expect]
+library p1 @c2
+count p1 stack 0

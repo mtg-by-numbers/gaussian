@@ -1,0 +1,91 @@
+# Four seats. CR 603.3 (rulings 2024-04-12): a real green artifact (Oracle id
+# f0950c95-a297-489d-b166-74bba6af5376) triggers whenever its controller casts
+# a spell of one or more colors to optionally gain 1 life per color of that
+# spell, usable once each turn. A colorless artifact does not trigger it; a
+# two-color spell countered by p2 still resolves the trigger and gains 2 life;
+# a second colored spell that turn does not trigger it again.
+scenario real-std-colored-spell-gain-life-countered-once-f0950c95-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger cast colors countered lifegain once-per-turn multiplayer
+def "Stand-in Horn" oracle f0950c95-a297-489d-b166-74bba6af5376
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Noble" oracle c629fa91-e13c-494b-a95f-a91b7c52035a
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Stand-in Horn" as @horn tapped
+card p1 hand "Stand-in Bauble" as @col
+card p1 hand "Stand-in Noble" as @two
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 hand "Stand-in Counter" as @ctr
+mana p1 {R}{R}{W}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @col
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @col battlefield
+count p1 stack 0
+life p1 40
+
+[actions]
+p1 cast @two
+p1 pass
+p2 cast @ctr
+p2 choose target @two
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @two graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 42
+
+[actions]
+p1 activate @col ability 0
+p1 cast @bolt
+p1 choose target p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p3 37

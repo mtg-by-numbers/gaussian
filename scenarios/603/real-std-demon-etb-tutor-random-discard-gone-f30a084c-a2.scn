@@ -1,0 +1,69 @@
+# Four seats. CR 603.3, 701.8b: a real 4/4 flying trample Demon (Oracle id
+# f30a084c-5705-40f5-8e0d-2083d33973c7) triggers on entry to search its
+# controller's library for any card, put it into hand, shuffle, and discard a
+# card at random. Holding one card and searching a second, the random discard
+# drops one chosen by the tape and leaves the other in hand even if the Demon
+# is destroyed in response.
+scenario real-std-demon-etb-tutor-random-discard-gone-f30a084c-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters search random-discard source-gone multiplayer
+def "Stand-in Demon" oracle f30a084c-5705-40f5-8e0d-2083d33973c7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+tape pick 2 1
+card p1 hand "Stand-in Demon" as @dem
+card p1 hand "Stand-in Bear" as @h1
+card p2 hand "Stand-in Murder" as @murd
+mana p1 {2}{R}{R}
+mana p2 {1}{B}{B}
+card p1 library "Stand-in Bolt" as @find
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @murd
+p2 choose target @dem
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @dem graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @find
+
+[actions]
+p1 choose @find
+
+[expect]
+zone @h1 graveyard
+zone @find hand
+events Shuffle 1
+tape-empty

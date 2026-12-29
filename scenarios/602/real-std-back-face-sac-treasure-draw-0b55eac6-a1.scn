@@ -1,0 +1,84 @@
+# CR 602.2b: a real transforming land (back face of Oracle id
+# 0b55eac6-a745-4bf4-8926-5ce83bc38d7d) has an activated ability that taps and
+# sacrifices a Treasure to draw a card. With no Treasure on the battlefield the
+# draw ability is not offered while its mana ability is; once a Treasure enters,
+# activating on an opponent's turn sacrifices the Treasure as a cost and draws
+# the top card even if the land is bounced before resolution. Four seats.
+scenario real-std-back-face-sac-treasure-draw-0b55eac6-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated sacrifice treasure draw
+def "Stand-in Map" oracle 0b55eac6-a745-4bf4-8926-5ce83bc38d7d
+def "Stand-in Return" oracle dc4a4996-108a-4aac-850f-2d9f76403446
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Map" as @cove back-face
+card p1 battlefield "Stand-in Map" as @map counter landmark 2
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Return" as @boom
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+mana p2 {U}{U}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @cove 0
+not-offered activate @cove 1
+
+[actions]
+p1 activate @map ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+token @t1 "Treasure"
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @cove 1
+
+[actions]
+p1 activate @cove ability 1 sacrifice @t1
+
+[expect]
+tapped @cove
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @boom target @cove
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @cove hand
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @d1 hand
