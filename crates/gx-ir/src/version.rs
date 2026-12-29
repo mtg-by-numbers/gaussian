@@ -19,8 +19,9 @@ pub const fn schema_hash(sources: &[(&str, &str)]) -> u32 {
                 sources[i].1
             }
             .as_bytes();
-            let mut j = 0;
-            while j < bytes.len() {
+            // Outside the loop: the compiler counts each call of a constant's evaluation, and stops past a limit.
+            let (mut j, len) = (0, bytes.len());
+            while j < len {
                 if bytes[j] != b'\r' {
                     h = (h ^ bytes[j] as u64).wrapping_mul(PRIME);
                 }

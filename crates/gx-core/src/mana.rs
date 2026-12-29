@@ -70,7 +70,7 @@ pub(crate) const fn with_snow(w: u32, snow: bool) -> u32 {
 /// class `c` (`1..=127`) when bit `c` of `admit` is set.
 #[inline]
 pub fn admits(admit: u128, key: u16) -> bool {
-    let c = mana::class(key);
+    let c = typed::kind(key);
     if c == 0 || rider::is_rider(c) {
         return true;
     }
@@ -299,7 +299,7 @@ impl<const N: usize> Match<N> {
         // Folded away when no admitted unit carries a restriction class (`admit == 0`).
         if self.restricted
             && let Some(c) = (0..self.n()).filter(free).find(|&c| {
-                let cl = mana::class(self.key(c));
+                let cl = typed::kind(self.key(c));
                 cl != 0 && !rider::is_rider(cl)
             })
         {
@@ -310,7 +310,7 @@ impl<const N: usize> Match<N> {
         let first = gx_state::mutant::on("mana-persist-spent-first");
         let combat = 1 + 2 * u8::from(gx_state::mutant::on("mana-combat-persist-spent-last"));
         let key = |c: usize| {
-            let k = match mana::class(self.key(c)) {
+            let k = match typed::kind(self.key(c)) {
                 cl if rider::persists_turn(cl) => 2u8,
                 cl if rider::persists_combat(cl) => combat,
                 _ => 0,
@@ -440,7 +440,7 @@ impl Match<{ mana::CELLS }> {
         if admit == 0 {
             for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
                 *k = mana::key_of(*c);
-                let cl = mana::class(*k);
+                let cl = typed::kind(*k);
                 if cl == 0 || rider::is_rider(cl) {
                     *l = mana::count(*c);
                 }
@@ -660,7 +660,7 @@ fn pays_cells_unrestricted(cells: &[u32; mana::CELLS], pips: &Pips) -> bool {
             }
             gen_total += n;
         } else {
-            let class = mana::class(k);
+            let class = typed::kind(k);
             if class != 0 && !rider::is_rider(class) {
                 continue;
             }

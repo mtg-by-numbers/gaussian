@@ -217,12 +217,16 @@ group! {
     /// CR 601.2a, 601.2h). Engine point `yard-cast-card-pays-mana` in
     /// `gx-core::control::cast::list_help`.
     YardCastCardPaysMana,
+    /// Mana whose amount is counted is none that its source could produce (wrong, CR 106.7). Engine
+    /// point `could-produce-skips-counted` in `gx-core::control::activate::costs::could`.
+    CouldProduceSkipsCounted,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::SubtypeManaPaysNoAbility, "mana-row-pays-no-ability"),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
+    (M::CouldProduceSkipsCounted, "could-produce-skips-counted"),
     (
         M::PotentialEachUnitCountsOne,
         "potential-each-unit-counts-one",
@@ -353,6 +357,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PotentialCountsOne,
         &["605.3b"],
         &["a-real-counted-mana-source-pays-what-it-counts"],
+    ),
+    (
+        M::CouldProduceSkipsCounted,
+        &["106.7"],
+        &["a-real-stone-adds-the-colour-of-a-land-that-counts-creatures-while-there-is-one"],
     ),
     (
         M::PotentialEachUnitCountsOne,
@@ -668,6 +677,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::branch",
     ),
     (
+        M::CouldProduceSkipsCounted,
+        "gx-core::control::activate::costs::could",
+    ),
+    (
         M::PotentialEachUnitCountsOne,
         "gx-core::control::activate::potential::each",
     ),
@@ -825,6 +838,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
         M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),
         M::PotentialCountsOne
+        | M::CouldProduceSkipsCounted
         | M::PotentialEachUnitCountsOne
         | M::RetainManaIgnored
         | M::PayAnyOffersNone

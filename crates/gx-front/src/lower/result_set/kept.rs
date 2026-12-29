@@ -262,6 +262,7 @@ pub(in crate::lower) fn unnamed<T>(r: &Result<T, Refusal>) -> bool {
             "result before",
             "this way source",
             "delayed return",
+            "rule about a player",
         ]
         .map(shape)
         .contains(e)

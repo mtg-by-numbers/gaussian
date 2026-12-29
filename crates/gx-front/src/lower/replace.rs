@@ -668,6 +668,8 @@ pub(crate) enum DamageChange {
     PreventAllBut(u8),
     /// Prevent half of it, rounded up (CR 615.1).
     HalfUp,
+    /// Prevent half of it, rounded down (CR 615.1).
+    PreventHalfDown,
     /// Take `n` off it, which prevents nothing (CR 614.1a).
     Minus(u8),
     /// Halve it, rounded down, which prevents nothing (CR 614.1a).
@@ -684,6 +686,7 @@ impl DamageChange {
             Self::HalfDown => DamageHow::HalfDown,
             Self::PreventAllBut(n) => DamageHow::PreventAllBut(n),
             Self::HalfUp => DamageHow::PreventHalfUp,
+            Self::PreventHalfDown => DamageHow::PreventHalfDown,
             Self::PreventAll | Self::PreventUpTo(_) => return None,
         })
     }
@@ -699,8 +702,8 @@ pub(crate) fn damage_change(change: &Value) -> Option<DamageChange> {
         return Some(DamageChange::PreventAllBut(n));
     }
     if let Some(n) = prevents_up_to(change) {
-        if is_half_up(n) {
-            return Some(DamageChange::HalfUp);
+        if let Some(change) = half(n) {
+            return Some(change);
         }
         let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
         return u8::try_from(n)
@@ -715,15 +718,18 @@ pub(crate) fn damage_change(change: &Value) -> Option<DamageChange> {
         .or_else(|| times_constant(set).map(DamageChange::Times))
 }
 
-/// Whether `n`, what a prevention takes "up to", is half the event's amount
-/// rounded up.
-pub(crate) fn is_half_up(n: &Value) -> bool {
+/// The prevention of `n`, where that is half the event's amount (CR 107.1a).
+fn half(n: &Value) -> Option<DamageChange> {
     let a = args(n);
-    kind(n) == Some("Divide")
+    let of_two = kind(n) == Some("Divide")
         && is_event_amount(field(a, "numerator"))
-        && field(a, "rounding").str() == Some("Up")
         && kind(field(a, "denominator")) == Some("Constant")
-        && args(field(a, "denominator")).int() == Some(2)
+        && args(field(a, "denominator")).int() == Some(2);
+    match field(a, "rounding").str().filter(|_| of_two)? {
+        "Up" => Some(DamageChange::HalfUp),
+        "Down" => Some(DamageChange::PreventHalfDown),
+        _ => None,
+    }
 }
 
 /// The object filter and the player set a damage event's recipients name.

@@ -33,6 +33,16 @@ pub(super) enum Given<'a> {
     Walk(&'a [u32], usize),
 }
 
+impl Given<'_> {
+    /// Hands `f` each record of what the object of `e` was given, its kind and its word, in walk order.
+    pub(super) fn each(self, e: &ChEntry, f: impl FnMut((u8, u16))) {
+        match self {
+            Given::Pool(spill) => granted::records(spill, e.spill, e.granted).for_each(f),
+            Given::Walk(table, slot) => granted::recorded(table, slot).for_each(f),
+        }
+    }
+}
+
 /// Fills the [`printed::NOW`] bits of `c.printed` for the object of `e` when `f` asks for them:
 /// one test of the filter's needs for a filter that does not.
 #[inline]
@@ -97,6 +107,12 @@ fn base_size(prog: &dyn Program, e: &ChEntry, given: Given<'_>) -> (i16, i16) {
 pub(super) fn lost_all(e: &ChEntry) -> bool {
     // Engine point: an object keeps what it lost.
     e.flags & ch_flag::LOST_ALL != 0 && !gx_state::mutant::on("abilities-now-keep-the-lost")
+}
+
+/// Whether the object of `e` lost the keyword words of its face with its other abilities (CR 613.1f).
+pub(super) fn lost_words(e: &ChEntry) -> bool {
+    // Engine point (CR 613.1f): an object that lost its abilities still has the words of its face.
+    lost_all(e) && !gx_state::mutant::on("words-outlast-lost-abilities")
 }
 
 /// The [`printed::NOW`] bits of the object of `e`.

@@ -20,6 +20,7 @@
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //! | `KeywordAct::CountersOnChosen { set, counter, n }` | the pick, then `ADD_COUNTERS` on it (`chosen`) | 122.1, 608.2d, 701.71a |
 //! | `KeywordAct::Clash { with, won, lost }` | the opponent chosen, both reveal, each may bottom, the move, the effects of `win` when the controller's value is greater (`clash`) | 701.30a-d |
+//! | `KeywordAct::KeepChosen(k)` | `DESIGNATE ctx.self, #DESIGNATE_KEEP_CHOICE + kind * 256, value` ([`chosen`]) | 607.2d |
 //! | `KeywordAct::ChosePlayer { binding, chooser, from }` | `CHOOSE_SEAT` among the set ([`pick_player`]); the instructions after it read the seat's register | 608.2d, 102.3 |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -127,6 +128,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::CastKeptCard if t.batched => Err("engine:cast kept card in a batch".into()),
         KeywordAct::CastKeptCard => crate::effects::cast_kept_card(t),
         KeywordAct::Pair(s) => chosen::pair(s, c, t),
+        KeywordAct::KeepChosen(k) => chosen::keep(*k, c, t),
         KeywordAct::GetCitysBlessing(p) => {
             let s = super::player(p, t)?;
             t.lines

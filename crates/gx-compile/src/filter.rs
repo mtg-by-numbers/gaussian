@@ -30,7 +30,7 @@ use crate::layout::keyword_bit;
 
 mod arrived;
 mod clause;
-mod counters;
+pub(crate) mod counters;
 mod dnf;
 pub(crate) mod family;
 pub(crate) mod host;
@@ -41,6 +41,7 @@ pub use stack::TARGETS_SITE;
 mod operand;
 pub(crate) use operand::NUMBER;
 mod operand_read;
+pub(crate) use operand_read::declared as declared_number;
 mod operand_reg;
 mod operand_x;
 pub(crate) mod relation;
@@ -728,7 +729,7 @@ pub(super) fn literal(
         Filter::AttackingPlayer(r) => attacking(atom::ATTACKING_SEAT, *r, neg)?,
         Filter::AttackingPlayerOrWalker(r) => attacking(atom::ATTACKING_SEAT_OR_WALKER, *r, neg)?,
         // CR 122.1: a count of counters, read where the engine fills it.
-        Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
+        Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg, table)?,
         Filter::ExiledWith { .. } | Filter::CreatedWith => crate::routine::linked::lit(f, neg),
         // CR 508.7a, 506.4: the creature was declared against the controller.
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
@@ -879,10 +880,16 @@ fn colour_among_lit(a: ColourAmong, neg: bool) -> Lit {
 /// [`defender::OTHER`]) or of "attacking you or a planeswalker you control"
 /// (`atom::ATTACKING_SEAT_OR_WALKER`: `You` only; CR 508.1b, 506.4c).
 fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
-    // CR 603.2: the player the event names has an atom of its own.
-    if (kind, r) == (atom::ATTACKING_SEAT, Relation::EventSubject) {
+    // CR 603.2, 607.2d: the player the event names has an atom of its own, and the chosen player.
+    let named = match r {
+        _ if kind != atom::ATTACKING_SEAT => None,
+        Relation::EventSubject => Some(atom::ATTACKING_EVENT_PLAYER),
+        Relation::ChosenPlayer => Some(atom::ATTACKING_CHOSEN_PLAYER),
+        _ => None,
+    };
+    if let Some(of) = named {
         let op = if neg { cmp::NE } else { cmp::EQ };
-        return Ok(Lit::Atom(atom::ATTACKING_EVENT_PLAYER, op, 1));
+        return Ok(Lit::Atom(of, op, 1));
     }
     let code = match (r, kind) {
         (Relation::You, _) => defender::YOU,
@@ -1035,15 +1042,21 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
-    // CR 509.1g, 603.2: the source's pairs, the event object's and the attacks on the event's
-    // player share one bit.
+    // CR 509.1g, 603.2, 607.2d: the source's pairs, the event object's and the attacks on the
+    // event's player or the chosen one share one bit.
     let shared = [
         pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE),
         pf.holds(atom::BLOCKING_EVENT_OBJECT),
         pf.holds(atom::ATTACKING_EVENT_PLAYER),
+        pf.holds(atom::ATTACKING_CHOSEN_PLAYER),
     ];
     if shared.iter().filter(|x| **x).count() > 1 {
         return Err("engine:filter blocking two objects".into());
+    }
+    // CR 611.3a: only the layer walk sees whom a creature attacks beside what the source chose.
+    if pf.holds(atom::ATTACKING_CHOSEN_PLAYER) && fills | needs::MARK != fills::SCOPE | needs::MARK
+    {
+        return Err("engine:attacking the chosen player outside a static".into());
     }
     one_mark(&pf, site)?;
     // CR 608.2c: one place holds the event's object or the one a register names, never both.

@@ -95,6 +95,8 @@ pub const DUNGEONS_DONE: u8 = 28;
 pub const EXILE_AT_LEAST: u8 = 31;
 /// Controller has at least `n` cards in their library (CR 611.3a, 401.3).
 pub const LIBRARY_AT_LEAST: u8 = 32;
+/// Controller has at least `n` unspent mana (CR 106.4, 611.3a).
+pub const UNSPENT_AT_LEAST: u8 = 33;
 /// The flag of a [`LINKED_CREATURE_CARD`] row, beside the least number in `Program::static_cond_arg`.0, that
 /// counts the linked cards and not the card types among them (CR 607.2a).
 pub const CARDS_THEMSELVES: u16 = 1 << 15;
@@ -259,8 +261,10 @@ pub mod wake {
     /// Commander control, designation, zone, and phasing.
     pub const CONTROLS_COMMANDER: u16 = 1 << 2;
     /// The seat's life and designation: its `LIFE` and `DESIGNATION` facets (life, the life
-    /// it started at, speed). Bits 4 and 13 are free.
+    /// it started at, speed). Bit 13 is free.
     pub const SEAT_LIFE: u16 = 1 << 3;
+    /// The seat's unspent mana: its `POOL` facet (CR 106.4).
+    pub const SEAT_POOL: u16 = 1 << 4;
     /// Own source's `COMBAT` facet.
     pub const SOURCE_ATTACKING: u16 = 1 << 5;
     /// Active seat, compared with `ce::head::ACTIVE_SHIFT`.
@@ -408,6 +412,8 @@ const TURN: Reads = Reads {
 const MARK: Reads = Reads::seat(f::DESIGNATION);
 /// A life total.
 const LIFE: Reads = Reads::seat(f::LIFE);
+/// Unspent mana.
+const POOL: Reads = Reads::seat(f::POOL);
 /// What the source is itself.
 const TAPPED: Reads = Reads::own(f::TAPPED);
 const FIGHTS: Reads = Reads::own(f::COMBAT);
@@ -524,6 +530,7 @@ pub const fn gate(code: u8) -> Gate {
         }
         CONTROLS_COMMANDER => row(COMMANDERS, w::CONTROLS_COMMANDER, Walk, None, DYN | ENT),
         LIFE_AT_LEAST | LIFE_OVER_START => row(LIFE, w::SEAT_LIFE, Walk, None, WALK),
+        UNSPENT_AT_LEAST => row(POOL, w::SEAT_POOL, Walk, None, WALK),
         HAS_DESIGNATION | DUNGEONS_DONE => row(MARK, w::SEAT_LIFE, Walk, None, WALK),
         MAX_SPEED => row(MARK, w::SEAT_LIFE, Walk, None, DYN | ENT),
         UNLESS_OTHER_POWER => row(PERMANENTS.at(z::ALL), 0, Elsewhere, None, 0),

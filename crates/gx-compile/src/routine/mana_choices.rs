@@ -130,8 +130,11 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
 /// (what the front lowers "two of A, one each of A and B, or two of B" to), or every arm one
 /// counted amount or one amount with a use ("choose a color, add that much mana of that color").
 fn bundle_arms(e: &Effect) -> Option<&[Vec<Effect>]> {
-    let Effect::ChooseAmong(arms) = e else {
-        return None;
+    let arms = match e {
+        Effect::ChooseAmong(arms) => arms.as_slice(),
+        // A choice of two has a form of its own.
+        Effect::ChooseOne(two) => two.as_slice(),
+        _ => return None,
     };
     let all = arms.len() > 1
         && arms.iter().all(|a| {
@@ -140,7 +143,7 @@ fn bundle_arms(e: &Effect) -> Option<&[Vec<Effect>]> {
                 [Effect::AddMana(_) | Effect::AddManaCounted { .. } | Effect::AddManaMore(_)]
             )
         });
-    all.then_some(arms.as_slice())
+    all.then_some(arms)
 }
 
 /// The bodies a top-level choice among bundles of mana splits into: one per

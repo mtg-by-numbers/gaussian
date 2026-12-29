@@ -83,6 +83,9 @@ pub mod action {
     /// Pay for the end of an effect that lasts until its controller does
     /// (CR 116.2c, 611.2a; `control::special::end_effect`).
     pub const END_EFFECT: u32 = 9;
+    /// Pay the mana cost of the top card of the library, which a rule gives it as its plot cost, and exile it
+    /// face up (CR 116.2k, 702.170a; `control::special::plot`); its own plot cost is [`PLOT`].
+    pub const GIVEN_PLOT: u32 = 10;
 }
 
 /// The land card type bit (02-signature order).

@@ -1,0 +1,59 @@
+# A real enchantment (Oracle id a8e6655c) exchanges a nonland permanent for an opponent's of equal or lesser mana value. One of its
+# player's that is worth less than all of theirs can't be chosen (ruling of 2008-05-01).
+scenario a-real-trade-does-not-offer-a-permanent-nothing-can-be-had-for
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Fair Trade" oracle a8e6655c-e63f-4a60-98f6-9d5bf8631488
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Flat Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Fair Trade" as @t
+card p1 battlefield "Small Elf" as @e
+card p1 battlefield "Kiln Hulk" as @h
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Flat Land" as @l
+card p3 battlefield "Kiln Hulk" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered target @h
+offered target @t
+not-offered target @e
+
+[actions]
+p1 choose target @t
+
+[expect]
+offered target @b
+not-offered target @k
+not-offered target @l
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+controller @t p1
+controller @b p2

@@ -17,6 +17,14 @@ group! {
     AnyCardInExile,
     /// It covers the cards that are in exile as it begins, and none exiled later (CR 611.2c).
     CardsLocked,
+    /// "One of those cards", of cards an instruction moved, is each of them (CR 601.3).
+    OneOfMovedIsEach,
+    /// A spell cast from a graveyard uses up no permission for one of several cards (CR 601.3).
+    OneInAGraveyardIsKept,
+    /// The cast that a card in a graveyard itself allows uses it up (CR 601.3, 702.146a).
+    PrintedCastUsesOneUp,
+    /// The cast by a rule of the turn for a graveyard uses it up (CR 601.3).
+    TurnRuleUsesOneUp,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -25,6 +33,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyPlayUsesOneUp, "one-of-permit-used-up-by-any-play"),
     (M::TwoForOneAreOne, "one-of-permits-are-one"),
     (M::AnyCardInExile, "exiled-with-permit-takes-any-card"),
+    (M::OneInAGraveyardIsKept, "one-of-permit-kept-by-a-cast-from-a-graveyard"),
+    (M::PrintedCastUsesOneUp, "one-of-permit-used-by-a-printed-one"),
+    (M::TurnRuleUsesOneUp, "one-of-permit-used-by-a-rule-of-the-turn"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -70,6 +81,34 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-lets-an-elf-that-dies-later-be-cast",
         ],
     ),
+    (
+        M::OneOfMovedIsEach,
+        &["305.1", "601.3e", "611.1", "701.17a"],
+        &[
+            "a-real-permission-for-one-of-three-players-cards-is-used-up-by-either",
+            "a-real-permission-for-one-instant-or-sorcery-of-five-covers-an-adventure",
+            "a-real-permission-for-one-spell-of-five-lasts-to-the-end-of-the-next-turn",
+            "a-real-permission-for-one-spell-among-milled-cards-reaches-each-graveyard",
+        ],
+    ),
+    (
+        M::OneInAGraveyardIsKept,
+        &["701.17a", "702.127a"],
+        &[
+            "a-real-permission-for-one-spell-among-milled-cards-reaches-each-graveyard",
+            "a-real-permission-for-one-milled-spell-is-used-by-the-aftermath-half-of-a-foes-card",
+        ],
+    ),
+    (
+        M::PrintedCastUsesOneUp,
+        &["702.146a"],
+        &["a-real-permission-for-one-milled-spell-outlives-a-disturbed-cast"],
+    ),
+    (
+        M::TurnRuleUsesOneUp,
+        &["701.17a"],
+        &["a-real-permission-for-one-milled-spell-outlives-a-cast-by-a-rule-of-the-turn"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -79,12 +118,17 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TwoForOneAreOne, "gx-core::exec::may_cast"),
     (M::AnyCardInExile, "gx-core::control::cast::origin::permit"),
     (M::CardsLocked, "gx-compile::routine::cast_permit"),
+    (M::OneOfMovedIsEach, "gx-compile::routine::cast_permit"),
+    (M::OneInAGraveyardIsKept, "gx-core::control::cast::origin::permit"),
+    (M::PrintedCastUsesOneUp, "gx-core::control::cast::origin::permit"),
+    (M::TurnRuleUsesOneUp, "gx-core::control::cast::origin::permit"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::CardsLocked => Some("exiled-with-permit-locks-its-cards"),
+        M::OneOfMovedIsEach => Some("one-of-moved-cards-is-each"),
         _ => None,
     }
 }

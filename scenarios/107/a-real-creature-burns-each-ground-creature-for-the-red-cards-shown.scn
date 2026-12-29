@@ -1,0 +1,44 @@
+# 7f00bc45-7c65-4455-9db0-58bd79bcdb4b shows two of three red cards: 2 damage to each creature without
+# flying, and none to one with it.
+scenario a-real-creature-burns-each-ground-creature-for-the-red-cards-shown
+cites 107.3
+source cr-rule 107.3
+seats 4
+format duel
+tag activate x cost oracle multiplayer
+def "Stand-in Seer" oracle 7f00bc45-7c65-4455-9db0-58bd79bcdb4b
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @m
+card p1 hand "Stand-in Red" as @a
+card p1 hand "Stand-in Red" as @b
+card p1 hand "Stand-in Red" as @c
+card p2 battlefield "Stand-in Bear" as @x
+card p3 battlefield "Stand-in Giant" as @y
+card p4 battlefield "Stand-in Flyer" as @z
+mana p1 {C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0 x 2
+p1 choose @a
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+damage @y 2
+damage @z 0
+count p1 hand 3

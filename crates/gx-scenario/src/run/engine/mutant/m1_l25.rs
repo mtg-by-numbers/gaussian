@@ -71,7 +71,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::StaticScopeCountersUnread,
         &["611.3a"],
-        &["a-static-reaches-creatures-with-counters"],
+        &[
+            "a-static-reaches-creatures-with-counters",
+            "a-real-horror-makes-creatures-with-its-counters-small",
+        ],
     ),
     (
         M::StaticChosenTypeAllTypesUnseen,

@@ -265,15 +265,20 @@ impl<'a> Rows<'a> {
         } else {
             self.applied_of(at)
         };
+        self.insert_row(at + 1, ev, applied)
+    }
+
+    /// Makes `ev` row `at`, in front of the row that is there now.
+    fn insert_row(&mut self, at: usize, ev: Event, applied: Bits) -> Result<(), ReplError> {
         self.push(ev)?;
         let end = self.n;
-        if let Some(t) = self.ev.get_mut(at + 1..end) {
+        if let Some(t) = self.ev.get_mut(at..end) {
             t.rotate_right(1);
         }
-        if let Some(t) = self.applied.get_mut(at + 1..end) {
+        if let Some(t) = self.applied.get_mut(at..end) {
             t.rotate_right(1);
         }
-        if let Some(a) = self.applied.get_mut(at + 1) {
+        if let Some(a) = self.applied.get_mut(at) {
             *a = applied;
         }
         Ok(())
@@ -680,8 +685,15 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
             bit
         }
         _ => {
+            let was = (e.shield != NIL)
+                .then(|| rows.ev.get(at).copied())
+                .flatten();
+            let had = rows.n;
             let bit = apply_other(g, ch, rows, at, &e)?;
-            shield::end_once(g, rows, at, &e)?;
+            // CR 609.7b: a prevention that prevented none of the damage is not used up.
+            if !was.is_some_and(|ev| shield::prevents_none(&e, &ev)) {
+                shield::end_once(g, rows, at, &e, was.filter(|_| rows.n < had))?;
+            }
             bit
         }
     };

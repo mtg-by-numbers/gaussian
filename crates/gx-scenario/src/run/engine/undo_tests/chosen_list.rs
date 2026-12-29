@@ -37,3 +37,17 @@ fn earlier_picks_of_a_loop_are_undone_forked_and_saved() {
         "101/a-real-vote-for-a-word-tells-each-voter-how-many-votes-there-are",
     );
 }
+
+/// "Any player may give up so many": the yes, each pick, and the one move of what all of them picked (CR 101.4,
+/// 118.12); and what the ability's controller does once an opponent has let them.
+#[test]
+fn an_offer_to_every_player_is_undone_forked_and_saved() {
+    for name in [
+        "101/a-real-offer-of-two-creatures-is-asked-of-each-who-has-two",
+        "101/a-real-spell-is-countered-once-a-player-discards-three",
+        "118/a-real-attacker-deals-no-damage-once-a-player-exiles-three-cards",
+        "118/a-real-search-gives-the-card-or-draws-three",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

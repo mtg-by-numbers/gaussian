@@ -813,6 +813,7 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         },
         // CR 702.187b: "if this spell's mayhem cost was paid".
         Some("Outcome") if a.str() == Some("MayhemPaid") => Cond::AltCostPaid(AltCost::Mayhem),
+        Some("Outcome") if a.str() == Some("ArtSticker") => super::sticker::art(),
         // CR 508.1f: the tap by which the declaration itself has a creature attack.
         Some("Outcome") if a.str() == Some("TappedForAttacking") => Cond::DeclaredAttacker,
         // CR 732.1: the game's designation.

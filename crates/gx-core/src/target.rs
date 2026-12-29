@@ -22,7 +22,7 @@
 //! (CR 702.6a "creature you control").
 
 pub(crate) mod ability_source;
-mod ban;
+pub(crate) mod ban;
 pub(crate) mod quality;
 mod source_face;
 

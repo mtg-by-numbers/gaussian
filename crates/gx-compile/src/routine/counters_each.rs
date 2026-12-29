@@ -28,7 +28,7 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let id = counter::of(k)?;
+    let id = counter::of(k, t.st)?;
     // Mutant: every object gets the power, not its own number.
     let n = if crate::toggle::on("counters-each-as-power") {
         OwnNumber::Prop(Prop::Power)

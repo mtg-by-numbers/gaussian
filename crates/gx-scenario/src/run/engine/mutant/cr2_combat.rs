@@ -37,9 +37,9 @@ group! {
     /// Block requirements ("blocks if able", "must be blocked", lure) are
     /// dropped from the card table (CR 509.1c).
     BlockReqDropped,
-    /// Attack costs are dropped from the card table (CR 508.1g-508.1j).
+    /// No cost to attack is asked for (CR 508.1g-508.1j).
     AttackCostDropped,
-    /// Block costs are dropped from the card table (CR 509.1d-509.1f).
+    /// No cost to block is asked for (CR 509.1d-509.1f).
     BlockCostDropped,
     /// "Can't be blocked by objects that pass the filter" is dropped from the
     /// card table, so every blocker may block (CR 509.1b).
@@ -69,9 +69,14 @@ group! {
     AbilitySourceLkiDropped,
 }
 
-/// The `gx_state::mutant::on` name a variant turns on beside its table: the
-/// requirements an effect sets are rule bits, not rows of the card table.
-pub const POINTS: &[(M, &str)] = &[(M::BlockReqDropped, "effect-block-req-ignored")];
+/// The `gx_state::mutant::on` name a variant turns on: beside its table, as the
+/// requirements an effect sets are rule bits, not rows of the card table; or
+/// alone, where the engine has the one place, for real cards too.
+pub const POINTS: &[(M, &str)] = &[
+    (M::BlockReqDropped, "effect-block-req-ignored"),
+    (M::AttackCostDropped, "attack-cost-dropped"),
+    (M::BlockCostDropped, "block-cost-dropped"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -178,7 +183,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
-pub const HOMES: &[(M, &str)] = &[(M::AbilitySourceLkiDropped, "gx-state::store")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::AbilitySourceLkiDropped, "gx-state::store"),
+    (M::AttackCostDropped, "gx-core::control::combat::checks::costs"),
+    (M::BlockCostDropped, "gx-core::control::combat::checks::costs"),
+];
 
 impl super::hooks::Hooks for M {
     fn after<G: Layout>(

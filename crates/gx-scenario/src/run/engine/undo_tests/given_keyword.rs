@@ -40,6 +40,7 @@ fn a_keyword_an_ability_gives_is_undone_saved_and_loaded() {
         "608/a-real-attacker-gains-the-keywords-its-side-has-as-the-ability-resolves",
         "613/a-real-attacker-gains-the-keywords-an-aura-gives-another",
         "702/a-real-equipment-protects-from-the-colours-outside-its-controllers-commanders-identity",
+        "611/a-real-creature-of-another-player-cannot-be-the-target-of-its-own-controllers-spells-this-turn",
         "614/a-real-card-returned-by-its-own-ability-is-exiled-until-it-loses-the-ability",
         "614/a-real-creature-given-an-ability-twice-is-exiled-once-and-makes-two-tokens",
         "702/a-real-creature-gives-umbra-armor-to-each-aura-on-its-sides-permanents",

@@ -664,6 +664,25 @@ pub enum TriggerEvent {
     /// An Attraction is visited (CR 701.52a, 702.159a): one of its lit-up numbers was the result as its controller
     /// rolled to visit; the event's amount is that number.
     Visited(Filter),
+    /// A player puts a sticker on an object they own (CR 123.3, 123.3b). The event's amount is the kind of sticker:
+    /// 0 a name, 1 art, 2 an ability, 3 a power and toughness.
+    Stickered {
+        /// The kind it must be, `None` for any.
+        kind: Option<StickerKind>,
+        /// What the object must be, whose it is included.
+        on: Filter,
+    },
+}
+
+/// A kind of sticker (CR 123.1) that a trigger of [`TriggerEvent::Stickered`] hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StickerKind {
+    /// A name sticker.
+    Name,
+    /// An art sticker.
+    Art,
+    /// An ability sticker.
+    Ability,
 }
 
 /// What a creature does to another object that a trigger of [`TriggerEvent::ActsOn`] hears.

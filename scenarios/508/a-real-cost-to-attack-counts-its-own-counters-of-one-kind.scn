@@ -1,0 +1,52 @@
+# A creature (Oracle id 405674c5-607a-43d3-8b46-8741d2339f80) pays {1} for each +1/+1 counter on it to attack. With two mana the one with two
+# such counters and three of another kind attacks, and the one with three doesn't (CR 508.1h). It can't block.
+scenario a-real-cost-to-attack-counts-its-own-counters-of-one-kind
+cites 508.1h 508.1i 508.1j
+source cr-rule 508.1h
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Wound Engine" oracle 405674c5-607a-43d3-8b46-8741d2339f80
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Wound Engine" as @two counter +1/+1 2 counter charge 3
+card p1 battlefield "Wound Engine" as @three counter +1/+1 3
+card p1 battlefield "Green Stone" as @s1
+card p1 battlefield "Green Stone" as @s2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @two p2
+not-offered attack @three p2
+not-offered attack @three p3
+
+[actions]
+p1 attack @two p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+
+[expect]
+attacking @two
+out-of-combat @three
+tapped @s1
+tapped @s2
+pool p1 0

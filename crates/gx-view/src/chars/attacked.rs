@@ -118,7 +118,15 @@ fn pair_with_source(f: &Facts<'_>, fl: &Filter, si: usize, src: u32) -> u8 {
             // CR 509.1g: not while the block is still being paid for.
             && in_combat(f, usize::from(ObjRef::from_u32(blk).slot), status::BLOCKING)
     };
-    let hit = (fl.holds(atom::BLOCKED_BY_SOURCE) && blocks(obj, src))
+    // CR 508.1b, 607.2d: "you" of the code is the player the source chose.
+    let chosen = || {
+        // Engine point: wrong, whichever player it attacks.
+        let any = || gx_state::mutant::on("attacked-chosen-player-is-any");
+        let c = super::chosen::seat_of(f, src).map(|s| code(f, si, s));
+        c.is_some_and(|c| c == defender::YOU || c != defender::NONE && any())
+    };
+    let hit = (fl.holds(atom::ATTACKING_CHOSEN_PLAYER) && chosen())
+        || (fl.holds(atom::BLOCKED_BY_SOURCE) && blocks(obj, src))
         || (fl.holds(atom::BLOCKING_SOURCE)
             && blocks(src, obj)
             // Engine point (CR 509.1g, 611.3a): a static ability does not see the blockers.

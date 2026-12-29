@@ -555,7 +555,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 701.37a, 701.50f: becoming monstrous and conniving are each their own occurrence.
         T::BecomesRenowned(_) => Other(104),
         T::Evolves(_) => Other(105),
-        T::Visited(_) => Other(106),
+        T::Visited(_) | T::Stickered { .. } => Other(106),
         T::BecomesMonstrous(_) => Other(30),
         T::Connives(_) => Other(31),
         // CR 701.43, 701.43d: exerting is its own occurrence.

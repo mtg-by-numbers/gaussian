@@ -11,7 +11,7 @@ use crate::dsl::Def;
 use crate::dsl::RuleWord;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr_402_players::M;
-use gx_prog::player_rule::{PlayerRule, kind, permit};
+use gx_prog::player_rule::{PlayerRule, kind, permit, retain, whom};
 use gx_view::ce::part::zone_bit;
 
 /// The `player-rule` group's `triggered` event words: none.
@@ -42,6 +42,7 @@ pub(super) fn row(
     }
     for r in &d.player_rule.rules {
         row.player_rules.push(match r {
+            RuleWord::LostManaCostsLife => unspent(retain::COSTS_LIFE, whom::EACH),
             RuleWord::NoMaxHand => PlayerRule {
                 kind: kind::HAND_SIZE,
                 ..PlayerRule::NONE
@@ -89,11 +90,7 @@ pub(super) fn row(
                 n: 0,
                 filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
             },
-            RuleWord::RetainMana(ty) => PlayerRule {
-                kind: kind::RETAIN_MANA,
-                n: *ty,
-                ..PlayerRule::NONE
-            },
+            RuleWord::RetainMana(ty) => unspent(*ty, 0),
             RuleWord::PlayFromGravePerType => PlayerRule {
                 kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
                 ..PlayerRule::NONE
@@ -117,6 +114,15 @@ pub(super) fn row(
     }
     row.cant_be_countered = d.player_rule.cant_be_countered;
     Ok(())
+}
+
+/// A rule about the unspent mana of the players `whom` (CR 106.4).
+const fn unspent(n: u8, whom: u8) -> PlayerRule {
+    PlayerRule {
+        kind: kind::RETAIN_MANA | whom,
+        n,
+        ..PlayerRule::NONE
+    }
 }
 
 /// Whether the face can't be countered (CR 101.2), unless the

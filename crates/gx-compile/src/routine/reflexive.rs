@@ -211,7 +211,8 @@ fn reads_only_what_goes_along(body: &Body, before: &Effect) -> Result<(), Refusa
                 ..
             }
         )
-        || super::dice::is(before);
+        || super::dice::is(before)
+        || super::sticker::is(before);
     if targets::reads_carried(body) && !any {
         return Err("compile:reflexive reads outer".into());
     }
@@ -477,6 +478,7 @@ const fn performed_creation_or_mana(e: &Effect) -> bool {
             | Effect::AddManaCounted { .. }
             | Effect::AddManaCountedEach { .. }
             | Effect::AddManaDifferent(_)
+            | Effect::AddManaEachColour(_)
             | Effect::AddManaDifferentMore(_)
     )
 }
@@ -490,7 +492,7 @@ pub(super) fn moves_picked(x: &ChooseAct) -> bool {
 /// Refuses instruction `e` when its performance is not one this module reads.
 fn performed(e: &Effect) -> Result<(), Refusal> {
     let chosen = chosen_payment(e).is_some() || chosen_any(e);
-    if performed_creation_or_mana(e) || chosen || super::dice::is(e) {
+    if performed_creation_or_mana(e) || chosen || super::dice::is(e) || super::sticker::is(e) {
         return Ok(());
     }
     match e {
@@ -652,7 +654,8 @@ pub(super) fn line(
         None => done_by_last(body, c, t)?,
     };
     let done = format!("r{done}");
-    let along = if body.carries {
+    // The object that a text behind damage is about goes along by itself, as an event's own one does.
+    let along = if body.carries && after != CARRIED {
         let s = super::results::set_at(usize::from(after), true, t)?;
         format!(", #{}", s + 1)
     } else {
@@ -879,6 +882,7 @@ fn performing(
     }
     match e {
         _ if super::dice::is(e) => super::dice::followed(e, c, t),
+        Effect::PutSticker(x) if super::sticker::is(e) => super::sticker::followed(x, c, t),
         Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x) => {
             t.pay_any = None;
             super::line(e, c, t)?;
@@ -908,13 +912,14 @@ fn performing(
         | Effect::AddManaCounted { .. }
         | Effect::AddManaCountedEach { .. }
         | Effect::AddManaDifferent(_)
+        | Effect::AddManaEachColour(_)
         | Effect::AddManaDifferentMore(_) => added_mana(e, c, t),
         Effect::Damage {
             to: Recipient::Players(PlayerSet::One(who)),
             ..
         } => damaged(who, e, c, t),
         Effect::RemoveCounters(ObjSet::One(o), k, count) => {
-            removed_counters(*o, super::counter::of(*k)?, count, e, c, t)
+            removed_counters(*o, super::counter::of(*k, t.st)?, count, e, c, t)
         }
         // Kind 0 is the count of every kind (CR 122.1): one less, whichever was picked.
         Effect::PickedCounter(PickedCounter {

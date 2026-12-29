@@ -333,21 +333,40 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        let (ins, at) = self.first_deed(g, d, routine, end)?;
+        let (op, [a, b, _]) = (ins.op, ins.args);
+        if !matches!(op, Opcode::Draw | Opcode::GainLife) {
+            return None;
+        }
+        let seat = Self::seat(g, self.val(routine, a, at, op).ok()??, at, op).ok()?;
+        let n = amount(self.val(routine, b, at, op).ok()??);
+        let ev = match op {
+            // `c` tells a choice to draw several from one card (CR 121.2b).
+            Opcode::Draw => Event::draw(0, seat, 0).with_c(n.saturating_sub(1)),
+            _ => Event::gain_life(0, seat, n, self.ctx_of(Ctx::Source)),
+        };
+        (n > 0).then_some(ev)
+    }
+
+    /// The first op from the `pc` on, before `end`, that does something, and where it stands; the ones before it are
+    /// carried out, for they only read. `None` when there is none, or one of those can't be read now.
+    pub(super) fn first_deed<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        end: u16,
+    ) -> Option<(Instr, u16)>
+    where
+        G::Derived: Buffer,
+    {
         // Every loop over objects ends; the bound is for a routine that jumps back for another reason.
         for _ in 0..u16::MAX {
             let at = self.pc;
             let ins =
                 Instr::decode(*routine.ops.get(usize::from(at)).filter(|_| at < end)?).ok()?;
-            let (op, [a, b, _]) = (ins.op, ins.args);
-            if matches!(op, Opcode::Draw | Opcode::GainLife) {
-                let seat = Self::seat(g, self.val(routine, a, at, op).ok()??, at, op).ok()?;
-                let n = amount(self.val(routine, b, at, op).ok()??);
-                let ev = match op {
-                    // `c` tells a choice to draw several from one card (CR 121.2b).
-                    Opcode::Draw => Event::draw(0, seat, 0).with_c(n.saturating_sub(1)),
-                    _ => Event::gain_life(0, seat, n, self.ctx_of(Ctx::Source)),
-                };
-                return (n > 0).then_some(ev);
+            if !only_reads(ins.op) {
+                return Some((ins, at));
             }
             self.pc = at.wrapping_add(1);
             self.read_op(g, d, routine, &ins, at)?;

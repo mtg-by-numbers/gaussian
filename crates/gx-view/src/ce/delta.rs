@@ -623,7 +623,7 @@ pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> (bool,
                 .part(e.routine, e.part)
                 .is_some_and(|p| p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0);
         let reads = f.map_or(0, |f| f.self_reads);
-        let history = f.is_some_and(super::history::reads_history);
+        let history = f.is_some_and(|f| super::history::reads_history(prog, f));
         (
             st || counts || reads & (facet::TAPPED | facet::COMBAT) != 0,
             hi || history,

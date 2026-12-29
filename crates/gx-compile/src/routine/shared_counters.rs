@@ -102,10 +102,10 @@ impl Numbers {
     }
 }
 
-/// The votes for objects, one number each (CR 701.38a): a player votes in every pass of a loop over the seats.
+/// The votes for objects, one number each (CR 701.38a): each pass of a loop over the votes adds one.
 impl Numbers {
-    /// No votes yet; at most eight players vote once each, and a number has room for 31. The registers are
-    /// side by side up to the last, for [`Self::told`].
+    /// No votes yet. A player may have more votes than one (CR 701.38d); a number has room for 31, and a vote past
+    /// them stops the game. The registers are side by side up to the last, for [`Self::told`].
     pub(in crate::routine) fn votes(t: &mut Text<'_>) -> Result<Self, Refusal> {
         let all = Self::new(t)?;
         if all
@@ -220,7 +220,7 @@ pub(super) fn line(x: &SharedCounters, c: &mut Compiled, t: &mut Text<'_>) -> Re
     let total = amount(&x.total, c, t)?;
     let left = t.reg()?;
     t.lines.push(format!("LOAD r{left}, {total}"));
-    let id = counter::of(x.kind)?;
+    let id = counter::of(x.kind, t.st)?;
     let picks = free_set(t, "shared counters")?;
     onto(&x.on, (left, true, picks), (x.always, id), c, t, |o, n| {
         format!("ADD_COUNTERS {o}, #{id}, r{n}")
@@ -238,7 +238,7 @@ pub(super) fn from_one(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let mark = t.next;
-    let id = counter::of(kind)?;
+    let id = counter::of(kind, t.st)?;
     let left = t.reg()?;
     t.lines
         .push(format!("COUNT_COUNTERS r{left}, {from}, #{id}"));
@@ -269,7 +269,7 @@ pub(super) fn onto_one(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let mark = t.next;
-    let id = counter::of(kind)?;
+    let id = counter::of(kind, t.st)?;
     let r = regs(t)?;
     let numbers = Numbers::new(t)?;
     // CR 122.5, 608.2d: nobody is asked for what can't move onto it.

@@ -1,0 +1,103 @@
+# A black spell has a creature as its target as another spell says that its controller's permanents can't be the targets of
+# opponents' blue or black spells this turn: the black one does nothing (CR 608.2b, 115.1). A creature that this player gets later is
+# kept too, as no characteristic changes (CR 611.2c). A blue creature's ability, a red spell and the player's own blue spell may
+# target them.
+scenario a-real-spell-keeps-its-controllers-permanents-from-blue-and-black-spells-of-opponents-this-turn
+cites 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Grand Show" oracle 4a2233de-50bd-49be-ac49-4a3c0f02dd52
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Oven" oracle 1b9ec782-0ba1-41f1-bc39-d3302494ecb3
+def "Monkey Trick" oracle 05849bd6-8f38-4031-be2b-e2aa03beb8cc
+def "Stand-in Pinger" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Low Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Fern Hollow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Plain Cub" as @x
+card p2 battlefield "Plain Cub" as @y
+card p1 battlefield "Fern Hollow" x 2
+card p1 battlefield "Tide Flat" x 1
+card p1 hand "Grand Show" as @d
+card p1 hand "Monkey Trick" as @own
+card p2 hand "Dark Oven" as @k
+card p2 hand "Monkey Trick" as @b
+card p2 hand "Stand-in Spark" as @s
+card p2 battlefield "Stand-in Pinger" as @g
+card p2 battlefield "Low Marsh" x 4
+card p2 battlefield "Tide Flat" x 2
+card p2 battlefield "Red Ridge" x 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @k target @x
+p2 pass
+p3 pass
+p4 pass
+p1 cast @d mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+zone @k graveyard
+zone @d graveyard
+
+[actions]
+p2 op EXCHANGE_CONTROL @y @x
+p1 pass
+p2 cast @b
+
+[expect]
+controller @y p1
+not-offered target @y
+offered target @x
+
+[actions]
+p2 choose target @x
+p2 activate @g
+
+[expect]
+offered target @y
+
+[actions]
+p2 choose target p3
+p2 cast @s
+
+[expect]
+offered target @y
+
+[actions]
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 cast @own
+
+[expect]
+offered target @y
+
+[actions]
+p1 choose target @y
+
+[expect]
+stack 4

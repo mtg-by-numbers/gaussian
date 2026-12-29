@@ -113,10 +113,18 @@ fn greater(prop: &str) -> String {
 }
 
 fn bigger_trigger(subject: &str) -> Value {
-    json(&format!(
-        r#"{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"args":{{"operation":{{"args":{{"placements":[{{"amount":{{"args":1,"kind":"Constant"}},"kind":{{"PowerToughness":[1,1]}},"recipients":{{"args":{{"args":{{"kind":"Source"}},"kind":"One"}},"kind":"Objects"}},"selection":null}}]}},"kind":"PutCounters"}},"result":4294967295}},"kind":"Effect"}}]}},"intervening_if":{{"args":{{"filter":{{"args":[{},{}],"kind":"AnyOf"}},"object":{subject}}},"kind":"ObjectMatches"}},"limits":{{"per_turn":null,"total":null}}}}"#,
+    let bigger = format!(
+        r#"{{"args":[{},{}],"kind":"AnyOf"}}"#,
         greater("Power"),
-        greater("Toughness"),
+        greater("Toughness")
+    );
+    trigger_if(&bigger, subject)
+}
+
+/// The trigger with the "if" that `filter` holds of `subject`.
+fn trigger_if(filter: &str, subject: &str) -> Value {
+    json(&format!(
+        r#"{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"args":{{"operation":{{"args":{{"placements":[{{"amount":{{"args":1,"kind":"Constant"}},"kind":{{"PowerToughness":[1,1]}},"recipients":{{"args":{{"args":{{"kind":"Source"}},"kind":"One"}},"kind":"Objects"}},"selection":null}}]}},"kind":"PutCounters"}},"result":4294967295}},"kind":"Effect"}}]}},"intervening_if":{{"args":{{"filter":{filter},"object":{subject}}},"kind":"ObjectMatches"}},"limits":{{"per_turn":null,"total":null}}}}"#
     ))
 }
 
@@ -156,6 +164,36 @@ fn an_intervening_if_on_the_subject_tests_the_event_and_the_resolution() {
     }
     assert_eq!(then.len(), 1);
     assert!(otherwise.is_empty());
+}
+
+/// CR 603.4: a spell cast, a land played and a permanent whose control is lost are asked the same way, once as
+/// the event occurs and once on resolution. A test nobody reads there keeps the refusal of the test.
+#[test]
+fn an_intervening_if_on_a_spell_or_a_land_tests_the_event_and_the_resolution() {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::flow::Cond;
+    let all = r#"{"kind":"All"}"#;
+    let player = |e: &str| {
+        format!(r#"{{"Player":{{"event":"{e}","objects":{{"kind":"Any"}},"players":{all}}}}}"#)
+    };
+    let cast = format!(r#"{{"Spell":{{"event":"Cast","players":{all},"spells":{{"kind":"Any"}}}}}}"#);
+    for ev in [cast.clone(), player("PlaysLand"), player("LosesControl")] {
+        let got = gx_front::lower::ability::triggered(&bigger_trigger(SUBJECT), &json(&ev));
+        let Ok(Ability::Triggered { event, body }) = got else {
+            panic!("{ev}: {got:?}");
+        };
+        let (TriggerEvent::Cast { spells: of, .. }
+        | TriggerEvent::PlaysLand { objects: of, .. }
+        | TriggerEvent::ControlChange { objects: of, .. }) = event
+        else {
+            panic!("{ev}: {event:?}");
+        };
+        assert!(matches!(&of, Filter::AllOf(v) if matches!(v.last(), Some(Filter::AnyOf(_)))), "{of:?}");
+        assert!(matches!(&body.effects[..], [Effect::If { cond: Cond::Any(_), .. }]), "{body:?}");
+    }
+    let odd = trigger_if(r#"{"kind":"State","args":"NoSuchState"}"#, SUBJECT);
+    let got = gx_front::lower::ability::triggered(&odd, &json(&cast));
+    assert!(got.is_err(), "{got:?}");
 }
 
 /// The same condition on the source is the shared lowering's: a leading

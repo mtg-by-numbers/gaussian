@@ -1,0 +1,105 @@
+# Four seats. A token made with prowess has the keyword and its trigger (CR 111.3,
+# 702.108a), as a card that prints it has: the spell that made it gave it nothing,
+# the next noncreature spell gives it +1/+1.
+scenario a-real-token-made-with-prowess-has-the-keyword-and-its-trigger
+cites 702.108a 111.3
+source cr-rule 702.108a
+seats 4
+format commander
+tag oracle multiplayer token prowess
+def "Stand-in Monk" oracle 3979067a-9c68-443d-a85f-d9f07be880b9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Heal" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+
+[setup]
+card p1 battlefield "Stand-in Monk" as @monk
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Heal" as @heal
+card p1 hand "Stand-in Heal" as @again
+mana p1 {1}{G}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+tokens p1 0 creature
+
+[actions]
+p1 cast @heal
+p1 order 0
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+token @tok "1/1 Monk"
+power @tok 1
+toughness @tok 1
+has-keyword @tok prowess
+power @monk 3
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+
+[actions]
+p1 cast @again
+p1 order 0
+p1 order 1
+
+[expect]
+stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+tokens p1 2 creature
+power @tok 2
+toughness @tok 2
+power @monk 4

@@ -60,6 +60,9 @@ pub struct Row {
     pub any_zone: bool,
     /// The [`cost`] bits of the costs it pays whatever its filters say.
     pub costs: u16,
+    /// What a unit gives the spell it is spent on ([`crate::mana_rider::gives`]), which is always one of `spells`:
+    /// `NONE` or `CANT_BE_COUNTERED` (CR 101.2).
+    pub gives: u8,
     /// Where the unit came from, for a row that is another class but for that.
     pub mark: crate::mana_rider::Mark,
 }
@@ -71,6 +74,7 @@ impl Row {
         abilities: None,
         any_zone: false,
         costs: 0,
+        gives: crate::mana_rider::gives::NONE,
         mark: crate::mana_rider::Mark { of: 0, from: 0 },
     };
 

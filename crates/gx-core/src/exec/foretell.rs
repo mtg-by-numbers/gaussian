@@ -49,7 +49,7 @@ impl Exec<'_> {
         self.hand_exile_marked(g, at, PLOTTED)
     }
 
-    /// Exiles the card `obj` names from its owner's hand with the mark `link`
+    /// Exiles the card `obj` names from its owner's hand, or library for `PLOTTED`, with the mark `link`
     /// valued `owner | turn << 3`, face down for `FORETOLD` only.
     fn hand_exile_marked<G: EmitStore + ?Sized>(
         &mut self,
@@ -68,7 +68,11 @@ impl Exec<'_> {
             let Some(s) = rg.slots.get(usize::from(r.slot)) else {
                 return Ok(());
             };
-            if s.incarnation != r.incarnation || s.zone != zone::hand(usize::from(s.owner())) {
+            let own = usize::from(s.owner());
+            // CR 702.170a: a card is plotted from the library where a rule says so.
+            let there =
+                s.zone == zone::hand(own) || link == PLOTTED && s.zone == zone::library(own);
+            if s.incarnation != r.incarnation || !there {
                 return Ok(());
             }
             (s.owner(), rg.turn_plan.turn_no, zone::exile(rg.n))

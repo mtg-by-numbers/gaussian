@@ -89,9 +89,29 @@ impl Operand {
     pub const fn is_computed(&self) -> bool {
         !matches!(self.kind, kind::NONE | kind::X)
     }
+
+    /// The earlier target whose property the operand is ("with power less than or equal to that
+    /// creature's power"; CR 115.3, 601.2c): it is set with that target, not with the other operands.
+    pub const fn of_target(&self) -> Option<u8> {
+        if self.kind == kind::PROP_OF && self.reg != 0 {
+            Some(self.reg - 1)
+        } else {
+            None
+        }
+    }
 }
 
 impl super::Filter {
+    /// The earlier targets its atoms ([`Atom::earlier`](super::Atom::earlier)) and operands
+    /// ([`Operand::of_target`]) name, a bit for each place (CR 115.3).
+    pub fn target_places(&self) -> u8 {
+        let ops = self.ops.iter().take(usize::from(self.ops_n));
+        (self.atoms.iter().take(usize::from(self.atoms_n)))
+            .filter_map(super::Atom::earlier)
+            .chain(ops.filter_map(Operand::of_target))
+            .fold(0, |m, i| m | 1 << (i & 7))
+    }
+
     /// Whether an operand reads the mana spent to cast the source
     /// (`Program::has_mana_spent`: the spend must be recorded, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {

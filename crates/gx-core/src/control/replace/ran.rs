@@ -144,12 +144,14 @@ pub(crate) fn amount<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
         .map_or(0, |ev| drawn::amount(&ev))
 }
 
-/// The object whose event never happened as the routine runs that resolves now (CR 614.6).
+/// The object whose event never happened as the routine runs that resolves now (CR 614.6), or the object or
+/// player that a routine after damage is about (CR 615.5).
 #[cold]
 #[inline(never)]
 pub(crate) fn replaced<G: EmitStore + ?Sized>(g: &mut G) -> Option<u32> {
     let ev = waiting(g).and_then(|f| super::cursor_event(g, f))?;
-    Some(drawn::replaced(&ev)).filter(|&o| o != 0)
+    // Behind damage it may be a player, of whom the first is 0.
+    Some(drawn::replaced(&ev)).filter(|&o| o != 0 || drawn::amount(&ev) != 0)
 }
 
 /// Whether the top frame is a `Resolve` or a `Replace` frame, of more than one: a routine's draw is made from there. The
@@ -270,6 +272,10 @@ fn put_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(u32::from(drawn::routine(ev)))
         .with_flags(push_ability::PROGRAM_FLAG);
     let o = cx.emit_with(&push, &[])?;
+    if drawn::amount(ev) != 0 {
+        let kept = crate::act::delayed_source::text::<J, L, G>;
+        kept((&mut *cx.g, &mut *cx.d, &mut *cx.log), ev.a, o.to_u32(), b)?;
+    }
     priority::push_resolve(cx, o, ev.seat())
 }
 

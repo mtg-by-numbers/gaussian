@@ -6,6 +6,7 @@
 //! | `Move` of the bound seat's cards of one zone to `d` | the one move of every looped seat's cards of that zone (`dest::line`), whose set a later line reads | 101.4, 608.2c |
 //! | `Discard` of the bound seat's whole hand | the one discard of every looped seat's hand | 701.9a, 101.4 |
 //! | `Discard` of `n` cards by the bound seat, or "may discard a card" | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #3, #4` | 101.4, 701.9b, 608.2d |
+//! | "may [sacrifice, discard or exile] `n` objects" by the bound seat, all of them or none | the seats that can are asked (`CHOOSE_MAY`) and pick in turn order into one set, then all go at once ([`offered`]) | 101.4, 118.12, 608.2d |
 //! | `Discard` of any number of cards, or up to `n`, that the bound seat picks | the same loop | 101.4, 608.2d |
 //! | `Discard` of a number of cards read for the bound seat ("half the cards in their hand") | the same loop, the number clamped to 127 and a seat with none passed over | 101.4, 701.9b, 609.3 |
 //! | `Discard` of all but `n` cards by the bound seat | the same loop: the seat's hand joins `sP`, and what its `CHOOSE_HAND` keeps leaves it | 101.4, 701.9b |
@@ -142,7 +143,7 @@ fn at_once(x: &ForEach) -> Option<Effect> {
         _ => return None,
     };
     let seats = match x.seats {
-        Seats::AllFromYou => return None,
+        Seats::AllFromYou | Seats::Voters => return None,
         Seats::All => EachSeats::All,
         Seats::Opponents => EachSeats::Opponents,
     };
@@ -172,6 +173,10 @@ struct Picks<'a> {
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
     if let Some(given) = gives(x) {
         counted_sacrifice(x, &given, c, t)?;
+        return Ok(true);
+    }
+    if let Some(o) = offer(x).filter(|_| !t.batched && c.adds.is_empty()) {
+        offered(x, &o, c, t)?;
         return Ok(true);
     }
     if let Some(e) = exiled(x).filter(|_| !t.batched) {
@@ -246,7 +251,7 @@ fn read_after(
 ) -> Result<bool, Refusal> {
     let bound = PlayerSet::One(PlayerRef::Bound(x.binding));
     let who = match x.seats {
-        Seats::AllFromYou => return Ok(false),
+        Seats::AllFromYou | Seats::Voters => return Ok(false),
         Seats::All => PlayerSet::All,
         Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
     };
@@ -393,18 +398,12 @@ pub(in crate::routine) fn discard_by_seats(
     let code = super::super::seats::code(seats);
     let all = last_set(t)?;
     t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
-    let own = last_set(t)?;
     let mark = t.next;
     let s = t.reg()?;
     let head = super::open(t);
     let skip = only.map(|k| passed_over(k, s, c, t)).transpose()?;
-    let any = filter_ref(c, &Filter::Any, t)?;
-    let k = t.reg()?;
     let min = if may { 0 } else { n };
-    let mode = choose_hand::after(choose_hand::HAND, all);
-    emit_choose_hand_word(k, &format!("r{s}"), min, n, mode, c, t);
-    t.lines.push(format!("CHOOSE_HAND r{own}, {any}, r{k}"));
-    t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
+    let own = pick_hand(s, (min, n), all, c, t)?;
     // Wrong compile (scenario mutant, CR 101.4): a seat's cards go before the next
     // seat has chosen.
     if crate::toggle::on("per-player-discards-in-turn") {
@@ -625,4 +624,169 @@ fn counted_sacrifice(
     }
     t.release(mark, c);
     sacrifice::finish_counted(all, t)
+}
+
+/// What each looped seat may do with objects of its own: all that the act says, or nothing.
+struct Offer<'a> {
+    act: &'a Effect,
+    /// The seats that can, where the act takes more than one object.
+    only: Option<&'a Cond>,
+}
+
+/// "Each player may sacrifice two permanents", "may discard three cards", "may exile a card from their
+/// graveyard", as the body of `x`. One object given up on the battlefield or from the hand is one pick list
+/// with "none" in it, read elsewhere ([`read_after`], [`picks`]).
+fn offer(x: &ForEach) -> Option<Offer<'_>> {
+    let me = PlayerRef::Bound(x.binding);
+    let (Effect::MayBy(who, acts), only) = sole(&x.body)? else {
+        return None;
+    };
+    let [act] = &acts[..] else { return None };
+    let own = PlayerSet::One(me);
+    let several = match act {
+        Effect::SacrificeN { players, .. } => *players == own,
+        Effect::Discard(d) => matches!(&**d, Discard::Cards {
+            players,
+            count: Value::Fixed(2..=31),
+            random: false,
+        } if *players == own),
+        Effect::ChooseCards(p) => super::chosen::takes_own(p, me),
+        _ => false,
+    };
+    (*who == me && several).then_some(Offer { act, only })
+}
+
+/// Compiles the [`Offer`] `o` of the loop `x`: every seat that can is asked and picks in turn order, then what
+/// all of them picked goes at once (CR 101.4, 608.2d, 118.12). Who can is told by a count alone: no card that
+/// compiles says of one creature that it "can't be sacrificed"; the first that does needs a test of the pick here.
+fn offered(x: &ForEach, o: &Offer<'_>, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let all = sacrifice::free_set(t, "offer")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let code = super::super::seats::code(x.seats);
+    let mark = t.next;
+    let s = t.reg()?;
+    let body_mark = t.next;
+    let head = super::open(t);
+    let only = o.only.map(|k| passed_over((x.binding, k), s, c, t));
+    let skip = only.transpose()?;
+    t.release(body_mark, c);
+    // CR 608.2d: one card or none is one pick list.
+    let ask = !matches!(o.act, Effect::ChooseCards(p) if p.n == 1);
+    let no = if ask {
+        let d = t.reg()?;
+        t.lines.push(format!("CHOOSE_MAY r{d}, r{s}"));
+        Some((flow::hole(t), d))
+    } else {
+        None
+    };
+    t.release(body_mark, c);
+    t.bound.push((x.binding, s));
+    let picked = pick_own((x.binding, s), o.act, all, c, t);
+    t.bound.pop();
+    picked?;
+    t.release(body_mark, c);
+    // Wrong compile (scenario mutant, CR 101.4): what a seat gives up goes before the next one is asked.
+    if crate::toggle::on("offer-taken-in-turn") {
+        // Moved with no note: what a later step reads is noted once, after the loop.
+        let cause = match o.act {
+            Effect::SacrificeN { .. } => Some(2),
+            Effect::Discard(_) => Some(DISCARD),
+            _ => None,
+        };
+        match cause {
+            Some(why) => t
+                .lines
+                .push(format!("MOVE_SET s{all}, #{GRAVEYARD}, #{why}")),
+            None => finish(o.act, all, c, t)?,
+        }
+        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    }
+    let next = t.pc();
+    if let Some((no, d)) = no {
+        flow::fill(t, no, format!("JUMP_IF_NOT r{d}, #{next}"));
+    }
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    if let Some(over) = skip {
+        flow::fill(t, over, format!("JUMP #{next}"));
+    }
+    t.release(mark, c);
+    finish(o.act, all, c, t)
+}
+
+/// What is in `s{all}` goes as `act` says, at once.
+fn finish(act: &Effect, all: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match act {
+        Effect::Discard(_) => {
+            discarded(all, t);
+            Ok(())
+        }
+        Effect::ChooseCards(p) => super::chosen::moved(p, all, c, t),
+        _ => sacrifice::finish_counted(all, t),
+    }
+}
+
+/// The looped seat in register `s` picks what `act` has it give up, and the picks join `s{all}`.
+fn pick_own(
+    (binding, s): (u8, u8),
+    act: &Effect,
+    all: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match act {
+        Effect::SacrificeN { set, count, .. } => {
+            let ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            } = set
+            else {
+                return Err("engine:sacrifice set".into());
+            };
+            let own = sacrifice::free_set(t, "offer")?;
+            let filter = super::super::bound_count::own_pick(filter, binding, s)?;
+            let (n, seat) = (format!("#{count}"), format!("r{s}"));
+            sacrifice::emit_counted_choose(&n, &seat, &filter, own, Some(all), c, t)
+        }
+        Effect::Discard(d) => {
+            let Discard::Cards {
+                count: Value::Fixed(n),
+                ..
+            } = &**d
+            else {
+                return Err(OTHER.into());
+            };
+            let n = u8::try_from(*n).map_err(|_| OTHER)?;
+            pick_hand(s, (n, n), all, c, t).map(|_| ())
+        }
+        Effect::ChooseCards(p) => {
+            let mut one = (**p).clone();
+            one.upto = one.n == 1;
+            super::chosen::pick(&one, s, Some(all), c, t)
+        }
+        _ => Err(OTHER.into()),
+    }
+}
+
+/// The seat in register `s` picks `min` to `max` cards of its hand, which join `s{all}`; the set register of
+/// its own pick.
+fn pick_hand(
+    s: u8,
+    (min, max): (u8, u8),
+    all: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    let own = last_set(t)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
+    let k = t.reg()?;
+    let mode = choose_hand::after(choose_hand::HAND, all);
+    emit_choose_hand_word(k, &format!("r{s}"), min, max, mode, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{own}, {any}, r{k}"));
+    t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
+    Ok(own)
 }

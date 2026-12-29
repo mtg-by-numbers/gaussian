@@ -140,6 +140,21 @@ pub const DIFF_NAMES: u16 = 0x8000;
 /// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts colours (CR 105.2),
 /// at least `n & 0xFF`, not powers; colourless adds none.
 pub const DIFF_COLOURS: u16 = 0x4000;
+/// The bit of a [`REQUIRES_POWERS`] or [`REQUIRES_YARD`] leg's `n` for an ability that adds one mana of
+/// "any colour among" the objects passing the filter (CR 105.2, 106.1): bits 0 to 4 are colours, W U B R G,
+/// and the leg holds while one of them is there. It is part of what the ability does, not of when it may be
+/// activated, so what the permanent could produce depends on it (CR 106.7). A [`REQUIRES_YARD`] whose filter
+/// asks for the cards exiled with the source reads those, and nothing else of the filter (CR 607.2a).
+pub const AMONG: u16 = 0x2000;
+/// With [`AMONG`]: the leg holds while none of the colours is there, for the ability that then adds
+/// nothing (CR 106.5).
+pub const AMONG_NONE: u16 = 0x0100;
+
+/// Whether `l` asks which colours are [`AMONG`] some objects.
+#[must_use]
+pub const fn among(l: &crate::spell::Leg) -> bool {
+    (l.kind == REQUIRES_POWERS || l.kind == REQUIRES_YARD) && l.n & AMONG != 0
+}
 /// With `leg::YOUR_TURN` and nothing else in `n`: the turn is not read, and the condition holds for every player but the
 /// source's controller (CR 602.2, 102.3).
 pub const NOT_CONTROLLER: u16 = 0x0004;
@@ -217,12 +232,12 @@ pub use crate::part::SACRIFICE_X;
 pub use crate::part::REMOVE_COUNTERS_SELF_X;
 
 /// The least X that may be announced for `l`, a leg of an activated ability's cost that X is announced for
-/// (CR 107.3a, 601.2b, 602.2b): "X can't be 0" in the high byte of an `{X}` or a sacrifice of X, "one or
-/// more" in the low bits of a removal of counters; 0 where the text says neither.
+/// (CR 107.3a, 601.2b, 602.2b): "X can't be 0" or "one or more" in the high byte of an `{X}`, a
+/// sacrifice of X or an exile of X cards, "one or more" in the low bits of a removal of counters; 0 where the text says neither.
 #[inline]
 pub fn least_x(l: &crate::spell::Leg) -> u8 {
     match l.kind {
-        crate::part::X_MANA | SACRIFICE_X => (l.n >> 8) as u8,
+        crate::part::X_MANA | SACRIFICE_X | EXILE_GY_X => (l.n >> 8) as u8,
         REMOVE_COUNTERS_SELF_X if !takes_all_counters(l) => (l.n & 63) as u8,
         _ => 0,
     }

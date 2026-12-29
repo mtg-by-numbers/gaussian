@@ -1,0 +1,37 @@
+# 08a01139-1b1e-4a32-bb00-3a9660cce1ef adds {G}{G}{G}, {R}{G}{G}, {R}{R}{G} or {R}{R}{R} for a
+# Forest that is sacrificed (ruling of 2004-10-04): the Forest it is on the battlefield with,
+# tapped or not, and no other land.
+scenario a-real-forest-is-sacrificed-for-three-mana-of-two-colours
+cites 605.3b 602.2b
+source cr-rule 605.3b
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Elves" oracle 08a01139-1b1e-4a32-bb00-3a9660cce1ef
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Elves" as @e
+card p1 battlefield "Stand-in Wood" as @f tapped
+card p2 battlefield "Stand-in Wood" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @e 0
+offered activate @e 3
+not-offered activate @e 4
+
+[actions]
+p1 activate @e ability 2
+p1 choose @f
+
+[expect]
+pool p1 3
+zone @f graveyard
+zone @g battlefield
+tapped @e

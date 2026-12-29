@@ -185,7 +185,7 @@ fn creatures(f: Filter) -> ObjSet {
 fn a_fact_the_record_leaves_out_is_counted_by_the_routine() {
     use gx_ir::value::{Cmp, Value};
     let counters = Filter::Counters {
-        kind: 1,
+        kind: gx_ir::effect::Counter::PlusOne,
         cmp: Cmp::Ge,
         value: Value::Fixed(1),
     };

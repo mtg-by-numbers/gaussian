@@ -71,6 +71,8 @@ pub mod pending_lki {
     /// Some ability of the game asks what blocked its source: the row keeps what blocked this one
     /// (CR 608.2h; `spill::attached`).
     pub const FOUGHT: u8 = 4;
+    /// Some ability of the game counts stickers: the row keeps those of this object (CR 123.4, 608.2h).
+    pub const STICKERS: u8 = 8;
 }
 
 /// `TriggerPut.cause` values.
@@ -396,7 +398,7 @@ fn lowest_free_but(words: &[u32], rows: usize, skip: Option<usize>) -> Option<us
 /// A trigger mark to write: its row, and whether it takes a free row.
 pub(super) type MarkPlan = Option<(usize, bool)>;
 
-mod full;
+pub(super) mod full;
 use full::{delayed_full, hold_full, lki_full, pend_full, trig_full, word_full};
 
 mod bytes;
@@ -427,7 +429,7 @@ pub use spill::{
     attacked_kept_unread, chain_head, combat_attacked, combat_blocked_by, lki_awaits,
     lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
     lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
-    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
+    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_row_stickers,
 };
 pub(in crate::event::emit) use spill::{Spills, kept_row, kept_tail};
 pub(super) use sweep::Sweep;

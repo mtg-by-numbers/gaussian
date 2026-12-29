@@ -16,7 +16,7 @@ use gx_ir::keyword::Keyword;
 /// 702.83b, 702.86b, 702.105b, 702.116b, 113.2c), nor toxic, whose instances
 /// add up (CR 702.164b). Exhaustive on purpose (no catch-all): a new keyword
 /// must be placed in one arm or the other.
-pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
+fn keyword_redundant(k: &Keyword) -> bool {
     match k {
         Keyword::Myriad => crate::toggle::on("second-myriad-dropped"),
         #[rustfmt::skip]

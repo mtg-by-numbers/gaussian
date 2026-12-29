@@ -307,12 +307,17 @@ fn by_each(
         Some(votes) => votes.told(mode),
         None => choose_hand::after(mode, all),
     };
-    let done = offered(&one, &from, (set, &told), c, t);
+    let done = match &votes {
+        Some(votes) => players::votes::each((s, Some(set)), c, t, |c, t| {
+            t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+            offered(&one, &from, (set, &told), c, t)?;
+            votes.vote(set, c, t)
+        }),
+        None => offered(&one, &from, (set, &told), c, t).map(|_| ()),
+    };
     t.bound.pop();
     done?;
-    if let Some(votes) = &votes {
-        votes.vote(set, c, t)?;
-    } else {
+    if votes.is_none() {
         // Wrong compile (scenario mutant `EachPickKeepsTheLast`): only the last player's pick is kept.
         if on("each-pick-keeps-the-last") {
             t.lines.push(format!("SET_OP s{all}, s{all}, #0"));

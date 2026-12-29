@@ -2,7 +2,6 @@
 //! its keyword, activated, triggered and static abilities into the [`Row`].
 
 use super::*;
-use gx_ir::ability::ActCond;
 
 /// What keeps `effects` from being a mana ability's, if anything: a choice
 /// made on resolution, or a pick for each of a count, which is a loop and a
@@ -15,7 +14,8 @@ fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     use gx_ir::effect::Effect;
     crate::walk::all(effects).iter().find_map(|e| match e {
         Effect::AddManaCountedEach { .. } => Some("engine:counted pick in a mana ability"),
-        // A source whose mana another player gets pays for nothing of its controller's (CR 106.4).
+        // The mana potential reads no mana a loop over the players adds, so the controller's own share of it
+        // would not be offered for all it pays for (CR 106.4, 605.3a).
         Effect::AddManaFor(..) => Some("compile:mana for another player in a mana ability"),
         Effect::AddManaPersists(..) => Some("compile:mana persists in a mana ability"),
         _ => None,
@@ -113,10 +113,8 @@ pub(crate) fn ability_row(
         }
     }
     parts::x_of(cost, &mut legs)?;
-    match &limits.cond {
-        Some(ActCond::CouldProduce(f)) => legs.push(parts::could_produce(f, body, st)?),
-        Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,
-        None => {}
+    if let Some(cond) = &limits.cond {
+        parts::condition(cond, body, &mut legs, st)?;
     }
     use_limits(limits, &mut legs);
     parts::least_x(&cost.parts, &mut legs)?;
@@ -392,7 +390,7 @@ pub(super) fn abilities<'a>(
     for (idx, a) in c.abilities.iter().enumerate() {
         let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
         // CR 603.11: the links this ability reads or writes are its paragraph's.
-        let _para = crate::routine::linked::paragraph(c, idx);
+        let _para = crate::routine::linked::paragraph(c, idx, st);
         row.keywords |= super::ability_bit(a);
         match a {
             Ability::Keyword(k) => {

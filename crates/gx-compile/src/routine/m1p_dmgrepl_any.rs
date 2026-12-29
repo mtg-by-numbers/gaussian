@@ -53,6 +53,7 @@ pub(crate) fn edit(dk: DamageClass, how: DamageHow) -> Result<ReplDef, Refusal> 
     Ok(match how {
         DamageHow::Times(n) => set(routine::MULTIPLY, u16::from(n)),
         DamageHow::PreventHalfUp => prevent(routine::HALF_UP),
+        DamageHow::PreventHalfDown => prevent(routine::HALF_DOWN),
         DamageHow::PreventAllBut(n) if n > 0 => prevent(routine::ALL_BUT | u16::from(n)),
         DamageHow::Plus(0) | DamageHow::Minus(0) | DamageHow::PreventAllBut(_) => {
             return Err("engine:damage changed by 0".into());

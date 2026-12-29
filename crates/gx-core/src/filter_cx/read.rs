@@ -28,7 +28,9 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     q: u32,
 ) -> Result<(), StepError> {
     for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
-        if matches!(o.kind, kind::NONE | kind::X | kind::REG | kind::SET) {
+        // An earlier target's property is set with the targets ([`super::targets::set_targets`]).
+        if matches!(o.kind, kind::NONE | kind::X | kind::REG | kind::SET) || o.of_target().is_some()
+        {
             continue;
         }
         let v = read(cx, fx, o, q)?;
@@ -40,6 +42,21 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     Ok(())
+}
+
+/// The number `o` as it is now, with `ctl` as "you" and `src` as the source (CR 109.5).
+pub(crate) fn number<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: &Operand,
+    (ctl, src): (u8, ObjRef),
+) -> Result<i32, StepError> {
+    let source = src.to_u32();
+    let fx = FilterCx {
+        controller: ctl,
+        source,
+        ..FilterCx::EMPTY
+    };
+    read(cx, &fx, o, source)
 }
 
 /// The value of computed operand `o` for the scan whose source is

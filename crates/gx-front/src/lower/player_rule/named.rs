@@ -69,10 +69,19 @@ pub(super) fn permission(a: &Value) -> Option<&Value> {
     else {
         return None;
     };
-    let [Value::Str(from)] = p.get("origins")?.arr()? else {
-        return None;
-    };
     let cards = p.get("cards")?;
+    let from = match p.get("origins")?.arr()? {
+        [Value::Str(from)] => from,
+        // Cards an instruction milled, in whichever of the two zones they went to (CR 701.17c).
+        [Value::Str(x), Value::Str(y)] if (x.as_str(), y.as_str()) == ("Exile", "Graveyard") => {
+            // Without a term and for this turn it is `Effect::MayPlayThisTurn`.
+            let turn = a.get("duration").and_then(Value::str) == Some("EndOfTurn");
+            let more = !turn || !crate::lower::play::bare(p);
+            let named = moved(cards).is_some() || cards.get(AS_IT_IS).is_some();
+            return (named && more).then_some(p);
+        }
+        _ => return None,
+    };
     let named = match from.as_str() {
         "Exile" => {
             cards_of(cards).is_some() || one_set(cards) || own_card(cards) || among_exiled(cards)
@@ -81,6 +90,13 @@ pub(super) fn permission(a: &Value) -> Option<&Value> {
         _ => false,
     };
     named.then_some(p)
+}
+
+/// Whether the permission `p` is for cards in exile and in a graveyard.
+fn either_zone(p: &Value) -> bool {
+    p.get("origins")
+        .and_then(Value::arr)
+        .is_some_and(|o| o.len() == 2)
 }
 
 /// Whether the permission `p` exiles its spell instead of it going to a graveyard (CR 614.1a).
@@ -324,12 +340,9 @@ fn any(v: &Value, all: &Value, hides: bool) -> bool {
                 d,
                 Some("EndOfTurn" | "UntilEndOfNextTurn" | "WhileExiled" | "WhileAnyExiled")
             );
-            let cards = p.get("cards");
+            let cards = p.get("cards").filter(|c| c.get(AS_IT_IS).is_none());
             cards.and_then(cards_of).map_or_else(
-                || {
-                    cards.is_some_and(|c| among_exiled(c) && c.get(AS_IT_IS).is_none())
-                        && wants(args(v), p)
-                },
+                || cards.is_some_and(among_exiled) && wants(args(v), p),
                 |r| hides || wants(args(v), p) || lasts && from_elsewhere(all, r),
             )
         });
@@ -357,9 +370,15 @@ fn one_form(v: &Value) -> Value {
     if kind(v) == Some("PlayerRule")
         && let Some(("PlayPermission", p)) = only(args(v))
         && let Some(cards) = p.get("cards")
-        && let Some(set) = cards_of(cards)
-            .map(in_exile)
-            .or_else(|| among_exiled(cards).then(|| with(cards, AS_IT_IS, Value::Bool(true))))
+        && let Some(set) = match moved(cards).filter(|_| either_zone(p)) {
+            Some(r) => args(&in_exile(r)).get("objects").cloned(),
+            None => cards_of(cards).map(in_exile),
+        }
+        .or_else(|| among_exiled(cards).then(|| cards.clone()))
+        .map(|set| match kind(&set) {
+            Some("InZone") => set,
+            _ => with(&set, AS_IT_IS, Value::Bool(true)),
+        })
     {
         let p = with(p, "cards", set);
         return with(v, "args", Value::Obj(vec![("PlayPermission".into(), p)]));
@@ -377,6 +396,12 @@ fn credit(v: &Value) {
         fields::consume(
             v,
             "CR 611.2a: each permission is lowered as an effect of its own",
+        );
+    }
+    if kind(v) == Some("CreateContinuousEffect") && as_permission(args(v)).is_some() {
+        fields::consume(
+            v,
+            "CR 601.3: one play of the cards is lowered as a permission for one of them",
         );
     }
     let cards = v.get("PlayPermission").and_then(|p| p.get("cards"));
@@ -436,6 +461,34 @@ fn graveyard_of_nobody(a: &Value) -> bool {
 
 /// An ability with a permission of this module, lowered from a copy with it in the one form.
 pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
+    lowered(a, false)
+}
+
+/// The same for the permissions that this module leaves to others (`player_rule::top` pairs one with the exile
+/// before it) and that none of them takes: the exile counts by another kind of number, or a later instruction
+/// reads the cards too.
+pub fn unpaired(a: &Value) -> Option<Result<Ability, Refusal>> {
+    lowered(a, true)
+}
+
+/// Whether `v` exiles a card face down or lets a player look at cards, as a term of the permission too: who may see them is read by the readers
+/// that pair the exile with its permission alone (CR 406.3).
+fn unseen(v: &Value) -> bool {
+    match v {
+        Value::Str(s) => s == "FaceDown",
+        Value::Obj(m) => m.iter().any(|(k, x)| {
+            k == "Visibility" || k == "may_look" && x == &Value::Bool(true) || unseen(x)
+        }),
+        Value::Arr(xs) => xs.iter().any(unseen),
+        _ => false,
+    }
+}
+
+/// [`ability`]; `all`: a permission that says no more than `player_rule::top` has room for too.
+fn lowered(a: &Value, all: bool) -> Option<Result<Ability, Refusal>> {
+    if all && unseen(a) {
+        return None;
+    }
     let seen = looked::one_form(a);
     let hides = seen.is_some() || hides(a);
     let plain = each_apart(&match seen {
@@ -446,7 +499,8 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
     if hides && shows_others(&plain) {
         return Some(Err(shape("hidden cards another player may look at")));
     }
-    if !any(&plain, &plain, hides) && !land_beside(a) {
+    let plain = permissions(&plain);
+    if !any(&plain, &plain, hides || all) && !land_beside(a) {
         return None;
     }
     if graveyard_of_nobody(a) {
@@ -481,8 +535,9 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
     if d.str() == Some("EndOfTurn") {
         return Some(GrantUntil::EndOfTurn);
     }
+    let own = || cards_of(cards).or_else(|| moved(args(cards).get("objects")?));
     // No stated end: for as long as the card is that object (CR 611.2a, 400.7).
-    if own_card(cards) && d.str() == Some("Indefinite") {
+    if d.str() == Some("Indefinite") && (own_card(cards) || own().is_some()) {
         return Some(GrantUntil::WhileThere);
     }
     let same = |v: &Value| (v == who).then_some(());
@@ -512,8 +567,7 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
         ("WhileExiled" | "WhileAnyExiled", x) => {
             let same = || {
                 let r = moved(x).or_else(|| moved(args(x).get("objects")?))?;
-                let own = cards_of(cards).or_else(|| moved(args(cards).get("objects")?))?;
-                Some(r == own)
+                Some(r == own()?)
             };
             // Or the cards a player picked, which a set keeps (`lanes::pick_set`).
             let picked = |v| (kind(v) == Some(KEPT_SET)).then(|| args(v).int()).flatten();
@@ -600,7 +654,10 @@ fn condition(a: &Value, p: &Value) -> Result<Option<gx_ir::flow::Cond>, Refusal>
         return Ok(None);
     };
     let d = a.get("duration").unwrap_or(&Value::Null);
-    if d.get("WhileExiled").is_none() && d.get("WhileAnyExiled").is_none() {
+    let held = d.str() == Some("Indefinite")
+        || d.get("WhileExiled").is_some()
+        || d.get("WhileAnyExiled").is_some();
+    if !held {
         return Err(deny());
     }
     Ok(Some(crate::lower::history::held(cond)?))
@@ -621,7 +678,7 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
         ],
     )?;
     check_keys(p, &["action", "cards", "filter", "origins", "terms"])?;
-    if !matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile" || z == "Graveyard")
+    if !matches!(p.get("origins").and_then(Value::arr), Some([.., Value::Str(z)]) if z == "Exile" || z == "Graveyard")
         || a.get("source").and_then(kind) != Some("Source")
     {
         return Err(deny());
@@ -655,9 +712,6 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
 
 fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
     let play = play(a, p)?;
-    if play.count != GrantCount::Each {
-        return Err(deny());
-    }
     let exile =
         matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
     let cards = match set(p.get("cards").ok_or_else(deny)?)? {
@@ -669,6 +723,10 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         | ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => s,
         _ => return Err(deny()),
     };
+    let several = matches!(cards, ObjSet::Moved(_) | ObjSet::MovedWhere(..));
+    if play.count != GrantCount::Each && !several {
+        return Err(deny());
+    }
     Ok(Effect::PlayGrant(Box::new(PlayGrant { cards, play })))
 }
 
@@ -718,46 +776,138 @@ fn from_source(a: &Value) -> Option<Result<FromSource<'_>, Refusal>> {
             })
         });
     }
-    // "You may cast a spell from among them": one play of exactly one of them, once in the turn, at the
-    // spell's own timing (CR 601.3, 304.5).
-    let program = (name == "SpecialAction")
-        .then(|| v.get("body").filter(|b| kind(b) == Some("Program")))??;
-    let program = args(program);
-    let [one] = program.get("instructions")?.arr()? else {
-        return None;
-    };
-    let play = args(one)
-        .get("operation")
-        .filter(|o| kind(o) == Some("PlayCards"))?;
-    let (play, set) = (args(play), args(play).get("cards")?);
-    let (spells, cards) = match kind(set) {
-        Some("Matching") => (args(set).get("filter"), args(set).get("objects")?),
-        _ => (None, set),
-    };
-    is_linked(cards).then(|| {
-        check_keys(v, &["body", "instant_speed", "limit"])?;
-        check_keys(program, &["instructions"])?;
-        check_keys(play, &["action", "actor", "cards", "count", "terms"])?;
-        let one = |n: Option<(&str, &Value)>, name: &str| {
-            n.is_some_and(|(k, n)| k == name && n.int().or_else(|| args(n).int()) == Some(1))
-        };
-        let once = one(v.get("limit").and_then(only), "EachTurn")
-            && one(play.get("count").and_then(only), "Exactly")
-            && v.get("instant_speed") == Some(&Value::Bool(false));
-        let own = play.get("actor").filter(|p| kind(p) == Some("One"));
-        let own = own.is_some_and(|p| kind(args(p)) == Some("AbilityController"));
-        if !once || !own || count(play) != Some(GrantCount::Each) {
+    // "You may cast a spell from among them", once in the turn (CR 601.3).
+    let one = (name == "SpecialAction").then(|| one_play(v)).flatten()?;
+    is_linked(one.cards).then(|| {
+        one.check(v)?;
+        if one.times != Some("EachTurn") {
             return Err(deny());
         }
         Ok(FromSource {
-            of: play,
-            cards,
-            spells,
+            of: one.play,
+            cards: one.cards,
+            spells: one.spells,
             count: GrantCount::One,
         })
     })
 }
 
+/// A special action that is to play one card of a set: the play, its cards, the spells it is for, and
+/// what its limit of one counts over.
+struct OnePlay<'a> {
+    program: &'a Value,
+    play: &'a Value,
+    cards: &'a Value,
+    spells: Option<&'a Value>,
+    times: Option<&'a str>,
+}
+
+fn one_play(v: &Value) -> Option<OnePlay<'_>> {
+    let program = args(v.get("body").filter(|b| kind(b) == Some("Program"))?);
+    let [one] = program.get("instructions")?.arr()? else {
+        return None;
+    };
+    let play = args(one).get("operation");
+    let play = args(play.filter(|o| kind(o) == Some("PlayCards"))?);
+    let set = play.get("cards")?;
+    let (spells, cards) = match kind(set) {
+        Some("Matching") => (args(set).get("filter"), args(set).get("objects")?),
+        _ => (None, set),
+    };
+    let limit = v.get("limit").and_then(only);
+    Some(OnePlay {
+        program,
+        play,
+        cards,
+        spells,
+        times: limit.filter(|l| is_one(l.1)).map(|l| l.0),
+    })
+}
+
+fn is_one(n: &Value) -> bool {
+    n.int().or_else(|| args(n).int()) == Some(1)
+}
+
+impl OnePlay<'_> {
+    /// Refuses an action `v` that is anything but one play of exactly one of the cards by the ability's
+    /// controller, at the card's own timing (CR 601.3, 304.5).
+    fn check(&self, v: &Value) -> Result<(), Refusal> {
+        check_keys(v, &["body", "instant_speed", "limit"])?;
+        check_keys(self.program, &["instructions"])?;
+        check_keys(self.play, &["action", "actor", "cards", "count", "terms"])?;
+        let cards = self.play.get("count").and_then(only);
+        let own = self.play.get("actor").filter(|p| kind(p) == Some("One"));
+        let plain = cards.is_some_and(|(k, n)| k == "Exactly" && is_one(n))
+            && v.get("instant_speed") == Some(&Value::Bool(false))
+            && own.is_some_and(|p| kind(args(p)) == Some("AbilityController"))
+            && count(self.play) == Some(GrantCount::Each);
+        plain.then_some(()).ok_or_else(deny)
+    }
+}
+
+/// The permission that the effect `a` gives by a special action, one play of the cards an instruction
+/// moved: "you may cast a spell from among them" is a permission to play one of them (CR 601.3).
+fn as_permission(a: &Value) -> Option<Value> {
+    let [change] = a.get("changes")?.arr()? else {
+        return None;
+    };
+    let ("SpecialAction", v) = (kind(change) == Some("PlayerRule"))
+        .then(|| only(args(change)))
+        .flatten()?
+    else {
+        return None;
+    };
+    let one = one_play(v)?;
+    moved(one.cards)?;
+    let alone = kind(one.cards) == Some("One");
+    let turn = a.get("duration").and_then(Value::str) == Some("EndOfTurn");
+    // Once in each turn is once in all when there is one turn or one card.
+    let once = one.times == Some("Total") || one.times == Some("EachTurn") && (turn || alone);
+    if !once || player(a).and_then(kind) != Some("AbilityController") || one.check(v).is_err() {
+        return None;
+    }
+    let terms = one.play.get("terms").filter(|t| !t.is_null()).cloned();
+    let terms = terms.unwrap_or_else(|| Value::Obj(Vec::new()));
+    let terms = match alone {
+        true => terms,
+        false => with(
+            &terms,
+            "limit",
+            Value::Obj(vec![("Total".into(), Value::Int(1))]),
+        ),
+    };
+    let any = || Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]);
+    let p = Value::Obj(vec![
+        ("action".into(), one.play.get("action")?.clone()),
+        ("cards".into(), one.cards.clone()),
+        ("filter".into(), one.spells.cloned().unwrap_or_else(any)),
+        (
+            "origins".into(),
+            Value::Arr(vec![Value::Str("Exile".into())]),
+        ),
+        ("terms".into(), terms),
+    ]);
+    let rule = Value::Obj(vec![("PlayPermission".into(), p)]);
+    Some(with(
+        a,
+        "changes",
+        Value::Arr(vec![with(change, "args", rule)]),
+    ))
+}
+
+/// `v` with each effect of [`as_permission`] as that permission.
+fn permissions(v: &Value) -> Value {
+    if kind(v) == Some("CreateContinuousEffect")
+        && let Some(a) = as_permission(args(v))
+    {
+        return with(v, "args", a);
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), permissions(x))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(permissions).collect()),
+        _ => v.clone(),
+    }
+}
 /// The effect `a` whose permission [`from_source`] read as `p`: for the turn, and for what its source
 /// exiles while it lasts, so the set is not one locked as it begins (CR 611.2c).
 fn grant_from_source(a: &Value, p: &FromSource<'_>) -> Result<Effect, Refusal> {

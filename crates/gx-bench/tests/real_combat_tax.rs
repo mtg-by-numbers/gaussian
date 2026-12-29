@@ -78,6 +78,7 @@ fn the_real_book_serves_the_seat_tax() {
             pips: generic(2),
             who: gx_prog::filter::Filter::ANY,
             by: gx_prog::filter::Filter::ANY,
+            ..Check::NONE
         }]
     );
     // The vanilla creature carries none, and the fact is per program.

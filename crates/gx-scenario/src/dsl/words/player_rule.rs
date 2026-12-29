@@ -13,7 +13,9 @@ use crate::dsl::{Cur, err};
 pub enum RuleWord {
     /// `no-max-hand`: its controller has no maximum hand size (CR 402.2).
     NoMaxHand,
-    /// `player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|play-from-top \"FILTER\" [look] [any-mana|any-colour] [grant-haste]|cast-from-hand-free \"FILTER\"|play-from-grave-per-type: a rule of its controller (CR 402.2, 305.2, 601.3, 601.3e, 702.11c)`: its controller may play N more lands each turn
+    /// `lost-mana-costs-life`: each player loses life for the unspent mana they lose (CR 106.4, 119.3).
+    LostManaCostsLife,
+    /// `player-rule no-max-hand|lost-mana-costs-life|extra-lands N|flash-for \"FILTER\"|hexproof|play-from-top \"FILTER\" [look] [any-mana|any-colour] [grant-haste]|cast-from-hand-free \"FILTER\"|play-from-grave-per-type: a rule of its controller (CR 402.2, 305.2, 601.3, 601.3e, 702.11c)`: its controller may play N more lands each turn
     /// (CR 305.2).
     ExtraLands(u8),
     /// `flash-for "FILTER"`: its controller may cast the spells the filter
@@ -80,12 +82,13 @@ pub struct PlayerRuleWords {
     pub cant_be_countered: bool,
 }
 
-/// `player-rule no-max-hand|extra-lands N|flash-for "FILTER"|hexproof`
+/// `player-rule no-max-hand|lost-mana-costs-life|extra-lands N|flash-for "FILTER"|hexproof`
 /// (CR 402.2, 305.2, 601.3e, 702.11c).
 fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let rule = match c.word("no-max-hand, extra-lands, flash-for, hexproof or a play permission")? {
         "no-max-hand" => RuleWord::NoMaxHand,
+        "lost-mana-costs-life" => RuleWord::LostManaCostsLife,
         "extra-lands" => {
             let w = c.word("a land count")?;
             let n = w.parse::<u8>().ok().filter(|n| *n > 0).ok_or(Problem {
@@ -180,7 +183,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "player-rule",
         parse: player_rule,
-        help: "player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|retain-mana COLOUR: a rule of its controller (CR 402.2, 305.2, 601.3e, 702.11c)",
+        help: "player-rule no-max-hand|lost-mana-costs-life|extra-lands N|flash-for \"FILTER\"|hexproof|retain-mana COLOUR: a rule of its controller (CR 402.2, 305.2, 601.3e, 702.11c)",
     },
     Word {
         name: "cant-be-countered",

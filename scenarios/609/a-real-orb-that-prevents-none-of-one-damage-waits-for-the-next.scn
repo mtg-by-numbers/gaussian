@@ -1,0 +1,60 @@
+# p1 sacrifices the Orb (397f53f7) and chooses p2's Wyrm. The Wyrm's ability deals p1 1: half of it, rounded down, is
+# nothing, so the shield prevented none and is not used up (CR 609.7b). Of the next damage, 5 in combat, 2 are prevented.
+scenario a-real-orb-that-prevents-none-of-one-damage-waits-for-the-next
+cites 609.7b
+source cr-rule 609.7b
+seats 4
+format commander
+tag prevention damage oracle multiplayer
+def "Half Orb" oracle 397f53f7-f801-4442-a778-2f26ac246b62
+def "Ember Wyrm" oracle 069be6a0-9545-4fdc-ad40-957fe307db7a
+
+[setup]
+autopay
+card p1 battlefield "Half Orb" as @orb
+card p2 battlefield "Ember Wyrm" as @wyrm
+mana p2 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @orb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @wyrm
+p2 activate @wyrm ability 0 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 39
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @wyrm p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 36

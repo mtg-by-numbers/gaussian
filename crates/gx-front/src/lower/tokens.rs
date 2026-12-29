@@ -5,7 +5,7 @@
 //! Lowered: one `Defined` recipe named by its subtypes or by the name the
 //! effect gives it (CR 111.4), with
 //! types, supertypes, subtypes, colours, fixed power and toughness and
-//! abilities that lower as a card's do ([`super::ability::ability`]: no
+//! abilities that lower as a card's do ([`super::push_ability`]: no
 //! second lowering), a count the engine reads (a constant, X or a count of
 //! objects, [`super::filter::number`]), created by one player and put onto
 //! the battlefield, tapped (`TokenFace::tapped`, CR 111.1, 614.1d)
@@ -24,9 +24,11 @@ use super::filter::{card_type, colour, number, player_set, subtype, supertype};
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, PlayerDeed};
+use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::filter::{CardType, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::keyword::Keyword;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value as Num;
@@ -105,15 +107,27 @@ pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
         f.colours
             .push(colour(c).ok_or_else(|| format!("Color::{c}"))?);
     }
-    for a in field(d, "abilities").arr().unwrap_or(&[]) {
-        let ab = super::mech::ability(a).unwrap_or_else(|| super::ability::ability(a))?;
-        // A second equal keyword instance is dropped only when redundant
-        // (`keyword_redundant`); triggered instances (e.g. prowess,
-        // CR 702.108b) stay.
-        let redundant = matches!(&ab, Ability::Keyword(k) if super::keyword_redundant(k));
-        if !redundant || !f.abilities.contains(&ab) {
-            f.abilities.push(ab);
-        }
+    // CR 111.3: what the effect defines works as what is printed on a card, so a card's own reader
+    // takes each ability: its keyword beside what it means, one keyword that means several, the
+    // instances that count (CR 702.108b), and the token's types for what asks of its source.
+    let mut card = Card {
+        types: f.types.clone(),
+        ..Card::default()
+    };
+    super::statics::with_self_types(f.types.clone(), || {
+        let abs = field(d, "abilities").arr().unwrap_or(&[]);
+        abs.iter()
+            .try_for_each(|a| super::push_ability(&mut card, false, a))
+    })?;
+    f.abilities = card.abilities;
+    // Wrong lowering: a keyword that means a triggered ability is that ability alone.
+    if crate::toggle::on("token-keyword-word-dropped") {
+        f.abilities.retain(|a| {
+            !matches!(
+                a,
+                Ability::Keyword(Keyword::Prowess | Keyword::Cascade | Keyword::CumulativeUpkeep)
+            )
+        });
     }
     // CR 305.6: a land token's basic land types give it their mana abilities,
     // as they do a card.

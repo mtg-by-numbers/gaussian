@@ -81,7 +81,7 @@ fn is_announced(p: &Value) -> bool {
 }
 
 /// How many costs in `v` take any number of something, and how often an X is named.
-fn numbers(v: &Value, cost: bool) -> (usize, usize) {
+pub(in crate::lower) fn numbers(v: &Value, cost: bool) -> (usize, usize) {
     let each = |xs: Vec<(usize, usize)>| xs.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
     match v {
         Value::Str(s) if s == ANY_NUMBER => (usize::from(cost), 0),

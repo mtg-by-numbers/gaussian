@@ -52,6 +52,8 @@ group! {
     /// A "when you lose control of" row hears a change of controller only, never the
     /// object leaving the battlefield, where it has no controller (CR 109.4, 603.10d).
     ControlLossHearsOnlyChanges,
+    /// An ability that lasts for the turn ends before the control effects that end with it (wrong, CR 603.10d).
+    LossAsTheTurnEndsUnheard,
     /// Rebound gives its delayed trigger to active seat, not controller (CR 603.7f).
     ReboundDelayedControllerActive,
     /// Dash/blitz/warp gives its delayed trigger to active seat, not controller (CR 603.7g).
@@ -90,6 +92,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::ControlLossHearsOnlyChanges,
         "control-loss-hears-only-changes",
+    ),
+    (
+        M::LossAsTheTurnEndsUnheard,
+        "loss-of-control-as-the-turn-ends-unheard",
     ),
     (
         M::ReboundDelayedControllerActive,
@@ -212,6 +218,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-control-change-trigger-looks-back-to-the-prior-controller"],
     ),
     (
+        M::LossAsTheTurnEndsUnheard,
+        &["603.10d"],
+        &["a-real-swap-takes-an-equipment-off-as-its-player-loses-it"],
+    ),
+    (
         M::ControlLossHearsOnlyChanges,
         &["603.10d"],
         &[
@@ -249,6 +260,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PreventedHearsEveryShield, "gx-core::replace::noted"),
     (M::ControlChangeReadsNewController, "gx-core::trigger"),
     (M::ControlLossHearsOnlyChanges, "gx-view::trig_index::rebuild"),
+    (M::LossAsTheTurnEndsUnheard, "gx-core::control::trigger"),
     (
         M::ReboundDelayedControllerActive,
         "gx-core::trigger::rebound",

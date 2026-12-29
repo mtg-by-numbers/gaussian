@@ -65,7 +65,7 @@ pub(super) fn line(x: &PickedCounters, c: &mut Compiled, t: &mut Text<'_>) -> Re
     let regs = Regs {
         kind,
         named: match (x.kind, kind) {
-            (Some(k), _) => u16::from(super::counter::of(k)?),
+            (Some(k), _) => u16::from(super::counter::of(k, t.st)?),
             (None, k) => COUNTER_IN + u16::from(k.unwrap_or(0)),
         },
         n: t.reg()?,

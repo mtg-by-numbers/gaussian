@@ -386,7 +386,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Delivers the chosen index (single-pick) or bitmask (multi-pick) into
 /// register `reg` of the destination `Resolve` frame, or into the mana
-/// ability's `Activate` frame; any other destination is `Unbuilt`. A seat that
+/// ability's `Activate` frame, or a `Step` frame that ends; any other destination is `Unbuilt`. A seat that
 /// left before answering delivers nothing (CR 800.4a).
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -397,13 +397,20 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = byte(cx.g, at + SEAT);
     let reg = byte(cx.g, at + REG);
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
-    if !matches!(kind, FrameKind::Resolve | FrameKind::Activate) {
+    if !matches!(
+        kind,
+        FrameKind::Resolve | FrameKind::Activate | FrameKind::Step
+    ) {
         return Err(StepError::Unbuilt(kind));
     }
     if !has(cx.live_mask(), seat) || byte(cx.g, at + PICKED) == 0 {
         return Ok(());
     }
     let mut val = cx.read(at + SET, 4) as u32;
+    if kind == FrameKind::Step {
+        // CR 616.1: the type that unspent mana becomes as the step ends.
+        return crate::control::step::pool::answered(cx, dest, val);
+    }
     if kind == FrameKind::Activate {
         return if kinds_in(cx, at).is_some() {
             crate::control::activate::counter_kinds::answered(cx, dest, val)

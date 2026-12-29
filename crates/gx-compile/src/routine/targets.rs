@@ -133,6 +133,12 @@ pub(super) fn asks_created(b: &Body) -> bool {
     outside(b).created || crate::walk::all(&b.effects).iter().any(delayed)
 }
 
+/// Whether `b`, or a delayed trigger it makes, asks for the cards exiled with its source (CR 607.2a, 603.7d).
+pub(super) fn asks_exiled(b: &Body) -> bool {
+    let delayed = |e: &&Effect| matches!(e, Effect::DelayedTrigger(d) if asks_exiled(&d.body));
+    linked(b).is_some() || crate::walk::all(&b.effects).iter().any(delayed)
+}
+
 /// The link of the exiled cards that `f` asks about.
 pub(super) fn linked_in(f: &Filter) -> Option<u8> {
     let mut seen = Seen::default();
@@ -766,6 +772,15 @@ fn hurt(i: u8, p: Option<PlayerRef>, seen: &mut Seen) {
     }
 }
 
+/// The counters of kind `k` on `o`: a target's are read with it.
+fn counters_on(k: Option<Counter>, o: ObjRef, seen: &mut Seen) {
+    obj_ref(o, seen);
+    if let ObjRef::Target(i) = o {
+        note_info(i, seen);
+        keep(&mut seen.counted, (k, i));
+    }
+}
+
 fn parts(v: &Value, seen: &mut Seen) {
     super::look_back::read(v, seen);
     match v {
@@ -830,7 +845,9 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::Excess(i, of) => keep(&mut seen.excess, (*i, *of)),
             StartingLife(p) | OpponentsAttacked(p) | Speed(p) => player_ref(*p, seen),
-            Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
+            Expr::Secret(Answer::Of(p)) | Expr::Unspent(p) | Expr::StickerTotal(_, p) => {
+                player_ref(*p, seen);
+            }
             Expr::DealtTo { to, by, .. } => dealt_to(*to, by.as_ref(), seen),
             Expr::Hurt(i, p) => hurt(*i, *p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
@@ -838,15 +855,10 @@ fn parts(v: &Value, seen: &mut Seen) {
             // M1P-0b (seam M1P): a tally of this turn names no target.
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             // CR 122.1, 608.2h: a count of the counters on an object reads it.
-            Expr::CountersOn(k, o) => {
-                obj_ref(*o, seen);
-                if let ObjRef::Target(i) = *o {
-                    note_info(i, seen);
-                    keep(&mut seen.counted, (*k, i));
-                }
-            }
+            Expr::CountersOn(k, o) => counters_on(*k, *o, seen),
             Expr::ManaSpent(o, _) | ManaSpentFrom(o, _) | Devoured(o) => obj_info(*o, seen),
             ManaSpentColours(o) | ManaSpentMaxColour(o) | Expr::CrewedBy(o) => obj_info(*o, seen),
+            Expr::NameStickers(_, o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }
@@ -1012,6 +1024,9 @@ fn made(x: &gx_ir::shield::MadeReplacement, seen: &mut Seen) {
     if let gx_ir::shield::MadeChange::Redirect(to) = x.change {
         redirect_to(to, seen);
     }
+    if let Some(gx_ir::shield::ShieldTextOf::Target(i)) = x.then.as_ref().map(|t| t.about) {
+        recipient(&Recipient::Target(i), seen);
+    }
 }
 
 fn redirect_next(shield: &Effect, dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
@@ -1101,6 +1116,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
         Effect::AddManaMarked(made, _) => effect(made, seen),
+        Effect::AddManaEachColour(set) => obj_set(set, seen),
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }
@@ -1129,9 +1145,11 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         | KeywordAct::GetCitysBlessing(p)
         | KeywordAct::OpenAttraction(p)
         | KeywordAct::RollToVisit(p)
+        | KeywordAct::KeepChosen(gx_ir::effect::KeptChoice::Player(p))
         | KeywordAct::SkipNext { player: p, .. }
         | KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
         KeywordAct::BecomeDayNight(_)
+        | KeywordAct::KeepChosen(_)
         | KeywordAct::TimeTravel
         | KeywordAct::CastKeptCard
         | KeywordAct::Exploit

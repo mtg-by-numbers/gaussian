@@ -45,6 +45,8 @@ use gx_ir::change::Change;
 use gx_ir::effect::Counter;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility};
 
 /// The payload of a `PlayerRule` change and its key.
 fn payload(c: &Value) -> Option<(&str, &Value)> {
@@ -268,6 +270,53 @@ fn top_card(v: &Value) -> bool {
         && zone_cards(args(v).get("objects").unwrap_or(&Value::Null), "Library")
 }
 
+/// The rule that lets a player plot the cards `v` names out of the library, one at a time from the top (CR 116.2k,
+/// 702.170a). Another keyword, zone or time refuses.
+pub(super) fn plots(v: &Value) -> Result<Rule, Refusal> {
+    let bad = || shape("keyword access");
+    crate::lower::statics::check_keys(v, &["cards", "during", "from", "keyword"])
+        .map_err(|_| bad())?;
+    let word = |k: &str| v.get(k).and_then(Value::str);
+    if word("from") != Some("Library") || word("keyword") != Some("Plot") || !null(v.get("during"))
+    {
+        return Err(bad());
+    }
+    filter(v.get("cards").unwrap_or(&Value::Null)).map(|f| Rule::PlotsTop(Some(f)))
+}
+
+/// The rule of a static with the arguments `x` that gives plot, for the mana cost, to whichever card is on top
+/// (CR 702.170a, 202.1); `None` for any other static.
+pub(super) fn top_has_plot(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let [one] = x.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    let word = args(one);
+    let plot = kind(one) == Some("GrantAbility")
+        && kind(word) == Some("Mechanic")
+        && args(word).get("mechanic").and_then(Value::str) == Some("Plot");
+    if !plot || !top_card(x.get("affected")?.get("Objects")?) {
+        return None;
+    }
+    let own_cost = |c: &Value| match c.get("parts").and_then(Value::arr) {
+        Some([p]) => matches!(only(p), Some(("ManaCostOf", of)) if kind(of) == Some("Source")),
+        _ => false,
+    };
+    Some((|| {
+        crate::lower::statics::check_keys(x, &["kind", "affected", "changes"])?;
+        let m = args(word);
+        crate::lower::statics::check_keys(m, &["amount", "cost", "filter", "mechanic"])?;
+        if !null(m.get("amount")) || !null(m.get("filter")) || !m.get("cost").is_some_and(own_cost)
+        {
+            return Err(shape("plot of the top card"));
+        }
+        Ok(Ability::Static(StaticAbility {
+            scope: Scope::Players(super::YOU),
+            changes: vec![Change::Rule(Box::new(Rule::PlotsTop(None)))],
+            cond: None,
+        }))
+    })())
+}
+
 /// The terms of a permission, every one at its default except those the caller
 /// names (`cost`, `during` and `limit` are read by the caller).
 fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
@@ -339,7 +388,7 @@ fn spends(p: &Value, spend: Option<&Value>) -> Result<(bool, bool), Refusal> {
 fn top(p: &Value, lands: bool, beside: Beside<'_>) -> Result<Change, Refusal> {
     let mut grant = None;
     if let Some(t) = terms(p) {
-        plain_terms(t, &["cost", "effects"])?;
+        plain_terms(t, &["cost", "effects", "flash"])?;
         if t.get("cost").and_then(Value::str) != Some("Normal") {
             return Err(shape("play permission terms"));
         }
@@ -368,12 +417,26 @@ fn top(p: &Value, lands: bool, beside: Beside<'_>) -> Result<Change, Refusal> {
     })
 }
 
+/// "As though it had flash" of a permission's terms, as what goes with a spell cast by it (CR 601.3e). It goes with
+/// each permission of its face, so the compiler refuses a face with another.
+fn flashed(p: &Value) -> Option<Change> {
+    let flash = terms(p)?.get("flash") == Some(&Value::Bool(true));
+    flash.then_some(Change::CastEnters {
+        tapped: false,
+        finality: false,
+        exiled: false,
+        heard: false,
+        flash,
+    })
+}
+
 /// The keyword a permission's `effects` grant the cast spell until end of turn
 /// (CR 611.2c): exactly one `SpellEffect` `AddAbilityUntil` term whose operands
 /// are a plain keyword and the `EndOfTurn` duration. Any other effect or
 /// operand refuses by name (`shape:play permission rider`), never dropped.
 fn granted(effects: Option<&Value>) -> Result<Option<Keyword>, Refusal> {
-    let Some(list) = effects.filter(|e| !e.is_null()) else {
+    let Some(list) = effects.filter(|e| !e.is_null() && e.arr().is_none_or(|l| !l.is_empty()))
+    else {
         return Ok(None);
     };
     let bad = || shape("play permission rider");
@@ -478,7 +541,7 @@ fn cost_and(p: &Value, read: &[&str]) -> Result<(), Refusal> {
 /// `PlayLimited` with no limit from a `CastSpell` permission over the affected player's graveyard at
 /// the cards' own costs (CR 601.3).
 fn yard_spells(p: &Value) -> Result<Change, Refusal> {
-    cost_and(p, &["cost", "effects"])?;
+    cost_and(p, &["cost", "effects", "into_exile"])?;
     Ok(Change::PlayLimited {
         from: Zone::Graveyard,
         filter: Box::new(joined(p)?),
@@ -539,7 +602,7 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
         (true, true) if from == Zone::Graveyard => true,
         _ => return Err(shape("play permission")),
     };
-    plain_terms(t, &["cost", "during", "limit", "effects"])?;
+    plain_terms(t, &["cost", "during", "limit", "effects", "into_exile"])?;
     let once = t
         .get("limit")
         .and_then(|l| l.get("EachTurn"))
@@ -728,17 +791,22 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
             finality: false,
             exiled,
             heard: p.then,
+            flash: false,
         });
     }
     Ok(out)
 }
 
 /// The [`Change::CastEnters`] of a permission's `effects`: the permanent a spell cast by it becomes
-/// enters tapped, or with a finality counter (CR 614.1c, 614.1d, 122.1h). None for a bare
-/// permission, and any other effect refuses.
+/// enters tapped, or with a finality counter (CR 614.1c, 614.1d, 122.1h), and the spell is exiled where it would
+/// be put into a graveyard (`into_exile`, CR 614.1a). None for a bare permission, and any other effect refuses.
 fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
-    let Some((tapped, counters)) = terms(p).map_or(Ok(None), entering)? else {
-        return Ok(None);
+    let is = |k: &str| terms(p).and_then(|t| t.get(k)) == Some(&Value::Bool(true));
+    let exiled = is("into_exile");
+    let (tapped, counters) = match terms(p).map_or(Ok(None), entering)? {
+        Some(t) => t,
+        None if exiled => (false, Vec::new()),
+        None => return Ok(None),
     };
     let finality = match counters.as_slice() {
         [] => false,
@@ -748,8 +816,9 @@ fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
     Ok(Some(Change::CastEnters {
         tapped,
         finality,
-        exiled: false,
+        exiled,
         heard: false,
+        flash: false,
     }))
 }
 
@@ -867,6 +936,7 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
             if casts {
                 let look = beside.look && !lands;
                 out.push(top(p, false, Beside { look, ..beside })?);
+                out.extend(flashed(p));
             }
         }
         _ => return Err(deny()),

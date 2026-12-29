@@ -284,7 +284,7 @@ fn numbered(
     tokens: &[u16],
     all: &mut Vec<Body>,
 ) -> Result<ReplDef, String> {
-    let Some(k) = body::row(d.routine) else {
+    let Some(k) = body::row(d.routine).or(body::shield_row(d.routine)) else {
         return Ok(d);
     };
     let k = usize::from(k) & usize::from(body::BODY_TOKENS - body::BODY - 1);

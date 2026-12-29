@@ -141,6 +141,9 @@ group! {
     /// A spell cast by a permission with a rider enters as any other (CR 614.1c broken). Engine point
     /// `permit-enters-forgotten` in `gx-core::control::cast::price`.
     PermitEntersForgotten,
+    /// "As though it had flash" gives a spell cast from the top of the library no other time (CR 601.3e broken).
+    /// Engine point `top-permit-no-flash` in `gx-core::control::cast::origin::top_permit::each_turn`.
+    TopPermitNoFlash,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -185,6 +188,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExileRuleOwnMana, "exile-rule-own-mana"),
     (M::ExileRuleNoFlash, "exile-rule-no-flash"),
     (M::PermitEntersForgotten, "permit-enters-forgotten"),
+    (M::TopPermitNoFlash, "top-permit-no-flash"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -471,6 +475,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ExileRuleCastsLands, &["601.1a"], &["a-real-permission-to-cast-exiled-spells-plays-no-land-and-holds-in-any-turn"]),
     (M::ExileRuleOwnMana, &["609.4b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash", "a-real-hoarder-plays-cards-of-others-with-its-counters-whoever-put-them-there", "a-real-thief-casts-the-exiled-card-only-while-seven-cards-are-in-the-graveyard"]),
     (M::ExileRuleNoFlash, &["601.3b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash"]),
+    (M::TopPermitNoFlash, &["601.3b"], &["a-real-djinn-casts-a-sorcery-from-the-top-in-another-players-turn", "a-real-djinn-asks-no-more-for-a-top-card-that-sells-its-own-flash"]),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -507,6 +512,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExileRuleCastsLands, "gx-core::control::cast::origin::exile_rule"),
     (M::ExileRuleOwnMana, "gx-core::control::cast::origin::exile_rule"),
     (M::ExileRuleNoFlash, "gx-core::control::cast::origin::exile_rule"),
+    (M::TopPermitNoFlash, "gx-core::control::cast::origin::top_permit::each_turn"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

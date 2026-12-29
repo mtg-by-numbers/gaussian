@@ -181,11 +181,7 @@ fn passed_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     d: Defending,
 ) -> bool {
-    let source = usize::from(row.slot);
-    if crate::chosen::unlinked(cx.g, source) {
-        return false;
-    }
-    let Some(side) = crate::chosen::chosen_word(cx.g, source) else {
+    let Some(side) = crate::chosen::word_now(cx.g, usize::from(row.slot)) else {
         return false;
     };
     let (n, live) = (cx.seats().min(8), cx.live_mask());

@@ -1,0 +1,50 @@
+# One game asks two things of where mana came from: from an artifact (Oracle id d78518ee) and from a creature
+# (3431ee42). The mana of a real artifact for creature spells of its chosen type (9e62f30d) is the first and not the
+# second, so the creature gets its counter and no card is drawn.
+scenario mana-of-a-chosen-type-answers-two-real-cards
+cites 614.12 106.6
+source cr-rule 614.12
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Evidence Stand-in" oracle d78518ee-df79-48d1-b9d5-4f968b441899
+def "Kin Flag" oracle 9e62f30d-3130-416e-b459-48b5f71f8be9
+def "Stand-in Weaver" oracle 3431ee42-c34a-4972-9488-41b83ba5f943
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @h
+card p1 battlefield "Stand-in Weaver" as @i
+card p1 hand "Kin Flag" as @x
+card p1 battlefield "Small Elf" as @e
+card p1 battlefield "Small Elf" as @f
+card p1 hand "Kiln Hulk" as @a
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Golem
+p1 activate @x ability 1
+p1 activate @e ability 0
+p1 activate @f ability 0
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+count p1 hand 0
+zone @a battlefield

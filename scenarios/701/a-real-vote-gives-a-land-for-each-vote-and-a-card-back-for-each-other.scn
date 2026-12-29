@@ -1,0 +1,61 @@
+# One vote for the first word and three for the second: one basic land and three cards back, and the spell is exiled.
+scenario a-real-vote-gives-a-land-for-each-vote-and-a-card-back-for-each-other
+cites 701.38b
+source cr-rule 701.38b
+seats 4
+format commander
+tag oracle multiplayer vote search
+def "High Road" oracle 2d47a98b-5700-4096-b080-32df4d79910c
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "High Road" as @s
+card p1 graveyard "Plain Ox" as @g1
+card p1 graveyard "Plain Ox" as @g2
+card p1 graveyard "Plain Ox" as @g3
+card p1 graveyard "Plain Ox" as @g4
+card p1 library "Card Wood" as @w1
+card p1 library "Card Wood" as @w2
+mana p1 {5}{G}{G}{G}{G}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 1
+p3 choose 1
+p4 choose 1
+
+[expect]
+decision p1 choose
+offered choose @w1
+
+[actions]
+p1 choose @w1
+
+[expect]
+decision p1 choose
+offered choose @g1
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+zone @w1 battlefield
+zone @w2 library
+zone @g1 hand
+zone @g3 hand
+zone @g4 graveyard
+zone @s exile

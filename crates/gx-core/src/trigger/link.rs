@@ -391,7 +391,7 @@ where
 /// The `Lki` image a reflexive trigger holds for its source, or for its event's object, when that
 /// has left (CR 603.12: same source as the ability that made it), so its
 /// target tests find the card the source became (CR 400.7, 603.3d): the row
-/// the resolving ability already holds, else the object's slot as it is now,
+/// the resolving ability already holds, or that of the source a text behind damage is about, else the object's slot as it is now,
 /// when it left during this resolution ("sacrifice this. When you do").
 /// `None` while it is [`here`](crate::act::lki::here).
 #[cold]
@@ -407,7 +407,16 @@ where
     if source == 0 || crate::act::lki::here(g, None, source).is_some() {
         return None;
     }
-    if let Some((l, _)) = crate::act::lki::held_row(g, source) {
+    // Engine point (CR 608.2h): wrong, the trigger that a text behind damage makes knows the source of it
+    // as the card that it became.
+    let about = !gx_state::mutant::on("trigger-of-a-text-forgets-the-source");
+    let held = crate::act::lki::held_row(g, source).map(|(l, _)| l);
+    let held = held.or_else(|| {
+        about
+            .then(|| crate::act::lki::about_row(g, source))
+            .flatten()
+    });
+    if let Some(l) = held {
         return Some(lki_to_bytes(&l));
     }
     // Only the object the source became by its one move (CR 400.7).

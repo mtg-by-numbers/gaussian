@@ -56,7 +56,7 @@ const CARRIED: i64 = 255;
 const AFTER: &str = "after";
 /// The member of one whose text names the objects that instruction moved or made: each is
 /// `EventSubject` in it.
-const CARRIES: &str = "carries";
+pub(in crate::lower) const CARRIES: &str = "carries";
 
 /// An ability with a reflexive trigger no index resolves: lowered from a copy
 /// whose triggers carry it; `None` for any other.
@@ -475,8 +475,11 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
                 || rolled(ins, j, r)
                 || sacrificed_any(ins, j, r)
                 || moved_one(ins, j, r)
-                || chosen_any(ins, j, r) =>
+                || chosen_any(ins, j, r)
+                || crate::lower::sticker::put_by(ins, j, r) =>
         {
+            // CR 123.6e: "that sticker" is the one that the trigger waits for.
+            let op = crate::lower::sticker::named(&op, r);
             let a = with(args(&op), "body", marked(args(&op).get("body"), r));
             let a = with(&a, "announcement", marked(args(&op).get("announcement"), r));
             with(&op, "args", a)
@@ -764,7 +767,7 @@ fn of_the_set(v: &Value, r: i64) -> Option<Value> {
 /// they were before it.
 fn counts(v: &Value, r: i64) -> bool {
     let t = args(v);
-    if matches!(kind(v), Some("DieResult" | "BoundValue")) {
+    if matches!(kind(v), Some("DieResult" | "BoundValue" | crate::lower::sticker::VOWELS)) {
         return t.int() == Some(r);
     }
     let of = |t: &Value, phase: &str| {

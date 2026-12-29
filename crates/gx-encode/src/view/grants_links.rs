@@ -8,7 +8,7 @@
 //! never exposes raw slots, `ObjRef`s, record ids, or 16-bit link tags.
 
 use gx_core::marks::{link, used_rows};
-use gx_prog::chosen;
+use gx_prog::chosen::{self, given, kind};
 use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur, secret};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
@@ -402,6 +402,11 @@ impl SeatView<'_> {
             | link::UNTAP_SKIP => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
             link::SECRET_CHOICE => secret::turned(val, |s| self.rel(s)),
             link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),
+            // The number of the copy effect only tells it from others (CR 607.5).
+            link::GIVEN_CHOICE => match given::read(val) {
+                (k @ kind::PLAYER, s, _) => u16::from(k) << 8 | u16::from(self.rel(s as u8)),
+                (k, v, _) => u16::from(k) << 8 | v,
+            },
             _ => val,
         }
     }

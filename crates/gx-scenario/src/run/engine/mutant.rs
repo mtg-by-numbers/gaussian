@@ -508,7 +508,10 @@ impl<G: Layout> Game<G> {
             return i;
         }
         let m = match kind {
-            _ if replace || dec.topic == gx_core::control::Topic::Replacement => {
+            _ if replace
+                || dec.topic == gx_core::control::Topic::Replacement
+                || self.mutation == Mutation::ReplaceChoiceIgnored && self.asks_mana_type(dec) =>
+            {
                 Mutation::ReplaceChoiceIgnored
             }
             Kind::Target => Mutation::TargetIgnored,

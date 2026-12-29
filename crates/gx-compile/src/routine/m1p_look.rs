@@ -459,7 +459,7 @@ fn put_with_counters(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<u8, Refusal> {
-    let id = crate::routine::counter::of(counter)?;
+    let id = crate::routine::counter::of(counter, t.st)?;
     let enter = u16::from(id) | crate::routine::put_counter::flag::ENTERING;
     let n = crate::routine::value::amount(count, c, t)?;
     let from = crate::routine::sacrifice::free_set(t, "look")?;

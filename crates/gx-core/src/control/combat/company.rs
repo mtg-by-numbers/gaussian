@@ -27,7 +27,7 @@ use gx_state::zone::status;
 
 use super::attack::{self, Scan};
 use super::checks::company::{Company, NOBODY, count, with, without};
-use super::checks::{self, Active, Defending};
+use super::checks::{self, Active, Defending, Due};
 use super::require::Pref;
 use super::with_one::{Losses, NOBODYS, NOWHERE, SEATS, WithOne};
 use super::{SlotSet, TARGET_OBJ, Unit, afford, has_slot, members, require, set_slot};
@@ -147,17 +147,18 @@ impl Fit {
     }
 }
 
-/// The least a creature pays to attack, if it may attack at all (CR 508.1b, 508.1c, 508.1h).
+/// The least a creature pays to attack, if it may attack at all, no cost before one of {0} (CR 508.1b, 508.1c,
+/// 508.1h).
 fn cheapest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     scan: &Scan,
     u: &Unit,
-) -> Option<Pips> {
-    let total = |p: &Pips| p.iter().map(|&x| u32::from(x)).sum::<u32>();
-    let mut least: Option<Pips> = None;
+) -> Option<Due> {
+    let total = |d: &Due| (d.pips.iter().map(|&x| u32::from(x)).sum::<u32>(), !d.free());
+    let mut least: Option<Due> = None;
     let mut to = |cx: &mut Ctx<'_, '_, J, L, G, C>, d: Defending| {
         if scan.active.may_attack(cx, u, d) {
-            let cost = scan.active.attack_cost(u, d);
+            let cost = scan.active.attack_cost(cx, u, d);
             if least.is_none_or(|l| total(&cost) < total(&l)) {
                 least = Some(cost);
             }
@@ -273,7 +274,7 @@ impl Whole {
                 set_slot(&mut out.declared, at);
                 set_slot(&mut out.free, at);
             } else if let Some(cost) = cheapest(cx, scan, &u) {
-                let to = if checks::is_zero(&cost) {
+                let to = if cost.free() {
                     &mut out.free
                 } else {
                     &mut out.taxed
@@ -340,7 +341,7 @@ impl Whole {
             let taxed = without(&after(&self.taxed, from), out);
             let mut base = scan.base_cost;
             if let Some(cost) = cheapest(cx, scan, u) {
-                checks::add_pips(&mut base, &cost);
+                checks::add_pips(&mut base, &cost.pips);
             }
             let first = Paid {
                 set,
@@ -372,7 +373,7 @@ impl Whole {
             let Some(u) = super::unit(cx, slot) else {
                 continue;
             };
-            let Some(cost) = cheapest(cx, scan, &u) else {
+            let Some(Due { pips: cost, .. }) = cheapest(cx, scan, &u) else {
                 continue;
             };
             let mut base = by.base;

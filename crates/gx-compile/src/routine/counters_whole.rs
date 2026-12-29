@@ -30,7 +30,7 @@ pub(super) fn line(
     if k == Counter::EachKind {
         return each_kind(on, remove, alone, c, t);
     }
-    let id = counter::of(k)?;
+    let id = counter::of(k, t.st)?;
     // Mutant: the counters are doubled, not taken off (or the reverse).
     let remove = remove != crate::toggle::on("counters-whole-flips");
     let put = if remove {

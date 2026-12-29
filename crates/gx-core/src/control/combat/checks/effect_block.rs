@@ -27,7 +27,7 @@ use crate::control::{Ctx, GameStore};
 pub(super) const EFFECT_FACE: u8 = u8::MAX;
 
 /// Parts one effect's record can expand to (`gx_compile::effects::SLOT`).
-const SLOT: u8 = 8;
+pub(crate) const SLOT: u8 = 8;
 
 /// The check of `row`, wherever it lives.
 pub(super) fn check_of(prog: &dyn Program, row: &Row) -> Option<Check> {
@@ -154,6 +154,9 @@ impl Active {
         c: &Check,
         scoped: Option<u16>,
     ) {
+        if c.kind == Kind::CantBeTargeted {
+            return;
+        }
         let Some(slot) = scoped else {
             self.push_live(rec, part, c);
             return;

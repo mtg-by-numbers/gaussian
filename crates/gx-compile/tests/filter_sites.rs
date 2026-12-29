@@ -39,7 +39,7 @@ fn reading(fact: Fact) -> Filter {
         Fact::Defending => one(Filter::Controller(Relation::DefendingPlayerOfSource)),
         Fact::EventPlayer => one(Filter::Controller(Relation::EventSubject)),
         Fact::Counters => one(Filter::Counters {
-            kind: 1,
+            kind: gx_ir::effect::Counter::PlusOne,
             cmp: Cmp::Ge,
             value: Value::Fixed(1),
         }),
@@ -229,7 +229,7 @@ fn samples() -> Vec<Filter> {
         F::Parity(Prop::ManaValue, true),
         F::AttackingPlayer(r),
         F::Counters {
-            kind: 1,
+            kind: gx_ir::effect::Counter::PlusOne,
             cmp: Cmp::Ge,
             value: n,
         },
@@ -550,6 +550,25 @@ fn attacking_the_events_player_compiles_and_gates_sites() {
     }
     let two = Filter::AllOf(vec![that, Filter::BlockingObject(ObjRef::Source)]);
     assert!(kind(two, Site::Routine, u16::MAX).is_err());
+}
+
+/// CR 508.1b, 607.2d: "attacking the chosen player" is read by the scope of a static alone, and never
+/// beside a question about the source's pairs, whose answer has the same bit.
+#[test]
+fn attacking_the_chosen_player_compiles_in_a_scope_alone() {
+    use gx_prog::filter::atom;
+    let st = Subtypes::default();
+    let chosen = Filter::AttackingPlayer(Relation::ChosenPlayer);
+    let kind = |f: Filter, fl| compile_with(&f, Site::Other, &st, fl).map(|c| c.atoms[0].kind);
+    assert_eq!(
+        kind(chosen.clone(), fills::SCOPE),
+        Ok(atom::ATTACKING_CHOSEN_PLAYER)
+    );
+    for fl in [fills::ROUTINE, fills::COST, fills::TRIGGER, fills::COMBAT, fills::COND] {
+        assert!(kind(chosen.clone(), fl).is_err());
+    }
+    let two = Filter::AllOf(vec![chosen, Filter::BlockingObject(ObjRef::Source)]);
+    assert!(kind(two, fills::SCOPE).is_err());
 }
 
 #[test]

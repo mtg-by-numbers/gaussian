@@ -557,3 +557,48 @@ fn flash_while_a_condition_holds_is_a_permission_and_a_static() {
     let refused = judge(&face(&values, 5)).expect("the release is there").expect_err("refuses");
     assert_eq!(refused, ["Expr::CountDistinct"]);
 }
+
+/// CR 601.3e: "as though they had flash" goes beside the permission over the top card, and an empty list of effects is
+/// none.
+#[test]
+fn flash_from_the_top_lowers_beside_the_permission() {
+    let card = each_turn("Library", "Normal", "null", "null");
+    let flash = card.replace(r#""flash":false"#, r#""flash":true"#);
+    assert_ne!(card, flash);
+    let Some((_, plain)) = the_static(&card) else {
+        return;
+    };
+    let (_, with) = the_static(&flash).expect("the release is there");
+    let [top @ Change::PlayFromTop { .. }] = plain.as_slice() else {
+        panic!("one permission: {plain:?}");
+    };
+    let rider = Change::CastEnters {
+        tapped: false,
+        finality: false,
+        exiled: false,
+        heard: false,
+        flash: true,
+    };
+    assert_eq!(with, vec![top.clone(), rider]);
+}
+
+/// CR 614.1a: a spell cast from the graveyard by a permission that says so is exiled after.
+#[test]
+fn spells_from_the_graveyard_that_are_exiled_after_lower() {
+    let card = each_turn("Graveyard", "Normal", "null", "null");
+    let after = card.replace(r#""into_exile":false"#, r#""into_exile":true"#);
+    assert_ne!(card, after);
+    let Some((_, plain)) = the_static(&card) else {
+        return;
+    };
+    let (_, with) = the_static(&after).expect("the release is there");
+    let rider = Change::CastEnters {
+        tapped: false,
+        finality: false,
+        exiled: true,
+        heard: false,
+        flash: false,
+    };
+    assert_eq!(plain.len(), 1, "{plain:?}");
+    assert_eq!(with, vec![plain[0].clone(), rider]);
+}

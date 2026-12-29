@@ -3,7 +3,7 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
+//! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks, a cast, a land-played, a loss-of-control or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
 //! | an intervening "if you're the defending player" on an attacks trigger ([`defended`]) | a test of the source's controller on the event, and the body in an `If` that asks the player again | 508.5, 603.4 |
 //! | an intervening "if there are at least N other ..." than the event's object, on an enters trigger whose event asks no less of the object ([`others`], [`beside`]) | a test on the event for N + 1 of the set, and the body in an `If` that counts the set without the object | 603.4, 608.2h |
 //!
@@ -53,6 +53,9 @@ fn moment(ev: &Value) -> Option<Moment> {
         "ZoneChange" if is("to", "Battlefield") => Some(Moment::Here),
         "ZoneChange" if is("from", "Battlefield") => Some(Moment::Left),
         "Player" if is("event", "EntersUnderControl") => Some(Moment::Here),
+        // CR 603.4: a spell can change, or be countered, before the ability resolves; so can a land.
+        "Spell" if is("event", "Cast") => Some(Moment::Here),
+        "Player" if is("event", "PlaysLand") || is("event", "LosesControl") => Some(Moment::Here),
         "Object" if is("event", "TurnsFaceUp") || is("event", "Attacks") => Some(Moment::Here),
         "AnyOf" => {
             let all = a.arr()?.iter().map(moment).collect::<Option<Vec<_>>>()?;
@@ -79,7 +82,10 @@ pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
 fn objects_of(event: &mut TriggerEvent) -> Option<&mut Filter> {
     match event {
         TriggerEvent::OnceEachTurn(e) => objects_of(e),
-        TriggerEvent::ZoneChange { objects, .. } => Some(objects),
+        TriggerEvent::ZoneChange { objects, .. }
+        | TriggerEvent::PlaysLand { objects, .. }
+        | TriggerEvent::ControlChange { objects, .. } => Some(objects),
+        TriggerEvent::Cast { spells, .. } => Some(spells),
         TriggerEvent::TurnedFaceUp(objects) | TriggerEvent::Attacks(objects) => Some(objects),
         _ => None,
     }
@@ -99,6 +105,10 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         Some(shared_triggered(&Value::Obj(x.obj()?.iter().map(null).collect()), ev))
     };
     if let Some(f) = subject_filter(test) {
+        // How a spell was cast is another reader's: what was paid for it never changes.
+        if ev.get("Spell").is_some() && crate::fields::attempt(|| lower_filter(f).ok()).is_none() {
+            return None;
+        }
         return Some(tested(f, at, rest()?));
     }
     if is_defended(test) {
@@ -301,8 +311,11 @@ fn retest(f: &Filter) -> Result<Cond, crate::lower::Refusal> {
         Filter::Compare(p, cmp, n) => compared(*p, *cmp, n),
         Filter::AllOf(xs) => Cond::All(all(xs)?),
         Filter::AnyOf(xs) => Cond::Any(all(xs)?),
-        // CR 201.2a: what it has in common with a set is asked anew, one set at a time.
-        f if own(f) || shares(f) => Cond::EventSubjectIs(f.clone()),
+        // CR 201.2a, 301.5: what it has in common with a set is asked anew, one set at a time, and so
+        // is what it is attached to.
+        f if own(f) || shares(f) || matches!(f, Filter::AttachedToMatching(_)) => {
+            Cond::EventSubjectIs(f.clone())
+        }
         _ => return Err(shape("event subject condition")),
     })
 }

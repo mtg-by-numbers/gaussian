@@ -351,6 +351,12 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let mut cand = chars::candidate(prog, &e, obj.to_u32(), &l.filter, r.slots.get(si));
     crate::facts::fill_turn_history(&mut cand, &l.filter, &r, si);
+    // CR 122.1, 700.9: its counters, and what else makes it modified.
+    if l.filter.reads_counters() {
+        let store = (&*r.slots, &*r.counter_spill);
+        chars::fill_counters(&mut cand, &l.filter, store.1, store.0.get(si));
+        chars::fill_worn(&mut cand, &l.filter, (&v, prog), store, (si, seat));
+    }
     let mut fx = FilterCx {
         controller: seat,
         source: o.to_u32(),

@@ -10,7 +10,6 @@
 //! (`enter_counters`) sit behind `gx_front::toggle`.
 
 use crate::json::Value;
-use crate::lower::counter::counter_id;
 use crate::lower::{Refusal, args, kind, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
@@ -73,7 +72,7 @@ fn vanishing(n: Option<i32>) -> Vec<Ability> {
     let has = Cond::Is(
         ObjRef::Source,
         Filter::Counters {
-            kind: counter_id(time),
+            kind: time,
             cmp: Cmp::Ge,
             value: Num::Fixed(1),
         },

@@ -13,6 +13,7 @@ use super::{
     Event, ReplEntry, Rows, amount, controller_of, result, slot_of, source, with_amount, you_of,
 };
 use crate::control::combat::ty;
+use gx_state::event::emit::maker;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::zone::{self, status};
@@ -66,7 +67,7 @@ fn dest_of<G: EmitStore + Source + ?Sized>(
         permanent::DAMAGE_TO_SOURCE => {
             // CR 614.9: a source that left or stopped being a creature, planeswalker or battle
             // is not a recipient any more; a shield row names the permanent that made it.
-            let this = shield_row(g, e).map_or(e.source, |s| s.source);
+            let this = shield_row(g, e).map_or(e.source, |s| maker(g.facts().lki, &s));
             (takes_damage(g, ch, this) || gx_state::mutant::on("redirect-to-departed-lost"))
                 .then_some(this)
         }

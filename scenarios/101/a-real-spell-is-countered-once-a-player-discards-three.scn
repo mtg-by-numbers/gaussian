@@ -1,0 +1,59 @@
+# 248e0dfa-0bcb-402c-badf-ca59f02792f7 is cast: any player may discard three cards. Its caster has two left
+# and is not asked. The second player discards three of four, and none has gone while the third is asked,
+# who declines. The spell is countered.
+scenario a-real-spell-is-countered-once-a-player-discards-three
+cites 101.4 118.12
+source cr-rule 101.4
+seats 4
+format duel
+tag trigger discard choice counter oracle multiplayer
+def "Stand-in Horror" oracle 248e0dfa-0bcb-402c-badf-ca59f02792f7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Horror" as @s
+card p1 hand "Stand-in Bear" as @o
+card p1 hand "Stand-in Bear" as @q
+card p2 hand "Stand-in Bear" as @a
+card p2 hand "Stand-in Bear" as @b
+card p2 hand "Stand-in Bear" as @c
+card p2 hand "Stand-in Bear" as @d
+card p3 hand "Stand-in Bear" as @e
+card p3 hand "Stand-in Bear" as @f
+card p3 hand "Stand-in Bear" as @g
+mana p1 {C}{C}{C}{C}{C}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+p2 choose @a
+p2 choose @b
+p2 choose @c
+
+[expect]
+decision p3 choose
+count p2 hand 4
+
+[actions]
+p3 choose 0
+
+[expect]
+count p2 hand 1
+count p3 hand 3
+zone @s graveyard
+stack 0

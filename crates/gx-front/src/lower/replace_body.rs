@@ -16,7 +16,9 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
-use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody};
+use gx_ir::shield::{
+    BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody, ShieldText, ShieldTextOf,
+};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The most steps a body has (`gx_prog::repl::body::STEPS`).
@@ -72,7 +74,7 @@ fn each_point(damage: &Value, x: &Value) -> Option<Repl> {
         return None;
     };
     let while_there = Filter::Counters {
-        kind: counter::counter_id(counter),
+        kind: counter,
         cmp: Cmp::Gt,
         value: Num::Fixed(0),
     };
@@ -240,6 +242,235 @@ fn text(damage: &Value, rest: &[Value], result: Option<i64>) -> Option<BodyStep>
     })
 }
 
+/// The damage a text beside an effect on it counts: all there was, or what the instruction of this result prevented.
+type Counted = (Much, Option<i64>);
+
+/// What `rest` says a player does after a prevention of damage that an effect makes, or beside the damage (CR
+/// 614.1a, 615.5): a text about one target of the effect, or about the source of the damage. A text that names
+/// neither is read only for damage of `one_source`.
+pub(super) fn beside_damage(
+    rest: &[Value],
+    result: Counted,
+    one_source: bool,
+) -> Option<ShieldText> {
+    let mut about = None;
+    let copy = Value::Obj(vec![(
+        "instructions".into(),
+        Value::Arr(when_prevented(rest, result, &mut about)?),
+    )]);
+    let about = about.or(one_source.then_some(ShieldTextOf::DamageSource))?;
+    let since = crate::fields::mark();
+    let lower = || super::ability::body(Some(&copy), Vec::new());
+    let text = match about {
+        ShieldTextOf::Target(_) => {
+            super::dmgtrig::after_damage(|| super::evsubj::beside(lower)).ok()?
+        }
+        ShieldTextOf::DamageSource => super::dmgtrig::after_damage_by_one(lower).ok()?,
+    };
+    credit(
+        since,
+        rest,
+        &mut field(&copy, "instructions").arr()?.iter(),
+        result,
+    );
+    Some(ShieldText { text, about })
+}
+
+/// Credits what the lowering since `since` read of `copy`, the instructions that [`when_prevented`] made of `ins`, to
+/// the ones they were made of.
+fn credit(
+    since: crate::fields::Mark,
+    ins: &[Value],
+    copy: &mut core::slice::Iter<'_, Value>,
+    result: Counted,
+) {
+    for i in ins {
+        if let Some(then) = when_any(i, result) {
+            credit(since, then, copy, result);
+            continue;
+        }
+        let Some(mut c) = copy.next() else { return };
+        // What a trigger asks of the damage stands around it ([`reflexive`]).
+        if kind(field(args(i), "operation")) == Some("ReflexiveTrigger") && kind(c) == Some("If") {
+            let own = field(field(args(c), "then"), "instructions").arr();
+            c = own.and_then(<[_]>::first).unwrap_or(c);
+        }
+        crate::fields::read_rewritten(since, i, c);
+    }
+}
+
+/// The instructions of `i` when it is a question whether any damage was prevented, and nothing else.
+fn when_any(i: &Value, result: Counted) -> Option<&[Value]> {
+    let of = (kind(i) == Some("If")).then(|| args(i))?;
+    let nothing_else = empty(field(field(of, "otherwise"), "instructions"));
+    let asks = nothing_else && any_prevented(field(of, "condition"), result);
+    asks.then(|| field(field(of, "then"), "instructions").arr())?
+}
+
+/// The instructions `ins` of a text that is followed only when damage was prevented, without the question whether
+/// any was.
+fn when_prevented(
+    ins: &[Value],
+    result: Counted,
+    about: &mut Option<ShieldTextOf>,
+) -> Option<Vec<Value>> {
+    let mut out = Vec::new();
+    for i in ins {
+        if let Some(when) = reflexive(i, result, about) {
+            out.push(when?);
+        } else if let Some(then) = when_any(i, result) {
+            out.extend(when_prevented(then, result, about)?);
+        } else {
+            out.push(of_prevented(i, result, about)?);
+        }
+    }
+    Some(out)
+}
+
+/// "When damage is prevented this way" of the instruction `i`: a trigger that waits for nothing, as its text is only
+/// reached when some was (CR 603.12). What else it asks of that damage is asked once, here. `None` for any other
+/// instruction.
+fn reflexive(
+    i: &Value,
+    result: Counted,
+    about: &mut Option<ShieldTextOf>,
+) -> Option<Option<Value>> {
+    use super::lanes::{m1_t12::waits_for_nothing, m1_thisway::with};
+    let op = field(args(i), "operation");
+    if kind(op) != Some("ReflexiveTrigger") {
+        return None;
+    }
+    let of_it = result.1.is_some() && field(args(op), "performed").int() == result.1;
+    let only = field(args(op), "condition");
+    let mut read = |v: &Value| of_prevented(v, result, about);
+    let each = || {
+        let body = read(field(args(op), "body"))?;
+        let announced = read(field(args(op), "announcement"))?;
+        // The source of the damage goes along with the trigger as its event's object (CR 603.12, 608.2h).
+        let body = with_subject(&body);
+        let own = with(args(op), "body", body);
+        let own = with(&own, "announcement", announced);
+        let own = with(&own, super::lanes::m1_t12::CARRIES, Value::Bool(true));
+        let own = with(op, "args", with(&own, "condition", Value::Null));
+        let own = with(args(i), "operation", waits_for_nothing(&own, None));
+        let own = with(i, "args", own);
+        if only.is_null() || any_prevented(only, result) {
+            return Some(own);
+        }
+        let list = |v| Value::Obj(vec![("instructions".into(), Value::Arr(v))]);
+        let asked = vec![
+            ("condition".into(), read(only)?),
+            ("then".into(), list(vec![own])),
+            ("otherwise".into(), list(Vec::new())),
+        ];
+        Some(node("If", Value::Obj(asked)))
+    };
+    Some(of_it.then(each).flatten())
+}
+
+/// `v` with the source of the damage named as the object of the event.
+fn with_subject(v: &Value) -> Value {
+    match v {
+        Value::Obj(_) if kind(v) == Some("Damage") => {
+            Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))])
+        }
+        Value::Obj(all) => Value::Obj(
+            all.iter()
+                .map(|(k, v)| (k.clone(), with_subject(v)))
+                .collect(),
+        ),
+        Value::Arr(all) => Value::Arr(all.iter().map(with_subject).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The node of kind `k` with the arguments `a`.
+fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("kind".into(), Value::Str(k.into())),
+        ("args".into(), a),
+    ])
+}
+
+/// Whether `c` asks that some damage was prevented by the instruction of result `result`.
+fn any_prevented(c: &Value, result: Counted) -> bool {
+    more_than_none(c).is_some_and(|n| much(n, result.1) == Some(result.0))
+}
+
+/// The number that `c` says is greater than 0.
+fn more_than_none(c: &Value) -> Option<&Value> {
+    let test = args(field(args(c), "test"));
+    let is = kind(c) == Some("Compare")
+        && field(test, "comparison").str() == Some("Greater")
+        && kind(field(test, "value")) == Some("Constant")
+        && args(field(test, "value")).int() == Some(0);
+    is.then(|| field(args(c), "left"))
+}
+
+/// `v` with the number that the result `result` of the prevention has as the amount of the event, and with the one
+/// target it names as the event's other object; `about` is what it names. `None` where it reads anything else of
+/// the event, or names two things.
+fn of_prevented(v: &Value, result: Counted, about: &mut Option<ShieldTextOf>) -> Option<Value> {
+    let mut names = |x| *about.get_or_insert(x) == x;
+    let other = || Value::Obj(vec![("kind".into(), Value::Str("EventStackObject".into()))]);
+    match kind(v) {
+        _ if much(v, result.1) == Some(result.0) => {
+            return Some(Value::Obj(vec![(
+                "kind".into(),
+                Value::Str("EventAmount".into()),
+            )]));
+        }
+        Some("Targets") => {
+            let i = u8::try_from(args(v).int()?).ok()?;
+            return names(ShieldTextOf::Target(i)).then(|| node("Objects", node("One", other())));
+        }
+        Some("Target") => {
+            let i = filter::target_index(args(v)).ok()?;
+            return names(ShieldTextOf::Target(i)).then(other);
+        }
+        Some("Damage") => {
+            let source = args(v).str() == Some("Source") && names(ShieldTextOf::DamageSource);
+            return source.then(|| v.clone());
+        }
+        Some(
+            "EventSubject" | "EventAmount" | "EventDestination" | "EventStackObject" | "Affected"
+            | "ReflexiveTrigger" | "Recorded" | "Performed",
+        ) => return None,
+        _ => {}
+    }
+    // Some damage was prevented, so a condition that asks for it as well asks for the rest alone.
+    if kind(v) == Some("AllOf")
+        && let Some([a, b]) = args(v).arr()
+        && any_prevented(a, result)
+    {
+        return of_prevented(b, result, about);
+    }
+    // "A creature source": of one object, how many of it are creatures is whether it is one.
+    if let Some(n) = more_than_none(v)
+        && kind(n) == Some("CountObjects")
+        && let of = args(args(n))
+        && kind(args(n)) == Some("Matching")
+        && kind(field(of, "objects")) == Some("Damage")
+    {
+        let is = Value::Obj(vec![
+            ("filter".into(), field(of, "filter").clone()),
+            ("object".into(), field(of, "objects").clone()),
+        ]);
+        return of_prevented(&node("ObjectMatches", is), result, about);
+    }
+    Some(match v {
+        Value::Obj(all) => {
+            let of = (all.iter()).map(|(k, v)| Some((k.clone(), of_prevented(v, result, about)?)));
+            Value::Obj(of.collect::<Option<_>>()?)
+        }
+        Value::Arr(all) => {
+            let of = all.iter().map(|v| of_prevented(v, result, about));
+            Value::Arr(of.collect::<Option<_>>()?)
+        }
+        other => other.clone(),
+    })
+}
+
 /// What a text after the damage reads of it.
 #[derive(Default)]
 struct Seen {
@@ -267,12 +498,6 @@ fn removed(rest: &[Value]) -> Option<i64> {
 
 /// The condition that counters were removed by the instruction of result `r`.
 fn some_removed(r: i64) -> Value {
-    let node = |k: &str, a: Value| {
-        Value::Obj(vec![
-            ("kind".into(), Value::Str(k.into())),
-            ("args".into(), a),
-        ])
-    };
     let test = Value::Obj(vec![
         ("comparison".into(), Value::Str("Greater".into())),
         ("value".into(), node("Constant", Value::Int(0))),

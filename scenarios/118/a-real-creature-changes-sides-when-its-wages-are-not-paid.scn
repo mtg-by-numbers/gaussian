@@ -1,0 +1,38 @@
+# A real creature (Oracle id e600136a) gets a counter at its player's upkeep, and they may pay {2} for each. If they
+# don't, all of them go and an opponent of their choice gains control of it.
+scenario a-real-creature-changes-sides-when-its-wages-are-not-paid
+cites 118.12 122.6
+source cr-rule 118.12
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Hired Wing" oracle e600136a-8b4f-4725-a29e-021e0cfc7d0a
+
+[setup]
+card p1 battlefield "Hired Wing" as @x counter wage 1 counter charge 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose p2
+offered choose p3
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+controller @x p3
+counter @x wage 0
+counter @x charge 1

@@ -9,6 +9,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d07_replacement::Shield;
 
 use super::{Rows, seat_in};
 use crate::control::{Ctx, GameStore, StepError};
@@ -83,9 +84,7 @@ pub fn shield_ends<G: GameStore>(
             };
             let ends = match ends {
                 Ends::Leavers(m) => {
-                    let any_recip = sh.flags & shield_flag::BODY == 0
-                        && gx_view::repl_index::filter::shield_code(sh.source_filter)
-                            == gx_view::repl_index::filter::SHIELD_SOURCE_ANY;
+                    let any_recip = for_text(sh) || of_anyone(sh);
                     let seat = (!any_recip && sh.recipient < crate::exec::SEAT_LIMIT)
                         .then_some(sh.recipient as u8);
                     let owner = (!any_recip)
@@ -104,7 +103,7 @@ pub fn shield_ends<G: GameStore>(
                     (dur(sh) == shield_dur::END_OF_TURN
                         && !(sh.flags & shield_flag::BODY != 0
                             && gx_state::mutant::on("created-row-outlives-turn")))
-                        || !recipient_lives(sh.recipient, sl)
+                        || !recipient_lives(sh, sl)
                 }
                 Ends::TurnBegins(seat) => {
                     dur(sh) == shield_dur::UNTIL_YOUR_NEXT_TURN && controller(sh) == seat
@@ -120,12 +119,31 @@ pub fn shield_ends<G: GameStore>(
     Ok(())
 }
 
+/// Whether the row `sh` is one of a chosen source that covers damage to anyone (CR 615.6, 615.8).
+#[inline]
+fn of_anyone(sh: &Shield) -> bool {
+    use gx_view::repl_index::filter::{SHIELD_SOURCE_ANY, shield_code};
+    sh.flags & shield_flag::BODY == 0 && shield_code(sh.source_filter) == SHIELD_SOURCE_ANY
+}
+
+/// Whether what the row `sh` keeps is only what its text is about: it protects as well without it (CR 615.5,
+/// 800.4a).
+#[inline]
+fn for_text(sh: &Shield) -> bool {
+    // Engine point (CR 800.4a, wrong): the row ends with whom its text is about.
+    sh.flags & shield_flag::KEPT_FOR_TEXT != 0
+        && !gx_state::mutant::on("shield-ends-with-whom-its-text-is-about")
+}
+
 /// Whether a row's recipient still exists (CR 400.7): a seat below
 /// [`crate::exec::SEAT_LIMIT`] is a player, and a player's own row ends with
-/// its departure; an `ObjRef` resolves to a live slot or it does not.
+/// its departure; an `ObjRef` resolves to a live slot or it does not. A row that
+/// protects others asks for none ([`for_text`]).
 #[inline]
-fn recipient_lives(recipient: u32, slots: &[Slot]) -> bool {
+fn recipient_lives(sh: &Shield, slots: &[Slot]) -> bool {
+    let recipient = sh.recipient;
     recipient < crate::exec::SEAT_LIMIT
+        || for_text(sh)
         || gx_state::store::resolve(slots, ObjRef::from_u32(recipient)).is_some()
 }
 

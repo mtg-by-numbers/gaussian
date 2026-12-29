@@ -19,7 +19,7 @@
 
 use std::cell::Cell;
 
-use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::ability::{Ability, ActCond, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
@@ -75,17 +75,17 @@ impl Drop for Paragraph {
 /// the abilities of that paragraph only, once two paragraphs of the face
 /// each read one ([`split`]). An ability with no paragraph recorded keeps the
 /// face's link.
-pub(crate) fn paragraph(c: &Card, idx: usize) -> Paragraph {
+pub(crate) fn paragraph(c: &Card, idx: usize, st: &Subtypes) -> Paragraph {
     let held = Paragraph {
         face: FACE.get(),
         para: PARA.get(),
         _index: super::resolved::ability(super::resolved::first_event(c, idx)),
     };
     let p = c.paragraph(idx);
-    if p != 0 && split(c) && !crate::toggle::on("paragraph-link-is-face-wide") {
+    if p != 0 && split(c, st) && !crate::toggle::on("paragraph-link-is-face-wide") {
         let own = (0..c.abilities.len()).filter(|&j| c.paragraph(j) == p);
         PARA.set(p);
-        FACE.set(card_link(own.map(|j| &c.abilities[j])).map(|_| p));
+        FACE.set(card_link(own.map(|j| &c.abilities[j]), st).map(|_| p));
     }
     held
 }
@@ -93,11 +93,11 @@ pub(crate) fn paragraph(c: &Card, idx: usize) -> Paragraph {
 /// Whether the face has two paragraphs that each read a link: with one, every
 /// link of the face is that paragraph's and nothing tells it from the
 /// face's (CR 607.2h), so the face keeps its one link.
-fn split(c: &Card) -> bool {
+fn split(c: &Card, st: &Subtypes) -> bool {
     let mut seen: Vec<u8> = Vec::new();
     for (i, a) in c.abilities.iter().enumerate() {
         let p = c.paragraph(i);
-        if p != 0 && !seen.contains(&p) && card_link(core::iter::once(a)).is_some() {
+        if p != 0 && !seen.contains(&p) && card_link(core::iter::once(a), st).is_some() {
             seen.push(p);
         }
     }
@@ -161,11 +161,12 @@ impl Drop for Face {
 
 /// Marks `c`'s first linked-exile reader's link as the face's, for the
 /// exiles compiled while the guard lives.
-pub(crate) fn face(c: &Card) -> Result<Face, Refusal> {
+pub(crate) fn face(c: &Card, st: &Subtypes) -> Result<Face, Refusal> {
     refuse_hidden_pick(c)?;
     refuse_delved(c)?;
+    refuse_activated(c, st)?;
     Ok(Face {
-        link: FACE.replace(card_link(c.abilities.iter())),
+        link: FACE.replace(card_link(c.abilities.iter(), st)),
         created: CREATED.replace(
             c.abilities
                 .iter()
@@ -224,6 +225,25 @@ fn refuse_delved(c: &Card) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Refuses an activated ability whose cost exiles other objects on a face that reads the cards exiled with it
+/// (CR 607.2a, 602.2b): a cost writes no link.
+fn refuse_activated(c: &Card, st: &Subtypes) -> Result<(), Refusal> {
+    let others = |p: &CostPart| match p {
+        CostPart::Move { set, to, .. } | CostPart::MoveAll { set, to } => {
+            *to == Destination::Exile && *set != ObjSet::One(ObjRef::Source)
+        }
+        _ => false,
+    };
+    let exiles =
+        |a: &Ability| matches!(a, Ability::Activated { cost, .. } if cost.parts.iter().any(others));
+    let asked = |a: &Ability| body(a).is_some_and(super::targets::asks_exiled);
+    let reads = card_link(c.abilities.iter(), st).is_some() || c.abilities.iter().any(asked);
+    if c.abilities.iter().any(exiles) && reads {
+        return Err("engine:linked exile of a payment".into());
+    }
+    Ok(())
+}
+
 /// Refuses a `PAY_COST` payment that exiles beside a reader of "the exiled card"
 /// (CR 607.2a): single-object optional exile payments compile through `pay_chosen`
 /// and link their move ([`moved_paid`]); any payment that falls through to
@@ -255,8 +275,8 @@ pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
 
 /// Refuses an ability `a` that a permanent enters with and that reads the cards exiled with it (CR 607.2a, 702.138d):
 /// those are the cards exiled for the cost it was cast for, and a cost writes no link.
-pub(crate) fn refuse_given(a: &Ability) -> Result<(), Refusal> {
-    match card_link(core::iter::once(a)) {
+pub(crate) fn refuse_given(a: &Ability, st: &Subtypes) -> Result<(), Refusal> {
+    match card_link(core::iter::once(a), st) {
         Some(_) => Err("engine:linked exile of a payment".into()),
         None => Ok(()),
     }
@@ -267,7 +287,7 @@ pub(crate) fn face_link() -> Option<u8> {
     FACE.get()
 }
 
-fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
+fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>, st: &Subtypes) -> Option<u8> {
     abilities.into_iter().find_map(|a| {
         // CR 607.2a, 611.3a: a static that reads the link ("as long as a card
         // exiled with this is a creature card") makes the face's exile the writer.
@@ -280,6 +300,15 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         {
             return Some(n);
         }
+        // CR 607.2a: so does an activated ability whose choice of a colour reads the linked cards.
+        if let Ability::Activated { limits, .. } = a
+            && let Some(ActCond::ColourAmong {
+                filter: Filter::ExiledWith { link },
+                ..
+            }) = limits.cond
+        {
+            return Some(link);
+        }
         // CR 607.2a, 613.1f: so does one that gives the abilities of the cards exiled with it.
         if let Ability::Static(s) = a {
             return s.changes.iter().find_map(|c| match c {
@@ -290,7 +319,7 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
                     picked(cards).map(|p| p.0)
                 }
                 // CR 607.2a, 613.4: and one whose size is worked out from those cards.
-                c => link_of(c),
+                c => link_of(c, st),
             });
         }
         // CR 607.2a: and a trigger whose event asks about them.

@@ -843,6 +843,9 @@ impl Exec<'_> {
         if p == prop::PARTY {
             return self.party_of(g, d, v, pc);
         }
+        if p == prop::MORE_VOTES {
+            return self.more_votes(g, d, (v, arg != 0), pc);
+        }
         if p == prop::RING_BEARER {
             return self.bearer_of(g, d, v, pc);
         }

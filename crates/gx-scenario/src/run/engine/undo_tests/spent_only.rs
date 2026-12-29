@@ -116,3 +116,46 @@ fn what_mana_does_to_a_spell_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// Unspent mana as a step ends (`gx-core::control::step::pool`; CR 106.4, 500.5, 616.1, 734.1): the question what it
+/// becomes, the life it costs, and a creature whose size it is, also while the mana pays for a spell.
+#[test]
+fn unspent_mana_that_changes_costs_life_or_is_counted_is_undone_saved_and_loaded() {
+    for name in [
+        "500/a-real-king-keeps-unspent-mana-as-red-from-phase-to-phase",
+        "106/a-real-king-flies-while-six-mana-is-unspent",
+        "106/a-real-king-counts-restricted-mana-and-keeps-its-restriction",
+        "106/a-real-locus-grows-with-each-unspent-mana",
+        "616/a-real-player-chooses-which-type-unspent-mana-becomes",
+        "106/lost-mana-costs-each-player-life-once",
+        "500/a-real-kings-combat-mana-that-was-kept-goes-with-its-rules",
+        "616/a-real-kings-combat-mana-that-was-kept-is-asked-for-later",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// Mana of a colour among some objects or in any combination of two (CR 106.1, 106.5, 734.1).
+#[test]
+fn mana_of_a_colour_among_objects_is_undone_saved_and_loaded() {
+    for name in [
+        "105/a-real-elder-adds-one-mana-for-each-colour-among-its-players-permanents",
+        "105/a-real-tender-adds-one-mana-of-each-colour-among-its-players-permanents",
+        "105/a-real-offering-adds-a-colour-of-the-cards-it-exiled",
+        "105/a-real-imprint-mox-adds-a-colour-of-the-card-it-exiled",
+        "605/a-real-forest-is-sacrificed-for-three-mana-of-two-colours",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// Limited mana that makes its spell uncounterable, and a counted amount of one of two colours (CR 106.6, 605.3b, 734.1).
+#[test]
+fn mana_that_shields_its_spell_and_a_count_of_two_colours_are_undone_saved_and_loaded() {
+    for name in [
+        "106/a-real-sprouts-mana-makes-a-legendary-spell-uncounterable",
+        "605/a-real-bride-adds-green-or-white-for-each-other-creature",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

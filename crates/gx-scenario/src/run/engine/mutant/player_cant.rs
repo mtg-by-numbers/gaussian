@@ -19,16 +19,20 @@ group! {
     MadeBanForItsMaker,
     /// "Can't gain life for the rest of the game" ends with the turn (wrong, CR 611.2a).
     MadeBanEndsWithTheTurn,
+    /// "They can't gain life" of the player it damaged binds every player (wrong, CR 101.2).
+    MadeBanForEveryPlayer,
     /// "Your life total can't change" stops the gain alone (wrong, CR 119.8).
     LockedLifeIsLost,
 }
 
+const DYING: &str = "a-real-dying-creature-stops-the-life-gains-of-the-player-it-damages-for-good";
 const AURA: &str = "a-real-aura-says-its-creature-cant-become-untapped-or-get-counters";
 const KIND: &str = "a-real-creature-stops-one-kind-of-counter-on-the-creatures-it-names";
 
 /// The compile toggle each wrong compile turns on.
 pub const fn toggle(m: M) -> &'static str {
     match m {
+        M::MadeBanForEveryPlayer => "made-ban-for-every-player",
         M::PlayerCantHitsEveryPlayer => "player-cant-hits-every-player",
         M::PlayerCantDrawDropped => "player-cant-draw-dropped",
         M::CounterBanAnyKind => "counter-ban-any-kind",
@@ -92,12 +96,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-enchantment-stops-its-opponents-life-gains-for-a-turn",
             "a-real-instant-stops-life-gains-and-deals-damage",
+            "a-real-spell-keeps-its-caster-in-the-game-for-another-players-turn",
+            "a-real-spell-at-five-life-stops-every-loss-of-its-caster-for-the-turn",
         ],
     ),
     (
         M::MadeBanEndsWithTheTurn,
         &["101.2"],
-        &["a-real-creature-stops-the-life-gains-of-a-player-it-damaged-for-good"],
+        &[
+            "a-real-creature-stops-the-life-gains-of-a-player-it-damaged-for-good",
+            DYING,
+        ],
+    ),
+    (
+        M::MadeBanForEveryPlayer,
+        &["101.2"],
+        &[
+            "a-real-spell-at-five-life-stops-every-loss-of-its-caster-for-the-turn",
+            DYING,
+        ],
     ),
 ];
 
@@ -111,4 +128,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadeBanForItsMaker, "gx-compile::routine::made"),
     (M::MadeBanEndsWithTheTurn, "gx-compile::routine::made"),
     (M::LockedLifeIsLost, "gx-compile::replace::cant"),
+    (M::MadeBanForEveryPlayer, "gx-compile::routine::made"),
 ];

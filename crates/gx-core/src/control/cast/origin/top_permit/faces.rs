@@ -250,9 +250,27 @@ fn hand_only(own: u8) -> bool {
     own == cast_as::FUSED && !gx_state::mutant::on("top-permit-offers-fused")
 }
 
+/// The spell of the face `face` of `card` cast in the mode `own`, `free` from the hand or for its mana cost from the
+/// library's top; `None` where it cannot be cast so.
+fn priced(
+    prog: &dyn Program,
+    (card, face, own): (u16, u8, u8),
+    free: bool,
+) -> Option<gx_prog::spell::Spell<'_>> {
+    // CR 118.6: the top card's face with no mana cost has none to pay.
+    if !free && (hand_only(own) || prog.face(card, face).no_cost) {
+        return None;
+    }
+    let mut spell = prog.spell(card, face)?;
+    if free {
+        spell.cost = unpaid(spell.cost);
+    }
+    Some(spell)
+}
+
 /// The operand's face nibbles of `card` cast as its option `i`, the face `face` in the mode `own`, by
 /// the permissions of kind `k`: one for those that grant a keyword (CR 611.2c), and one for the
-/// others.
+/// others. And whether one of the others lets it be cast as though it had flash (CR 601.3e).
 fn nibbles<
     J: Journal,
     L: FullLog + ?Sized,
@@ -266,7 +284,7 @@ fn nibbles<
     seat: u8,
     (slot, card, (i, face, own)): (u16, u16, (u8, u8, u8)),
     k: u8,
-) -> [Option<u8>; 2] {
+) -> ([Option<u8>; 2], bool) {
     let prog = cx.env.derive.prog;
     // Engine point (CR 601.3e): the permission is asked about the printed face.
     let asked = if gx_state::mutant::on("play-permit-asks-the-printed-face") {
@@ -279,7 +297,7 @@ fn nibbles<
     let left_out =
         own == cast_as::PROTOTYPE && gx_state::mutant::on("granting-permit-skips-the-prototype");
     let want_grant = k == kind::PLAY_FROM_TOP && i == GRANTED_OPTION && !left_out;
-    let (mut grants, mut covered) = (false, false);
+    let (mut grants, mut covered, mut flash) = (false, false, false);
     let _ = each_listed(
         cx,
         memo,
@@ -290,23 +308,25 @@ fn nibbles<
             let need = if is_g {
                 want_grant && !grants
             } else {
-                !covered
+                !covered || !flash && each_turn::flashes(prog, s)
             };
             if need && passes_face(prog, g, seat, (card, asked), would, s) {
                 if is_g {
                     grants = true;
                 } else {
                     covered = true;
+                    flash |= each_turn::flashes(prog, s);
                 }
             }
-            if covered && (!want_grant || grants) {
+            if covered && flash && (!want_grant || grants) {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
             }
         },
     );
-    [grants.then_some(GRANTED), covered.then_some(OPTION + i)]
+    let ways = [grants.then_some(GRANTED), covered.then_some(OPTION + i)];
+    (ways, flash)
 }
 
 /// Pushes the casts of `(slot, card)` as each other face by a rule that is not once each turn: the
@@ -348,22 +368,20 @@ pub(super) fn push<
         return true;
     }
     for (i, face, own) in others(prog, (card, false)) {
-        // CR 118.6: the top card's face with no mana cost has none to pay.
-        if !free && (hand_only(own) || prog.face(card, face).no_cost) {
-            continue;
-        }
-        let Some(mut spell) = prog.spell(card, face) else {
+        let Some(spell) = priced(prog, (card, face, own), free) else {
             continue;
         };
-        let ways = nibbles(cx, memo, seat, (slot, card, (i, face, own)), k);
+        let (mut ways, flash) = nibbles(cx, memo, seat, (slot, card, (i, face, own)), k);
         if ways == [None; 2] {
             continue;
         }
-        if free {
-            spell.cost = unpaid(spell.cost);
-        }
         if !castable(cx, seat, (slot, card, face), &spell, memo, !free) {
-            continue;
+            // CR 601.3e: a rule with flash opens the time of its own cast alone.
+            let at = (slot, card, face);
+            if !flash || !castable(cx, seat, at, &super::quick(spell), memo, !free) {
+                continue;
+            }
+            ways[0] = None;
         }
         for nibble in ways.into_iter().flatten() {
             if !sink.push(code(class::CAST, operand(slot, nibble, mode))) {

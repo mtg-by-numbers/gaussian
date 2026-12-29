@@ -462,7 +462,7 @@ fn prevention_while_it_has_a_counter_names_a_program_row() {
     let objects = Filter::AllOf(vec![
         Filter::SameObject(ObjRef::Source),
         Filter::Counters {
-            kind: 1,
+            kind: gx_ir::effect::Counter::PlusOne,
             cmp: gx_ir::value::Cmp::Gt,
             value: gx_ir::value::Value::Fixed(0),
         },

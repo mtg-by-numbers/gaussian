@@ -122,13 +122,9 @@ fn leg(
     let own;
     let part = match part {
         // CR 107.14, 107.1b: one energy a unit; the count scales it (`pay_any`).
-        CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore => {
-            return Ok(spell::Leg {
-                kind: gx_prog::spell_legs::PAY_ENERGY,
-                n: 1,
-                filter: gx_prog::filter::Filter::ANY,
-            });
-        }
+        CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore => return Ok(energy_unit()),
+        // CR 107.14, 608.2c: the amount is read as the payment is made (`line_value`).
+        CostPart::PayEnergyValue(v) if scaled && reads_value(v) => return Ok(energy_unit()),
         CostPart::PayLife(v) => return life(part, v, st, scaled),
         // A cost never targets (CR 601.2c): a move of a target is a lowering
         // defect, refused by name.
@@ -169,6 +165,15 @@ fn leg(
         return Err(crate::layout::parts::part_reason(part).into());
     }
     Ok(l)
+}
+
+/// One energy for each unit of what the payment picks or reads (CR 107.14).
+fn energy_unit() -> spell::Leg {
+    spell::Leg {
+        kind: gx_prog::spell_legs::PAY_ENERGY,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    }
 }
 
 /// A life payment's leg (CR 119.4): a fixed number, half the payer's life, or
@@ -451,6 +456,9 @@ fn reads_value(v: &gx_ir::value::Value) -> bool {
 fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal> {
     let mut it = x.cost.parts.iter().filter_map(|p| match p {
         CostPart::PayLife(v) if reads_value(v) => Some((v, false, "engine:cost life payment")),
+        CostPart::PayEnergyValue(v) if reads_value(v) => {
+            Some((v, false, crate::layout::parts::part_reason(p)))
+        }
         CostPart::ManaCounted { x, .. } => Some((x, true, crate::layout::parts::part_reason(p))),
         _ => None,
     });
@@ -600,7 +608,7 @@ pub(super) fn line_per(
     {
         return Err("engine:flex pip in resolving payment".into());
     }
-    let id = super::counter::of(k)?;
+    let id = super::counter::of(k, t.st)?;
     let r = t.reg()?;
     t.lines
         .push(format!("COUNT_COUNTERS r{r}, ctx.self, #{id}"));

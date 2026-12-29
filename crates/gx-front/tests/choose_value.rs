@@ -117,3 +117,27 @@ fn another_choice_of_a_number_refuses() {
         assert!(r.is_err(), "{c}: {r:?}");
     }
 }
+
+/// CR 607.2d: a direction or a card name chosen at the end of a text is kept by the source, for its
+/// other abilities to read; with an instruction after it a direction keeps the refusal.
+#[test]
+fn a_choice_that_ends_its_text_is_kept() {
+    use gx_front::ir::effect::{KeptChoice, KeywordAct};
+    let kept = |k| Effect::KeywordAct(Box::new(KeywordAct::KeepChosen(k)));
+    let of = |kind: &str| choose(YOU).replace("CreatureType", kind);
+    let words = [0, 1].map(|i| vec![kept(KeptChoice::Word(i))]).to_vec();
+    assert_eq!(
+        effects(&[of("Direction")]),
+        Ok(vec![Effect::ChooseAmong(words)])
+    );
+    assert!(effects(&[of("Direction"), DESTROY.to_owned()]).is_err());
+    let name = choose(YOU).replace("CreatureType", "CardName").replace(
+        r#""options":[]"#,
+        r#""options":[{"kind":"Term","args":{"family":"CardsInOracle","form":"AnyOracleCard","operands":[]}}]"#,
+    );
+    let got = effects(&[name]).expect("lowers");
+    assert!(
+        matches!(&got[..], [Effect::ChooseCardName(..), k] if *k == kept(KeptChoice::Name)),
+        "{got:?}"
+    );
+}

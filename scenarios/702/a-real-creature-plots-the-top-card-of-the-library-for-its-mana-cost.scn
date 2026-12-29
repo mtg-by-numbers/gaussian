@@ -1,0 +1,51 @@
+# The creature card on top has no plot of its own: it is exiled face up for its mana cost, and the card under it is on top next, a land,
+# which has no mana cost and is not plotted (CR 118.6). A turn later the first one is cast for nothing.
+scenario a-real-creature-plots-the-top-card-of-the-library-for-its-mana-cost
+cites 702.170a
+source cr-rule 702.170a
+seats 4
+format commander
+tag oracle multiplayer keyword plot library exile
+def "Quiet Schemer" oracle 764f6412-c4ff-4eec-9a9d-870661f97f8b
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Quiet Schemer" as @a
+card p1 library "Plain Ox" as @c1
+card p1 library "Card Wood" as @c2
+card p1 library "Card Wood" as @c3
+card p1 library "Plain Ox" as @c4
+mana p1 {4}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @c1 given-plot
+not-playable @c1 plot
+
+[actions]
+p1 play @c1 given-plot
+
+[expect]
+zone @c1 exile
+stack 0
+not-playable @c2 given-plot
+not-castable-as @c1 plotted
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+castable-as @c1 plotted

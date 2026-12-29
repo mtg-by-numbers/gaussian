@@ -81,8 +81,13 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// player it attacks, an added phase that was used gives its place back, and
 /// what holds in the next turn or combat phase of its object's controller asks who that is by then; 22: stickers on
 /// objects have rows of their own and a player has tickets, a use of a permission to play is an act, and a permanent
-/// says whose pool holds the mana it made).
-pub const HISTORY_REV: u16 = 22;
+/// says whose pool holds the mana it made; 23: ten kinds of counter are given to the names that the game's cards use,
+/// the class of mana of a chosen creature type says what kinds of source it came from, a step that ends holds the
+/// player asked what unspent mana becomes and the answer, a waiting shield may be about what its text names, keep a
+/// last-known row as its source or name the chosen source in the place of its maker, and a last-known row may hold the
+/// stickers of its object; 24: a permanent keeps the choice of an ability that a copy effect gave it, with the number
+/// of that effect).
+pub const HISTORY_REV: u16 = 24;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

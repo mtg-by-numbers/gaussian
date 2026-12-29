@@ -53,6 +53,16 @@ pub(super) fn word(name: &str) -> Option<KeywordFamily> {
     })
 }
 
+/// The filter of "with islandwalk", the one landwalk `a` that is asked for by name (CR 702.14a).
+pub(super) fn landwalk(a: &Value) -> Result<Filter, Refusal> {
+    match super::mech::landwalk(super::args(a)) {
+        Ok(Keyword::Landwalk(super::mech::ISLANDWALK)) => {
+            Ok(Filter::HasFamily(KeywordFamily::Islandwalk))
+        }
+        _ => Err("Keyword::Landwalk".into()),
+    }
+}
+
 /// The filter of "with an activated ability", of the kind `a` names (`HasActivatedAbility`): "with a
 /// mana ability" is of a triggered one too (CR 605.1b), and cycling is one (CR 702.29a).
 pub(super) fn ability(a: &Value) -> Result<Filter, Refusal> {

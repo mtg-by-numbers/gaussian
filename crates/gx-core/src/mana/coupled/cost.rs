@@ -59,7 +59,7 @@ pub(crate) fn pays_cost(key: u16, mask: u128) -> bool {
     };
     c == 0
         || (c < 128 && mask >> c & 1 != 0)
-        || super::super::rider::is_rider(mana::class(key))
+        || super::super::rider::is_rider(super::super::typed::kind(key))
             && !gx_state::mutant::on("coupled-cost-refuses-rider-mana")
 }
 

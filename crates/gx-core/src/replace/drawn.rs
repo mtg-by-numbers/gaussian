@@ -92,7 +92,8 @@ pub(crate) const fn amount(row: &Event) -> u32 {
     row.b >> AMOUNT
 }
 
-/// The object whose event never happened as the routine `row` is run in its place; 0 for none.
+/// The object whose event never happened as the routine `row` is run in its place, or what a routine after
+/// damage is about; 0 for none.
 pub(crate) const fn replaced(row: &Event) -> u32 {
     row.c()
 }

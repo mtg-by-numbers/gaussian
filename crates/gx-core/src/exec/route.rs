@@ -82,6 +82,7 @@ mod secret;
 pub(crate) use secret::chosen_by;
 #[path = "status.rs"]
 mod status;
+pub(crate) use status::crown_can_be_barred;
 #[path = "token_ops.rs"]
 mod token_ops;
 #[path = "turns.rs"]
@@ -205,7 +206,7 @@ impl Exec<'_> {
             // CR 701.51b: the card an "open an Attraction" puts onto the battlefield.
             Opcode::OpenAttraction => self.open_attraction_step(g, at)?,
             // CR 123.3: which sticker, where its word goes, and the sticker on the object.
-            Opcode::ChooseSticker | Opcode::PutSticker => self.sticker_step(g, d, at)?,
+            o if super::sticker::OPS.contains(&o) => self.sticker_step(g, d, at)?,
             // CR 611.2a, 305.2: a player rule until end of turn.
             Opcode::GrantRule => self.grant_rule_step(g, at)?,
             // CR 603.2h: the once-each-turn action's test and its record.

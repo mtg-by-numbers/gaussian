@@ -91,6 +91,8 @@ pub struct RealBook {
     printed: Vec<Vec<String>>,
     /// Names no card of the program has, with their ids ([`RealBook::other_names`]).
     other_names: Vec<(String, u16)>,
+    /// The rare counter names its cards use, in the order of their numbers (`Program::rare_counters`).
+    rare_counters: Vec<u8>,
     /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
     dfc: faces::Faces,
     /// The names a player may choose ([`faces::choosable`]).
@@ -315,6 +317,8 @@ impl Program for RealBook {
     fn lights(&self, card: u16, f: u8) -> u8 { self.lights.of_card(self.dfc.row_of(card, f)) }
     #[rustfmt::skip]
     fn has_stickers(&self) -> bool { self.sheets.any() }
+    #[rustfmt::skip]
+    fn counts_stickers(&self) -> bool { self.sheets.counted }
     #[rustfmt::skip]
     fn sticker_sheet(&self, card: u16) -> Option<&gx_prog::sticker::Sheet> { self.sheets.of_card(card) }
     #[rustfmt::skip]
@@ -588,6 +592,9 @@ impl Program for RealBook {
     fn has_plot(&self) -> bool {
         self.casting.any_plot()
     }
+    fn plots_from_top(&self) -> bool {
+        self.casting.plots_from_top()
+    }
     fn plot_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         self.casting.plot(self.dfc.row_of(card, 0))
     }
@@ -618,6 +625,9 @@ impl Program for RealBook {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         self.mana.riders()
     }
+    fn rare_counters(&self) -> &[u8] {
+        &self.rare_counters
+    }
     fn mana_sources(&self) -> &[gx_prog::filter::Filter] {
         self.mana.sources()
     }
@@ -628,6 +638,9 @@ impl Program for RealBook {
     }
     fn has_combat_checks(&self) -> bool {
         self.combat.any()
+    }
+    fn effects_bar_targets(&self) -> bool {
+        self.combat.bars_targets()
     }
     fn has_as_unblocked(&self) -> bool {
         self.combat.as_unblocked()
@@ -730,18 +743,34 @@ pub enum Missing {
     Broken(String),
 }
 
+/// The rows of a program's cards and tokens, those of the back faces, the Cases and the linked tokens.
+type Compiled = (Vec<Row>, Vec<Row>, case::Cases, tokens::Linked);
+
 impl RealBook {
+    /// The rows of `cards` with the tables of `st`.
+    fn compiled(cards: &[&lower::Lowered], st: &Subtypes) -> Result<Compiled, String> {
+        faces::name_cards(cards.iter().copied(), st);
+        let (mut rows, cases) = case::compile_all(cards, st)?;
+        // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
+        let mut backs = faces::compile(cards, &mut rows, st)?;
+        // Token faces become rows past the cards (card id = index + 1), then every row gets its copy templates.
+        let linked = tokens::link_named(&mut rows, &mut backs, st)?;
+        Ok((rows, backs, cases, linked))
+    }
+
     /// The program of these lowered cards, card id = index + 1; a card that
     /// does not compile is an error.
     pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
         // One subtype table for the program: faces and filters agree.
-        let st = Subtypes::default();
-        faces::name_cards(cards.iter().copied(), &st);
-        let (mut rows, cases) = case::compile_all(cards, &st)?;
-        // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
-        let mut backs = faces::compile(cards, &mut rows, &st)?;
-        // Token faces become rows past the cards (card id = index + 1), then every row gets its copy templates.
-        let linked = tokens::link_named(&mut rows, &mut backs, &st)?;
+        let mut st = Subtypes::default();
+        let mut all = Self::compiled(cards, &st)?;
+        // The numbers of rare counter names go by the names, which the first pass finds (CR 122.1).
+        let rare = st.rare_counters();
+        if !rare.is_sorted() {
+            st = Subtypes::with_rare_counters(rare);
+            all = Self::compiled(cards, &st)?;
+        }
+        let (mut rows, mut backs, cases, linked) = all;
         let mut copy_names = copyex::Names::new(
             cards.iter().map(|l| l.name.as_str()),
             rows.len() + backs.len(),
@@ -814,6 +843,7 @@ impl RealBook {
             choosable,
             printed: linked.printed,
             other_names: faces::other_names(&st),
+            rare_counters: st.rare_counters(),
             dfc,
             faces,
             rows,

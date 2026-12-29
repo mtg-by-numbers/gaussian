@@ -15,8 +15,12 @@ pub const TARGET: u16 = operand_x::AT_TARGET
     | needs::DEFENDER
     | needs::CHOSEN;
 /// A cost leg's object filter, at payment (CR 601.2h).
-pub const COST: u16 =
-    operand_x::AT_COST | needs::ATTACHED | needs::SOURCE_CARD | needs::DEFENDER | needs::CHOSEN;
+pub const COST: u16 = operand_x::AT_COST
+    | counters::AT_COST
+    | needs::ATTACHED
+    | needs::SOURCE_CARD
+    | needs::DEFENDER
+    | needs::CHOSEN;
 /// A blocking restriction, as blockers are declared (CR 509.1b): the
 /// source's attachment is read (CR 301.5).
 pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;

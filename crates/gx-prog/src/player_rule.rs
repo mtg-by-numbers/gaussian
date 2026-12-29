@@ -85,7 +85,8 @@ pub mod kind {
     pub const SPEND_ANY_TYPE: u8 = 8;
     /// The seat's unspent mana of the type [`PlayerRule::n`] names (W U B R G
     /// as 0 to 4) does not empty as a step or phase ends (CR 500.5, 106.4); over
-    /// [`retain::BECOMES`](super::retain::BECOMES), what would empty becomes that type instead.
+    /// [`retain::BECOMES`](super::retain::BECOMES), what would empty becomes that type instead;
+    /// [`retain::COSTS_LIFE`](super::retain::COSTS_LIFE) keeps nothing.
     pub const RETAIN_MANA: u8 = 9;
 
     /// The seat may play, from its graveyard, the land cards
@@ -221,6 +222,15 @@ pub mod kind {
     /// The seat reveals the first card it draws each turn as it draws it (CR 121.2, 701.20a): `n` is the bits
     /// of [`first_draw`](super::first_draw).
     pub const REVEAL_FIRST_DRAW: u8 = 44;
+    /// Plot and the top card of the seat's library (CR 116.2k, 702.170a): `n` is a bit of
+    /// [`plots`](super::plots).
+    pub const PLOTS_TOP: u8 = 47;
+    /// While voting the seat has one more vote (CR 701.38d): one it has to cast when `n` is 0, else one it may.
+    pub const ADDITIONAL_VOTE: u8 = 48;
+    /// The seat can't search a library (CR 101.2, 701.23a): a search it would make finds nothing and is none.
+    pub const CANT_SEARCH: u8 = 49;
+    /// The seat can't become the monarch (CR 101.2, 726.4).
+    pub const CANT_BECOME_MONARCH: u8 = 51;
 
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
@@ -239,6 +249,7 @@ pub mod kind {
             || k == PLAY_LANDS_FROM_GRAVE
             || k == PLAY_LIMITED
             || k == PLAY_FROM_YARDS
+            || k == PLOTS_TOP
     }
     /// What holds of the next spell the seat casts this turn that the row's number covers
     /// ([`super::spells`]): it can't be countered (CR 101.2), or it may be cast as though it had flash
@@ -527,6 +538,9 @@ pub mod enters {
     /// No term of the spell: a trigger of the permanent hears that its permission was used, by a spell or by a
     /// land (CR 603.12).
     pub const HEARD: u8 = 8;
+    /// A spell cast from the top of the library by the face's [`kind::PLAY_FROM_TOP`](super::kind::PLAY_FROM_TOP)
+    /// may be cast as though it had flash (CR 601.3e).
+    pub const FLASH: u8 = 16;
 }
 
 /// `n` of [`kind::TARGETABLE_DESPITE`]: the rule is about players, not permanents (CR 702.11c).
@@ -593,11 +607,21 @@ pub mod gate {
     }
 }
 
+/// The `n` of a [`kind::PLOTS_TOP`] rule.
+pub mod plots {
+    /// The card has plot, for a cost equal to its mana cost (CR 702.170a).
+    pub const HAS: u8 = 1;
+    /// The seat may plot it from there, when [`PlayerRule::filter`](super::PlayerRule::filter) passes it.
+    pub const MAY: u8 = 2;
+}
+
 /// The `n` of a [`kind::RETAIN_MANA`] rule.
 pub mod retain {
     /// Added to the mana type (W U B R G C as 0 to 5) that the unspent mana the seat would lose becomes
     /// instead (CR 106.4, 614.1a).
     pub const BECOMES: u8 = 8;
+    /// The seat loses 1 life for each unspent mana that it loses (CR 106.4, 119.3).
+    pub const COSTS_LIFE: u8 = 16;
 }
 
 /// The low five bits of a [`kind::PLAY_FROM_EXILE`] rule's `n`; its condition is above them ([`gate`]).

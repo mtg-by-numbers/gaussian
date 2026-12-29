@@ -21,8 +21,9 @@
 //! A vote for a colour is one for its name, and "each colour with the most votes or tied" is said for one colour
 //! after the other.
 //!
-//! Any other read of the vote, a secret one, or a second vote in the body keeps the refusal. So do
-//! the cards that change how players vote (701.38d), so a player here has one vote.
+//! Any other read of the vote, a secret one, or a second vote in the body keeps the refusal. So does
+//! the card that has a player vote in another's place. Each loop here is one over the voters (`Seats::Voters`), who
+//! may have more than one vote (701.38d).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -37,6 +38,10 @@ const FIRST: i64 = 200;
 
 /// The result that a vote for objects is read by: the last a choice may have, far above the release's.
 const CHOICE: i64 = 47;
+
+/// The member of a loop whose body is one vote of each player ([`Seats::Voters`](gx_ir::players::Seats::Voters)).
+/// No loop of the parser has it.
+pub(super) const VOTERS: &str = "voters";
 
 /// The most words of a vote: what one choice may offer.
 const WORDS: usize = 8;
@@ -174,16 +179,22 @@ fn among_objects(ins: &[Value]) -> Option<Vec<Value>> {
         ]),
     );
     let mut copy = ins.to_vec();
-    copy[i] = node(
-        "ForEachPlayer",
-        set_field(args(&ins[i]), "body", steps(vec![one]))?,
-    );
+    copy[i] = voters(&ins[i], one)?;
     for x in &mut copy[i + 1..] {
         *x = winners(x);
     }
     let left = ["Vote", "Votes", "Voted", "VotedFor", "MostVotes"];
     let same = |x: &Value| left.iter().any(|k| has_kind(x, k));
     (!copy.iter().any(same)).then_some(copy)
+}
+
+/// The loop `x` over the voters, `one` in place of its vote.
+fn voters(x: &Value, one: Value) -> Option<Value> {
+    let Value::Obj(mut m) = set_field(args(x), "body", steps(vec![one]))? else {
+        return None;
+    };
+    m.push((VOTERS.into(), Value::Bool(true)));
+    Some(node("ForEachPlayer", Value::Obj(m)))
 }
 
 /// The loop `x` with each vote as the choice that adds one to its word's number.
@@ -212,10 +223,7 @@ fn counted(x: &Value, who: &Value, n: usize) -> Option<Value> {
         ]),
     );
     let ask = node("Effect", obj(&[("operation", choice)]));
-    Some(node(
-        "ForEachPlayer",
-        set_field(args(x), "body", steps(vec![ask]))?,
-    ))
+    voters(x, ask)
 }
 
 /// Which word `v` names, `{"Word": w}`.

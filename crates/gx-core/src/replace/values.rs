@@ -39,6 +39,14 @@ fn unprevented(n: u32, arg: u16) -> u32 {
         } else {
             n / 2
         }
+    } else if arg == routine::HALF_DOWN {
+        // The prevented half is rounded down, so the rest is rounded up.
+        // Wrong engine (scenario mutant `PreventHalfRoundedUp`): the prevented half rounds up.
+        if gx_state::mutant::on("prevent-half-rounded-up") {
+            n / 2
+        } else {
+            n - n / 2
+        }
     } else {
         // Engine point (CR 615.1): the last point is never prevented.
         let left = n.saturating_sub(u32::from(arg));

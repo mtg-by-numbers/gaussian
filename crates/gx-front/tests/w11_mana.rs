@@ -94,8 +94,8 @@ fn a_repeat_made_once_is_one_choice_of_n_units() {
 }
 
 /// CR 106.1: a choice for each unit of the five colours lowers to per-unit
-/// `Mana::Any` entries in `AddManaMore` (compiled via `CHOOSE_VALUE`), while a
-/// non-five-colour or oversized per-unit choice keeps its refusal.
+/// `Mana::Any` entries in `AddManaMore` (compiled via `CHOOSE_VALUE`), one of
+/// a few types to the bundles its units make, and one of too many refuses.
 #[test]
 fn a_choice_for_each_unit_lowers_or_refuses() {
     let m = repeat("EachUnit", &constant(2), &any_colour());
@@ -108,6 +108,11 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
     );
     let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
     let m = repeat("EachUnit", &constant(2), two);
+    let arms = [vec![(Mana::W, 2)], vec![(Mana::W, 1), (Mana::U, 1)], vec![(Mana::U, 2)]];
+    let bundles = arms.into_iter().map(|a| vec![Effect::AddMana(a)]);
+    assert_eq!(lower(&m, "null"), Ok(Effect::ChooseAmong(bundles.collect())));
+    // Nine bundles are more than a face has abilities.
+    let m = repeat("EachUnit", &constant(8), two);
     assert_eq!(lower(&m, "null"), Err("shape:mana each unit".into()));
     let m = repeat("EachUnit", &constant(1), &any_colour());
     assert_eq!(lower(&m, "null"), Ok(five(1)));

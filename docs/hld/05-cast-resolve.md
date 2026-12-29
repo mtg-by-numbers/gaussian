@@ -333,9 +333,13 @@ snow pip accepts any unit with `snow`.
   pays what the unmarked unit pays (CR 106.6). Pay counts the units of each question on the spell
   (`link::MANA_FROM`), which the permanent keeps. A program whose rows do not hold every set of answers
   refuses `compile:mana sources`. Persisting units have their marked rows from 96 up
-  (`mana_rider::PERSIST_FROM`), the odd ones until end of turn, and turn into marked plain mana; a card that
-  makes mana of its chosen type and passes a question as printed refuses `compile:mana sources`, and one that
-  comes to pass it in the game is a capacity stall. Only the mana of a cast is kept: an ability that asks what activated it refuses.
+  (`mana_rider::PERSIST_FROM`), the odd ones until end of turn, and turn into marked plain mana. A unit of a
+  chosen creature type has no row: the top bits of its class byte, one for each question, hold the answers and the
+  rest its type's rank (`mana::typed`, `Program::typed_mana_asks`); a reader of classes asks `typed::kind`. With more
+  than five questions, or more named types than the rest can number (125 beside one question, 61 beside two), the
+  byte has no answers: then a card that makes such mana and passes a question as printed refuses
+  `compile:mana sources`, and one that comes to pass it in the game is a capacity stall. A source that
+  chose no type adds none. Only the mana of a cast is kept: an ability that asks what activated it refuses.
   "Using mana produced by this" asks of one permanent, so its question is of the name of that face
   (`mana_rider::of_itself`), no other may ask of a name, and the permanent whose mana a player has holds
   `link::PRODUCED` for it until another of the name takes it over: the ability hears a spell when its own source
@@ -827,8 +831,10 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
 - **Repeated production.** "Add three mana of any one colour" (a
   constant count, the choice made once, CR 106.1, 106.4) is the same
   choice of ability with the product as each ability's amount; "add two
-  mana in any combination" (a choice for each unit) would need one ability per
-  combination, past a face's 8, and is refused `shape:mana each unit`.
+  mana in any combination of" a few types (a choice for each unit) is one
+  ability per combination where those are at most a face's 8; more are
+  refused `shape:mana each unit`, but for two to ten units of any of the five
+  colours, whose types are picked as the effect resolves.
   A count that is not a constant is refused `shape:mana repeat amount`. A
   unit group cannot be one flexible unit because its units are tied to one
   type; `control::activate::potential` reads such sources into
@@ -1782,6 +1788,13 @@ and the symbols announced as life (CR 107.4f, 119.4). It proposes the loss throu
 effects change it and triggers see it (CR 118.3b). The caller moves its frame on first, as a replacement may
 ask something, and takes the play back where the life cannot be paid.
 
+A part whose number is the announced X (CR 107.3a, 601.2b, 602.2b) is a kind of its own whose entry names the
+plain kind (`plain`): X permanents tapped or sacrificed, X cards exiled or shown, X counters, X energy. X is
+announced before the targets are chosen, at most what the whole cost can take, and the cost stage reads the
+part as the plain kind of that X (`activate::xcost`). Two objects or more of one part are one pick list
+(`activate::costs::several`), cards that are shown too: they stay in the hand, so the list is what keeps one
+from being shown twice.
+
 A new kind is one line of the table. A kind that needs more than one event (exert, loyalty, the
 source's own counters) names its own function in `activate::costs::run`.
 
@@ -2064,6 +2077,13 @@ register only over a `Resolve` frame, is 1 on this list and 0 on the others over
 drops the Food from the list once a card is picked and ends at a Food (701.61a). Evidence offers
 `DONE` once the mana values picked reach `n` (701.59a). A discard at random draws all its cards first,
 one `Chance` row each over the cards not drawn yet, and moves them together (701.9b).
+
+Parts that one action pays (the source and another permanent sacrificed, the source and two more cards
+exiled, three permanents of three colours sacrificed) are one event too
+(`activate::costs::together`): neighbours in the cost that send what they take to the same place. One
+list holds what any of them may take. After each pick it keeps an object only if the picked ones and it
+can each pay a part of their own (118.3); the rest can then always be picked. The ability's own source
+goes with the last pick. Craft writes two exiles, which are two actions (702.167a).
 
 The objects of a batch go in ascending slot order, as those of any other batch do, not in the order of
 the picks. Still one at a time: a part that taps or untaps, one that puts or takes counters, and

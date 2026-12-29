@@ -34,6 +34,7 @@ use gx_state::zone;
 use gx_view::derive::{Buffer, Program};
 
 use crate::control::{Ctx, GameStore, StepError};
+use crate::mana::typed;
 use crate::marks::{link, used_rows};
 
 /// Records mana spent on spell `o` from `cells`/`take` at `stage::PAY`
@@ -106,6 +107,10 @@ pub(crate) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// The questions of `Program::mana_sources` that object `e` passes, bit `k` for question `k`: what its mana
 /// ability says of the mana it makes (CR 106.3).
 pub(crate) fn answers(prog: &dyn Program, e: &ChEntry) -> u8 {
+    // Engine point (CR 106.3): wrong, mana comes from every kind of source.
+    if gx_state::mutant::on("mana-source-not-asked") {
+        return u8::MAX >> 8usize.saturating_sub(prog.mana_sources().len());
+    }
     let bits = prog.mana_sources().iter().take(SOURCES).enumerate();
     bits.fold(0, |m, (k, f)| {
         let c = gx_view::chars::candidate(prog, e, 0, f, None);
@@ -122,19 +127,35 @@ pub(crate) fn answers_of<D: Buffer + ?Sized>(prog: &dyn Program, d: &D, slot: u1
 }
 
 /// Mana word `w` whose source gave `from` ([`answers`]): of the class that is its own but for that
-/// (`gx_prog::mana_rider::marked`, the one place that decides it). `None` when the program has no such class:
-/// mana of the creature type its source chose.
+/// (`gx_prog::mana_rider::marked`, the one place that decides it; [`typed::with_source`] for mana of the creature
+/// type its source chose). `None` when the program has no such class.
 pub(crate) fn of_source(prog: &dyn Program, w: u32, from: u8) -> Option<u32> {
     let key = mana::key_of(w);
     if from == 0 {
         return Some(w);
     }
     if mana::of_type(mana::attr(key)) {
-        return None;
+        // Engine point (CR 106.3): wrong, mana of a chosen type says nothing of its source.
+        if gx_state::mutant::on("typed-mana-of-no-source") {
+            return Some(w);
+        }
+        return typed::with_source(w, from, prog.typed_mana_asks());
     }
     let class = mana::class(key);
+    // Engine point (CR 106.3, 106.6): wrong, mana with a restriction says nothing of its source.
+    if class != 0 && gx_state::mutant::on("restricted-mana-of-no-source") {
+        return Some(w);
+    }
     let class = table::marked(prog.mana_riders(), prog.mana_only(), class, from)?;
     Some(w & !0xFF | u32::from(class))
+}
+
+/// The questions that the source of a unit of `key` passed (CR 106.3).
+fn source(prog: &dyn Program, key: u16) -> u8 {
+    if mana::of_type(mana::attr(key)) {
+        return typed::source(key, prog.typed_mana_asks());
+    }
+    table::from_of(prog.mana_riders(), prog.mana_only(), mana::class(key))
 }
 
 /// The value of the [`link::PRODUCED`] row that says a permanent's mana of question `k` is in the pool of `seat`.
@@ -168,8 +189,7 @@ pub(crate) fn produce<G: EmitStore + ?Sized>(
     if mine {
         return Ok(None);
     }
-    let (riders, only) = (prog.mana_riders(), prog.mana_only());
-    let of = |c: &u32| table::from_of(riders, only, mana::class(mana::key_of(*c)));
+    let of = |c: &u32| source(prog, mana::key_of(*c));
     if cells
         .iter()
         .any(|c| mana::count(*c) != 0 && of(c) >> k & 1 != 0)
@@ -233,13 +253,12 @@ fn record_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if prog.mana_sources().is_empty() {
         return Ok(());
     }
+    // Engine point (CR 601.2h): wrong, the mana left in the pool counts as spent.
+    let left = gx_state::mutant::on("mana-left-counts-as-spent");
     let mut units = [0u16; SOURCES];
     for (&c, &n) in cells.iter().zip(take) {
-        let from = table::from_of(
-            prog.mana_riders(),
-            prog.mana_only(),
-            mana::class(mana::key_of(c)),
-        );
+        let n = if left { mana::count(c) } else { n };
+        let from = source(prog, mana::key_of(c));
         for (_, u) in (units.iter_mut().enumerate()).filter(|(k, _)| from >> k & 1 != 0) {
             *u = u.saturating_add(n).min(FROM_UNITS);
         }
@@ -380,7 +399,11 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u3
                 counts[5] = u32::from(rec.value >> 8);
             }
             link::SPENT_SNOW => snow = u32::from(rec.value),
-            link::MANA_FROM if question == Some(rec.value >> 13) => {
+            // Engine point (CR 106.3): wrong, what one card asks of the source answers what another asks.
+            link::MANA_FROM
+                if question == Some(rec.value >> 13)
+                    || gx_state::mutant::on("mana-source-marks-shared") =>
+            {
                 from = u32::from(rec.value & FROM_UNITS);
             }
             _ => {}

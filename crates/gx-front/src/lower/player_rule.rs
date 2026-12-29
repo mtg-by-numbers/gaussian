@@ -12,11 +12,15 @@
 //! | `PlayerRule::SurveilBonus` a constant | `Rule::SurveilMore(n)` | 701.25b |
 //! | `PlayerRule::RevealDraws` | `Rule::RevealFirstDraw` | 121.2, 701.20a |
 //! | `PlayerRule::MustAttack` with at least one creature | `Rule::AttacksWithOne` | 508.1d |
+//! | `PlayerRule::KeywordAccess` of plot from the library ([`permit::plots`]) | `Rule::PlotsTop(Some(filter))` | 702.170a |
+//! | `GrantAbility` of plot for its mana cost over the top card of your library ([`permit::top_has_plot`]) | `Rule::PlotsTop(None)` | 702.170a |
+//! | `PlayerRule::AdditionalVote`, optional or not | `Rule::AdditionalVote(optional)` | 701.38d |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
 //! | `PlayerRule::HandSize` `Set` a number | `Rule::HandSizeIs(v)` | 402.2, 613.11 |
 //! | `PlayerRule::Decides` how creatures block | `Rule::DecidesBlocks` | 509.1a |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::ActivationGrant` of loyalty abilities ([`loyalty`]) | `Rule::LoyaltyMay` | 606.3 |
+//! | `PlayerRule::Prohibit` `SearchLibraries`, `BecomeMonarch` | `Rule::CantSearch`, `Rule::CantBecomeMonarch` | 101.2, 701.23a, 726.4 |
 //! | `PlayerRule::Prohibit` `LoseGame` for `NonpositiveLife` | `Rule::KeepsAtZeroLife` | 704.5a, 101.2 |
 //! | `PlayerRule::ActivationGrant` of exhaust abilities as though not activated ([`loyalty`]) | `Rule::LoyaltyMay` | 702.177a |
 //! | `PlayerRule::ActivationGrant` of equip abilities at instant speed ([`loyalty`]) | `Rule::LoyaltyMay` | 702.6a |
@@ -30,6 +34,7 @@
 //! | `PlayerRule::PlayPermission` over a zone, with `Visibility` and `SpendManaAs` | the play permissions ([`permit`]) | 601.3, 305.1, 401.5 |
 //! | `PlayerRule::Visibility` for `"Everyone"` of a hand or the top card of a library | `Change::PlayRevealed { hand, alone: false }` | 401.5, 402.3, 701.20 |
 //! | `PlayerRule::RetainMana { colors }` | one `Change::RetainMana(colour)` per colour | 500.5, 106.4 |
+//! | `PlayerRule::AsManaEmpties`, the player loses that much life | `Rule::ManaCostsLife` | 106.4, 119.3 |
 //! | `PlayerRule::UnspentManaBecomes` of a colour, or of none | `Rule::ManaBecomes(colour)` | 500.5, 106.4, 614.1a |
 //! | `PlayerRule::SpellsHaveAbilities` of "can't be countered" ([`shield`]) | `Rule::CantBeCountered` over the spells they cast | 101.2, 701.6a |
 //!
@@ -74,7 +79,7 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 15] = [
+const OWNED: [&str; 18] = [
     "ActivationGrant",
     "CantBeCaused",
     "Decides",
@@ -87,8 +92,11 @@ const OWNED: [&str; 15] = [
     "RetainMana",
     "KeywordCost",
     "UnspentManaBecomes",
+    "AsManaEmpties",
     "SurveilBonus",
     "RevealDraws",
+    "KeywordAccess",
+    "AdditionalVote",
     "TargetableDespite",
 ];
 
@@ -108,11 +116,23 @@ fn owned(c: &Value) -> Option<&Value> {
     if k == "Unique" {
         return (v.str() == Some("RadiationGainsLife")).then_some(a);
     }
-    let banned =
-        |v| zero_life(v) || only(v).is_some_and(|x| matches!(x.0, "PlayLand" | "Activate"));
+    let banned = |v| {
+        zero_life(v)
+            || deed(v).is_some()
+            || only(v).is_some_and(|x| matches!(x.0, "PlayLand" | "Activate"))
+    };
     // With no number it is every creature's own requirement, which others read (CR 508.1d).
     let some = || k == "MustAttack" && !super::null(v.get("count"));
     (OWNED.contains(&k) || k == "Prohibit" && banned(v) || some()).then_some(a)
+}
+
+/// The rule that a player can't do the one thing `v` names (CR 101.2): search a library, become the monarch.
+fn deed(v: &Value) -> Option<Rule> {
+    Some(match v.str()? {
+        "SearchLibraries" => Rule::CantSearch,
+        "BecomeMonarch" => Rule::CantBecomeMonarch,
+        _ => return None,
+    })
 }
 
 /// Whether `v` prohibits the loss of the game for having 0 or less life (CR 704.5a, 101.2).
@@ -428,7 +448,10 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
                 Rule::CantActivateSome(which, of)
             }
             _ if zero_life(v) => Rule::KeepsAtZeroLife,
-            _ => land_ban(v)?,
+            _ => match deed(v) {
+                Some(rule) => rule,
+                None => land_ban(v)?,
+            },
         })),
         Some(("CantBeCaused", v)) => Change::Rule(Box::new(caused::rule(v)?)),
         // CR 614.1: "damage that would reduce your life total to less than N reduces it to N instead".
@@ -439,10 +462,12 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
                 .ok_or_else(|| shape("life floor"))?,
         ))),
         Some((
-            "UnspentManaBecomes" | "Unique" | "SurveilBonus" | "RevealDraws" | "MustAttack",
+            "UnspentManaBecomes" | "AsManaEmpties" | "Unique" | "SurveilBonus" | "RevealDraws"
+            | "MustAttack" | "AdditionalVote",
             _,
         )) => Change::Rule(Box::new(changed(rule)?)),
         Some(("TargetableDespite", v)) => Change::Rule(Box::new(despite(v)?)),
+        Some(("KeywordAccess", v)) => Change::Rule(Box::new(permit::plots(v)?)),
         Some(("Decides", v)) => Change::Rule(Box::new(decides(v)?)),
         Some(("UntapLimit", v)) => Change::Rule(Box::new(untap_limit(v)?)),
         Some(("AdditionalLandPlays", v)) => {
@@ -467,6 +492,10 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
 /// the first card they draw in a turn is revealed (CR 121.2), or that they attack with a creature (CR 508.1d).
 fn changed(rule: &Value) -> Result<Rule, Refusal> {
     Ok(match only(rule) {
+        Some(("AsManaEmpties", v)) => {
+            burns(v).ok_or_else(|| shape("as unspent mana is lost"))?;
+            Rule::ManaCostsLife
+        }
         Some(("UnspentManaBecomes", Value::Null)) => Rule::ManaBecomes(None),
         Some(("UnspentManaBecomes", c)) => {
             let c = c.str().and_then(super::filter::colour);
@@ -491,6 +520,13 @@ fn changed(rule: &Value) -> Result<Rule, Refusal> {
             }
         }
         Some(("MustAttack", v)) => must_attack(v)?,
+        Some(("AdditionalVote", v)) => {
+            crate::lower::statics::check_keys(v, &["optional"])?;
+            match v.get("optional") {
+                Some(Value::Bool(may)) => Rule::AdditionalVote(*may),
+                _ => return Err(shape("additional vote")),
+            }
+        }
         _ => Rule::RadiationGainsLife,
     })
 }
@@ -514,6 +550,30 @@ fn must_attack(v: &Value) -> Result<Rule, Refusal> {
         }
         _ => Err(bad()),
     }
+}
+
+/// Whether `v`, what is done as a player loses unspent mana, is that they lose that much life (CR 106.4, 119.3).
+fn burns(v: &Value) -> Option<()> {
+    let any = args(v.get("mana")?);
+    let [x] = args(v.get("then")?).arr()? else {
+        return None;
+    };
+    let [x] = args(x).get("instructions")?.arr()? else {
+        return None;
+    };
+    let lost = args(x).get("operation")?;
+    let (n, who) = (args(lost).get("amount")?, args(lost).get("players")?);
+    let who = Some(who).filter(|w| kind(w) == Some("One")).map(args)?;
+    (kind(v.get("mana")?) == Some("Vocabulary")
+        && any.get("family")?.str() == Some("UnspentMana")
+        && any.get("form")?.str() == Some("AnyUnspentMana")
+        && kind(v.get("then")?) == Some("List")
+        && kind(lost) == Some("LoseLife")
+        && kind(n) == Some("Game")
+        && args(n).str() == Some("ManaLostThisWay")
+        && kind(who) == Some("Prior")
+        && args(who).str() == Some("That"))
+    .then_some(())
 }
 
 /// The rule of a keyword `k` that a player has beside hexproof: shroud (CR 702.18a), or protection from
@@ -775,6 +835,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         return None;
     }
     let changes = x.get("changes").and_then(Value::arr)?;
+    if let Some(r) = permit::top_has_plot(x) {
+        return Some(r);
+    }
     // Ours only when some change is a player rule this family lowers: any
     // other static keeps today's refusal.
     if !changes.iter().any(ours) {

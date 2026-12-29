@@ -176,14 +176,73 @@ pub const fn plain_counter_id(i: u8) -> Option<u8> {
     }
 }
 
+/// The counter names that few cards use, in the order of the alphabet: a [`super::Counter::Rare`] is an index into
+/// this list, and has no number of its own (CR 122.1: no rules meaning). A program numbers those its cards name by
+/// [`RARE_PLACES`].
+pub const RARE_COUNTERS: &[&str] = &[
+    "Aim",
+    "Arrow",
+    "Blight",
+    "Bore",
+    "Brain",
+    "Burden",
+    "Cage",
+    "Contested",
+    "Contract",
+    "Cube",
+    "Despair",
+    "Discovery",
+    "Dream",
+    "Duty",
+    "Echo",
+    "Elixir",
+    "Everything",
+    "Eyeball",
+    "Fetch",
+    "Flame",
+    "Ghostform",
+    "Glyph",
+    "Hunger",
+    "Incarnation",
+    "Influence",
+    "Ingredient",
+    "Intel",
+    "Intervention",
+    "Judgment",
+    "Kick",
+    "Magnet",
+    "Midway",
+    "Mire",
+    "Music",
+    "Net",
+    "Odor",
+    "Ore",
+    "Pain",
+    "Paralyzation",
+    "Peace",
+    "Pin",
+    "Refine",
+    "Sleight",
+    "Suspect",
+    "Task",
+    "Unlock",
+    "Vortex",
+    "Vow",
+    "Wage",
+    "Wind",
+];
+
+/// The counter-pool ids that a program gives to the [`RARE_COUNTERS`] its cards name, in the order of the names:
+/// past the plain kinds' own, on both sides of the registers (`gx_prog::op::COUNTER_IN`), below 0xFF, "any kind".
+pub const RARE_PLACES: [u8; 10] = [0xED, 0xEE, 0xEF, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE];
+
 /// The end of the ids above [`PLAIN_COUNTER_HIGH`]: from here an operand names a register and no
 /// kind (`gx_prog::op::COUNTER_IN`).
 pub const PLAIN_COUNTER_END: u8 = 0xF0;
 
-// A longer list has to step over the registers (and 0xFF, "any kind").
+// The list is full: the ids after its last one are a program's rare names'.
 const _: () = assert!(
-    PLAIN_COUNTERS.len()
-        <= PLAIN_ABOVE as usize + (PLAIN_COUNTER_END - PLAIN_COUNTER_HIGH) as usize
+    PLAIN_COUNTERS.len() <= PLAIN_ABOVE as usize + (RARE_PLACES[0] - PLAIN_COUNTER_HIGH) as usize
 );
 
 /// The keyword counters (CR 122.1b), named as the parser writes them without

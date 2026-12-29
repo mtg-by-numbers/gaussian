@@ -14,6 +14,7 @@
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
+use gx_core::mana::typed;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::mana;
@@ -32,6 +33,8 @@ pub struct RestrictedMana {
     /// The rank, from 1, of each creature subtype id, empty when no card adds mana of the
     /// type its source chose (`Program::creature_rank`, `chosen_type_mana`; CR 106.6).
     ranks: Vec<u8>,
+    /// The answer bits beside a rank (`Program::typed_mana_asks`, CR 106.3).
+    asks: u8,
 }
 
 /// The words with a class byte or the type of a choice that a routine's `ops` add: each `ADD_MANA` whose
@@ -112,12 +115,10 @@ impl RestrictedMana {
             riders,
             sources: st.mana_sources(),
             ranks: Vec::new(),
+            asks: 0,
         };
         if out.sources.is_empty() {
             return Ok(out);
-        }
-        if rows.iter().any(|r| out.typed_and_asked(r)) {
-            return Err("compile:mana sources".to_owned());
         }
         out.mark(rows, st)
     }
@@ -126,9 +127,8 @@ impl RestrictedMana {
     /// give to what the cards ask (`gx_prog::mana_rider::Mark`, CR 106.3): among the riders for plain mana and
     /// the riders' own, among the restrictions for the rest. More than the tables hold refuse
     /// `compile:mana sources`. Those of the mana that persists stand below its own two rows
-    /// (`gx_prog::mana_rider::PERSIST_FROM`). Mana of the creature type its source chose has no such row: a card
-    /// that makes it and passes a question as it is printed refuses `compile:mana sources`, and a unit of it
-    /// whose source came to pass one is a capacity stall as it is made.
+    /// (`gx_prog::mana_rider::PERSIST_FROM`). Mana of the creature type its source chose has no such row: its
+    /// class byte says both ([`Self::typed`]).
     fn mark(mut self, rows: &[Row], st: &Subtypes) -> Result<Self, String> {
         use gx_prog::mana_rider::{self as rider, Mark, PERSIST_FROM};
         let full = || "compile:mana sources".to_owned();
@@ -213,42 +213,53 @@ impl RestrictedMana {
     }
 
     /// Ranks the creature types the program names when some card adds mana of the type its source
-    /// chose (CR 106.6, 205.3m): from 1 to 126, in id order. The types no card or filter
-    /// names share the last rank ([`mana::MAX_RANK`]): a player may choose one, and then only an
-    /// object of every creature type is of it (CR 702.73a). A program of more than 126 named types
+    /// chose (CR 106.6, 205.3m): from 1 to 125, in id order. The types no card or filter
+    /// names share the last rank (`unnamed`): a player may choose one, and then only an
+    /// object of every creature type is of it (CR 702.73a). A program of more than 125 named types
     /// (the whole pool, no game's program) leaves the rest unranked, and their mana is a capacity
-    /// stall. At most 26 rows of restricted mana beside them, else
+    /// stall. At most 23 rows of restricted mana beside them, else
     /// `compile:chosen mana types`. `mech` names each subtype id's card types and the basic lands.
+    ///
+    /// The questions about where mana came from (CR 106.3) take the class byte's top bits, one each, and leave the
+    /// ranks the rest (`gx_core::mana::typed`). When they do not leave enough, no unit says it: a card that makes
+    /// such mana and passes a question as it is printed refuses `compile:mana sources`, and a unit whose source
+    /// came to pass one is a capacity stall as it is made.
     pub fn typed(mut self, rows: &[Row], mech: &super::mech::Facts) -> Result<Self, String> {
-        let typed = |w: u32| mana::of_type(mana::attr(mana::key_of(w)));
-        if !rows.iter().flat_map(row_adds).any(typed) {
+        let of_type = |w: u32| mana::of_type(mana::attr(mana::key_of(w)));
+        if !rows.iter().flat_map(row_adds).any(of_type) {
             return Ok(self);
         }
-        if self.only.len() > gx_core::mana::typed::FIXED_MAX {
-            return Err("compile:chosen mana types: more than 26 restrictions".into());
+        if self.only.len() > typed::FIXED_MAX {
+            return Err("compile:chosen mana types: more than 23 restrictions".into());
         }
-        self.ranks = vec![0; usize::from(mech.subtype_id_end())];
         let basics = mech.basics();
-        let mut n = 0u8;
-        for id in 1..mech.subtype_id_end() {
+        let creature = |id: u16| {
+            use gx_prog::subtype_kinds::ty;
             // The default test of `Program::is_creature_subtype`.
-            let kind = mech.subtype_types(id);
-            let creature = if kind != 0 {
-                kind & (gx_prog::subtype_kinds::ty::CREATURE | gx_prog::subtype_kinds::ty::KINDRED)
-                    != 0
-            } else {
-                !basics.contains(&id)
-            };
-            let rank = match creature {
-                true if id >= mech.named_end() => mana::MAX_RANK,
-                true if n < mana::MAX_RANK - 1 => {
-                    n += 1;
-                    n
-                }
-                _ => 0,
-            };
-            if let Some(r) = self.ranks.get_mut(usize::from(id)) {
-                *r = rank;
+            match mech.subtype_types(id) {
+                0 => !basics.contains(&id),
+                kind => kind & (ty::CREATURE | ty::KINDRED) != 0,
+            }
+        };
+        self.ranks = vec![0; usize::from(mech.subtype_id_end())];
+        let named = (1..mech.named_end()).filter(|&id| creature(id)).count();
+        let bits = self.sources.len() as u8;
+        let fits = bits <= typed::ASKS_MAX && named < usize::from(typed::unnamed(bits));
+        self.asks = if fits { bits } else { 0 };
+        if !fits && rows.iter().any(|r| self.typed_and_asked(r)) {
+            return Err("compile:mana sources".to_owned());
+        }
+        let last = typed::unnamed(self.asks);
+        let mut n = 0u8;
+        for (id, r) in (0..)
+            .zip(&mut self.ranks)
+            .filter(|(id, _)| *id != 0 && creature(*id))
+        {
+            if id >= mech.named_end() {
+                *r = last;
+            } else if n < last - 1 {
+                n += 1;
+                *r = n;
             }
         }
         Ok(self)
@@ -257,6 +268,11 @@ impl RestrictedMana {
     /// The rank of creature subtype `id`, 0 for none (`Program::creature_rank`).
     pub fn rank(&self, id: u16) -> u8 {
         self.ranks.get(usize::from(id)).copied().unwrap_or(0)
+    }
+
+    /// The answer bits beside a rank (`Program::typed_mana_asks`).
+    pub fn asks(&self) -> u8 {
+        self.asks
     }
 
     /// Whether some card adds mana of the type its source chose (`Program::chosen_type_mana`).
@@ -296,6 +312,9 @@ macro_rules! typed_methods {
     ($s:ident) => {
         fn creature_rank(&$s, id: u16) -> u8 {
             $s.mana.rank(id)
+        }
+        fn typed_mana_asks(&$s) -> u8 {
+            $s.mana.asks()
         }
         fn chosen_type_mana(&$s) -> bool {
             $s.mana.chosen_type()

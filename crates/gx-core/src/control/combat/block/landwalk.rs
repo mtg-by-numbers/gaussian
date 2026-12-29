@@ -39,10 +39,7 @@ fn byte_to_mask(b: u8) -> u16 {
     basic | extra
 }
 
-/// The 12-bit land-predicate mask attacker `a` has landwalk for: its printed
-/// face byte (when it has not lost all abilities, CR 613.1f) OR every layer-6
-/// granted landwalk byte in its spill chain (CR 702.14a, 613.1f, 613.7;
-/// grants applied after a `RemoveAll` survive `LOST_ALL`, CR 113.10c).
+/// The 12-bit land-predicate mask attacker `a` has landwalk for ([`chars::landwalks_now`]).
 fn attacker_walks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
@@ -50,24 +47,17 @@ fn attacker_walks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let prog = cx.env.derive.prog;
     let si = usize::from(a.obj.slot);
     let (r, (piles, _)) = cx.g.regions_piles();
-    let Some(s) = r.slots.get(si) else {
-        return 0;
-    };
     let v = cx.d.view();
-    let Some(e) = chars::get(&v, si) else {
+    let (Some(s), Some(e)) = (r.slots.get(si), chars::get(&v, si)) else {
         return 0;
     };
-    let mut walks = if e.flags & ch_flag::LOST_ALL == 0 {
-        chars::ability_faces(prog, (chars::copies(v.ce_orders), piles), s, v.chars, si)
-            .fold(0, |walks, (card, face)| {
-                walks | byte_to_mask(prog.face(card, face).landwalk)
-            })
-    } else {
-        0
-    };
-    if e.granted != 0 && !gx_state::mutant::on("granted-landwalk-ignored") {
-        for b in chars::granted_landwalks(v.chars_spill, e.spill, e.granted) {
-            walks |= byte_to_mask(b);
+    let mut walks = 0;
+    chars::landwalks_now(prog, v.chars_spill, &e, |b| walks |= byte_to_mask(b));
+    // CR 702.140e: a merged permanent has the landwalks of every component.
+    if s.pile != 0 && e.flags & ch_flag::LOST_ALL == 0 {
+        let at = (chars::copies(v.ce_orders), &*piles);
+        for (card, face) in chars::lower_ability_faces(prog, at, s, v.chars, si) {
+            walks |= byte_to_mask(prog.face(card, face).landwalk);
         }
     }
     walks

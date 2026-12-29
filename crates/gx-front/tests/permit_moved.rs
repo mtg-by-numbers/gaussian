@@ -1,8 +1,8 @@
 //! "Mill a card. You may play that card this turn" (CR 305.1, 601.3, 701.17a):
 //! the permission over the card the mill just put in a graveyard lowers to
 //! `Effect::MayPlayThisTurn` over `ObjSet::Moved(i)`, `i` the mill's effect
-//! index. Any other shape (the mill not first, another result, a term, another
-//! duration) keeps the shared refusal. Invented shapes only.
+//! index; with a term or another duration it is an `Effect::PlayGrant` that carries it.
+//! Any other shape (the mill not first, another result) keeps the shared refusal. Invented shapes only.
 
 gx_alloc::install!();
 
@@ -10,7 +10,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, GrantPrice};
+use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant};
 use gx_ir::filter::{CardType, Filter, ObjSet};
 
 fn json(s: &str) -> Value {
@@ -94,13 +94,73 @@ fn another_result_refuses() {
     assert!(effects(&ins).is_err());
 }
 
-/// A longer window or a term keeps the refusal: never a clause dropped.
+/// The one permission that `instructions` give, by its cards and terms.
+fn granted(instructions: &str) -> PlayGrant {
+    let got = effects(instructions).expect("lowers");
+    let grants: Vec<_> = (got.iter())
+        .filter_map(|e| match e {
+            Effect::PlayGrant(g) => Some((**g).clone()),
+            _ => None,
+        })
+        .collect();
+    let [one] = grants.as_slice() else {
+        panic!("one permission: {got:?}");
+    };
+    one.clone()
+}
+
+/// Over milled cards a longer window, a free cast and "one of them" are each a term of the permission
+/// (CR 611.2a, 118.9, 601.3); a term nobody reads is refused, never dropped.
 #[test]
-fn another_duration_or_a_term_refuses() {
-    let next = format!("{MILL}, {}", permission("Either", 0, "UntilEndOfNextTurn", "null"));
-    assert!(effects(&next).is_err());
-    let term = format!("{MILL}, {}", permission("Either", 0, "EndOfTurn", r#"{"cost": "Free"}"#));
-    assert!(effects(&term).is_err());
+fn another_duration_or_a_term_is_carried() {
+    let next = permission("Either", 0, "EndOfTurn", "null").replace(
+        r#""EndOfTurn""#,
+        r#"{"UntilEndOfNextTurn": {"kind": "AbilityController"}}"#,
+    );
+    let next = granted(&format!("{MILL}, {next}"));
+    assert_eq!((next.cards, next.play.until), (ObjSet::Moved(0), GrantUntil::EndOfNextTurn));
+    let with = |terms: &str| format!("{MILL}, {}", permission("CastSpell", 0, "EndOfTurn", terms));
+    let free = granted(&with(r#"{"cost": "Free"}"#));
+    assert_eq!((free.cards, free.play.price), (ObjSet::Moved(0), GrantPrice::Free));
+    let one = granted(&with(r#"{"cost": "Normal", "limit": {"Total": 1}}"#));
+    assert_eq!((one.cards, one.play.count), (ObjSet::Moved(0), GrantCount::One));
+    for refused in [r#"{"cost": "Normal", "limit": {"Total": 2}}"#, r#"{"cost": "Normal", "unheard": 1}"#] {
+        assert!(effects(&with(refused)).is_err(), "{refused}");
+    }
+}
+
+/// "You may cast a spell from among them", written as a special action that plays one card, is a permission
+/// for one of the cards (CR 601.3). Once in each turn is once in all only within one turn, and one at any
+/// time a player may act is none a permission gives.
+#[test]
+fn an_action_that_plays_one_card_is_a_permission_for_one() {
+    let action = |limit: &str, duration: &str, instant: bool| {
+        let play = format!(
+            r#"{{"kind": "PlayerRule", "args": {{"SpecialAction": {{"instant_speed": {instant}, "limit": {{"{limit}": 1}},
+    "body": {{"kind": "Program", "args": {{"instructions": [{{"kind": "Effect", "args": {{"result": 4294967295,
+        "operation": {{"kind": "PlayCards", "args": {{"action": "CastSpell",
+            "actor": {{"kind": "One", "args": {{"kind": "AbilityController"}}}},
+            "cards": {{"kind": "Matching", "args": {{"filter": {{"kind": "CardType", "args": "Instant"}},
+                "objects": {{"kind": "Transition", "args": {{"phase": "After", "result": 0}}}}}}}},
+            "count": {{"Exactly": {{"kind": "Constant", "args": 1}}}}, "terms": null}}}}}}}}]}}}}}}}}}}"#
+        );
+        let whole = permission("CastSpell", 0, "EndOfTurn", "null");
+        let from = whole.find(r#"{"kind": "PlayerRule""#).expect("a change");
+        let to = whole.find("],\n    \"duration\"").expect("the end of the changes");
+        let whole = format!("{}{play}{}", &whole[..from], &whole[to..]);
+        format!("{TOP}, {}", whole.replace(r#""EndOfTurn""#, duration))
+    };
+    let next = r#"{"UntilEndOfNextTurn": {"kind": "AbilityController"}}"#;
+    for (limit, duration, until) in [
+        ("Total", next, GrantUntil::EndOfNextTurn),
+        ("EachTurn", r#""EndOfTurn""#, GrantUntil::EndOfTurn),
+    ] {
+        let play = granted(&action(limit, duration, false)).play;
+        assert_eq!((play.count, play.until, play.cast_only), (GrantCount::One, until, true));
+        assert_eq!(play.spells, Filter::Type(CardType::Instant));
+    }
+    assert!(effects(&action("EachTurn", next, false)).is_err());
+    assert!(effects(&action("Total", next, true)).is_err());
 }
 
 /// "Exile target card from your graveyard. You may cast it until the end of your next turn" (CR 601.3,

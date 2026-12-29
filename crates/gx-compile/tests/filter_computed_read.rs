@@ -93,6 +93,20 @@ fn a_property_of_the_source_is_a_prop_of_operand() {
     }
 }
 
+/// CR 115.3, 601.2c: an earlier target's characteristic is a `PROP_OF` operand of reference `1 + place`, for a
+/// target alone: elsewhere no earlier target is known.
+#[test]
+fn a_property_of_an_earlier_target_is_read_by_a_target_alone() {
+    let of = || expr(Expr::Of(Prop::Power, ObjRef::Target(1)));
+    let o = ok(of()).ops[0];
+    assert_eq!((o.kind, o.prop, o.reg), (kind::PROP_OF, atom::POWER, 2));
+    assert_eq!(o.of_target(), Some(1));
+    let f = creature_with(Prop::Power, Cmp::Le, of());
+    for (site, fills) in [(Site::Other, fills::ROUTINE), (Site::Cost, fills::COST)] {
+        assert!(compile_with(&f, site, &Subtypes::default(), fills).is_err());
+    }
+}
+
 /// CR 608.2f: the greatest value over a battlefield set is a `MOST` operand
 /// whose set is packed as a count's.
 #[test]
@@ -225,10 +239,6 @@ fn every_other_shape_refuses() {
             expr(Expr::Most(Prop::Power, ObjSet::EventGroup)),
         ),
         // A property of another reference.
-        (
-            "a target's power",
-            expr(Expr::Of(Prop::Power, ObjRef::Target(0))),
-        ),
         (
             "the host's power",
             expr(Expr::Of(Prop::Power, ObjRef::AttachedToSource)),

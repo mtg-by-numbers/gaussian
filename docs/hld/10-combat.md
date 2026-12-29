@@ -176,9 +176,13 @@ never forked ([D2](00-decisions.md)).
 
 **Checks.** `gx-compile::keyword` and `gx-compile::routine` turn every combat
 restriction, requirement and cost into a check record of one of these kinds, and
-`gx-compile::combat` turns a card's `Rule::AttackTax` / `Rule::BlockTax` into an
-`AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d),
-and a `Change::BlockedBy` into a `CantBeBlockedBy` record (CR 509.1b): the one
+`gx-compile::combat` turns a card's `Rule::DeclareCost` into an
+`AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d):
+its scope and its two filters say which declarations it is for (the source, its host or a
+set attacks, whom it attacks, which attackers are blocked), its pips and `each` × `times`
+what is paid. `combat::checks::costs` is the one reader: it reads the number once, as the
+active checks are collected, and says apart "nothing is asked" and "{0} is asked"
+(CR 118.5). `gx-compile::combat` turns a `Change::BlockedBy` into a `CantBeBlockedBy` record (CR 509.1b): the one
 restriction whose filter has no `chars` bit left to hold. A `Change::MaxBlockers`
 ("can't be blocked by more than N creatures", CR 509.1b) is a `MaxBlockers` record
 with N in its first pip byte.

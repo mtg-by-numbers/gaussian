@@ -14,6 +14,8 @@ use gx_front::lower::index::Index;
 use gx_front::lower::rule;
 use gx_front::ogram::{self, Release};
 use gx_front::toggle;
+use gx_ir::effect::{Counter, RARE_COUNTERS};
+use gx_ir::value::{Cmp, Value as Num};
 
 fn rule_change(body: &str) -> (Value, Result<Change, String>) {
     let v = parse(format!(r#"{{"kind":"Rule","args":{{"RequireCombat":{body}}}}}"#).as_bytes())
@@ -74,6 +76,22 @@ fn filtered_lure_lowers_with_zero_unread_fields() {
             Filter::Subtype("Wall".into())
         ))))
     );
+
+    // A counter whose name few cards use is a kind like any other (CR 122.1).
+    let counter_lure = r#"{"action":{"BeBlocked":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Counters","args":{"comparison":"Greater","kind":{"Named":"MagnetCounter"},"value":{"kind":"Constant","args":0}}}]}},"amount":"Each"}"#;
+    let magnet = RARE_COUNTERS.binary_search(&"Magnet").expect("a rare name");
+    let want = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Counters {
+            kind: Counter::Rare(u8::try_from(magnet).expect("a byte")),
+            cmp: Cmp::Gt,
+            value: Num::Fixed(0),
+        },
+    ]);
+    assert_eq!(
+        lower_armed(counter_lure),
+        Ok(Change::Rule(Box::new(Rule::MustBeBlockedByAllMatching(want))))
+    );
 }
 
 /// CR 508.1d: "attacks enchanted permanent's controller each combat if able"
@@ -127,7 +145,6 @@ fn unsupported_require_combat_shapes_keep_refusal() {
         r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Source"}}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
         r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}}}},"amount":"Each"}"#,
         r#"{"action":{"Block":{"kind":"Subtype","args":"Wall"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
-        r#"{"action":{"BeBlocked":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Counters","args":{"comparison":"Greater","kind":{"Named":"MagnetCounter"},"value":{"kind":"Constant","args":0}}}]}},"amount":"Each"}"#,
         r#"{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":1}},"extra":true}"#,
     ] {
         let (_, res) = rule_change(body);

@@ -387,6 +387,19 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     n
 }
 
+/// The counters of a permanent that a count tests (CR 122.1). Engine point: wrong, none is seen.
+#[inline(always)]
+fn fill_counted(
+    c: &mut pf::Candidate,
+    f: &pf::Filter,
+    spill: &[gx_state::store::d01_store_identity_zones::CounterCell],
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) {
+    if !gx_state::mutant::on("counted-counters-unread") {
+        chars::fill_counters(c, f, spill, Some(s));
+    }
+}
+
 /// Calls `on` with the slot and the entry of each object [`tally`] counts, in slot order.
 #[inline(always)]
 pub(crate) fn each_passing<G: EmitStore + ?Sized>(
@@ -441,7 +454,7 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
         // CR 700.9, 122.1: "modified" reads the object's counters and attachments.
         if f.reads_counters() {
             let st = (&*r.slots, &*r.counter_spill);
-            chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
+            fill_counted(&mut c, f, r.counter_spill, s);
             chars::fill_worn(&mut c, f, (v, prog), st, (si, cx.controller));
         }
         // CR 208.4b, 702.51a: a base size, or what its face or an effect gives it.

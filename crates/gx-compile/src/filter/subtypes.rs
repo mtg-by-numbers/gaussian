@@ -26,6 +26,8 @@ pub struct Subtypes {
     mana: std::cell::RefCell<Vec<gx_prog::mana_only::Row>>,
     /// What the program's cards ask about where mana came from ([`Self::mana_source`]).
     sources: std::cell::RefCell<Vec<gx_prog::filter::Filter>>,
+    /// The rare counter names its cards use ([`Self::rare_counter`]), each at its place.
+    rare_counters: std::cell::RefCell<Vec<u8>>,
     granted: std::cell::RefCell<Vec<(gx_prog::filter::Filter, u8)>>,
     /// The program's mana riders: row `r` of `Program::mana_riders` is the
     /// `r`th distinct [`RiderKey`] compiled with this table.
@@ -78,6 +80,43 @@ impl Subtypes {
     pub fn next_judged(&self) {
         self.mana.borrow_mut().clear();
         self.sources.borrow_mut().clear();
+        self.rare_counters.borrow_mut().clear();
+    }
+
+    /// The table of a program whose rare counter names are `list` (`gx_ir::effect::RARE_COUNTERS` indexes): their
+    /// places go by the names, so the order of the cards does not matter.
+    #[must_use]
+    pub fn with_rare_counters(mut list: Vec<u8>) -> Self {
+        list.sort_unstable();
+        list.dedup();
+        Self {
+            rare_counters: list.into(),
+            ..Self::default()
+        }
+    }
+
+    /// The counter-pool id of rare counter name `i` in this program (CR 122.1): the place it has, or the next
+    /// free one. An eleventh name refuses `compile:rare counter names`.
+    pub fn rare_counter(&self, i: u8) -> Result<u8, Refusal> {
+        let mut list = self.rare_counters.borrow_mut();
+        let k = list.iter().position(|&x| x == i).unwrap_or(list.len());
+        // Scoped wrong compile (CR 122.1): two such names are one kind of counter.
+        let place = if crate::toggle::on("rare-counters-share-one-place") {
+            0
+        } else {
+            k
+        };
+        let id = gx_ir::effect::RARE_PLACES.get(place).copied();
+        let id = id.ok_or_else(|| "compile:rare counter names".to_owned())?;
+        if k == list.len() {
+            list.push(i);
+        }
+        Ok(id)
+    }
+
+    /// The program's rare counter names in the order of their places.
+    pub fn rare_counters(&self) -> Vec<u8> {
+        self.rare_counters.borrow().clone()
     }
 
     /// The query code of the mana that came from what `f` names (CR 106.3): `FROM + k` for question `k` of the

@@ -479,6 +479,9 @@ fn kept(a: &Value) -> Result<KeptAuras, Refusal> {
 /// The basic land types, landwalk mask order (CR 205.3i).
 pub(super) const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
+/// Islandwalk, the bit of the second of the [`BASICS`].
+pub(super) const ISLANDWALK: u8 = 1 << 1;
+
 /// Non-basic landwalk variant bytes carried in bits 5..=7 of
 /// `Keyword::Landwalk(u8)` (CR 702.14a, 702.14b; bits 0..=4 hold basic land
 /// types in WUBRG order). Equal to `gx_view::chars::landwalk_variant::* << 5`.

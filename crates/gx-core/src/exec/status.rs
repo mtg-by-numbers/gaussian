@@ -42,6 +42,7 @@
 
 use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
 use gx_prog::op::{Arg, Ctx, Opcode};
+use gx_prog::player_rule::kind::CANT_BECOME_MONARCH;
 use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
 use gx_state::facts;
@@ -74,6 +75,14 @@ const fn flag_of(id: u8) -> Option<u8> {
 /// Whether `DESIGNATE obj, id` is a next-untap lock (CR 502.3, 109.5).
 const fn is_untap_lock(id: u8) -> bool {
     matches!(id, OBJ_SKIP_UNTAP | OBJ_SKIP_YOUR_UNTAP)
+}
+
+/// Whether a player who can't become the monarch is kept from it (CR 101.2, 726.2), by an instruction and by
+/// combat damage.
+#[inline]
+pub(crate) fn crown_can_be_barred() -> bool {
+    // Engine point (CR 101.2): wrong, they become the monarch.
+    !gx_state::mutant::on("barred-seat-is-monarch")
 }
 
 /// The `Act` cause a `DESIGNATE obj, id, seat` stages, for the ids that name one.
@@ -183,6 +192,13 @@ impl Exec<'_> {
                     && let Some(r) = self.seat_act(g, (id as u8, s, v), pc)
                 {
                     return r;
+                }
+                // CR 101.2: one who can't become the monarch does not, and whoever was stays it.
+                let crowns = crown_can_be_barred()
+                    && op == Opcode::Designate
+                    && id == u16::from(designation::MONARCH);
+                if crowns && self.cant(g, d, (s, CANT_BECOME_MONARCH), pc)? {
+                    return Ok(());
                 }
                 self.designate(g, s, id as u8, v, op == Opcode::Designate, pc)
             }
@@ -846,7 +862,7 @@ impl Exec<'_> {
     }
 
     /// The `DESIGNATE` ids whose value is no designation's: the other creature of a pair (CR 702.95b),
-    /// the player an Aura goes to (CR 701.3a), and those of [`Self::of_entering`]; `None` for another id.
+    /// the player an Aura goes to (CR 701.3a), the choice a permanent keeps (CR 607.2d), and those of [`Self::of_entering`]; `None` for another id.
     fn of_two<G: EmitStore + Source, D: Buffer>(
         &mut self,
         g: &mut G,
@@ -860,6 +876,9 @@ impl Exec<'_> {
         }
         if id == u16::from(gx_prog::enter::DESIGNATE_ATTACH_TO_PLAYER) {
             return Some(self.attach_to_player(g, d, (obj, v), pc));
+        }
+        if id as u8 == gx_prog::enter::DESIGNATE_KEEP_CHOICE {
+            return Some(self.keep_choice(g, obj, ((id >> 8) as u8, v), pc));
         }
         self.of_entering(g, obj, (id, v), pc)
     }

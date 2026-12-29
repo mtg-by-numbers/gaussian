@@ -253,6 +253,67 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 }
 
+impl<B: MarkOps> Regions<'_, B> {
+    /// The stickers on `obj` now, each the card id of its sheet and its number above it, ascending: which row each
+    /// has says nothing (D8).
+    fn stickers_of(&self, obj: u32) -> impl Iterator<Item = u32> {
+        use crate::event::emit::sticker::{operand, rows};
+        let mut last = None;
+        core::iter::from_fn(move || {
+            last = rows(self.stickers, self.stickers_free)
+                .filter(|(_, r)| r.obj == obj)
+                .map(|(i, r)| Some((operand(r.sticker, r.sticker_kind), i)))
+                .filter(|x| *x > last)
+                .min()?;
+            last.map(|x| x.0)
+        })
+    }
+
+    /// Plans the `STICKERS` entries of departing object `obj` when some ability of the game `asks` (CR 123.4,
+    /// 608.2h): one status bit for an object without a sticker.
+    #[inline]
+    pub(in crate::event::emit) fn spills_stickers(&mut self, s: &mut Spills, obj: u32, asks: bool) {
+        let worn = |x: &Slot| x.status & zone::status::STICKERED != 0;
+        let there = asks
+            && crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+                .and_then(|i| self.slots.get(usize::from(i)))
+                .is_some_and(worn);
+        // Engine point (CR 608.2h): wrong, an object that left had no sticker.
+        if there && !crate::mutant::on("departed-object-keeps-no-stickers") {
+            (s.worn, s.nstickers) = (obj, self.stickers_of(obj).count() as u8);
+        }
+    }
+
+    /// Whether LKI row `row` keeps the stickers that are on `obj` now, or keeps none at all.
+    pub(in crate::event::emit) fn keeps_its_stickers(&self, row: usize, obj: u32) -> bool {
+        self.lki_used(row).is_some_and(|l| {
+            let mut was = lki_row_stickers(l, self.lki_spill).peekable();
+            was.peek().is_none() || was.eq(self.stickers_of(obj))
+        })
+    }
+
+    /// Takes the planned `STICKERS` entries into the chain that starts at `head`; returns its head.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::event::emit) fn lki_spill_take_stickers(
+        &mut self,
+        s: &mut Spills,
+        head: u16,
+    ) -> u16 {
+        let obj = s.worn;
+        let mut at = 0..usize::from(s.nstickers);
+        s.nstickers = 0;
+        let next = |r: &Self| at.next().and_then(|i| r.stickers_of(obj).nth(i));
+        self.chain_words(s, head, lki_spill_kind::STICKERS, next)
+    }
+}
+
+/// The stickers the object of LKI row `l` had as it left, each the card id of its sheet and the sticker's number
+/// above it (CR 123.4, 608.2h).
+pub fn lki_row_stickers<'a>(l: &Lki, spill: &'a [LkiSpill]) -> impl Iterator<Item = u32> + use<'a> {
+    row_objs(l, spill, lki_spill_kind::STICKERS)
+}
+
 /// Attackers the departed blocker of LKI row `l` was blocking as it left (CR 509.1h, 608.2h).
 pub fn lki_row_blocking(l: &Lki, spill: &[LkiSpill]) -> ([u32; MAX_BLOCKING], usize, bool) {
     read_words(l, spill, lki_spill_kind::BLOCKING)

@@ -16,11 +16,16 @@ use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
 
 /// An enchantment whose one static over `scope` makes `change`.
 fn compile(scope: Scope, change: Change) -> Result<Row, String> {
+    compile_all(scope, vec![change])
+}
+
+/// The same with several changes.
+fn compile_all(scope: Scope, changes: Vec<Change>) -> Result<Row, String> {
     let card = Card {
         types: vec![CardType::Enchantment],
         abilities: vec![Ability::Static(StaticAbility {
             scope,
-            changes: vec![change],
+            changes,
             cond: None,
         })],
         ..Card::default()
@@ -354,7 +359,7 @@ fn a_permission_over_exile_compiles_to_one_rule() {
     };
     assert_eq!(row.player_rules, [want]);
     let counted = Filter::Counters {
-        kind: 0,
+        kind: gx_ir::effect::Counter::EachKind,
         cmp: gx_front::ir::value::Cmp::Gt,
         value: gx_front::ir::value::Value::Fixed(0),
     };
@@ -411,4 +416,30 @@ fn an_effect_gives_no_permission_over_exile_for_a_turn() {
     const { assert!(kind::PLAY_FROM_EXILE > 15) };
     let got = compile(Scope::This, from_exile(Filter::ExiledWith { link: 0 }));
     assert_eq!(got.err(), Some("engine:player rule scope".to_owned()));
+}
+
+/// CR 601.3e: flash goes with the one permission of its face; beside another one it refuses.
+#[test]
+fn flash_goes_with_one_permission_of_its_face() {
+    use gx_prog::player_rule::enters;
+    let top = Change::PlayFromTop {
+        filter: Box::new(creature()),
+        look: false,
+        any_mana_type: false,
+        any_colour: false,
+    };
+    let flash = Change::CastEnters {
+        tapped: false,
+        finality: false,
+        exiled: false,
+        heard: false,
+        flash: true,
+    };
+    let row = compile_all(you(), vec![top.clone(), flash.clone()]).expect("compiles");
+    let got: Vec<_> = row.player_rules.iter().map(|r| (r.kind, r.n)).collect();
+    let want = [(kind::PLAY_FROM_TOP, 0), (kind::PLAY_LIMITED_ENTERS, enters::FLASH)];
+    assert_eq!(got, want);
+    let two = compile_all(you(), vec![top.clone(), flash, top]);
+    let why = two.err().unwrap_or_default();
+    assert_eq!(why, "engine:flash beside another play permission");
 }

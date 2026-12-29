@@ -61,6 +61,8 @@ pub struct Sheets {
     by_card: Vec<Option<Sheet>>,
     /// The words of each name by its id, ascending.
     words: Vec<(u16, Vec<u16>)>,
+    /// Some row counts stickers (`Program::counts_stickers`).
+    pub counted: bool,
 }
 
 impl Sheets {
@@ -81,15 +83,25 @@ impl Sheets {
                 let mut two = gx_prog::sticker::split(n).map(&mut id);
                 [two.next(), two.next()].map(|w| w.unwrap_or(0))
             });
-            let tickets = s.tickets;
-            Some(Sheet { words, tickets })
+            let letters = s.names.each_ref().map(|n| gx_prog::sticker::letters(n));
+            Some(Sheet {
+                words,
+                tickets: s.tickets,
+                letters,
+                sizes: s.sizes,
+            })
         };
         let by_card = rows.iter().map(sheet).collect();
         let split =
             |(n, at): (String, u16)| (at, gx_prog::sticker::split(&n).map(&mut id).collect());
         let mut words: Vec<(u16, Vec<u16>)> = names.into_iter().map(split).collect();
         words.sort_unstable();
-        Self { by_card, words }
+        let counted = rows.iter().any(Row::counts_stickers);
+        Self {
+            by_card,
+            words,
+            counted,
+        }
     }
 
     /// Whether some row is a sheet (`Program::has_stickers`).

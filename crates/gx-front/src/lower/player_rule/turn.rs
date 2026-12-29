@@ -78,6 +78,19 @@ fn lasts(d: &Value) -> Option<Duration> {
     })
 }
 
+/// Whether each change is an event that can't happen to the players: those a permanent prints for any of them,
+/// a loss of life, or that they lose or win the game (CR 101.2, 104.3a, 104.2b, 119.8).
+fn cant_happen(list: &[Value]) -> bool {
+    let end = |c: &Value| {
+        super::prohibited(c).is_some_and(|a| {
+            matches!(a.str(), Some("LoseLife" | "WinGame"))
+                || matches!(super::only(a), Some(("LoseGame", _))) && !super::zero_life(a)
+        })
+    };
+    let one = |c: &Value| end(c) || super::all_events_cant_happen(core::slice::from_ref(c));
+    !list.is_empty() && list.iter().all(one)
+}
+
 /// The ability an effect over players gives one of them (CR 611.2a, 611.2c), by the reader of the
 /// printed one: a ban on casting or on an event that can't happen to them ("can't gain life"), a rule
 /// about the player (maximum hand size, land plays) or a
@@ -124,8 +137,7 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
                 ("changes".into(), changes.clone()),
             ]);
             // CR 101.2, 119.7: what can't happen to a player, by the reader of the printed ban.
-            let event =
-                || super::all_events_cant_happen(list).then(|| crate::lower::statics::ability(&x));
+            let event = || cant_happen(list).then(|| crate::lower::statics::ability(&x));
             let read = super::ability(&x)
                 .or_else(|| crate::lower::costred::ability(&x))
                 .or_else(event)?;

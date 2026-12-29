@@ -111,6 +111,10 @@ pub mod lki_spill_kind {
     /// `pile` word, which names the row of what its cost paid. Its image's row holds that row and its source's.
     /// Chained before its `SPELL` entries.
     pub const ABILITY: u8 = 12;
+    /// The stickers on an object as it left (CR 123.4, 608.2h): `count` words (at most 3) in `items`, each the card
+    /// id of a sheet in the low 16 bits and the sticker's number on it above, low u16 first, as many entries as it
+    /// takes. Written only in a game with an ability that counts stickers. Kinds 13 to 15 belong to the derived pool.
+    pub const STICKERS: u8 = 16;
 }
 
 /// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06
@@ -750,6 +754,7 @@ mod tests {
             lki_spill_kind::BLOCKING,
             lki_spill_kind::ABILITY,
             lki_spill_kind::BLOCKED_BY,
+            lki_spill_kind::STICKERS,
         ];
         assert!(
             chars.iter().all(|c| !lki.contains(c)),

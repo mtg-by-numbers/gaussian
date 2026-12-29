@@ -61,6 +61,7 @@ pub(crate) const fn word(f: KeywordFamily) -> Option<u8> {
         KeywordFamily::Modular => w::MODULAR,
         KeywordFamily::Freerunning => w::FREERUNNING,
         KeywordFamily::Rampage => w::RAMPAGE,
+        KeywordFamily::Islandwalk => w::ISLANDWALK,
         _ => return None,
     })
 }
@@ -120,7 +121,7 @@ pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super
         return Err("engine:two keyword words of one filter".into());
     }
     let scope = fills & !needs::MARK == super::fills::SCOPE;
-    if f.needs & needs::PRINTED & !fills != 0 || scope && f.reads_family() {
+    if f.needs & needs::PRINTED & !fills != 0 || scope && families != 0 {
         return Err(SITE.into());
     }
     // CR 208.4b: a watch of the spells cast has the spell's face and no record of its size.
@@ -169,7 +170,7 @@ pub(super) const AT_ROUTINE: u16 = needs::PRINTED;
 pub(super) const AT_TRIGGER: u16 = needs::PRINTED;
 /// The [`needs`] bit a trigger's intervening count fills for each object it counts (CR 603.4).
 pub(super) const AT_COUNT: u16 = needs::PRINTED;
-/// The [`needs`] bit the layer walk fills for a member: its abilities as the layers stand, and no
+/// The [`needs`] bit the layer walk fills for a member: its abilities as the layers stand, a word among them, and no
 /// family of its face ([`check`]).
 pub(super) const AT_SCOPE: u16 = needs::PRINTED;
 

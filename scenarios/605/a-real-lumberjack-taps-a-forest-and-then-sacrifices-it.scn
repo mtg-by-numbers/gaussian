@@ -1,0 +1,51 @@
+# 383e3fe4-8558-4561-8632-6eadb5d5963c sacrifices a Forest for three mana, each red or green
+# (CR 106.1). The Forest is first tapped for its own green mana, and is still there to be
+# sacrificed: four mana. No Forest of another player will do, so with its own gone a second one
+# can't be activated (CR 602.2b).
+scenario a-real-lumberjack-taps-a-forest-and-then-sacrifices-it
+cites 605.3b 602.2b
+source cr-rule 605.3b
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Feller" oracle 383e3fe4-8558-4561-8632-6eadb5d5963c
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+
+[setup]
+card p1 battlefield "Stand-in Feller" as @e
+card p1 battlefield "Stand-in Feller" as @i
+card p1 battlefield "Stand-in Wood" as @f
+card p2 battlefield "Stand-in Wood" as @g
+card p1 hand "Stand-in Dart" as @r
+card p1 hand "Stand-in Bear" as @b
+card p1 hand "Stand-in Ox" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @e 0
+offered activate @e 3
+not-offered activate @e 4
+offered cast @r
+
+[actions]
+p1 activate @f
+p1 activate @e ability 0
+p1 choose @f
+
+[expect]
+pool p1 4
+zone @f graveyard
+zone @g battlefield
+tapped @e
+offered cast @r
+offered cast @b
+not-offered cast @w
+not-offered activate @i

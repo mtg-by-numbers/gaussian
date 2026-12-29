@@ -578,7 +578,7 @@ fn counter_ids_agree() {
     // gives each typed kind its own.
     let kinds = [Counter::Shield, Counter::Finality];
     assert_eq!(
-        kinds.map(|k| c::of(k).expect("an object counter")),
+        kinds.map(|k| c::of(k, &gx_compile::filter::Subtypes::default()).expect("an object counter")),
         [v::SHIELD, v::FINALITY]
     );
     assert_eq!(

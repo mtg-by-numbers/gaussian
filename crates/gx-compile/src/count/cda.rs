@@ -61,14 +61,14 @@ pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         .or_else(|| packed(v, st))
         .or_else(|| turn_tally(v).map(|a| (a, 0)))
         .or_else(|| seat_counters(v).map(|a| (a, 0)))
-        .or_else(|| counters_on_source(v))
+        .or_else(|| counters_on_source(v, st))
         .or_else(|| distinct_on_field(v, st))
         .or_else(|| distinct_names(v, st))
         .or_else(|| mana_symbols(v, st))
         .or_else(|| greatest(v, st))
         .or_else(|| filtered::pack_cda(v, st))
         .or_else(|| super::chosen::word(v, st))
-        .or_else(|| by_filter(v).map(|(_, word)| (word, 0)))
+        .or_else(|| by_filter(v, st).map(|(_, word)| (word, 0)))
 }
 
 /// CR 201.2, 604.3: different names among battlefield permanents (e.g. lands

@@ -1,0 +1,43 @@
+# The second ability of a planeswalker (ebc9ff52) returns p2's Bear to its owner's hand, then p2, and not p1, chooses a card of
+# their hand to exile: it may be the one that was returned (CR 606.4; ruling 2020-01-24).
+scenario a-real-walker-returns-a-permanent-and-its-owner-exiles-a-card-of-their-hand
+cites 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag planeswalker loyalty bounce exile choice oracle multiplayer
+def "Stand-in Walker" oracle ebc9ff52-c914-4c48-9d35-0e4cd07741cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 5
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w loyalty 2
+decision p2 choose
+offered choose @bear
+offered choose @bolt
+
+[actions]
+p2 choose @bear
+
+[expect]
+zone @bear exile
+zone @bolt hand
+count p2 hand 1

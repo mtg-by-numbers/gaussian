@@ -55,7 +55,13 @@ pub(super) fn body_form(form: u16) -> Option<(u16, u8, u8)> {
     } else {
         0
     };
-    Some((form & 0xFF, shield_flag::BODY | once, pop::body_ends(form)?))
+    let for_text = if form & pop::SHIELD_BODY_FOR_TEXT != 0 {
+        shield_flag::KEPT_FOR_TEXT
+    } else {
+        0
+    };
+    let flags = shield_flag::BODY | once | for_text;
+    Some((form & 0xFF, flags, pop::body_ends(form)?))
 }
 
 /// Whether `form` stages a chosen-source or destination-register shield row.
@@ -173,6 +179,24 @@ impl Exec<'_> {
             flags: 0,
         };
         self.stage_shield(&*g, &sh, pc)
+    }
+
+    /// What the row of `form` keeps as its source, with the flag that says so: the object that makes it, or the
+    /// damage source that was chosen (CR 609.7a); `None` where that one is no more.
+    pub(super) fn row_source<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        form: u16,
+    ) -> Option<(u32, u8)> {
+        let Some(reg) = pop::body_chosen_reg(form) else {
+            let it = self.ctx.slots.get(Ctx::Source as usize).copied();
+            return Some((it.unwrap_or(0), 0));
+        };
+        let there = self.regs.dead & (1 << reg) == 0;
+        let it = there.then(|| self.regs.r.get(usize::from(reg)).copied())??;
+        let departed = crate::control::choose::departed::named(g, it);
+        (departed.is_some() || live(g, it).is_some())
+            .then(|| (departed.unwrap_or(it), shield_flag::SOURCE_CHOSEN))
     }
 
     /// The source properties a chosen-source row keeps (CR 615.9): `props`

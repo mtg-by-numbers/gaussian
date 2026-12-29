@@ -1,0 +1,70 @@
+# A real creature (Oracle id 3431ee42-c34a-4972-9488-41b83ba5f943) draws a card for a creature
+# spell cast with three mana from creatures. The mana another makes as it attacks lasts until
+# combat ends (Oracle id 3231ce2e-d4f8-44fc-872d-aeafa59aed4b) , a third keeps it after that
+# (Oracle id f92aaa00-6ece-4033-b3df-b2fc2c4718d9) , and it is mana from a creature all the time.
+scenario a-real-creatures-mana-that-outlasts-combat-is-mana-from-creatures
+cites 608.2h 605.3b
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Evidence Stand-in" oracle 3431ee42-c34a-4972-9488-41b83ba5f943
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Plain Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Coal Prince" oracle 3231ce2e-d4f8-44fc-872d-aeafa59aed4b
+def "Ember Drake" oracle f92aaa00-6ece-4033-b3df-b2fc2c4718d9
+
+[setup]
+autopay
+autopay
+card p1 battlefield "Evidence Stand-in" as @h
+card p1 battlefield "Coal Prince" as @z
+card p1 battlefield "Ember Drake" as @d
+card p1 battlefield "Plain Mountain" as @a
+card p1 battlefield "Plain Mountain" as @b
+card p1 hand "Kiln Hulk" as @gol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @z p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 3
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+pool p1 3
+
+[actions]
+p1 activate @a
+p1 activate @b
+p1 cast @gol
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

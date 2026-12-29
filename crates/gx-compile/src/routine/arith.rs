@@ -46,6 +46,7 @@ use super::{
     filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
 };
 use crate::filter::Refusal;
+use gx_ir::arith::Expr::{DealtBy, DealtTo, Earlier};
 use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::{Body, Counter, CounterAct, CounterHolder, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
@@ -132,7 +133,7 @@ fn counters_in(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let id = k.map_or(Ok(0), super::counter::of)?;
+    let id = k.map_or(Ok(0), |k| super::counter::of(k, t.st))?;
     let read = |v: u8, o: u8| format!("COUNT_COUNTERS r{v}, r{o}, #{id}");
     fold_over(("ADD", "#0"), &read, s, c, t)
 }
@@ -204,6 +205,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::PlayersLost => Err("engine:players who lost outside a static".into()),
+        Expr::Unspent(_) => Err("engine:unspent mana outside a static".into()),
         Expr::Life(p) => life(p, t),
         // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
         // a cost moved is the number the activation leg wrote into X.
@@ -241,8 +243,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::TurnHistory(p, h) => history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
         Expr::Watched { .. } | Expr::WatchedBy { .. } => history::of_watch(x, c, t),
-        Expr::Earlier(..) => history::of_watch(x, c, t),
-        Expr::DealtTo { .. } | Expr::DealtBy { .. } => history::of_watch(x, c, t),
+        Earlier(..) | DealtTo { .. } | DealtBy { .. } => history::of_watch(x, c, t),
         Expr::Performed(i) => performed(*i, t),
         Expr::Hurt(i, p) => hurt(*i, p.as_ref(), t),
         Expr::Excess(i, of) => super::excess::read((*i, *of), t),
@@ -267,6 +268,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::DoorsOf(s) => doors_of(s, c, t),
         Expr::CrewedBy(o) => crewed_by(*o, c, t),
         Expr::Devoured(o) => devoured(*o, c, t),
+        Expr::NameStickers(..) | Expr::StickerTotal(..) => super::sticker::number(x, t),
         Expr::ManaSpent(o, _) | Expr::ManaSpentFrom(o, _) => mana_spent(*o, x, c, t),
         Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => mana_spent(*o, x, c, t),
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
@@ -1129,11 +1131,10 @@ fn held(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let op = if plus { "ADD" } else { "SUB" };
-    let of = match on {
-        Holder::Player(_) => super::counter::seat_of,
-        _ => super::counter::of,
-    };
-    let id = k.map_or(Ok(0), of)?;
+    let id = k.map_or(Ok(0), |k| match on {
+        Holder::Player(_) => super::counter::seat_of(k),
+        _ => super::counter::of(k, t.st),
+    })?;
     let read = |on: String, lines: &mut Vec<String>| {
         lines.push(format!("COUNT_COUNTERS r{v}, {on}, #{id}"));
         lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
@@ -1178,7 +1179,7 @@ fn drawers(e: &Effect) -> Option<PlayerSet> {
         Effect::ForEachPlayer(x) => match drawers(within(e)?)? {
             PlayerSet::One(PlayerRef::Bound(b)) if b == x.binding => Some(match x.seats {
                 Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
-                Seats::All | Seats::AllFromYou => PlayerSet::All,
+                Seats::All | Seats::AllFromYou | Seats::Voters => PlayerSet::All,
             }),
             who => Some(who),
         },

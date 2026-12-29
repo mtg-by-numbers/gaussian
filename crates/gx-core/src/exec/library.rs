@@ -194,6 +194,36 @@ fn other_library(consts: &[u32], f: Arg) -> bool {
 }
 
 impl Exec<'_> {
+    /// The seat that the `SEARCH` `ins` at `pc` has search a library, and whether it searches another zone too
+    /// (CR 701.23a); `None` for a look at some cards, for a search of other zones alone and for a dead seat.
+    pub(in crate::exec) fn searcher<G: EmitStore>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Option<(u8, bool)> {
+        let [counts, f, seat] = ins.args;
+        if self.val(routine, counts, pc, ins.op).ok()?? & SEARCH_LOOK != 0 {
+            return None;
+        }
+        let head = match f {
+            Arg::Imm(k) => routine.consts.get(usize::from(k)).copied(),
+            _ => None,
+        };
+        let zones = head.filter(|w| w & 0xff == PAIR_HEAD).unwrap_or(0) & zones_head::ZONES;
+        let library = zones == 0 || zones & zones_head::LIBRARY != 0;
+        // The controller searches another player's library.
+        let who = if other_library(routine.consts, f) {
+            Self::copy_controller()
+        } else {
+            seat
+        };
+        let s = self.val(routine, who, pc, ins.op).ok()??;
+        let s = Self::seat(g, s, pc, ins.op).ok()?;
+        library.then_some((s, zones & !zones_head::LIBRARY != 0))
+    }
+
     /// Runs `SEARCH`, `SCRY`, `SURVEIL` or `PUT_ONTO_BATTLEFIELD`.
     pub(super) fn library_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,

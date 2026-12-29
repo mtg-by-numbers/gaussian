@@ -177,7 +177,9 @@ pub fn typed_bits(
         return Ok(0);
     }
     let ranks = subs.iter().map(|&id| prog.creature_rank(id));
-    crate::mana::typed::bits(ranks, all, ability).ok_or_else(|| {
+    let asks = crate::mana::typed::asks(prog.typed_mana_asks());
+    let bits = crate::mana::typed::bits(ranks, all, ability);
+    bits.map(|b| b | asks).ok_or_else(|| {
         StepError::Stall(gx_state::journal::CapacityExceeded {
             what: gx_state::journal::Capacity::TypedMana,
             need: crate::mana::typed::PLACES as u32 + 1,

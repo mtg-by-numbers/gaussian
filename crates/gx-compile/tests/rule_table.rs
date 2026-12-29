@@ -9,9 +9,10 @@ use gx_compile::statics::{Op, Scope};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
-use gx_ir::rule::{Happening, Rule};
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::rule::{Attacked, Declared, Happening, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
-use gx_ir::{ability::Ability, card::Card, change::Change, cost::ManaCost};
+use gx_ir::{ability::Ability, card::Card, change::Change};
 
 fn eff(r: &Rule, on: Recipient) -> String {
     let c = Continuous {
@@ -94,9 +95,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         players: None,
         filter: c.clone(),
     };
-    let tax = AttackTax {
-        cost: z,
-        walkers: false,
+    let tax = DeclareCost {
+        act: Declared::Attack(Some(Attacked::Player)),
+        cost: Cost {
+            parts: vec![CostPart::Mana(z)],
+        },
     };
     let (mb, mah) = (MustBeBlocked, MustAttackHostController);
     let mbm = MustBeBlockedByAllMatching(c.clone());
@@ -112,12 +115,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 75] = [
+    let table: [Row; 79] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
         rr(tax.clone(), "combat tax", tx),
-        rr(BlockTax(z), "combat tax", tx),
         plain(MustAttack, MUST_ATTACK),
         plain(CantUntap, CANT_UNTAP),
         rr(NoMaxHandSize, "player rule", pr),
@@ -172,7 +174,14 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(DecidesBlocks, "player rule", pr),
         rr(HandSizeBy(-1), "player rule", pr),
         rr(HandSizeIs(gx_ir::value::Value::Fixed(8)), "player rule", pr),
-        rr(CantBeTargeted(Filter::Spell), "player rule", pr),
+        // CR 115.1, 611.2a: an effect may say it of its one object, or of a live set (below).
+        (
+            CantBeTargeted(Filter::Spell),
+            "CantBeTargeted/0".into(),
+            "engine:target ban set of an effect".into(),
+            Some("engine:player rule part".into()),
+            pr.into(),
+        ),
         rr(
             CantActivateSome(gx_ir::rule::Activated::NotMana, Filter::Any),
             "player rule",
@@ -198,6 +207,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         ),
         rr(DamageFloor(1), "player rule", pr),
         rr(ManaBecomes(None), "player rule", pr),
+        rr(ManaCostsLife, "player rule", pr),
         rr(RadiationGainsLife, "player rule", pr),
         rr(SurveilMore(2), "player rule", pr),
         rr(
@@ -209,6 +219,10 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             pr,
         ),
         rr(AttacksWithOne { you: true }, "player rule", pr),
+        rr(PlotsTop(None), "player rule", pr),
+        rr(AdditionalVote(true), "player rule", pr),
+        rr(CantSearch, "player rule", pr),
+        rr(CantBecomeMonarch, "player rule", pr),
         rr(DespiteHexproof, "player rule", pr),
         rr(KeepsAtZeroLife, "player rule", pr),
         rr(UntapLimit(1, Filter::Any), "player rule", pr),
@@ -283,10 +297,15 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | HandSizeIs(_)
             | KeepsAtZeroLife
             | ManaBecomes(_)
+            | ManaCostsLife
             | RadiationGainsLife
             | SurveilMore(_)
             | RevealFirstDraw { .. }
             | AttacksWithOne { .. }
+            | PlotsTop(_)
+            | AdditionalVote(_)
+            | CantSearch
+            | CantBecomeMonarch
             | CantBeRegenerated
             | CantHappen(_)
             | DecidesBlocks
@@ -294,7 +313,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | SpellsCantBeCountered(..) => {}
             CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CrewsByToughness
             | SaddlesByToughness | CantBeAttached(_) | DamageFloor(_) | UntapLimit(..) => {}
-            CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
+            CastFromGraveyard(_) | DeclareCost { .. } | MustBeBlockedByAll => {}
             MustBeBlocked
             | MustBeBlockedBy(_)
             | MustBeBlockedByTwo
@@ -323,7 +342,10 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     assert_eq!(st(&CantBeBlocked, IrScope::This, al), "CantBeBlockedBy/0");
     assert_eq!(st(&tax, IrScope::Objects(set), None), "AttackCost/0");
     assert_eq!(eff(&CantAttack, live.clone()), "Rule(1)");
-    assert_eq!(eff(&MustBlock, live), "BlockRequire/0");
+    assert_eq!(eff(&MustBlock, live.clone()), "BlockRequire/0");
+    // CR 611.2c: it changes no characteristic, so what it is said of is read as a target is asked.
+    let bars = CantBeTargeted(Filter::Spell);
+    assert_eq!(eff(&bars, live), "CantBeTargeted/0");
     assert_eq!(
         eff(&MustBlockObject(ObjRef::Target(1)), one.clone()),
         "LureRequire/1"

@@ -18,6 +18,7 @@
 //! the last-known row keeps that an effect gave abilities and not which.
 
 use super::{Compiled, Refusal, Text};
+use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, KeywordFamily, ObjRef};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Opcode, spec::EventKind as K};
@@ -138,7 +139,7 @@ pub(super) fn guard(
 
 /// The one counters atom of `f` and whether it is negated, when `f` is that
 /// atom under any number of `Not`s and nothing else.
-fn lone(f: &Filter, neg: bool) -> Option<(u8, Cmp, i16, bool)> {
+fn lone(f: &Filter, neg: bool) -> Option<(Counter, Cmp, i16, bool)> {
     match f {
         Filter::Counters {
             kind,
@@ -208,13 +209,13 @@ pub(super) fn of_event(
 /// The register that says whether object `o` has as many counters as the atom asks for.
 fn counted(
     o: &str,
-    (kind, cmp, n, neg): (u8, Cmp, i16, bool),
+    (kind, cmp, n, neg): (Counter, Cmp, i16, bool),
     t: &mut Text<'_>,
 ) -> Result<u8, Refusal> {
     // CR 122.1: kind 0 of `COUNT_COUNTERS` is every kind.
     let kind = match kind {
-        gx_prog::filter::atom::ANY_COUNTER => 0,
-        k => k,
+        Counter::EachKind => 0,
+        k => super::counter::of(k, t.st)?,
     };
     let cmp = if neg { crate::filter::invert(cmp) } else { cmp };
     let (d, k) = (t.reg()?, t.reg()?);

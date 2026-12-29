@@ -134,16 +134,18 @@ pub fn mana_split(
 }
 
 /// The ability that stands for "no type to produce" (CR 106.7) beside the
-/// per-type abilities of a "could produce" body: when no permanent could make
-/// any of the types the split has, the activation is still legal and adds no
+/// per-type abilities of a "could produce" body, or of one of "any colour among"
+/// some objects (CR 106.5): when no permanent could make any of the types the split has, the activation is still legal and adds no
 /// mana. Its body adds zero of each type, which is what the leg reads
 /// (`gx_prog::spell_legs::COULD_NONE`); `None` for any other ability.
 fn none(cost: &Cost, limits: &gx_ir::ability::Limits, split: &[(Body, u8)]) -> Option<Part> {
     use gx_ir::ability::ActCond;
     use gx_ir::effect::Effect;
     // A hybrid cost splits into halves, each its own cost: not built.
-    if !matches!(limits.cond, Some(ActCond::CouldProduce(_)))
-        || halves(cost).len() != 1
+    if !matches!(
+        limits.cond,
+        Some(ActCond::CouldProduce(_) | ActCond::ColourAmong { .. })
+    ) || halves(cost).len() != 1
         || crate::toggle::on("could-twin-dropped")
     {
         return None;

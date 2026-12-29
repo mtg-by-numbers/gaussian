@@ -56,15 +56,13 @@ fn leaves_compile_to_one_masked_atom_and_evaluate() {
 fn sites_that_do_not_fill_it_refuse() {
     let st = Subtypes::default();
     let f = Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Enchanted]);
-    for fills in [fills::TARGET, fills::ROUTINE, fills::TRIGGER, fills::STATE] {
+    for fills in [fills::TARGET, fills::ROUTINE, fills::TRIGGER, fills::STATE, fills::COST] {
         compile_with(&f, Site::Other, &st, fills).expect("a counting site takes it");
     }
-    for fills in [fills::COST, fills::COMBAT] {
-        assert_eq!(
-            compile_with(&f, Site::Other, &st, fills).unwrap_err(),
-            "engine:counter filter site"
-        );
-    }
+    assert_eq!(
+        compile_with(&f, Site::Other, &st, fills::COMBAT).unwrap_err(),
+        "engine:counter filter site"
+    );
     assert_eq!(
         compile(&f, Site::Other, &st).unwrap_err(),
         "engine:counter filter site"

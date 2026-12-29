@@ -51,7 +51,9 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::Helped { by: f, .. }
             | CostPart::RemoveCountersFrom { filter: f, .. }
             | CostPart::PutCountersOn { filter: f, .. } => filter(f, seen),
-            CostPart::PayLife(v) | CostPart::ManaCounted { x: v, .. } => value(v, seen),
+            CostPart::PayLife(v)
+            | CostPart::PayEnergyValue(v)
+            | CostPart::ManaCounted { x: v, .. } => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
             // The object whose mana cost is paid (CR 118.6).
             CostPart::ManaCostOf(r) => obj_ref(*r, seen),

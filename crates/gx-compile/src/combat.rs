@@ -1,12 +1,14 @@
-//! `gx-compile::combat`: rules that tax attacking or blocking (CR 508.1g-508.1h, 509.1d) or forbid a blocker (CR 509.1b), as combat checks.
+//! `gx-compile::combat`: rules that ask a cost for attacking or blocking (CR 508.1g-508.1h, 509.1d) or forbid a blocker (CR 509.1b), as combat checks.
 //!
-//! A [`Rule::AttackTax`] or [`Rule::BlockTax`] is not a layer part: it is one
-//! [`Check`] of the face's [`Row::combat`](crate::layout::Row::combat), which
-//! a program serves through `Program::combat_checks` and the declare frames
-//! read (508 "Attack costs", 509 "Block costs"). The static's scope must be
-//! every creature, the one scope a tax serves: the check's own scope says
-//! which attackers or blockers it covers (the taxed seat and, when the card
-//! says so, its planeswalkers, CR 508.1h; every blocker, CR 509.1d).
+//! A [`Rule::DeclareCost`] is not a layer part: it is one [`Check`] of the
+//! face's [`Row::combat`](crate::layout::Row::combat), which a program serves
+//! through `Program::combat_checks` and the declare frames read (508 "Attack
+//! costs", 509 "Block costs"). The static's scope says which creatures have it
+//! ([`group`], as for a blocker rule): the source, what it is attached to, or a
+//! set. An attack cost over a set may name whom they attack (CR 508.1h): the
+//! source's controller, their planeswalkers or both, which is then the check's
+//! scope. A block cost may name which attackers it is for, the check's `by`
+//! (CR 509.1d); the cost of being blocked is one of the creatures that block.
 //!
 //! A `Rule::MaxBlockers(n)` ("can't be blocked by more than `n` creatures",
 //! CR 509.1b) or `Rule::MinBlockers(n)` ("can't be blocked except by `n` or
@@ -36,40 +38,29 @@
 //! same check read from the other side (CR 509.1b): [`cant_block`] makes the
 //! static's subject the `by` and the printed filter the attacker side.
 //!
-//! Refusals, one kind each: any other static scope (`engine:combat tax
-//! scope`), a cost the served [`Pips`] cannot hold, `{X}` or a hybrid or
-//! Phyrexian symbol (`engine:combat tax cost`), and a tax on a static with any
-//! other game-state condition (`engine:combat tax condition`: no check flag
-//! serves it, so a conditional tax would be charged always).
+//! Refusals, one kind each: any other scope (`engine:combat tax scope`), a cost
+//! that is no mana (`engine:combat cost part`), a number no operand reads or a
+//! hybrid or Phyrexian symbol (`engine:combat tax cost`), and a cost on a static
+//! with any other game-state condition (`engine:combat tax condition`: no check
+//! flag serves it, so it would be charged always).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [10-combat.md](../../../docs/hld/10-combat.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Refusal, Site, Subtypes};
-use crate::layout::types;
 use crate::rule::Kind as RuleKind;
-use crate::statics::{Rel, Scope};
-use gx_ir::cost::ManaCost;
-use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
-use gx_ir::rule::{AsThough, Rule};
+use gx_ir::arith::Expr;
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::filter::{CardType, Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::rule::{AsThough, Attacked, Declared, Rule};
 use gx_ir::statics::Scope as IrScope;
-use gx_prog::combat::{Check, Kind, Scope as CheckScope, be_blocked};
-use gx_prog::filter::{Filter, needs};
+use gx_ir::value::Value;
+use gx_prog::combat::{Check, Kind, Scope as CheckScope, be_blocked, flags};
+use gx_prog::filter::{Filter, Operand, needs};
 use gx_prog::spell::Pips;
 
 pub(crate) mod gated;
 
-/// Whether `sc` is every creature (or creatures, the battlefield, any
-/// controller): the one scope a tax serves.
-fn every_creature(sc: &Scope) -> bool {
-    !sc.self_only
-        && !sc.attached
-        && !sc.other
-        && sc.ctl == Rel::Any
-        && sc.prog.is_none()
-        && (sc.types_any == 0 || sc.types_any & types::CREATURE != 0)
-}
-
-/// The served cost of a tax: the pips, refusing what [`Pips`] cannot hold
+/// The served pips of a cost: refuses what [`Pips`] cannot hold
 /// (the compile's `layout::pips` drops `{X}` and the side-list).
 fn pips(c: &ManaCost) -> Result<Pips, Refusal> {
     if c.x > 0 || !c.flex.is_empty() {
@@ -78,32 +69,100 @@ fn pips(c: &ManaCost) -> Result<Pips, Refusal> {
     Ok(crate::layout::pips(c))
 }
 
-/// The combat check a tax `x` over the static scope `sc` compiles to
-/// (CR 508.1g-508.1h, 509.1d), gated by `flags` (CR 611.3a).
-pub fn check(x: &Rule, sc: &Scope, flags: u8) -> Result<Check, Refusal> {
-    let (kind, scope, cost) = match x {
-        Rule::AttackTax { cost, walkers } => (
-            Kind::AttackCost,
-            if *walkers {
-                CheckScope::AttackingYouOrYours
-            } else {
-                CheckScope::AttackingYou
-            },
-            *cost,
-        ),
-        Rule::BlockTax(cost) => (Kind::BlockCost, CheckScope::AllCreatures, *cost),
-        _ => return Err("engine:combat tax scope".to_owned()),
-    };
-    if !every_creature(sc) {
-        return Err("engine:combat tax scope".to_owned());
+/// The cost `c` in a check that has nothing else yet: its pips, and with a counted number how much it adds for
+/// each ([`Check::each`], [`Check::times`]; CR 508.1h, 509.1d).
+fn priced(c: &Cost, st: &Subtypes) -> Result<Check, Refusal> {
+    match &c.parts[..] {
+        [CostPart::Mana(m)] => Ok(Check {
+            pips: pips(m)?,
+            ..Check::NONE
+        }),
+        [CostPart::ManaCounted { mana, x }] => {
+            let (of_it, times) = number(x, st)?;
+            let fixed = ManaCost { x: 0, ..*mana };
+            Ok(Check {
+                pips: pips(&fixed)?,
+                each: mana.x,
+                times,
+                flags: if of_it { flags::OF_IT } else { 0 },
+                ..Check::NONE
+            })
+        }
+        _ => Err("engine:combat cost part".to_owned()),
     }
+}
+
+/// The number `x` as the declaration reads it, and whether it is one of the creature that is declared (its
+/// counters, CR 122.1) and not one of the source.
+fn number(x: &Value, st: &Subtypes) -> Result<(bool, Operand), Refusal> {
+    let of_it = match x {
+        Value::Expr(e) => match &**e {
+            Expr::CountersOn(k, ObjRef::Bound(_)) => Some(Expr::CountersOn(*k, ObjRef::Source)),
+            _ => None,
+        },
+        _ => None,
+    };
+    let read = |v: &Value| {
+        crate::filter::declared_number(v, st).map_err(|_| "engine:combat tax cost".to_owned())
+    };
+    Ok(match of_it {
+        Some(e) => (true, read(&Value::Expr(Box::new(e)))?),
+        None => (false, read(x)?),
+    })
+}
+
+/// The combat check a [`Rule::DeclareCost`] `x` over the static scope `sc` compiles to
+/// (CR 508.1g-508.1h, 509.1d), gated by `gate` (CR 611.3a).
+pub fn check(x: &Rule, sc: &IrScope, gate: u8, st: &Subtypes) -> Result<Check, Refusal> {
+    let bad = || "engine:combat tax scope".to_owned();
+    let Rule::DeclareCost { act, cost } = x else {
+        return Err(bad());
+    };
+    let (subject, who) = group(sc, st).map_err(|_| bad())?;
+    // Only a creature on the battlefield attacks or blocks: "creatures" asks nothing more of it.
+    fn creatures(f: &IrFilter) -> bool {
+        match f {
+            IrFilter::AllOf(v) => v.iter().all(creatures),
+            _ => matches!(f, IrFilter::Permanent | IrFilter::Type(CardType::Creature)),
+        }
+    }
+    let who = match sc {
+        IrScope::Objects(ObjSet::Zone { filter, .. }) if creatures(filter) => Filter::ANY,
+        _ => who,
+    };
+    let (kind, scope, by) = match (act, subject) {
+        (Declared::Attack(None), _) => (Kind::AttackCost, subject, Filter::ANY),
+        (Declared::Attack(Some(what)), CheckScope::AllCreatures) => (
+            Kind::AttackCost,
+            match what {
+                Attacked::Player => CheckScope::AttackingYou,
+                Attacked::PlayerOrPlaneswalkers => CheckScope::AttackingYouOrYours,
+                Attacked::Planeswalkers => CheckScope::AttackingYours,
+                Attacked::Permanents => return Err(bad()),
+            },
+            Filter::ANY,
+        ),
+        (Declared::Block(f), _) => (
+            Kind::BlockCost,
+            subject,
+            crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
+        ),
+        (Declared::BeBlocked, CheckScope::SelfOnly) => {
+            (Kind::BlockCost, CheckScope::BlockingThis, Filter::ANY)
+        }
+        (Declared::BeBlocked, CheckScope::Attached) => {
+            (Kind::BlockCost, CheckScope::BlockingAttached, Filter::ANY)
+        }
+        _ => return Err(bad()),
+    };
+    let price = priced(cost, st)?;
     Ok(Check {
         kind,
         scope,
-        flags,
-        pips: pips(&cost)?,
-        who: Filter::ANY,
-        by: Filter::ANY,
+        flags: price.flags | gate,
+        who,
+        by,
+        ..price
     })
 }
 
@@ -146,7 +205,6 @@ fn you_control_set(f: &IrFilter) -> bool {
 /// non-constant amount refuses. Its counters and what is attached to it are the object's own
 /// (CR 122.1, 303.4): the declaration reads them of each creature.
 fn self_read(f: &IrFilter) -> bool {
-    use gx_ir::value::Value;
     match f {
         IrFilter::AllOf(v) | IrFilter::AnyOf(v) => v.iter().all(self_read),
         IrFilter::Not(x) => self_read(x),
@@ -234,6 +292,7 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
             st,
             crate::filter::fills::COMBAT_BLOCKER,
         )?,
+        ..Check::NONE
     })
 }
 
@@ -256,6 +315,7 @@ pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal>
         pips: [0; 8],
         who: Filter::ANY,
         by,
+        ..Check::NONE
     })
 }
 
@@ -268,6 +328,37 @@ pub fn blocked_by_live(by: &IrFilter, on: &ObjSet, st: &Subtypes) -> Result<Chec
         scope,
         who,
         ..check
+    })
+}
+
+/// The check of "can't be the target of" `by` that a resolving effect says of the live set `on`, or of the
+/// one object its record names (CR 115.1, 611.2c): both are read as a target is asked.
+pub fn untargetable(by: &IrFilter, on: Option<&ObjSet>, st: &Subtypes) -> Result<Check, Refusal> {
+    let by = crate::player_rule::of_source(by)?;
+    let by = crate::filter::compile(&by, Site::Other, st)?;
+    let (scope, who) = match on {
+        None => (CheckScope::SelfOnly, Filter::ANY),
+        Some(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) => {
+            let guard = crate::filter::fills::GUARD;
+            let who = crate::filter::compile_with(filter, Site::Other, st, guard)?;
+            (CheckScope::AllCreatures, who)
+        }
+        Some(_) => return Err("engine:target ban set of an effect".to_owned()),
+    };
+    // An effect has no source permanent to read a value from.
+    if (by.needs | who.needs) & needs::OPERANDS != 0 {
+        return Err("engine:target ban source".to_owned());
+    }
+    Ok(Check {
+        kind: Kind::CantBeTargeted,
+        scope,
+        who,
+        by,
+        ..Check::NONE
     })
 }
 
@@ -318,6 +409,7 @@ fn unblockable_alone(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
         pips: [0; 8],
         who: Filter::ANY,
         by: Filter::ANY,
+        ..Check::NONE
     })
 }
 
@@ -364,6 +456,7 @@ pub fn cant_block(what: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check,
                 crate::filter::fills::COMBAT_BLOCKER,
             )?
         },
+        ..Check::NONE
     })
 }
 
@@ -371,9 +464,9 @@ pub fn cant_block(what: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check,
 /// of the granter's set with a +1/+1 counter (`plus_one`) on them can't block,
 /// while the granter gives it. A combat check of the granter's face, read as
 /// blockers are declared, so it ends with the granter and with the counter.
-pub fn unleash_bar(set: &IrFilter, plus_one: u8, st: &Subtypes) -> Result<Check, Refusal> {
+pub fn unleash_bar(set: &IrFilter, st: &Subtypes) -> Result<Check, Refusal> {
     let with_counter = IrFilter::Counters {
-        kind: plus_one,
+        kind: gx_ir::effect::Counter::PlusOne,
         cmp: gx_ir::value::Cmp::Ge,
         value: gx_ir::value::Value::Fixed(1),
     };
@@ -403,6 +496,7 @@ fn blocker_limit(kind: Kind, n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check
         pips,
         who,
         by: Filter::ANY,
+        ..Check::NONE
     })
 }
 pub fn max_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
@@ -460,6 +554,7 @@ pub fn company(r: &Rule, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> 
                 crate::filter::fills::COMBAT_BLOCKER,
             )?
         },
+        ..Check::NONE
     })
 }
 
@@ -485,6 +580,7 @@ pub fn despite(what: AsThough, sc: &IrScope, st: &Subtypes) -> Result<Check, Ref
         pips,
         who,
         by: Filter::ANY,
+        ..Check::NONE
     })
 }
 
@@ -526,6 +622,7 @@ pub fn block_extra_effect(n: u8) -> Check {
         pips: [n, 0, 0, 0, 0, 0, 0, 0],
         who: Filter::ANY,
         by: Filter::ANY,
+        ..Check::NONE
     }
 }
 
@@ -703,6 +800,7 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
         pips,
         who: Filter::ANY,
         by,
+        ..Check::NONE
     })
 }
 
@@ -726,6 +824,7 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
         pips: [0; 8],
         who,
         by: Filter::ANY,
+        ..Check::NONE
     })
 }
 
@@ -775,11 +874,10 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
             Kind::CantAttackYou,
             flags
                 | match what {
-                    gx_ir::rule::Attacked::Player => 0,
-                    gx_ir::rule::Attacked::PlayerOrPlaneswalkers => {
-                        gx_prog::combat::flags::OR_PLANESWALKERS
-                    }
-                    gx_ir::rule::Attacked::Permanents => gx_prog::combat::flags::PERMANENTS,
+                    Attacked::Player => 0,
+                    Attacked::PlayerOrPlaneswalkers => gx_prog::combat::flags::OR_PLANESWALKERS,
+                    Attacked::Permanents => gx_prog::combat::flags::PERMANENTS,
+                    Attacked::Planeswalkers => return Err("engine:attack where walkers".to_owned()),
                 }
                 | if *owner {
                     gx_prog::combat::flags::OWNER
@@ -814,5 +912,6 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
         pips,
         who,
         by,
+        ..Check::NONE
     })
 }

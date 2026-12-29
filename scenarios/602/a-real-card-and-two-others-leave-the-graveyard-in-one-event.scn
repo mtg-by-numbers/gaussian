@@ -1,0 +1,41 @@
+# 474f0675-4088-4f77-8081-f9ed7d492837 is exiled with two others of its name for one cost. That is one
+# action: 0cbf0f7a, which hears one or more cards leave its player's graveyard, triggers once. No card has
+# moved while the two are picked.
+scenario a-real-card-and-two-others-leave-the-graveyard-in-one-event
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format duel
+tag activate cost graveyard trigger oracle multiplayer
+def "Stand-in Call" oracle 474f0675-4088-4f77-8081-f9ed7d492837
+def "Stand-in Spy" oracle 0cbf0f7a-7f5e-4819-9a9f-f655f92fd5f1
+
+[setup]
+card p1 graveyard "Stand-in Call" as @a
+card p1 graveyard "Stand-in Call" as @b
+card p1 graveyard "Stand-in Call" as @c
+card p1 battlefield "Stand-in Spy" as @w
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 choose @c
+
+[expect]
+zone @a graveyard
+zone @c graveyard
+events TriggerPend 0
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @a exile
+zone @b exile
+zone @c exile
+events TriggerPend 1

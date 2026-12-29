@@ -42,6 +42,7 @@ static TOLLS: [Check; 1] = [Check {
     pips: [0, 0, 0, 0, 0, 0, 0, super::attack::TOLL],
     who: Filter::ANY,
     by: Filter::ANY,
+    ..Check::NONE
 }];
 
 /// A creature that costs its controller's opponents mana to block (CR 509.1d).

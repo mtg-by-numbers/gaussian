@@ -166,7 +166,11 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
             Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
             Effect::AddManaCounted { mana, .. } => vec![*mana],
             // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
-            Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
+            Effect::AddManaDifferent(_)
+            | Effect::AddManaDifferentMore(_)
+            | Effect::AddManaEachColour(_)
+                if choices =>
+            {
                 vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
             }
             Effect::CreateTokens(t) | Effect::CreateTokensSized(t, ..) => {

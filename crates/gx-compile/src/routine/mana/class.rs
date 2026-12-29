@@ -18,6 +18,7 @@ use gx_ir::filter::{CardType, Filter};
 use gx_ir::mana::{Only, Purpose, Sources};
 use gx_prog::filter as pf;
 use gx_prog::mana_only::{Row, cost};
+use gx_prog::mana_rider::gives;
 
 use super::{OF_TYPE, OF_TYPE_ABILITY};
 
@@ -65,7 +66,9 @@ pub(super) fn creature_and(f: &Filter) -> Option<&Filter> {
 /// and for abilities of such creatures too; `None` for any other restriction.
 pub(super) fn chosen(o: &Only) -> Option<u16> {
     let of_type = |f: &Filter| creature_and(f) == Some(&Filter::ChosenType);
-    if o.not || !o.purposes.is_empty() || !o.spells.as_ref().is_some_and(of_type) {
+    // Such a unit names its type, and has no place to say what it gives the spell.
+    if o.not || o.uncounterable || !o.purposes.is_empty() || !o.spells.as_ref().is_some_and(of_type)
+    {
         return None;
     }
     // An ability in any zone is `OF_TYPE_ABILITY` alone; on the battlefield it goes with `OF_TYPE`.
@@ -118,15 +121,14 @@ pub(crate) fn as_row(c: u8, st: &Subtypes) -> Result<Row, Refusal> {
             of,
             any_zone: source == 1,
         }),
-        not: false,
-        purposes: Vec::new(),
+        ..Only::default()
     };
     row(&only, st)
 }
 
 /// The pair of the codes of the spells and of the sources of `o`, for one that they say.
 fn pair(o: &Only) -> Option<u8> {
-    if o.not || !o.purposes.is_empty() {
+    if o.not || o.uncounterable || !o.purposes.is_empty() {
         return None;
     }
     let spell = o.spells.as_ref().map_or(Some(0), code)?;
@@ -158,6 +160,9 @@ fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
         .iter()
         .try_fold(0, |m, p| cost_of(p).map(|c| m | c));
     let costs = costs.ok_or_else(refused)?;
+    if o.uncounterable && (o.not || o.spells.is_none()) {
+        return Err(refused());
+    }
     if costs == 0 && (&o.spells, &o.abilities) == (&None, &None) || costs != 0 && o.not {
         return Err(refused());
     }
@@ -183,6 +188,11 @@ fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
             0
         } else {
             costs
+        },
+        gives: if o.uncounterable {
+            gives::CANT_BE_COUNTERED
+        } else {
+            gives::NONE
         },
         ..Row::NONE
     })

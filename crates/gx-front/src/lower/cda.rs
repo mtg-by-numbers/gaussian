@@ -219,7 +219,7 @@ pub(super) fn counted_base(c: &Value) -> Option<Result<Change, Refusal>> {
         return None;
     }
     let a = args(c);
-    let sides = [a.get("power")?, a.get("toughness")?];
+    let sides = ["power", "toughness"].map(|k| a.get(k).unwrap_or(&Value::Null));
     if sides
         .iter()
         .all(|v| super::null(Some(v)) || constant(v).is_ok())

@@ -133,6 +133,10 @@ fn cards<'a>(set: &'a str, body: &'a str, before: &'a str) -> (Place, &'a str) {
     if set.contains("Zone(Exile)") || before.contains(&moved[0]) {
         return (Place::Own, "");
     }
+    // Cards an instruction milled are named without a zone: they lie where it put them (CR 701.17a).
+    if set.starts_with("Moved(") && before.contains("Mill(") && !before.contains("Exile") {
+        return (Place::Yard, "");
+    }
     // A step that exiles from the top of a library keeps the cards in exile.
     if before.contains(&format!("Kept({k}, Library(ExileTop {{")) {
         return (Place::Own, "");
@@ -152,8 +156,8 @@ fn cards<'a>(set: &'a str, body: &'a str, before: &'a str) -> (Place, &'a str) {
 fn marked(card: &str, which: &str) -> Option<u8> {
     let filter = opens(which, "Counters {").into_iter().next()?;
     let filter = inside(which, filter);
-    let kind = number(filter.trim_start().strip_prefix("kind: ")?);
-    let id: u8 = kind.parse().ok()?;
+    let id = plain(filter.trim_start().strip_prefix("kind: ")?, "Plain(", ")");
+    let id = *id.first()?;
     let some = filter.contains("cmp: Gt, value: Fixed(0)");
     let sure = !which.contains("AnyOf(") && !which.contains("Not(");
     (some && sure && puts(card).contains(&id)).then_some(id)
@@ -411,7 +415,7 @@ fn a_permission_for_its_own_marked_cards_meets_no_other_sources_cards() {
              spells: Any, cond: None, into_exile: {exiles} }})"
         )
     };
-    let has = |k: u8| format!("Counters {{ kind: {k}, cmp: Gt, value: Fixed(0) }}");
+    let has = |k: u8| format!("Counters {{ kind: Plain({k}), cmp: Gt, value: Fixed(0) }}");
     let source = |put: &str, filter: &str| {
         let text = format!(
             "MovedThen {{ moved: X, then: [BodyStep {{ {put} }}] }}, Body {{ targets: [], effects: [Pick(Pick {{ by: You, \
@@ -421,7 +425,7 @@ fn a_permission_for_its_own_marked_cards_meets_no_other_sources_cards() {
         permissions(&text).remove(0)
     };
     let put = "act: Put(Plain(3), Affected), times: 0";
-    let marked = source(put, &has(kind));
+    let marked = source(put, &has(3));
     assert_eq!(marked.place, Place::Marked(kind));
     let exiling = permissions(&format!(
         "Body {{ targets: [], effects: [Exile, {}] }}",
@@ -431,11 +435,11 @@ fn a_permission_for_its_own_marked_cards_meets_no_other_sources_cards() {
     assert!(exiling.place == Place::Own && !unasked(&exiling, &marked));
     // Another kind, one put on the source, "or" and "not" beside it, no such line at all, no counter asked.
     let seen = [
-        source(put, &has(other)),
-        source("act: Put(Plain(3), Source), times: 0", &has(kind)),
-        source(put, &format!("AnyOf([{}, Any])", has(kind))),
-        source(put, &format!("Not({})", has(kind))),
-        source("", &has(kind)),
+        source(put, &has(4)),
+        source("act: Put(Plain(3), Source), times: 0", &has(3)),
+        source(put, &format!("AnyOf([{}, Any])", has(3))),
+        source(put, &format!("Not({})", has(3))),
+        source("", &has(3)),
         source(put, "Any"),
     ];
     for p in seen {

@@ -166,7 +166,7 @@ fn a_life_floor_is_a_constant() {
 }
 
 /// What the rules change for a player: unspent mana (CR 106.4), damage (CR 120.3a), radiation (CR 122.1i), a
-/// surveil (CR 701.25b). A surveil bonus of 0 is none.
+/// surveil (CR 701.25b), a vote (CR 701.38d). A surveil bonus of 0 is none.
 #[test]
 fn what_a_rule_changes_for_its_player_is_one_rule_each() {
     use gx_front::ir::filter::Colour;
@@ -178,10 +178,35 @@ fn what_a_rule_changes_for_its_player_is_one_rule_each() {
         (of(r#""DamageDoesNotCauseLifeLoss""#), Rule::DamageFloor(0)),
         (of(r#"{"Unique":"RadiationGainsLife"}"#), Rule::RadiationGainsLife),
         (bonus(2), Rule::SurveilMore(2)),
+        (of(r#"{"AdditionalVote":{"optional":true}}"#), Rule::AdditionalVote(true)),
+        (of(r#"{"AdditionalVote":{"optional":false}}"#), Rule::AdditionalVote(false)),
+        (of(r#"{"Prohibit":"SearchLibraries"}"#), Rule::CantSearch),
+        (of(r#"{"Prohibit":"BecomeMonarch"}"#), Rule::CantBecomeMonarch),
     ] {
         assert_eq!(changes(&v), vec![seat_rule(rule)]);
     }
     assert_eq!(refused(&bonus(0)), "shape:surveil bonus");
+    assert_eq!(refused(&of(r#"{"AdditionalVote":{"optional":null}}"#)), "shape:additional vote");
+}
+
+/// CR 106.4, 119.3: a player loses life for the mana they lose; another number, another effect or other mana refuses.
+#[test]
+fn a_rule_has_lost_mana_cost_life() {
+    let of = |mana: &str, what: &str, n: &str| {
+        let c = format!(
+            r#"{{"AsManaEmpties":{{"mana":{{"kind":"Vocabulary","args":{{"family":"UnspentMana","form":"{mana}"}}}},"then":{{"kind":"List","args":[{{"kind":"Program","args":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"{what}","args":{{"amount":{{"kind":"Game","args":"{n}"}},"players":{{"kind":"One","args":{{"kind":"Prior","args":"That"}}}}}}}},"result":1}}}}]}}}}]}}}}}}"#
+        );
+        statics(YOU, &[&player_rule_change(&c)])
+    };
+    let good = of("AnyUnspentMana", "LoseLife", "ManaLostThisWay");
+    assert_eq!(changes(&good), vec![seat_rule(Rule::ManaCostsLife)]);
+    for (mana, what, n) in [
+        ("SomeUnspentMana", "LoseLife", "ManaLostThisWay"),
+        ("AnyUnspentMana", "GainLife", "ManaLostThisWay"),
+        ("AnyUnspentMana", "LoseLife", "DamageDealtThisWay"),
+    ] {
+        assert_eq!(refused(&of(mana, what, n)), "shape:as unspent mana is lost");
+    }
 }
 
 /// CR 121.2, 701.20a: the first card drawn in each turn, or in each turn of the player alone, is revealed, or may
@@ -494,4 +519,32 @@ fn an_attack_goes_only_to_the_nearest_opponent() {
     assert_eq!(got, vec![seat_rule(Rule::AttackNearest)]);
     assert_eq!(refused(&statics(YOU, &[&both])), "shape:player rule players");
     assert!(player_rule::ability(&statics(all, &[&rule("Players")])).is_none());
+}
+
+/// CR 116.2k, 702.170a: the top card of the library has plot for its mana cost, and may be plotted from there;
+/// another cost, keyword or zone refuses.
+#[test]
+fn the_top_card_of_the_library_is_plotted() {
+    let top = r#"{"Objects":{"kind":"Take","args":{"count":{"kind":"Constant","args":1},"from":"Top","objects":{"kind":"Zone","args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Library"}}}}}}}"#;
+    let plot = |mechanic: &str, cost: &str| {
+        format!(
+            r#"{{"kind":"GrantAbility","args":{{"kind":"Mechanic","args":{{"amount":null,"cost":{{"parts":[{cost}]}},"filter":null,"mechanic":"{mechanic}"}}}}}}"#
+        )
+    };
+    let own = r#"{"ManaCostOf":{"kind":"Source"}}"#;
+    let (scope, got) = lowered(&statics(top, &[&plot("Plot", own)]));
+    assert_eq!(scope, Scope::Players(PlayerSet::One(PlayerRef::You)));
+    assert_eq!(got, vec![seat_rule(Rule::PlotsTop(None))]);
+    assert!(lower(&statics(top, &[&plot("Plot", r#"{"Mana":[{"Generic":2}]}"#)])).is_err());
+    assert!(gx_front::lower::player_rule::ability(&statics(top, &[&plot("Foretell", own)])).is_none());
+    let access = |keyword: &str, from: &str| {
+        player_rule_change(&format!(
+            r#"{{"KeywordAccess":{{"cards":{{"kind":"CardType","args":"Creature"}},"during":null,"from":"{from}","keyword":"{keyword}"}}}}"#
+        ))
+    };
+    let of = Rule::PlotsTop(Some(IrFilter::Type(CardType::Creature)));
+    assert_eq!(changes(&statics(YOU, &[&access("Plot", "Library")])), vec![seat_rule(of)]);
+    for wrong in [access("Foretell", "Library"), access("Plot", "Hand")] {
+        assert_eq!(refused(&statics(YOU, &[&wrong])), "shape:keyword access");
+    }
 }

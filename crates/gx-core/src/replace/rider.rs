@@ -235,6 +235,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if let Some(k) = gx_prog::repl::body::row(e.routine) {
         return super::body::after(g, prog, ch, rows, at, (e, k));
     }
+    if let Some(k) = gx_prog::repl::body::shield_row(e.routine) {
+        return super::body::behind_shield(g, prog, rows, at, (e, k));
+    }
     if let Some(faces) = routine::each_faces(e.routine) {
         return super::each_token::after(g, prog, ch, (idx, rows), (at, e, faces));
     }
@@ -404,7 +407,9 @@ pub(super) fn use_for_life<G: EmitStore + Source + ?Sized>(
 ) -> Result<u8, ReplError> {
     let before = shield::staged_use(rows.rows(), e.shield);
     let bit = shield::use_shield(g, rows, at, e, amount)?;
-    shield_gain(g, rows, at, e, before)?;
+    if gx_prog::repl::body::shield_row(e.routine).is_none() {
+        shield_gain(g, rows, at, e, before)?;
+    }
     Ok(bit)
 }
 

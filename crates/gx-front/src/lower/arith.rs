@@ -18,6 +18,7 @@
 //! | `PlayerNumber` `CardsInHand` or `Permanents` of a player | `Value::Count` (`super::players::object_count`) | 402, 110.2 |
 //! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
 //! | `PlayerNumber` of a player's speed | `Expr::Speed` | 702.179f |
+//! | `PlayerNumber` `UnspentMana` of a player | `Expr::Unspent` | 106.4 |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group (also of a block pair's "that creature") | 603.2, 608.2h, 208.1, 202.3 |
@@ -36,6 +37,7 @@
 //! | `EventHistory` of the `DistinctSources` that crewed one object this turn | `Expr::CrewedBy` | 702.122b |
 //! | `Earlier` of the `Count` of the creatures `Devoured` by the source | `Expr::Devoured` | 702.82b |
 //! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
+//! | `Stickers` of a measure | `Expr::NameStickers`, `Expr::StickerTotal`; of "that sticker" `Value::Bound` (`super::sticker`) | 123.6, 123.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
 //! | `CountCounters` of `PoisonCounter`, `RadCounter`, `ExperienceCounter` or `TicketCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
 //!
@@ -89,6 +91,18 @@ fn of_the_game(v: &Value) -> Option<Expr> {
     }
 }
 
+/// A number that is on something outside the cards: coins, dice, stickers.
+fn kept(v: &Value) -> Option<Result<Num, Refusal>> {
+    match kind(v)? {
+        // CR 705.2: the flips won, or that came up heads, kept as the coins were flipped.
+        "CountCoinOutcomes" => Some(super::lanes::coin_flip::count(args(v))),
+        // CR 706.4: the result kept as the die was rolled.
+        "DieResult" => Some(super::dice::id(args(v).int()).map(Num::Bound)),
+        // CR 123.6, 123.8a: what is on the stickers.
+        _ => super::sticker::number(v),
+    }
+}
+
 /// The number an `Expr` `v` lowers to, or `None` for today's refusal by
 /// its `Expr::` kind (`super::filter::number`, its last arm).
 pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
@@ -108,13 +122,8 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             _ => Err("Expr::TimesKicked".to_owned()),
         });
     }
-    // CR 705.2: the flips won, or that came up heads, kept as the coins were flipped.
-    if kind(v) == Some("CountCoinOutcomes") {
-        return Some(super::lanes::coin_flip::count(args(v)));
-    }
-    // CR 706.4: the result kept as the die was rolled.
-    if kind(v) == Some("DieResult") {
-        return Some(super::dice::id(args(v).int()).map(Num::Bound));
+    if let Some(r) = kept(v) {
+        return Some(r);
     }
     // CR 702.51c: the creatures that convoked this object's spell.
     if kind(v) == Some("ConvokeCount") {
@@ -193,6 +202,7 @@ fn player_number(a: &Value) -> Option<Result<Expr, Refusal>> {
             edge: gx_ir::arith::WatchEdge::Visited,
             filter: Box::new(gx_ir::filter::Filter::Any),
         },
+        "UnspentMana" => Expr::Unspent(of()?), // CR 106.4
         _ => return None,
     };
     Some(Ok(e))

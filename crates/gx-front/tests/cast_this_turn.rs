@@ -219,7 +219,7 @@ fn another_origin_still_refuses() {
     let exile = PERMISSION.replace(r#"["Graveyard"]"#, r#"["Exile"]"#);
     assert_eq!(
         effect_of(&tapper(&continuous(&exile))).err().as_deref(),
-        Some("EffectEvaluation::LiveObjects")
+        Some("shape:rule about a player")
     );
 }
 

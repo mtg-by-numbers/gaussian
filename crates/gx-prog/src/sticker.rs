@@ -39,6 +39,95 @@ pub struct Sheet {
     pub words: [[u16; 2]; 3],
     /// The ticket cost of each sticker from [`FIRST_COST`] on (CR 123.3c).
     pub tickets: [u8; 4],
+    /// How many times each letter, A first, is on each name sticker (CR 123.6).
+    pub letters: [[u8; 26]; 3],
+    /// The power and the toughness on each of the two stickers from [`FIRST_SIZE`] on (CR 123.8).
+    pub sizes: [[u8; 2]; 2],
+}
+
+/// The number of a sheet's first sticker of a power and toughness.
+pub const FIRST_SIZE: u8 = 8;
+
+/// How many times each letter of the alphabet is in `word`.
+pub fn letters(word: &str) -> [u8; 26] {
+    let mut out = [0; 26];
+    for c in word.bytes().filter(u8::is_ascii_alphabetic) {
+        if let Some(n) = out.get_mut(usize::from(c.to_ascii_uppercase() - b'A')) {
+            *n += 1;
+        }
+    }
+    out
+}
+
+/// What `COUNT_STICKERS` counts, in one word: what in the high byte, a number of its own in the low one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measure {
+    /// The name stickers on an object.
+    Names,
+    /// The name stickers on it with that many letters or more.
+    NamesOver(u8),
+    /// The name stickers on it with that many letters or fewer.
+    NamesUnder(u8),
+    /// How often the letter at that place of the alphabet is on the name stickers on it.
+    Letter(u8),
+    /// How many of A, E, I, O, U and Y are on one name sticker.
+    Vowels,
+    /// The total power on the stickers of a power and toughness on what a player controls.
+    Power,
+    /// Their total toughness.
+    Toughness,
+}
+
+impl Measure {
+    /// The word of the op.
+    pub const fn code(self) -> u16 {
+        match self {
+            Measure::Names => 0,
+            Measure::NamesOver(n) => 0x100 | n as u16,
+            Measure::NamesUnder(n) => 0x200 | n as u16,
+            Measure::Letter(c) => 0x300 | c as u16,
+            Measure::Vowels => 0x400,
+            Measure::Power => 0x500,
+            Measure::Toughness => 0x600,
+        }
+    }
+
+    /// The measure of the word `w`.
+    pub const fn of(w: u16) -> Option<Self> {
+        let n = w as u8;
+        Some(match w >> 8 {
+            0 => Measure::Names,
+            1 => Measure::NamesOver(n),
+            2 => Measure::NamesUnder(n),
+            3 => Measure::Letter(n),
+            4 => Measure::Vowels,
+            5 => Measure::Power,
+            6 => Measure::Toughness,
+            _ => return None,
+        })
+    }
+
+    /// What sticker `number` of `sheet` adds to the count.
+    pub fn adds(self, sheet: &Sheet, number: u8) -> u32 {
+        let on = sheet.letters.get(usize::from(number));
+        let size = number.checked_sub(FIRST_SIZE).map(usize::from);
+        let size = size.and_then(|i| sheet.sizes.get(i));
+        let long = |on: &[u8; 26]| on.iter().map(|&n| u32::from(n)).sum::<u32>();
+        match self {
+            Measure::Names => u32::from(on.is_some()),
+            Measure::NamesOver(n) => u32::from(on.is_some_and(|x| long(x) >= u32::from(n))),
+            Measure::NamesUnder(n) => u32::from(on.is_some_and(|x| long(x) <= u32::from(n))),
+            Measure::Letter(c) => on
+                .and_then(|x| x.get(usize::from(c)))
+                .map_or(0, |&n| n.into()),
+            Measure::Vowels => on.map_or(0, |x| {
+                let there = |v: &&u8| x.get(usize::from(**v - b'A')).is_some_and(|&n| n != 0);
+                b"AEIOUY".iter().filter(there).count() as u32
+            }),
+            Measure::Power => size.map_or(0, |s| s[0].into()),
+            Measure::Toughness => size.map_or(0, |s| s[1].into()),
+        }
+    }
 }
 
 impl Sheet {

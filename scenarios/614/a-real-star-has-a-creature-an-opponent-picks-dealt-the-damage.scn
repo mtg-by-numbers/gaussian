@@ -1,0 +1,66 @@
+# p1 activates the Star (db121503) and has p3 choose the target: p1's own Bear. p1 chooses p2's Student as the source. Its 3 damage to p1 is
+# dealt to the Bear (CR 614.9), and the next 3 to p1.
+scenario a-real-star-has-a-creature-an-opponent-picks-dealt-the-damage
+cites 614.9 609.7a
+source cr-rule 614.9
+seats 4
+format commander
+tag replacement redirection damage target oracle multiplayer
+def "Five Star" oracle db121503-8a34-498a-829c-72c33798369b
+def "Fire Student" oracle 17ed18cf-33e5-4861-8a36-8f7bb91971f9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Five Star" as @c
+card p1 battlefield "White Land" x 3
+card p1 battlefield "Moss Bear" as @b1
+card p3 battlefield "Moss Bear" as @b3
+card p2 battlefield "Fire Student" as @student
+card p2 battlefield "Red Land" x 16
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @c
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+p3 choose @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @student
+p2 activate @student target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+zone @b1 graveyard
+zone @b3 battlefield
+
+[actions]
+p2 activate @student target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 37

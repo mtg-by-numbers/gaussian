@@ -284,6 +284,7 @@ fn play_shape_ok(args: &[Arg]) -> bool {
                 || w == "suspend"
                 || w == "foretell"
                 || w == "plot"
+                || w == "given-plot"
                 || w == "end-effect"
                 || w == "unlock-left"
                 || w == "unlock-right"

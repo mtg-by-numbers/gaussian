@@ -88,7 +88,7 @@ fn undone_whole(rest: &str) {
 }
 
 /// [`undone_whole`] of any game.
-fn undone_game(text: &str) {
+pub(super) fn undone_game(text: &str) {
     let sc = dsl::parse(text).expect("the scenario parses");
     let Some((mut e, acts, wants)) = game(&sc) else {
         return;

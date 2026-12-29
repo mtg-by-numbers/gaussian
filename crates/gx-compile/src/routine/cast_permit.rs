@@ -6,6 +6,7 @@
 //! | `MayPlayThisTurn(Moved(k) \| MovedWhere(k, f), cast_only)` after a mill `k` | `PERMIT o, ctx.controller, #i` for each card the mill put in a graveyard that passes `f` | 305.1, 601.3, 701.17a |
 //! | `Library::MayPlayLinked { link, until, cast_only, owned }` | `LINKED_SET s0, #link`; for each card (that the controller owns, when `owned`) `PERMIT o, ctx.controller, #i` | 607.2a, 305.1, 601.3, 611.2a |
 //! | `PlayGrant(x)` | `PERMIT o, seat, #i` for each card of the set (a move's, or one an `ExileUntil` or a pick kept), `i` the permission in `Compiled::permits` | 601.3, 611.2a |
+//! | the same for one of them, [`Permit::one`] | one mark on each card, all of one row and in one batch | 601.3 |
 //! | the same over the cards exiled with the source | one `PERMIT ctx.self, seat, #i` with [`Permit::exiled_with`]: cards exiled later in the turn are covered too; one card of them, [`Permit::one`] | 607.2a, 611.2c, 601.3 |
 //! | `ExiledGains(set, Look)` | `LOOK_AT o, ctx.controller` for each card of the set | 406.3 |
 //! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
@@ -151,15 +152,23 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if let Some((link, rest)) = super::linked::picked(&x.cards) {
         return grant_exiled_with(&x.play, &x.cards, row, (link, &rest), c, t);
     }
-    // Each `PERMIT` would be a permission of its own.
+    // The marks of one permission for one of several cards are of one batch: `PERMIT` looks for the
+    // first of its rows that no card has yet, and finds the same one for each of them.
     if row.one {
-        return Err("engine:play permission for a number of cards".into());
+        use super::results::{fact::MILLED, facts, read};
+        // Of cards in graveyards the engine knows by which permission a spell is cast, and not a land played.
+        let known = |k| row.cast_only || facts(k, t) & MILLED == 0;
+        if t.batched || !read(&x.cards).is_some_and(|r| known(r.k)) {
+            return Err("engine:play permission for a number of cards".into());
+        }
     }
     // CR 611.2a: a permission for the source is for the card the cost put into exile, nowhere else.
     if x.cards == ObjSet::One(ObjRef::SourceBecame) && t.became != gx_ir::filter::Zone::Exile {
         return Err("engine:permission for a source not in exile".into());
     }
-    let i = made(row, c)?;
+    // Wrong compile (scenario mutant, CR 601.3): each of them may be played.
+    let one = row.one && !crate::toggle::on("one-of-moved-cards-is-each");
+    let i = made_for(Permit { one, ..row }, c)?;
     // Wrong compile (scenario mutant, CR 601.3): the controller may play them, whoever the text names.
     let who = if crate::toggle::on("play-grant-to-the-controller") {
         super::value::player(&gx_ir::filter::PlayerRef::You, t)?

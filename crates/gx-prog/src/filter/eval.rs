@@ -244,20 +244,18 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         // CR 601.2a, 707.10: the cast-from fact of the facts word.
         atom::WAS_CAST => Some((i16::from(c.was_cast), 1)),
         // CR 508.1b, 506.4c: the player, or a planeswalker that player controls.
-        atom::ATTACKING_SEAT_OR_WALKER => Some((
-            if a.value == i16::from(defender::OTHER) {
-                defender::other_or_walker(c.defender)
-            } else {
-                defender::seat_or_walker(c.defender)
-            },
-            1,
-        )),
+        atom::ATTACKING_SEAT_OR_WALKER if a.value == i16::from(defender::OTHER) => {
+            Some((defender::other_or_walker(c.defender), 1))
+        }
+        atom::ATTACKING_SEAT_OR_WALKER => Some((defender::seat_or_walker(c.defender), 1)),
         // CR 509.1g, 509.1h, 509.2, 603.2, 608.2h: candidate is blocked by, or blocks, the
-        // ability's source, or blocks the object, or attacks the player, the event names.
+        // ability's source, or blocks the object, or attacks the player, the event names, or
+        // attacks the player the source chose (607.2d).
         atom::BLOCKED_BY_SOURCE
         | atom::BLOCKING_SOURCE
         | atom::BLOCKING_EVENT_OBJECT
-        | atom::ATTACKING_EVENT_PLAYER => {
+        | atom::ATTACKING_EVENT_PLAYER
+        | atom::ATTACKING_CHOSEN_PLAYER => {
             Some((i16::from(c.blocked_by & super::blocked_by::SOURCE != 0), 1))
         }
         // CR 509.1g, 509.1h, 509.2, 115.3: candidate is blocked by, or blocks, earlier

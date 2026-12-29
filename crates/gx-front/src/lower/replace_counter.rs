@@ -17,12 +17,10 @@ use super::{Refusal, args, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::arith::{DistinctProp, Expr, History};
+use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::{Cmp, Value as Num};
-
-/// The counter-pool id of the +1/+1 counter (`gx_view::sba_cand::counter::PLUS_ONE`).
-const PLUS_ONE: u8 = 1;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -37,7 +35,7 @@ fn has_counter(c: &Value) -> bool {
         && matches!(
             super::counter::filter(args(f)),
             Ok(Filter::Counters {
-                kind: PLUS_ONE,
+                kind: Counter::PlusOne,
                 cmp: Cmp::Gt,
                 value: Num::Fixed(0)
             })
@@ -123,7 +121,7 @@ pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
             objects: Filter::AllOf(vec![
                 Filter::SameObject(ObjRef::Source),
                 Filter::Counters {
-                    kind: PLUS_ONE,
+                    kind: Counter::PlusOne,
                     cmp: Cmp::Gt,
                     value: Num::Fixed(0),
                 },

@@ -9,7 +9,6 @@
 
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
-use crate::lower::counter::counter_id;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::casting::AltCost;
 use gx_ir::cda::{Cda, CdaChange};
@@ -56,7 +55,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     Some(crate::lower::casting::alternative(cost).map(|c| {
         let time = Counter::Time;
         let has_time = Filter::Counters {
-            kind: counter_id(time),
+            kind: time,
             cmp: Cmp::Ge,
             value: Num::Fixed(1),
         };

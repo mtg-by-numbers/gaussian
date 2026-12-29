@@ -34,6 +34,42 @@ pub(in crate::control::cast) fn begin(burn: u8, price: u16) -> (u8, u16) {
     }
 }
 
+/// Whether `seat` may cast face `face` of its library's card in `slot` as though it had flash, by a permission that
+/// says so of the spells it covers (CR 601.3e): the question of a cast that names such a permission.
+pub(in crate::control::cast) fn flash<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> Result<bool, StepError> {
+    use core::ops::ControlFlow;
+    use gx_prog::player_rule::{kind, permit};
+    use gx_view::derive::{Buffer, ViewId};
+    let prog = cx.env.derive.prog;
+    cx.pull(ViewId::Chars)?;
+    let entry = super::entry_as(cx, seat, (slot, face));
+    let covers = super::each_walk(
+        prog,
+        cx.g,
+        &cx.d.view(),
+        seat,
+        |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE == 0,
+        |g, s| {
+            let flash = super::each_turn::flashes(prog, s);
+            if flash && super::passes_face(prog, g, seat, (card, face), entry, s) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    );
+    Ok(covers.is_break())
+}
+
 /// Whether a permission that grants a keyword is still there for `seat`: read by a wrong engine alone.
 #[cold]
 #[inline(never)]

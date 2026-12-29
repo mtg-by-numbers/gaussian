@@ -18,8 +18,8 @@ use gx_ir::continuous::Duration;
 use gx_ir::effect::{Recipient, SeatAbility};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{
-    BodyAct, BodyOn, BodyStep, MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo,
-    RedirectTo, RiderThen,
+    BodyAct, BodyOn, BodyStep, DamageHow, MadeChange, MadeEvent, MadePrinted, MadeReplacement,
+    MadeTo, RedirectTo, RiderThen, ShieldTextOf,
 };
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
@@ -53,18 +53,22 @@ fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     };
     // The one the row keeps: where the damage goes, whom it was for, else what deals it. The
     // maker is a filter row and needs no place: the shield row keeps it as its source.
-    let dest = match x.change {
-        MadeChange::Redirect(RedirectTo::Target(i)) => Some(Recipient::Target(i)),
-        MadeChange::Redirect(RedirectTo::Object(o)) => Some(Recipient::Objects(ObjSet::One(o))),
-        _ => None,
-    };
+    let dest = destination(x);
     let kept = dest.as_ref().or(to_one).or(from.as_ref());
     let is_kept = |r: &Recipient| kept.is_some_and(|k| same(k, r));
     let two = || Refusal::from("engine:replacement names two objects");
+    // The chosen source has the place of the maker where the row keeps another object already.
+    let apart = x.chosen.is_some() && from.as_ref().is_some_and(|o| !is_kept(o));
+    if apart && needs_maker(x) {
+        return Err("engine:replacement names two objects and its maker".into());
+    }
+    // CR 615.5: the effect table of the ability names the text's routine, as that of one that is printed does.
+    let run = x.then.as_ref().map(|_| given_part(t)).transpose()?;
     let mut pf = c.made_filters(t.st);
+    pf.run = run;
     let source = match &from {
         // It may stand for an object that is gone (CR 609.7a).
-        Some(o) if is_kept(o) && x.chosen.is_some() => filter::SHIELD_SOURCE,
+        Some(_) if x.chosen.is_some() => filter::SHIELD_SOURCE,
         Some(o) if is_kept(o) => filter::SELF,
         Some(_) => return Err(two()),
         None => pf.made_source(sources, *kind == DamageClass::Combat)?,
@@ -86,15 +90,83 @@ fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         (None, MadeTo::Named(to)) => Some(to.clone()),
         (None, MadeTo::Described { .. }) => None,
     };
+    let mut def = rewrite(x, *kind)?;
+    if let Some(then) = &x.then {
+        let dealt = !matches!(x.change, MadeChange::Prevent(_));
+        def.routine = crate::replace::body::beside_damage(then, dealt, &mut pf)?;
+    }
     let idx = c.push_shield(ReplDef {
         affected,
         source,
-        ..rewrite(x, *kind)?
+        ..def
     })?;
     let left = match &x.amount {
         Some(n) => next_amount(n, false, c, t)?,
         None => format!("#{SHIELD_ALL}"),
     };
+    let next = t.next;
+    let form = with_chosen(form(x, idx)?, (x, apart), t)?;
+    let op = |o: &str| format!("SHIELD {o}, {left}, #{form}");
+    match keeps {
+        Some(to) => to_each(&to, c, t, op)?,
+        None => t.lines.push(op(&format!("#{SHIELD_NO_RECIPIENT}"))),
+    }
+    t.next = next;
+    Ok(())
+}
+
+/// Whether the row of `x` reads the object that makes it: as what deals the damage of its text, as where the
+/// damage goes, or in what it is for.
+fn needs_maker(x: &MadeReplacement) -> bool {
+    let MadeEvent::Damage { to, .. } = &x.event;
+    x.then.is_some()
+        || x.change == MadeChange::Redirect(RedirectTo::Source)
+        || format!("{to:?}").contains("Source")
+}
+
+/// The body `form` with where the row of `x` has the source just chosen: `apart` from the object it keeps, or in
+/// its place.
+fn with_chosen(
+    form: u16,
+    (x, apart): (&MadeReplacement, bool),
+    t: &mut Text<'_>,
+) -> Result<u16, Refusal> {
+    if apart {
+        return chosen_apart(form, t);
+    }
+    if x.chosen.is_none() {
+        return Ok(form);
+    }
+    Ok(gx_prog::op::with_body_chosen(form).ok_or("engine:replacement chosen source")?)
+}
+
+/// The body `form` that names the register of the source just chosen, one of the last three.
+fn chosen_apart(form: u16, t: &mut Text<'_>) -> Result<u16, Refusal> {
+    let from = t.picked_operand(u8::MAX)?;
+    loop {
+        let r = t.reg()?;
+        if let Some(form) = gx_prog::op::with_body_chosen_reg(form, r) {
+            t.lines.push(format!("LOAD r{r}, {from}"));
+            return Ok(form);
+        }
+    }
+}
+
+/// Where the damage goes in place of its recipient, or, which has the same place in the row, what the text that
+/// follows is about; `None` where the row keeps neither.
+fn destination(x: &MadeReplacement) -> Option<Recipient> {
+    match (x.change, x.then.as_ref().map(|t| t.about)) {
+        (_, Some(ShieldTextOf::Target(i)))
+        | (MadeChange::Redirect(RedirectTo::Target(i)), None) => Some(Recipient::Target(i)),
+        (MadeChange::Redirect(RedirectTo::Object(o)), None) => {
+            Some(Recipient::Objects(ObjSet::One(o)))
+        }
+        _ => None,
+    }
+}
+
+/// The `form` of `SHIELD` for `x` with the definition `idx`.
+fn form(x: &MadeReplacement, idx: u8) -> Result<u16, Refusal> {
     let mut form = u16::from(idx) | ends(&x.until)?;
     if x.once {
         form |= SHIELD_BODY_ONCE;
@@ -102,17 +174,18 @@ fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     if x.amount.is_some() {
         form |= SHIELD_BODY_COUNTED;
     }
-    if x.chosen.is_some() {
-        form = gx_prog::op::with_body_chosen(form).ok_or("engine:replacement chosen source")?;
+    let about = x.then.as_ref().map(|t| t.about);
+    if matches!(about, Some(ShieldTextOf::Target(_))) {
+        form |= gx_prog::op::SHIELD_BODY_FOR_TEXT;
     }
-    let op = |o: &str| format!("SHIELD {o}, {left}, #{form}");
-    match keeps {
-        Some(to) => to_each(&to, c, t, op),
-        None => {
-            t.lines.push(op(&format!("#{SHIELD_NO_RECIPIENT}")));
-            Ok(())
-        }
-    }
+    Ok(form)
+}
+
+/// The next place of the ability's effect table, for the routine of a text that a made replacement has.
+fn given_part(t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let part = crate::effects::next_part(t)? / crate::effects::SLOT;
+    t.copies_given += 1;
+    u8::try_from(part).map_err(|_| "engine:effect count".into())
 }
 
 /// Refuses an effect with one use for `all` the damage of one time. One prevention beside it may be used up by a
@@ -154,9 +227,7 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
     pf.keeps_one = x.it.is_some();
     // CR 614.11: the ability's effect table names the routine; `layout::granted` puts its number in the row.
     if crate::replace::drawn::run(&x.repl).is_some() {
-        let part = crate::effects::next_part(t)? / crate::effects::SLOT;
-        pf.run = Some(u8::try_from(part).map_err(|_| "engine:effect count")?);
-        t.copies_given += 1;
+        pf.run = Some(given_part(t)?);
     }
     crate::replace::row(&x.repl, &mut rows, &mut pf)?;
     let mut form = ends(&x.until)?;
@@ -281,12 +352,22 @@ fn same(a: &Recipient, b: &Recipient) -> bool {
 /// The definition for the change `x` makes to damage of class `dk`, its codes still 0.
 fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
     of_one_time(x.once && x.whole)?;
+    // A text beside damage that is dealt is about one source, whose damage is then one event (CR 615.8).
+    let of_one = x.chosen.is_some() && x.amount.is_none();
+    let has_place = match x.change {
+        MadeChange::Prevent(None) => !x.once || of_one,
+        MadeChange::Edit(DamageHow::Times(1)) => of_one,
+        _ => false,
+    };
+    if x.then.is_some() && !has_place {
+        return Err("engine:text after a replacement that is no prevention".into());
+    }
     let then = match x.change {
         MadeChange::Prevent(then) => then,
         MadeChange::Edit(how) => {
             let def = dmgrepl_any::edit(dk, how)?;
-            // A use that prevents part of the damage or counts it is a shield's own.
-            if x.amount.is_some() || (x.once && def.flags & flags::PREVENTION != 0) {
+            // A use that counts the damage is a shield's own.
+            if x.amount.is_some() {
                 return Err("engine:replacement rewrite of some of the damage".into());
             }
             return Ok(def);
@@ -349,18 +430,25 @@ fn event_ban(x: &SeatAbility, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         (Scope::Players(who), PlayerRef::You) => *who,
         _ => return Err("engine:seat ability".into()),
     };
-    // Wrong compile (scenario mutant `MadeBanForItsMaker`): the players are not read.
+    // Wrong compiles (scenario mutants `MadeBanForItsMaker`, `MadeBanForEveryPlayer`): the players are not read.
     let players = if crate::toggle::on("made-ban-for-its-maker") {
         PlayerSet::One(PlayerRef::You)
+    } else if crate::toggle::on("made-ban-for-every-player") {
+        PlayerSet::All
     } else {
         players
     };
     let mut rows = Vec::new();
-    let own = StaticAbility {
-        scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
-        ..s.clone()
-    };
-    crate::replace::cant::seat_event(&own, &mut rows)?;
+    for change in &s.changes {
+        let own = StaticAbility {
+            scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![change.clone()],
+            ..s.clone()
+        };
+        if !crate::replace::game_end(&own, &mut rows)? {
+            crate::replace::cant::seat_event(&own, &mut rows)?;
+        }
+    }
     // Wrong compile (scenario mutant `MadeBanEndsWithTheTurn`): each ends at the cleanup.
     let ends = if crate::toggle::on("made-ban-ends-with-the-turn") {
         ends(&Duration::EndOfTurn)?

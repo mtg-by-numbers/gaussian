@@ -1,0 +1,50 @@
+# The enchantment leaves with its ability on the stack. The choice is still made, no permanent keeps it, and p1 attacks whom they like
+# (CR 400.7, 608.2b).
+scenario a-real-enchantment-that-left-before-its-choice-bars-no-attack
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer multiplayer combat attack trigger
+def "Slow Barrier" oracle 0caf42f5-abff-48aa-9bbf-df6cba169ef3
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Slow Barrier" as @w
+card p1 battlefield "Plain Ox" as @x
+mana p1 {4}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @w graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @x p2
+offered attack @x p3
+offered attack @x p4

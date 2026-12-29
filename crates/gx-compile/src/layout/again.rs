@@ -145,7 +145,7 @@ fn cause(ev: &TriggerEvent, st: &Subtypes) -> Result<Cause, Refusal> {
     if !plain {
         return Err("engine:extra trigger cause".into());
     }
-    let (on, seat, objects) = event_parts(ev, false)?;
+    let (on, seat, objects) = event_parts(ev, false, st)?;
     let known = matches!(
         on,
         On::Enter

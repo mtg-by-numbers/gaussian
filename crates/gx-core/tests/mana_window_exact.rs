@@ -134,6 +134,7 @@ const TOLL_2: [Check; 1] = [Check {
     pips: pips(2, 0, 0),
     who: Filter::ANY,
     by: Filter::ANY,
+    ..Check::NONE
 }];
 
 struct Book {

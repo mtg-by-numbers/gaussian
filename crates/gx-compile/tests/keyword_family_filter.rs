@@ -100,6 +100,34 @@ fn a_static_scope_refuses() {
     assert!(err.contains("keyword family"), "{err}");
 }
 
+/// A static that changes rules alone may ask its scope for a word: it applies after all that was given or lost (CR
+/// 613.11), which the walk then reads again. One that gives a keyword may not (CR 613.8a).
+#[test]
+fn a_static_scope_asks_for_a_word_where_it_changes_rules() {
+    let st = Subtypes::default();
+    let of = |change| StaticAbility {
+        scope: IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Not(Box::new(Filter::HasFamily(KeywordFamily::Islandwalk))),
+            ]),
+        }),
+        changes: vec![change],
+        cond: None,
+    };
+    let ban = of(Change::Rule(Box::new(gx_ir::rule::Rule::CantAttack)));
+    statics::row(&ban, &st, &mut Vec::new()).expect("a ban on attacks");
+    let gives = of(Change::GrantKeyword(Keyword::Haste));
+    let err = statics::row(&gives, &st, &mut Vec::new()).expect_err("refused");
+    assert!(err.contains("keyword word"), "{err}");
+    let word = Filter::HasFamily(KeywordFamily::Islandwalk);
+    let f = compile_with(&word, Site::SpellTarget, &st, fills::TARGET).expect("target site");
+    assert_eq!(f.asked_words(), 1 << family::word::ISLANDWALK);
+    assert_ne!(f.chars_reads & gx_prog::op::spec::chars_field::CHARS_ABILITIES, 0);
+}
+
 /// The commander whose only refusal was "another spell that has convoke"
 /// compiles to a trigger row whose subject filter reads the family.
 #[test]

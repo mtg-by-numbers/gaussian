@@ -3,6 +3,8 @@
 //! 118.3): they are picked in one list ([`list`]) and move as one batch (CR 603.2c,
 //! 603.10a, D4).
 //!
+//! Several parts that one action pays go the same way, with the source where they take it: [`together`].
+//!
 //! Left as they were, an object at a time: a part that taps, puts or takes counters, and
 //! `spell_legs::PUT_FROM_HAND_TOP`, whose picks are also the order of the cards.
 //!
@@ -15,24 +17,29 @@
 //!
 //! Cost: a part that takes one object pays one compare.
 
-use gx_prog::part::{Takes, To};
+use gx_prog::part::{Does, Takes, To};
 use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_view::derive::ViewId;
 
 use super::super::super::choose::several as list;
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::step::Proposed;
+use super::super::super::step::{self, Proposed};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::super::{frame_ability, xcost};
-use super::{PART, Who, chosen_leg, dropped_pays, event, evidence, fit_set, kw, power_x, who};
+use super::super::{SLOT_WORDS, frame_ability, xcost};
+use super::{
+    PART, Who, chosen_leg, dropped_pays, event, evidence, fit_set, fits, kw, power_x, together, who,
+};
 
-/// Whether leg `l` moves two objects or more, each of the player's choice.
+/// Whether leg `l` moves or shows two objects or more, each of the player's choice.
 pub(in crate::control) fn takes_several(l: &Leg) -> bool {
     let p = l.part();
-    p.takes == Takes::Pick && p.gives() && p.to != To::Library && l.n > 1
+    // CR 701.20a: a card that is shown stays, so the list holds what is picked already.
+    let one = p.does == Does::Show && !gx_state::mutant::on("card-is-shown-twice");
+    p.takes == Takes::Pick && (p.gives() || one) && p.to != To::Library && l.n > 1
 }
 
 /// Opens the pick list of leg `l` over the activation `f`, before the first pick, and says
@@ -69,7 +76,17 @@ pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     si: usize,
 ) -> Result<(), StepError> {
     let ab = frame_ability(cx, f).ok_or(StepError::BadFrame(f.at))?;
-    let leg = xcost::at_costs(cx, f, &ab, move |cx, ab| chosen_leg(cx, f, ab));
+    let (acts, leg) = xcost::at_costs(cx, f, &ab, move |cx, ab| {
+        let i = cx.read(usize::from(f.at) + PART, 1) as usize & 15;
+        let Some(legs) = together::action(ab, i) else {
+            return (Ok(false), chosen_leg(cx, f, ab));
+        };
+        let w = who(cx, f, ab);
+        (together::after(cx, at, w, legs).map(|()| true), None)
+    });
+    if acts? {
+        return Ok(());
+    }
     let Some((l, _)) = leg else {
         return Err(StepError::BadFrame(f.at));
     };
@@ -117,7 +134,7 @@ pub(in crate::control) fn deliver<
 ) -> Result<(), StepError> {
     let ab = frame_ability(cx, f).ok_or(StepError::BadFrame(f.at))?;
     let set = list::picked(cx, usize::from(picks.at));
-    xcost::at_costs(cx, f, &ab, move |cx, ab| pay(cx, f, ab, &set))
+    xcost::at_costs(cx, f, &ab, move |cx, ab| pay(cx, f, ab, Some(&set))).map(|_| ())
 }
 
 /// After a player left in the middle of a payment (CR 104.3a, 800.4a): what the open pick list on top
@@ -146,6 +163,11 @@ pub(in crate::control) fn departed<
     let at = usize::from(top.at);
     cx.pull(ViewId::Chars)?;
     let stays = xcost::at_costs(cx, f, &ab, |cx, ab| -> Result<bool, StepError> {
+        // One list for several parts is asked anew.
+        let i = cx.read(usize::from(f.at) + PART, 1) as usize & 15;
+        if together::action(ab, i).is_some() {
+            return Ok(false);
+        }
         let (l, _) = chosen_leg(cx, f, ab).ok_or(StepError::BadFrame(f.at))?;
         // A list by total power counts what each creature had when it was picked.
         if spell_legs::taps_power(l.kind) {
@@ -169,35 +191,64 @@ pub(in crate::control) fn departed<
     cx.set(part, 1, leg)
 }
 
-/// [`deliver`] with the ability as its cost stage reads it.
-fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Pays the part the frame is at, and those that one action pays with it ([`together`]), and says whether
+/// anything was paid: with what the pick list on top holds, `set`, and with the source where they take it.
+/// With no `set` no list is open.
+pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
-    set: &SlotSet,
-) -> Result<(), StepError> {
-    let (l, part) = chosen_leg(cx, f, ab).ok_or(StepError::BadFrame(f.at))?;
+    set: Option<&SlotSet>,
+) -> Result<bool, StepError> {
+    let at = usize::from(f.at) + PART;
+    let part = cx.read(at, 1) as u8 & 15;
+    let i = usize::from(part);
+    let one = ab.costs.get(i..=i);
+    let legs = together::action(ab, i).or(one);
+    let legs = legs.ok_or(StepError::BadFrame(f.at))?;
     cx.pull(ViewId::Chars)?;
+    let (w, by) = (who(cx, f, ab), event::by(cx, f, ab));
+    // Each object with a part that may take it: where two may, both send it to the same place.
+    let picks = |l: &&Leg| l.part().picked();
+    let of = |cx: &mut Ctx<'_, '_, J, L, G, C>, si: usize| {
+        let mut fit = legs.iter().filter(picks);
+        let first = fit.clone().next();
+        fit.find(|l| legs.len() == 1 || fits(cx, l, w, si))
+            .or(first)
+    };
+    let set = set.copied();
+    let picked = set.unwrap_or([0; SLOT_WORDS]);
     // CR 400.7j: the numbers the leg records are the objects' as they are paid.
-    for si in members(set, 0) {
-        power_x::record_paid(cx, f, ab, &l, si)?;
+    for si in members(&picked, 0) {
+        let Some(l) = of(cx, si) else {
+            continue;
+        };
+        power_x::record_paid(cx, f, ab, l, si)?;
         if l.part().records() {
             power_x::record(cx, f, si, l.kind)?;
         }
     }
-    let (mut n, by) = (0, event::by(cx, f, ab));
-    for si in members(set, 0) {
-        n = event::stage(cx, n, (l.kind, l.n), si, by)?;
+    let mut n = 0;
+    for si in members(&picked, 0) {
+        if let Some(l) = of(cx, si) {
+            n = event::stage(cx, n, (l.kind, l.n), si, by)?;
+        }
+    }
+    for l in legs.iter().filter(|l| l.part().gives_source()) {
+        if let Some(ev) = event::paying(cx, (l.kind, l.n), ObjRef::from_u32(by.src), by) {
+            step::stage(cx, n, ev)?;
+            n += 1;
+        }
     }
     let moves = n;
-    if l.kind == spell_legs::COLLECT_EVIDENCE {
-        let seat = who(cx, f, ab).0;
-        n = evidence::collected(cx, n, seat)?;
+    if legs.iter().any(|l| l.kind == spell_legs::COLLECT_EVIDENCE) {
+        n = evidence::collected(cx, n, w.0)?;
     }
     // `run` found room for the next leg's index before it opened the list.
-    let at = usize::from(f.at) + PART;
-    cx.set(at, 1, u64::from((part & 15) + 1))?;
-    cx.pop()?;
+    cx.set(at, 1, u64::from(part) + legs.len() as u64)?;
+    if set.is_some() {
+        cx.pop()?;
+    }
     if list::move_all(cx, f.at, n)? == Proposed::Done(u16::from(n > moves)) {
         for i in 0..moves {
             let Some(&ev) = cx.env.staged.get(i) else {
@@ -205,12 +256,15 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             // CR 614.17c: nothing was paid, so the part asks again.
             if !dropped_pays(cx, &ev)? {
-                return cx.set(at, 1, u64::from(part & 15));
+                cx.set(at, 1, u64::from(part))?;
+                return Ok(false);
             }
         }
     }
-    for si in members(set, 0) {
-        power_x::record_became(cx, f, ab, &l, si)?;
+    for l in legs.iter().filter(picks) {
+        for si in members(&picked, 0) {
+            power_x::record_became(cx, f, ab, l, si)?;
+        }
     }
-    Ok(())
+    Ok(true)
 }

@@ -1,0 +1,73 @@
+# p1 casts the Palm (dc5dffc8) and chooses p2's Student. The Box of p3 is another source and deals its 1 damage. The 3 damage of the Student
+# is prevented and the Palm deals 3 to p2 right after, with nothing on the stack (CR 615.5). The next time the Student deals 3 (CR 615.8).
+scenario a-real-instant-prevents-the-next-time-of-one-source-and-deals-it-back
+cites 615.5 609.7a
+source cr-rule 615.5
+seats 4
+format commander
+tag prevention damage oracle multiplayer
+def "Straight Palm" oracle dc5dffc8-fac5-4956-bac4-1ad2cc16f6be
+def "Fire Student" oracle 17ed18cf-33e5-4861-8a36-8f7bb91971f9
+def "Dart Box" oracle c29a04ab-4e14-45d8-a993-3fffd0e2f6eb
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 hand "Straight Palm" as @t
+card p1 battlefield "White Land"
+card p1 battlefield "Red Land"
+card p2 battlefield "Fire Student" as @student
+card p2 battlefield "Red Land" x 16
+card p3 battlefield "Dart Box" as @box
+card p3 battlefield "Red Land" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @student
+p2 pass
+p3 activate @box target p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 39
+life p3 40
+
+[actions]
+p2 activate @student target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p1 39
+life p2 37
+
+[actions]
+p2 activate @student target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 36
+life p2 37

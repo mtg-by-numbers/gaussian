@@ -15,7 +15,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer;
 
 use super::attack::Scan;
-use super::checks::{self, Defending};
+use super::checks::Defending;
 use super::require::Pref;
 use super::{SlotSet, TARGET_OBJ, Unit, members, ty};
 use crate::control::{Ctx, GameStore, player_rules};
@@ -128,7 +128,7 @@ impl WithOne {
         let live = cx.live_mask();
         let mut to = |cx: &mut Ctx<'_, '_, J, L, G, C>, s: u8, d: Defending, t: u32| {
             if scan.active.may_attack(cx, u, d)
-                && checks::is_zero(&scan.active.attack_cost(u, d))
+                && scan.active.attack_cost(cx, u, d).free()
                 && let Some(x) = out.get_mut(usize::from(s))
             {
                 *x = (*x).min(best.saturating_sub(p.map_or(0, |p| p.obeyed(t))));

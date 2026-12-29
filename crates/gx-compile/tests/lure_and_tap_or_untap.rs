@@ -95,6 +95,7 @@ fn must_be_blocked_by_all_compiles_to_lure_require_across_supported_scopes() {
                 pips: [0; 8],
                 who: ProgFilter::ANY,
                 by: ProgFilter::ANY,
+                ..Check::NONE
             }],
             "{ir_scope:?}"
         );

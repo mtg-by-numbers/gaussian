@@ -217,6 +217,20 @@ pub enum KeywordAct {
     OpenAttraction(PlayerRef),
     /// The player rolls to visit their Attractions (CR 701.52a).
     RollToVisit(PlayerRef),
+    /// The ability's source keeps this choice, in place of the last one: what its static abilities
+    /// read as the last chosen value (CR 607.2d). One that has left keeps nothing (CR 400.7).
+    KeepChosen(KeptChoice),
+}
+
+/// What [`KeywordAct::KeepChosen`] keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KeptChoice {
+    /// A player.
+    Player(PlayerRef),
+    /// The word at this place of the two offered.
+    Word(u8),
+    /// The card name the instruction before chose.
+    Name,
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

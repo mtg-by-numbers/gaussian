@@ -71,11 +71,11 @@ pub(crate) fn static_word(of: &KeywordsOf, st: &Subtypes) -> Result<u64, Refusal
         [
             Filter::Type(CardType::Creature),
             Filter::Counters {
-                kind: kind @ 1..=0xFE,
+                kind,
                 cmp: Cmp::Gt,
                 value: Value::Fixed(0),
             },
-        ] => *kind,
+        ] if *kind != gx_ir::effect::Counter::EachKind => crate::routine::counter::of(*kind, st)?,
         _ => return Err(no()),
     };
     let place = match zone {

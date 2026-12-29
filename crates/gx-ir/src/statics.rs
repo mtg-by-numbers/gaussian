@@ -264,6 +264,8 @@ pub enum StaticCond {
     },
     /// At least `n` cards in the static's controller's library (CR 611.3a, 401.3).
     LibraryAtLeast(u8),
+    /// At least `n` unspent mana of the static's controller (CR 611.3a, 106.4).
+    UnspentAtLeast(u8),
     /// At least `n` card types among the cards exiled with the source under `link` (CR 611.3a, 607.2a,
     /// 205.2a).
     LinkedTypes {
@@ -391,18 +393,19 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
     }
 }
 
-/// The terms of a [`Change::CastEnters`] as bits, in the order heard, tapped, with a finality counter, exiled.
+/// The terms of a [`Change::CastEnters`] as bits, in the order with flash, heard, tapped, with a finality counter, exiled.
 fn enters_terms(c: &Change) -> i32 {
     let Change::CastEnters {
         tapped,
         finality,
         exiled,
         heard,
+        flash,
     } = c
     else {
         return 0;
     };
-    [*heard, *tapped, *finality, *exiled]
+    [*flash, *heard, *tapped, *finality, *exiled]
         .iter()
         .fold(0, |n, b| n << 1 | i32::from(*b))
 }

@@ -195,7 +195,7 @@ fn collect_hand_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// in the program the play-land and turn-face-up actions as before;
 /// otherwise those merged with the hand's suspend, foretell and plot actions
 /// by code (a slot's suspend code, action 4, sorts before its foretell code,
-/// action 5, and its plot code, action 6).
+/// action 5, and its plot codes, actions 6 and 10).
 pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -225,11 +225,14 @@ fn list_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (suspend, foretell, plot, rooms, paid): (bool, bool, bool, bool, bool),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let walk = if suspend || foretell || plot {
+    let mut walk = if suspend || foretell || plot {
         collect_hand_special(cx, seat)
     } else {
         crate::control::cast::SlotWalk::empty()
     };
+    if cx.env.derive.prog.plots_from_top() {
+        super::plot::add_top(cx, seat, &mut walk)?;
+    }
     let rooms = rooms && super::room::timed(cx, seat) && super::room::has_candidate(cx, seat);
     if walk.is_empty() && !rooms && !paid {
         return plain(cx, seat, stack_empty, sink);
@@ -257,17 +260,22 @@ fn list_special_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let mut mine = [0u32; HELD];
     let mut n = 0;
     let mut pot = None;
+    let given = cx.env.derive.prog.plots_from_top();
     while let Some(slot) = walk.pop() {
         for (on, action) in [
             (suspend, land::action::SUSPEND),
             (foretell, land::action::FORETELL),
             (plot, land::action::PLOT),
+            (given, land::action::GIVEN_PLOT),
         ] {
             let ok = on
                 && match action {
                     land::action::SUSPEND => cost_now(cx, seat, slot, &mut pot)?.is_some(),
                     land::action::FORETELL => super::foretell::now(cx, seat, slot, &mut pot)?,
-                    _ => super::plot::now(cx, seat, slot, &mut pot)?,
+                    _ => {
+                        let given = action == land::action::GIVEN_PLOT;
+                        super::plot::now(cx, seat, (slot, given), &mut pot)?
+                    }
                 };
             if ok {
                 let at = mine.get_mut(n).ok_or_else(full)?;

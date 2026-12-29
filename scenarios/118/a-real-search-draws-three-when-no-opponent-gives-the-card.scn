@@ -1,0 +1,37 @@
+# 12c78cc4-7fbe-4639-bef7-bf959a0d6d68 exiles a card of the library, and each opponent declines. The card
+# stays in exile, and the caster draws three.
+scenario a-real-search-draws-three-when-no-opponent-gives-the-card
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag search choice exile draw oracle multiplayer
+def "Stand-in Offer" oracle 12c78cc4-7fbe-4639-bef7-bf959a0d6d68
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Offer" as @s
+card p1 library "Stand-in Red" as @x
+tape shuffle p1 6 5 4 3 2 1
+mana p1 {C}{C}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p2 choose 0
+p3 choose 0
+p4 choose 0
+
+[expect]
+zone @x exile
+count p1 hand 3

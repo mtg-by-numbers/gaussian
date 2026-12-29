@@ -91,14 +91,13 @@ pub fn flashback(prog: &dyn crate::ce::part::Program, spill: &[u8], e: &ChEntry)
     })
 }
 
-/// The keywords an effect gave the object of `e` that no signature bit holds, as `Program::words`
-/// (CR 113.10, 613.1f).
-#[cold]
-#[inline(never)]
-pub fn words(prog: &dyn crate::ce::part::Program, spill: &[u8], e: &ChEntry) -> u16 {
-    routines(spill, e.spill, e.granted)
-        .filter_map(|r| prog.granted_static(r))
-        .fold(0, |m, g| m | g.words)
+/// The keywords that no signature bit holds of the record `(kind, word)` of what an object was given, as
+/// `Program::words` (CR 113.10, 613.1f).
+pub(super) fn words(prog: &dyn crate::ce::part::Program, (kind, word): (u8, u16)) -> u16 {
+    if kind != chars_spill_kind::GRANTED_TRIGGER {
+        return 0;
+    }
+    prog.granted_static(word).map_or(0, |g| g.words)
 }
 
 /// The byte at `at` of a 16-byte `ChSpill` entry; 0 past its end.
@@ -916,6 +915,49 @@ pub fn landwalks(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u8>
     chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_LANDWALK)
         .map(|(_, byte)| byte as u8)
+}
+
+/// The landwalk bytes of the abilities that the object of `e` has now, added up by `f` ([`each_landwalk`]).
+/// `spill` is the view's `chars_spill`.
+#[inline]
+pub fn landwalks_now(prog: &dyn derive::Program, spill: &[u8], e: &ChEntry, f: impl FnMut(u8)) {
+    each_landwalk(prog, super::abilities::Given::Pool(spill), e, f);
+}
+
+/// Hands `f` the landwalk byte of each ability of the object of `e`: the one of its face while it has its abilities,
+/// and those it was given, which stay when they came after it lost the others (CR 702.14a, 613.1f, 613.7, 113.10c).
+/// None once it lost landwalk. What blocks it and what asks whether it has one read them here.
+pub(super) fn each_landwalk(
+    prog: &dyn derive::Program,
+    given: super::abilities::Given<'_>,
+    e: &ChEntry,
+    mut f: impl FnMut(u8),
+) {
+    use super::{ch_flag, kw};
+    use crate::ce::part::copy_val;
+    let lost = super::abilities::lost_words(e);
+    // The keyword bit is gone too where every ability is.
+    if super::keywords(e) & kw::LANDWALK == 0 && (lost || e.flags & ch_flag::LOST_ALL == 0) {
+        return;
+    }
+    let face = copy_val::face(e.copy);
+    if !lost && face & copy_val::PROFILE == 0 {
+        let card = copy_val::card(e.copy);
+        let walk = prog
+            .face(card, super::printed_face(prog, card, face))
+            .landwalk;
+        if walk != 0 {
+            f(walk);
+        }
+    }
+    if gx_state::mutant::on("granted-landwalk-ignored") {
+        return;
+    }
+    given.each(e, |(kind, byte)| {
+        if kind == chars_spill_kind::GRANTED_LANDWALK {
+            f(byte as u8);
+        }
+    });
 }
 
 /// The colour byte and the card types of every "hexproof from [quality]" granted in the committed

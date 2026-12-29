@@ -62,7 +62,7 @@ impl Ready {
 }
 
 /// [`prepare`] of the cast a player with priority chose, with the permission it uses up (CR 601.3). An
-/// effect that has a player cast a card in exile as it resolves uses none.
+/// effect that has a player cast a card as it resolves uses none.
 pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -71,12 +71,22 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Changed in place: a `Ready` is too large to be taken out of the result and put back for each cast.
     let mut made = prepare(cx, seat, arg);
     if let Ok(r) = &mut made
-        && r.from == crate::exec::zone_code::EXILE
+        && super::origin::permit::may_be_by(r.from, faces::split(arg).2, in_own_yard(cx, seat, r))
     {
         let how = (r.cast_as, r.price, r.flags & super::flag::FREE != 0);
         r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how));
     }
     made
+}
+
+/// Whether the card that `seat` casts by `r` is in their own graveyard.
+fn in_own_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    r: &Ready,
+) -> bool {
+    let slot = cx.g.regions().slots.get(usize::from(r.obj.slot));
+    slot.is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)))
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -122,9 +132,10 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);
     let (incarnation, obj) = (s.incarnation, slot);
+    let top = cast_as == super::origin::TOP && burn == 0 && price & super::price::GAINS_HASTE == 0;
     // CR 601.3c: whether the cast needs the card's own flash-for permission,
     // read before the card moves.
-    let flags = flags | super::flash_for::begin_flag(cx, seat, (slot, face))?;
+    let flags = flags | super::flash_for::begin_flag(cx, seat, (slot, face), top)?;
     let obj = ObjRef {
         slot: obj,
         incarnation,

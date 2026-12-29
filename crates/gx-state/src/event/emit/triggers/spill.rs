@@ -36,7 +36,7 @@ mod kept;
 pub use ability::{AbilityImage, lki_awaits, lki_row_ability};
 pub use attached::{
     FIGHTS, MAX_ATTACHED, MAX_BLOCKING, combat_blocked_by, lki_row_attached, lki_row_blocked_by,
-    lki_row_blocking, lki_row_objects_retarget,
+    lki_row_blocking, lki_row_objects_retarget, lki_row_stickers,
 };
 pub use attacking::{
     attacked_kept_unread, combat_attacked, lki_row_attacked, lki_row_attacked_retarget,
@@ -77,6 +77,9 @@ pub(in crate::event::emit) struct Spills {
     /// A creature that departs from a combat (`spills_blocking`), and how many it fought are kept.
     fighter: u32,
     pub(super) nblk: u16,
+    /// The departing object whose stickers are kept (`spills_stickers`), and how many it has.
+    worn: u32,
+    pub(super) nstickers: u8,
 }
 
 impl Spills {
@@ -94,6 +97,8 @@ impl Spills {
         natt: 0,
         fighter: 0,
         nblk: 0,
+        worn: 0,
+        nstickers: 0,
     };
 }
 
@@ -191,6 +196,7 @@ pub(super) fn entries_for(facts: Option<u64>, s: &Spills) -> usize {
         + usize::from(s.nspell)
         + attached::entries(s.natt)
         + usize::from(s.nblk).div_ceil(CELLS_PER_ENTRY)
+        + usize::from(s.nstickers).div_ceil(CELLS_PER_ENTRY)
 }
 
 /// Most words a spell's image takes: 8 entries of three, X and the flags, the

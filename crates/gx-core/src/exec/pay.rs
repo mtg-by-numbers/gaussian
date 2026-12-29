@@ -150,7 +150,8 @@ pub(crate) const SCALE_ON: u16 = 0x8000;
 const J: u16 = 1 << 15;
 
 /// `ab` with its mana cost paid `n` times (CR 702.24a); `None` when a pip
-/// passes what a cost can hold, a payment no one can make.
+/// passes what a cost can hold, a payment no one can make. No time at all, a cost of energy alone takes
+/// none, so a player with none can pay it (CR 118.5, 107.14).
 pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
     let n = if gx_state::mutant::on("pay-scale-ignored") {
         1
@@ -161,7 +162,12 @@ pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
     for p in &mut cost {
         *p = u8::try_from(u32::from(*p).checked_mul(n)?).ok()?;
     }
-    Some(Ability { cost, ..ab })
+    let energy = |l: &gx_prog::spell::Leg| l.part().does == gx_prog::part::Does::Energy;
+    // Engine point (CR 118.5): wrong, a payment of no energy is not offered to a player with none.
+    let none =
+        n == 0 && ab.costs.iter().all(energy) && !gx_state::mutant::on("no-energy-asks-for-some");
+    let costs = if none { &[] } else { ab.costs };
+    Some(Ability { cost, costs, ..ab })
 }
 
 /// The key of payment `j` of the routine `routine`: what
@@ -493,8 +499,8 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let gone = activate::cost_only::source_gone(cx, src, &ab);
     // CR 118.12, 119.4: "pay life equal to ...", the amount read as the payment
-    // is made; more life than the payer has is not offered.
-    let short = !activate::cost_only::life_value_ready(cx, seat, &ab, n.unwrap_or(0));
+    // is made; more life, or energy, than the payer has is not offered.
+    let short = !activate::cost_only::units_ready(cx, seat, &ab, n.unwrap_or(0));
     let me = activate::cost_only::place(cx, src);
     if gone || short || !activate::cost_only::ready_any(cx, seat, me, &ab)? {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;

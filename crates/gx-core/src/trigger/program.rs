@@ -140,6 +140,10 @@ pub(super) fn declared_cause(cause: u8) -> bool {
             | act_kind::REVEALS_DRAWN
             | act_kind::VISITED
             | act_kind::PERMISSION_USED
+            | act_kind::STICKERED
+            | act_kind::NAME_STICKERED
+            | act_kind::ART_STICKERED
+            | act_kind::ABILITY_STICKERED
     )
 }
 

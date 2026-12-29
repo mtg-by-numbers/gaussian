@@ -110,6 +110,10 @@ pub mod link {
     /// (`gx_view::chars::chosen::EFFECT_NUMBER`); it is not read beside [`LINK_ORIGIN`]. An
     /// object-lifetime mark (CR 400.7).
     pub const MADE_UNLINKED: u16 = gx_prog::spell::MADE_UNLINKED;
+    /// Id on a permanent that keeps a choice for the abilities a later copy effect gives it, one row for each such
+    /// effect (`gx_prog::chosen::given`, CR 607.5): the choice, its kind and the number of the effect. An
+    /// object-lifetime mark (CR 400.7).
+    pub const GIVEN_CHOICE: u16 = gx_prog::chosen::given::LINK;
     /// Retired, never reused: the Ring's tempt count (CR 701.54c) is the seat
     /// fact `ring_level` (`gx_state::facts`, D-ARCH1).
     pub const RING_LEVEL: u16 = 0x7F54;
@@ -725,6 +729,7 @@ pub mod link {
         (LAST_ATTACKS, "LAST_ATTACKS"),
         (HAS_DEALT, "HAS_DEALT"),
         (CREATED_WITH, "CREATED_WITH"),
+        (GIVEN_CHOICE, "GIVEN_CHOICE"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),
@@ -926,6 +931,9 @@ pub mod routine {
     pub const COST_KEY_DOOR: (u16, u16) = (0x7F65, 0x7F66);
     /// Synthetic cost-ability key of paying for the end of an effect (CR 116.2c).
     pub const COST_KEY_END_EFFECT: u16 = 0x7F67;
+    /// Synthetic cost-ability key of plotting the top card of a library for its
+    /// mana cost, the plot cost a rule gives it (CR 116.2k, 702.170a).
+    pub const COST_KEY_GIVEN_PLOT: u16 = 0x7F68;
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -974,6 +982,11 @@ pub mod routine {
             COST_KEY_END_EFFECT,
             COST_KEY_END_EFFECT,
             "COST_KEY_END_EFFECT",
+        ),
+        (
+            COST_KEY_GIVEN_PLOT,
+            COST_KEY_GIVEN_PLOT,
+            "COST_KEY_GIVEN_PLOT",
         ),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];

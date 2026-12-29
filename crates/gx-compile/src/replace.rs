@@ -19,7 +19,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
-mod body;
+pub(crate) mod body;
 pub(crate) mod cant;
 mod dies_rider;
 pub mod drawn;

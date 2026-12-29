@@ -69,7 +69,12 @@ pub(super) fn line(
     if t.this_way.read() && super::results::read(s).is_some() {
         return super::sacrifice::move_this_way(s, d, c, t);
     }
-    if let Some((k, f)) = super::results::as_set(s, t) {
+    // A result that is one card in a register is tested and moved below ([`super::each_obj`]).
+    let card = |k: u8| {
+        super::results::read(s).and_then(|r| r.card(t)).is_some()
+            && !super::results::has_set(usize::from(k), t)
+    };
+    if let Some((k, f)) = super::results::as_set(s, t).filter(|x| !card(x.0)) {
         // CR 607.2a: a set exiled on a face that reads "the exiled cards" is linked as it moves.
         if d == Destination::Exile && !t.batched && super::linked::face_link().is_some() {
             return super::sacrifice::move_this_way(s, d, c, t);

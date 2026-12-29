@@ -565,7 +565,7 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         {
             continue;
         }
-        let cost = scan.active.attack_cost(u, checks::Defending::Player(s));
+        let cost = (scan.active.attack_cost(cx, u, checks::Defending::Player(s))).pips;
         let way = (code(class::ATTACK, operand(slot, s as u32)), u);
         if super::solver::attack_extendable(slot, s as u32)
             && !afford::offer(cx, offers, way, (&scan.base_cost, &cost), sink)?
@@ -585,14 +585,12 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         if Active::of_walker(&w).is_some_and(|d| !scan.active.may_attack(cx, u, d)) {
             continue;
         }
-        let cost = scan.active.attack_cost(
-            u,
-            checks::Defending::Permanent {
-                seat: w.controller,
-                walker: true,
-                ctl: w.controller,
-            },
-        );
+        let at = checks::Defending::Permanent {
+            seat: w.controller,
+            walker: true,
+            ctl: w.controller,
+        };
+        let cost = scan.active.attack_cost(cx, u, at).pips;
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
         let way = (code(class::ATTACK, operand(slot, t)), u);
         if super::solver::attack_extendable(slot, t)
@@ -652,9 +650,9 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if t < TARGET_OBJ {
         let valid =
             t as usize != seat as usize && (t as usize) < cx.seats() && live & (1 << t) != 0;
-        let cost = scan
-            .active
-            .attack_cost(&u, checks::Defending::Player(t as u8));
+        let cost = (scan.active)
+            .attack_cost(cx, &u, checks::Defending::Player(t as u8))
+            .pips;
         return Ok(valid
             && scan
                 .active
@@ -675,7 +673,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         walker: w.types & ty::PLANESWALKER != 0,
         ctl: w.controller,
     };
-    let cost = scan.active.attack_cost(&u, def);
+    let cost = scan.active.attack_cost(cx, &u, def).pips;
     Ok(scan.active.may_attack(cx, &u, def)
         && afford::can_afford_once(cx, (seat, &u), (&scan.base_cost, &cost))?
         && super::solver::attack_extendable(slot, t))

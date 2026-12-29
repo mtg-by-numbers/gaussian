@@ -338,8 +338,10 @@ fn window<M>(
     .to_u32();
     let mut c = gx_view::chars::candidate(prog, &e, obj, &l.filter, Some(s));
     if l.filter.reads_counters() {
-        // CR 122.1: "activate only if this has N counters".
-        gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
+        // CR 122.1: "activate only if this has N counters". Engine point: none are seen.
+        if !gx_state::mutant::on("cost-counters-unread") {
+            gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
+        }
         // CR 700.9: "a modified creature". Engine point: never modified.
         if !gx_state::mutant::on("act-worn-unfilled") {
             gx_view::chars::fill_worn(
@@ -548,11 +550,90 @@ pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     k >= super::kw::picks(l)
 }
 
-/// Hall's condition over the chosen legs of one pool (CR 602.2b, 118.3):
-/// for every non-empty subset of them, the slots fitting at least one of its
-/// legs number at least the sum of their counts, a slot counted once. Exact
-/// for up to [`POOL_LEGS`] legs; with more it is false (no compiled card has
-/// more).
+/// What several chosen legs may take, and how many objects each of them takes (CR 118.3): an object pays
+/// one of them alone.
+pub(super) struct Owed {
+    sets: [SlotSet; POOL_LEGS],
+    need: [u32; POOL_LEGS],
+    legs: usize,
+}
+
+impl Owed {
+    /// Of `legs`, for `who`; `None` for more of them than [`POOL_LEGS`] (no compiled card has more).
+    pub(super) fn of<'l, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        who: Who,
+        legs: impl Iterator<Item = &'l Leg>,
+    ) -> Option<Self> {
+        let mut o = Self {
+            sets: [[0; SLOT_WORDS]; POOL_LEGS],
+            need: [0; POOL_LEGS],
+            legs: 0,
+        };
+        for l in legs {
+            *o.sets.get_mut(o.legs)? = fit_set(cx, l, who);
+            *o.need.get_mut(o.legs)? = u32::from(super::kw::picks(l));
+            o.legs += 1;
+        }
+        Some(o)
+    }
+
+    /// The objects at least one of the legs may take.
+    pub(super) fn all(&self) -> SlotSet {
+        self.union((1 << self.legs) - 1)
+    }
+
+    /// How many objects the legs take together.
+    pub(super) fn count(&self) -> u32 {
+        self.want((1 << self.legs) - 1)
+    }
+
+    /// Whether every leg can be paid, by Hall's condition: for every subset of them, the objects that fit at
+    /// least one of its legs number at least the sum of their counts.
+    pub(super) fn enough(&self) -> bool {
+        (1usize..1 << self.legs).all(|sub| size(&self.union(sub)) >= self.want(sub))
+    }
+
+    /// Whether the objects of `picked` can each pay a leg of its own: for every subset of the legs, those that
+    /// fit no other leg are no more than it takes. Where [`Self::enough`] held, more can then be picked until
+    /// every leg is paid.
+    pub(super) fn holds(&self, picked: &SlotSet) -> bool {
+        let every = (1usize << self.legs) - 1;
+        (1..=every).all(|sub| {
+            let (mut only, others) = (*picked, self.union(every & !sub));
+            only.iter_mut().zip(others).for_each(|(o, w)| *o &= !w);
+            size(&only) <= self.want(sub)
+        })
+    }
+
+    /// The objects that some leg of `sub` may take.
+    fn union(&self, sub: usize) -> SlotSet {
+        let mut u = [0u32; SLOT_WORDS];
+        let of = |i: &usize| sub >> i & 1 != 0;
+        for s in (0..self.legs).filter(of).filter_map(|i| self.sets.get(i)) {
+            u.iter_mut().zip(s).for_each(|(u, w)| *u |= w);
+        }
+        u
+    }
+
+    /// How many objects the legs of `sub` take.
+    fn want(&self, sub: usize) -> u32 {
+        let of = |(i, _): &(usize, &u32)| sub >> i & 1 != 0;
+        self.need
+            .iter()
+            .enumerate()
+            .filter(of)
+            .map(|(_, n)| n)
+            .sum()
+    }
+}
+
+/// How many slots `set` has.
+fn size(set: &SlotSet) -> u32 {
+    set.iter().map(|w| w.count_ones()).sum()
+}
+
+/// Whether the chosen legs of one pool can all be paid (CR 602.2b, 118.3; [`Owed::enough`]).
 #[inline(never)]
 pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -560,31 +641,6 @@ pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     legs: &[Leg],
     from: u8,
 ) -> bool {
-    let mut sets = [[0u32; SLOT_WORDS]; POOL_LEGS];
-    let mut need = [0u32; POOL_LEGS];
-    let mut m = 0;
-    for l in legs
-        .iter()
-        .filter(|l| l.part().chosen() && l.part().from == from && l.part().to != To::Forage)
-    {
-        let (Some(s), Some(n)) = (sets.get_mut(m), need.get_mut(m)) else {
-            return false;
-        };
-        *s = fit_set(cx, l, who);
-        *n = u32::from(super::kw::picks(l));
-        m += 1;
-    }
-    (1usize..1 << m).all(|sub| {
-        let mut union = [0u32; SLOT_WORDS];
-        let mut want = 0;
-        for (i, (s, &n)) in sets.iter().zip(&need).enumerate().take(m) {
-            if sub >> i & 1 != 0 {
-                want += n;
-                for (u, &w) in union.iter_mut().zip(s) {
-                    *u |= w;
-                }
-            }
-        }
-        union.iter().map(|w| w.count_ones()).sum::<u32>() >= want
-    })
+    let of = |l: &&Leg| l.part().chosen() && l.part().from == from && l.part().to != To::Forage;
+    Owed::of(cx, who, legs.iter().filter(of)).is_some_and(|o| o.enough())
 }

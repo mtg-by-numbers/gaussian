@@ -3,7 +3,7 @@
 //! type (CR 205.2a). Compile lowers only a target reference (CR 115.3).
 
 use super::filter::obj_ref;
-use super::{Refusal, evsubj, shape};
+use super::{Refusal, args, evsubj, kind, shape};
 use crate::json::Value;
 use gx_ir::filter::{CardType, ColourAmong, Filter, ObjRef, ObjSet, Relation, SetProp, SharedProp};
 
@@ -77,6 +77,11 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     if k != "Shares" {
         return colour_among(k, a);
     }
+    if let Some(set) = a.get("with").and_then(the_exiled_card)
+        && a.get("property").and_then(Value::str) == Some("CardTypes")
+    {
+        return with_set(SetProp::CardTypes, set);
+    }
     let prop = property(a.get("property"))?;
     match obj_ref(a.get("with").unwrap_or(&Value::Null))? {
         r @ ObjRef::Target(_) => Ok(Filter::SharesWith(prop, r)),
@@ -94,6 +99,19 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         r @ ObjRef::Source if prop == SharedProp::CreatureTypes => Ok(Filter::SharesWith(prop, r)),
         _ => Err(shape("shares with a reference")),
     }
+}
+
+/// The set of the cards exiled with the source, when `v` is the one card of it (CR 607.2a). With more than
+/// one each of them is meant (CR 607.3).
+fn the_exiled_card(v: &Value) -> Option<&Value> {
+    let a = (kind(v) == Some("Query")).then(|| args(v))?;
+    let set = a
+        .get("objects")
+        .filter(|_| a.get("index").and_then(Value::int) == Some(0))?;
+    let with = args(set)
+        .get("filter")
+        .filter(|_| kind(set) == Some("Zone"))?;
+    (kind(with) == Some("ExiledWith") && kind(args(with)) == Some("Source")).then_some(set)
 }
 
 /// "Shares `p` with an object of the set `v`" (CR 109.3, 201.2a). The set is one of objects in the

@@ -1,0 +1,62 @@
+# p1 casts a creature (Oracle id 3c5c227a) with X = 3, and it exiles the top three cards of p1's library as
+# it enters. p1 may play a land more each turn, so both lands are played this turn. The instant among the
+# cards is still offered on p4's turn and on p1's next one.
+scenario a-real-creature-lets-the-x-cards-it-exiled-be-played-to-the-end-of-the-next-turn
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle permission exile cast multiplayer
+def "Broad Paws" oracle 3c5c227a-335b-4995-9821-d4269a0a233a
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Broad Paws" as @h
+card p1 library "Red Peak" as @l1
+card p1 library "Quick Aid" as @x
+card p1 library "White Field" as @l2
+card p1 library "Moss Bear" as @b
+mana p1 {3}{R}{R}{G}{G}
+card p1 battlefield "White Field" x 2
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 exile
+zone @x exile
+zone @l2 exile
+zone @b library
+
+[actions]
+p1 play @l1
+p1 play @l2
+p1 pass-to p4 main1
+p4 pass
+
+[expect]
+castable-impulse @x
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+castable-impulse @x

@@ -9,13 +9,16 @@ use super::field;
 use crate::json::Value;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, Relation};
-use gx_ir::mana::{Only, Purpose, Sources};
+use gx_ir::mana::{Gives, Only, Purpose, Sources};
 
 /// The restriction `r` says, or `None` when it is of no kind this reader knows.
 pub(super) fn read(r: &Value) -> Option<Result<Only, Refusal>> {
     let Some([(k, v)]) = r.obj() else {
         return None;
     };
+    if k == "All" {
+        return shielded(v);
+    }
     let one = std::slice::from_ref(r);
     let (clauses, not) = match k.as_str() {
         "Not" => (std::slice::from_ref(v), true),
@@ -35,6 +38,27 @@ pub(super) fn read(r: &Value) -> Option<Result<Only, Refusal>> {
             .try_for_each(|c| clause(c, &mut only))
             .map(|()| only),
     )
+}
+
+/// The restriction with "and that spell can't be countered" beside it (CR 101.2, 106.6).
+fn shielded(v: &Value) -> Option<Result<Only, Refusal>> {
+    let [limit, mark] = v.arr()? else {
+        return None;
+    };
+    let x = mark.get("SpentGives")?;
+    // "That spell" is the one the mana may be spent on.
+    let that = kind(field(x, "spells")) == Some("Any");
+    let gives = super::given(x).and_then(|g| match g {
+        Gives::CantBeCountered if that => Ok(true),
+        _ => Err(shape("mana when spent")),
+    });
+    let only = read(limit)?;
+    Some(gives.and_then(|uncounterable| {
+        only.map(|only| Only {
+            uncounterable,
+            ..only
+        })
+    }))
 }
 
 /// The production of the `AddMana` arguments `a` with the restriction `only` on what it makes, for one that is no

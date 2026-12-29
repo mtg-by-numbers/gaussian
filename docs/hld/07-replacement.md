@@ -793,6 +793,12 @@ whole row and zero it, journalled through the `SHIELD_ROW` undo pool code.
 spends the row goes straight to the free path, whose row record already holds
 `remaining`, so it writes no second record for the same bytes (#469).
 
+A body row whose text reads the object that made it (CR 615.5) keeps that object's last-known row from when it
+leaves (CR 608.2h), as a delayed record does (`act::delayed_source`; [08](08-triggers.md)): `source` is then the
+LKI row + 1, one reference to it, and `emit::maker` reads who made the row either way. Used up, such a row is
+not freed but stands for nobody (`emit::shield_spent`): the ability that runs the text takes the last-known row
+over, and a `ShieldEnd` frees the shield's.
+
 The row's `expires` nibble names the clock that ends it
 (`emit::shield_dur`, read through `emit::dur`): 0, end of turn; 1, until its
 controller's next turn; 2, static, which no clock ends; 3, end of combat. A

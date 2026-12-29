@@ -122,6 +122,12 @@ pub(super) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// Whether a spell cast from the top of the library by the permission of `s` may be cast as though it had flash
+/// (CR 601.3e).
+pub(super) fn flashes(prog: &dyn Program, s: &Src) -> bool {
+    enters_of(prog, s) & enters::FLASH != 0 && !gx_state::mutant::on("top-permit-no-flash")
+}
+
 /// The wrong engine offers the cast on any turn.
 fn any_turn() -> bool {
     gx_state::mutant::on("limited-permit-any-turn")
@@ -421,7 +427,7 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         |r| want_limited(r, zbits, free, mine, any),
         |g, s| {
             if let Some(row) = usable((prog, g), seat, ((obj.slot, card, f), entry), face_down, s) {
-                let enters = enters_of(prog, s);
+                let enters = enters_of(prog, s) & !enters::FLASH;
                 let held = list.get(..n).unwrap_or_default();
                 let nth = held.iter().filter(|u| u.src == s.obj).count() as u8;
                 let same = |u: &Use| u.enters == enters && u.row.is_none() && row.is_none();

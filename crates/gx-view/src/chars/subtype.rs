@@ -606,9 +606,22 @@ pub fn face_family(prog: &dyn Program, f: &pf::Filter, card: u16, face: u8) -> u
     }
     let words = match f.asked_words() {
         0 => 0,
-        _ => f.word_byte(prog.words(card, face)),
+        _ => f.word_byte(prog.words(card, face) | walk_word(prog.face(card, face).landwalk)),
     };
     f.family_byte(of) | words
+}
+
+/// The word of the landwalk byte `walk` ([`family::word::ISLANDWALK`]).
+fn walk_word(walk: u8) -> u16 {
+    /// The Island among the basic land types of a landwalk byte.
+    const ISLAND: u8 = 1 << 1;
+    // Wrong engines (CR 702.14a): any landwalk is islandwalk; no landwalk is read.
+    let island =
+        walk & ISLAND != 0 || walk != 0 && gx_state::mutant::on("any-landwalk-is-islandwalk");
+    if !island || gx_state::mutant::on("landwalk-word-unread") {
+        return 0;
+    }
+    1 << family::word::ISLANDWALK
 }
 
 /// Warp and disturb: a casting record of the face says it (CR 702.185a, 702.146a).
@@ -723,16 +736,16 @@ pub fn fill_family(
         return;
     }
     super::abilities::fill(c, f, prog, e, super::abilities::Given::Pool(spill));
-    fill_families(c, f, spill, prog, e);
+    fill_families(c, f, super::abilities::Given::Pool(spill), prog, e);
 }
 
 /// Fills `c.family` alone: [`fill_family`] in the layer walk, which fills the abilities by its own
-/// records. A scope asks for no family (`gx-compile::filter::family`), a count of cards in exile may.
+/// records. A scope asks for no family but a word (`gx-compile::filter::family`), a count of cards in exile may.
 #[inline]
 pub(super) fn fill_families(
     c: &mut Candidate,
     f: &pf::Filter,
-    spill: &[u8],
+    given: super::abilities::Given<'_>,
     prog: &dyn Program,
     e: &ChEntry,
 ) {
@@ -760,11 +773,14 @@ pub(super) fn fill_families(
         }
         c.family = f.family_byte(of);
         // CR 702.34a: a card given flashback has it.
-        if e.granted != 0 && super::granted::flashback(prog, spill, e) {
+        if e.granted != 0
+            && let super::abilities::Given::Pool(spill) = given
+            && super::granted::flashback(prog, spill, e)
+        {
             c.family |= f.family_byte(u16::from(family::FLASHBACK));
         }
         if f.asked_words() != 0 {
-            c.family |= f.word_byte(words_now(prog, spill, e));
+            c.family |= f.word_byte(words_now(prog, given, e));
         }
     }
 }
@@ -773,22 +789,21 @@ pub(super) fn fill_families(
 /// abilities, and those it was given (CR 113.10, 613.1f).
 #[cold]
 #[inline(never)]
-fn words_now(prog: &dyn Program, spill: &[u8], e: &ChEntry) -> u16 {
+fn words_now(prog: &dyn Program, given: super::abilities::Given<'_>, e: &ChEntry) -> u16 {
     let face = copy_val::face(e.copy);
-    // Engine point (CR 613.1f): an object that lost its abilities still has the words of its face.
-    let lost =
-        super::abilities::lost_all(e) && !gx_state::mutant::on("words-outlast-lost-abilities");
-    let printed = if face & copy_val::PROFILE != 0 || lost {
+    let printed = if face & copy_val::PROFILE != 0 || super::abilities::lost_words(e) {
         0
     } else {
         let card = copy_val::card(e.copy);
         prog.words(card, super::printed_face(prog, card, face))
     };
     // Engine point (CR 113.10): only the printed words count.
-    if e.granted == 0 || gx_state::mutant::on("given-words-unread") {
-        return printed;
+    let mut has = printed;
+    if !gx_state::mutant::on("given-words-unread") {
+        given.each(e, |r| has |= super::granted::words(prog, r));
     }
-    printed | super::granted::words(prog, spill, e)
+    super::granted::each_landwalk(prog, given, e, |b| has |= walk_word(b));
+    has
 }
 
 /// [`fill_printed`] and [`fill_family`] for a candidate whose entry is `e`:

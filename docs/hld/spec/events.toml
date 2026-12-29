@@ -699,7 +699,7 @@ names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps 
 ordinal = 80
 name = "ShieldEnd"
 group = "effect"
-writes = ["SHIELDS"]
+writes = ["SHIELDS", "LKI"]
 payload = [{ operand = "c", width = 24, means = "shield record" }]
 names = "514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed"
 
@@ -740,16 +740,16 @@ ordinal = 85
 name = "PendingLki"
 group = "effect"
 writes = ["PENDING", "LKI"]
-payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); a payload without it reads as today; bit 1: the row keeps what the source is attacking" }]
+payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); a payload without it reads as today; bit 1: the row keeps what the source is attacking; bit 3: it keeps the source's stickers" }]
 names = "603.3, 608.2h, 702.33d: captures a source LKI image (36-word staged payload) onto a live pending trigger whose source_lki is NO_LKI when its source leaves its zone before TriggerPut"
 
 [[kind]]
 ordinal = 86
 name = "ShieldAdd"
 group = "effect"
-writes = ["SHIELDS"]
-payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }]
-names = "615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record"
+writes = ["SHIELDS", "LKI"]
+payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }, { operand = "cause", width = 8, means = "bit 0: no new record, record c takes the staged 36-word LKI image as its source's; bit 1: the image is followed by its facts word, 4 u16 words" }]
+names = "608.2h, 615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record"
 
 [[kind]]
 ordinal = 87

@@ -1,0 +1,60 @@
+# One unit of mana says two things: spent on a creature spell it gives an additional +1/+1 counter (Oracle id
+# 7c06a368-3306-48e0-825e-a8fdc81fa343), and it came from a creature. Three such units pay for a creature spell, so the
+# real creature 3431ee42-c34a-4972-9488-41b83ba5f943 hears it and its player draws, and three counters are on what
+# enters. The mana of a land beside them gives neither.
+scenario a-units-rider-and-its-source-are-both-read-from-one-real-mana
+cites 608.2h 106.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Evidence Stand-in" oracle 3431ee42-c34a-4972-9488-41b83ba5f943
+def "Odd Shaper" oracle 7c06a368-3306-48e0-825e-a8fdc81fa343
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @h
+card p1 battlefield "Odd Shaper" as @a
+card p1 battlefield "Odd Shaper" as @b
+card p1 battlefield "Odd Shaper" as @c
+card p1 battlefield "Plain Forest" as @f
+card p1 battlefield "Plain Forest" as @g
+card p1 hand "Kiln Hulk" as @gol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+p1 activate @b ability 1
+p1 activate @c ability 2
+p1 activate @f
+p1 activate @g
+p1 cast @gol
+
+[expect]
+count p1 stack 2
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gol battlefield
+counter @gol +1/+1 3

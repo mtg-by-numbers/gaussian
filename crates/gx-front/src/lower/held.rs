@@ -53,12 +53,16 @@
 //! A player keeps the new one of two copies while the mana of the old one is unspent (CR 704.5j). Off until a
 //! unit tells the two apart.
 //!
-//! `3431ee42` gives a mana ability to creatures, and an animated land with it stops the game as it is tapped. Off
-//! until that ability is staged with room.
+//! `01f29158` deals the damage it prevents back to its source. Two of them, of two players against each other, go
+//! on without end (CR 104.4b, 733.4), each text inside the one before, and the engine stops where the game is a
+//! draw. Off until a loop of replacement texts ends the game.
 //!
-//! The rest of the table ask what kind of permanent made the mana that was spent (CR 106.3, 601.2h). The search for a
-//! payment plans with mana that says nothing of its source, so it finds no way to pay for a plan that has such mana.
-//! Off until it marks the mana as the ability does.
+//! `c3ef4311` and `fe4a9464` deal as much damage as they prevent. When the source has left and one such text
+//! brings on another of the same source before it is over, the outer one no longer knows whose damage it deals
+//! (CR 608.2h, 615.5). Off until a text that waits holds its own row.
+//!
+//! `9ffb5615` exiles X cards of the graveyard. The largest X offered counts a card that the mana of the same cost
+//! needs too (CR 107.3a). Off until the search for the mana is asked.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -106,11 +110,14 @@ const GIVEN_ESCAPE: &str = "engine:granted escape beside other costs of the grav
 /// The refusal of a card that asks for its own mana, which two of its name can have in one pool.
 const OWN_MANA: &str = "engine:mana of two objects of one name in one pool (CR 106.3)";
 
-/// The refusal of a card that gives lands a mana ability with no room to run in.
-const GIVEN_MANA: &str = "engine:a given mana ability of an animated land has no room to run";
+/// The refusal of a card that, with another of it, replaces damage without end.
+const TEXTS_LOOP: &str = "engine:a loop of texts inside one replaced event (CR 104.4b, 733.4)";
 
-/// The refusal of a card that asks what made the mana that was spent.
-const SPENT_FROM: &str = "engine:the search for a payment does not mark mana by its source";
+/// The refusal of a card whose text loses its source to another of its texts.
+const TEXT_IN_TEXT: &str = "engine:a text of a source that left inside another of it (CR 608.2h)";
+
+/// The refusal of a card whose X counts a card that its mana needs.
+const X_NEEDS_MANA: &str = "engine:an X of cards counts one that the mana needs (CR 107.3a)";
 
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
@@ -138,20 +145,11 @@ const HELD: &[(&str, &str)] = &[
     ("fd06d110-417c-42f5-a7b2-fd032f631dd2", GIVEN_ESCAPE),
     ("32af5f7b-a970-484a-9aff-226749551d32", OWN_MANA),
     ("1f57a9f1-6b95-4395-bdf0-c5289b786ab1", OWN_MANA),
-    ("3431ee42-c34a-4972-9488-41b83ba5f943", GIVEN_MANA),
-    ("4fca09ac-8134-43d9-a84b-686db5e2bf69", SPENT_FROM),
-    ("d78518ee-df79-48d1-b9d5-4f968b441899", SPENT_FROM),
-    ("20535126-f811-4386-bdce-d73f30691724", SPENT_FROM),
-    ("4605d8b3-b714-4717-8ff3-155fabfc1999", SPENT_FROM),
-    ("4ba37a9e-6b80-4099-bd79-736123d0554b", SPENT_FROM),
-    ("5a2dfff5-9dba-42f5-bcca-918c16f23807", SPENT_FROM),
-    ("76dc9452-4e81-4152-bb4d-cdec6db767ed", SPENT_FROM),
-    ("abf8264e-d020-4939-8092-83469b1a2244", SPENT_FROM),
-    ("c2022f95-2c26-4a2a-b83b-60efa937cdde", SPENT_FROM),
-    ("c29713ee-57e9-40b4-8ca3-a4cc6ede0f46", SPENT_FROM),
-    ("f25b97f9-8ca2-40f7-9d55-47fa8bb2054e", SPENT_FROM),
-    ("f3a0f155-05d8-465c-b0ef-35aa12e93013", SPENT_FROM),
-    ("f666a990-bd9c-4160-9770-4758fd40ca92", SPENT_FROM),
+    ("af1553eb-4f9f-4335-9078-56649bd8d8fc", OWN_MANA),
+    ("01f29158-2dc9-4b9d-b726-add5d3fd5782", TEXTS_LOOP),
+    ("c3ef4311-c7f1-45ae-8bd5-9c05bdf2ae88", TEXT_IN_TEXT),
+    ("fe4a9464-1581-40a3-a50f-fc4df8f91444", TEXT_IN_TEXT),
+    ("9ffb5615-124e-4848-9e0d-120851bd50e5", X_NEEDS_MANA),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

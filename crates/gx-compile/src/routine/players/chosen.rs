@@ -14,7 +14,7 @@
 
 use super::super::{Compiled, Text, put_from_hand, results, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::players::ForEach;
 
@@ -45,7 +45,6 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     if !takes(x) || t.batched {
         return Ok(false);
     }
-    let bound = PlayerRef::Bound(x.binding);
     let theirs = pick.player == PlayerRef::You;
     // `to: None` is the battlefield (CR 110.2a): every card enters under its
     // owner, the seat that chose it from its own hand or graveyard.
@@ -67,22 +66,8 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let body_mark = t.next;
     let head = t.pc();
     t.lines.push(String::new());
-    let mut one = (**pick).clone();
-    let seat = PlayerRef::Target(s);
-    if let ObjSet::Zone {
-        zone: Zone::Graveyard,
-        players,
-        ..
-    } = &mut one.set
-        && *players == Some(PlayerSet::One(bound))
-    {
-        *players = Some(PlayerSet::One(seat));
-    }
-    if !theirs {
-        one.player = seat;
-    }
     let gather = if in_turn { None } else { Some(all) };
-    put_from_hand::cards_into(&one, gather, c, t)?;
+    self::pick(pick, s, gather, c, t)?;
     t.release(body_mark, c);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -92,11 +77,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         return Ok(true);
     }
     match moved {
-        Some((zone, cause, _)) => {
-            t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
-            results::record_this_way_reg(t, all);
-            crate::routine::linked::moved(all, zone, t)?;
-        }
+        Some(to) => move_all(all, to, t)?,
         None => {
             // Wrong compile (scenario mutant): each card enters under its owner.
             let owners = crate::toggle::on("yours-put-under-chooser");
@@ -108,6 +89,60 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         }
     }
     Ok(true)
+}
+
+/// The seat in register `s` makes the pick `x` of a loop over the players, of its own cards or, when the
+/// ability's controller picks, of a card of its graveyard. The picks join `gather`, or move at once.
+pub(super) fn pick(
+    x: &ChooseCards,
+    s: u8,
+    gather: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mut one = x.clone();
+    let seat = PlayerRef::Target(s);
+    if let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players,
+        ..
+    } = &mut one.set
+        && matches!(players, Some(PlayerSet::One(PlayerRef::Bound(_))))
+    {
+        *players = Some(PlayerSet::One(seat));
+    }
+    if one.player != PlayerRef::You {
+        one.player = seat;
+    }
+    put_from_hand::cards_into(&one, gather, c, t)
+}
+
+/// Whether `x` is a pick by the looped player `me` of cards of their own graveyard, for exile.
+pub(super) fn takes_own(x: &ChooseCards, me: PlayerRef) -> bool {
+    let own = matches!(
+        &x.set,
+        ObjSet::Zone { zone: Zone::Graveyard, players: Some(PlayerSet::One(p)), .. } if *p == me
+    );
+    own && x.player == me && !x.upto && x.to == Some(Destination::Exile)
+}
+
+/// Moves the cards of `s{all}`, picked for `x` by every player, at once (CR 101.4).
+pub(super) fn moved(
+    x: &ChooseCards,
+    all: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let to = x.to.ok_or("engine:choose cards set")?;
+    let to = put_from_hand::set_move(to, x.n, c)?;
+    move_all(all, to, t)
+}
+
+/// Moves the cards of `s{all}` to the zone, and with the cause, of `to`.
+fn move_all(all: u8, (zone, cause, _): (u16, u8, bool), t: &mut Text<'_>) -> Result<(), Refusal> {
+    t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
+    results::record_this_way_reg(t, all);
+    crate::routine::linked::moved(all, zone, t)
 }
 
 /// Puts every card of `s{all}` onto the battlefield as one batch (CR 101.4,

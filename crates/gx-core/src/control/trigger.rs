@@ -709,14 +709,30 @@ fn spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// Whether delayed record `d` waits for a player to lose control of an object: an ability that lasts for the turn
+/// looks back in time, so it hears what the control effects that end with it bring about (CR 603.10d, 514.2;
+/// ruling of 2025-06-06). It ends as the next turn begins.
+fn hears_the_ends(
+    prog: &dyn gx_view::derive::Program,
+    d: &gx_state::store::d08_triggers::Delayed,
+) -> bool {
+    // Engine point (CR 603.10d): wrong, it is gone before control changes.
+    d.subject_filter & gx_prog::delayed::PROGRAM != 0
+        && !gx_state::mutant::on("loss-of-control-as-the-turn-ends-unheard")
+        && (prog.trigger_by_routine(d.routine))
+            .is_some_and(|t| t.on == gx_prog::spell::On::ControlChange)
+}
+
 /// The one scan: `None` ends the records whose `expires` turn has come, `Some(seat)`
-/// those of `seat` that last until its next turn.
+/// those of `seat` that last until its next turn, and those that waited for the ends of the last one
+/// ([`hears_the_ends`]).
 fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mut n: usize,
     turn_start: Option<u8>,
 ) -> Result<usize, StepError> {
     let words = cx.g.regions().delayed_free.len();
+    let prog = cx.env.derive.prog;
     for w in 0..words {
         let (mut used, turn) = {
             let r = cx.g.regions();
@@ -728,10 +744,14 @@ fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             used &= used - 1;
             let spent = turn_start.is_none() && spent(cx, row);
             let (ends, held) = cx.g.regions().delayed.get(row).map_or((false, false), |d| {
+                // The last turn is over as the next one begins, and is not yet at its own clean-up step.
+                let before = |t: u32| d.expires != u16::MAX && u32::from(d.expires) < t;
                 let ends = match turn_start {
-                    None => d.expires != u16::MAX && u32::from(d.expires) <= turn,
+                    None => before(turn + 1) && !hears_the_ends(prog, d),
                     Some(seat) => {
-                        d.flags & crate::trigger::link::UNTIL_TURN != 0 && d.controller == seat
+                        before(turn)
+                            || d.flags & crate::trigger::link::UNTIL_TURN != 0
+                                && d.controller == seat
                     }
                 };
                 (ends, d.flags & crate::trigger::link::HELD != 0)

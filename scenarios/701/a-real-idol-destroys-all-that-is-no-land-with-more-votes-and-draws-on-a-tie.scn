@@ -1,0 +1,59 @@
+# In the first upkeep the vote is tied and its controller draws a card. In the next one three votes for the first word sacrifice the
+# artifact and destroy every permanent but the lands.
+scenario a-real-idol-destroys-all-that-is-no-land-with-more-votes-and-draws-on-a-tie
+cites 701.38b
+source cr-rule 701.38b
+seats 4
+format commander
+tag oracle multiplayer vote trigger
+def "Cruel Idol" oracle eea4feef-2595-4ed2-92a0-11ccb3e7d40e
+def "Plain Blade" oracle 07fdc0b0-7131-411d-b0a8-f667165a64b8
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Cruel Idol" as @a
+card p1 battlefield "Plain Blade" as @o1
+card p1 battlefield "Card Wood" as @w1
+card p2 battlefield "Plain Blade" as @o2
+card p2 battlefield "Card Wood" as @w2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 1
+p3 choose 1
+p4 choose 0
+
+[expect]
+count p1 hand 1
+zone @a battlefield
+
+[actions]
+p1 pass-to p1 draw
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 0
+p3 choose 1
+p4 choose 0
+
+[expect]
+count p1 hand 2
+zone @a graveyard
+zone @o1 graveyard
+zone @o2 graveyard
+zone @w1 battlefield
+zone @w2 battlefield

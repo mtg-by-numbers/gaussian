@@ -89,7 +89,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
             act::PUT | act::REMOVE => counters(rows, (at, &ev), e, (s, count, you))?,
             act::TOKENS => create(g, rows, (at, &ev), (s.what, count, you))?,
             act::DRAW => draws(g, ch, rows, &ev, count)?,
-            act::RUN => run(rows, &ev, maker(g, e), (s.what, count, you))?,
+            act::RUN => run(rows, &ev, (maker(g, e), 0), (s.what, count, you))?,
             act::SHUFFLE_IN => shuffled(g, rows, &ev)?,
             act::MILL | act::EXILE_TOP => {
                 moved = top(g, rows, (at, &ev), (s, count, you), moved)?;
@@ -200,22 +200,24 @@ fn apart() -> bool {
 /// The object that entry `e` is an effect of (CR 113.7): for a shield row the one that made it, since the row keeps
 /// another.
 fn maker<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> u32 {
-    let row = g.regions().shields.get(usize::from(e.shield));
+    let r = g.regions();
+    let row = r.shields.get(usize::from(e.shield));
     row.filter(|_| e.shield != super::NIL)
-        .map_or(e.source, |s| s.source)
+        .map_or(e.source, |s| gx_state::event::emit::maker(r.lki, s))
 }
 
 /// The text of an effect of `from`, routine `what`, waits behind all the damage of that time for `you` to follow
-/// it: once, with the `count` of all of that damage as its amount (CR 615.5; [`super::drawn::behind`]).
+/// it: once, with the `count` of all of that damage as its amount, or once for each object that it is `about`, 0
+/// for none (CR 615.5; [`super::drawn::behind`]).
 fn run(
     rows: &mut Rows<'_>,
     ev: &Event,
-    from: u32,
+    (from, about): (u32, u32),
     (what, count, you): (u16, u32, u8),
 ) -> Result<(), ReplError> {
-    let row = super::drawn::after_damage(ev.batch, (from, what), count, you);
+    let row = super::drawn::after_damage(ev.batch, (from, what), count, you).with_c(about);
     rows.result |= super::result::MODIFIED;
-    let same = |r: &&mut Event| super::drawn::one_text(r, &row);
+    let same = |r: &&mut Event| super::drawn::one_text(r, &row) && r.c() == about;
     match rows
         .ev
         .iter_mut()
@@ -228,6 +230,67 @@ fn run(
             Ok(())
         }
         None => rows.push(row),
+    }
+}
+
+/// The text of body row `k` that follows the use of the shield entry `e` which stands at row `at` or right behind
+/// it (CR 615.5): behind all the damage of that time, once for all that the shield prevents of it, or once for
+/// each source of it ([`on::DAMAGE_SOURCE`]). Damage that can't be prevented uses none of it (CR 615.12).
+#[cold]
+#[inline(never)]
+pub(super) fn behind_shield<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows<'_>,
+    at: usize,
+    (e, k): (&ReplEntry, u8),
+) -> Result<(), ReplError> {
+    let s = prog.repl_body(k).ok_or(ReplError::Staging)?.steps[0];
+    let row = g.regions().shields.get(usize::from(e.shield)).copied();
+    let sh = row.ok_or(ReplError::Staging)?;
+    let mine = |r: &&Event| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield);
+    // The uses that "the next time" makes for one source are one row, wherever the first of them was (CR 615.8).
+    let once = sh.flags & gx_state::event::emit::shield_flag::ONCE != 0;
+    let from = if once { 0 } else { at };
+    let Some(used) = rows.rows().iter().skip(from).find(mine).copied() else {
+        return Ok(());
+    };
+    let you = sh.controller();
+    if used.b == 0 || dropped() || crate::exec::each::left(g, you) {
+        return Ok(());
+    }
+    let each = s.on == on::DAMAGE_SOURCE;
+    let all = (rows.rows().iter().filter(mine))
+        .filter(|r| !each || r.a == used.a)
+        .map(|r| r.b);
+    let before = all.sum::<u32>().saturating_sub(used.b);
+    let about = if s.on == on::DAMAGE_SOURCE {
+        used.a
+    } else {
+        sh.recipient
+    };
+    let of = (maker(g, e), s.what);
+    let text = super::drawn::after_damage(used.batch, of, used.b, you).with_c(about);
+    rows.result |= super::result::MODIFIED;
+    // Where two shields have an equal one, either may be the one that grows.
+    let same = |r: &&mut Event| {
+        super::drawn::one_text(r, &text)
+            && r.c() == about
+            && (once || super::drawn::amount(r) == before)
+            && !apart()
+    };
+    match rows.ev.iter_mut().take(rows.n).find(same) {
+        // Engine point (CR 615.5, 615.8, wrong): the text counts the first damage of the source alone.
+        Some(_) if once && gx_state::mutant::on("next-time-text-counts-the-first") => Ok(()),
+        Some(r) if once => {
+            *r = text;
+            Ok(())
+        }
+        Some(r) => {
+            *r = super::drawn::grown(r, used.b);
+            Ok(())
+        }
+        None => rows.push(text),
     }
 }
 
@@ -267,15 +330,14 @@ fn change<G: EmitStore + Source + ?Sized>(
 ) -> Result<(), ReplError> {
     let [s, then] = &b.steps;
     if s.act == act::SET {
-        return set(
-            rows,
-            at,
-            if unasked() {
-                amount(ev)
-            } else {
-                u32::from(s.fixed)
-            },
-        );
+        let n = s.count(amount(ev));
+        let you = filters::doer_of(g, ch, e).filter(|&s| !crate::exec::each::left(g, s));
+        if let Some(you) = you.filter(|_| then.act == act::RUN && !dropped()) {
+            // CR 614.1a: the damage stays, and a text about its source is followed beside it.
+            let of = (maker(g, e), super::source(ev).unwrap_or(0));
+            run(rows, ev, of, (then.what, then.count(amount(ev)), you))?;
+        }
+        return set(rows, at, if unasked() { amount(ev) } else { n });
     }
     let n = if unasked() {
         0

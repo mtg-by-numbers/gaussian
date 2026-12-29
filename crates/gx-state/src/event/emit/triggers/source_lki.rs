@@ -38,6 +38,8 @@ pub mod source_lki_cause {
     /// Some ability of the game asks what blocked its source: the row keeps what blocked this one
     /// (CR 608.2h; `spill::attached`).
     pub const FOUGHT: u8 = 16;
+    /// Some ability of the game counts stickers: the row keeps those of this object (CR 123.4, 608.2h).
+    pub const STICKERS: u8 = 32;
 }
 
 /// `Slot.pile` bit of a stack ability whose second `Lki` row is its source's host's
@@ -131,7 +133,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if fresh {
             self.spills_counters(&mut spills, named)?;
             self.spills_attached(&mut spills, named)?;
-            self.spills_blocking(&mut spills, named, ev.cause & source_lki_cause::FOUGHT != 0);
+            let asks = |bit: u8| ev.cause & bit != 0;
+            self.spills_blocking(&mut spills, named, asks(source_lki_cause::FOUGHT));
+            self.spills_stickers(&mut spills, named, asks(source_lki_cause::STICKERS));
         }
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
         let hit = self.attacked_now((row, fresh), (ev, source_lki_cause::ATTACKED), named)?;

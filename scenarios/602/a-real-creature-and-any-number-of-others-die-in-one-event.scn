@@ -1,0 +1,44 @@
+# 99eb572b-85b1-4d78-aea8-4400a5b7e508 is sacrificed with two others for one cost. All three die in one
+# event, so c649d5ae triggers once.
+scenario a-real-creature-and-any-number-of-others-die-in-one-event
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format duel
+tag activate cost sacrifice trigger oracle multiplayer
+def "Stand-in Horror" oracle 99eb572b-85b1-4d78-aea8-4400a5b7e508
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Citizen" oracle c649d5ae-2f38-4737-8123-8069a2ba0bde
+
+[setup]
+card p1 battlefield "Stand-in Horror" as @m
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Citizen" as @w
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0
+p1 choose 2
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @m graveyard
+zone @a graveyard
+zone @b graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 1
