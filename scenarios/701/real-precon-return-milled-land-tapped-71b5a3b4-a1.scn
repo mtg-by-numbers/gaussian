@@ -1,0 +1,79 @@
+# CR 701.17a, 602.2 (ruling 2024-03-08): a real {2}{G} Zombie Mutant Peasant
+# taps to put a target land card in a graveyard that was milled this turn onto
+# the battlefield tapped under its controller's control (Oracle id
+# 71b5a3b4-31bb-44d8-a80c-36efff2a621e). After each player mills a card, a land
+# milled into p2's graveyard this turn is offered as a target, while a land
+# already in p2's graveyard and a nonland milled into p1's graveyard are not; on
+# resolution the milled land enters tapped under p1's control. Four seats.
+scenario real-precon-return-milled-land-tapped-71b5a3b4-a1
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag oracle multiplayer activate mill graveyard land
+def "Stand-in Peasant" oracle 71b5a3b4-31bb-44d8-a80c-36efff2a621e
+def "Stand-in Grinder" oracle 36e1485d-3b8c-4c23-9d12-6937fd216b25
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Peasant" as @farmer
+card p1 battlefield "Stand-in Grinder" as @mill_art
+card p2 graveyard "Stand-in Wood" as @old_land
+card p2 library "Stand-in Peak" as @milled_land
+card p1 library "Stand-in Bear" as @milled_bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill_art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @milled_land graveyard
+zone @milled_bear graveyard
+
+[actions]
+p1 activate @farmer ability 0
+
+[expect]
+decision p1 choose
+offered choose @milled_land
+not-offered choose @old_land
+not-offered choose @milled_bear
+
+[actions]
+p1 choose @milled_land
+
+[expect]
+tapped @farmer
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @milled_land battlefield
+tapped @milled_land
+controller @milled_land p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+rad p1 0

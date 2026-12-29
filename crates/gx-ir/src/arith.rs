@@ -375,6 +375,9 @@ pub enum Expr {
     /// The number of creatures that crewed the permanent this turn (CR 702.122b, 702.122c), those that
     /// have left the battlefield too (CR 608.2h).
     CrewedBy(ObjRef),
+    /// The number of creatures the permanent devoured as it entered (CR 702.82b), read once it has left too
+    /// (CR 608.2h).
+    Devoured(ObjRef),
     /// A number read of the revealed secret choices (CR 101.4).
     Secret(crate::secret::Answer),
     /// The number of permanents the filter accepts that were attached to the creature that died, just

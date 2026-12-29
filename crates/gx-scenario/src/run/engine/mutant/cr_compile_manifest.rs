@@ -12,6 +12,11 @@ group! {
     /// "Manifest the top card of that player's library" takes the manifesting player's own card
     /// (wrong, CR 701.40a).
     ManifestFromOwnLibrary,
+    /// A card an effect chose to manifest or cloak is a plain face-down creature, which its mana cost
+    /// does not turn up (wrong, CR 701.40b, 701.58b).
+    ChosenManifestIsPlain,
+    /// A card an effect chose to cloak is manifested and has no ward (wrong, CR 701.58a).
+    ChosenCloakIsManifest,
     /// A number of cards to manifest is ignored: one card is taken (wrong,
     /// CR 701.40e).
     ManifestCountIgnored,
@@ -107,6 +112,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ManifestByTheCaster, &["701.40a"], &[EXILER]),
     (M::ManifestFromOwnLibrary, &["701.40a"], &["a-real-creature-manifests-the-top-card-of-the-damaged-players-library", "a-real-creature-manifests-in-each-opponents-upkeep-from-that-players-library"]),
+    (
+        M::ChosenManifestIsPlain,
+        &["701.40b", "701.58b"],
+        &["a-real-altar-manifests-a-card-of-the-hand-that-turns-up-for-its-cost", "a-real-cover-cloaks-two-of-the-five-cards-looked-at", "a-real-muster-manifests-the-creature-cards-of-a-graveyard-unseen"],
+    ),
+    (
+        M::ChosenCloakIsManifest,
+        &["701.58b"],
+        &["a-real-shaper-cloaks-a-card-of-the-hand-or-grows-the-colorless", "a-real-cover-cloaks-two-of-the-five-cards-looked-at", "a-real-cover-with-one-card-left-in-the-library-cloaks-it", "a-real-trick-cloaks-a-creature-and-the-top-two-cards-tapped"],
+    ),
     (M::ManifestCountIgnored, &["701.40e"], &[TWO]),
     (M::ManifestedObjectIsTheSource, &["701.62a", "701.40a"], &[ROOM, SURGE]),
     (
@@ -151,6 +166,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::ManifestByTheCaster, "gx-compile::routine::keyword_act"),
     (M::ManifestFromOwnLibrary, "gx-compile::routine::keyword_act"),
+    (M::ChosenManifestIsPlain, "gx-compile::routine::library"),
+    (M::ChosenCloakIsManifest, "gx-front::lower::keyword_act"),
     (M::ManifestCountIgnored, "gx-compile::routine::keyword_act"),
     (M::ManifestedObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledObjectIsTheSource, "gx-compile::routine::regs"),
@@ -171,6 +188,8 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ManifestByTheCaster => "manifest-by-the-caster",
         M::ManifestFromOwnLibrary => "manifest-from-own-library",
+        M::ChosenManifestIsPlain => "chosen-manifest-is-plain",
+        M::ChosenCloakIsManifest => "cloaked-cards-are-manifested",
         M::ManifestCountIgnored => "manifest-count-ignored",
         M::ManifestedObjectIsTheSource => "manifested-object-is-the-source",
         M::ExiledObjectIsTheSource => "exiled-object-is-the-source",

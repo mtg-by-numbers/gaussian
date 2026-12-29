@@ -1,0 +1,85 @@
+# CR 602.2, 602.2b (ruling 2022-10-14): a real {4} artifact taps, pays {1}, and
+# sacrifices another artifact to reveal the top eight cards of its controller's
+# library, put up to two noncreature artifact cards with total mana value at
+# most the sacrificed artifact's mana value onto the battlefield, and put the
+# rest on the bottom in a random order (Oracle id
+# 71d2a0fe-5426-4fa3-85a4-564c37184996). Sacrificing a mana value 3 artifact
+# (itself and a nonartifact creature are not offered) allows putting a mana
+# value 1 and a mana value 2 noncreature artifact onto the battlefield while a
+# mana value 4 artifact and an artifact creature are not offered. Four seats.
+scenario real-precon-sac-artifact-reveal-eight-put-two-71d2a0fe-a0
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activate sacrifice artifact reveal
+def "Stand-in Engine" oracle 71d2a0fe-5426-4fa3-85a4-564c37184996
+def "Stand-in Stone" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Gauge" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Stand-in Prism" oracle 08ee7879-3c9d-43c6-a44e-f81180f938fd
+def "Stand-in Construct" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 battlefield "Stand-in Engine" as @engine
+card p1 battlefield "Stand-in Stone" as @sac_art
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Stand-in Relic" as @hit1
+card p1 library "Stand-in Gauge" as @hit2
+card p1 library "Stand-in Prism" as @too_big
+card p1 library "Stand-in Construct" as @art_cr
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine ability 0
+
+[expect]
+decision p1 choose
+offered choose @sac_art
+not-offered choose @engine
+not-offered choose @bear
+
+[actions]
+p1 choose @sac_art
+
+[expect]
+tapped @engine
+zone @sac_art graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hit1
+offered choose @hit2
+not-offered choose @too_big
+not-offered choose @art_cr
+offered choose done
+
+[actions]
+p1 choose @hit1
+p1 choose @hit2
+
+[expect]
+zone @hit1 battlefield
+zone @hit2 battlefield
+zone @too_big library
+zone @art_cr library
+count p1 library 6

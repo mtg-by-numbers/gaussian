@@ -13,8 +13,10 @@ use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
+use gx_ir::casting::Casting;
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::keyword::Keyword;
 use gx_ir::statics::Scope;
 
 /// 4f890d42: look at the top card, cast creature spells from it, mana of any type.
@@ -514,4 +516,33 @@ fn a_permission_over_the_cards_exiled_with_this_lowers() {
     let once = exiled(with, "CastSpell", ("null", false, r#"{"EachTurn":1}"#));
     let why = judge(&once).expect("the release is there").err();
     assert_eq!(why, Some(vec!["shape:play permission limit".to_owned()]));
+}
+
+/// "This spell has flash as long as you control a Merfolk" (4c3f87d7, CR 601.3d, 702.8a): the permission to
+/// cast it then, and the flash it has while that is true. A count of mana values in a graveyard (da8a93c6)
+/// isn't read for the second, so the whole refuses.
+#[test]
+fn flash_while_a_condition_holds_is_a_permission_and_a_static() {
+    let face = |left: &str, n: u8| {
+        format!(
+            r#"{{"abilities":[{{"args":{{"args":{{"left":{left},"test":{{"args":{{"comparison":"GreaterOrEqual","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"kind":"FlashIf"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Color":"Blue"}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+        )
+    };
+    let mine = |filter: &str, kind: &str, zone: &str| {
+        format!(
+            r#"{{"args":{{"filter":{filter},"kind":"{kind}","scope":{{"Players":{{"players":{MINE},"zone":"{zone}"}}}}}},"kind":"Zone"}}"#
+        )
+    };
+    let merfolk = mine(r#"{"args":"Merfolk","kind":"Subtype"}"#, "Permanent", "Battlefield");
+    let Some(one) = judge(&face(&format!(r#"{{"args":{merfolk},"kind":"CountObjects"}}"#), 1)) else {
+        return;
+    };
+    let one = one.expect("lowers").card.abilities;
+    assert!(matches!(&one[0], Ability::Casting(c) if matches!(&**c, Casting::If(_, r) if **r == Casting::FlashFor(vec![]))));
+    assert!(matches!(&one[1], Ability::Static(s) if s.scope == Scope::This
+        && s.changes == [Change::GrantKeyword(Keyword::Flash)] && s.cond.is_some()));
+    let yard = mine(r#"{"kind":"Any"}"#, "Card", "Graveyard");
+    let values = format!(r#"{{"args":{{"objects":{yard},"property":"ManaValue"}},"kind":"CountDistinct"}}"#);
+    let refused = judge(&face(&values, 5)).expect("the release is there").expect_err("refuses");
+    assert_eq!(refused, ["Expr::CountDistinct"]);
 }

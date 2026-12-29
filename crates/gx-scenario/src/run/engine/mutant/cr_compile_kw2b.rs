@@ -157,6 +157,8 @@ group! {
     /// Max speed static condition compiles as unconditional, applying below
     /// speed 4 (wrong, CR 702.178a, 702.179e).
     MaxSpeedStaticGateDropped,
+    /// A static with "during your turn" applies in every turn but its controller's (wrong, CR 611.3a).
+    TurnStaticGateTurned,
     /// Max speed triggered ability drops its max-speed gate, triggering below
     /// speed 4 (wrong, CR 702.178a, 702.179e).
     MaxSpeedTriggerGateDropped,
@@ -504,6 +506,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TurnStaticGateTurned,
+        &["611.3a"],
+        &[
+            "a-real-ruler-is-destroyed-in-another-players-turn",
+            "a-real-ruler-is-not-destroyed-in-its-controllers-turn",
+        ],
+    ),
+    (
         M::MaxSpeedStaticGateDropped,
         &["702.178", "702.178a", "702.179e"],
         &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
@@ -598,6 +608,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RetraceNotCompiled, "gx-compile::casting"),
     (M::StartEnginesNotCompiled, "gx-compile::mech"),
     (M::MaxSpeedStaticGateDropped, "gx-compile::statics"),
+    (M::TurnStaticGateTurned, "gx-compile::statics"),
     (M::MaxSpeedTriggerGateDropped, "gx-front::lower::statics"),
     (M::MaxSpeedActivationGateDropped, "gx-front::lower::statics"),
     (M::BoastAttackGateDropped, "gx-front::lower::ability"),
@@ -662,6 +673,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RetraceNotCompiled => "retrace-not-compiled",
         M::StartEnginesNotCompiled => "start-engines-not-compiled",
         M::MaxSpeedStaticGateDropped => "max-speed-static-gate-dropped",
+        M::TurnStaticGateTurned => "turn-static-gate-turned",
         M::MaxSpeedTriggerGateDropped => "max-speed-trigger-gate-dropped",
         M::MaxSpeedActivationGateDropped => "max-speed-activation-gate-dropped",
         M::BoastAttackGateDropped => "boast-attack-gate-dropped",

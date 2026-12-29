@@ -41,3 +41,16 @@ pub fn targets_run<G: EmitStore + ?Sized>(
     }
     (out, n)
 }
+
+/// The code a candidate list gives the target `v` of a stack object: what an entry of the targets pool is read as. A
+/// player is their seat, as it is; an object is its slot, while that still holds it (CR 400.7: one that left is a new object).
+pub(crate) fn code_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
+    // Engine point (CR 115.4): wrong, a player is read as the object in the slot of their number.
+    if v < crate::exec::SEAT_LIMIT && !gx_state::mutant::on("run-reads-a-player-as-a-slot") {
+        return Some(v);
+    }
+    let r = ObjRef::from_u32(v);
+    let s = g.regions().slots.get(usize::from(r.slot))?;
+    let same = s.incarnation == r.incarnation || v < crate::exec::SEAT_LIMIT;
+    same.then_some(super::SLOT_BASE + u32::from(r.slot))
+}

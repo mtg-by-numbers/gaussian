@@ -1,0 +1,57 @@
+# Two bears of one name, of two players, are each named as another permanent. The cat is the only one of its name,
+# two face-down creatures have no name to share, and basic lands are left out.
+scenario a-real-enchantment-destroys-each-permanent-named-as-another-and-no-lone-one
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer name destroy
+def "Doubled Names" oracle e13edf92-cdba-4c24-b81b-088b1554fde6
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Doubled Names" as @w
+card p2 battlefield "Plain Bear" as @b
+card p3 battlefield "Plain Bear" as @d
+card p2 battlefield "Plain Cat" as @c
+card p3 battlefield "Ash Bear" as @u face-down
+card p4 battlefield "Ash Bear" as @v face-down
+card p2 battlefield "Green Wood" as @l
+card p4 battlefield "Green Wood" as @m
+mana p1 {3}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @b graveyard
+zone @d graveyard
+zone @c battlefield
+zone @u battlefield
+zone @v battlefield
+zone @l battlefield
+zone @m battlefield
+zone @w battlefield

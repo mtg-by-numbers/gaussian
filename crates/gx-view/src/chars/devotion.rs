@@ -14,9 +14,10 @@
 //! [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{ChEntry, Facts, field, sig, sig_of};
-use crate::ce::part::{Program, copy_val, zone_bit};
+use crate::ce::part::{Program, copy_val, layout, zone_bit};
 use crate::derive::View;
 use gx_prog::spell::{FlexKind, FlexPip, Pips};
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone;
 use gx_state::zone::status as slot_status;
 
@@ -24,22 +25,16 @@ use gx_state::zone::status as slot_status;
 /// cost of the permanent in slot `si`, whose `chars` entry is `e` (CR 700.5,
 /// 700.5a, 707.2, 708.2).
 pub fn symbols(prog: &dyn Program, f: &Facts<'_>, e: &ChEntry, si: usize, mask: u8) -> u32 {
-    let (mut card, mut face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+    let mut v = e.copy;
     // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): devotion
     // reads the slot's own card, before any copy effect.
     if gx_state::mutant::on("devotion-before-copy")
         && let Some(s) = f.slots.get(si)
     {
-        (card, face) = (s.card, s.face);
+        v = copy_val::pack(s.card, s.face, 0);
     }
-    of_card(prog, (card, face), mask)
-}
-
-/// The mana symbols of the colours in `mask` in the mana cost of face `face` of
-/// card `card` (CR 700.5); none for a face-down permanent (CR 708.2).
-pub fn of_card(prog: &dyn Program, (card, face): (u16, u8), mask: u8) -> u32 {
     let has = |colour: u8| u32::from(mask >> colour & 1);
-    let Some((cost, flex)) = cost_of(prog, (card, face)) else {
+    let Some((cost, flex)) = mana_cost(prog, f.patches, v) else {
         return 0;
     };
     let mut n: u32 = (0..5u8)
@@ -57,19 +52,38 @@ pub fn of_card(prog: &dyn Program, (card, face): (u16, u8), mask: u8) -> u32 {
     n
 }
 
-/// The mana cost of the permanent whose `chars` entry is `e`, as its copiable values give it (CR
-/// 202.1, 707.2): its plain symbols and its hybrid and Phyrexian ones; `None` for a face-down
-/// permanent and one with no mana cost (CR 708.2, 202.1b).
-pub fn mana_cost<'p>(prog: &'p dyn Program, e: &ChEntry) -> Option<(Pips, &'p [FlexPip])> {
-    cost_of(prog, (copy_val::card(e.copy), copy_val::face(e.copy)))
+/// The mana cost of the permanent whose copiable values are `v` (CR 202.1, 707.2): its plain symbols
+/// and its hybrid and Phyrexian ones; `None` for one with no mana cost ([`cost_face`]).
+pub fn mana_cost<'p>(
+    prog: &'p dyn Program,
+    patches: &[Patch],
+    v: u32,
+) -> Option<(Pips, &'p [FlexPip])> {
+    let (card, face) = cost_face(prog, patches, v)?;
+    Some((prog.spell(card, face)?.cost, prog.flex_pips(card, face)))
 }
 
-/// The mana cost of face `face` of card `card`; `None` for a face-down permanent (CR 708.2).
-fn cost_of(prog: &dyn Program, (card, face): (u16, u8)) -> Option<(Pips, &[FlexPip])> {
-    let spell = prog
-        .spell(card, face)
-        .filter(|_| face & copy_val::PROFILE == 0)?;
-    Some((spell.cost, prog.flex_pips(card, face)))
+/// The card and face whose mana cost the permanent with copiable values `v` has: a prototyped one's is the
+/// prototype's (CR 719.3b), a bestowed or flipped one's its card's own (CR 702.103b, 710.1c). `None` for a
+/// permanent with no mana cost (CR 202.1b): face down (CR 708.2), or a copy whose exception takes it (CR 707.9b).
+pub fn cost_face(prog: &dyn Program, patches: &[Patch], v: u32) -> Option<(u16, u8)> {
+    let (card, face) = (copy_val::card(v), copy_val::face(v));
+    if face & copy_val::PROFILE != 0 {
+        return None;
+    }
+    // Engine point (CR 702.103b): wrong, a bestowed permanent's mana cost is its bestow cost.
+    let own = face == 1
+        && matches!(prog.layout(card), layout::BESTOW | layout::FLIP)
+        && !gx_state::mutant::on("bestowed-cost-is-its-bestow");
+    let face = if own { 0 } else { face };
+    let v = copy_val::pack(card, face, copy_val::patch(v));
+    // Engine point (CR 707.9b): wrong, the copy has the mana cost its exception takes.
+    let patches = if gx_state::mutant::on("copy-keeps-the-cost-it-lost") {
+        &[]
+    } else {
+        patches
+    };
+    (!super::copy::face_of_patched(prog, patches, v).no_cost).then_some((card, face))
 }
 
 /// Seat `seat`'s devotion to the colours of `mask` (CR 700.5): the

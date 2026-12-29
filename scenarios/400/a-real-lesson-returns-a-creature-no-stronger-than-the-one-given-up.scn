@@ -1,0 +1,52 @@
+# Four seats. Oracle id bc1ea0ba-46bf-49b6-af95-51eaf1ab915e: both modes chosen, a creature of power 2 given up. The
+# card of power 2 returns and p2's creature is destroyed; a second one, with a creature of power 1 given up,
+# leaves the card of power 3 where it is (CR 400.7j, 608.2h).
+scenario a-real-lesson-returns-a-creature-no-stronger-than-the-one-given-up
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cost sacrifice modal target oracle multiplayer
+def "Grim Lesson" oracle bc1ea0ba-46bf-49b6-af95-51eaf1ab915e
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Spark Runner" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+
+[setup]
+card p1 hand "Grim Lesson" as @x
+card p1 hand "Grim Lesson" as @y
+card p1 battlefield "Grey Howler" as @wolf
+card p1 battlefield "Spark Runner" as @gob
+card p1 graveyard "Tame Bear" as @back
+card p1 graveyard "Hill Brute" as @stays
+card p2 battlefield "Hill Brute" as @foe
+mana p1 {B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x mode 0 mode 1 target @back target @foe sacrifice @wolf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @back battlefield
+zone @foe graveyard
+
+[actions]
+p1 cast @y mode 0 mode done target @stays sacrifice @gob
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @stays graveyard
+zone @gob graveyard

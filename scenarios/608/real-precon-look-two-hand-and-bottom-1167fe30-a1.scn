@@ -1,0 +1,80 @@
+# Four seats. CR 608.1 (ruling 2022-04-29): a real {1}{U} instant (Oracle id
+# 1167fe30-32b8-4381-8067-a05cd345977b) looks at the top two cards of its
+# controller's library, puts one into hand, and puts the other on the bottom.
+# Casting waits for all four players to pass before resolving; p1 picks one of
+# the top two cards (leaving the third card on top and the unchosen card on the
+# bottom); p2 resolves a copy with only one card in library and must put that
+# sole card into hand (ruling 2022-04-29).
+scenario real-precon-look-two-hand-and-bottom-1167fe30-a1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle spell look hand library multiplayer
+def "Stand-in Chat" oracle 1167fe30-32b8-4381-8067-a05cd345977b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Chat" as @chat1
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bear" as @top2
+card p1 library "Stand-in Bear" as @third
+card p1 library "Filler Card" x 6
+card p2 hand "Stand-in Chat" as @chat2
+card p2 library "Stand-in Bear" as @sole
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}
+mana p2 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @chat1
+p1 pass
+
+[expect]
+zone @chat1 stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2
+not-offered choose @third
+
+[actions]
+p1 choose @top1
+
+[expect]
+zone @chat1 graveyard
+zone @top1 hand
+zone @top2 library
+library p1 @third
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 cast @chat2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @sole
+not-offered choose done
+
+[actions]
+p2 choose @sole
+
+[expect]
+zone @chat2 graveyard
+zone @sole hand
+count p2 library 0
+count p2 hand 1

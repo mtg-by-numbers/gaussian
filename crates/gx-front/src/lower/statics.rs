@@ -527,6 +527,17 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     Ok(Ability::Static(s))
 }
 
+/// Flash that a card itself has while `c` holds (CR 702.8a, 611.3a).
+pub(super) fn own_flash(c: &Value) -> Result<Ability, Refusal> {
+    let mut s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::GrantKeyword(Keyword::Flash)],
+        cond: None,
+    };
+    s.cond = Some(cond(c, &s)?);
+    Ok(Ability::Static(s))
+}
+
 /// The extra-trigger ability `one` with the condition `c` on it (CR 603.2d).
 fn again_when(c: &Value, one: &Value) -> Result<Ability, Refusal> {
     let Ability::TriggersAgain(mut t) = super::again::ability(args(one))? else {

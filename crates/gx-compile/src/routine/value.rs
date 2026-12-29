@@ -156,6 +156,19 @@ fn moved_count(
         );
     }
     let Some(f) = r.filter else {
+        // The one card an earlier instruction put, or nothing (CR 608.2c).
+        if let Some(reg) = r
+            .card(t)
+            .filter(|_| !super::results::has_set(usize::from(r.k), t))
+        {
+            // Wrong compile (scenario mutant, CR 608.2c): the card counts as not put.
+            if crate::toggle::on("one-put-card-counts-as-none") {
+                return Ok("#0".into());
+            }
+            let there = t.reg()?;
+            t.lines.push(format!("NE r{there}, r{reg}, #0"));
+            return Ok(format!("r{there}"));
+        }
         return super::results::count_this_way(r.k, t);
     };
     // A nested body's effects all carry its top-level effect's index

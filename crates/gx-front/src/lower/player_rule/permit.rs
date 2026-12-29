@@ -39,6 +39,7 @@ use crate::json::Value;
 use crate::lower::filter::{filter, is_linked, linked_set};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::change::Change;
+use gx_ir::effect::Counter;
 use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
 use gx_ir::keyword::Keyword;
 
@@ -519,13 +520,24 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
 /// enters tapped, or with a finality counter (CR 614.1c, 614.1d, 122.1h). None for a bare
 /// permission, and any other effect refuses.
 fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
-    let Some(effects) = terms(p).and_then(|t| t.get("effects")) else {
+    let Some((tapped, counters)) = terms(p).map_or(Ok(None), entering)? else {
         return Ok(None);
     };
+    let finality = match counters.as_slice() {
+        [] => false,
+        [Counter::Finality] => true,
+        _ => return Err(shape("play permission rider")),
+    };
+    Ok(Some(Change::CastEnters { tapped, finality }))
+}
+
+/// "If you do, it enters tapped" or "with a counter on it", of a permission's terms `t`: whether tapped,
+/// and one counter of each kind. `None` for terms with no such rider; any other refuses.
+pub(in crate::lower) fn entering(t: &Value) -> Result<Option<(bool, Vec<Counter>)>, Refusal> {
     let deny = || shape("play permission rider");
-    let outer = match effects {
-        Value::Null => return Ok(None),
-        e => e.arr().ok_or_else(deny)?,
+    let outer = match t.get("effects") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(e) => e.arr().ok_or_else(deny)?,
     };
     let [one] = outer else {
         return if outer.is_empty() {
@@ -538,31 +550,29 @@ fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
         .then(|| args(one).arr())
         .flatten()
         .ok_or_else(deny)?;
-    let (mut tapped, mut finality) = (false, false);
+    let (mut tapped, mut counters) = (false, Vec::new());
     for term in list {
         let a = (kind(term) == Some("Term"))
             .then(|| args(term))
-            .filter(|a| a.get("family").and_then(Value::str) == Some("SpellEffect"))
+            .filter(|a| {
+                matches!(
+                    a.get("family").and_then(Value::str),
+                    Some("SpellEffect" | "EnterFlag")
+                )
+            })
             .ok_or_else(deny)?;
         let operands = a.get("operands").and_then(Value::arr).ok_or_else(deny)?;
         match (a.get("form").and_then(Value::str), operands) {
             (Some("EntersTapped"), []) => tapped = true,
-            (Some("EntersWithACounter"), [c]) if finality_counter(c) => finality = true,
+            (Some("EntersWithACounter"), [c]) => counters.push(super::super::enter::counter(c)?),
             _ => return Err(deny()),
         }
     }
-    if !tapped && !finality {
+    if !tapped && counters.is_empty() {
         return Err(deny());
     }
-    crate::fields::read(effects);
-    Ok(Some(Change::CastEnters { tapped, finality }))
-}
-
-/// Whether `c` names the finality counter.
-fn finality_counter(c: &Value) -> bool {
-    kind(c) == Some("Vocabulary")
-        && args(c).get("family").and_then(Value::str) == Some("CounterType")
-        && args(c).get("form").and_then(Value::str) == Some("FinalityCounter")
+    crate::fields::read(t.get("effects").unwrap_or(&Value::Null));
+    Ok(Some((tapped, counters)))
 }
 
 /// Whether `d` is "during your turn": the affected player is the controller.

@@ -1,0 +1,95 @@
+# Four seats. CR 723.3a, 723.3c, 107.3a, 122.1a (ruling 2026-03-20): a real
+# {G}{U} 0/4 preparation creature (Oracle id 10389ff7-2ea4-4413-90cc-0e3ca268c64d)
+# becomes prepared when one or more creatures its controller controls deal combat
+# damage to a player, creating a copy of its {X}{G}{U} prepare sorcery in exile.
+# Casting that prepare spell with X=2 targets two creatures, unprepares the
+# permanent, puts a +1/+1 counter on each target, grants them flying until end of
+# turn, and draws a card.
+scenario real-precon-prepare-spell-counters-flying-draw-10389ff7-a0
+cites 723.3a 723.3c 107.3a 122.1a
+source cr-rule 723.3c
+seats 4
+format commander
+tag oracle prepare sorcery counter flying draw multiplayer
+def "Stand-in Troll" oracle 10389ff7-2ea4-4413-90cc-0e3ca268c64d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Troll" as @troll
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Shore" as @s1
+card p1 battlefield "Stand-in Shore" as @s2
+card p1 library "Stand-in Bear" as @draw1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+has-keyword @troll reach
+not-prepared @troll
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+prepared @troll
+count p1 exile 1
+
+[actions]
+p1 pass-to p1 main2
+p1 activate @w1
+p1 activate @w2
+p1 activate @s1
+p1 activate @s2
+
+[expect]
+castable-as @troll prepared
+pool p1 4
+
+[actions]
+p1 cast @troll as prepared x 2 target @b1 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @troll reach
+not-prepared @troll
+count p1 exile 0
+counter @b1 +1/+1 1
+counter @b2 +1/+1 1
+power @b1 3
+toughness @b1 3
+power @b2 3
+toughness @b2 3
+has-keyword @b1 flying
+has-keyword @b2 flying
+zone @draw1 hand
+pool p1 0

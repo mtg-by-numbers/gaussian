@@ -38,6 +38,10 @@ pub enum DamageKind {
     Combat,
     /// Only damage that is not combat damage.
     Noncombat,
+    /// The excess damage of all the damage dealt at once (CR 120.10): more than was lethal.
+    Excess,
+    /// The same of damage that is not combat damage.
+    ExcessNoncombat,
 }
 
 /// How one batch of damage divides into occurrences that trigger.

@@ -180,7 +180,9 @@ pub(super) fn each_own(
     let Some((only, kind)) = sole(x) else {
         return Ok(false);
     };
-    if t.batched || (t.this_way.read() && !matches!(kind, Sole::ExileTop { .. })) {
+    // These two leave the set of what every player's pass moved.
+    let leaves = matches!(kind, Sole::ExileTop { .. } | Sole::ExileUntil(_));
+    if t.batched || (t.this_way.read() && !leaves) {
         return Ok(false);
     }
     match kind {
@@ -319,12 +321,19 @@ fn each_until(
     let mark = t.next;
     let s = t.reg()?;
     let head = hole(t);
+    // Wrong compile (scenario mutant, CR 101.4): what the players before exiled is forgotten.
+    if crate::toggle::on("each-exile-of-the-last-player") {
+        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    }
     let past = kept_jump(only, binding, s, c, t)?;
     let f = match stop {
         Ok(gx_ir::library::ExileStop::Found(f)) | Err(f) => {
             Some(super::operand::filter_ref_regs_with(c, f, t, None)?)
         }
         Ok(gx_ir::library::ExileStop::ManaValue(_)) => None,
+        Ok(gx_ir::library::ExileStop::Asked) => {
+            return Err("engine:exile until asked for each player".into());
+        }
     };
     let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     let one = super::library::look::ONE_ROOT;
@@ -376,6 +385,10 @@ fn each_until(
         split_move_by_owner((all, top), code, (to, cause, exile), c, t)
     })?;
     t.release(mark, c);
+    if exile && t.this_way.read() {
+        results::leave(t, t.this_way.at, Place::Set(all));
+        results::capture(all, true, t)?;
+    }
     Ok(())
 }
 
@@ -388,6 +401,14 @@ fn split_move_by_owner(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let mark = t.next;
+    // A later instruction reads the cards as the objects they became (CR 400.7).
+    let gone = match exile && t.this_way.read() {
+        true => Some(sacrifice::free_set(t, "each player")?),
+        false => None,
+    };
+    if let Some(g) = gone {
+        t.lines.push(format!("SET_OP s{g}, s{g}, #0"));
+    }
     let (s, o, own) = (t.reg()?, t.reg()?, t.reg()?);
     let head = hole(t);
     t.lines.push(format!("SET_OP s{tmp}, s{tmp}, #0"));
@@ -405,9 +426,16 @@ fn split_move_by_owner(
     if exile {
         super::linked::moved(tmp, to, t)?;
     }
+    if let Some(g) = gone {
+        t.lines.push(format!("SET_OP s{g}, s{tmp}, #2"));
+    }
     t.lines.push(format!("NEXT #{head}"));
     let out = t.pc();
     fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{out}"));
+    if let Some(g) = gone {
+        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+        t.lines.push(format!("SET_OP s{all}, s{g}, #2"));
+    }
     t.release(mark, c);
     Ok(())
 }
@@ -590,10 +618,17 @@ fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<(u8, u8)>, Filter) {
         t.bound.iter().any(|b| b.1 == r).then_some((whose, r))
     };
     match f {
-        Filter::AllOf(v) => (
-            v.iter().find_map(looped),
-            Filter::AllOf(v.iter().filter(|x| looped(x).is_none()).cloned().collect()),
-        ),
+        Filter::AllOf(v) => {
+            let flat = v.iter().flat_map(|x| match x {
+                Filter::AllOf(inner) => &inner[..],
+                x => std::slice::from_ref(x),
+            });
+            let (whose, rest): (Vec<_>, Vec<_>) = flat.partition(|x| looped(x).is_some());
+            (
+                whose.first().and_then(|x| looped(x)),
+                Filter::AllOf(rest.into_iter().cloned().collect()),
+            )
+        }
         x => looped(x).map_or_else(|| (None, x.clone()), |r| (Some(r), Filter::Any)),
     }
 }
@@ -818,13 +853,13 @@ pub(super) fn each_in(
 ) -> Result<(), Refusal> {
     let mark = t.next;
     // Whose they are of a loop's players is no word of a filter ([`of_loops_player`]).
-    if f.is_some_and(|f| of_loops_player(f, t).0.is_some()) {
-        return Err(results::THIS_WAY.into());
-    }
-    let flt = match f {
-        Some(filt) => Some(filter_ref(c, filt, t)?),
-        None => None,
+    let (seat, f) = match f.map(|f| of_loops_player(f, t)) {
+        Some((seat, f)) => (seat, Some(f)),
+        None => (None, None),
     };
+    let flt = f.map(|f| filter_ref(c, &f, t)).transpose()?;
+    // Wrong compile (scenario mutant `LoopOffersEveryPlayersCards`, CR 108.3).
+    let seat = seat.filter(|_| !crate::toggle::on("loop-offers-every-players-cards"));
     let o = t.reg()?;
     let yes = if flt.is_some() { Some(t.reg()?) } else { None };
     if wrap {
@@ -840,6 +875,16 @@ pub(super) fn each_in(
     } else {
         None
     };
+    // CR 108.3: whose it is, compared with the loop's player.
+    let other = match seat {
+        Some((whose, s)) => {
+            let own = t.reg()?;
+            t.lines.push(format!("GET r{own}, r{o}, #{whose}"));
+            t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
+            Some((hole(t), own))
+        }
+        None => None,
+    };
     op(&format!("r{o}"), &mut t.lines);
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
@@ -854,6 +899,9 @@ pub(super) fn each_in(
         && let Some(l) = t.lines.get_mut(at)
     {
         *l = format!("JUMP_IF_NOT r{yes}, #{next}");
+    }
+    if let Some((at, own)) = other {
+        fill(t, at, format!("JUMP_IF_NOT r{own}, #{next}"));
     }
     c.regs = c.regs.max(t.next);
     t.next = mark;

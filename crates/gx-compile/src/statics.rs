@@ -688,6 +688,12 @@ fn turned(
     Ok((code, (mask, n | cond::NOT)))
 }
 
+/// The count byte of "during your turn". Wrong compile (scenario mutant, CR 611.3a): the static applies in
+/// every turn but its controller's.
+fn whose_turn() -> u8 {
+    cond::NOT * u8::from(crate::toggle::on("turn-static-gate-turned"))
+}
+
 /// The condition code and argument of a static ([`StaticRow::cond`]).
 fn cond_arg(
     c: Option<&StaticCond>,
@@ -725,7 +731,7 @@ fn cond_arg(
         Some(&StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(StaticCond::LifeAtMostHalfStart) => (cond::LIFE_OVER_START, (cond::AT_MOST_HALF, 0)),
         Some(&StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
-        Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
+        Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, whose_turn())),
         // CR 726.2, 611.3a: read by the view from the host's controller.
         Some(StaticCond::HostControllerIsMonarch) => (cond::HOST_CONTROLLER_MONARCH, (0, 0)),
         Some(StaticCond::HostControllerNotMonarch) => (cond::HOST_CONTROLLER_NOT_MONARCH, (0, 0)),

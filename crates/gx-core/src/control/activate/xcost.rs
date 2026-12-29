@@ -42,7 +42,7 @@ use super::afford::Afford;
 use super::{PLAN, X_AT, flex, targets};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
-/// Whether X is announced yet (`CostPlan.legs[3]`'s low byte).
+/// Whether X is announced yet (`CostPlan.legs[1]`'s high byte).
 const DONE_AT: usize = PLAN + 25;
 
 /// How many `{X}` symbols `ab`'s cost has; 0 for none.
@@ -483,6 +483,7 @@ pub(super) fn cost_only<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Option<Ability<'p>> {
     use crate::exec::pay::{SCALE_AT, SCALE_ON, scaled};
     let ab = super::cost_only::ability(cx, f)?;
+    let ab = super::source_cost::in_frame(cx, f, ab);
     let s = cx.read(f.at as usize + SCALE_AT, 2) as u16;
     if s & SCALE_ON == 0 {
         return Some(ab);

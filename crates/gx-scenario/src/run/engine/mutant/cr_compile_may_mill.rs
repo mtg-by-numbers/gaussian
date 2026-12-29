@@ -43,11 +43,32 @@ group! {
     /// Multi-player top exile, exile-until, and reveal-until-graveyard emit one batch per player
     /// instead of one combined batch (wrong, CR 101.4, 406.1, 701.20a).
     EachPlayerExilesInTurn,
+    /// "Each player exiles cards until" exiles the last player's cards alone (wrong, CR 101.4).
+    EachExileOfTheLastPlayer,
+    /// "Exile the top card as many times as you choose" exiles one card at most (wrong, CR 608.2c).
+    ExileWhileYouMayOnce,
+    /// The same exile asks nobody and takes the whole library (wrong, CR 608.2d).
+    ExileWhileYouMayUnasked,
+    /// "Each player who owns a spell cast this way" is nobody (wrong, CR 608.2c).
+    SpellsCastThisWayForgotten,
     /// "Mill four cards. When you do" makes its trigger for a mill of fewer (wrong, CR 603.12,
     /// 701.17b).
     ReflexiveAfterAPart,
 }
 
+const WHILE: &str =
+    "a-real-sorcery-exiles-cards-while-its-player-likes-and-casts-them-at-thirteen";
+const WHILE_OVER: &str = "a-real-sorcery-that-exiled-more-than-thirteen-casts-none-of-them";
+const WHILE_LAST: &str = "a-real-sorcery-exiles-the-last-card-of-a-library-and-asks-no-more";
+const WHILE_NONE: &str = "a-real-sorcery-whose-player-exiles-no-card-casts-none";
+const OF_EACH: &str =
+    "a-real-ruler-casts-a-card-of-each-opponents-graveyard-and-its-owner-loses-that-much";
+const OF_ONE: &str = "a-real-ruler-casts-one-of-the-exiled-cards-and-only-its-owner-loses-life";
+const AMONG_THEIRS: &str = "a-real-spell-casts-among-the-cards-each-opponent-exiled";
+const AMONG_ALL: &str = "a-real-dinosaur-casts-among-the-cards-every-player-exiled";
+const AMONG_REST: &str = "a-real-orc-casts-two-of-the-cards-an-opponent-did-not-choose";
+const GRANTED: &str =
+    "a-real-sorcery-lets-its-caster-cast-what-each-opponent-exiled-this-turn";
 const NOT_ASKED: &str = "an-optional-mill-the-library-cannot-meet-is-not-asked";
 const DESTROY: &str = "a-real-optional-destruction-is-not-asked-about-an-indestructible-artifact";
 const PUT: &str = "a-real-optional-put-is-not-asked-when-the-search-found-nothing";
@@ -200,6 +221,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::EachPlayerExilesInTurn, &["701.20b"], &[REVEAL_UNTIL_GY]),
     (
+        M::EachExileOfTheLastPlayer,
+        &["406.1"],
+        &[AMONG_THEIRS, AMONG_ALL, AMONG_REST, GRANTED],
+    ),
+    (M::ExileWhileYouMayOnce, &["406.1"], &[WHILE, WHILE_OVER]),
+    (
+        M::ExileWhileYouMayUnasked,
+        &["406.1"],
+        &[WHILE, WHILE_OVER, WHILE_LAST, WHILE_NONE],
+    ),
+    (
+        M::SpellsCastThisWayForgotten,
+        &["406.1"],
+        &[OF_EACH, OF_ONE],
+    ),
+    (
         M::ReflexiveAfterAPart,
         &["603.3d"],
         &[SHORT_MILL, SHORT_DRAW],
@@ -227,6 +264,22 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::mill_this_way",
     ),
     (
+        M::EachExileOfTheLastPlayer,
+        "gx-compile::routine::mill_this_way",
+    ),
+    (
+        M::ExileWhileYouMayOnce,
+        "gx-compile::routine::m1p_reveal",
+    ),
+    (
+        M::ExileWhileYouMayUnasked,
+        "gx-compile::routine::m1p_reveal",
+    ),
+    (
+        M::SpellsCastThisWayForgotten,
+        "gx-compile::routine::play_shown",
+    ),
+    (
         M::ReflexiveAfterAPart,
         "gx-compile::routine::reflexive_counter",
     ),
@@ -248,6 +301,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::TapOfNoneIsNotDone => "tap-of-none-is-not-done",
         M::EachPlayerMillsInTurn => "each-player-mills-in-turn",
         M::EachPlayerExilesInTurn => "each-player-exiles-in-turn",
+        M::EachExileOfTheLastPlayer => "each-exile-of-the-last-player",
+        M::ExileWhileYouMayOnce => "exile-while-you-may-once",
+        M::ExileWhileYouMayUnasked => "exile-while-you-may-unasked",
+        M::SpellsCastThisWayForgotten => "spells-cast-this-way-forgotten",
         M::ReflexiveAfterAPart => "reflexive-after-a-part",
     }
 }

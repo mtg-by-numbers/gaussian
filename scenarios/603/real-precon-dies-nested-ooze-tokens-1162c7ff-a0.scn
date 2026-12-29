@@ -1,0 +1,69 @@
+# Four seats. CR 603.3, 111.1: a real {4}{G} 4/4 creature (Oracle id
+# 1162c7ff-c0cb-469a-ad3c-322b0981ae1d) triggers when it dies to create two 2/2
+# green Ooze tokens that themselves each trigger on death to create two 1/1 green
+# Ooze tokens. Destroying the original makes two 2/2 green Ooze tokens; destroying
+# one of those tokens triggers its granted death ability and leaves one 2/2 plus
+# two 1/1 green Ooze tokens on the battlefield.
+scenario real-precon-dies-nested-ooze-tokens-1162c7ff-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger dies token multiplayer
+def "Stand-in Ooze" oracle 1162c7ff-c0cb-469a-ad3c-322b0981ae1d
+def "Stand-in Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Ooze" as @ooze
+card p2 hand "Stand-in Kill" as @k1
+card p2 hand "Stand-in Kill" as @k2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {1}{B}{B}{1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @k1 target @ooze
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ooze graveyard
+tokens p1 2
+token @mid1 "2/2 Ooze"
+token @mid2 "2/2 Ooze"
+colour @mid1 G
+power @mid1 2
+toughness @mid1 2
+
+[actions]
+p1 pass
+p2 cast @k2 target @mid1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @mid1
+zone @mid2 battlefield
+tokens p1 3
+token @tiny1 "1/1 Ooze"
+token @tiny2 "1/1 Ooze"
+colour @tiny1 G
+power @tiny1 1
+toughness @tiny1 1

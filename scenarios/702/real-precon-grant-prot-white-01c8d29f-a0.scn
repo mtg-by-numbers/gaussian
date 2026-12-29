@@ -1,0 +1,86 @@
+# Four seats. CR 702.16b: a real white legendary creature (Oracle id
+# 01c8d29f-4924-4d55-80bc-0c0c06bcb733) has an activated ability granting
+# target permanent its controller controls protection from white until end of
+# turn. Opponent permanents cannot be targeted; once protected, the chosen
+# permanent cannot be targeted by p2's white exile spell (while p1's other
+# creature can), whereas p2's black removal spell can still target and destroy
+# it.
+scenario real-precon-grant-prot-white-01c8d29f-a0
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag oracle precon multiplayer protection activated
+def "Stand-in Cleric" oracle 01c8d29f-4924-4d55-80bc-0c0c06bcb733
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in White-Exile" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Stand-in Black-Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @fox
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 hand "Stand-in White-Exile" as @w_kill
+card p2 hand "Stand-in Black-Doom" as @b_kill
+mana p1 {1}{W}
+mana p2 {1}{W}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @fox ability 0
+
+[expect]
+offered target @ally
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+
+[expect]
+stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @w_kill
+
+[expect]
+not-offered target @ally
+offered target @fox
+
+[actions]
+p2 choose target @fox
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @fox exile
+zone @ally battlefield
+
+[actions]
+p1 pass
+p2 cast @b_kill
+
+[expect]
+offered target @ally
+
+[actions]
+p2 choose target @ally
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ally graveyard

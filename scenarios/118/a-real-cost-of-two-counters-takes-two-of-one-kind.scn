@@ -1,0 +1,46 @@
+# a848ea46 has two +1/+1 counters and a lifelink counter. Its player says +1/+1 twice, and the lifelink counter
+# stays (CR 601.2h, 602.2b).
+scenario a-real-cost-of-two-counters-takes-two-of-one-kind
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost counters oracle multiplayer
+def "Card A" oracle a848ea46-347d-49c7-85c8-023cf836d0b3
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a counter lifelink 1 counter +1/+1 2
+card p2 battlefield "Card B" as @v
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a target @v
+[expect]
+decision p1 choose
+offered choose +1/+1
+offered choose lifelink
+[actions]
+p1 choose +1/+1
+[expect]
+decision p1 choose
+offered choose +1/+1
+offered choose lifelink
+[actions]
+p1 choose +1/+1
+[expect]
+counter @a +1/+1 0
+counter @a lifelink 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @v graveyard

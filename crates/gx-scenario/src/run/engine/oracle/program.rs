@@ -493,6 +493,7 @@ impl Program for OracleBook {
         fn history_kept(&self) -> &[gx_prog::spell::tally::Kept];
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
+        fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool;
         fn has_damage_pairs(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
         fn reads_counters_put(&self) -> bool;

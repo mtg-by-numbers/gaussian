@@ -6,7 +6,7 @@ use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::Seats;
-use gx_prog::filter::seats;
+use gx_prog::filter::{prop, seats};
 
 use super::{Text, arm_hole, one_obj, patch_arm, patch_skips, player, skip_hole};
 use crate::filter::Refusal;
@@ -18,6 +18,16 @@ pub(super) const fn code(s: Seats) -> u16 {
         Seats::Opponents => seats::OPPONENTS,
         Seats::AllFromYou => seats::FROM_YOU,
     }
+}
+
+/// What a `FOR_EACH_SEAT` over seat set `code` names when each player it visits makes a choice that
+/// another makes for one who leaves (CR 800.4g): the register that keeps who was in the game as the
+/// choices began.
+pub(super) fn kept(code: u16, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let who = t.reg()?;
+    let prop = u16::from(prop::SEAT_BIT) | (code + 1) << 8;
+    t.lines.push(format!("GET r{who}, ctx.controller, #{prop}"));
+    Ok(format!("r{who}"))
 }
 
 /// Whether target `i` may name a player (CR 115.1, 115.4).

@@ -1,6 +1,6 @@
 # 58020778 is cast from the hand: it was not foretold, and its caster looks at no card. Two others are foretold and
-# cast on a later turn: the first looks at two cards, and so does a copy of the second (CR 707.10). The second then has
-# no target left and does nothing.
+# cast on a later turn: the first looks at two cards. A copy of the second destroys its target and looks at none: the copy
+# is not cast and was no foretold card (CR 702.143c, 707.10). The second then has no target left and does nothing.
 scenario a-real-instant-looks-at-two-cards-only-if-it-was-foretold
 cites 702.143c
 source cr-rule 702.143c
@@ -81,12 +81,10 @@ p4 pass
 
 [expect]
 zone @z graveyard
-decision p1 choose
-stack 2
+decision p1 priority main1
+stack 1
 
 [actions]
-p1 choose @l2
-p1 choose done
 p1 pass
 p2 pass
 p3 pass

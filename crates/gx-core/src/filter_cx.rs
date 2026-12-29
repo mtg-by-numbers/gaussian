@@ -194,7 +194,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // on the stack object `q` through resolution (608.2b).
     if f.reads_x() {
         let n = cx.layout_seats();
-        fx.x = crate::target::stack_x(cx.g.regions().slots, n, q);
+        fx.x = crate::target::stack_x(cx.env.derive.prog, cx.g.regions().slots, n, q);
         // CR 608.2h: the X a spell that left the stack had, for a copy of it.
         if q != 0
             && gx_state::store::resolve(cx.g.regions().slots, gx_state::store::ObjRef::from_u32(q))

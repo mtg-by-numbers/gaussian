@@ -68,6 +68,10 @@ group! {
     CrewedByThoseStillThere,
     /// One creature crewed, however many did (wrong, CR 702.122b).
     CrewedByIsOne,
+    /// A permanent that has left devoured no creature (wrong, CR 608.2h).
+    DevouredOfAGoneOneIsNone,
+    /// One creature was devoured, however many were (wrong, CR 702.82b).
+    DevouredIsOne,
     /// The largest group with a type in common is the number of types (wrong, CR 205.2a).
     SharedTypeCountsTheTypes,
     /// "This game" is the turns before this one (wrong, CR 500.7).
@@ -111,6 +115,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::HeldHostEmpty => "held-host-empty",
         M::EventObjectSacrificedByAnyone => "event-object-sacrificed-by-anyone",
         M::CrewedByIsOne => "crewed-by-is-one",
+        M::DevouredIsOne => "devoured-is-one",
         M::SharedTypeCountsTheTypes => "shared-type-counts-the-types",
         M::ThisGameLeavesThisTurnOut => "this-game-leaves-this-turn-out",
         M::GroupIfAsksForOne => "event-group-if-asks-for-one",
@@ -134,6 +139,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EveryTurnIsAnExtraTurn, "every-turn-is-an-extra-turn"),
     (M::AnyAbilityIsALoyaltyAbility, "any-ability-is-a-loyalty-ability"),
     (M::CrewedByThoseStillThere, "crewed-by-those-still-there"),
+    (M::DevouredOfAGoneOneIsNone, "devoured-of-a-gone-one-is-none"),
     (M::ThisGameForgetsOlderTurns, "this-game-forgets-older-turns"),
     (M::GroupIfAsksTheFirst, "group-if-asks-the-first"),
     (M::GroupManaUnread, "group-mana-unread"),
@@ -327,6 +333,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AnyAbilityIsALoyaltyAbility, &["603.4"], &["a-real-attack-hears-of-no-ability-that-is-not-a-loyalty-ability"]),
     (M::CrewedByThoseStillThere, &["702.122b"], &["a-real-vehicle-counts-a-creature-of-its-crew-that-has-died"]),
     (M::CrewedByIsOne, &["702.122b"], &["a-real-vehicle-makes-a-treasure-for-each-creature-that-crewed-it"]),
+    (M::DevouredOfAGoneOneIsNone, &["702.82b"], &["a-real-creature-that-died-still-draws-for-what-it-devoured"]),
+    (
+        M::DevouredIsOne,
+        &["702.82b"],
+        &[
+            "a-real-creature-that-died-still-draws-for-what-it-devoured",
+            "a-real-creature-makes-a-player-discard-for-each-it-devoured",
+            "a-real-creature-gains-two-life-for-each-it-devoured",
+        ],
+    ),
     (M::SharedTypeCountsTheTypes, &["205.2a"], &["a-real-saga-gives-life-when-every-card-exiled-with-it-is-a-creature"]),
     (M::ThisGameLeavesThisTurnOut, &["608.2h"], &["a-real-spacecraft-takes-one-extra-turn-a-game"]),
     (M::ThisGameForgetsOlderTurns, &["608.2h"], &["a-real-spacecraft-remembers-an-extra-turn-of-many-turns-ago"]),
@@ -385,6 +401,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyAbilityIsALoyaltyAbility, "gx-core::control::activate::stages"),
     (M::CrewedByThoseStillThere, "gx-core::facts"),
     (M::CrewedByIsOne, "gx-compile::routine::arith"),
+    (M::DevouredOfAGoneOneIsNone, "gx-core::facts"),
+    (M::DevouredIsOne, "gx-compile::routine::arith"),
     (M::SharedTypeCountsTheTypes, "gx-compile::routine::arith"),
     (M::ThisGameLeavesThisTurnOut, "gx-compile::routine::m1p_history"),
     (M::ThisGameForgetsOlderTurns, "gx-core::control::turn"),

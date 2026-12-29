@@ -380,6 +380,7 @@ fn listed(f: &Filter) {
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
         | F::SharesWithSet(..)
+        | F::SharesWithOther(..)
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
         | F::NthCast(..)

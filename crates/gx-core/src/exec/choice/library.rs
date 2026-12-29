@@ -409,7 +409,7 @@ pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     };
     let x = {
         let n = cx.layout_seats();
-        crate::target::stack_x(cx.g.regions().slots, n, o.to_u32())
+        crate::target::stack_x(prog, cx.g.regions().slots, n, o.to_u32())
     };
     let ins = spell
         .ops

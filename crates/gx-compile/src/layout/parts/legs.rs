@@ -435,7 +435,9 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         },
         // CR 602.2b: a tap of other permanents the activator controls, and
         // CR 702.122a: crew's any-number tap whose power sums to `n`.
-        CostPart::TapUntapped { .. } | CostPart::TapPower { .. } => tap_leg(part, st)?,
+        CostPart::TapUntapped { .. } | CostPart::TapPower { .. } | CostPart::UntapTapped { .. } => {
+            tap_leg(part, st)?
+        }
         // CR 601.2f, 118.7: not paid, but changes the mana cost's generic part
         // (`gx-core::control::activate::costs::reduce`).
         CostPart::ManaChange { more, by } => mana_change_leg(*more, by, st)?,
@@ -465,7 +467,14 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
-        CostPart::Blight(_) | CostPart::RemoveCountersFrom { .. } => kw_leg(part, st)?,
+        CostPart::Blight(_)
+        | CostPart::RemoveCountersFrom { .. }
+        | CostPart::PutCountersOn { .. } => kw_leg(part, st)?,
+        CostPart::RevealCards {
+            count: Some(n),
+            filter: f,
+        } => reveal_leg(u16::from(*n), f, st)?,
+        CostPart::MoveAll { set, to } => move_all_leg(set, *to, st)?,
         CostPart::OneOf(opts) => forage_leg(opts, st)?,
         CostPart::Behold(f) => behold_leg(f, st)?,
         other => return Err(part_reason(other).into()),
@@ -474,7 +483,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
 
 /// A cost of counters removed from the source (CR 118.3, 602.2b, 122.6): the
 /// count in bits 0 to 7 of the leg's `n` and the kind in bits 8 to 15; no kind
-/// named is counters of any kind (CR 122.8).
+/// named is counters of any kind (CR 122.1), one or two: the engine asks for so many kinds.
 fn remove_self_leg(counter: Option<gx_ir::effect::Counter>, n: i32) -> Result<spell::Leg, Refusal> {
     let count = u8::try_from(n)
         .ok()
@@ -482,7 +491,8 @@ fn remove_self_leg(counter: Option<gx_ir::effect::Counter>, n: i32) -> Result<sp
         .ok_or_else(|| "compile:counter count".to_owned())?;
     let kind = match counter {
         Some(c) => counter_id(c)?,
-        None => gx_prog::filter::atom::ANY_COUNTER,
+        None if count <= 2 => gx_prog::filter::atom::ANY_COUNTER,
+        None => return Err("engine:cost remove counters any kind".into()),
     };
     Ok(spell::Leg {
         kind: spell::leg::REMOVE_COUNTERS_SELF,
@@ -506,7 +516,16 @@ fn behold_leg(f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
 /// the census reason of its variant.
 fn kw_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     match part {
-        CostPart::Blight(n) if *n > 0 => blight_leg(*n, st),
+        CostPart::Blight(n) if *n > 0 => {
+            let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+            put_minus_leg(&creature, *n, st)
+        }
+        // CR 118.3, 122.6: "put a -1/-1 counter on a creature you control". The part puts no other kind.
+        CostPart::PutCountersOn {
+            filter: f,
+            counter,
+            count,
+        } if counter_id(*counter)? == routine::counter::MINUS_ONE => put_minus_leg(f, *count, st),
         CostPart::RemoveCountersFrom {
             filter: f,
             counter,
@@ -516,14 +535,39 @@ fn kw_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     }
 }
 
-/// A blight cost (CR 701.68a): `n` counters on one creature the payer controls.
-fn blight_leg(n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+/// `n` -1/-1 counters on one permanent of the filter that the payer controls: a blight (CR 701.68a), whose
+/// keyword no rule or trigger hears apart from its counters, and the same cost in words (CR 118.3).
+fn put_minus_leg(f: &Filter, n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     Ok(spell::Leg {
         kind: gx_prog::spell_legs::BLIGHT,
         n: u16::from(n),
-        filter: filter::compile_with(&creature, Site::Cost, st, filter::fills::COST)?,
+        filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
     })
+}
+
+/// `n` cards of the payer's hand shown to every player (CR 701.20a); 0 is any number, which only a price as
+/// a permanent enters may have (`crate::enter`).
+pub(crate) fn reveal_leg(n: u16, f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    Ok(spell::Leg {
+        kind: gx_prog::part::REVEAL,
+        n,
+        filter: filter::compile(f, Site::Other, st)?,
+    })
+}
+
+/// Every card of the payer's graveyard that passes the filter, exiled at once (CR 118.3, 406.2).
+fn move_all_leg(set: &ObjSet, to: Destination, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let one = yard_leg(set, 1, to, st);
+    match one.unwrap_or_else(|| Err(move_set_reason(set, to).into()))? {
+        // Wrong compile (scenario mutant): one card of it.
+        l if crate::toggle::on("whole-graveyard-is-one-card") => Ok(l),
+        l if l.kind == gx_prog::spell_legs::EXILE_FROM_GRAVEYARD => Ok(spell::Leg {
+            kind: gx_prog::part::EXILE_GRAVEYARD,
+            n: 0,
+            ..l
+        }),
+        _ => Err("engine:cost move all".into()),
+    }
 }
 
 /// A cost of removing counters from one permanent the payer controls and
@@ -610,6 +654,10 @@ fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     let (kind, n, set, another) = match part {
         CostPart::TapUntapped { count, set } => {
             (spell::leg::TAP_UNTAPPED, u16::from(*count), set, false)
+        }
+        // CR 701.26b: tapped permanents become untapped.
+        CostPart::UntapTapped { count, set } => {
+            (gx_prog::part::UNTAP, u16::from(*count), set, false)
         }
         CostPart::TapPower { power, set, of } => {
             let kind = match of {
@@ -830,6 +878,38 @@ pub(crate) fn with_helpers(
     }
 }
 
+/// [`leg_x`] of a part among all the `parts` of its cost: `{Q}` untaps the source, so the source is not
+/// tapped for a part that untaps others (CR 107.6, 601.2h, 701.26b).
+pub(crate) fn leg_among(
+    part: &CostPart,
+    parts: &[CostPart],
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
+    // Test-only wrong compile: the source is a candidate still.
+    let apart =
+        parts.contains(&CostPart::Untap) && !crate::toggle::on("untap-takes-the-source-twice");
+    match part {
+        CostPart::UntapTapped {
+            count,
+            set:
+                ObjSet::Zone {
+                    zone,
+                    players,
+                    filter,
+                },
+        } if apart => {
+            let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+            let set = ObjSet::Zone {
+                zone: *zone,
+                players: *players,
+                filter: Filter::AllOf(vec![filter.clone(), other]),
+            };
+            leg_x(&CostPart::UntapTapped { count: *count, set }, st)
+        }
+        _ => leg_x(part, st),
+    }
+}
+
 /// `{Q}` (CR 107.6): untap the source as a cost, no decision.
 pub(crate) fn untap_leg() -> spell::Leg {
     spell::Leg {
@@ -876,9 +956,31 @@ pub(crate) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<
     Ok(())
 }
 
+/// A counter of no named kind off a permanent its payer picks keeps that permanent in the word of the cost plan
+/// where a part that counts higher than a nibble, or adds up, keeps its number (`gx-core`
+/// `activate::costs`, `PICKS_AT`): a cost with both refuses by name. No card has one.
+pub(crate) fn check_counter_pick(legs: &[spell::Leg]) -> Result<(), Refusal> {
+    use gx_prog::part::{Does, Takes};
+    let unnamed = |l: &spell::Leg| {
+        let p = l.part();
+        p.does == Does::Take
+            && p.takes == Takes::Pick
+            && l.n >> 8 == u16::from(gx_prog::filter::atom::ANY_COUNTER)
+    };
+    let counts = |l: &spell::Leg| match l.part().takes {
+        Takes::PickX | Takes::Sum => true,
+        Takes::Pick => l.n > 15 && l.part().does != Does::Take,
+        _ => false,
+    };
+    if legs.iter().any(unnamed) && legs.iter().any(counts) {
+        return Err("engine:cost counter pick with a counted part".into());
+    }
+    Ok(())
+}
+
 /// "Exile N cards from your graveyard" or "return N cards from your graveyard
 /// to your hand" (CR 118.3, 602.2b, 406.2, 400.3): the activator's own
-/// graveyard only, the activator choosing each card; a card the filter names
+/// graveyard, or any for an exile "from a graveyard", the activator choosing each card; a card the filter names
 /// the source of ("another") reads the source at payment. `None` when the set is not a
 /// graveyard, so the caller reads it as any other move.
 pub(crate) fn yard_leg(
@@ -895,8 +997,13 @@ pub(crate) fn yard_leg(
     else {
         return None;
     };
-    let own = *players == Some(PlayerSet::One(PlayerRef::You));
+    let any = *players == Some(PlayerSet::All) && to == Destination::Exile;
+    let own = any || *players == Some(PlayerSet::One(PlayerRef::You));
     let kind = match to {
+        // CR 406.2: "exile a card from a graveyard", whosever it is.
+        Destination::Exile if any && !crate::toggle::on("any-graveyard-is-yours") => {
+            gx_prog::part::EXILE_FROM_ANY_GRAVEYARD
+        }
         Destination::Exile => gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
         Destination::Hand => gx_prog::spell_legs::RETURN_FROM_GRAVEYARD,
         _ => return Some(Err("engine:cost move graveyard destination".into())),

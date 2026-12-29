@@ -755,12 +755,12 @@ const COUNTER_FACES: [&str; 5] = [
     "83856c3a-652e-4afc-9dc0-0072324ac36f",
 ];
 
-/// A real activation cost that puts a counter on a creature: no pair, so the part keeps its refusal.
+/// A real activation cost that puts a counter on a creature: no pair, so a part of the cost.
 const COUNTER_COST: &str = "860affd6-8f48-4630-b613-d147299b0355";
 
 /// An optional placement of a counter, then a step after a yes (CR 122.1, 118.12): the
 /// release's optional `PutCounters` cost part and the `If` on it lower; a
-/// counter paid to activate (no pair) keeps its refusal.
+/// counter paid to activate (no pair) is a part of its cost.
 #[test]
 fn real_faces_of_an_optional_counter_placement_lower() {
     let mut ids = COUNTER_FACES.to_vec();
@@ -772,8 +772,8 @@ fn real_faces_of_an_optional_counter_placement_lower() {
             seen += 1;
             let r = judged(f);
             if id == COUNTER_COST {
-                let e = r.expect_err("a paid counter is no pair");
-                assert!(e.iter().any(|m| m.contains("CostPart::PutCounters")), "{e:?}");
+                let text = format!("{:?}", r.expect("a paid counter lowers"));
+                assert!(text.contains("PutCountersOn {"), "{text}");
             } else {
                 r.unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
             }

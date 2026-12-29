@@ -207,7 +207,7 @@ impl Index {
                 .by_id
                 .get(id.as_ref())
                 .ok_or(Error::Pin("oracle id not in lowered index"))?;
-            out.push(self.read_and_judge(file, &mut buf, &schema, pos)?);
+            out.push(self.read_and_judge(file, &mut buf, &schema, pos, |_| {})?);
         }
         Ok(out)
     }
@@ -224,7 +224,8 @@ impl Index {
         let schema = Schema::new(&self.schema).ok_or(Error::Pin("schema types"))?;
         let file = self.handle()?;
         let mut buf = Vec::new();
-        self.read_and_judge(file, &mut buf, &schema, pos).map(Some)
+        self.read_and_judge(file, &mut buf, &schema, pos, |_| {})
+            .map(Some)
     }
 
     /// Reads, parses and lowers a single card by Oracle id, returning
@@ -287,12 +288,34 @@ impl Index {
         })
     }
 
+    /// Card `id` lowered as if its front face did not print ability `k` (counted from 0): what the
+    /// scenario harness takes to switch one printed ability off. `None` for an unknown id, a face
+    /// with no ability `k`, or an index that holds no face records.
+    pub fn lower_without(&self, id: &str, k: usize) -> Result<Option<Lowered>, Error> {
+        let (Some(pos), None) = (self.position(id), &self.fallback) else {
+            return Ok(None);
+        };
+        let schema = Schema::new(&self.schema).ok_or(Error::Pin("schema types"))?;
+        let mut had = false;
+        let edit = |recs: &mut [FaceRec]| {
+            had = recs
+                .first_mut()
+                .is_some_and(|front| cut(&mut front.card, k));
+        };
+        let got = self.read_and_judge(self.handle()?, &mut Vec::new(), &schema, pos, edit);
+        if !had {
+            return Ok(None);
+        }
+        got.map(Some)
+    }
+
     fn read_and_judge(
         &self,
         file: &File,
         buf: &mut Vec<u8>,
         schema: &Schema<'_>,
         pos: usize,
+        edit: impl FnOnce(&mut [FaceRec]),
     ) -> Result<Lowered, Error> {
         let entry = &self.entries[pos];
         buf.resize(entry.len, 0);
@@ -304,8 +327,24 @@ impl Index {
             let v = crate::json::parse(line).map_err(|e| Error::Json("lowered cache", e))?;
             recs.push(FaceRec::of(v));
         }
+        edit(&mut recs);
         judge_card(schema, &recs.iter().collect::<Vec<_>>())
             .map_err(|_| Error::Pin("lowered cache entry refused by judge"))
+    }
+}
+
+/// Takes ability `k` out of a face's card IR; `false` when it has none.
+fn cut(card: &mut Value, k: usize) -> bool {
+    let Value::Obj(members) = card else {
+        return false;
+    };
+    let abilities = members.iter_mut().find(|(name, _)| name == "abilities");
+    match abilities {
+        Some((_, Value::Arr(a))) if k < a.len() => {
+            a.remove(k);
+            true
+        }
+        _ => false,
     }
 }
 

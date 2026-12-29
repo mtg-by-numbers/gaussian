@@ -405,7 +405,11 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     let mut val = cx.read(at + SET, 4) as u32;
     if kind == FrameKind::Activate {
-        return crate::control::activate::answered(cx, dest, val);
+        return if kinds_in(cx, at).is_some() {
+            crate::control::activate::counter_kinds::answered(cx, dest, val)
+        } else {
+            crate::control::activate::answered(cx, dest, val)
+        };
     }
     // CR 101.4, 800.4g: once a player has left, who answers a secret question may not be who was asked.
     if (cx.live_mask().count_ones() as usize) < cx.seats() {

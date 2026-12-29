@@ -1,0 +1,57 @@
+# Four seats. Oracle id 9fa66e03-7b20-43f6-8c53-1ce18169c382: each of the two tokens is a copy of the Zombie that was given up, without
+# its counter (CR 707.2, 608.2h). A second one gives up one of those tokens, which is nowhere as the ability resolves
+# (CR 111.7, 704.5d), and still makes two copies of it.
+scenario a-real-skaab-copies-the-zombie-it-sacrificed-a-token-too
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 4
+format commander
+tag activated cost sacrifice lki token copy oracle multiplayer
+def "Grim Surgeon" oracle 9fa66e03-7b20-43f6-8c53-1ce18169c382
+def "Mire Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Grim Surgeon" as @first
+card p1 battlefield "Grim Surgeon" as @second
+card p1 battlefield "Mire Ghoul" as @ghoul counter +1/+1 2
+mana p1 {C}{C}{C}{C}{C}{C}
+await-copy @t1 @ghoul
+await-copy @t2 @ghoul
+await-copy @t3 @ghoul
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @first ability 0 sacrifice @ghoul
+
+[expect]
+zone @ghoul graveyard
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+stats @t1 3 2
+stats @t2 3 2
+counter @t1 +1/+1 0
+
+[actions]
+p1 activate @second ability 0 sacrifice @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+stats @t2 3 2
+stats @t3 3 2

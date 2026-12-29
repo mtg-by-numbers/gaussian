@@ -151,6 +151,17 @@ pub(crate) fn place<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// with `get` or compares it with a candidate's, and finds nothing.
 const NO_SLOT: u16 = u16::MAX;
 
+/// `ab` with the mana cost of its source `src` in it, when that is part of the cost (CR 118.6, 202.1);
+/// `None` where such a source has none, or is gone.
+#[inline]
+pub(crate) fn of_source<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    src: gx_state::store::ObjRef,
+    ab: Ability<'p>,
+) -> Option<Ability<'p>> {
+    super::source_cost::of(cx, src, ab)
+}
+
 /// The synthetic cost ability of the cost-only frame `f`.
 pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,

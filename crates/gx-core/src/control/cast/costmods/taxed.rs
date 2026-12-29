@@ -72,11 +72,15 @@ impl Place {
         true
     }
 
-    /// Without the object `v`.
-    fn drop(&mut self, v: u32) {
-        let slot = ObjRef::from_u32(v).slot;
-        if let Some(w) = self.objects.get_mut(usize::from(slot) / 32) {
-            *w &= !(1 << (slot % 32));
+    /// Without the candidate `c`.
+    fn drop(&mut self, c: u32) {
+        match c.checked_sub(SLOT_BASE) {
+            None => self.players = self.players.saturating_sub(1),
+            Some(s) => {
+                if let Some(w) = self.objects.get_mut(s as usize / 32) {
+                    *w &= !(1 << (s % 32));
+                }
+            }
         }
     }
 }

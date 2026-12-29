@@ -1,0 +1,92 @@
+# Four seats. CR 603.3: a real blue-red legendary Shaman (Oracle id
+# 02d529df-6299-4e8f-9794-70c8061efdc4; rulings 2021-04-16) triggers whenever
+# p1 casts or copies an instant or sorcery: scrying 1 for any mana value,
+# creating a 4/4 Elemental token if mana value is 5 or greater, and dealing 10
+# damage to a random opponent if mana value is 10 or greater. Casting spells
+# of mana value 1, 5, and 10 demonstrates all three tiers.
+scenario real-precon-magecraft-mv-tiers-02d529df-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle precon multiplayer trigger magecraft token damage
+def "Stand-in Shaman" oracle 02d529df-6299-4e8f-9794-70c8061efdc4
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Wave" oracle 22b76ab7-9658-41a3-b8bb-fc02de0631a4
+def "Stand-in Sweep" oracle d7644325-8a0f-4f40-bab6-518df7ac1d14
+
+[setup]
+card p1 battlefield "Stand-in Shaman" as @shaman
+card p1 hand "Stand-in Cantrip" as @s1
+card p1 hand "Stand-in Wave" as @s5
+card p1 hand "Stand-in Sweep" as @s10
+mana p1 {11}{U}{U}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+tokens p1 0 creature
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+tokens p1 1 creature
+token @e1 "4/4 Elemental"
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s10
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+tape pick 3 1
+p1 choose done
+
+[expect]
+tokens p1 2 creature
+life p2 40
+life p3 30
+life p4 40
+tape-empty

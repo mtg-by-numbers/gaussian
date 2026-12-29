@@ -1,0 +1,75 @@
+# Four seats. CR 702.37a, 702.37b, 708.8: a real {2}{U} 2/1 creature with morph
+# {1}{U}{U} (Oracle id 10a64ae9-919f-4c04-8c8a-cce12554502c) can be cast face down
+# as a 2/2 creature for {3} generic mana (even with only colourless mana, unlike a
+# non-morph creature), and turned face up as a special action for {1}{U}{U},
+# restoring its printed 2/1 characteristics and triggering its turn-face-up draw.
+scenario real-precon-morph-cast-and-turn-up-10a64ae9-a0
+cites 702.37e 708.8
+source cr-rule 702.37e
+seats 4
+format commander
+tag oracle morph face-down special-action multiplayer
+def "Stand-in Mage" oracle 10a64ae9-919f-4c04-8c8a-cce12554502c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Mage" as @mage
+card p1 hand "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Shore" as @s1
+card p1 battlefield "Stand-in Shore" as @s2
+card p1 battlefield "Stand-in Shore" as @s3
+card p1 library "Stand-in Bear" as @dr1
+card p1 library "Stand-in Bear" as @dr2
+card p1 library "Stand-in Bear" as @dr3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {C}{C}{C}
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @mage as face-down
+not-offered cast @bear as face-down
+
+[actions]
+p1 cast @mage as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mage battlefield
+face-down @mage
+power @mage 2
+toughness @mage 2
+pool p1 0
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+p1 play @mage up
+
+[expect]
+face-up @mage
+power @mage 2
+toughness @mage 1
+pool p1 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @dr1 hand
+zone @dr2 hand
+zone @dr3 hand
+count p1 hand 3

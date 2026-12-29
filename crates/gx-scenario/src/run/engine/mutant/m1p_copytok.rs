@@ -129,10 +129,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PaidCopyOfSource,
-        &["400.7j", "608.2h", "707.9b"],
+        &["400.7j", "608.2h", "707.9a", "707.9b"],
         &[
             "a-real-activated-ability-creates-an-artifact-token-copy-of-the-exiled-cost-card",
             "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
+            "a-real-skaab-copies-the-zombie-it-sacrificed-a-token-too",
+            "a-real-shapeshifter-becomes-the-creature-it-sacrificed-and-keeps-its-ability",
         ],
     ),
 ];

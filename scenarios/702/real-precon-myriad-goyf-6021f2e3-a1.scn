@@ -1,0 +1,69 @@
+# CR 702.116a (ruling 2024-06-07): a real {2}{G} Lhurgoyf (Oracle id
+# 6021f2e3-f915-428c-8289-2aa675b5bc78) has myriad. Attacking p2 in a four-seat
+# game triggers myriad for the other two opponents (p3 and p4); accepting both
+# creates two tapped attacking token copies that deal 3 damage each without
+# triggering myriad again, and both tokens are exiled at end of combat.
+scenario real-precon-myriad-goyf-6021f2e3-a1
+cites 702.116a
+source cr-rule 702.116a
+seats 4
+format commander
+tag oracle keyword myriad combat multiplayer token
+def "Stand-in Goyf" oracle 6021f2e3-f915-428c-8289-2aa675b5bc78
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Goyf" as @goyf
+card p1 graveyard "Stand-in Bolt" as @g1
+card p2 graveyard "Stand-in Bear" as @g2
+card p3 graveyard "Stand-in Woods" as @g3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @goyf p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose yes
+
+[expect]
+tokens p1 2 creature
+count p1 battlefield 3
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 37
+life p3 37
+life p4 37
+life p1 40
+tokens p1 2 creature
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+tokens p1 0
+zone @goyf battlefield

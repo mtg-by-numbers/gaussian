@@ -217,23 +217,10 @@ fn gathered(
         return Ok(Some((reg, Some(rest))));
     }
     if let ObjSet::Without(all, those) = s {
-        if results::any(all).is_some() {
-            // The rest of what an earlier instruction looked at or revealed.
-            let whole = earlier_set(all, c, t)?;
-            // Scoped wrong compile (CR 608.2c): the rest is nothing, and stays where it is.
-            let op = u8::from(!crate::toggle::on("rest-of-a-look-stays"));
-            t.lines.push(format!("SET_OP s{reg}, s{whole}, #{op}"));
-        } else {
+        if results::any(all).is_none() {
             t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
-            each_zone_ops(all, true, t, c, |o, lines| {
-                lines.push(format!("SET_ADD s{reg}, {o}, #0"));
-            })?;
         }
-        // Scoped wrong compile (CR 608.2c): the objects just created are among them.
-        if !crate::toggle::on("others-hold-the-created") {
-            let out = earlier_set(those, c, t)?;
-            t.lines.push(format!("SET_OP s{reg}, s{out}, #3"));
-        }
+        without_into(all, those, reg, c, t)?;
     }
     if let ObjSet::Top(x) = s {
         let mark = t.next;
@@ -245,6 +232,33 @@ fn gathered(
         t.next = mark;
     }
     Ok(Some((reg, None)))
+}
+
+/// Puts `all` without `those` into the empty set register `reg` (CR 608.2c).
+pub(crate) fn without_into(
+    all: &ObjSet,
+    those: &ObjSet,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if results::any(all).is_some() {
+        // The rest of what an earlier instruction looked at or revealed.
+        let from = earlier_set(all, c, t)?;
+        // Scoped wrong compile (CR 608.2c): the rest is nothing, and stays where it is.
+        let op = u8::from(!crate::toggle::on("rest-of-a-look-stays"));
+        t.lines.push(format!("SET_OP s{reg}, s{from}, #{op}"));
+    } else {
+        each_zone_ops(all, true, t, c, |o, lines| {
+            lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+        })?;
+    }
+    // Scoped wrong compile (CR 608.2c): the objects just created are among them.
+    if !crate::toggle::on("others-hold-the-created") {
+        let out = earlier_set(those, c, t)?;
+        t.lines.push(format!("SET_OP s{reg}, s{out}, #3"));
+    }
+    Ok(())
 }
 
 /// The set register that holds `those`, what an earlier instruction made or moved (CR 608.2c, 400.7j).

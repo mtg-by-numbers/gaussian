@@ -27,12 +27,20 @@ group! {
     OnePermissionOfSeveral,
     /// The cards a player or chance chose to move are not known after it (wrong, CR 608.2c).
     ChosenMoveForgotten,
+    /// The card a player picked may be played this turn alone, not for as long as it is exiled (wrong, CR 611.2a).
+    PickedPermissionThisTurn,
+    /// Of the cards exiled this way that pass a test, each may be played (wrong, CR 608.2c).
+    AmongExiledIsEach,
+    /// For each player, the cards of every player are offered (wrong, CR 108.3).
+    LoopOffersEveryPlayersCards,
     /// A process that is repeated is done once (wrong, CR 608.2).
     ProcessDoneOnce,
     /// A process that is repeated once goes on for as long as its test holds (wrong, CR 608.2).
     ProcessUncounted,
     /// "Another" and "all other" cards take in what an earlier instruction moved (wrong, CR 608.2h).
     BesideIgnored,
+    /// Two kindred objects have a permanent type in common (wrong, CR 110.4).
+    KindredIsAPermanentType,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -46,9 +54,13 @@ pub const fn toggle(m: M) -> &'static str {
         M::TargetAsked => "returned-this-way-anywhere",
         M::OnePermissionOfSeveral => "earlier-one-permission-of-several",
         M::ChosenMoveForgotten => "earlier-chosen-move-forgotten",
+        M::PickedPermissionThisTurn => "picked-permission-this-turn",
+        M::AmongExiledIsEach => "among-exiled-is-each",
+        M::LoopOffersEveryPlayersCards => "loop-offers-every-players-cards",
         M::ProcessDoneOnce => "repeat-process-once",
         M::ProcessUncounted => "repeat-process-uncounted",
         M::BesideIgnored => "earlier-beside-ignored",
+        M::KindredIsAPermanentType => "kindred-is-a-permanent-type",
     }
 }
 
@@ -106,6 +118,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-effect-of-two-permissions-gives-land-plays-and-free-casts"],
     ),
     (
+        M::PickedPermissionThisTurn,
+        &["611.1"],
+        &["a-real-card-picked-from-the-exiled-graveyards-may-be-cast-as-long-as-it-is-exiled"],
+    ),
+    (
+        M::AmongExiledIsEach,
+        &["611.1"],
+        &[
+            "a-real-enchantment-lets-the-cards-worth-less-than-your-own-be-played-free",
+            "a-real-enchantment-that-exiles-a-land-of-yours-lets-no-other-card-be-played",
+            "a-real-enchantment-whose-player-has-no-card-to-exile-lets-no-card-be-played",
+            "a-real-enchantment-counts-an-x-as-nothing-and-leaves-out-a-card-worth-as-much",
+        ],
+    ),
+    (
+        M::LoopOffersEveryPlayersCards,
+        &["611.1"],
+        &["a-real-land-card-of-each-opponent-may-be-played-as-long-as-it-is-exiled"],
+    ),
+    (
         M::ChosenMoveForgotten,
         &["611.1"],
         &["a-real-card-of-a-graveyard-exiled-at-random-is-played-this-turn"],
@@ -144,6 +176,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-draw-counts-the-opponents-who-control-a-returned-permanent"],
     ),
+    (
+        M::KindredIsAPermanentType,
+        &["110.4"],
+        &[
+            "a-real-artifact-returns-only-a-permanent-of-a-permanent-type-of-the-one-that-came",
+            "a-real-sorcery-exchanges-only-permanents-with-a-permanent-type-in-common",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -156,7 +196,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetAsked, "gx-front::lower::misread"),
     (M::OnePermissionOfSeveral, "gx-front::lower::player_rule::named"),
     (M::ChosenMoveForgotten, "gx-front::lower::lanes::pick_set"),
+    (M::PickedPermissionThisTurn, "gx-front::lower::player_rule::named"),
+    (M::AmongExiledIsEach, "gx-front::lower::player_rule::named"),
+    (M::LoopOffersEveryPlayersCards, "gx-compile::routine::mill_this_way"),
     (M::ProcessDoneOnce, "gx-compile::routine::repeat"),
     (M::ProcessUncounted, "gx-compile::routine::repeat"),
     (M::BesideIgnored, "gx-front::lower::filter"),
+    (M::KindredIsAPermanentType, "gx-front::lower::shares"),
 ];

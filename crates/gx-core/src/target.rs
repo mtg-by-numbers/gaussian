@@ -524,10 +524,11 @@ pub fn mark_of<G: gx_state::event::EmitStore + ?Sized>(
 }
 
 /// The X stack object `q` announced (CR 107.3a): a spell's or an activated
-/// ability's `cast_x`; 0 for a triggered ability, whose `cast_x` holds its
+/// ability's `cast_x`, or what a cost recorded there; 0 for a triggered ability, whose `cast_x` holds its
 /// subject's row (D17), and for no object; [`filter::X_UNANNOUNCED`] for a
 /// card not on the stack yet (a castability check before CR 601.2b).
 pub(crate) fn stack_x(
+    prog: &dyn gx_view::derive::Program,
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     n: usize,
     q: u32,
@@ -542,7 +543,8 @@ pub(crate) fn stack_x(
         return filter::X_UNANNOUNCED;
     }
     if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
-        i16::try_from(s.cast_x).unwrap_or(i16::MAX)
+        let x = crate::control::cast::paid_cost::recorded_x(prog, s);
+        i16::try_from(x).unwrap_or(i16::MAX)
     } else {
         0
     }

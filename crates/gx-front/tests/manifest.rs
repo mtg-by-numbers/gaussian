@@ -6,7 +6,8 @@
 gx_alloc::install!();
 
 use gx_front::ir::effect::{Effect, KeywordAct, ManifestKind};
-use gx_front::ir::filter::{ObjRef, PlayerRef};
+use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef};
+use gx_front::ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::effects_of;
@@ -91,6 +92,29 @@ fn another_players_library_is_named() {
         count: Num::Fixed(1),
     }));
     assert_eq!(effects_of(&v), Ok(vec![want]));
+}
+
+/// CR 701.40a, 701.58a: chosen cards are put face down under the actor's control; a counter is not read.
+#[test]
+fn chosen_cards_are_put_face_down() {
+    let cards = format!(r#"{{"Cards":{}}}"#, one(r#"{"kind":"Source"}"#));
+    let put = |to, tapped| {
+        Effect::Library(Box::new(Library::Put {
+            from: Chosen::Set(ObjSet::One(ObjRef::Source)),
+            to: Dest::BattlefieldTurned(Turned::FaceDown(to)),
+            tapped,
+            controller: PlayerRef::You,
+        }))
+    };
+    let of = |cloak, entry: &str| effects_of(&manifest(&one(YOU), cloak, entry, &cards));
+    assert_eq!(of(false, INERT), Ok(vec![put(FaceDown::Manifested, false)]));
+    let tapped = INERT.replace("false", "true");
+    assert_eq!(of(true, &tapped), Ok(vec![put(FaceDown::Cloaked, true)]));
+    let marked = INERT.replace(
+        r#""counters":[]"#,
+        r#""counters":[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}]]"#,
+    );
+    assert!(of(false, &marked).is_err());
 }
 
 #[test]

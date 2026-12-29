@@ -229,6 +229,9 @@ pub mod alt {
     /// Foretell: the card was a foretold one, whatever was paid to cast it (CR 702.143c). No face has
     /// foretell and another alternative cost.
     pub const FORETELL: u8 = 16;
+    /// It was cast from its owner's graveyard by its own permission, for its mana cost ([`super::Casting::yard_own`],
+    /// CR 601.3): no alternative cost, so no face has this and one.
+    pub const OWN_YARD: u8 = 17;
     /// Madness (CR 702.35a), the last value the field holds.
     pub const MADNESS: u8 = 31;
 

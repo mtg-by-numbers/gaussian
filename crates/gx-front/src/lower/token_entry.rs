@@ -178,11 +178,3 @@ pub(super) fn defender_or_walker(s: &Value) -> Result<(Option<PlayerRef>, bool),
         _ => Err(refuse()),
     }
 }
-
-/// [`defender_or_walker`] for a lowering that has no "or a planeswalker" form.
-pub(super) fn defender(s: &Value) -> Result<Option<PlayerRef>, Refusal> {
-    match defender_or_walker(s)? {
-        (at, false) => Ok(at),
-        _ => Err(refuse()),
-    }
-}

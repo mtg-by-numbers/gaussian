@@ -77,6 +77,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         && !collects_created
         && (x.body.iter().any(makes_or_moves) || only_damage(&x.body))
         && !crate::toggle::on("each-player-acts-in-turn");
+    let who = match choices(x) {
+        true => super::seats::kept(code, t)?,
+        false => format!("#{code}"),
+    };
     if batch {
         t.lines.push("BATCH_OPEN".into());
         t.after_batch.clear();
@@ -118,7 +122,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         super::dest::flush_after_batch(t)?;
     }
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
+        *l = format!("FOR_EACH_SEAT r{s}, {who}, #{end}");
     }
     if batch {
         unflushed(t.lines.get(head..).unwrap_or_default())?;
@@ -144,6 +148,18 @@ fn see_first(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
     super::each_obj::each_obj(&library, true, false, t, c, |o| {
         format!("LOOK_AT {o}, ctx.controller")
     })
+}
+
+/// Whether the loop is a vote, a secret choice or a villainous one: a player who left after it began has
+/// one too, which another makes for them (CR 800.4g, 701.38a, 101.4, 701.55d).
+fn choices(x: &ForEach) -> bool {
+    let theirs = |p: &PlayerRef| *p == PlayerRef::Bound(x.binding);
+    x.seats == Seats::AllFromYou
+        || crate::walk::all(&x.body).iter().any(|e| match e {
+            Effect::Secret(Secret::Number(who, ..)) => theirs(who),
+            Effect::ChooseAmongBy(who, _) => theirs(who),
+            _ => false,
+        })
 }
 
 /// The seats the loop visits, as `FOR_EACH_SEAT` names them.

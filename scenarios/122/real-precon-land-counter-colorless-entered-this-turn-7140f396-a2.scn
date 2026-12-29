@@ -1,0 +1,66 @@
+# CR 122.1a, 602.2 (ruling 2016-01-22): a real land's second activated ability
+# taps to put a +1/+1 counter on a target colorless creature that entered this
+# turn (Oracle id 7140f396-1bfa-4b28-ba28-fa15eba74652). A colorless creature
+# cast this turn is offered as a target, while an older colorless creature and a
+# colored creature that entered this turn are not; on resolution the target gets
+# a +1/+1 counter. Four seats.
+scenario real-precon-land-counter-colorless-entered-this-turn-7140f396-a2
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag oracle multiplayer activate target counter
+def "Stand-in Nexus" oracle 7140f396-1bfa-4b28-ba28-fa15eba74652
+def "Stand-in Construct" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Stand-in Nexus" as @land
+card p1 battlefield "Stand-in Construct" as @old_art
+card p1 hand "Stand-in Walker" as @new_art
+card p1 hand "Stand-in Elf" as @new_green
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @new_art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @new_green
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land ability 1
+
+[expect]
+decision p1 choose
+offered target @new_art
+not-offered target @old_art
+not-offered target @new_green
+
+[actions]
+p1 choose target @new_art
+
+[expect]
+tapped @land
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @new_art +1/+1 1
+stats @new_art 2 2
+counter @old_art +1/+1 0

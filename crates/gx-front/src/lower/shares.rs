@@ -17,6 +17,11 @@ fn property(v: Option<&Value>) -> Result<SharedProp, Refusal> {
         Some("Colors") => Ok(SharedProp::Colours),
         Some("CardTypes") => Ok(SharedProp::CardTypes),
         Some("CreatureTypes") => Ok(SharedProp::CreatureTypes),
+        // Wrong lowering (scenario mutant, CR 110.4): kindred is one of them.
+        Some("PermanentTypes") if crate::toggle::on("kindred-is-a-permanent-type") => {
+            Ok(SharedProp::CardTypes)
+        }
+        Some("PermanentTypes") => Ok(SharedProp::PermanentTypes),
         _ => Err(shape("shared property")),
     }
 }
@@ -36,7 +41,8 @@ pub(super) fn reads(k: &str) -> bool {
     matches!(
         k,
         "SharesNameWith" | "Shares" | "SharesNameWithAny" | "SharesWithAny"
-    ) || matches!(k, "SharesMostCommonColor" | "SharesColorWithAny")
+    ) || k == "SharesNameWithAnother"
+        || matches!(k, "SharesMostCommonColor" | "SharesColorWithAny")
 }
 
 /// The filter of release kind `k` ([`reads`]) with arguments `a`.
@@ -50,6 +56,13 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     }
     if k == "SharesNameWithAny" {
         return with_set(SetProp::Name, a);
+    }
+    if k == "SharesNameWithAnother" {
+        // CR 201.2a: the object itself is one of the set, and not another.
+        return match with_set(SetProp::Name, a)? {
+            Filter::SharesWithSet(p, set) => Ok(Filter::SharesWithOther(p, set)),
+            f => Ok(f),
+        };
     }
     if k == "SharesWithAny" {
         let p = match a.get("property").and_then(Value::str) {

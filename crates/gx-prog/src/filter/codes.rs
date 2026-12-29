@@ -123,7 +123,9 @@ pub mod prop {
     pub const DUNGEONS_DONE: u8 = 36;
     /// The bit `1 << seat` of the seat the operand names, so a routine can
     /// keep an answer for each seat in a mask that holds whoever leaves the
-    /// game meanwhile (CR 104.3a, 800.4a); the operand is a seat.
+    /// game meanwhile (CR 104.3a, 800.4a); the operand is a seat. With 1 + a seat set
+    /// ([`seats`](super::seats)) in the high byte: the seats of that set now, one bit each, and the
+    /// set above them ([`seats::KEPT`](super::seats::KEPT)).
     pub const SEAT_BIT: u8 = 37;
     /// The owner of the object the operand is attached to or, once that object left while the
     /// ability waited, of the object it was (CR 108.3, 608.2h).
@@ -178,6 +180,9 @@ pub mod prop {
     /// 0 in a routine that collected none. It is kept in the routine's own frame, so what resolves
     /// in a frame above it changes nothing here, and reads 0 there.
     pub const DEALT: u8 = 60;
+    /// How many creatures the permanent devoured as it entered (CR 702.82b), read once it has left too (CR
+    /// 608.2h): the mark its devour keeps.
+    pub const DEVOURED: u8 = 61;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
@@ -262,6 +267,12 @@ pub mod seats {
     /// Every seat still in the game, the ability's controller first (CR 701.38a). Every other set
     /// is visited from the active player (CR 101.4).
     pub const FROM_YOU: u16 = 3;
+    /// The players the resolving object's run word still names as targets (CR 115.4, 608.2b); the high byte is the entry
+    /// of its targets run the picks start at, as `RUN_WORD` names it.
+    pub const PICKED: u16 = 4;
+    /// Where the set stands in a word that keeps who was in it, one bit a seat below: a
+    /// `FOR_EACH_SEAT` over a register visits those, whoever leaves meanwhile (CR 800.4g).
+    pub const KEPT: u32 = 8;
 }
 
 /// `COUNT_DISTINCT`'s index codes: the property whose different values are counted, or (the

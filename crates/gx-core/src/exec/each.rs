@@ -103,6 +103,12 @@ pub(super) fn forgets_who_left() -> bool {
     gx_state::mutant::on("watch-forgets-a-player-who-left")
 }
 
+/// Engine point (CR 800.4g): nobody chooses for a player who left after the choices began and before
+/// their own.
+fn forgets_who_was_asked() -> bool {
+    gx_state::mutant::on("round-forgets-who-left-before-their-turn")
+}
+
 /// The turn-order position after seat `cur`'s, from seat `from`: past the last for no seat.
 pub(crate) fn place_after<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -200,7 +206,45 @@ impl Exec<'_> {
         k: usize,
     ) -> Option<u32> {
         let me = self.ctx_of(Ctx::Controller) as usize;
-        seat_from(g, (self.first_asked(set), me), set, k)
+        let from = self.first_asked(set);
+        if set & 0xff != seat_set::PICKED {
+            return seat_from(g, (from, me), set, k);
+        }
+        let picked = self.seats_picked(g, usize::from(set >> 8));
+        let mut k = k;
+        while let Some(s) = seat_from(g, (from, me), seat_set::ALL, k) {
+            if picked >> s & 1 != 0 {
+                return Some(s);
+            }
+            k = place_after(g, from, Some(s));
+        }
+        None
+    }
+
+    /// The seat a `FOR_EACH_SEAT` over `b` visits first, or after seat `cur`. `b` is a seat set, or the
+    /// register that keeps who was in one ([`seat_set::KEPT`]): who left since is visited too, so that
+    /// another player makes their choice (CR 800.4g).
+    fn visited<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        b: Arg,
+        cur: Option<Option<u32>>,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError> {
+        let kept = match b {
+            Arg::Reg(_) => self.val(routine, b, pc, Opcode::ForEachSeat)?,
+            _ => None,
+        };
+        let set = kept.map_or_else(|| Self::imm(b), |w| (w >> seat_set::KEPT) as u16);
+        let from = self.first_asked(set);
+        let k = cur.map_or(0, |cur| place_after(g, from, cur));
+        let Some(kept) = kept.filter(|_| !forgets_who_was_asked()) else {
+            return Ok(self.first_seat(g, set, k));
+        };
+        let n = seats(g);
+        let mut order = (k..n).map(|i| (from + i) % n.max(1));
+        Ok(order.find(|&s| kept & (1 << s) != 0).map(|s| s as u32))
     }
 
     /// Targets-pool slice `(first, count)` of the resolving batch trigger's
@@ -504,7 +548,7 @@ impl Exec<'_> {
                     None => self.pc = Self::imm(c),
                 }
             }
-            Opcode::ForEachSeat => match self.first_seat(g, Self::imm(b), 0) {
+            Opcode::ForEachSeat => match self.visited(g, routine, b, None, pc)? {
                 Some(s) => self.set(a, s),
                 None => self.pc = Self::imm(c),
             },
@@ -572,6 +616,13 @@ impl Exec<'_> {
         }
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g));
         Some(match *p {
+            // CR 800.4g: who is in the set now, for a loop that visits them all.
+            prop::SEAT_BIT if arg != 0 => s.map(|me| {
+                let set = u16::from(arg - 1);
+                let all =
+                    (0..seats(g)).filter(|&k| seat_from(g, (k, me), set, 0) == Some(k as u32));
+                all.fold(u32::from(set) << seat_set::KEPT, |w, k| w | 1 << k)
+            }),
             prop::SEAT_BIT => s.map(|i| 1 << i),
             prop::LIFE => s.and_then(|i| g.regions().seats.get(i).map(|x| x.life as u32)),
             prop::MONARCH => Self::monarch_of(g, v, arg),
@@ -896,8 +947,7 @@ impl Exec<'_> {
                 self.first_match(g, d, &f, from, pc)?
             }
         } else {
-            let k = place_after(g, self.first_asked(Self::imm(b)), cur);
-            self.first_seat(g, Self::imm(b), k)
+            self.visited(g, routine, b, Some(cur), pc)?
         };
         let stop = mutants::first_card_only() && h.op == Opcode::ForEachObj;
         if let Some(x) = next.filter(|_| !stop) {

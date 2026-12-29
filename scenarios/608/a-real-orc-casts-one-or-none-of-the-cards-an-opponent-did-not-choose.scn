@@ -1,0 +1,108 @@
+# Oracle id 9e769a65-7aa5-484d-9493-badb485b5964: up to two is one or none too. In p1's first upkeep p3 chooses p1's own
+# card and p1 casts one card and stops; in p1's next upkeep p1 casts nothing, and what was exiled stays there (CR 608.2d).
+scenario a-real-orc-casts-one-or-none-of-the-cards-an-opponent-did-not-choose
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile library cast free upkeep opponent oracle multiplayer
+def "Loud Orc" oracle 9e769a65-7aa5-484d-9493-badb485b5964
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Tall Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+
+[setup]
+card p1 battlefield "Loud Orc" as @orc
+card p1 library "Green Land" as @land
+card p1 library "Tame Bear" as @own
+card p2 library "Tame Bear" as @bear
+card p3 library "Grey Howler" as @wolf
+card p4 library "Tall Wyrm" as @wyrm
+card p1 library "Green Land" as @drawn
+card p1 library "Tame Bear" as @own2
+card p1 library "Filler Card" x 8
+card p2 library "Green Land" as @drawn2
+card p2 library "Tame Bear" as @bear2
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p3 choose @own
+
+[expect]
+decision p1 choose
+offered choose @bear
+offered choose @wolf
+offered choose @wyrm
+not-offered choose @own
+offered choose done
+
+[actions]
+p1 choose @wolf
+
+[expect]
+offered choose @bear
+not-offered choose @wolf
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @wolf stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wolf battlefield
+controller @wolf p1
+zone @own exile
+zone @bear exile
+zone @wyrm exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p2 choose @bear2
+
+[expect]
+decision p1 choose
+offered choose @own2
+not-offered choose @own
+not-offered choose @bear
+not-offered choose @bear2
+
+[actions]
+p1 choose done
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @own2 exile
+zone @bear2 exile

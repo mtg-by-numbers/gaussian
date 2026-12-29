@@ -120,6 +120,12 @@ fn choose_role(
     match (ck & 0x0f, dest.map(|d| d.kind)) {
         (kind::PAY, _) => PickRole::Pay,
         (kind::OPTION, _) if option::is_pay_x(frames, used, f.at) => PickRole::Pay,
+        // CR 602.2b: which counters a cost takes.
+        (kind::OPTION, Some(FrameKind::Activate))
+            if option::is_counter_kind(frames, used, f.at) =>
+        {
+            PickRole::Pay
+        }
         (kind::OBJECT, _) if super::several::paid_by(frames, used, f).is_some() => PickRole::Pay,
         (kind::PERMANENT, _) => PickRole::Lose,
         (kind::HAND, Some(FrameKind::Game)) => PickRole::Bottom,

@@ -44,7 +44,7 @@ use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 pub(crate) mod could;
-mod counters;
+pub(in crate::control) mod counters;
 mod discard_hand;
 mod energy;
 pub(in crate::control) mod event;
@@ -110,6 +110,10 @@ const NIBBLE: usize = 15;
 /// leaves unused (its `{X}` choices, symbol cursor and X-done flag are `legs[0]`
 /// and `legs[1]`, offsets 22 to 25).
 const PICKS_AT: usize = offset_of!(CastFrame, plan) + 26;
+/// The kinds of counter said for a part that takes one or two of no named kind ([`counters::kinds`]): the two
+/// bytes at the cost plan's `legs[3]` (offset 28). Such a part keeps the slot of the permanent picked in
+/// [`PICKS_AT`]. Only in the cost stage: a batch of helpers uses both words before it (`cast::convoke`).
+const KINDS_AT: usize = offset_of!(CastFrame, plan) + 28;
 /// The most chosen legs of one pool [`pool_ok`] decides exactly (Hall's
 /// condition is one walk per subset, 2^4 - 1); no compiled card has more.
 const POOL_LEGS: usize = 4;
@@ -354,6 +358,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if ab.costs.len() > NIBBLE {
         return false;
     }
+    let tapped = tapped.or(if ab.tap { Some(slot) } else { None });
     let who = (seat, slot, spent(cx, (seat, slot), ab), gone, tapped);
     let mut owes = Owes::default();
     for l in ab.costs {
@@ -688,7 +693,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                     power::run(cx, f, w, l, (part, nx))
                 }
             }
-            Takes::Pick if k >= kw::picks(l) => pass(cx, at, nx),
+            Takes::Pick if k >= kw::picks(l) => counters::after_picks(cx, f, l, nx),
             Takes::Pick => ask(cx, f, ab, (l, k), seat),
         },
     }
@@ -936,7 +941,7 @@ pub(super) fn declinable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: FrameRef,
     l: &Leg,
 ) -> bool {
-    l.kind == spell_legs::BEHOLD
+    l.part().takes == Takes::Pick
         && cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::DECLINE != 0
 }
 
@@ -997,6 +1002,9 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return kw::forage(cx, f, o, (ab, &l), (part, before));
     }
     count_pick(cx, f, &l, part)?;
+    if counters::kinds::unnamed(&l) {
+        return counters::kinds::begin(cx, f, o.slot);
+    }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.
     if p.records() {

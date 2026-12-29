@@ -29,8 +29,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::StepGroupNamesSource,
-        &["503.1"],
-        &["an-aura-upkeep-trigger-puts-a-counter-on-the-creature-it-enchants"],
+        &["503.1", "513.1"],
+        &[
+            "an-aura-upkeep-trigger-puts-a-counter-on-the-creature-it-enchants",
+            "a-real-aura-destroys-the-creature-that-stayed-home",
+            "a-real-aura-that-moved-still-destroys-the-creature-it-was-on",
+        ],
     ),
     (
         M::GroupOverridesEventPlayer,

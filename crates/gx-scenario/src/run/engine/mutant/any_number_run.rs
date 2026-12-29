@@ -36,6 +36,10 @@ group! {
     DoneBreaksTheNewTotal,
     /// The total or the comparison of a run word reads the first 32 of the targets chosen before (CR 601.2c).
     RunTotalReadsThirtyTwo,
+    /// Among the targets of a run word a player is read as the object in the slot of their number (CR 115.4).
+    RunReadsAPlayerAsASlot,
+    /// The players among the targets of a run word are left out as it resolves (CR 115.4, 120.3a).
+    RunWordDropsPlayers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -55,6 +59,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::IllegalKeptTargetCounts, "illegal-kept-target-counts"),
     (M::DoneBreaksTheNewTotal, "done-breaks-the-new-total"),
     (M::RunTotalReadsThirtyTwo, "run-total-reads-thirty-two"),
+    (M::RunReadsAPlayerAsASlot, "run-reads-a-player-as-a-slot"),
+    (M::RunWordDropsPlayers, "run-word-drops-players"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -149,6 +155,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::RunReadsAPlayerAsASlot,
+        &["601.2c"],
+        &["a-real-word-of-any-targets-names-three-players-after-nine-creatures"],
+    ),
+    (
+        M::RunWordDropsPlayers,
+        &["601.2c", "601.2d", "603.3d"],
+        &[
+            "a-real-divided-amount-among-ten-targets-gives-each-player-their-share",
+            "a-real-trigger-hits-players-and-creatures-up-to-the-number-of-kicks",
+            "a-real-word-of-any-targets-names-sixty-six-creatures-and-two-players",
+            "a-real-word-of-any-targets-names-three-players-after-nine-creatures",
+        ],
+    ),
+    (
         M::RunTotalNotRechecked,
         &["601.2c"],
         &[
@@ -176,4 +197,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::IllegalKeptTargetCounts, "gx-core::control::cast::candidates::total"),
     (M::DoneBreaksTheNewTotal, "gx-core::control::cast::run"),
     (M::RunTotalReadsThirtyTwo, "gx-core::control::cast::candidates::total"),
+    (M::RunReadsAPlayerAsASlot, "gx-core::control::cast::targets"),
+    (M::RunWordDropsPlayers, "gx-core::exec::route"),
 ];

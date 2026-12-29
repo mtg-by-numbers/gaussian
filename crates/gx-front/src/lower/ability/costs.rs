@@ -10,7 +10,7 @@ use crate::lower::lanes::paid_cast::ANY_NUMBER;
 use crate::lower::{Refusal, args, empty, kind, shape};
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost, Many};
 use gx_ir::effect::{Destination, Mana};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerSet, Relation, Zone};
 
 /// A mana type name, colourless included.
 pub fn mana(n: Option<&str>) -> Option<Mana> {
@@ -263,6 +263,22 @@ fn reveals_itself(a: &Value) -> bool {
         && matches!(a.get("random"), Some(Value::Bool(false)))
 }
 
+/// "Reveal a card with a quality from your hand" (CR 118.3, 701.20a): the payer picks so many cards.
+fn revealed(a: &Value) -> Result<CostPart, Refusal> {
+    let plain = matches!(a.get("random"), None | Some(Value::Bool(false)));
+    let count = field(a, "count")
+        .get("Exactly")
+        .and_then(crate::lower::constant);
+    let count = count.and_then(|n| u8::try_from(n).ok()).filter(|&n| n >= 1);
+    match count {
+        Some(n) if plain => Ok(CostPart::RevealCards {
+            count: Some(n),
+            filter: filter(field(a, "filter"))?,
+        }),
+        _ => Err("CostPart::Reveal".to_owned()),
+    }
+}
+
 pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if p.str() == Some("TapSymbol") {
         return Ok(CostPart::Tap);
@@ -301,6 +317,7 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         // CR 701.43a: "exert this creature", the source alone.
         "Exert" if kind(a) == Some("Source") => CostPart::Exert,
         "Reveal" if reveals_itself(a) => CostPart::Behold(Filter::SameObject(ObjRef::Source)),
+        "Reveal" => revealed(a)?,
         "Sacrifice" => sacrifice_part(a)?,
         "Discard" => CostPart::Discard {
             count: match number(field(a, "count"))? {
@@ -404,10 +421,19 @@ fn moved(a: &Value) -> Result<CostPart, Refusal> {
         return Err(shape("cost move selections"));
     };
     let (objects, choose) = (field(sel, "objects"), field(sel, "choose"));
-    // CR 118.3: with no number chosen the cost moves every object of the set. A cost part
-    // holds one number, so only a set that is one object is read.
+    // CR 118.3: with no number chosen the cost moves every object of the set: all of one player's
+    // graveyard is read, and a set that is one object.
     if choose.is_null() && !one_object(objects) {
-        return Err(shape("cost move all"));
+        let set = set(objects)?;
+        let to = moved_to(field(a, "destination"))?;
+        return match &set {
+            ObjSet::Zone {
+                zone: Zone::Graveyard,
+                players: Some(PlayerSet::One(_)),
+                ..
+            } => Ok(CostPart::MoveAll { set, to }),
+            _ => Err(shape("cost move all")),
+        };
     }
     let any = choose.str() == Some(ANY_NUMBER);
     let to = moved_to(field(a, "destination"))?;

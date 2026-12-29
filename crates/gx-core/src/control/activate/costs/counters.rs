@@ -10,6 +10,8 @@
 //! under the activation's undo mark (D6), so the add or remove is rolled back
 //! with the rest of an activation that fails later.
 //!
+//! Counters of no named kind: their player says which go ([`kinds`]).
+//!
 //! Cost: a remove leg reads one counter on the source (the three inline cells
 //! first, then its spill chain); an add leg reads nothing. Each asks one flag of the
 //! program, and the replacement index only where a card forbids such an event.
@@ -28,6 +30,8 @@ use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::super::xcost;
 use super::event::By;
 use super::{OBJ, PART, Paid, SEAT};
+
+pub(in crate::control) mod kinds;
 
 pub(in crate::control::activate) fn remove_reps<
     J: Journal,
@@ -68,7 +72,7 @@ pub(super) fn well_formed(l: &Leg) -> bool {
     amount_kind(l.n).1 != 0
 }
 
-/// The amount and kind leg `l` of the source in `slot` takes or puts: for "all" what is there now (CR 122.8;
+/// The amount and kind leg `l` of the source in `slot` takes or puts: for "all" what is there now (CR 122.1;
 /// [`pay`] stops past 255); for an X not announced yet the least it can be.
 fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -83,7 +87,7 @@ fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The counters of kind `id` on the object in `slot`, of every kind for
-/// `gx_prog::filter::atom::ANY_COUNTER` (CR 122.1, 122.8).
+/// `gx_prog::filter::atom::ANY_COUNTER` (CR 122.1).
 pub(in crate::control::activate) fn have<
     J: Journal,
     L: FullLog + ?Sized,
@@ -128,8 +132,8 @@ pub(super) fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx.env.derive.prog.has_cant_move() && !gx_state::mutant::on("cant-counter-cost-payable")
 }
 
-/// [`cant`] for a leg on the source in `slot`; for counters of any kind, whether one of the
-/// kinds [`take_rows`] would take can't be taken.
+/// [`cant`] for a leg on the source in `slot`; for counters of any kind, whether too few of them
+/// can be taken.
 fn cant_self<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, seat): (u16, u8),
@@ -147,23 +151,20 @@ fn cant_self<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             u32::from(kind) | u32::from(amount) << 8,
         );
     }
+    if kind != ANY_COUNTER {
+        let word = u32::from(kind) | u32::from(amount) << 8;
+        // None is removed by "any number" of 0, so nothing is stopped (CR 601.2b, 614.17b).
+        return amount > 0 && cant(cx, K::RemoveCounters, at, word);
+    }
+    // Of any kind: those that can be taken have to be enough.
     let mut left = u32::from(amount);
-    let ids = if kind == ANY_COUNTER {
-        1..=ANY_COUNTER - 1
-    } else {
-        kind..=kind
-    };
-    for id in ids {
-        let take = left.min(have(cx, slot, id));
-        if take > 0 && cant(cx, K::RemoveCounters, at, u32::from(id) | take << 8) {
-            return true;
-        }
-        left -= take;
-        if left == 0 {
-            break;
+    for id in 1..ANY_COUNTER {
+        let there = have(cx, slot, id);
+        if there > 0 && !cant(cx, K::RemoveCounters, at, u32::from(id) | 1 << 8) {
+            left = left.saturating_sub(there);
         }
     }
-    false
+    left > 0
 }
 
 /// Whether `seat` can pay leg `l` of the source in `slot` now (CR 602.2b, 122.6): a remove
@@ -225,15 +226,67 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         K::AddCounters
     };
+    let mut rows = [(kind, amount), (0, 0)];
+    if remove && kind == ANY_COUNTER && there > u32::from(amount) {
+        if cx.read(f.at as usize + PART, 1) >> 4 == 0 {
+            kinds::begin(cx, f, 0)?;
+            let part = cx.read(f.at as usize + PART, 1);
+            cx.set(f.at as usize + PART, 1, part | 0x10)?;
+        }
+        match kinds::ask(cx, f, (src, kinds::OF_COST), amount)? {
+            kinds::Said::Pay(k) => rows = k,
+            kinds::Said::Asked => return Ok(Paid::On(Flow::Continue)),
+            kinds::Said::Short => return Ok(Paid::Fail),
+        }
+    }
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;
-    if !take_rows(cx, f, src, (event, kind, amount))? {
+    for (kind, amount) in rows {
+        if amount > 0 && !take_rows(cx, f, src, (event, kind, amount))? {
+            return Ok(Paid::Fail);
+        }
+    }
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Moves on to leg `nx` once every object of leg `l` is picked: each was paid with at its pick, but one whose
+/// counter goes and whose player has not said which ([`take_picked`]).
+pub(super) fn after_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+    nx: u8,
+) -> Result<Paid, StepError> {
+    if kinds::unnamed(l) {
+        take_picked(cx, f, nx)
+    } else {
+        super::pass(cx, f.at as usize, nx)
+    }
+}
+
+/// Pays a part that takes one counter of no named kind off a permanent the payer picked, once the kind is
+/// said, and moves on to leg `nx` (CR 601.2h, 602.2b).
+fn take_picked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    nx: u8,
+) -> Result<Paid, StepError> {
+    let at = f.at as usize;
+    let si = cx.read(at + super::PICKS_AT, 2) as usize;
+    let o = super::event::object(cx.g, si);
+    let (kind, amount) = match kinds::ask(cx, f, (o, kinds::OF_PICK), 1)? {
+        kinds::Said::Pay([one, _]) => one,
+        kinds::Said::Asked => return Ok(Paid::On(Flow::Continue)),
+        kinds::Said::Short => return Ok(Paid::Fail),
+    };
+    cx.set(at + PART, 1, u64::from(nx))?;
+    if !super::event::takes_none() && !take_rows(cx, f, o, (K::RemoveCounters, kind, amount))? {
         return Ok(Paid::Fail);
     }
     Ok(Paid::On(Flow::Continue))
 }
 
 /// The rows that take or put `amount` counters of `kind` on `src`: one row, or for
-/// `ANY_COUNTER` one per kind in id order until the amount is out (CR 122.8).
+/// `ANY_COUNTER`, where all go, one per kind in id order until the amount is out (CR 122.1).
 /// `false` when a replacement drops a row.
 fn take_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

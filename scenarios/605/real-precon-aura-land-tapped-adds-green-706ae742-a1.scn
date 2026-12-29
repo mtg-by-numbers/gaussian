@@ -1,0 +1,66 @@
+# CR 605.1b, 605.4a (ruling 2004-10-04): a real {G} Aura enchanting a land
+# triggers whenever that land is tapped for mana and has its controller add an
+# additional {G} without using the stack (Oracle id
+# 706ae742-1807-44b7-a4fa-f2e26f61519a). Tapping the enchanted blue basic land
+# immediately adds {U}{G} with an empty stack; casting a {U} spell spends {U}
+# and leaves {G} in the pool, so a {G} spell stays castable while a {R} spell
+# is not. Four seats.
+scenario real-precon-aura-land-tapped-adds-green-706ae742-a1
+cites 605.1b 605.4a
+source cr-rule 605.1b
+seats 4
+format commander
+tag oracle multiplayer mana trigger aura
+def "Stand-in Growth" oracle 706ae742-1807-44b7-a4fa-f2e26f61519a
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Wisp" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Imp" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 battlefield "Stand-in Shore" as @shore
+card p1 battlefield "Stand-in Growth" as @aura attached @shore
+card p1 hand "Stand-in Elf" as @elf
+card p1 hand "Stand-in Wisp" as @wisp
+card p1 hand "Stand-in Imp" as @imp
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @shore
+
+[expect]
+tapped @shore
+count p1 stack 0
+pool p1 2
+castable @wisp
+castable @elf
+not-castable @imp
+
+[actions]
+p1 cast @wisp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wisp battlefield
+pool p1 1
+castable @elf
+not-castable @imp
+
+[actions]
+p1 cast @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf battlefield
+pool p1 0

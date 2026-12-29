@@ -12,3 +12,8 @@ mod who;
 pub use who::Players;
 mod keyword_act;
 pub use keyword_act::{AttachHost, CLASHED, KeywordAct, ManifestKind};
+
+/// The amount of an explore's event whose card is a land card (CR 701.44a).
+pub const EXPLORED_LAND: i32 = 1;
+/// The amount of an explore's event whose card is no land card.
+pub const EXPLORED_NONLAND: i32 = 2;

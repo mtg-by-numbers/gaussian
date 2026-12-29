@@ -350,12 +350,31 @@ fn asks_if_there(e: &Effect, v: &Value) -> bool {
     let (true, Value::Count(s)) = (reveals(e), v) else {
         return false;
     };
+    !crate::toggle::on("shown-in-library-read-early")
+        && results::read(s).is_some_and(|r| in_zone(&r, Zone::Library))
+}
+
+/// Whether the moved cards `r` are tested for being in `zone`.
+fn in_zone(r: &results::Read<'_>, zone: Zone) -> bool {
     let mut tests = Vec::new();
-    if let Some(f) = results::read(s).and_then(|r| r.filter) {
+    if let Some(f) = r.filter {
         flatten(f, &mut tests);
     }
-    !crate::toggle::on("shown-in-library-read-early")
-        && tests.contains(&Filter::Zone(Zone::Library))
+    tests.contains(&Filter::Zone(zone))
+}
+
+/// Whether a later read asks for the spells the effect being compiled cast (CR 601.2a). The effects of
+/// one branch share an index, so a read of the cards themselves names the instruction that moved them.
+pub(super) fn casts_read(t: &Text<'_>) -> bool {
+    let of = |s: &ObjSet| {
+        results::read(s)
+            .is_some_and(|r| usize::from(r.k) == t.this_way.at && in_zone(&r, Zone::Stack))
+    };
+    t.this_way.reads_back.iter().any(|v| match v {
+        Value::Count(s) => of(s),
+        Value::Expr(e) => matches!(&**e, Expr::Sum(_, s) | Expr::Most(_, s) if of(s)),
+        _ => false,
+    })
 }
 
 /// Wrong compile (scenario mutant, CR 608.2i): the size `v` of a set is read as its instruction

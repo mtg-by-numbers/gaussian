@@ -119,7 +119,7 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::You) => Fold::Life(cond::LIFE, op, n),
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(cond::EVENT_LIFE, op, n),
         Expr::LowestLife => Fold::Life(cond::LOWEST_LIFE, op, n),
-        // CR 603.2, 120.3: the event's damage, only in the condition of a damage event.
+        // CR 603.2, 120.3: the event's damage, only in the condition of a damage event, or what an explore showed.
         Expr::EventAmount => Fold::Life(cond::EVENT_DAMAGE, op, n),
         // CR 603.4, 601.2i: the most one player cast last turn, read when the event occurs.
         Expr::SpellsLastTurnMax => Fold::Life(cond::SPELLS_LAST_TURN_MAX, op, n),
@@ -645,7 +645,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Kicked(mask) => kicked_row(mask, false, on)?,
         Fold::NotKicked(mask) => kicked_row(mask, true, on)?,
-        Fold::Life(cond::EVENT_DAMAGE, ..) if on != Some(On::Damage) => {
+        Fold::Life(cond::EVENT_DAMAGE, ..) if !matches!(on, Some(On::Damage | On::Explores)) => {
             return Err("engine:intervening if Compare".into());
         }
         Fold::Life(kind, op, n) => Cond {

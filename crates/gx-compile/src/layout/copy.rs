@@ -80,7 +80,7 @@ pub(crate) fn line(
     let read =
         |t: &mut Text<'_>, obj: &str| t.lines.push(format!("COPY_VALUE r{p}, {obj}, #{except}"));
     let obj = match of {
-        ObjRef::Target(_) => crate::routine::m1p::copytok::copied_operand(of, t)?,
+        ObjRef::Target(_) | ObjRef::Paid(_) => crate::routine::m1p::copytok::copied_operand(of, t)?,
         // CR 603.2, 608.2h: the event's object, as it last existed once it has left.
         ObjRef::EventSubject => {
             return crate::routine::evmember::each(c, t, |_, t, member| {

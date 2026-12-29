@@ -1,0 +1,35 @@
+# af8fba92: the artifact is a land. It has no mana cost, and that can not be paid: nothing is asked.
+scenario a-real-artifact-with-no-mana-cost-goes-whatever-its-player-has
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle af8fba92-f7e5-485d-a1da-a30c46a3992e
+def "Card B" oracle 02f16726-f2f6-4943-b71a-93f8e26251d3
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card B" as @x
+card p2 battlefield "Card A" attached @x as @a
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card C" as @l3
+card p1 battlefield "Card C" as @l4
+card p1 battlefield "Card C" as @l5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+zone @x graveyard

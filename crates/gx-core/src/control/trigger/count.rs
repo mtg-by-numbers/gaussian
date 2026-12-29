@@ -63,12 +63,12 @@ pub(in crate::control) fn read_count<
     read: gx_prog::spell::CountRead,
 ) -> Result<usize, StepError> {
     let si = usize::from(o.slot);
-    let (ctx, _, _) = resolve::resolve_ctx(cx.g, Some(si), o, ability, by);
+    let prog = cx.env.derive.prog;
+    let (ctx, _, _) = resolve::resolve_ctx(cx.g, prog, (Some(si), o), ability, by);
     let group = {
         let r = cx.g.regions();
         gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
     };
-    let prog = cx.env.derive.prog;
     let env = &mut *cx.env;
     let work = Work {
         staged: &mut *env.staged,

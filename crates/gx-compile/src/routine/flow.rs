@@ -384,6 +384,11 @@ fn up_to_one(steps: &[Effect], decider: PlayerRef) -> Option<Effect> {
             x.upto = true;
             Some(Effect::ChooseCards(x))
         }
+        // What is kept for a later instruction is what the list picked (CR 608.2c).
+        [Effect::Kept(id, e)] if matches!(**e, Effect::ChooseCards(_)) => {
+            let one = up_to_one(std::slice::from_ref(&**e), decider)?;
+            Some(Effect::Kept(*id, Box::new(one)))
+        }
         _ => None,
     }
 }

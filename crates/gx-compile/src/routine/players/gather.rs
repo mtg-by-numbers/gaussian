@@ -292,7 +292,9 @@ fn read_after(
         Effect::Library(l)
             if matches!(
                 **l,
-                Library::ExileTop { player, .. } | Library::ExileTopFaceDown { player, .. }
+                Library::ExileTop { player, .. }
+                    | Library::ExileTopFaceDown { player, .. }
+                    | Library::ExileUntil { player, found: None, rest: None, .. }
                     if player == PlayerRef::Bound(x.binding)
             ) =>
         {

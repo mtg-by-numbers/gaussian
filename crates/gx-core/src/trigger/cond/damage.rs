@@ -6,9 +6,12 @@
 //! sees all its damage and a later one a part of it. With "at least" a later row holds only when
 //! the first did, and joins that row's one trigger (`crate::trigger::dmgtrig`).
 //!
+//! The amount of an explore is the kind of the card it revealed (`act_kind::EXPLORED`).
+//!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
 use gx_prog::spell::{Cond, cond};
+use gx_state::event::emit::act_kind;
 use gx_state::event::{Event, EventKind as K};
 
 /// Whether the damage of `ev`, with that of the rows `later` of its batch for a kind that sums
@@ -16,6 +19,10 @@ use gx_state::event::{Event, EventKind as K};
 #[cold]
 #[inline(never)]
 pub(super) fn holds(c: &Cond, ev: &Event, later: &[Event]) -> bool {
+    // CR 701.44a: which card an explore revealed, the amount of its event.
+    if ev.event_kind() == Some(K::Act) && ev.cause == act_kind::EXPLORED {
+        return super::compare(ev.b as i32, c.cmp, c.value);
+    }
     if ev.event_kind() != Some(K::DamageDealt) {
         return false;
     }

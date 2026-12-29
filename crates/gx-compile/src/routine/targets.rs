@@ -14,7 +14,7 @@ mod paid_by;
 mod reads;
 use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
-use gx_ir::arith::Expr::{self, OpponentsAttacked, Speed, StartingLife};
+use gx_ir::arith::Expr::{self, Devoured, OpponentsAttacked, Speed, StartingLife};
 use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
 use gx_ir::filter::Filter::{
     AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, Crewed, CrewedBy,
@@ -358,11 +358,13 @@ pub(crate) fn paid_prop(b: &Body) -> Option<Prop> {
 }
 
 /// The second property the body reads of a paid object ([`paid_prop`] is the
-/// first): it travels in the ability's choice run, not X (CR 400.7j, 602.2b).
+/// first): it travels in the choice run of the spell or ability, not X (CR 400.7j, 602.2b). Beside
+/// a test of the object, whose answer is X, it is the one property read.
 pub(crate) fn paid_second(b: &Body) -> Option<Prop> {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_second
+        .or_else(|| seen.paid_prop.filter(|_| seen.paid_cond.is_some()))
 }
 
 /// Whether the body names a paid object anywhere but a power read: such a
@@ -439,6 +441,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::EventSubject => seen.event_object = true,
         // CR 701.40a, 406.1: the register the manifest or top exile left; no target is read.
         ObjRef::Manifested(_) | ObjRef::Exiled(_) | ObjRef::Returned(_) | ObjRef::Picked(_) => {}
+        ObjRef::Moved(k) => obj_set(&ObjSet::Moved(k), seen),
     }
 }
 
@@ -649,6 +652,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
         | Filter::SharesWithSet(..)
+        | Filter::SharesWithOther(..)
         | Filter::Transformed
         | Filter::FaceDown
         | Filter::Unblocked
@@ -798,7 +802,7 @@ fn parts(v: &Value, seen: &mut Seen) {
                 }
             }
             Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) => obj_info(*o, seen),
-            Expr::ManaSpentMaxColour(o) | Expr::CrewedBy(o) => obj_info(*o, seen),
+            Expr::ManaSpentMaxColour(o) | Expr::CrewedBy(o) | Devoured(o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }

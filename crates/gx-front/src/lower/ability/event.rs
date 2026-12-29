@@ -944,6 +944,13 @@ fn pair_event(name: &str, a: &Value) -> Result<TriggerEvent, Refusal> {
         "BecomesUnattachedFrom" if kind(field(a, "others")) == Some("Any") => {
             TriggerEvent::BecomesUnattached(objects()?)
         }
+        // CR 701.27f: what a permanent transforms into is asked of it once it has.
+        "TransformsInto" if crate::toggle::on("transforms-into-anything") => {
+            TriggerEvent::Transforms(objects()?)
+        }
+        "TransformsInto" => {
+            TriggerEvent::Transforms(super::super::filter::and(objects()?, others()?))
+        }
         "Crews" | "Saddles" | "Enlists" => TriggerEvent::ActsOn {
             deed: match name {
                 "Crews" => ObjectDeed::Crews,
@@ -1004,7 +1011,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 | "BecomesUnattachedFrom"
                 | "Crews"
                 | "Saddles"
-                | "Enlists"),
+                | "Enlists"
+                | "TransformsInto"),
             ),
         ) => pair_event(name, a)?,
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the

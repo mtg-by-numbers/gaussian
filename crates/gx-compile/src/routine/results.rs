@@ -69,6 +69,8 @@ pub(super) struct ThisWay {
     start: usize,
     /// Every result left by an earlier effect (sets, single cards, and target moves).
     left: Vec<Left>,
+    /// Each register that holds the one member of a kept set, or 0 for none (`Text::moved_operand`).
+    pub(super) one: Vec<u8>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
     pub(super) returns: u8,
     /// Bit `k` set: that return is at the next end step, not when the source
@@ -162,9 +164,8 @@ impl ThisWay {
 
     /// Whether register `r` holds the one card an earlier effect put, or 0 for none.
     pub(super) fn holds_card(&self, r: u8) -> bool {
-        self.left
-            .iter()
-            .any(|l| matches!(l.place, Place::Card(x) if x == r))
+        let card = |l: &Left| matches!(l.place, Place::Card(x) if x == r);
+        self.one.contains(&r) || self.left.iter().any(card)
     }
 
     /// Whether a later return reads the exile of the effect being compiled.

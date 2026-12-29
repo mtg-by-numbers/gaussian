@@ -77,7 +77,7 @@ mod must;
 pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
 pub(crate) mod origin_sig;
-pub(in crate::control) mod paid_cost;
+pub mod paid_cost;
 pub(crate) mod paid_object;
 mod per_target;
 mod price;
@@ -108,6 +108,7 @@ pub use list_help::list;
 pub(in crate::control) use list_help::{Reads, list_with_afford, relist_moved, walk_of};
 pub(crate) use origin::inactive_alt_mask;
 pub(super) use required_cost::additional_leg;
+pub(crate) use targets::code_of;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
 pub(super) use total::spent_as;
@@ -781,11 +782,13 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent. So does a spell that was
-        // a foretold card, whatever it is cast for (CR 702.143c).
+        // a foretold card, whatever it is cast for (CR 702.143c), or cast from a graveyard by its own
+        // permission (CR 601.3).
         if fl & flag::ALT != 0
             || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
             || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
             || origin::foretell::was(cx.g, o)
+            || (cx.read(at + FACE, 2) >> 8) as u8 == origin::YARD
         {
             origin::designate_alt(cx, o)?;
         }

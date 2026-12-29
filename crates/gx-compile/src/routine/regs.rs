@@ -82,6 +82,25 @@ impl Text<'_> {
             .ok_or_else(|| "compile:exiled object before its exile".into())
     }
 
+    /// The operand holding the one object effect `k` moved (`ObjRef::Moved`, CR 400.7j, 608.2c), 0 when it
+    /// moved nothing: the card its register names, or the member of its set.
+    pub(crate) fn moved_operand(&mut self, k: u8) -> Result<String, Refusal> {
+        let all = gx_ir::filter::ObjSet::Moved(k);
+        let read = super::results::plain(&all).ok_or("compile:moved object")?;
+        if let Some(r) = read.card(self) {
+            return Ok(format!("r{r}"));
+        }
+        let (s, one, of) = (read.set(self)?, self.reg()?, self.reg()?);
+        self.lines.push(format!("LOAD r{one}, #0"));
+        let head = super::flow::hole(self);
+        self.lines.push(format!("LOAD r{one}, r{of}"));
+        self.lines.push(format!("NEXT #{head}"));
+        let end = self.pc();
+        super::flow::fill(self, head, format!("FOR_EACH_IN r{of}, s{s}, #{end}"));
+        self.this_way.one.push(one);
+        Ok(format!("r{one}"))
+    }
+
     /// The operand holding the object the body's `k`th return of one object
     /// to the battlefield made (`ObjRef::Returned`, CR 400.7, 608.2c); a read
     /// before that return compiled has no register and refuses.

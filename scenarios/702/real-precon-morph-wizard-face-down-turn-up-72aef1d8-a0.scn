@@ -1,0 +1,63 @@
+# CR 702.37a, 702.37e, 708.4 (ruling 2014-09-20): a real {2}{B} 3/2 Human Wizard
+# with morph {B} (Oracle id 72aef1d8-11df-4bc2-af83-907b05df73a8) is offered as
+# a face-down cast for {3} with no black mana available while a plain creature
+# is not. It enters face down as a 2/2 and cannot turn face up until p1 untaps a
+# black mana source on the next turn; turning it face up for {B} is a special
+# action that does not use the stack and restores its 3/2 stats. Four seats.
+scenario real-precon-morph-wizard-face-down-turn-up-72aef1d8-a0
+cites 702.37e 708.4
+source cr-rule 702.37e
+seats 4
+format commander
+tag oracle multiplayer morph face-down special
+def "Stand-in Wizard" oracle 72aef1d8-11df-4bc2-af83-907b05df73a8
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Wizard" as @wiz
+card p1 hand "Stand-in Bear" as @plain
+card p1 battlefield "Stand-in Fen" as @swamp tapped
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @wiz as face-down
+not-offered cast @plain as face-down
+
+[actions]
+p1 cast @wiz as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wiz battlefield
+face-down @wiz
+stats @wiz 2 2
+not-playable @wiz up
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @swamp
+
+[expect]
+playable @wiz up
+
+[actions]
+p1 play @wiz up
+
+[expect]
+face-up @wiz
+stats @wiz 3 2
+pool p1 0
+count p1 stack 0

@@ -1,0 +1,50 @@
+# CR 605.3b (ruling 2024-06-07): a real energy land (Oracle id
+# 61c89b11-65c9-4fda-bbcd-d84de25df801) taps and pays one energy counter to
+# add one mana of any colour without using the stack. Paying one energy adds
+# {U} to enable a {U} spell (not a {R} spell), while a seat with zero energy
+# cannot activate the energy mana ability though the colourless tap ability
+# remains offered.
+scenario real-precon-energy-land-any-color-61c89b11-a2
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana energy land multiplayer
+def "Stand-in Hub" oracle 61c89b11-65c9-4fda-bbcd-d84de25df801
+def "Stand-in Merfolk" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 battlefield "Stand-in Hub" as @hub1
+card p1 hand "Stand-in Merfolk" as @blue
+card p1 hand "Stand-in Goblin" as @red
+energy p1 1
+card p2 battlefield "Stand-in Hub" as @hub2
+energy p2 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hub1 2
+castable @blue
+
+[actions]
+p1 activate @hub1 ability 2
+
+[expect]
+tapped @hub1
+energy p1 0
+pool p1 1
+castable @blue
+not-castable @red
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+offered activate @hub2 0
+not-offered activate @hub2 2

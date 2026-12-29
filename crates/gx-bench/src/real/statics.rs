@@ -128,15 +128,27 @@ fn part_of(r: &PartRow, g: Grants) -> Part {
 
 /// The zones the printed static `s` functions in: every zone for a characteristic-defining
 /// ability (CR 604.3), its owner's graveyard alone for one that says so (CR 113.6b, 604.2),
-/// else the battlefield.
+/// the stack alone for one that gives its own card flash (CR 113.6e: it grants an ability that changes how
+/// that card can be cast), else the battlefield.
 fn zones(s: &StaticRow) -> u8 {
     if s.parts.iter().any(|p| layer_op::is_cda(p.op)) {
         zone_bit::ALL
     } else if s.yard {
         zone_bit::GRAVEYARD
+    } else if own_flash(&s.parts) && !gx_compile::toggle::on("own-flash-not-on-the-stack") {
+        zone_bit::STACK
     } else {
         0
     }
+}
+
+/// Whether all that the parts `ps` of a static do is to give the card itself flash (CR 702.8a).
+fn own_flash(ps: &[PartRow]) -> bool {
+    let flash = gx_view::chars::kw::FLASH;
+    let gives = |p: &PartRow| {
+        p.scope.self_only && matches!(p.op, gx_compile::statics::Op::AddKeywords(k) if k == flash)
+    };
+    !ps.is_empty() && ps.iter().all(gives)
 }
 
 /// The row of `routine` in a table sorted by routine id.

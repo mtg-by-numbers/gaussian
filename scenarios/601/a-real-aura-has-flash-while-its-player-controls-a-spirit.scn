@@ -1,0 +1,72 @@
+# CR 601.3d, 603.2: the Aura of p1 may be cast in the upkeep of p2 while p1 controls a Spirit, and its trigger taps two
+# creatures of the others as it is cast. Without the Spirit it may not, though p1 has another creature for it.
+scenario a-real-aura-has-flash-while-its-player-controls-a-spirit
+cites 601.3d
+source cr-rule 601.3d
+seats 4
+format commander
+tag flash cast aura subtype oracle multiplayer
+def "Ghost Help" oracle a77510ef-baf0-4cc5-b659-6aaaed0b02f4
+def "Mist Frog" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Ghost Help" as @one
+card p1 hand "Ghost Help" as @two
+card p1 battlefield "Mist Frog" as @frog
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @bear
+card p3 battlefield "Plain Bear" as @cub
+mana p1 {3}{W}{3}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered cast @one
+
+[actions]
+p1 cast @one target @frog
+p1 choose @bear @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bear
+tapped @cub
+zone @one stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @one battlefield
+power @frog 4
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered cast @two
+
+[actions]
+p1 op DESTROY @frog
+
+[expect]
+not-offered cast @two

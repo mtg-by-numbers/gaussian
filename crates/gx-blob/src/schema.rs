@@ -67,8 +67,11 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// the points a permanent was dealt this turn are links by seat, and a waiting mark says what enters blocks; 13: the
 /// uses of an ability in a turn are counted in rows by the ability, one for each bit of the count; 14: a choice in a loop over the players names the
 /// set with what the players before picked, and a set may collect what a batch deals damage to; 15: a set may collect
-/// what a batch puts counters on, and a staged row that adds a patch may carry the whole patch while a replacement waits).
-pub const HISTORY_REV: u16 = 15;
+/// what a batch puts counters on, and a staged row that adds a patch may carry the whole patch while a replacement waits; 16: the
+/// cost plan of an activation holds the kinds of counter its player said and the permanent they leave, a targets run
+/// may hold a player past the eighth target, a card's word says that a spell was cast by its own card's permission,
+/// and an exile of cards one by one may wait for its player's word before each).
+pub const HISTORY_REV: u16 = 16;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

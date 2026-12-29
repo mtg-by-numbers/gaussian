@@ -1,0 +1,73 @@
+# CR 611.3a, 702.10b: a real legendary Cat Advisor gives creature tokens its
+# controller controls haste (Oracle id 70697ad7-d4bb-4b63-b895-bbb69e9d04e1).
+# A newly created creature token can attack on the turn it enters while a
+# summoning-sick nontoken creature cannot. Four nonland cards on top of each
+# library make the combat trigger give +4/+4 until end of turn, so the haste
+# token hits p2 for 5. Four seats.
+scenario real-precon-creature-tokens-have-haste-70697ad7-a0
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer static token haste combat
+def "Stand-in Advisor" oracle 70697ad7-d4bb-4b63-b895-bbb69e9d04e1
+def "Stand-in Sprout" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @advisor
+card p1 battlefield "Stand-in Bear" as @sick_bear sick
+card p1 hand "Stand-in Sprout" as @sprout
+mana p1 {G}
+card p1 library "Stand-in Bear"
+card p1 library "Filler Card" x 8
+card p2 library "Stand-in Bear"
+card p2 library "Filler Card" x 8
+card p3 library "Stand-in Bear"
+card p3 library "Filler Card" x 8
+card p4 library "Stand-in Bear"
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sprout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @sap "1/1 Saproling"
+has-keyword @sap haste
+not-keyword @sick_bear haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @sap p2
+not-offered attack @sick_bear p2
+
+[actions]
+p1 attack @sap p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35

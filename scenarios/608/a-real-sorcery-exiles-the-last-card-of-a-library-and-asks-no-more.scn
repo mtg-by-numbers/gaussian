@@ -1,0 +1,47 @@
+# Oracle id 615b4189-e800-408b-99e0-71ae7089b937: a library of one card. Once it is exiled no card is left to exile, so the
+# next question is which card to cast, and its player may cast none (CR 406.1, 608.2g).
+scenario a-real-sorcery-exiles-the-last-card-of-a-library-and-asks-no-more
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile library cast free repeat oracle multiplayer
+def "Deep Dance" oracle 615b4189-e800-408b-99e0-71ae7089b937
+def "Six Drop" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+tape shuffle p1 1
+card p1 hand "Deep Dance" as @spell
+mana p1 {7}{R}
+card p1 library "Six Drop" as @six
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 library 0
+decision p1 choose
+offered choose @six
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @six exile
+zone @spell graveyard

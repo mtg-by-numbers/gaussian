@@ -1,0 +1,68 @@
+# CR 605.3b, 712.9 (ruling 2020-09-25): a real modal double-faced land has a
+# front face tapping for {R} and a back face tapping for {G} (Oracle id
+# 727ca426-f4cc-4218-8ae5-8c427af2e816). On p1's turn, copy 1 played on its
+# front face taps for {R} without using the stack, enabling a {R} spell and not
+# a {G} spell; on p2's turn, copy 2 played on its back face enters back-face-up
+# and taps for {G}, enabling a {G} spell and not a {R} spell. Four seats.
+scenario real-precon-mdfc-land-front-red-mana-727ca426-a0
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle multiplayer mdfc land mana
+def "Stand-in Path" oracle 727ca426-f4cc-4218-8ae5-8c427af2e816
+def "Stand-in Imp" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 hand "Stand-in Path" as @path1
+card p1 hand "Stand-in Imp" as @goblin
+card p1 hand "Stand-in Elf" as @elf
+card p2 hand "Stand-in Path" as @path2
+card p2 hand "Stand-in Imp" as @p2_goblin
+card p2 hand "Stand-in Elf" as @p2_elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @path1 face 0
+playable @path1 face 1
+
+[actions]
+p1 play @path1 face 0
+
+[expect]
+zone @path1 battlefield
+front-face-up @path1
+
+[actions]
+p1 activate @path1 ability 0
+
+[expect]
+tapped @path1
+count p1 stack 0
+pool p1 1
+castable @goblin
+not-castable @elf
+
+[actions]
+p1 pass-to p2 main1
+p2 play @path2 face 1
+
+[expect]
+zone @path2 battlefield
+back-face-up @path2
+
+[actions]
+p2 activate @path2 ability 0
+
+[expect]
+tapped @path2
+count p2 stack 0
+pool p2 1
+castable @p2_elf
+not-castable @p2_goblin

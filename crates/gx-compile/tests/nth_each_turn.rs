@@ -668,3 +668,37 @@ fn the_first_counters_on_a_permanent_compile_to_what_is_noted_on_it() {
     let minus = first(Some(Counter::MinusOne), None);
     assert_eq!(err(minus), "engine:first counters of another kind");
 }
+
+/// "You may cast the first creature spell you cast each turn as though it had flash" is the rule for creature
+/// spells while its controller has cast none this turn (CR 601.3e); the second one refuses by name.
+#[test]
+fn flash_for_the_first_spell_is_a_rule_under_a_count() {
+    use gx_ir::change::Change;
+    use gx_ir::filter::Filter;
+    use gx_ir::statics::{Scope, StaticAbility};
+    use gx_prog::player_rule::{gate, kind};
+    let face = |n: u8| {
+        let first = Filter::NthCast(Box::new(Filter::Type(CardType::Creature)), n);
+        let rule = StaticAbility {
+            scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![Change::FlashFor(Box::new(first))],
+            cond: None,
+        };
+        let card = Card {
+            types: vec![CardType::Enchantment],
+            abilities: vec![Ability::Static(rule)],
+            ..Card::default()
+        };
+        layout::compile(&card, &Subtypes::default())
+    };
+    let row = face(1).expect("compiles");
+    let [r] = row.player_rules.as_slice() else {
+        panic!("one rule");
+    };
+    assert_eq!((r.what(), gate::index(r.n)), (kind::FLASH_FOR, Some(0)));
+    let (c, _) = row.repl_conds[0];
+    assert_eq!((c.kind, c.value), (cond::TURN_HISTORY, 0));
+    assert_eq!(c.tally_id(), Some(tally::watch_local(0)));
+    assert_eq!(row.cost_mods.watches.len(), 1);
+    assert_eq!(face(2).err().as_deref(), Some("engine:nth spell cast"));
+}

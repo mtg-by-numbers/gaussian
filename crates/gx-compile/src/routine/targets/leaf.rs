@@ -49,7 +49,8 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::Sacrifice { set, .. } | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
             | CostPart::Helped { by: f, .. }
-            | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
+            | CostPart::RemoveCountersFrom { filter: f, .. }
+            | CostPart::PutCountersOn { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) | CostPart::ManaCounted { x: v, .. } => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
             // The object whose mana cost is paid (CR 118.6).
@@ -59,6 +60,8 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             // 702.122a).
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
+            | CostPart::UntapTapped { set, .. }
+            | CostPart::MoveAll { set, .. }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
@@ -352,8 +355,12 @@ pub(super) fn copied(o: ObjRef, seen: &mut Seen) {
 /// A continuous effect's recipients and its computed pumps.
 pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
     for c in &ce.changes {
-        if let gx_ir::change::Change::CopyOf(of, _) = c {
-            copied(*of, seen);
+        match c {
+            gx_ir::change::Change::CopyOf(ObjRef::Paid(k @ 0..8), _) => {
+                super::seam::held_paid(*k, true, seen);
+            }
+            gx_ir::change::Change::CopyOf(of, _) => copied(*of, seen),
+            _ => {}
         }
     }
     recipient(&ce.on, seen);

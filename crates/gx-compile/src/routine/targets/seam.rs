@@ -318,7 +318,7 @@ fn delayed_trigger(d: &gx_ir::ability::DelayedTrigger, seen: &mut Seen) {
 
 /// Notes the object cost part `k < 8` paid as held by a delayed trigger, or by a token copy
 /// when `copy` (CR 603.7c, 400.7j, 707.2): a reference of the body like any other.
-fn held_paid(k: u8, copy: bool, seen: &mut Seen) {
+pub(super) fn held_paid(k: u8, copy: bool, seen: &mut Seen) {
     seen.refs
         .push((ObjRef::Paid(k), crate::routine::asof::Read::Act));
     match copy {

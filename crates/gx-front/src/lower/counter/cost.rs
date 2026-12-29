@@ -14,27 +14,29 @@ use gx_ir::value::Value as Num;
 /// and for a shape that keeps the `CostPart::<kind>` refusal.
 pub(in crate::lower) fn part(op: &str, a: &Value) -> Option<Result<CostPart, Refusal>> {
     match op {
-        "PutCounters" => put_on_source(a),
+        "PutCounters" => put(a),
         "RemoveCounters" => remove_from_source(a),
         _ => None,
     }
 }
 
-/// One placement that puts a constant number of counters on the source.
-fn put_on_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
+/// One placement that puts a constant number of counters on the source, or on one permanent the
+/// payer chooses ([`chosen`]).
+fn put(a: &Value) -> Option<Result<CostPart, Refusal>> {
     let [p] = a.arr()? else {
         return None;
     };
-    if !source_only(p.get("recipients").unwrap_or(&Value::Null)) || !null(p.get("selection")) {
-        return None;
+    let kind = object_kind(p.get("kind").unwrap_or(&Value::Null)).ok()?;
+    let count = constant(p.get("amount").unwrap_or(&Value::Null));
+    if source_only(p.get("recipients").unwrap_or(&Value::Null)) && null(p.get("selection")) {
+        return Some(count.map(|count| CostPart::PutCountersOnSource { kind, count }));
     }
-    let Ok(kind) = object_kind(p.get("kind").unwrap_or(&Value::Null)) else {
-        return None;
-    };
-    Some(
-        constant(p.get("amount").unwrap_or(&Value::Null))
-            .map(|count| CostPart::PutCountersOnSource { kind, count }),
-    )
+    let filter = chosen(p)?;
+    Some(count.map(|count| CostPart::PutCountersOn {
+        filter,
+        counter: kind,
+        count,
+    }))
 }
 
 /// One removal from the source, of one known kind, with an exact constant
@@ -102,11 +104,10 @@ fn counted(v: &Value, part: impl FnOnce(u8) -> CostPart) -> Result<CostPart, Ref
     constant(n).map(part)
 }
 
-/// One removal from a permanent its payer chooses (CR 118.3, 602.2b, 122.8):
-/// `recipients` are the battlefield permanents passing a filter and
-/// `selection` picks exactly one, by the ability's controller. The kind is one
-/// counter kind, or none for "a counter".
-fn remove_from_chosen(p: &Value) -> Option<Result<CostPart, Refusal>> {
+/// What the one permanent has to be whose counters pay (CR 118.3, 602.2b): `recipients` are the
+/// battlefield permanents passing a filter and `selection` picks exactly one, by the ability's
+/// controller.
+fn chosen(p: &Value) -> Option<gx_ir::filter::Filter> {
     let recipients = p.get("recipients").unwrap_or(&Value::Null);
     let sel = p.get("selection").filter(|v| !v.is_null())?;
     if kind(recipients) != Some("Objects")
@@ -126,6 +127,13 @@ fn remove_from_chosen(p: &Value) -> Option<Result<CostPart, Refusal>> {
     else {
         return None;
     };
+    Some(f)
+}
+
+/// One removal from a permanent its payer chooses (CR 122.1, [`chosen`]). The kind is one counter
+/// kind, or none for "a counter".
+fn remove_from_chosen(p: &Value) -> Option<Result<CostPart, Refusal>> {
+    let f = chosen(p)?;
     let counter = match p.get("kind") {
         None | Some(Value::Null) => None,
         Some(k) => Some(object_kind(k).ok()?),

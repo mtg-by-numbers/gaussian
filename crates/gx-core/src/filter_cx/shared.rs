@@ -31,7 +31,7 @@ pub(crate) fn fill_departed<G: Source + ?Sized>(
 ) {
     c.worn |= f
         .shared_set()
-        .map_or(0, |o| ask(o, g, view, (Some(*e), fx)));
+        .map_or(0, |o| ask(o, g, view, (None, Some(*e), fx)));
 }
 
 /// [`atom::worn::SHARES_SET`] when `f` compares the object in slot `si` with a set
@@ -43,8 +43,9 @@ pub(crate) fn bit<G: Source + ?Sized>(
     view: (&View<'_>, &dyn Program),
     (si, fx): (usize, &FilterCx),
 ) -> u8 {
-    f.shared_set()
-        .map_or(0, |o| ask(o, g, view, (chars::get(view.0, si), fx)))
+    f.shared_set().map_or(0, |o| {
+        ask(o, g, view, (Some(si), chars::get(view.0, si), fx))
+    })
 }
 
 #[cold]
@@ -53,7 +54,7 @@ fn ask<G: Source + ?Sized>(
     o: &Operand,
     g: &G,
     (v, prog): (&View<'_>, &dyn Program),
-    (e, fx): (Option<ChEntry>, &FilterCx),
+    (own, e, fx): (Option<usize>, Option<ChEntry>, &FilterCx),
 ) -> u8 {
     // Engine point (CR 109.3): wrong, the set is not read.
     if gx_state::mutant::on("shared-set-unread") {
@@ -63,8 +64,10 @@ fn ask<G: Source + ?Sized>(
         return 0;
     };
     let facts = g.facts();
+    // Engine point (CR 201.2a): wrong, "another" of the set is the object itself too.
+    let own = own.filter(|_| !gx_state::mutant::on("shared-set-counts-itself"));
     let who = super::read::whose(facts.slots, fx);
-    if shared::with_set(prog, &facts, v, &e, (o, who)) {
+    if shared::with_set(prog, &facts, v, (own, &e), (o, who)) {
         atom::worn::SHARES_SET
     } else {
         0

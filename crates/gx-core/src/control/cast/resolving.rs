@@ -520,7 +520,7 @@ fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let ts = super::targets_of(cx.g, o, hi);
     let mut codes = [None; 8];
     for (c, &v) in codes.iter_mut().zip(&ts).take(hi) {
-        *c = listed_as(cx, v);
+        *c = super::code_of(cx.g, v);
     }
     let earlier = ts.get(lo..i).unwrap_or(&[]);
     let (mut displaced, mut held) = (0usize, [None; 8]);
@@ -542,20 +542,6 @@ fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         true
     })?;
     Ok(!legal && displaced >= spare)
-}
-
-/// The code a candidate list gives target value `v`: a seat as it is, an object while its
-/// slot still holds it (CR 400.7: one that left is a new object).
-fn listed_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    v: u32,
-) -> Option<u32> {
-    if v < cx.seats() as u32 {
-        return Some(v);
-    }
-    let r = ObjRef::from_u32(v);
-    let s = cx.g.regions().slots.get(usize::from(r.slot))?;
-    (s.incarnation == r.incarnation).then_some(super::SLOT_BASE + u32::from(r.slot))
 }
 
 /// Whether `DONE` at target `i` of the stack object in `slot` is already an

@@ -52,6 +52,8 @@ group! {
     /// "If its evoke cost was paid" holds for a permanent cast for its mana
     /// cost, so it is sacrificed (CR 702.74a, 603.4).
     AltPaidCondIgnored,
+    /// A spell cast from a graveyard by its own permission is not known as that (wrong, CR 601.3).
+    OwnYardCastNotMarked,
     /// A card in its owner's graveyard lists no trigger, so a trigger that
     /// says it works there never triggers (CR 113.6b).
     GraveyardTriggerUnlisted,
@@ -137,6 +139,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "own-cast-stack-row-unlisted"),
     (M::CastSpellNotANewSource, "cast-spell-not-a-new-source"),
     (M::AltPaidCondIgnored, "alt-paid-cond-ignored"),
+    (M::OwnYardCastNotMarked, "own-yard-cast-not-marked"),
     (M::GraveyardTriggerUnlisted, "graveyard-trigger-unlisted"),
     (M::AltRiderIgnoresPayment, "alt-rider-ignores-payment"),
     (M::AltHasteIgnored, "alt-haste-ignored"),
@@ -268,6 +271,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
     ),
     (M::AltPaidCondIgnored, &["702.152a"], &["a-real-blitz-creature-cast-for-its-mana-cost-dies-without-a-draw"]),
+    (M::OwnYardCastNotMarked, &["614.1c"], &["a-real-creature-cast-from-a-graveyard-by-its-own-permission-enters-with-a-counter", "a-real-creature-cast-from-a-graveyard-by-its-own-permission-is-exiled-when-it-dies"]),
+    (M::AltPaidCondIgnored, &["614.1c"], &["a-real-creature-cast-from-a-graveyard-by-its-own-permission-enters-with-a-counter", "a-real-creature-cast-from-a-graveyard-by-another-permission-has-no-counter-of-its-own"]),
     (M::AltPaidCondIgnored, &["702.137a"], &["a-real-spectacle-creature-triggers-only-when-cast-for-its-spectacle-cost"]),
     (M::AltRiderIgnoresPayment, &["702.109a"], &["a-real-dash-creature-cast-for-its-mana-cost-stays"]),
     (M::AltRiderIgnoresPayment, &["702.185a"], &["a-real-warp-creature-cast-for-its-mana-cost-stays"]),
@@ -435,6 +440,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "gx-view::trig_index::stack_rows"),
     (M::CastSpellNotANewSource, "gx-view::trig_index::hear"),
     (M::AltPaidCondIgnored, "gx-core::trigger::cond"),
+    (M::OwnYardCastNotMarked, "gx-core::control::cast::origin"),
     (M::GraveyardTriggerUnlisted, "gx-view::trig_index::rebuild"),
     (M::AltRiderIgnoresPayment, "gx-core::control::cast::origin::rider"),
     (M::AltHasteIgnored, "gx-view::ce::riot"),

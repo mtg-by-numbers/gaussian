@@ -1,0 +1,74 @@
+# Four seats. CR 602.5, 701.23a: a real {W} 1/1 creature (Oracle id
+# 1093fdb6-bd4f-46a8-92e3-5aa46b52bb4f) has a {W}, {T} activated ability that
+# searches its controller's library for a land card, puts it into hand, and
+# shuffles, activatable only if an opponent controls more lands than its
+# controller. When p1 and p2 each control one land the ability is not offered
+# (beside an offered land mana ability); once p2 plays a second land, p1 activates
+# it, is offered the land and not the nonland creature, puts the land into hand,
+# and shuffles.
+scenario real-precon-opponent-more-lands-search-1093fdb6-a0
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag oracle activated restriction search land multiplayer
+def "Stand-in Nomad" oracle 1093fdb6-bd4f-46a8-92e3-5aa46b52bb4f
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 battlefield "Stand-in Nomad" as @nomad
+card p1 battlefield "Stand-in Meadow" as @p1_l1
+card p2 battlefield "Stand-in Meadow" as @p2_l1
+card p2 hand "Stand-in Meadow" as @p2_l2
+card p1 library "Stand-in Meadow" as @target_land
+card p1 library "Stand-in Bear" as @nonland
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @p1_l1 0
+not-offered activate @nomad 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @p2_l2
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @nomad 0
+
+[actions]
+p1 activate @p1_l1
+p1 activate @nomad
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @nomad
+decision p1 choose
+offered choose @target_land
+not-offered choose @nonland
+
+[actions]
+p1 choose @target_land
+
+[expect]
+zone @target_land hand
+zone @nonland library
+events Shuffle 1

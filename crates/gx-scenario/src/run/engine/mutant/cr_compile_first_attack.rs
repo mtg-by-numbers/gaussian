@@ -39,6 +39,10 @@ group! {
     /// "If it's the first time that creature has become tapped this turn" is "this triggers only once each
     /// turn", so a second creature is not heard (wrong, CR 603.2, against 603.2h).
     TapIsOnceEachTurn,
+    /// "The first creature spell you cast each turn" as though it had flash is any of them (wrong, CR 601.3e).
+    FirstFlashIsEverySpell,
+    /// It is the first one only while no spell of any kind was cast (wrong, CR 601.3e, 601.2i).
+    FirstFlashCountsEverySpell,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -108,6 +112,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.26a"],
         &["a-real-creature-untaps-the-first-time-it-becomes-tapped-in-a-turn"],
     ),
+    (
+        M::FirstFlashIsEverySpell,
+        &["601.3e"],
+        &[
+            "a-real-rogue-lets-the-first-creature-spell-of-each-turn-be-cast-in-combat",
+            "a-real-wizards-first-creature-spell-comes-after-another-spell",
+            "a-real-creature-spell-that-was-countered-was-the-first-of-the-turn",
+            "a-real-wizard-that-was-the-first-creature-spell-of-its-turn-helps-from-the-next-turn",
+        ],
+    ),
+    (
+        M::FirstFlashCountsEverySpell,
+        &["601.3e"],
+        &["a-real-wizards-first-creature-spell-comes-after-another-spell"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -125,6 +144,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DelayedMayAskedNow, "gx-front::lower::lanes::m1p_delayed"),
     (M::TargetIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TapIsOnceEachTurn, "gx-compile::layout::nth"),
+    (M::FirstFlashIsEverySpell, "gx-compile::player_rule"),
+    (M::FirstFlashCountsEverySpell, "gx-compile::player_rule"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -140,5 +161,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DelayedMayAskedNow => "delayed-may-asked-now",
         M::TargetIsOnceEachTurn => "first-target-is-once-each-turn",
         M::TapIsOnceEachTurn => "first-tap-is-once-each-turn",
+        M::FirstFlashIsEverySpell => "first-flash-is-every-spell",
+        M::FirstFlashCountsEverySpell => "first-flash-counts-every-spell",
     }
 }

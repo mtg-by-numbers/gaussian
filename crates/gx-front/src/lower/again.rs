@@ -3,7 +3,7 @@
 //! that keeps abilities from triggering (CR 101.2, 603.2), its `DoesntTrigger`.
 //!
 //! The sources are the ability's source objects (`AbilityOf`), their
-//! controller included; the cause, when present, lowers as a trigger event.
+//! controller included; the cause, when present, lowers as a trigger event or several.
 //! Any other trigger rule refuses by name.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -12,7 +12,7 @@ use super::ability::trigger_event;
 use super::filter::{filter, refuse};
 use super::{Refusal, null, shape};
 use crate::json::Value;
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::again::TriggersAgain;
 use gx_ir::filter::Filter;
 
@@ -34,17 +34,34 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
         };
         *sources
     };
-    let cause = match x.get("cause") {
+    let causes = match x.get("cause") {
         // Engine point (CR 603.2d): the cause is not read.
-        _ if crate::toggle::on("extra-trigger-cause-dropped") => None,
-        c if null(c) => None,
-        Some(c) => Some(trigger_event(c)?),
-        None => None,
+        _ if crate::toggle::on("extra-trigger-cause-dropped") => Vec::new(),
+        c if null(c) => Vec::new(),
+        Some(c) => causes(c)?,
+        None => Vec::new(),
     };
     Ok(Ability::TriggersAgain(Box::new(TriggersAgain {
-        cause,
+        causes,
         sources,
         never,
         condition: None,
     })))
+}
+
+/// The events a cause names: one, or each of "casting or copying a spell" (CR 603.2d, 707.10). Alternatives that
+/// one occurrence could match both of would count it twice, so they refuse.
+fn causes(c: &Value) -> Result<Vec<TriggerEvent>, Refusal> {
+    let Some(alts) = c.get("AnyOf").and_then(Value::arr) else {
+        return Ok(vec![trigger_event(c)?]);
+    };
+    let all = alts
+        .iter()
+        .map(trigger_event)
+        .collect::<Result<Vec<_>, _>>()?;
+    let twice = |i: usize, a| all.iter().skip(i + 1).any(|b| super::anyof::overlap(a, b));
+    if all.iter().enumerate().any(|(i, a)| twice(i, a)) {
+        return Err(shape("trigger rule causes that overlap"));
+    }
+    Ok(all)
 }

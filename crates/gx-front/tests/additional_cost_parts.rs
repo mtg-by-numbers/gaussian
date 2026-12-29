@@ -48,13 +48,19 @@ const DISCARD: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count"
 /// `540693f3`: sacrifice a creature.
 const SACRIFICE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Sacrifice":{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]},"optional":false,"repetition":"Once"}}"#;
 
-/// CR 118.3: with no number chosen a move takes every object of its set, which a cost part
-/// does not say yet: "exiles all cards from their graveyard" is refused, never one card.
+/// CR 118.3: with no number chosen a move takes every object of its set: "exiles all cards from
+/// their graveyard" is all of it, never one card, and all of a hand is refused.
 #[test]
-fn a_move_of_a_whole_zone_as_a_cost_refuses() {
-    let c = json(r#"{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":null,"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]}"#);
+fn a_move_of_a_whole_graveyard_as_a_cost_is_all_of_it() {
+    let text = r#"{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":null,"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]}"#;
+    let all = gx_front::lower::ability::cost(&json(text)).expect("lowers");
+    assert!(
+        matches!(all.parts.as_slice(), [CostPart::MoveAll { .. }]),
+        "{all:?}"
+    );
+    let hand = json(&text.replace("Graveyard", "Hand"));
     assert_eq!(
-        gx_front::lower::ability::cost(&c).expect_err("refused"),
+        gx_front::lower::ability::cost(&hand).expect_err("refused"),
         "shape:cost move all"
     );
 }

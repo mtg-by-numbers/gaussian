@@ -111,7 +111,7 @@ pub(crate) fn ability_row(
             CostPart::Untap => legs.push(parts::untap_leg()),
             CostPart::Exert => legs.push(parts::exert_leg()),
             CostPart::TapHost => legs.push(parts::tap_host_leg()),
-            other => legs.push(parts::leg_x(other, st)?),
+            other => legs.push(parts::leg_among(other, &cost.parts, st)?),
         }
     }
     match &limits.cond {
@@ -158,6 +158,7 @@ pub(crate) fn ability_row(
     }
     parts::check_announced(&legs, mana, paid)?;
     parts::check_untap(&legs, tap, mana)?;
+    parts::check_counter_pick(&legs)?;
     // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());

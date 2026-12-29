@@ -165,7 +165,7 @@ fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if class_of(action) != class::CHOOSE || i >= r.total {
         return Err(StepError::OutOfRange);
     }
-    let v = run::object_of(cx, arg_of(action), o.slot)?;
+    let v = crate::control::cast::candidates::answered(cx, arg_of(action), o.slot)?;
     let spec = *t.effect.targets.get(r.place).ok_or(StepError::OutOfRange)?;
     // CR 702.16b, 702.11d: the stack object's colours and types.
     let colours = target::stack_colours(cx, o.to_u32())?;

@@ -1,0 +1,31 @@
+scenario a-real-muster-of-a-graveyard-with-no-creature-card-manifests-nothing
+cites 701.40b
+source cr-rule 701.40b
+seats 4
+format commander
+tag token faces special oracle multiplayer
+def "Grave Muster" oracle 3bf20e68-0e19-4242-bfba-a8a1bb244685
+def "Snap Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 hand "Grave Muster" as @s
+mana p1 {5}{B}{B}
+card p2 graveyard "Snap Back" as @z
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z graveyard
+count p1 battlefield 0
+count p2 exile 0

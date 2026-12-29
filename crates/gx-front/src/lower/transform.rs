@@ -4,7 +4,7 @@
 //! CR 701.27a: to transform a permanent is to turn it over to its other face.
 //! CR 712.6: the two faces are separate sets of characteristics.
 //! "Transformed" lowers to [`Filter::Transformed`] (the permanent's back face is up, CR 701.27a); "enters
-//! transformed" (`BattlefieldState`) and `TransformsInto` stay refused.
+//! transformed" (`BattlefieldState`) stays refused.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 

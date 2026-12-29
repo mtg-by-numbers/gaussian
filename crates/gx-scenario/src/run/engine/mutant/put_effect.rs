@@ -44,6 +44,8 @@ const WALKER: &str = "a-real-land-puts-one-counter-on-a-commander-that-is-a-plan
 
 const NIGHTMARES: &str = "a-real-copy-of-a-card-exiles-the-tokens-made-before-it-and-not-itself";
 
+const ORC: &str = "a-real-orc-casts-two-of-the-cards-an-opponent-did-not-choose";
+const ORC_STOPS: &str = "a-real-orc-casts-one-or-none-of-the-cards-an-opponent-did-not-choose";
 const CADETS: &str = "a-real-sorcery-puts-counters-on-the-tokens-made-before-its-own-and-not-on-it";
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
@@ -58,6 +60,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::OthersHoldTheCreated, &["701.8a"], &[OTHERS]),
     (M::OthersHoldTheCreated, &["400.7"], &[NIGHTMARES]),
     (M::OthersHoldTheCreated, &["613.4c"], &[CADETS]),
+    (M::OthersHoldTheCreated, &["406.1"], &[ORC, ORC_STOPS]),
     (M::IllegalTargetInTheSet, &["608.1"], &ILLEGAL),
     (M::ArmOfATargetUntested, &["122.1a"], &[CREATURE]),
     (M::ArmOfATargetUntested, &["122.1e"], &[WALKER]),

@@ -246,6 +246,7 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::EngYardCost(m) => super::eng_yard_cost::toggle(m),
+            Self::CgapCosts(m) => super::cgap_costs::toggle(m),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
             Self::CompileTypeEdits(m) => super::compile_type_edits::toggle(m),
@@ -374,6 +375,8 @@ impl super::Mutation {
             Self::ActsHeard(m) => super::acts_heard::toggle(m),
             Self::PlaysHeard(m) => super::plays_heard::toggle(m),
             Self::CausedRules(m) => super::caused_rules::toggle(m),
+            Self::EventFacts(m) => super::event_facts::toggle(m),
+            Self::SmallLimits(m) => super::small_limits::toggle(m),
             _ => None,
         }
     }
@@ -422,8 +425,7 @@ impl super::Mutation {
             // A real mana ability that uses the stack (CR 605.3b, 601.2g): the
             // 605.1a bit compiled clear, as for an ability that reads the library.
             Self::ManaBitIgnored => Some("mana-ability-on-stack"),
-            // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
-            // and the 701.23a search mutants break a real search the same way.
+            // The search mutants (CR 701.23a, 701.23c, 701.23d) break a real search the same way.
             Self::Cr701Search(m) => super::cr_701_search::compile_toggle(m),
             // "A scry does nothing" (CR 701.22a) breaks a real scry the same way.
             Self::Cr701Scry(m) => super::cr_701_scry::compile_toggle(m),
@@ -436,7 +438,7 @@ impl super::Mutation {
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::TokensAsMade(m) => super::tokens_as_made::toggle(m),
-            Self::SmallLimits(m) => super::small_limits::toggle(m),
+            Self::SmallLimits(_) | Self::EventFacts(_) => self.act_toggle(),
             Self::ActsHeard(_) | Self::PlaysHeard(_) | Self::CausedRules(_) => self.act_toggle(),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),

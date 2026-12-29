@@ -187,6 +187,13 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
     if who.is_none() && matches!(&steps[..], [Effect::PickedCounters(x)] if x.most.is_none()) {
         return Ok(steps.remove(0));
     }
+    // CR 608.2d, 608.2g: "you may cast up to two of them" asks at each cast, and once is enough.
+    if who.is_none()
+        && let [Effect::May(cast)] = &steps[..]
+        && matches!(cast[..], [Effect::PlayCards(_)])
+    {
+        return Ok(steps.remove(0));
+    }
     Ok(match who {
         None => Effect::May(steps),
         Some(who) => Effect::MayBy(who, steps),
@@ -326,6 +333,9 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
             Effect::Intervening(Cond::OnEvent(Box::new(test))),
         )));
     }
+    if let Some(x) = ev.get("ExploresCard") {
+        return Some(explores_card(x));
+    }
     if let Some(a) = ev.get("AttacksAsGroup") {
         return Some(super::history::attacks_as_group(a));
     }
@@ -343,6 +353,31 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
             )
         }),
     )
+}
+
+/// The event of a trigger on an explore that shows a land card, or another card (CR 701.44a, 701.44b): the explore, and
+/// what its event says of the revealed card. An explore with an empty library shows no card.
+fn explores_card(x: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
+    use gx_ir::effect::{EXPLORED_LAND, EXPLORED_NONLAND};
+    let cards = field(x, "cards");
+    let is_land = |v: &Value| kind(v) == Some("CardType") && args(v).str() == Some("Land");
+    let shown = if is_land(cards) {
+        EXPLORED_LAND
+    } else if kind(cards) == Some("Not") && is_land(args(cards)) {
+        EXPLORED_NONLAND
+    } else {
+        return Err(shape("explored card"));
+    };
+    let objects = field(x, "objects").clone();
+    let explores = vec![
+        ("event".to_owned(), Value::Str("Explores".into())),
+        ("objects".to_owned(), objects),
+    ];
+    let event = Value::Obj(vec![("Object".to_owned(), Value::Obj(explores))]);
+    let amount = Num::Expr(Box::new(Expr::EventAmount));
+    let test = Cond::Compare(amount, Cmp::Eq, Num::Fixed(shown));
+    let asked = Effect::Intervening(Cond::OnEvent(Box::new(test)));
+    Ok((Cow::Owned(event), asked))
 }
 
 /// The event of a trigger on the lands that a player gets by anything but a land play (CR 305.4, 603.2c): the entry

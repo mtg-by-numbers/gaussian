@@ -13,6 +13,9 @@
 //! A condition, of the scope or of a `Conditional` around the static, is `flow::condition`'s, and
 //! `Casting::If` puts it around the way to cast.
 //!
+//! A counter that the card enters with after such a cast (the terms' `effects`) is an entry beside it, for a spell
+//! cast by it alone ([`with_entry`], CR 614.1c).
+//!
 //! Refused by shape, under one name, `shape:graveyard cast permission`: any
 //! other part of that permission — another player affected, another action, another set of
 //! cards, another filter, another origin zone, several changes, a static
@@ -27,9 +30,12 @@ use super::statics::check_keys;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::casting::Casting;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::cost::Cost;
+use gx_ir::enter::Entry;
 use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::Value as Num;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -86,19 +92,77 @@ fn permission(c: &Value) -> Option<&Value> {
 /// The ability a `Scoped` ability's arguments `x` lower to, when it is this
 /// family's; `None` leaves today's path (`super::cycling::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
+    reading(x, false)
+}
+
+/// [`ability`], of a permission whose spell also enters as its terms' `effects` say when `entry`.
+fn reading(x: &Value, entry: bool) -> Option<Result<Ability, Refusal>> {
     let a = field(x, "ability");
     let from = zone(field(x, "zones"))?;
     let (st, inner) = held(a)?;
     let changes = field(st, "changes").arr()?;
     // Another static is another family's, or today's refusal.
     changes.iter().find_map(permission)?;
-    Some(lower((x, from), (a, st, inner), changes))
+    Some(lower((x, from, entry), (a, st, inner), changes))
+}
+
+/// A permission to cast the card from the graveyard, after which it enters with a counter: the permission,
+/// and an entry that holds for a spell cast by it (CR 601.3, 614.1c). `None` for any other ability.
+pub(super) fn with_entry(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    let x = args(a);
+    if kind(a) != Some("Scoped") || zone(field(x, "zones")) != Some(Zone::Graveyard) {
+        return None;
+    }
+    let (st, _) = held(field(x, "ability"))?;
+    let [change] = field(st, "changes").arr()? else {
+        return None;
+    };
+    let terms = field(permission(change)?, "terms");
+    let effects = field(terms, "effects");
+    if effects.arr().is_none_or(<[Value]>::is_empty) {
+        return None;
+    }
+    Some(own_entry(x, terms))
+}
+
+/// The two abilities of [`with_entry`].
+fn own_entry(x: &Value, terms: &Value) -> Result<Vec<Ability>, Refusal> {
+    let by_it = || Cond::AltCostPaid(AltCost::OwnYard);
+    let Some((false, counters)) = super::player_rule::permit::entering(terms)? else {
+        return Err(deny());
+    };
+    let way = reading(x, true).unwrap_or_else(|| Err(deny()))?;
+    // CR 118.8, 118.9: a spell cast for another cost, or for more, is not known as one cast by this.
+    let bare = |c: &Casting| matches!(c, Casting::OwnFrom(_, c) if c.parts.is_empty());
+    let own = match &way {
+        Ability::Casting(c) => match &**c {
+            Casting::If(_, c) => bare(c),
+            c => bare(c),
+        },
+        _ => false,
+    };
+    if !own {
+        return Err(deny());
+    }
+    let counters = counters
+        .into_iter()
+        .map(|k| (k, Num::When(Box::new(by_it()), Box::new(Num::Fixed(1)))))
+        .collect();
+    let entry = Entry {
+        counters,
+        ..Entry::default()
+    };
+    Ok(vec![way, Ability::Enter(Box::new(entry))])
 }
 
 /// The way to cast from the zone `from` that `x` states, whose static is `st`, under the condition
 /// it names.
 fn lower(
-    (x, from): (&Value, Zone),
+    (x, from, entry): (&Value, Zone, bool),
     (a, st, inner): (&Value, &Value, Option<&Value>),
     changes: &[Value],
 ) -> Result<Ability, Refusal> {
@@ -117,7 +181,7 @@ fn lower(
     if !own_card(st, p) || zone(field(p, "origins")) != Some(from) {
         return Err(deny());
     }
-    let way = way(from, field(p, "terms"))?;
+    let way = way((from, entry), field(p, "terms"))?;
     let when = match (Some(field(x, "condition")).filter(|c| !c.is_null()), inner) {
         (None, None) => return Ok(Ability::Casting(Box::new(way))),
         (Some(c), None) | (None, Some(c)) => {
@@ -151,17 +215,22 @@ fn own_card(st: &Value, p: &Value) -> bool {
 
 /// The way to cast the permission's `terms` name: the mana cost, that and more (CR 118.8), or
 /// from a graveyard, another cost in its place (CR 118.9). Any other term refuses.
-fn way(from: Zone, terms: &Value) -> Result<Casting, Refusal> {
+fn way((from, entry): (Zone, bool), terms: &Value) -> Result<Casting, Refusal> {
     let own = || Casting::OwnFrom(from, Box::new(Cost { parts: Vec::new() }));
     if null(Some(terms)) {
         return Ok(own());
     }
     let cost = field(terms, "cost");
     let normal = cost.is_null() || cost.str() == Some("Normal");
-    check_keys(terms, &["cost"]).map_err(|_| deny())?;
+    let keys = if entry {
+        &["cost", "effects"][..]
+    } else {
+        &["cost"]
+    };
+    check_keys(terms, keys).map_err(|_| deny())?;
     // Each other term was judged at its default above: read.
     let others = terms.obj().unwrap_or(&[]).iter();
-    for (_, v) in others.filter(|(k, _)| k != "cost" || normal) {
+    for (_, v) in others.filter(|(k, _)| k != "effects" && (k != "cost" || normal)) {
         crate::fields::read(v);
     }
     let (added, parts) = match only(cost) {

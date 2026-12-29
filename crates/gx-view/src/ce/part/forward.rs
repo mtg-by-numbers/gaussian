@@ -489,6 +489,9 @@ macro_rules! forward_program {
         fn links_cards(&$s) -> bool {
             $inner.links_cards()
         }
+        fn some_routine(&$s, is: &mut dyn FnMut(u16) -> bool) -> bool {
+            $inner.some_routine(is)
+        }
         fn has_source_pick(&$s) -> bool {
             $inner.has_source_pick()
         }

@@ -151,7 +151,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
-    let (ctx, source, triggered) = resolve_ctx(cx.g, si, o, ability, ctl);
+    let (ctx, source, triggered) = resolve_ctx(cx.g, prog, (si, o), ability, ctl);
     let half = splice::half(prog, (fused, fl, routine), spell);
     let rt = Routine {
         ops: half.ops,
@@ -272,13 +272,13 @@ fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// `ctx.x` of a resolving object: a spell's or an activated ability's own
-/// announced X (CR 107.3a); for a triggered ability the X its source was cast
+/// announced X (CR 107.3a), or the number a cost recorded, below 0 too (CR 107.1b); for a triggered ability the X its source was cast
 /// with, kept in its amount as it triggered (CR 107.3m, 113.7a), which the
 /// compiler lets only the source's own enters trigger read.
-fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool) -> u32 {
+fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, i32), amount: u32, triggered: bool) -> u32 {
     // Engine point (CR 107.3i): wrong, a spell's or ability's X reads 0.
     if !triggered {
-        return u32::from(slot.1) * u32::from(!gx_state::mutant::on("x-reads-zero"));
+        return slot.1.cast_unsigned() * u32::from(!gx_state::mutant::on("x-reads-zero"));
     }
     // Wrong engine: X read from the live source as the ability resolves.
     if gx_state::mutant::on("trigger-cast-x-read-live") {
@@ -293,8 +293,8 @@ fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool
 #[inline]
 pub(crate) fn resolve_ctx<G: GameStore>(
     g: &mut G,
-    si: Option<usize>,
-    o: ObjRef,
+    prog: &dyn gx_view::derive::Program,
+    (si, o): (Option<usize>, ObjRef),
     ability: bool,
     ctl: u8,
 ) -> (Context, u32, bool) {
@@ -302,10 +302,10 @@ pub(crate) fn resolve_ctx<G: GameStore>(
 
     let mut ctx = Context::seats(ctl, super::step::active(g));
     let slot_info = si.and_then(|si| {
-        g.regions()
-            .slots
-            .get(si)
-            .map(|s| (s.stack_source, s.cast_x, s.cast_flags, s.choice_at))
+        g.regions().slots.get(si).map(|s| {
+            let x = cast::paid_cost::recorded_x(prog, s);
+            (s.stack_source, x, s.cast_flags, s.choice_at)
+        })
     });
     // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
     // 608.2h), whose departure the ops see as a stale ref.
@@ -360,8 +360,9 @@ pub(crate) fn resolve_ctx<G: GameStore>(
                 n
             };
         }
-    } else if ability && slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
-        // CR 702.49c, 400.7j: choice word 0 is the defender bound at cost; else `u32::MAX`.
+    } else if slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
+        // CR 702.49c, 400.7j: choice word 0 is the defender bound at cost, or what a cost recorded of
+        // the object it took; else `u32::MAX`.
         if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
             *s = slot_info
                 .and_then(|(_, _, _, ch)| gx_state::event::stack_word::run(ch))

@@ -1,6 +1,6 @@
 //! `gx-core::control::activate::costs::yard`: where a cost part takes its objects from, as its entry
 //! says (`gx_prog::part::from`; CR 602.2b, 118.3): the battlefield, where the payer must control the
-//! permanent, the payer's hand, the payer's graveyard, or two of them. A card in a graveyard has no
+//! permanent, the payer's hand, the payer's graveyard or every player's, or two of them. A card in a graveyard has no
 //! controller, so only the zone says whose it is. Parts that take from the same zones meet Hall's
 //! condition together ([`super::pool_ok`]).
 
@@ -11,6 +11,7 @@ use gx_state::zone;
 /// The zones the part `p` takes from for `seat`, the battlefield first.
 pub(in crate::control) fn zones(p: Part, seat: u8, n: usize) -> impl Iterator<Item = u8> {
     let s = usize::from(seat);
+    let others = if any_yard(p) { 0..n } else { 0..0 };
     [
         (from::FIELD, zone::battlefield(n)),
         (from::HAND, zone::hand(s)),
@@ -18,6 +19,12 @@ pub(in crate::control) fn zones(p: Part, seat: u8, n: usize) -> impl Iterator<It
     ]
     .into_iter()
     .filter_map(move |(f, z)| p.draws(f).then_some(z))
+    .chain(others.filter(move |&x| x != s).map(zone::graveyard))
+}
+
+/// Whether the part `p` takes cards of every player's graveyard ("a card from a graveyard", CR 406.2).
+const fn any_yard(p: Part) -> bool {
+    p.draws(from::YARD) && p.has(flag::ANYONE)
 }
 
 /// Whether the object `o` is where the part `p` takes from for `seat`, with `n` seats in the game: a
@@ -34,7 +41,7 @@ pub(in crate::control) fn takes_from(p: Part, o: &Slot, seat: u8, n: usize) -> b
         p.draws(from::HAND)
             && (p.from != from::FIELD | from::HAND || !gx_state::mutant::on("behold-hand-unread"))
     } else {
-        z == zone::graveyard(s)
+        (z == zone::graveyard(s) || any_yard(p) && (0..n).any(|x| z == zone::graveyard(x)))
             && p.draws(from::YARD)
             && (p.from != from::FIELD | from::YARD
                 || p.to == To::Forage

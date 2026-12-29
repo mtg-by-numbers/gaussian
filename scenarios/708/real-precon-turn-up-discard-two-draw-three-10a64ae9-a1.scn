@@ -1,0 +1,77 @@
+# Four seats. CR 708.8, 603.3, 121.2 (ruling 2004-10-04): a real {2}{U} 2/1 morph
+# creature (Oracle id 10a64ae9-919f-4c04-8c8a-cce12554502c) triggers when turned
+# face up to discard two cards and then draw three cards. p1 turns one face up
+# with three cards in hand (choosing two to discard, keeping one, and drawing
+# three); p2 turns a second face up with an empty hand (per ruling 2004-10-04,
+# discards zero and still draws three cards).
+scenario real-precon-turn-up-discard-two-draw-three-10a64ae9-a1
+cites 708.8 603.3
+source cr-rule 708.8
+seats 4
+format commander
+tag oracle morph trigger discard draw multiplayer
+def "Stand-in Mage" oracle 10a64ae9-919f-4c04-8c8a-cce12554502c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Mage" as @m1 face-down
+card p1 hand "Stand-in Bear" as @d1
+card p1 hand "Stand-in Bear" as @d2
+card p1 hand "Stand-in Bear" as @keep
+card p1 library "Stand-in Bear" as @p1_dr1
+card p1 library "Stand-in Bear" as @p1_dr2
+card p1 library "Stand-in Bear" as @p1_dr3
+card p1 library "Filler Card" x 6
+card p2 battlefield "Stand-in Mage" as @m2 face-down
+card p2 library "Stand-in Bear" as @p2_dr1
+card p2 library "Stand-in Bear" as @p2_dr2
+card p2 library "Stand-in Bear" as @p2_dr3
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}{U}
+mana p2 {1}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @m1 up
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @d1
+offered choose @keep
+
+[actions]
+p1 choose @d1
+p1 choose @d2
+
+[expect]
+face-up @m1
+zone @d1 graveyard
+zone @d2 graveyard
+zone @keep hand
+zone @p1_dr1 hand
+zone @p1_dr2 hand
+zone @p1_dr3 hand
+count p1 hand 4
+
+[actions]
+p1 pass
+p2 play @m2 up
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+face-up @m2
+zone @p2_dr1 hand
+zone @p2_dr2 hand
+zone @p2_dr3 hand
+count p2 hand 3
+count p2 graveyard 0

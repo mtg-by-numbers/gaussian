@@ -1,0 +1,57 @@
+# cb02daf6 on a prototyped permanent: it is of the prototype's colour, and its mana cost is the prototype's.
+scenario a-real-prototype-of-the-colour-stays-for-the-prototypes-mana-cost
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card 0" oracle 19f344ee-031d-4346-9553-c5d32b02df43
+def "Card 1" oracle cb02daf6-9013-4ccc-bf1f-773b757ac468
+def "Card 2" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Card 0" as @x
+card p1 hand "Card 1" as @a
+card p1 battlefield "Card 2" as @l1
+card p1 battlefield "Card 2" as @l2
+card p1 battlefield "Card 2" as @l3
+mana p1 {2}{R}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x face 1 as prototype
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose yes
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+[expect]
+zone @x battlefield

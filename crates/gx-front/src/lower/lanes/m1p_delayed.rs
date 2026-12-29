@@ -802,7 +802,16 @@ fn created_index(before: &[Value], r: i64) -> Option<i64> {
         return Some(0);
     }
     let upto = before.get(..=i)?;
+    // A copy of what an earlier instruction moved is one effect, but lowers only once that move is kept
+    // (`result_set::kept`), so what comes before it is counted alone.
+    let copies_moved = args(op).get("tokens").and_then(Value::arr).is_some_and(|t| {
+        let of = t.first().and_then(|t| t.get("recipe")?.get("Copy")?.get("object"));
+        t.len() == 1 && of.and_then(kind) == Some("Result")
+    });
     results::index(before.get(..i)?, upto).unwrap_or_else(|_| {
+        if copies_moved && crate::lower::picks::is_pick(upto, i.checked_sub(1)?).is_none() {
+            return i64::try_from(results::start(before.get(..i)?).ok()?).ok();
+        }
         // "Choose a creature and create a copy of it": the pick is read with the creation alone (`pick_read`).
         crate::lower::picks::is_pick(upto, i.checked_sub(1)?)?;
         i64::try_from(results::start(upto).ok()?.checked_sub(1)?).ok()

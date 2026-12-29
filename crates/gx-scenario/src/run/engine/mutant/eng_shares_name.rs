@@ -48,6 +48,9 @@ group! {
     /// The objects of the filter's set are not read, so a candidate has nothing in common with any of
     /// them (wrong, CR 109.3, 201.2a, 205.3).
     SharedSetUnread,
+    /// "The same name as another" of a set is said of the object itself, so of every one that has a name
+    /// (wrong, CR 201.2a).
+    SharedSetCountsItself,
     /// The colours of the permanents are not read, so no colour is the most common
     /// (wrong, CR 105.1, 105.2).
     CommonColourUnread,
@@ -91,6 +94,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SourceHeldUnread, "source-ref-held-unread"),
     (M::HeldObjectUnread, "held-object-unread"),
     (M::SharedSetUnread, "shared-set-unread"),
+    (M::SharedSetCountsItself, "shared-set-counts-itself"),
     (M::CommonColourUnread, "common-colour-unread"),
     (M::CommonColourTieFirst, "common-colour-tie-first"),
     (M::CommonColourAnyController, "common-colour-any-controller"),
@@ -162,6 +166,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-dying-creature-reveals-a-card-sharing-its-type"],
     ),
     (
+        M::EventHeldUnread,
+        &["608.2h"],
+        &["a-real-artifact-returns-a-permanent-of-a-type-of-the-one-that-is-gone"],
+    ),
+    (
         M::SourceTypesUnread,
         &["205.3m"],
         &["a-real-attack-trigger-counts-creatures-sharing-a-type-with-its-source"],
@@ -180,6 +189,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-look-takes-only-a-creature-of-no-creature-type-its-controller-has",
             "a-real-reveal-buries-a-card-named-as-one-in-the-graveyard-and-draws-another",
             "a-real-search-finds-only-a-land-with-no-land-type-of-the-lands-its-controller-has",
+            "a-real-enchantment-destroys-each-permanent-named-as-another-and-no-lone-one",
+        ],
+    ),
+    (
+        M::SharedSetCountsItself,
+        &["201.2a"],
+        &[
+            "a-real-enchantment-destroys-each-permanent-named-as-another-and-no-lone-one",
+        ],
+    ),
+    (
+        M::HeldObjectUnread,
+        &["205.3m"],
+        &[
+            "a-real-half-deals-damage-to-each-creature-that-shares-a-type-with-its-target",
+            "a-real-half-deals-damage-to-every-typed-creature-when-its-target-has-all-types",
         ],
     ),
     (
@@ -278,6 +303,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EventHeldUnread, "gx-core::filter_cx::event_ref::fill"),
     (M::SourceTypesUnread, "gx-core::filter_cx::source_ref::fill"),
     (M::SourceHeldUnread, "gx-core::filter_cx::source_ref::fill"),
+    (M::SharedSetCountsItself, "gx-core::filter_cx::shared::ask"),
     (M::HeldObjectUnread, "gx-core::filter_cx::event_ref::fill_held"),
     (M::CommonColourUnread, "gx-core::filter_cx::common_colour::fill"),
     (M::CommonColourTieFirst, "gx-core::filter_cx::common_colour::fill"),

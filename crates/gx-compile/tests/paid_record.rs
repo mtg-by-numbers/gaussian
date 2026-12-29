@@ -283,8 +283,8 @@ fn an_exiled_cards_token_copy_records_became_and_copies_event_a() {
         rx.abilities[0].legs
     );
 
-    // Exiling two cards, sacrificing a permanent (needs battlefield LKI, not
-    // post-move `BECAME`), or pointing at a non-move cost part is refused.
+    // A sacrificed permanent is copied as it last existed: its payment writes the permanent, not
+    // what it became (CR 608.2h), and its power takes X, so an `{X}` beside it is refused.
     let two_exile = CostPart::Move {
         set: zone(Zone::Graveyard, true, CardType::Creature),
         count: 2,
@@ -295,6 +295,16 @@ fn an_exiled_cards_token_copy_records_became_and_copies_event_a() {
         set: zone(Zone::Battlefield, true, CardType::Creature),
     };
     assert!(compile(&copy_card(vec![two_exile], 0, 1, false), &Subtypes::default()).is_err());
-    assert!(compile(&copy_card(vec![sac], 0, 1, false), &Subtypes::default()).is_err());
+    let of = compile(&copy_card(vec![sac.clone()], 0, 1, false), &Subtypes::default());
+    let legs = &of.expect("sacrifice-copy compiles").abilities[0].legs;
+    let object = gx_prog::spell_legs::OBJECT | gx_prog::filter::prop::POWER;
+    assert!(
+        (legs.iter()).any(|l| l.kind == RECORD_PAID && l.n & 0xFF == u16::from(object)),
+        "{legs:?}"
+    );
+    let x = CostPart::Mana(ManaCost { x: 1, ..Default::default() });
+    let beside = compile(&copy_card(vec![x, sac], 1, 1, false), &Subtypes::default());
+    assert_eq!(beside.expect_err("refused"), "compile:paid object with x");
+    // Exiling two cards, or pointing at a cost part that moves nothing, is refused.
     assert!(compile(&copy_card(vec![CostPart::Tap], 0, 1, false), &Subtypes::default()).is_err());
 }

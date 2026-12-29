@@ -1,0 +1,67 @@
+# CR 614.12 (ruling 2012-05-01): a real {2}{W}{W} 3/3 Human Knight (Oracle id
+# 60dabe9e-4872-4aec-9e8e-35358b3b7dd5) has an entry replacement effect that
+# chooses a creature type as it enters, feeding its static protection for Human
+# creatures its controller controls. Choosing Goblin makes an ally Human
+# unblockable by a Goblin while a non-Human ally can still be blocked by that
+# Goblin and a non-Goblin can still block the Human.
+scenario real-precon-enter-choose-type-60dabe9e-a1
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle replacement protection combat multiplayer
+def "Stand-in Knight" oracle 60dabe9e-4872-4aec-9e8e-35358b3b7dd5
+def "Stand-in Soldier" oracle b3b9a87d-cb95-435c-90b6-037406cab32e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Goblin" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+
+[setup]
+card p1 hand "Stand-in Knight" as @knight
+card p1 battlefield "Stand-in Soldier" as @human
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Goblin" as @goblin
+card p2 battlefield "Stand-in Bear" as @foe_bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose Goblin
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @knight battlefield
+chosen-type @knight Goblin
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @human p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @goblin @human
+offered block @goblin @bear
+offered block @foe_bear @human

@@ -82,6 +82,8 @@ fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
     }
     let (shift, bits) = if a.kind == atom::SHARES_COLOUR {
         (sig::COLOURS, atom::SHARED_COLOURS)
+    } else if a.value & atom::OF_PERMANENT_TYPE != 0 {
+        (sig::TYPES, atom::PERMANENT_TYPES)
     } else {
         (sig::TYPES, atom::SHARED_TYPES)
     };

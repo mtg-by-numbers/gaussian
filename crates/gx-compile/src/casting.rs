@@ -518,6 +518,7 @@ pub(crate) const fn alt_code(k: AltCost) -> u8 {
         AltCost::Mayhem => prog::alt::MAYHEM,
         AltCost::Madness => prog::alt::MADNESS,
         AltCost::Foretell => prog::alt::FORETELL,
+        AltCost::OwnYard => prog::alt::OWN_YARD,
     }
 }
 

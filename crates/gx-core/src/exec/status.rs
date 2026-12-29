@@ -274,6 +274,11 @@ impl Exec<'_> {
         if cause == act_kind::EXPLOITED {
             return self.stage_exploited(g, obj, seat, pc);
         }
+        // CR 701.44a: an explore says beside the seat which card it revealed.
+        let (seat, card) = match cause {
+            act_kind::EXPLORED => (seat & 0xFF, seat >> 8),
+            _ => (seat, 0),
+        };
         let s = Self::seat(g, seat, pc, Opcode::Designate)?;
         if each::left(g, s)
             || (cause == act_kind::CREWED && gx_state::mutant::on("crewed-not-heard"))
@@ -282,6 +287,7 @@ impl Exec<'_> {
         }
         let ev = Event::new(K::Act, 0)
             .with_a(obj)
+            .with_b(card)
             .with_seat(s)
             .with_cause(cause);
         self.stage(ev, pc)

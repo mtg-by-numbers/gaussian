@@ -14,7 +14,8 @@
 //! the watch of the same events in one turn and to one of [`MAX_KEPT`] rows after the watches. [`link`] rewrites too the condition of a permission a
 //! routine gives (`Row::permits`, CR 611.2a), an activation condition's leg (CR 602.5b) and the
 //! tally of a cost modifier of the nth
-//! spell of a turn (`CostMod::tally`, CR 601.2f).
+//! spell of a turn (`CostMod::tally`, CR 601.2f), and with it the condition of a rule about the first
+//! one (`Row::repl_conds`, CR 601.3e).
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
@@ -249,6 +250,10 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
         let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
         for m in r.cost_mods.mods.iter_mut().filter(|m| m.nth != 0) {
             m.tally = rewrite(m.tally, &map)?.unwrap_or(m.tally);
+        }
+        // CR 601.3e: "the first creature spell each turn" as though it had flash counts as they do.
+        for (c, _) in &mut r.repl_conds {
+            patch_cond(c, &map)?;
         }
         for s in &mut r.statics {
             patch_static(s, &mut t)?;

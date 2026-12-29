@@ -1,0 +1,83 @@
+# CR 509.1b, 602.2, 602.2b (ruling 2015-06-22): a real 2/2 Artificer's
+# activated ability taps two untapped artifacts its controller controls (Oracle
+# id 7060f2c8-fca0-4b7a-bddf-37682f434596), including a summoning-sick artifact
+# creature while a tapped artifact is not offered, to make a target creature
+# unblockable this turn. When both attackers attack p2, p2's blocker can block
+# the other attacker but not the targeted creature. Four seats.
+scenario real-precon-tap-two-artifacts-unblockable-7060f2c8-a1
+cites 509.1b 602.2b
+source cr-rule 509.1b
+seats 4
+format commander
+tag oracle multiplayer activate combat unblockable
+def "Stand-in Artificer" oracle 7060f2c8-fca0-4b7a-bddf-37682f434596
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Construct" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+
+[setup]
+card p1 battlefield "Stand-in Artificer" as @rogue
+card p1 battlefield "Stand-in Bear" as @attacker
+card p1 battlefield "Stand-in Construct" as @art1 sick
+card p1 battlefield "Stand-in Relic" as @art2
+card p1 battlefield "Stand-in Relic" as @tapped_art tapped
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @rogue ability 0 target @attacker
+
+[expect]
+decision p1 choose
+offered choose @art1
+offered choose @art2
+not-offered choose @tapped_art
+
+[actions]
+p1 choose @art1
+p1 choose @art2
+
+[expect]
+tapped @art1
+tapped @art2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p2
+p1 attack @attacker p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @blocker @attacker
+offered block @blocker @rogue
+
+[actions]
+p2 block @blocker @rogue
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @rogue graveyard
+zone @blocker graveyard
+zone @attacker battlefield

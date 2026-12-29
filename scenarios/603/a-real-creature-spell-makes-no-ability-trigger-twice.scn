@@ -1,0 +1,38 @@
+# Four seats. d57a6b19 speaks of instants and sorceries: a creature spell makes an ability of p1 that hears it trigger once.
+scenario a-real-creature-spell-makes-no-ability-trigger-twice
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Hears" oracle 02d4c3a8-c733-45c1-bca5-51eed47c9230
+def "Card Scout" oracle ec3911c0-686f-4c78-838d-a683eed6c01c
+def "Card Vey" oracle d57a6b19-bd06-4b07-8ee1-0b45612ba9e4
+
+[setup]
+card p1 battlefield "Card Vey" as @v
+card p1 battlefield "Card Hears" as @h
+card p1 hand "Card Scout" as @k
+mana p1 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @h 2
+stack 1

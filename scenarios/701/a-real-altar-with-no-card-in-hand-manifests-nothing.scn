@@ -1,0 +1,28 @@
+scenario a-real-altar-with-no-card-in-hand-manifests-nothing
+cites 701.40b
+source cr-rule 701.40b
+seats 4
+format commander
+tag token faces special oracle multiplayer
+def "Veil Altar" oracle c15c13d2-8db9-4801-a1f0-f087f2551c92
+
+[setup]
+card p1 battlefield "Veil Altar" as @a
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 1
+count p1 library 6
+decision p1 priority

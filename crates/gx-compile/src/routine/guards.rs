@@ -165,6 +165,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::Exiled(k) => t.exiled_operand(k),
         ObjRef::Returned(k) => t.returned_operand(k),
         ObjRef::Picked(k) => t.picked_operand(k),
+        ObjRef::Moved(k) => t.moved_operand(k),
         ObjRef::Bound(k) => t.bound_object(k),
         ObjRef::RingBearer => ring_bearer(t),
         ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
@@ -261,6 +262,7 @@ pub(crate) fn emit_skips(
             | ObjRef::GrantingObject
             | ObjRef::SourceOf(_)
             | ObjRef::RingBearer
+            | ObjRef::Moved(_)
             | ObjRef::EventOther => resolve_obj(ex, t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
             ObjRef::Manifested(k) => t.made_operand(k)?,

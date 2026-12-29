@@ -1,0 +1,61 @@
+# CR 702.111b: a real 3/3 Horror with menace (Oracle id
+# 7271c442-2bd1-4d78-a049-b28bd5ee6876) attacks p2, who controls two 2/2
+# blockers. After declaring only one blocker, p2 cannot finish blocking
+# (done-not-offered); after declaring the second blocker, finishing is offered
+# and combat resolves. Four seats.
+scenario real-precon-horror-menace-two-blockers-7271c442-a0
+cites 702.111b
+source cr-rule 702.111b
+seats 4
+format commander
+tag oracle multiplayer combat menace
+def "Stand-in Horror" oracle 7271c442-2bd1-4d78-a049-b28bd5ee6876
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Horror" as @horror
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @horror p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+done-offered
+offered block @b1 @horror
+offered block @b2 @horror
+has-keyword @horror menace
+
+[actions]
+p2 block @b1 @horror
+
+[expect]
+done-not-offered
+offered block @b2 @horror
+
+[actions]
+p2 block @b2 @horror
+
+[expect]
+blocking @b1
+blocking @b2
+blocked @horror

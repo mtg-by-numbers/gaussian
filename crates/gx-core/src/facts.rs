@@ -9,6 +9,15 @@ pub use gx_state::facts::{Field, get};
 
 use gx_state::event::EmitStore;
 
+// What a copy of a spell does not have (CR 707.10), as the store names it and as a cast writes it.
+const _: () = {
+    use {gx_prog::casting::alt, gx_state::facts::cast_by};
+    assert!(alt::PLAIN as u64 == cast_by::PLAIN);
+    assert!(alt::ESCAPE as u64 == cast_by::ESCAPE);
+    assert!(alt::FORETELL as u64 == cast_by::FORETELL);
+    assert!(alt::OWN_YARD as u64 == cast_by::OWN_YARD);
+};
+
 /// The facts word of `obj` (CR 400.7, 608.2h): its live word, else the word it
 /// had when it left, else 0.
 pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64 {
@@ -716,9 +725,24 @@ fn crewed_by<B: ?Sized>(r: &gx_state::event::emit::Regions<'_, B>, of: u32) -> u
     theirs.filter(there).count() as u32
 }
 
+/// How many creatures `of` devoured as it entered (CR 702.82b): the mark goes at the next turn once the
+/// permanent has left, so an ability still on the stack reads it (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn devoured<G: EmitStore + ?Sized>(g: &mut G, of: u32) -> u32 {
+    let there = gx_state::store::ObjRef::from_u32(of);
+    // Engine point (CR 608.2h): wrong, a permanent that has left devoured nothing.
+    if gx_state::mutant::on("devoured-of-a-gone-one-is-none")
+        && gx_state::store::resolve(g.regions().slots, there).is_none()
+    {
+        return 0;
+    }
+    crate::marks::link_value(g, of, crate::marks::link::DEVOUR).into()
+}
+
 /// `GET` of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
 /// 601.2a): gift promised or given, alternative cost paid, renowned, monstrous and
-/// the zone cast from, and of what crewed it (CR 702.122b); `None` for any other property.
+/// the zone cast from, and of what crewed it (CR 702.122b) or it devoured (CR 702.82b); `None` for any other property.
 pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
@@ -728,6 +752,9 @@ pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     use gx_prog::filter::prop;
     if p == prop::CREWED_BY {
         return Some(crewed_by(&g.regions(), v));
+    }
+    if p == prop::DEVOURED {
+        return Some(devoured(g, v));
     }
     let flag = matches!(
         p,
