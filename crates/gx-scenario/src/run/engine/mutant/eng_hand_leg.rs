@@ -70,6 +70,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3", "118.10"],
         &[
             "a-discard-cost-and-a-mana-ability-need-two-hand-cards",
+            "a-card-discarded-for-mana-is-not-beheld-for-a-cast-from-the-library",
+            "a-hand-card-is-the-discard-or-the-mana-of-a-cast-from-the-library",
+            "a-hand-card-is-the-discard-or-the-mana-of-the-tax-on-a-free-cast",
             "an-activation-that-discards-needs-a-second-card-for-mana",
             "retrace-needs-the-land-it-discards-beside-the-mana",
             "jump-start-needs-the-card-it-discards-beside-the-mana",
