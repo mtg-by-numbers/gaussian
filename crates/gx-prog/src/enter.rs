@@ -145,8 +145,13 @@ pub mod bound {
 pub const DESIGNATE_DAY_NIGHT: u8 = 19;
 
 /// `DESIGNATE obj, DESIGNATE_EXPLORED, seat`: the permanent `obj` explored,
-/// `seat` its controller (CR 701.44b); the engine stages `Act(EXPLORED)`.
+/// `seat` its controller (CR 701.44b); the engine stages `Act(EXPLORED)`. The byte above the seat says
+/// which card was revealed ([`EXPLORED_LAND`], [`EXPLORED_NONLAND`], 0 for none).
 pub const DESIGNATE_EXPLORED: u8 = 22;
+/// The explore revealed a land card (CR 701.44a): the event's amount.
+pub const EXPLORED_LAND: u32 = 1;
+/// The explore revealed a card that is no land card.
+pub const EXPLORED_NONLAND: u32 = 2;
 
 /// `DESIGNATE seat, DESIGNATE_AMASSED, #0`: the seat amassed (CR 701.47b); the
 /// engine stages `Act(AMASSED)`.

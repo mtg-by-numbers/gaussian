@@ -9,12 +9,14 @@
 //! proven, and a wrong-compile toggle (`gx_front::toggle`, `gx_compile::toggle`)
 //! can break the producer itself.
 
+mod dropped;
 mod facts;
 mod lines;
 pub(super) use lines::Asks;
 pub(super) mod printed;
 mod program;
 
+pub use dropped::without;
 pub use lines::Special;
 
 use super::{Mutation, ScenarioProgram, not_impl, refused};
@@ -22,8 +24,6 @@ use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
 use gx_bench::real::RealBook;
 use gx_front::ir::ability::Ability;
-use gx_front::ir::casting::Casting;
-use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::CardType;
 use gx_front::lower::{Lowered, Verdicts, index::Index};
 use gx_front::ogram::{self, Release};
@@ -572,129 +572,6 @@ fn toggled<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
     gx_front::toggle::with(name, || gx_compile::toggle::with(name, f))
 }
 
-/// The card, the ability and the printed kinds [`without`] is switching off.
-type Dropped = (String, usize, Vec<Option<usize>>);
-
-thread_local! {
-    static DROPPED: std::cell::RefCell<Option<Dropped>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// For tests: runs `f` with ability `k` of the card `oracle` made to do nothing in every program
-/// built on this thread, so that a board which still passes does not show that ability. An
-/// ability with a body keeps its cost, its event and its targets, so it is still activated and
-/// still triggers, and loses its effects; any other ability is taken out.
-///
-/// `k` counts the printed abilities, `printed` their kinds, and the program may split one into
-/// two. Nothing is changed where the two counts have come apart: where the program holds another
-/// number of triggered, activated or spell abilities before its own `k` than the print does, or
-/// where both its `k` and the printed one are one of those and they differ.
-pub fn without<R>(oracle: &str, k: usize, printed: &[String], f: impl FnOnce() -> R) -> R {
-    let printed = printed.iter().map(|p| word(p)).collect();
-    DROPPED.set(Some((oracle.into(), k, printed)));
-    let r = f();
-    DROPPED.set(None);
-    r
-}
-
-fn drop_ability(id: &str, l: &mut Lowered) {
-    DROPPED.with_borrow(|d| {
-        if let Some((o, k, printed)) = d
-            && o == id
-        {
-            let kept: Vec<usize> = (0..l.card.abilities.len())
-                .filter(|&i| !alt_keyword(&l.card.abilities[i]))
-                .collect();
-            let program: Vec<_> = kept.iter().map(|&i| kind(&l.card.abilities[i])).collect();
-            if let Some(&at) = kept.get(*k)
-                && names(&program, printed, *k)
-                && !emptied(&mut l.card.abilities[at])
-            {
-                let gone = remove_at(l, at);
-                // The keyword of the alternative cost goes with the cost it names.
-                if let Ability::Casting(c) = gone
-                    && matches!(*c, Casting::AlternativeCost(_))
-                    && let Some(at) = l.card.abilities.iter().position(alt_keyword)
-                {
-                    remove_at(l, at);
-                }
-            }
-        }
-    });
-}
-
-/// The lowered name of a printed alternative cost (CR 118.9): no ability of its own, so `k` does
-/// not count it.
-fn alt_keyword(a: &Ability) -> bool {
-    matches!(a, Ability::Casting(c) if matches!(**c, Casting::AltKeyword(_)))
-}
-
-fn remove_at(l: &mut Lowered, at: usize) -> Ability {
-    if at < l.card.paragraphs.len() {
-        l.card.paragraphs.remove(at);
-    }
-    l.card.abilities.remove(at)
-}
-
-/// Takes the effects out of an ability that has a body; `false` for one that has none.
-fn emptied(a: &mut Ability) -> bool {
-    match a {
-        Ability::Spell(body)
-        | Ability::Activated { body, .. }
-        | Ability::Triggered { body, .. } => {
-            body.effects.retain_mut(keeps_modes);
-            true
-        }
-        Ability::Scoped(s) => emptied(&mut s.ability),
-        Ability::Anchored { ability, .. } => emptied(ability),
-        _ => false,
-    }
-}
-
-/// A modal ability is still asked for its modes; each of them does nothing.
-fn keeps_modes(e: &mut Effect) -> bool {
-    let modal = match e {
-        Effect::Modal(m) => &mut **m,
-        Effect::ModalPick(p) => &mut p.modal,
-        Effect::ModalWeighted(w) => &mut w.pick.modal,
-        _ => return false,
-    };
-    modal.modes.iter_mut().for_each(|(_, does)| does.clear());
-    true
-}
-
-/// Whether the program's ability `k` can be the printed one ([`without`]).
-fn names(program: &[Option<usize>], printed: &[Option<usize>], k: usize) -> bool {
-    let held = |of: &[Option<usize>]| {
-        let mut n = [0; 3];
-        of.iter().take(k).flatten().for_each(|i| n[*i] += 1);
-        n
-    };
-    let Some(&at) = program.get(k) else {
-        return false;
-    };
-    let other = matches!((at, printed.get(k)), (Some(a), Some(&Some(p))) if a != p);
-    held(program) == held(printed) && !other
-}
-
-/// Which of the three a printed ability's kind is.
-fn word(kind: &str) -> Option<usize> {
-    ["Triggered", "Activated", "Spell"]
-        .iter()
-        .position(|w| *w == kind)
-}
-
-/// Which of triggered, activated and spell an ability is; a scoped or anchored one is none of
-/// them, as the print names it for its scope.
-fn kind(a: &Ability) -> Option<usize> {
-    match a {
-        Ability::Triggered { .. } => Some(0),
-        Ability::Activated { .. } => Some(1),
-        Ability::Spell(_) => Some(2),
-        _ => None,
-    }
-}
-
 /// The row of each def by its name, and of each dungeon by its Oracle id: it comes from
 /// outside the game (CR 309.2) and has no def.
 fn row_names(defs: &[Lined<crate::dsl::Def>], dungeons: &[Lowered]) -> BTreeMap<String, usize> {
@@ -729,7 +606,7 @@ pub(super) fn build(
             let id = d.item.oracle.as_deref().unwrap_or_default();
             match opened.index.lower_one(id) {
                 Ok(Some(mut l)) => {
-                    drop_ability(id, &mut l);
+                    dropped::drop_ability(&opened.index, id, &mut l);
                     cards.push(l);
                 }
                 Ok(None) => return Err(at(i, refused(opened.missing_reason(id)))),
@@ -904,7 +781,7 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
 
 #[cfg(test)]
 mod tests {
-    use super::{classify_missing, names, toggled};
+    use super::{classify_missing, toggled};
     use std::collections::BTreeSet;
 
     /// The wrong-compile name reaches both producer crates, and only inside.
@@ -916,19 +793,6 @@ mod tests {
         assert_eq!(seen, (true, true));
         assert!(!gx_front::toggle::on("x") && !gx_compile::toggle::on("x"));
         assert!(!toggled(None, || gx_front::toggle::on("x")));
-    }
-
-    /// A trigger the program splits in two must not be taken for the ability printed after it.
-    #[test]
-    fn an_ability_is_named_only_where_the_counts_still_agree() {
-        let (t, a) = (Some(0), Some(1));
-        let (split, print) = ([t, t, a, a], [t, a, a]);
-        assert!(names(&split, &print, 0));
-        assert!(!names(&split, &print, 1));
-        assert!(!names(&split, &print, 2));
-        // A keyword the program holds as an activated ability, one for one.
-        assert!(names(&[t, a, a], &[t, a, None], 2));
-        assert!(!names(&[t, a], &[t, a, None], 2));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-# CR 122.8, 118.3, 602.2b: a cost that removes "a counter" or "two counters"
+# CR 118.3, 602.2b: a cost that removes "a counter" or "two counters"
 # from the source names no kind, so the payer removes counters of any kind. A
 # real creature (Oracle id 631eb3e9-a3e0-4341-ad2d-e79142ce537d) enters with
 # -1/-1 counters and has two such abilities: one counter to draw, two counters
@@ -8,8 +8,8 @@
 # together pay "two counters". A third copy with no counter is offered neither
 # ability. Four seats.
 scenario a-real-remove-a-counter-cost-takes-counters-of-any-kind
-cites 122.8
-source cr-rule 122.8
+cites 118.3
+source cr-rule 118.3
 seats 4
 format commander
 tag cost counters oracle multiplayer

@@ -1,0 +1,118 @@
+# CR 715.2b, 715.3a, 715.3c, 715.4 (ruling 2021-02-05): a real {2}{R}{W} Saga
+# (Oracle id 6107f9aa-3373-4166-b4b8-a26fd6d69c72) enters with a lore counter
+# to exile the top four cards of its controller's library playable until the
+# end of their next turn, grants a +1/+1 counter trigger on spells cast on
+# chapters II and III, and is sacrificed after chapter III resolves while
+# unplayed exiled cards lose play permission.
+scenario real-precon-saga-impulse-counters-6107f9aa-a0
+cites 715.2b 715.3a 715.3c 715.4
+source cr-rule 715.2b
+seats 4
+format commander
+tag oracle saga exile counter multiplayer
+def "Stand-in Saga" oracle 6107f9aa-3373-4166-b4b8-a26fd6d69c72
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in Saga" as @saga
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Peak" as @peak
+card p1 battlefield "Stand-in Woods" as @woods
+card p1 library "Stand-in Meadow" as @ex_land
+card p1 library "Stand-in Shock" as @ex_shock
+card p1 library "Stand-in Bear" as @ex_bear
+card p1 library "Filler Card" as @ex_filler
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @saga battlefield
+counter @saga lore 1
+zone @ex_land exile
+zone @ex_shock exile
+zone @ex_bear exile
+zone @ex_filler exile
+playable @ex_land
+
+[actions]
+p1 play @ex_land
+
+[expect]
+zone @ex_land battlefield
+
+[actions]
+# Next turn of p1: lore counter 2 triggers chapter II; casting @ex_shock puts a +1/+1 counter on @ally.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @saga lore 2
+castable-impulse @ex_shock
+
+[actions]
+p1 activate @peak ability 0
+p1 cast @ex_shock as impulse target p2
+p1 choose target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ally +1/+1 1
+power @ally 3
+toughness @ally 3
+life p2 38
+zone @ex_shock graveyard
+
+[actions]
+# Third turn of p1: lore counter 3 triggers chapter III; Saga is sacrificed after resolution and exile permission expires.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @saga graveyard
+zone @ex_bear exile
+not-castable-impulse @ex_bear

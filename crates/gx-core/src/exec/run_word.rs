@@ -12,6 +12,10 @@
 //! `o` (the run word's loop register), its targets-run entry found from `idx`. Shares are
 //! kept per entry (`cast::divide`); a pick written out on resolution holds no share.
 //!
+//! A word of "any target" (CR 115.4) names players too. An entry below `SEAT_LIMIT` is a seat, as in the entry of a
+//! single target: `RUN_WORD` leaves it out, `FOR_EACH_SEAT` over the set `seats::PICKED` visits it, and `RUN_SHARE`
+//! finds its share as it does an object's.
+//!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`.
 
 use gx_prog::op::Ctx;
@@ -85,7 +89,45 @@ fn share<G: EmitStore + ?Sized>(g: &mut G, me: u32, v: u32, start: usize) -> u32
     u32::from(crate::control::cast::share_of(g, ObjRef::from_u32(me), e))
 }
 
+/// The players among the picks from entry `start` of the targets run of stack object `me`, a bit for each seat. One that
+/// is no legal target any more was written out before the resolution (CR 608.2b), and one who left is asked no more.
+fn seats<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize) -> u32 {
+    // Engine point (CR 115.4, 120.3a): wrong, the players a word names are left out.
+    if gx_state::mutant::on("run-word-drops-players") {
+        return 0;
+    }
+    let Some(si) = live(g, me).filter(|_| me >= SEAT_LIMIT) else {
+        return 0;
+    };
+    let r = g.regions();
+    let run = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at));
+    let (first, n) = run.unwrap_or((0, 0));
+    let of = r.targets.iter().skip(first).take(n).skip(start);
+    of.map(|t| t.to_u32())
+        .filter(|&v| v < SEAT_LIMIT)
+        .fold(0, |m, v| m | 1u32.checked_shl(v).unwrap_or(0))
+}
+
 impl Exec<'_> {
+    /// The stack object whose run word is read: the one that resolves.
+    fn word_of(&self) -> u32 {
+        if self.stack_obj != 0 {
+            self.stack_obj
+        } else {
+            self.ctx_of(Ctx::Source)
+        }
+    }
+
+    /// The players the resolving object's run word names, from entry `start` of its targets run
+    /// (`gx_prog::filter::seats::PICKED`).
+    pub(in crate::exec) fn seats_picked<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        start: usize,
+    ) -> u32 {
+        seats(g, self.word_of(), start)
+    }
+
     /// `RUN_WORD a, index`: register `a` = the live picks from entry `index` of the
     /// resolving stack object's targets run.
     pub(super) fn run_word_step<J, L, G>(
@@ -103,11 +145,7 @@ impl Exec<'_> {
     {
         let (ins, pc) = (at.ins, at.pc);
         let [a, b, _] = ins.args;
-        let me = if self.stack_obj != 0 {
-            self.stack_obj
-        } else {
-            self.ctx_of(Ctx::Source)
-        };
+        let me = self.word_of();
         let (t, reg) = self.set_reg(g, a, pc, ins.op)?;
         let members = picks(g, me, usize::from(Self::imm(b)));
         for (i, &w) in members.iter().enumerate() {
@@ -128,11 +166,7 @@ impl Exec<'_> {
         at: &At<'_, '_>,
     ) -> Result<(), ExecError> {
         let [a, b, c] = at.ins.args;
-        let me = if self.stack_obj != 0 {
-            self.stack_obj
-        } else {
-            self.ctx_of(Ctx::Source)
-        };
+        let me = self.word_of();
         let v = match self.val(at.routine, b, at.pc, at.ins.op)? {
             Some(v) => share(g, me, v, usize::from(Self::imm(c))),
             None => 0,

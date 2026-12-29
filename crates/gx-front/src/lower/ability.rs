@@ -305,10 +305,22 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         },
         other => return Err(format!("MovementDestination::{other}")),
     };
-    if !plain(a) {
+    if !plain(a) && !(dest == Destination::ExileFaceDown && shuffled_pile(a)) {
         return Err(shape("arrival"));
     }
     Ok(dest)
+}
+
+/// "In a face-down pile, shuffle that pile": the exile `a` of cards that nobody may look at or tell apart
+/// (CR 406.3), as every face-down card is to the engine: no order is told, so there is none to change.
+fn shuffled_pile(a: &Value) -> bool {
+    let arrival = field(a, "arrival");
+    let whole = |s: &Value| {
+        s.get("ExilePile")
+            .is_some_and(|p| matches!(p.get("shuffled"), Some(Value::Bool(true))))
+    };
+    empty(arrival.get("counters"))
+        && matches!(arrival.get("states").and_then(Value::arr), Some([s]) if whole(s))
 }
 
 /// The place in the library that the destination `a` names by a rule and not by a word, in the default
@@ -776,6 +788,7 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
             || super::discard::caused(ev).is_some()
             || super::flow::unplayed(ev).is_some()
             || ev.get("AttacksAsGroup").is_some()
+            || ev.get("ExploresCard").is_some()
             || super::flow::has_cast_lead(ev)
             || super::dmgtrig::matching(ev).is_some()
             || super::atkdef::defender_cond(ev).is_some()

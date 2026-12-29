@@ -1,0 +1,57 @@
+# CR 702.114a (ruling 2024-06-07): a real {5}{W} 4/4 Eldrazi Angel (Oracle id
+# 60d0c941-39f6-4144-abef-02b0a84d602e) has devoid, making it colourless in
+# every zone despite the white pip in its mana cost. When a creature with
+# protection from white attacks p1 in a four-seat game, the devoid creature
+# can block and deal lethal damage to it while a white creature cannot block it.
+scenario real-precon-angel-devoid-60d0c941-a0
+cites 702.114a
+source cr-rule 702.114a
+seats 4
+format commander
+tag oracle keyword devoid combat multiplayer
+def "Stand-in Void Angel" oracle 60d0c941-39f6-4144-abef-02b0a84d602e
+def "Stand-in Soldier" oracle b3b9a87d-cb95-435c-90b6-037406cab32e
+def "Stand-in Scout" oracle 3cc99034-6eaf-4e45-9bff-57b74847343e
+
+[setup]
+card p1 battlefield "Stand-in Void Angel" as @angel
+card p1 hand "Stand-in Void Angel" as @in_hand
+card p1 battlefield "Stand-in Soldier" as @white_ally
+card p2 battlefield "Stand-in Scout" as @prot_w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[expect]
+colourless @angel
+colourless @in_hand
+colour @white_ally W
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @prot_w p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+offered block @angel @prot_w
+not-offered block @white_ally @prot_w
+
+[actions]
+p1 block @angel @prot_w
+p2 pass-to p2 main2
+
+[expect]
+zone @prot_w graveyard
+zone @angel battlefield
+damage @angel 2
+life p1 40

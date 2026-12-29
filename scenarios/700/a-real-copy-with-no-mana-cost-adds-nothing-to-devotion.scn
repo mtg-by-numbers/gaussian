@@ -1,0 +1,34 @@
+# faf081dc has power equal to its player's devotion to blue. The token made from 24ce3dbe copies a card that costs
+# {U}, but it has no mana cost (CR 707.9b, 202.1b): it adds nothing.
+scenario a-real-copy-with-no-mana-cost-adds-nothing-to-devotion
+cites 700.5
+source cr-rule 700.5
+seats 4
+format commander
+tag devotion oracle multiplayer
+def "Card A" oracle faf081dc-1fb2-47ac-a9c7-8001b4904120
+def "Card B" oracle 24ce3dbe-2b61-43a6-ab16-32b37e385127
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p1 graveyard "Card B" as @c
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+power @d 2
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1 creature
+power @d 2

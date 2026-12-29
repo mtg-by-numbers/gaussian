@@ -215,15 +215,20 @@ fn a_copy_of_one_you_control_is_a_pick_and_then_the_copy() {
     );
 }
 
-/// CR 611.2e: "tokens that attack this turn if able" are the creation and the change on what enters.
+/// CR 611.2e: what a rule asks of the tokens for a time is asked as they enter; what they gain for a time they gain
+/// once they have entered.
 #[test]
 fn a_token_changed_for_a_time_is_the_creation_and_the_change_on_what_enters() {
     use gx_front::ir::{effect::Recipient, filter::ObjSet};
-    let state = r#"{"ChangesUntil":{"changes":[{"kind":"GrantKeyword","args":{"kind":"Haste"}}],"duration":"EndOfTurn"}}"#;
-    let v = with_counters(&text(state, false, ONE, RECIPE), "").expect("lowers");
-    assert!(
-        matches!(&v[..], [Effect::CreateTokens(_), Effect::Continuous(x)]
-            if x.on == Recipient::Objects(ObjSet::Entering(0))),
-        "{v:?}"
-    );
+    let attack = r#"{"kind":"Rule","args":{"RequireCombat":{"action":{"Attack":"Any"},"amount":{"AtLeast":{"kind":"Constant","args":1}}}}}"#;
+    let haste = r#"{"kind":"GrantKeyword","args":{"kind":"Haste"}}"#;
+    for (change, want) in [(attack, ObjSet::Entering(0)), (haste, ObjSet::Created(0))] {
+        let state = format!(r#"{{"ChangesUntil":{{"changes":[{change}],"duration":"EndOfTurn"}}}}"#);
+        let v = with_counters(&text(&state, false, ONE, RECIPE), "").expect("lowers");
+        assert!(
+            matches!(&v[..], [Effect::CreateTokens(_), Effect::Continuous(x)]
+                if x.on == Recipient::Objects(want.clone())),
+            "{v:?}"
+        );
+    }
 }

@@ -17,11 +17,11 @@ mod legs;
 mod xtarget;
 pub(crate) use legs::sole;
 pub(super) use legs::{
-    announced, check_announced, check_untap, exert_leg, tap_host_leg, untap_leg,
+    announced, check_announced, check_counter_pick, check_untap, exert_leg, tap_host_leg, untap_leg,
 };
 pub(crate) use legs::{
-    helpers, is_half_life, leg, leg_x, move_leg, move_set_reason, part_reason, random_discard,
-    self_leaving_last, with_helpers, yard_leg,
+    helpers, is_half_life, leg, leg_among, leg_x, part_reason, reveal_leg, self_leaving_last,
+    with_helpers,
 };
 pub(super) use xtarget::{
     ability_modal_targets, announces_x, has_x, modal_check, records_x, trigger_targets,

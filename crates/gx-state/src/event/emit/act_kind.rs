@@ -56,7 +56,8 @@ pub const SCRIED: u8 = 13;
 pub const SURVEILED: u8 = 14;
 /// A permanent explored (CR 701.44b): one `Act` once the explore is done, also
 /// when the library held no card to reveal. `a` the permanent (its last
-/// incarnation when departed, CR 701.44c) and `seat` its controller. Appended.
+/// incarnation when departed, CR 701.44c) and `seat` its controller. `b` is 1 when it revealed a land card, 2 for
+/// another card, 0 for none. Appended.
 pub const EXPLORED: u8 = 15;
 /// A player amassed (CR 701.47b): one `Act` once the amass is done, also when
 /// no Army could be chosen. `seat` the player. Appended.

@@ -1,0 +1,61 @@
+# p1 casts a sorcery (Oracle id 273f5483) that deals five times X damage to each of up to X targets, with X = 2. No target is
+# chosen, and the spell resolves for nobody (CR 601.2c). A second one is aimed at p2 and a creature only (CR 107.3a).
+scenario a-real-word-of-up-to-x-any-targets-may-be-left-empty
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target multiplayer damage
+def "Stand-in Crack" oracle 273f5483-b67e-4dd6-bba8-c0a047fa34d7
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 hand "Stand-in Crack" as @one
+card p1 hand "Stand-in Crack" as @two
+mana p1 {6}{6}{R}{R}{R}{R}
+card p2 battlefield "Big Wurm" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one x 2
+
+[expect]
+offered choose done
+offered choose p2
+offered target @w
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+zone @one graveyard
+damage @w 0
+
+[actions]
+p1 cast @two x 2
+p1 choose target p2
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 30
+life p3 40
+life p4 40
+zone @w graveyard

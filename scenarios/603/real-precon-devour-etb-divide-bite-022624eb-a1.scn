@@ -1,0 +1,61 @@
+# Four seats. CR 603.3, 603.3d: a real green 3/3 Devour 3 creature (Oracle id
+# 022624eb-c9d7-4110-bcc3-465c8d48fcd7; rulings 2020-04-17) triggers on entry
+# to divide damage equal to its power among up to that many target creatures,
+# with each targeted creature dealing its power back to it before dying.
+# Devouring one creature makes it a 6/6; dividing 4 to p2's 2/4 and 2 to p3's
+# 3/2 kills both while dealing 5 damage back to the 6/6.
+scenario real-precon-devour-etb-divide-bite-022624eb-a1
+cites 603.3 603.3d
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle precon multiplayer trigger divide damage
+def "Stand-in Beast" oracle 022624eb-c9d7-4110-bcc3-465c8d48fcd7
+def "Stand-in Fodder" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Guard" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+def "Stand-in Raider" oracle 2ef2f417-2061-4796-974a-92f800ef05e4
+
+[setup]
+card p1 hand "Stand-in Beast" as @beast
+card p1 battlefield "Stand-in Fodder" as @fodder
+card p2 battlefield "Stand-in Guard" as @t1
+card p3 battlefield "Stand-in Raider" as @t2
+mana p1 {5}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @fodder
+
+[expect]
+power @beast 6
+toughness @beast 6
+decision p1 choose
+
+[actions]
+p1 choose target @t1
+p1 choose target @t2
+p1 choose done
+p1 choose 4
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fodder graveyard
+zone @t1 graveyard
+zone @t2 graveyard
+zone @beast battlefield
+damage @beast 5
+stack 0

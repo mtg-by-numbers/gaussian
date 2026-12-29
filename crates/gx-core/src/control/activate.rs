@@ -97,6 +97,7 @@ pub use bar::{Bar, barred, frame_bar};
 pub(in crate::control) use bar::{owed, pays_tapped};
 pub use consts::{flag, stage};
 pub(crate) use costs::activated_this_turn;
+pub(in crate::control) use costs::counters::kinds as counter_kinds;
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};
 pub(crate) use hand::any as hand_or_yard;
@@ -353,7 +354,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 118.6: a cost that is the source's mana cost, and it has none.
-    if !source_cost::payable(cx.g, cx.env.derive.prog, slot, ab) {
+    if !source_cost::payable(cx, slot, ab) {
         return Ok(false);
     }
     if ab.tap && !pay::can_tap(cx, slot) {

@@ -22,6 +22,10 @@ group! {
     AnnouncedNumberIsOne,
     /// The number of objects a cost took leaves out its source, another part of it (wrong, CR 608.2h).
     AnnouncedWithoutItsSource,
+    /// A copy of the object an instruction moved is a copy of the source (wrong, CR 400.7j, 707.2).
+    MovedObjectIsTheSource,
+    /// The one card a search put somewhere counts as none (wrong, CR 608.2c).
+    OnePutCardCountsAsNone,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -51,6 +55,16 @@ const KICKED: &str = "a-real-kicked-search-makes-the-lands-it-put-creatures";
 const WALKER: &str = "a-real-planeswalker-makes-the-lands-it-found-creatures";
 const TYPES: &str = "a-real-discarded-card-of-two-types-makes-a-trigger-that-deals-two-damage";
 const ENTER: &str = "a-real-saga-returns-three-creatures-that-enter-as-artifacts";
+const SHIFTER: &str =
+    "a-real-shapeshifter-becomes-the-creature-card-it-exiled-until-the-turn-ends";
+const DRAGON: &str = "a-real-dragon-becomes-the-dragon-card-it-put-into-the-graveyard";
+const GOD: &str = "a-real-god-makes-an-enchantment-of-the-creature-card-it-exiled";
+const LEVIATHAN: &str =
+    "a-real-leviathan-copies-each-card-it-exiled-at-random-until-one-is-no-land";
+const ATTACKS: &str =
+    "a-real-leviathan-attacks-and-exiles-the-only-land-card-then-nothing-more";
+const STORM: &str = "a-real-storm-spell-makes-a-hasty-token-of-each-creature-card-it-exiled";
+const NONE_LEFT: &str = "a-real-storm-spell-that-finds-no-creature-card-makes-no-token";
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -66,6 +80,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::MovedObjectIsNotTested, &["608.2h"], &[LOOKED_AURA]),
     (M::AnnouncedNumberIsOne, &["608.2h"], &[SPIRITS, COPIED, TAPPED, SOURCE]),
     (M::AnnouncedWithoutItsSource, &["608.2h"], &[SOURCE, SOURCE_ALONE]),
+    (M::MovedObjectIsTheSource, &["400.7j"], &[SHIFTER, DRAGON, GOD, LEVIATHAN, ATTACKS, STORM, NONE_LEFT]),
+    (M::OnePutCardCountsAsNone, &["707.2"], &[DRAGON]),
 ];
 
 /// The module each wrong compile breaks.
@@ -77,6 +93,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MovedObjectIsNotTested, "gx-front::lower::result_set::kept"),
     (M::AnnouncedNumberIsOne, "gx-front::lower::lanes::paid_cast"),
     (M::AnnouncedWithoutItsSource, "gx-front::lower::lanes::paid_cast"),
+    (M::MovedObjectIsTheSource, "gx-front::lower::result_set::kept"),
+    (M::OnePutCardCountsAsNone, "gx-compile::routine::value"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -89,5 +107,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::MovedObjectIsNotTested => "moved-object-is-not-tested",
         M::AnnouncedNumberIsOne => "announced-number-read-as-one",
         M::AnnouncedWithoutItsSource => "announced-count-leaves-out-the-source",
+        M::MovedObjectIsTheSource => "moved-object-is-the-source",
+        M::OnePutCardCountsAsNone => "one-put-card-counts-as-none",
     }
 }

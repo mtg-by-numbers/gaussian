@@ -136,6 +136,12 @@ fn push_except(c: &mut Compiled, ex: ProgCopyExcept, name: &str) -> Result<u16, 
 pub(crate) fn copied_operand(of: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match of {
         ObjRef::Target(i) => Ok(format!("r{}", t.copy(i))),
+        // CR 400.7j, 608.2h, 707.2: the object an activation cost moved, which its payment wrote to
+        // choice word 0 (`RECORD_PAID`).
+        ObjRef::Paid(_) if !t.trigger && crate::toggle::on("paid-copy-of-source") => {
+            Ok("ctx.self".to_owned())
+        }
+        ObjRef::Paid(_) if !t.trigger => Ok("ctx.event_a".to_owned()),
         of => resolve_obj(of, t),
     }
 }
@@ -147,15 +153,9 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if k.of == ObjRef::EventSubject {
         return crate::routine::evmember::each(c, t, |c, t, of| make(k, of, c, t));
     }
-    // CR 400.7j, 608.2h, 707.2: a copy of the object an activation cost moved,
-    // written to choice word 0 (`RECORD_PAID` + `BECAME`, read as `ctx.event_a`).
     if matches!(k.of, ObjRef::Paid(_)) && !t.trigger {
-        let of = if crate::toggle::on("paid-copy-of-source") {
-            "ctx.self"
-        } else {
-            "ctx.event_a"
-        };
-        return make(k, of, c, t);
+        let of = copied_operand(k.of, t)?;
+        return make(k, &of, c, t);
     }
     // CR 603.10a, 608.2h, 707.2: a token copy of the enchanted or equipped
     // permanent reads the host as the source left, even when that host left too.

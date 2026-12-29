@@ -105,7 +105,7 @@ fn a_negated_name_relation_refuses_by_name() {
 #[test]
 fn a_colour_or_type_shared_with_a_target_compiles_and_anything_else_refuses_by_name() {
     // CR 105.2, 205.2a, 115.3: the positive form over a target is an atom.
-    for p in [SharedProp::Colours, SharedProp::CardTypes] {
+    for p in [SharedProp::Colours, SharedProp::CardTypes, SharedProp::PermanentTypes] {
         let row = layout::compile(
             &sorcery(Filter::SharesWith(p, ObjRef::Target(0))),
             &Subtypes::default(),
@@ -148,6 +148,9 @@ fn something_shared_with_a_set_compiles_where_it_is_asked_and_refuses_by_name_el
         assert_eq!(refusal(shares(p, Zone::Graveyard)), None, "{p:?}");
         let neg = Filter::Not(Box::new(shares(p, Zone::Battlefield)));
         assert_eq!(refusal(neg), None, "not {p:?}");
+        // CR 201.2a: "another" of the set is the same question with the object left out.
+        let other = Filter::SharesWithOther(p, set(Zone::Battlefield));
+        assert_eq!(refusal(other), None, "another {p:?}");
     }
     assert_eq!(
         refusal(shares(SetProp::Name, Zone::Hand)).as_deref(),

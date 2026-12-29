@@ -8,7 +8,7 @@
 //! | `SearchZones` | [`zones`]: `CHOOSE_MAY` about the library when the text says "and/or", then `SEARCH` with a header word that names the zones | 701.23a, 701.23b |
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
-//! | `Put { Selected, .. }` of a one-card search that a later `Moved(k)` reads | the put as below, then `LOAD rN, #0` (before it) and, after it, `TEST rY, #zone, rN`; `JUMP_IF rY`; `LOAD rN, #0`: `rN` holds the card as the object it became, or 0 when none was found or it did not reach the zone the put names (`put_read`; the register a draw's drawn card uses) | 400.7, 608.2c, 614.1 |
+//! | `Put { Selected, .. }` of a one-card search that a later `Moved(k)` reads | the put as below, then `LOAD rN, #0` (before it) and, after it, `TEST rY, #zone, rN`; `JUMP_IF rY`; `LOAD rN, #0`: `rN` holds the card as the object it became, or 0 when none was found or it did not reach the zone the put names (`put_read`; the register a draw's drawn card uses). For the graveyard the put is `MOVE rN, #3, #0` in a loop over `s0`, and the test takes a card in exile too | 400.7, 400.7j, 608.2c, 614.1 |
 //! | `Put { Selected, Hand \| Graveyard }` | `MOVE_SET s0, #zone, #0` | 400.6 |
 //! | `Scry(You, n)` | `SCRY ctx.controller, #n, ctx.controller`; `SET_OP s0, s0, #0` | 701.22 |
 //! | `Surveil(You, n)` | `SURVEIL ctx.controller, #n`; `SET_OP s0, s0, #0` | 701.25 |
@@ -31,9 +31,8 @@
 //! `SCRY` and `SURVEIL` answer in set register `s0` (the cards picked, then
 //! each position of an order), so the routine asks for one set register
 //! through the `SET_OP s0, s0, #0` that clears it after the op. They take
-//! any amount, and never
-//! follow a search in the same body (`engine:scry after search`: they would
-//! overwrite the found cards in `s0`).
+//! any amount, and follow a search in the same body only once the found cards are
+//! put away (else `engine:scry after search`: they would overwrite those in `s0`).
 
 pub(in crate::routine) mod look;
 mod pair;
@@ -369,7 +368,27 @@ fn turned_flag(to: Dest, st: &crate::filter::Subtypes) -> Result<u16, Refusal> {
             st.id("Forest")?;
             down(6)
         }
+        // CR 701.40a, 701.58a: the profiles `MANIFEST` gives (gx-view `ce::part::face_down`).
+        // Wrong compile (scenario mutant): it is a plain face-down creature, which no cost turns up.
+        Turned::FaceDown(FaceDown::Manifested | FaceDown::Cloaked)
+            if crate::toggle::on("chosen-manifest-is-plain") =>
+        {
+            down(0)
+        }
+        Turned::FaceDown(FaceDown::Manifested) => down(3),
+        Turned::FaceDown(FaceDown::Cloaked) => down(1),
     })
+}
+
+/// Whether the cards a search or a look found go to `to` one after the other: those of a library that are
+/// manifested or cloaked (CR 701.40e, 701.58e). A set named in any other way ([`put_set_battlefield`])
+/// enters together.
+fn one_at_a_time(to: Dest) -> bool {
+    use FaceDown::{Cloaked, Manifested};
+    matches!(
+        to,
+        Dest::BattlefieldTurned(Turned::FaceDown(Manifested | Cloaked))
+    )
 }
 
 /// `PUT_ONTO_BATTLEFIELD` flag bits and whether the card enters under its own
@@ -493,6 +512,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         tapped,
         counters,
         at,
+        walker,
     } = x
     else {
         return Err("engine:put attacking shape".into());
@@ -531,7 +551,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     }
     if attacks {
         t.lines.push(super::tokens::NEXT_ATTACK_OFF.into());
-        super::tokens::enter_attacking_in(set_reg, at.as_ref(), false, c, t)?;
+        super::tokens::enter_attacking_in(set_reg, at.as_ref(), *walker, c, t)?;
     }
     Ok(())
 }
@@ -686,7 +706,7 @@ pub(in crate::routine) fn found_max(t: &Text<'_>) -> Option<u16> {
 /// became in register `rN` (`ObjSet::Moved(k)` over a single card, the register
 /// a draw's drawn card uses). `rN` holds 0, so a read finds nothing, when the
 /// search found no card or a replacement sent it to another zone than `to`
-/// (CR 614.1).
+/// (CR 614.1); a card put into a graveyard is found in exile too (CR 400.7j).
 fn put_read(
     to: Dest,
     tapped: bool,
@@ -729,16 +749,24 @@ fn put_read(
             // Wrong compile (scenario mutant, CR 400.7, 608.2c): the card is
             // read before the move, as the object that left the library.
             let old = crate::toggle::on("found-read-is-the-old-object");
-            if !old {
+            // CR 400.7j: `MOVE` leaves the card in the register wherever it went; `MOVE_SET` keeps
+            // only what arrived.
+            let one = zone == Zone::Graveyard && !old;
+            if !old && !one {
                 put_found(to, tapped, who, None, t)?;
             }
             let head = t.pc();
             t.lines.push(String::new());
+            if one {
+                t.lines.push(format!("MOVE r{reg}, #3, #0"));
+            }
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
             t.lines[head] = format!("FOR_EACH_IN r{reg}, s0, #{end}");
             if old {
                 put_found(to, tapped, who, None, t)?;
+            } else if one {
+                t.clear_found();
             }
         }
     }
@@ -746,7 +774,7 @@ fn put_read(
 }
 
 /// Leaves the card in register `reg`, which a put to `zone` moved, for a later read
-/// (`ObjSet::Moved(k)` over a single card): 0 when it is not in `zone`.
+/// (`ObjSet::Moved(k)` over a single card): 0 when it is not in `zone`, nor, for a graveyard, in exile.
 pub(in crate::routine) fn read_card(
     reg: u8,
     zone: Zone,
@@ -756,7 +784,16 @@ pub(in crate::routine) fn read_card(
     // The card is read only where the put sent it: a put a replacement
     // stopped, or sent elsewhere, leaves nothing to read (CR 614.1, 400.7).
     let yes = t.reg()?;
-    let f = filter_ref(c, &Filter::Zone(zone), t)?;
+    // CR 400.7j, 614.6: a card exiled instead of being put into the graveyard is found in exile.
+    // Wrong compile: only in the graveyard.
+    let only = crate::toggle::on("found-read-only-in-the-graveyard");
+    let there = match zone {
+        Zone::Graveyard if !only => {
+            Filter::AnyOf(vec![Filter::Zone(zone), Filter::Zone(Zone::Exile)])
+        }
+        _ => Filter::Zone(zone),
+    };
+    let f = filter_ref(c, &there, t)?;
     t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
     let at = t.pc();
     t.lines.push(String::new());
@@ -794,14 +831,20 @@ pub(in crate::routine) fn put_found(
                 Some(r) => r,
                 None => t.reg()?,
             };
-            t.lines.push("BATCH_OPEN".into());
+            // CR 701.40e, 701.58e: cards of a library are manifested or cloaked one at a time.
+            let at_once = !one_at_a_time(to);
+            if at_once {
+                t.lines.push("BATCH_OPEN".into());
+            }
             let head = t.pc();
             t.lines.push(String::new());
             t.lines
                 .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{flags}"));
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
-            t.lines.push("BATCH_CLOSE".into());
+            if at_once {
+                t.lines.push("BATCH_CLOSE".into());
+            }
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
             }
@@ -855,7 +898,11 @@ fn look(
         return Err(format!("engine:{name} in a mana ability"));
     }
     if searched(t) {
-        return Err(format!("engine:{name} after search"));
+        if t.found_live {
+            return Err(format!("engine:{name} after search"));
+        }
+        // The found cards are put away, and no later line finds them in `s0` (CR 608.2c).
+        t.library_done = t.lines.len();
     }
     if look::looked(t) {
         return Err("engine:two library sets".into());

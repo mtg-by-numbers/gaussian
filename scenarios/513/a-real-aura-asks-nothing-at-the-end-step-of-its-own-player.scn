@@ -1,0 +1,26 @@
+# Four seats. The end step of p1 is not that of the player whose creature the Aura (b6c38a2b) enchants: nothing triggers.
+scenario a-real-aura-asks-nothing-at-the-end-step-of-its-own-player
+cites 513.1
+source cr-rule 513.1
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Aggr" oracle b6c38a2b-2fe8-4080-80ce-cfa12aaf57f0
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card Bear" as @b2
+card p1 battlefield "Card Aggr" attached @b2 as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 0
+zone @b2 battlefield

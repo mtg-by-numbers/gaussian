@@ -1,0 +1,59 @@
+# A card-drawing instant cast first is no creature spell, so the bear after it is still the first one of the turn:
+# it may be cast in another player's turn, and for {2} less.
+scenario a-real-wizards-first-creature-spell-comes-after-another-spell
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast timing history turn oracle multiplayer
+def "Beast Friend" oracle 84d648c7-655e-4590-a3e0-366a8a4a4cb3
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Small Study" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Beast Friend" as @s
+card p1 hand "Small Study" as @i
+card p1 hand "Plain Bear" as @a
+card p1 hand "Plain Bear" as @b
+mana p1 {U}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+autopay
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+decision p1 priority
+offered cast @a
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+pool p1 2
+decision p1 priority
+not-offered cast @b

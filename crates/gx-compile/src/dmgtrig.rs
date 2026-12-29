@@ -31,6 +31,11 @@ use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, On, cond, seat, this};
 
+/// Whether the event is about excess damage (CR 120.10).
+pub fn is_excess(x: &DamageEvent) -> bool {
+    matches!(x.kind, DamageKind::Excess | DamageKind::ExcessNoncombat)
+}
+
 /// The extra bits of a damage row's `seat` byte (bits 0 and 1 are the
 /// [`seat`] relation of a player recipient). `gx-core::trigger::dmgtrig` has the same values.
 pub mod bits {
@@ -73,12 +78,12 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
         Some(_) => return Err("engine:damage object tests".into()),
     };
     let kind = match x.kind {
-        DamageKind::Any => 0,
+        DamageKind::Any | DamageKind::Excess => 0,
         DamageKind::Combat => bits::COMBAT,
-        DamageKind::Noncombat if extra & bits::NONCOMBAT != 0 => {
+        DamageKind::Noncombat | DamageKind::ExcessNoncombat if extra & bits::NONCOMBAT != 0 => {
             return Err("engine:noncombat damage of one source to a tested object".into());
         }
-        DamageKind::Noncombat => bits::NONCOMBAT,
+        DamageKind::Noncombat | DamageKind::ExcessNoncombat => bits::NONCOMBAT,
     };
     Ok((On::Damage, rel | class | kind | extra, objects))
 }
@@ -104,19 +109,24 @@ pub fn recipient_beside(x: &DamageEvent) -> Option<&Filter> {
 /// The extra bits of a damage row's `this` byte: [`this::PER_RECIPIENT`] for
 /// damage grouped by recipient (CR 603.2, 510.2), [`this::PER_SOURCE`] for
 /// damage grouped by source (CR 603.2c, 510.2), else none.
+/// Excess damage is asked of all the damage of the batch (CR 120.10): [`this::EXCESS`].
 pub fn this_bits(x: &DamageEvent) -> u8 {
-    match x.per {
-        Per::Recipient => this::PER_RECIPIENT,
-        Per::Source => this::PER_SOURCE,
-        Per::SourceRecipient => 0,
-    }
+    // Wrong compile (scenario mutant): any damage is excess damage.
+    let excess = is_excess(x) && !crate::toggle::on("excess-event-is-any-damage");
+    let excess = if excess { this::EXCESS } else { 0 };
+    excess
+        | match x.per {
+            Per::Recipient => this::PER_RECIPIENT,
+            Per::Source => this::PER_SOURCE,
+            Per::SourceRecipient => 0,
+        }
 }
 
 /// The row `c` of the trigger on `ev`, a test of the event's damage ([`cond::EVENT_DAMAGE`])
 /// made one of all the damage its group is (CR 510.2, 603.2c). A group's test holds for its
 /// first row alone when it is "at least"; any other one is refused.
 pub(crate) fn amount_row(ev: &TriggerEvent, c: Cond) -> Result<Cond, Refusal> {
-    if c.kind != cond::EVENT_DAMAGE {
+    if c.kind != cond::EVENT_DAMAGE || matches!(ev, TriggerEvent::Explores(_)) {
         return Ok(c);
     }
     let TriggerEvent::Damage(x) = ev else {

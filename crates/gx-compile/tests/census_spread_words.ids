@@ -2,9 +2,7 @@
 # Checked by census_spread_words.rs. One card per line, sorted by Oracle id: the id, the fewest
 # places a spread word of the card is held to (measured: a lower number fails), and why it
 # stays capped, with the issue that tracks it.
-0ba1837b-67a1-40d1-b617-8c94834d02ba 8 its damage is one arm per place, since a target of the word may be a player (#4344)
 151c867f-cc77-42de-9ae5-5fd2233ccdab 1 one optional place for each player, a card of whose graveyard its target is; eight players are the most (CR 601.2c; #4344)
-157813c8-af83-41b5-9ffb-4abd167c1bfc 8 its damage is one arm per place, since a target of the word may be a player (#4344)
 4f6e2e47-34df-4bf3-a546-e06b42840167 7 a kicked branch's word, beside the one target of the branch not kicked (#4344)
 7d79fb4e-2ca0-404a-9663-1f5abce6e733 8 a total over the picks bounds the word (#4344)
 863a148c-596a-492b-b68e-3e1cbfcb140f 1 one optional place for each opponent, a card of whose graveyard its target is; eight players are the most (CR 601.2c; #4344)

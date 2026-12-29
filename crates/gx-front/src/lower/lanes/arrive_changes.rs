@@ -232,7 +232,12 @@ pub(crate) fn changes_for(
         ("source".into(), Value::Obj(vec![("kind".into(), s("Source"))])),
     ]);
     let mut out = crate::lower::effects::effects_of(&make)?;
-    out.iter_mut().for_each(enters);
+    // What it "gains" for a time it gains once it has entered, but what a rule asks of it for a time, such as
+    // to attack a player, is asked of it as it enters (CR 611.2e).
+    let ruled = changes.arr().is_some_and(|c| c.iter().all(|x| kind(x) == Some("Rule")));
+    if ruled || duration.str() == Some("Indefinite") {
+        out.iter_mut().for_each(enters);
+    }
     Ok(out)
 }
 
@@ -247,18 +252,38 @@ pub(super) fn enters(e: &mut Effect) {
     }
 }
 
-/// Whether `v` is a `Move` onto the battlefield with `states: [Changes(..)]`, or none and more
-/// than one kind of counter, and no qualifiers or arrival-controller override: returns `(ma, b, arrival,
-/// changes)`.
-fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
+/// What a move onto the battlefield says of the arrival, for [`moved`].
+struct Arrives<'a> {
+    /// The move, its destination and the arrival.
+    ma: &'a Value,
+    b: &'a Value,
+    arrival: &'a Value,
+    /// The lasting change, with `null` for none, and how long it lasts, with `None` for no end.
+    changes: &'a Value,
+    until: Option<&'a Value>,
+    /// The state beside the change: that it attacks.
+    beside: Option<&'a Value>,
+}
+
+/// Whether `v` is a `Move` onto the battlefield with a state `Changes(..)` or `ChangesUntil {..}`, alone or
+/// beside `Attacking`, or with no state and more than one kind of counter, and no qualifiers or
+/// arrival-controller override.
+fn moved_parts(inst: &Value) -> Option<Arrives<'_>> {
     let (_, "Move", ma) = effect_op(inst)? else {
         return None;
     };
     let b = at(at(ma, "destination"), "Battlefield");
     let arrival = at(b, "arrival");
-    let changes = match at(arrival, "states").arr()? {
-        [state] => state.get("Changes")?,
-        [] if at(arrival, "counters").arr()?.len() > 1 => &Value::Null,
+    let (beside, state) = match at(arrival, "states").arr()? {
+        [state] => (None, state),
+        [a, state] if a.get("Attacking").is_some() => (Some(a), state),
+        [] if at(arrival, "counters").arr()?.len() > 1 => (None, &Value::Null),
+        _ => return None,
+    };
+    let (changes, until) = match (state.get("Changes"), state.get("ChangesUntil")) {
+        (Some(c), _) => (c, None),
+        (_, Some(u)) => (at(u, "changes"), Some(at(u, "duration"))),
+        _ if null(Some(state)) => (&Value::Null, None),
         _ => return None,
     };
     let sel = at(ma, "objects");
@@ -274,7 +299,7 @@ fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     {
         return None;
     }
-    Some((ma, b, arrival, changes))
+    Some(Arrives { ma, b, arrival, changes, until, beside })
 }
 
 /// [`moved`] for `ins[i]`, whose put has body index `at`.
@@ -283,14 +308,14 @@ pub(crate) fn run_moved(ins: &[Value], i: usize, at: usize) -> Option<(usize, Re
 }
 
 /// A `Move` of objects onto the battlefield whose arrival has the one state
-/// `Changes` (CR 400.7, 608.2c, 613.1): the plain put at body index `idx` (with
-/// any arrival counters or tapped flag kept on the put), then the changes as an
-/// effect with no end on what arrives (CR 611.2e). `None` for any other
-/// instruction.
+/// `Changes` or `ChangesUntil` (CR 400.7, 608.2c, 613.1), or it and `Attacking`: the put at body index
+/// `idx` without the change (with any arrival counters, tapped flag or attack kept on the put), then
+/// the changes as an effect on what arrives, with no end as it enters, or for a time once it has (CR 611.2e).
+/// `None` for any other instruction.
 pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refusal>> {
-    let (ma, b, arrival, changes) = moved_parts(inst)?;
+    let Arrives { ma, b, arrival, changes, until, beside } = moved_parts(inst)?;
     Some((|| {
-        let mut plain = with(arrival, "states", Value::Arr(Vec::new()));
+        let mut plain = with(arrival, "states", Value::Arr(beside.into_iter().cloned().collect()));
         // CR 122.6: the put has room for one kind of counter, the others are beside it.
         let kinds = at(arrival, "counters").arr().unwrap_or_default();
         let (first, others) = kinds.split_at(kinds.len().min(1));
@@ -300,7 +325,7 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
         let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
         let op = with(at(args(inst), "operation"), "args", with(ma, "destination", dest));
         let mut out = crate::lower::ability::effects(&op)?;
-        let is_put = matches!(out.as_slice(), [Effect::Library(l)] if matches!(**l, Library::Put { .. }))
+        let is_put = matches!(out.as_slice(), [Effect::Library(l)] if matches!(**l, Library::Put { .. } | Library::PutAttacking { .. }))
             || matches!(
                 out.as_slice(),
                 [Effect::PutOntoBattlefieldWithCounters { .. } | Effect::PutWithCounter { .. }]
@@ -309,8 +334,10 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
             return Err(shape("arrival"));
         }
         out.extend(counters_on(arrival, others, idx)?);
-        if !null(Some(changes)) {
-            out.extend(changes_on(changes, idx)?);
+        match until {
+            _ if null(Some(changes)) => {}
+            None => out.extend(changes_on(changes, idx)?),
+            Some(until) => out.extend(changes_for(changes, until, idx)?),
         }
         Ok(out)
     })())

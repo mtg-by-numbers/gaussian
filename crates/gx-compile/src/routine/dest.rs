@@ -159,8 +159,8 @@ fn beneath(
     super::each_obj(s, alone, true, t, c, |o| format!("MOVE {o}, #{at}, #0"))
 }
 
-/// "Exile all cards from your hand face down" (CR 406.3): the hand of one player as one set. Any
-/// other set refuses, as a whole library, more rows than one batch holds, and so does one that a
+/// "Exile all cards from your hand face down" (CR 406.3): the cards of one player's hand or graveyard, or
+/// a pile of single objects and top cards, as one set. Any other set refuses, as a whole library, more rows than one batch holds, and so does one that a
 /// later instruction returns.
 fn face_down(
     s: &ObjSet,
@@ -168,14 +168,15 @@ fn face_down(
     c: &mut Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
-    let whole = matches!(
-        s,
-        ObjSet::Zone {
-            zone: Zone::Hand,
-            players: Some(PlayerSet::One(_)),
-            ..
+    let one = |s: &ObjSet| matches!(s, ObjSet::One(_) | ObjSet::Top(_));
+    let whole = match s {
+        ObjSet::Zone { zone, players, .. } => {
+            matches!(zone, Zone::Hand | Zone::Graveyard)
+                && matches!(players, Some(PlayerSet::One(_)))
         }
-    );
+        ObjSet::Union(pile) => pile.iter().all(one),
+        _ => false,
+    };
     if !whole || alone || t.this_way.returns() {
         return Err("compile:face-down exile move".into());
     }

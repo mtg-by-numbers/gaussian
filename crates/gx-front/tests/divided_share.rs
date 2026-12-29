@@ -90,18 +90,16 @@ fn other_divisions_refuse() {
 const GREATEST_POWER: &str = r#"{"args":{"aggregation":"Maximum","objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"property":"Power"},"kind":"Aggregate"}"#;
 
 /// CR 601.2c, 601.2d, 115.1d: "among any number of targets" with a total read
-/// as the spell is cast spreads to seven optional targets (one register each for the targets, one shared by the shares), and
-/// the divided form carries that total as a number, not a constant.
+/// as the spell is cast is one optional place and a run word (CR 115.4), and the divided form carries that total as a
+/// number, not a constant.
 #[test]
 fn any_number_of_targets_divide_a_total_read_at_cast() {
     let up_to = format!(r#"{{"UpTo":{GREATEST_POWER}}}"#);
     for count in [up_to.as_str(), r#""AnyNumber""#] {
         let b = lowered(&spell(count, GREATEST_POWER, DAMAGE));
-        assert_eq!(b.targets.len(), 7, "{count}");
         assert!(
-            b.targets
-                .iter()
-                .all(|t| matches!(t.kind, TargetKind::UpTo(_, _)))
+            matches!(b.targets.as_slice(), [t] if matches!(t.kind, TargetKind::UpTo(_, 0))),
+            "{count}"
         );
         let Some(TargetForm::Divided {
             up_to: Num::Expr(_),
@@ -111,7 +109,9 @@ fn any_number_of_targets_divide_a_total_read_at_cast() {
         else {
             panic!("not divided by a number: {:?}", b.divided);
         };
-        assert_eq!(b.effects.len(), 7);
+        let to = Recipient::Objects(ObjSet::RunWord);
+        let amount = Num::Share(0);
+        assert_eq!(b.effects, vec![Effect::Damage { to, amount }]);
     }
 }
 
@@ -237,13 +237,13 @@ fn divided_counters_lower_for_spell_activated_and_triggered() {
     }
 }
 
-/// CR 601.2c, 107.3a: "deals N damage to each of X targets" (`DamageRecipient`).
+/// CR 601.2c, 107.3a, 115.4: "deals N damage to each of X targets" (`DamageRecipient`) is one place and a run word.
 #[test]
 fn x_target_damage_recipients_lower() {
     let dmg = r#"{"args":{"operation":{"args":{"additional":[],"amount":{"args":4,"kind":"Constant"},"preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,"source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967295},"kind":"Effect"}"#;
     for (count, min_x) in [(r#"{"Exactly":{"kind":"AnnouncedX"}}"#, true), (r#"{"UpTo":{"kind":"AnnouncedX"}}"#, false)] {
         let b = lowered(&spell(count, "null", dmg));
-        assert_eq!((b.targets.len(), b.counts.len()), (8, 1), "{count}");
+        assert_eq!((b.targets.len(), b.counts.len()), (1, 1), "{count}");
         assert_eq!((b.counts[0].min_x, b.counts[0].max_x), (min_x, true), "{count}");
     }
 }

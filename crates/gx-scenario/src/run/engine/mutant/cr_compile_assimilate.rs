@@ -12,6 +12,8 @@ group! {
     AssimilateKeepsTypes,
     /// What an instruction says its card is as it enters is left out (wrong, CR 611.2e).
     ArrivalChangesMissing,
+    /// A card that attacks as it enters only if it is of a kind never does so (wrong, CR 508.4).
+    WhenAttackingNeverSo,
 }
 
 /// No wrong reading is rule-wide: each is claim-scoped to the scenarios that read the card text it breaks.
@@ -37,6 +39,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-sorcery-returns-nine-cards-that-are-four-four-creatures",
         ],
     ),
+    (
+        M::WhenAttackingNeverSo,
+        &["508.4"],
+        &["a-real-pole-puts-an-enchantment-creature-in-tapped-and-attacking"],
+    ),
 ];
 
 /// The module each wrong reading breaks.
@@ -44,6 +51,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AssimilateWithoutCounter, "gx-front::lower::keyword_act::assimilate"),
     (M::AssimilateKeepsTypes, "gx-front::lower::keyword_act::assimilate"),
     (M::ArrivalChangesMissing, "gx-front::lower::lanes::arrive_changes"),
+    (M::WhenAttackingNeverSo, "gx-front::lower::enter::when"),
 ];
 
 /// The toggle name a wrong reading turns on in `gx_front::toggle`.
@@ -52,5 +60,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AssimilateWithoutCounter => "assimilate-without-counter",
         M::AssimilateKeepsTypes => "assimilate-keeps-types",
         M::ArrivalChangesMissing => "arrival-changes-missing",
+        M::WhenAttackingNeverSo => "when-attacking-never-so",
     }
 }

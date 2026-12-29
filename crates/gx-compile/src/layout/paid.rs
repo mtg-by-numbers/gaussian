@@ -16,7 +16,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::Body;
+use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_prog::spell::{self, leg};
 
@@ -178,7 +178,8 @@ fn mark_tests(
     st: &crate::filter::Subtypes,
 ) -> Result<bool, Refusal> {
     let (trig, copy) = paid_held_mask(body);
-    if paid_mask(body) | paid_attacked_mask(body) | trig | copy != 0
+    let second = beside_tests(body, k)?;
+    if paid_attacked_mask(body) | trig | copy != 0
         || paid_other(body)
         || crate::routine::targets::share_mask(&body.effects) != 0
         || tests.len() > 2
@@ -212,7 +213,23 @@ fn mark_tests(
             filter,
         });
     }
+    if let Some(p) = second {
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::RECORD_PAID,
+            n: n & 0xFF00 | u16::from(gx_prog::spell_legs::SECOND | code_of(p)?),
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     Ok(true)
+}
+
+/// The one number the body reads of the object paid for cost part `k`, whose tests take X.
+fn beside_tests(body: &Body, k: u8) -> Result<Option<Prop>, Refusal> {
+    let (mask, p) = (paid_mask(body), paid_second(body));
+    if mask != 0 && (mask != 1 << k || p != paid_prop(body)) {
+        return Err("compile:paid object two reads".into());
+    }
+    Ok(p)
 }
 
 /// CR 605.3b: a mana ability has no stack object to hold a second number.
@@ -306,14 +323,20 @@ fn mark_attacked(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool
 }
 
 /// Records what the sacrifice (`!copy`) or graveyard exile (`copy`) at cost
-/// part `k` made of the object, for the delayed trigger or token copy that
-/// holds it (`RECORD_PAID` with `BECAME`; CR 400.7j, 603.7c, 707.2). The leg
-/// keeps its kind, the cost's only one of it.
+/// part `k` made of the object, for the delayed trigger or copy that
+/// holds it (`RECORD_PAID` with `BECAME`; CR 400.7j, 603.7c, 707.2). A copy of a
+/// sacrificed object is of the permanent as it last existed, so it holds that one
+/// (`OBJECT`; CR 608.2h), whose power takes X. The leg keeps its kind, the cost's only one of it.
 fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Result<bool, Refusal> {
     use gx_ir::effect::Destination;
     use gx_ir::filter::Zone;
-    let match_kind: fn(u8) -> bool = match (copy, cost.parts.get(k as usize)) {
-        (false, Some(CostPart::Sacrifice { count: 1, .. })) => {
+    let part = cost.parts.get(k as usize);
+    let left = copy && matches!(part, Some(CostPart::Sacrifice { .. }));
+    if left && (cost.parts.iter()).any(|p| matches!(p, CostPart::Mana(m) if m.x > 0)) {
+        return Err("compile:paid object with x".into());
+    }
+    let match_kind: fn(u8) -> bool = match (copy, part) {
+        (_, Some(CostPart::Sacrifice { count: 1, .. })) => {
             |kind| matches!(kind, leg::SACRIFICE | leg::SACRIFICE_OTHER)
         }
         (
@@ -337,9 +360,14 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Res
     if l.n != 1 {
         return Err("compile:paid object leg kind".into());
     }
+    let code = if left {
+        gx_prog::spell_legs::OBJECT | gx_prog::filter::prop::POWER
+    } else {
+        gx_prog::spell_legs::BECAME
+    };
     legs.push(spell::Leg {
         kind: gx_prog::spell_legs::RECORD_PAID,
-        n: u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::BECAME),
+        n: u16::from(l.kind) << 8 | u16::from(code),
         filter: gx_prog::filter::Filter::ANY,
     });
     Ok(false)
@@ -366,11 +394,14 @@ pub(super) fn mark_spell(
     let (Some(rec), None) = (addl.next(), addl.next()) else {
         return Err("compile:paid object outside activation".into());
     };
-    if extra != 0
-        || paid_other(body)
-        || paid_second(body).is_some()
-        || (mask != 0 && cond.is_some())
-    {
+    let second = paid_second(body);
+    // The choice run of a spell with modes or a divided amount holds those (CR 601.2b, 601.2d).
+    let modal = body
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::Modal(_) | Effect::ModalPick(_)));
+    let taken = second.is_some() && (modal || body.divided.is_some());
+    if extra != 0 || paid_other(body) || taken || (mask != 0 && cond.is_some()) {
         return Err("compile:paid object two reads".into());
     }
     if row.x != 0 {
@@ -397,18 +428,28 @@ pub(super) fn mark_spell(
             (code_of(p)?, gx_prog::filter::Filter::ANY)
         }
     };
-    if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
-        return Err("engine:casting records".into());
+    let mut record = |code: u8, filter| -> Result<(), Refusal> {
+        if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
+            return Err("engine:casting records".into());
+        }
+        row.casting.records.push(gx_prog::casting::Casting {
+            flags: 0,
+            alt: spell::Leg {
+                kind: gx_prog::spell_legs::RECORD_PAID,
+                n: u16::from(pay_kind) << 8 | u16::from(code),
+                filter,
+            },
+            ..Default::default()
+        });
+        Ok(())
+    };
+    record(code, filter)?;
+    if let Some(p) = second {
+        record(
+            gx_prog::spell_legs::SECOND | code_of(p)?,
+            gx_prog::filter::Filter::ANY,
+        )?;
     }
-    row.casting.records.push(gx_prog::casting::Casting {
-        flags: 0,
-        alt: spell::Leg {
-            kind: gx_prog::spell_legs::RECORD_PAID,
-            n: u16::from(pay_kind) << 8 | u16::from(code),
-            filter,
-        },
-        ..Default::default()
-    });
     Ok(true)
 }
 
@@ -433,7 +474,6 @@ pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
 /// (`engine:counters as it last existed`), never a wrong number.
 fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Refusal> {
     use gx_ir::arith::Expr;
-    use gx_ir::effect::Effect;
     use gx_ir::filter::{ObjRef, ObjSet};
     use gx_ir::value::Value;
     let leaves = cost.parts.iter().any(|p| {

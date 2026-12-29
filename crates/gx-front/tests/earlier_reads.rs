@@ -212,8 +212,6 @@ fn a_later_instruction_reads_what_an_earlier_one_moved() {
 const REFUSED: &[(&str, &str)] = &[
     // Those destroyed, on the battlefield they were taken from: no object is there now (CR 400.7).
     ("21c77cdb-9ba1-4621-b096-7eb94c076cef", "shape:earlier zone"),
-    // Two instructions do the action the word names.
-    ("9567d963-4815-466b-a319-6d138b6a0cd2", "shape:earlier ambiguous"),
 ];
 
 #[test]

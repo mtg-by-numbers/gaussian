@@ -15,19 +15,58 @@
 //! "Any number of" them, free, is `CAST_ANY` over the cards that pass, with its pick list in the
 //! register after. One card the text names (a target, the source, a card just exiled) is a set of one.
 //!
+//! What a cast leaves for a later read ("the spells cast this way") is a set register of its own: the stack
+//! after it without the stack before it ([`spells`]).
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, sacrifice};
+use super::{Compiled, Text, results, sacrifice};
 use crate::effects::{CAST_ANY, CAST_FREE, CAST_ONE};
 use crate::filter::Refusal;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Zone};
 use gx_ir::play::PlayCards;
 use gx_ir::value::Cmp;
 
 /// Compiles `PlayCards`: of the cards a reveal left in a set register ([`cast`]), else the
 /// cast of a zone's cards.
 pub(super) fn play(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    may_cast(x, false, c, t)
+    if !super::look_back::casts_read(t) {
+        return may_cast(x, false, c, t);
+    }
+    let set = sacrifice::free_set_past_library(t, "play cards")?;
+    t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    spells(set, c, t)?;
+    may_cast(x, false, c, t)?;
+    spells(set, c, t)?;
+    // Wrong compile (scenario mutant, CR 608.2c): nothing is known of the spells cast.
+    if crate::toggle::on("spells-cast-this-way-forgotten") {
+        t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    }
+    results::leave(t, t.this_way.at, results::Place::Set(set));
+    Ok(())
+}
+
+/// Puts everything on the stack into set register `set`, but takes out what is in it: run before and after
+/// the casts it leaves the spells cast. Nobody has priority while cards are cast during a resolution (CR
+/// 608.2g), so nothing else is put onto the stack, and what leaves it leaves every set (CR 400.7).
+fn spells(set: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
+    let there = super::filter_ref(c, &Filter::Zone(Zone::Stack), t)?;
+    let (o, had) = (t.reg()?, t.reg()?);
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("IN_SET r{had}, s{set}, r{o}"));
+    t.lines.push(format!("SET_ADD s{set}, r{o}, #0"));
+    let next = t.pc() + 2;
+    t.lines.push(format!("JUMP_IF_NOT r{had}, #{next}"));
+    t.lines.push(format!("SET_ADD s{set}, r{o}, #1"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{o}, {there}, #{end}");
+    }
+    t.release(mark, c);
+    Ok(())
 }
 
 /// A `PlayCards` that is the one cast of a "you may cast it" (CR 608.2g): the

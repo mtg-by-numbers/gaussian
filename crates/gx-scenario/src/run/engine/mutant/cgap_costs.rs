@@ -87,6 +87,35 @@ group! {
     /// printed mana cost (CR 107.3a, 118.9, 601.2b, 601.2h broken). Engine
     /// point `alt-x-charges-mana`.
     AltXChargesMana,
+    /// A cost that untaps a permanent takes one that is untapped (wrong, CR 701.26b).
+    UntapCostTakesAnUntappedOne,
+    /// The source that `{Q}` untaps is untapped for another part of the cost too (wrong, CR 107.6).
+    UntapTakesTheSourceTwice,
+    /// "Its mana cost" of a permanent that is a copy is that of its own card (wrong, CR 707.2).
+    SourceCostOfACopyIsPrinted,
+    /// A permanent's mana cost is read from the face whose abilities it has (wrong, CR 719.3b, 707.9b).
+    SourceCostOfTheAbilityFace,
+    /// A bestowed permanent's mana cost is its bestow cost (wrong, CR 702.103b).
+    BestowedCostIsItsBestow,
+    /// A copy whose exception takes its mana cost has the one it copied (wrong, CR 707.9b).
+    CopyKeepsTheCostItLost,
+    /// "A card from a graveyard" is one of the payer's own (wrong, CR 406.2).
+    AnyGraveyardIsYours,
+    /// A payment of every card of a graveyard takes one (wrong, CR 118.12).
+    WholeGraveyardIsOneCard,
+    /// A payment of a counter that must be made may be declined (wrong, CR 118.12).
+    CounterPaymentMayBeDeclined,
+}
+
+/// The compile toggle a wrong compile of this group turns on.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::UntapTakesTheSourceTwice => Some("untap-takes-the-source-twice"),
+        M::AnyGraveyardIsYours => Some("any-graveyard-is-yours"),
+        M::WholeGraveyardIsOneCard => Some("whole-graveyard-is-one-card"),
+        M::CounterPaymentMayBeDeclined => Some("counter-payment-may-be-declined"),
+        _ => None,
+    }
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -110,6 +139,26 @@ pub const POINTS: &[(M, &str)] = &[
         "put-from-hand-top-unpayable-offered",
     ),
     (M::AltXChargesMana, "alt-x-charges-mana"),
+    (
+        M::UntapCostTakesAnUntappedOne,
+        "untap-cost-takes-an-untapped-one",
+    ),
+    (
+        M::SourceCostOfACopyIsPrinted,
+        "source-cost-of-a-copy-is-printed",
+    ),
+    (
+        M::SourceCostOfTheAbilityFace,
+        "source-cost-of-the-ability-face",
+    ),
+    (
+        M::BestowedCostIsItsBestow,
+        "bestowed-cost-is-its-bestow",
+    ),
+    (
+        M::CopyKeepsTheCostItLost,
+        "copy-keeps-the-cost-it-lost",
+    ),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -119,6 +168,61 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::UntapCostTakesAnUntappedOne,
+    &["602.2b", "701.26b"],
+    &[
+        "a-real-cost-untaps-tapped-creatures-of-its-player",
+        "a-real-creature-tapped-for-mana-is-untapped-as-the-cost",
+    ],
+), (
+    M::UntapTakesTheSourceTwice,
+    &["602.2b", "107.6"],
+    &["a-real-source-that-untaps-for-the-symbol-is-not-one-of-the-two"],
+), (
+    M::SourceCostOfACopyIsPrinted,
+    &["118.12a", "707.2"],
+    &["a-real-copy-stays-for-the-mana-cost-it-copied"],
+), (
+    M::SourceCostOfTheAbilityFace,
+    &["118.12a"],
+    &[
+        "a-real-prototype-stays-for-the-prototypes-mana-cost",
+        "a-real-token-copy-of-a-prototype-stays-for-its-mana-cost",
+        "a-real-embalmed-token-with-no-mana-cost-goes",
+    ],
+), (
+    M::BestowedCostIsItsBestow,
+    &["118.12a", "700.5"],
+    &[
+        "a-real-bestowed-aura-stays-for-its-own-mana-cost",
+        "a-real-bestowed-permanent-counts-for-devotion-with-its-own-mana-cost",
+    ],
+), (
+    M::CopyKeepsTheCostItLost,
+    &["118.12a", "700.5"],
+    &[
+        "a-real-embalmed-token-with-no-mana-cost-goes",
+        "a-real-copy-with-no-mana-cost-adds-nothing-to-devotion",
+    ],
+), (
+    M::AnyGraveyardIsYours,
+    &["118.12", "602.2b", "406.2"],
+    &[
+        "a-real-card-of-another-players-graveyard-is-exiled-as-a-payment",
+        "a-real-cost-exiles-a-card-of-another-players-graveyard",
+    ],
+), (
+    M::WholeGraveyardIsOneCard,
+    &["118.12a", "406.2"],
+    &[
+        "a-real-spell-stays-for-every-card-of-its-players-graveyard",
+        "a-real-spell-stays-for-an-empty-graveyard",
+    ],
+), (
+    M::CounterPaymentMayBeDeclined,
+    &["118.12"],
+    &["a-real-payment-takes-one-counter-of-a-chosen-kind-off-a-chosen-creature"],
+), (
     M::FlexSymbolDropped,
     &["107.4e", "107.4f"],
     &["a-hybrid-or-phyrexian-symbol-in-an-activated-cost-is-announced"],
@@ -222,6 +326,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::UntapCostTakesAnUntappedOne, "gx-core::control::activate::costs::pick"),
+    (M::UntapTakesTheSourceTwice, "gx-compile::layout::parts::legs"),
+    (M::SourceCostOfACopyIsPrinted, "gx-core::control::activate::source_cost"),
+    (M::SourceCostOfTheAbilityFace, "gx-core::control::activate::source_cost"),
+    (M::BestowedCostIsItsBestow, "gx-view::chars::devotion"),
+    (M::CopyKeepsTheCostItLost, "gx-view::chars::devotion"),
+    (M::AnyGraveyardIsYours, "gx-compile::layout::parts::legs"),
+    (M::WholeGraveyardIsOneCard, "gx-compile::layout::parts::legs"),
+    (M::CounterPaymentMayBeDeclined, "gx-compile::routine::pay_chosen"),
     (
         M::HalfLifeRoundsDown,
         "gx-core::control::activate::costs::identity_life",

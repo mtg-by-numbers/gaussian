@@ -547,6 +547,7 @@ impl Program for NonDefault {
     fn has_mana_spent(&self) -> bool { true }
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { true }
+    fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool { is(7) }
     fn has_source_pick(&self) -> bool { true }
     fn links_cards(&self) -> bool { true }
     fn has_delayed_source(&self) -> bool { true }
@@ -749,6 +750,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_mana_spent());
     assert!(p.has_spell_copy());
     assert!(p.has_source_pick() && p.links_cards());
+    assert!(p.some_routine(&mut |r| r == 7) && !p.some_routine(&mut |r| r != 7));
     assert!(p.has_delayed_source());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
     assert!(p.cant_be_countered(1, 0));

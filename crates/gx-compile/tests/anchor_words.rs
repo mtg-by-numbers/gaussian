@@ -238,7 +238,7 @@ fn an_anchored_trigger_holds_its_own_effects() {
 fn an_anchored_extra_trigger_row_carries_the_word() {
     let again = Ability::TriggersAgain(Box::new(gx_ir::again::TriggersAgain {
         sources: Filter::Type(CardType::Creature),
-        cause: Some(TriggerEvent::Attacks(Filter::Type(CardType::Creature))),
+        causes: vec![TriggerEvent::Attacks(Filter::Type(CardType::Creature))],
         condition: None,
         never: false,
     }));

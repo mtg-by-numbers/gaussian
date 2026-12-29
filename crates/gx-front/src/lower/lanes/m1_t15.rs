@@ -440,7 +440,9 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
         if next(at + 2) || at.checked_sub(2).is_some_and(next) {
             return Some((2, Err(shape("choose cards twice"))));
         }
-        return Some((2, cards(&p)));
+        // The move's own id, when a later instruction reads the card it moved (CR 608.2c).
+        let kept = |e| crate::lower::result_set::kept::wrap_one(args(&ins[at + 1]), e);
+        return Some((2, cards(&p).and_then(kept)));
     }
     let lowered = set(p.objects).and_then(|s| match (&s, p.to) {
         (

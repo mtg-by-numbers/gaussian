@@ -150,7 +150,7 @@ fn token_copy_and_card_put_attacking_collect_and_reselect() {
     assert_ops(vec![copy], &format!("COLLECT_NEXT s0\nGET r0, ctx.self, #14\nENTER_ATTACKING ctx.self, r0, #3\nCREATE_TOKEN_COPY_TAPPED r0, ctx.self, ctx.controller\nENTER_ATTACKING ctx.self, ctx.self, #4\n{}", tail(5)));
     let put = Effect::Library(Box::new(Library::PutAttacking {
         from: Chosen::Set(ObjSet::One(ObjRef::Source)), controller: PlayerRef::You,
-        tapped: true, counters: Some((Counter::PlusOne, Value::Fixed(1))), at: None,
+        tapped: true, counters: Some((Counter::PlusOne, Value::Fixed(1))), at: None, walker: false,
     }));
     assert_ops(vec![put], &format!(
         "COLLECT_NEXT s0\nGET r0, ctx.self, #14\nENTER_ATTACKING ctx.self, r0, #3\nLOAD r0, ctx.self\nBATCH_OPEN\nPUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\nADD_COUNTERS r0, #257, #1\nBATCH_CLOSE\nENTER_ATTACKING ctx.self, ctx.self, #4\n{}", tail(9)

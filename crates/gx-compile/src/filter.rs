@@ -131,7 +131,14 @@ pub(crate) struct Scratch<'a> {
 /// fresh non-card id when the table is active so absent cards match nothing and
 /// tokens linked afterwards share the id), or a refusal when no name table was
 /// given.
-fn named_lit(table: &Subtypes, name: &str, neg: bool) -> Result<Lit, Refusal> {
+fn named_lit(table: &Subtypes, name: &str, (neg, partner): (bool, bool)) -> Result<Lit, Refusal> {
+    if partner {
+        return Ok(Lit::Atom(
+            atom::MELD_PARTNER,
+            if neg { cmp::NE } else { cmp::EQ },
+            1,
+        ));
+    }
     let id = table.resolve_card_name(name).ok_or("engine:name filter")?;
     let op = if neg { cmp::NE } else { cmp::EQ };
     // Wrong compiles, on purpose, for the scenario mutants: the name the source has now, and a
@@ -732,8 +739,7 @@ pub(super) fn literal(
         // other site the name has no atom (#3940).
         // CR 201.4: a name in a granted ability is the card named; the program's
         // name table (`Subtypes::card_name`) gives its id, and a name it lacks refuses.
-        Filter::Named(n) if !sx.partner => named_lit(table, n, neg)?,
-        Filter::Named(_) => Lit::Atom(atom::MELD_PARTNER, if neg { cmp::NE } else { cmp::EQ }, 1),
+        Filter::Named(n) => named_lit(table, n, (neg, sx.partner))?,
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
@@ -755,11 +761,12 @@ pub(super) fn literal(
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
             host::worn(f, neg)?
         }
-        Filter::SharesNameWith(_) | Filter::SharesWith(..) | Filter::Alike { .. } => {
-            relation::shares(f, neg, site, sx.held)?
-        }
+        Filter::SharesNameWith(_)
+        | Filter::SharesWith(..)
+        | Filter::Alike { .. }
+        | Filter::SharesWithSet(..)
+        | Filter::SharesWithOther(..) => relation::shares(f, (neg, site), table, sx)?,
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
-        Filter::SharesWithSet(p, set) => relation::with_set(*p, set, (neg, site), table, sx)?,
         Filter::CastFrom(_)
         | Filter::HasTargetMatching(_)
         | Filter::HasTargetPlayer(_)

@@ -581,7 +581,7 @@ enum BfState {
     /// No special arrival state.
     Plain,
     /// Enters tapped and attacking (CR 508.4).
-    Attacking(Option<PlayerRef>),
+    Attacking(Option<PlayerRef>, bool),
     /// Enters transformed (CR 712.11a) or flipped (CR 710.2).
     Turned(Turned),
     /// Enters attached to an object or a player (CR 303.4h, 301.5e).
@@ -620,8 +620,8 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
         return Err(shape("arrival"));
     };
-    super::token_entry::defender(atk)
-        .map(BfState::Attacking)
+    super::token_entry::defender_or_walker(atk)
+        .map(|(at, walker)| BfState::Attacking(at, walker))
         .map_err(|_| shape("arrival"))
 }
 
@@ -672,13 +672,14 @@ fn put_battlefield_state(
     counters: Option<(Counter, Amount)>,
 ) -> Result<Effect, Refusal> {
     match state {
-        BfState::Attacking(at) if to == Dest::Battlefield => {
+        BfState::Attacking(at, walker) if to == Dest::Battlefield => {
             Ok(Effect::Library(Box::new(Library::PutAttacking {
                 from: Chosen::Set(from),
                 controller,
                 tapped,
                 counters,
                 at,
+                walker,
             })))
         }
         BfState::Turned(turned) if counters.is_none() => {

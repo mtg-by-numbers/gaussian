@@ -87,10 +87,10 @@ fn moved_fold(
     }
 }
 
-/// Whether `f` holds only for cards of a graveyard, exile or hand.
+/// Whether `f` holds only for cards of a graveyard, exile or hand, or for the spells they became.
 fn names_card_zone(f: &Filter) -> bool {
     match f {
-        Filter::Zone(z) => matches!(z, Zone::Graveyard | Zone::Exile | Zone::Hand),
+        Filter::Zone(z) => matches!(z, Zone::Graveyard | Zone::Exile | Zone::Hand | Zone::Stack),
         Filter::AllOf(v) => v.iter().any(names_card_zone),
         _ => false,
     }
@@ -260,6 +260,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
         Expr::CountersIn(k, s) => counters_in(*k, s, c, t),
         Expr::CrewedBy(o) => crewed_by(*o, c, t),
+        Expr::Devoured(o) => devoured(*o, c, t),
         Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),
         Expr::ManaSpentColours(o) => mana_spent(*o, spent::COLOURS, c, t),
         Expr::ManaSpentMaxColour(o) => mana_spent(*o, spent::MAX_COLOUR, c, t),
@@ -305,6 +306,15 @@ fn crewed_by(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Re
     prop_of(o, prop::CREWED_BY.into(), c, t)
 }
 
+/// `Expr::Devoured` as an operand (CR 702.82b).
+fn devoured(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Wrong compile (scenario mutant, CR 702.82b): one creature, however many it devoured.
+    if crate::toggle::on("devoured-is-one") {
+        return Ok("#1".into());
+    }
+    prop_of(o, prop::DEVOURED.into(), c, t)
+}
+
 /// `GET` of the property word `code` of the source, a target or the event's object.
 fn prop_of(o: ObjRef, code: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
@@ -345,8 +355,19 @@ fn prop_of(o: ObjRef, code: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<S
 /// `Value::Bound` reads (CR 608.2h). Re-binding an existing `id` updates its
 /// register in place rather than allocating a new register.
 pub(super) fn bind(id: u8, v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (lines, free, peak) = (t.lines.len(), t.next, t.peak);
     let op = operand(v, c, t)?;
     if let Some(&(_, prev)) = t.bound_values.iter().rev().find(|b| b.0 == id) {
+        // One sum, as the next vote for a word is, goes to its place without a register between.
+        let sum = t.lines.get(lines..).and_then(|l| match l {
+            [one] if op == format!("r{free}") => one.strip_prefix(&format!("ADD {op}, ")),
+            _ => None,
+        });
+        if let Some(sum) = sum {
+            t.lines[lines] = format!("ADD r{prev}, {sum}");
+            (t.next, t.peak) = (free, peak);
+            return Ok(());
+        }
         t.lines.push(format!("ADD r{prev}, {op}, #0"));
         return Ok(());
     }
@@ -424,6 +445,8 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
             return Ok(format!("r{d}"));
         }
         ObjRef::Returned(_) => return Err("engine:returned object as a number".into()),
+        // Read as the sum over what the effect moved (`Expr::Sum`).
+        ObjRef::Moved(_) => return Err("compile:moved object as a number".into()),
         // CR 608.2c: the register the body's pick left its permanent in.
         ObjRef::Picked(k) => t.picked_operand(k)?,
         // CR 608.2c: the object the enclosing loop is at.

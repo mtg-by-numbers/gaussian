@@ -211,6 +211,24 @@ pub(in crate::routine) fn stops(
     Ok(())
 }
 
+/// Asks `seat` whether the card taken is exiled, while there is one and before anyone sees it (CR 608.2d),
+/// and clears `yes` so that the next is asked about too. The line returned, blank so far, leaves the loop.
+fn asks(yes: u8, seat: impl core::fmt::Display, t: &mut Text<'_>) -> usize {
+    // Wrong compile (scenario mutant, CR 608.2d): nobody is asked, and the exile goes on.
+    let ask = if crate::toggle::on("exile-while-you-may-unasked") {
+        format!("LOAD r{yes}, #1")
+    } else {
+        format!("CHOOSE_MAY r{yes}, {seat}")
+    };
+    t.lines.push(ask);
+    let stay = t.pc();
+    t.lines.push(String::new());
+    // Wrong compile (scenario mutant, CR 608.2c): one card, and no question after it.
+    let last = u8::from(crate::toggle::on("exile-while-you-may-once"));
+    t.lines.push(format!("LOAD r{yes}, #{last}"));
+    stay
+}
+
 /// Compiles a `Library::ExileUntil` (CR 406.1, 608.2c): the top card of the library is taken,
 /// tested and exiled until `stop` holds; what was exiled is left in set registers for the
 /// instructions after it (`results`), as a pick leaves its picks.
@@ -247,7 +265,7 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
         .transpose()?;
     let f = match stop {
         ExileStop::Found(f) => Some(filter_ref_regs_with(c, f, t, None)?),
-        ExileStop::ManaValue(_) => None,
+        ExileStop::ManaValue(_) | ExileStop::Asked => None,
     };
     let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     // `TAKE_TOP`'s one-card flag: each card has left the library before the next is taken.
@@ -255,7 +273,7 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
     t.lines.push(format!("MUL r{i}, r{i}, #{ONE_ROOT}"));
     t.lines.push(format!("ADD r{i}, r{i}, #1"));
     let sum = match stop {
-        ExileStop::Found(_) => None,
+        ExileStop::Found(_) | ExileStop::Asked => None,
         ExileStop::ManaValue(n) => {
             let r = t.reg()?;
             t.lines.push(format!("LOAD r{r}, #0"));
@@ -268,7 +286,12 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
     t.lines.push(String::new());
     // The card is tested as it leaves the library; the move leaves the old object (CR 400.7)
     // and `o` follows it to the new one.
-    stops(f.as_deref(), sum, (yes, o), t)?;
+    let stay = if *stop == ExileStop::Asked {
+        Some(asks(yes, seat, t))
+    } else {
+        stops(f.as_deref(), sum, (yes, o), t)?;
+        None
+    };
     t.lines.push(format!("MOVE r{o}, #{EXILE}, #0"));
     super::super::linked::one(o, t);
     if let Some((_, s, _)) = others {
@@ -285,12 +308,13 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{top}, #{end}");
     }
+    if let Some(l) = stay.and_then(|at| t.lines.get_mut(at)) {
+        *l = format!("JUMP_IF_NOT r{yes}, #{end}");
+    }
     c.regs = c.regs.max(t.next);
     t.next = mark;
-    if let Some((id, s)) = hit {
-        keep(id, s, t)?;
-    }
-    if let Some((id, s, _)) = others {
+    let others = others.map(|(id, s, _)| (id, s));
+    for (id, s) in hit.into_iter().chain(others) {
         keep(id, s, t)?;
     }
     Ok(())

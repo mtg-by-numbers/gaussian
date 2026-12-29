@@ -1,0 +1,83 @@
+# Four seats. CR 702.170a, 702.170d: a real red sorcery with plot {3}{R}
+# (Oracle id 01766d9b-b2af-4a27-9e65-08c82e7d7637; rulings 2024-04-12) may be
+# exiled from hand as a special action for {3}{R} during its owner's main phase
+# on an empty stack (not while a spell is on the stack, beside an instant-speed
+# ability). It cannot be cast the turn it is plotted; on p1's next turn it is
+# cast free from exile, discards the 3-card hand, draws 4, and gives p1's
+# creature +3/+0.
+scenario real-precon-plot-wheel-pump-01766d9b-a1
+cites 702.170a 702.170d
+source cr-rule 702.170a
+seats 4
+format commander
+tag oracle precon multiplayer plot sorcery
+def "Stand-in Wheel" oracle 01766d9b-b2af-4a27-9e65-08c82e7d7637
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bell" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 hand "Stand-in Wheel" as @wheel
+card p1 hand "Stand-in Spark" as @spark
+card p1 hand "Stand-in Bear" as @h1
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bell" as @bell
+mana p1 {3}{R}{U}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-playable @wheel plot
+offered activate @bell 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+playable @wheel plot
+
+[actions]
+p1 play @wheel plot
+
+[expect]
+zone @wheel exile
+pool p1 0
+not-castable-as @wheel plotted
+offered activate @bell 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+
+[expect]
+castable-as @wheel plotted
+pool p1 0
+
+[actions]
+p1 cast @wheel as plotted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wheel graveyard
+zone @h1 graveyard
+count p1 hand 4
+power @ally 5
+toughness @ally 2

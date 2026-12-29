@@ -383,7 +383,7 @@ fn hears_move(prog: &dyn Program, e: &TrigEntry) -> bool {
 
 /// The event kind of the non-zone events an extra-trigger cause may name
 /// (CR 603.2d): an attack declaration, a draw, a life gain or loss, damage, a
-/// permanent turned face up, a spell cast, a step beginning;
+/// permanent turned face up, a spell cast or copied, a step beginning;
 /// `None` for any other row, whose cause is a zone change
 /// (`gx_view::trig_index::zone_classes`) or refused at compile time.
 fn cause_kind(on: gx_prog::spell::On) -> Option<K> {
@@ -400,6 +400,9 @@ fn cause_kind(on: gx_prog::spell::On) -> Option<K> {
         }
         On::TurnedFaceUp => Some(K::TurnFaceUp),
         On::Cast => Some(K::CastCommitted),
+        // Engine point (CR 707.10): a copied spell causes no extra trigger.
+        On::CopiesSpell if gx_state::mutant::on("extra-trigger-hears-no-copy") => None,
+        On::CopiesSpell => Some(K::CopyStack),
         On::Step(_) => Some(K::StepBegin),
         _ => None,
     }

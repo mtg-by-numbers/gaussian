@@ -55,7 +55,7 @@ pub use windows::{
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, types};
 use gx_front::{lower, ogram};
-use gx_prog::spell::{Ability, Spell, Trigger};
+use gx_prog::spell::{Ability, MAX_ABILITIES, MAX_TRIGGERS, Spell, Trigger};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static, level_src};
 
@@ -381,6 +381,14 @@ impl Program for RealBook {
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         let (c, i) = trigger_split(routine)?;
         self.trigger_row(c, i)
+    }
+    /// The ids of the rows it has: the program of one game has few of them.
+    fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool {
+        (1..).take(self.rows.len()).any(|c| {
+            let abilities = (0..MAX_ABILITIES).filter_map(|i| windows::ability_routine(c, i));
+            let triggers = (0..MAX_TRIGGERS).filter_map(|i| windows::trigger_routine(c, i));
+            is(c) || abilities.chain(triggers).any(&mut *is)
+        })
     }
     fn has_entries(&self) -> bool {
         self.enter.any() || self.sagas.any_read_ahead()

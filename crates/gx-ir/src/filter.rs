@@ -161,6 +161,9 @@ pub enum ObjRef {
     /// control. It deals damage equal to its power". It reads nothing when the
     /// set had no candidate.
     Picked(u8),
+    /// The one object effect `k` of the body moved, where it went ([`ObjSet::Moved`] names all it moved): "exile a
+    /// card from a graveyard. ... a copy of that card" (CR 400.7j, 608.2c). It reads nothing when nothing moved.
+    Moved(u8),
     // #5766 (CR 301.5, 303.4, 608.2h)
     /// The object target `i` is attached to when the effect resolves, or was
     /// last attached to once the target left: "the creature it was attached
@@ -675,6 +678,9 @@ pub enum Filter {
     /// Some mana was spent to cast the object's spell (CR 601.2h): none was for a copy, or an object
     /// that was not cast. Read where [`Self::EnteredFrom`] is.
     ManaWasSpent,
+    /// [`Self::SharesWithSet`] of the other objects of the set: "with the same name as another
+    /// permanent" (CR 201.2a). The object itself is not compared with itself.
+    SharesWithOther(SetProp, Box<ObjSet>),
 }
 
 /// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is
@@ -757,6 +763,8 @@ pub enum SharedProp {
     /// At least one creature type in common (CR 205.3m, 702.73a): a changeling
     /// shares with any object that has a creature type.
     CreatureTypes,
+    /// At least one permanent type in common (CR 110.4): two kindred objects share none by that.
+    PermanentTypes,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

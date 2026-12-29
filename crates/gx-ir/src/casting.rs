@@ -70,6 +70,8 @@ pub enum AltCost {
     Madness,
     /// CR 702.143c: the card was foretold, whatever was paid to cast it.
     Foretell,
+    /// No cost, as that: it was cast from a graveyard as its own permission says (CR 601.3).
+    OwnYard,
 }
 
 /// One way to cast, for the card that has it.

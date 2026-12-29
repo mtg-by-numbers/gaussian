@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | a mover of result `r` ([`super::MOVERS`]), alone or in an arm of an `If` or an `Optional`, whose moved set a later instruction of the same list reads | `Effect::Kept(KEPT + r, mover)`; the read is `ObjSet::Moved(KEPT + r)` or `MovedWhere(KEPT + r, ..)` | 608.2c |
 //! | the take onto the battlefield of a look (`library::look_read`) | as the `Move` it is: the look is kept | 608.2c, 701.20e |
-//! | `Result { After, r }` of such a mover, as `One` of it, in `ObjectMatches` or in `ObjectProperty` | the kept set, a count of its members that pass, the sum over it | 608.2c, 608.2h |
+//! | `Result { After, r }` of such a mover, as `One` of it, in `ObjectMatches`, in `ObjectProperty`, or as what a copy is made of | the kept set, a count of its members that pass, the sum over it, `ObjRef::Moved(KEPT + r)` | 608.2c, 608.2h |
 //! | `Result { Before, r }`, or `Recorded { r }` as one object, `r` a mover of one target | the target itself, as it last was; after a destroy no test of it, which asks whether it was destroyed | 608.2h |
 //! | the same, `r` a sacrifice of one permanent its player picks | the kept set, as for `After` | 608.2h, 701.21a |
 //! | `CountObjects(Recorded(r))`, `r` a `Counter` | `Count(Moved(KEPT + r))`: those it countered | 701.6a |
@@ -33,9 +33,12 @@ use crate::lower::players::dealt::at_least_one;
 use crate::lower::results::ARMS;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{Effect, KEPT};
+use gx_ir::filter::ObjRef;
 
 /// The member of a mover's `Effect` node that holds the id its objects are kept under.
 const KEEP: &str = "keep";
+/// The object reference this module makes of a `Result` that names the one object of a kept set.
+pub(in crate::lower) const KEPT_ONE: &str = "KeptOne";
 /// The result ids a kept set may have (`pick_set`'s own ids are above them).
 const IDS: std::ops::Range<i64> = 0..48;
 
@@ -184,6 +187,12 @@ pub(in crate::lower) fn wrap(a: &Value, list: Vec<Effect>) -> Result<Vec<Effect>
     Ok(vec![Effect::Kept(id, Box::new(one))])
 }
 
+/// [`wrap`] for a mover that lowers to the one effect `e`.
+pub(in crate::lower) fn wrap_one(a: &Value, e: Effect) -> Result<Effect, Refusal> {
+    let mut out = wrap(a, vec![e])?;
+    out.pop().ok_or_else(|| shape("kept move"))
+}
+
 /// The result and the operation of each mover in `x`, or in the arms in it.
 fn movers<'a>(x: &'a Value, out: &mut Vec<(i64, &'a Value)>) {
     let a = args(x);
@@ -265,6 +274,7 @@ pub(in crate::lower) fn unnamed<T>(r: &Result<T, Refusal>) -> bool {
 /// `None` when no mover answers one.
 pub(in crate::lower) fn results(ins: &[Value], places: usize) -> Answer<Vec<Effect>> {
     let named = targets_named(ins, places);
+    let named = found_named(&named).unwrap_or(named);
     let list = marked_list(&named).unwrap_or(named);
     if list == ins {
         return None;
@@ -277,6 +287,55 @@ pub(in crate::lower) fn results(ins: &[Value], places: usize) -> Answer<Vec<Effe
         }
     }
     Some(out)
+}
+
+/// The copy of `ins` where each `Result` after a search that one later move puts somewhere names that move:
+/// the card found is where it was put (CR 400.7j, 701.23a).
+fn found_named(ins: &[Value]) -> Option<Vec<Value>> {
+    let id = |x: &Value| args(x).get("result").map_or(Some(0), Value::int);
+    let mut list = ins.to_vec();
+    let mut changed = false;
+    for (at, x) in ins.iter().enumerate() {
+        let op = args(x).get("operation");
+        let Some(r) = id(x).filter(|_| op.and_then(kind) == Some("Search")) else {
+            continue;
+        };
+        let puts = |x: &Value| {
+            let op = args(x)
+                .get("operation")
+                .filter(|op| kind(op) == Some("Move"));
+            op.and_then(super::picked) == Some(r)
+        };
+        let mut moves = (at + 1..ins.len()).filter(|&j| puts(&ins[j]));
+        let (Some(j), None) = (moves.next(), moves.next()) else {
+            continue;
+        };
+        let taken = |k: i64| list.iter().any(|x| id(x) == Some(k));
+        let named = id(&list[j]).filter(|k| IDS.contains(k));
+        let Some(own) = named.or_else(|| IDS.rev().find(|&k| !taken(k))) else {
+            continue;
+        };
+        let new = |n: &Value| {
+            let a = args(n);
+            (kind(n) == Some("Result")
+                && id(n) == Some(r)
+                && a.get("phase").and_then(Value::str) == Some("After"))
+            .then(|| with(n, "args", with(a, "result", Value::Int(own))))
+        };
+        for x in list.iter_mut().skip(j + 1) {
+            if let Some(new) = map(x, &new) {
+                (*x, changed) = (new, true);
+            }
+        }
+        if changed {
+            list[j] = with(
+                &list[j],
+                "args",
+                with(args(&list[j]), "result", Value::Int(own)),
+            );
+        }
+    }
+    changed.then_some(list)
 }
 
 /// The copy of `ins` with each later name of the one target a mover of the list moved, as it was
@@ -517,6 +576,10 @@ fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
     // CR 608.2h: a sacrificed permanent is read as it last was, whichever the text says.
     let last = |v: &Value| kind(op) == Some("Sacrifice") && was(v, r);
     let object = || a.get("object").is_some_and(|o| after(o) || last(o));
+    // CR 707.2: the object a copy is made of, in the change or the recipe that names it.
+    if let Some(o) = n.get("object").filter(|o| kind(n).is_none() && after(o)) {
+        return sent_to(op).map(|_| with(n, "object", replace(o, o, &node(KEPT_ONE, id))));
+    }
     let new = match kind(n)? {
         "One" if after(a) => node(KEPT_SET, id),
         // Wrong lowering (scenario mutant, CR 608.2c): the object is not tested.
@@ -528,6 +591,16 @@ fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
         _ => return None,
     };
     sent_to(op).map(|_| new)
+}
+
+/// The object the reference `v` ([`KEPT_ONE`]) names.
+pub(in crate::lower) fn object(v: &Value) -> Result<ObjRef, Refusal> {
+    let id = args(v).int().and_then(|id| u8::try_from(id).ok());
+    // Wrong lowering (scenario mutant, CR 608.2c): "that card" is the source.
+    if crate::toggle::on("moved-object-is-the-source") {
+        return Ok(ObjRef::Source);
+    }
+    id.map(ObjRef::Moved).ok_or_else(|| shape("kept move"))
 }
 
 /// `v` with the node `of`, the very one, replaced by `new`.

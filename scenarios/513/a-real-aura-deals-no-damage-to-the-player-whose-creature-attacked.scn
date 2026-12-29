@@ -1,0 +1,41 @@
+# Four seats. The creature of p2 under an Aura (0d3e843e) attacks p3: the ability triggers at the end step and does nothing.
+scenario a-real-aura-deals-no-damage-to-the-player-whose-creature-attacked
+cites 513.1
+source cr-rule 513.1
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Insub" oracle 0d3e843e-eeb4-421e-b55d-ceb21f51a080
+
+[setup]
+card p2 battlefield "Card Bear" as @b2
+card p1 battlefield "Card Insub" attached @b2 as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @b2 p3
+p2 pass-to p2 end
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 40
+life p3 38

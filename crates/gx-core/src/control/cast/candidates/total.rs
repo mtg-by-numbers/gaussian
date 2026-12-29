@@ -363,7 +363,7 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .iter()
         .filter(|&&t| t != crate::exec::UNCHOSEN)
     {
-        let legal = cast::run::listed_as(cx.g, t).is_some_and(|c| holds(&bars, c));
+        let legal = cast::code_of(cx.g, t).is_some_and(|c| holds(&bars, c));
         need += usize::from(legal || those.contains(&t));
     }
     // CR 608.2b, 115.7d: of the picks before it one kept that is no legal target counts for nothing.
@@ -377,7 +377,7 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         let Some(&t) = ts.get(e) else { break };
         let legal = !run.keep
             || gx_state::mutant::on("illegal-kept-target-counts")
-            || cast::run::listed_as(cx.g, t).is_some_and(|c| holds(&bars, c));
+            || cast::code_of(cx.g, t).is_some_and(|c| holds(&bars, c));
         if let Some(to) = ts.get_mut(stood).filter(|_| legal) {
             *to = t;
             stood += 1;
@@ -389,6 +389,10 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         need = 0;
     }
     cx.pull(ViewId::Chars)?;
+    let mut had = Some([0u32; SLOT_WORDS]);
+    for &t in those {
+        put(&mut had, cast::code_of(cx.g, t).unwrap_or(0), true);
+    }
     let v = cx.d.view();
     let rem = left(cx.g, &v, o, &row, those);
     let slots = SLOT_WORDS as u32 * 32;
@@ -396,10 +400,7 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut open = Some([0u32; SLOT_WORDS]);
     for c in (OBJECT_BASE..OBJECT_BASE + slots).filter(|&c| holds(&bars, c)) {
         let x = prop_at(&v, (c - OBJECT_BASE) as usize, row.prop);
-        let had = those
-            .iter()
-            .any(|&t| u32::from(ObjRef::from_u32(t).slot) + OBJECT_BASE == c);
-        if !had && beside(cx.g, &v, &row, those.iter().copied(), x) {
+        if !holds(&had, c) && beside(cx.g, &v, &row, those.iter().copied(), x) {
             put(&mut open, c, true);
         }
     }

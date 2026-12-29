@@ -470,6 +470,10 @@ pub fn seat_static(
         if s.cond.is_some() {
             return permit_while(s, st, face);
         }
+        if let Some(c) = first_each_turn(s, st, face)? {
+            face.repl_conds.push((c, crate::replace::filter::YOU));
+            return Ok(());
+        }
         row(s, st, &mut face.player_rules)?;
         // The count that is taken away stands in the condition ([`counts`]), and there is none.
         if (face.player_rules.iter())
@@ -479,6 +483,49 @@ pub fn seat_static(
         }
     }
     Ok(())
+}
+
+/// "You may cast the first creature spell you cast each turn as though it had flash" (CR 601.3e, 601.2i),
+/// compiled into `face`: the rule for each such spell while its controller has cast none this turn, whether
+/// or not the permanent was there. The condition it holds under counts in the watches of the face's cost
+/// modifiers, which count the same. `None` for any other static.
+fn first_each_turn(
+    s: &StaticAbility,
+    st: &Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
+    use gx_ir::filter::Filter;
+    let ([Change::FlashFor(f)], IrScope::Players(PlayerSet::One(PlayerRef::You))) =
+        (s.changes.as_slice(), &s.scope)
+    else {
+        return Ok(None);
+    };
+    let Filter::NthCast(spells, 1) = &**f else {
+        return Ok(None);
+    };
+    // Wrong compile (scenario mutant): any spell cast before is the first one.
+    let counted = match crate::toggle::on("first-flash-counts-every-spell") {
+        true => &Filter::Any,
+        false => &**spells,
+    };
+    let of = &mut face.cost_mods.watches;
+    let tally = crate::routine::m1p::history::cast_tally(counted, of, st)?;
+    let rule = one(&Change::FlashFor(spells.clone()), st)?;
+    if face.player_rules.len() >= MAX_PER_FACE {
+        return Err("engine:player rules".to_owned());
+    }
+    face.player_rules.push(PlayerRule {
+        n: gate::with(rule.n, face.repl_conds.len())
+            .ok_or("engine:conditional replacement rows")?,
+        ..rule
+    });
+    // Wrong compile (scenario mutant): every such spell is the first one.
+    let cmp = match crate::toggle::on("first-flash-is-every-spell") {
+        true => gx_prog::filter::cmp::GE,
+        false => gx_prog::filter::cmp::EQ,
+    };
+    let none = gx_prog::spell::turn_history(tally, cmp, 0);
+    Ok(Some(none))
 }
 
 /// Whether the engine asks a condition of the rule `c` makes ([`gx_prog::player_rule::gate::takes`]).

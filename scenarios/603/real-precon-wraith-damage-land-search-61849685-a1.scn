@@ -1,0 +1,73 @@
+# CR 603.3, 701.23 (ruling 2022-10-07): a real {3} 2/1 Wraith (Oracle id
+# 61849685-b407-4ed0-aafc-ec3a003200b9) triggers when it deals combat damage to
+# a player, letting its controller pay {3} and sacrifice it to choose a land
+# they control and search their library for up to two basic land cards with the
+# same name as the chosen land onto the battlefield tapped, then shuffle.
+scenario real-precon-wraith-damage-land-search-61849685-a1
+cites 603.3 701.23
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat search multiplayer
+def "Stand-in Wraith" oracle 61849685-b407-4ed0-aafc-ec3a003200b9
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Wraith" as @wraith
+card p1 battlefield "Stand-in Woods" as @woods
+card p1 battlefield "Stand-in Meadow" as @m1
+card p1 battlefield "Stand-in Meadow" as @m2
+card p1 library "Stand-in Woods" as @lib_w1
+card p1 library "Stand-in Woods" as @lib_w2
+card p1 library "Stand-in Meadow" as @lib_m1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wraith p2
+p1 pass-to p1 damage
+p1 activate @woods ability 0
+p1 activate @m1 ability 0
+p1 activate @m2 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @woods
+
+[expect]
+decision p1 choose
+offered choose @lib_w1
+offered choose @lib_w2
+not-offered choose @lib_m1
+offered choose done
+
+[actions]
+tape shuffle p1 1 2 3 4 5 6
+p1 choose @lib_w1
+p1 choose @lib_w2
+
+[expect]
+zone @wraith graveyard
+zone @lib_w1 battlefield
+tapped @lib_w1
+zone @lib_w2 battlefield
+tapped @lib_w2
+zone @lib_m1 library
+life p2 38

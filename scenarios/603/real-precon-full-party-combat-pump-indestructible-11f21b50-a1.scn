@@ -1,0 +1,83 @@
+# Four seats. CR 603.4, 702.12b (ruling 2020-09-25): a real {3}{W} 3/3 Warrior
+# (Oracle id 11f21b50-b4b6-449e-a66a-eedd2920ed93) has an intervening-if combat
+# trigger that checks for a full party (Cleric, Rogue, Warrior, Wizard) and gives
+# its controller's creatures +1/+0 and indestructible until end of turn. With only
+# three party members on turn 1 it does not trigger; after adding the fourth party
+# member, the next combat trigger resolves so all four creatures gain +1/+0 and
+# indestructible, allowing the 1/1 Wizard to survive 3 lethal damage.
+scenario real-precon-full-party-combat-pump-indestructible-11f21b50-a1
+cites 603.3 700.8c
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger party intervening-if indestructible pump multiplayer
+def "Stand-in Commander" oracle 11f21b50-b4b6-449e-a66a-eedd2920ed93
+def "Stand-in Cleric" oracle 6ddc1256-a166-464f-8136-bd111cba6327
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Commander" as @cmdr
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 battlefield "Stand-in Shore" as @shore
+card p1 hand "Stand-in Wizard" as @wiz
+card p2 battlefield "Stand-in Peak" as @peak
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+count p1 stack 0
+events TriggerPend 0
+power @cmdr 3
+not-keyword @cmdr indestructible
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 activate @shore
+p1 cast @wiz
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @cmdr 4
+power @wiz 2
+has-keyword @cmdr indestructible
+has-keyword @wiz indestructible
+
+[actions]
+p1 pass
+p2 activate @peak
+p2 cast @bolt target @wiz
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @wiz battlefield
+damage @wiz 3
+has-keyword @wiz indestructible

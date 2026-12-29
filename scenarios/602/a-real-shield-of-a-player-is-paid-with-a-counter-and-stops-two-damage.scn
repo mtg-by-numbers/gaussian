@@ -1,0 +1,37 @@
+# ac9c81a1: the third ability puts the counter on the other creature as it is activated. The next two damage that
+# would be dealt to p1 this turn are prevented.
+scenario a-real-shield-of-a-player-is-paid-with-a-counter-and-stops-two-damage
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle ac9c81a1-f444-4051-b309-f1af1b5df12a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+card p1 battlefield "Card A" as @m
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 2 target p1
+p1 choose @b
+[expect]
+counter @b -1/-1 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+stack 0
+life p1 40
+counter @m -1/-1 0

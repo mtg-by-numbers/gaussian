@@ -247,10 +247,13 @@ pub(crate) fn play_cards(
     let f = match (&linked, &x.set) {
         (Some((_, rest)), _) => rest,
         (None, ObjSet::Zone { filter, .. }) => filter,
-        (None, ObjSet::Top(_)) => &Filter::Any,
+        (None, ObjSet::Top(_) | ObjSet::Without(..)) => &Filter::Any,
         _ => return Err("engine:play cards set".into()),
     };
     cast_among(x, may, f, c, t, |card, reg, c, t| {
+        if let ObjSet::Without(all, those) = &x.set {
+            return crate::routine::each_obj::without_into(all, those, reg, c, t);
+        }
         let mut set = x.set.clone();
         if let ObjSet::Zone { filter, .. } = &mut set {
             *filter = match linked {

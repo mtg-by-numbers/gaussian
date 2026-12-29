@@ -1,0 +1,26 @@
+# c673b7b0: the only cards of the subtype are on the battlefield, so the ability can not be activated.
+scenario a-real-cost-of-a-card-in-a-graveyard-is-not-offered-without-one
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle c673b7b0-c1e7-4bcd-8fe0-66d83f22ecb9
+def "Card B" oracle 2091eb7e-2357-4ef8-b15e-1e6f82176340
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 graveyard "Card C" as @no
+card p1 battlefield "Card B" as @x
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {B}{G}
+turn p1 main1
+priority p1
+
+[actions]
+[expect]
+not-offered activate @a

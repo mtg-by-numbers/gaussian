@@ -63,7 +63,7 @@ mod discard;
 mod discard_this_way;
 mod divided;
 mod draw_up_to;
-mod each_obj;
+pub(crate) mod each_obj;
 mod each_object;
 mod emblem;
 mod entering;

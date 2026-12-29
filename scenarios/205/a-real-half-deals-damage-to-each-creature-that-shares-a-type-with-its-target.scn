@@ -1,0 +1,43 @@
+# Two bears of two names share a type and take the damage, whoever controls them. A cat does not, though
+# it would die of it, and the kindred enchantment is no creature.
+scenario a-real-half-deals-damage-to-each-creature-that-shares-a-type-with-its-target
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag oracle multiplayer type damage split target
+def "Stand-in Halves" oracle 21591447-c045-4317-8d0e-705627aa157b
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Kin Tide" oracle a931b609-1486-447b-9479-61a45d64f2ef
+
+[setup]
+card p1 hand "Stand-in Halves" as @x
+card p1 battlefield "Ash Bear" as @m
+card p2 battlefield "Plain Bear" as @b
+card p3 battlefield "Ash Bear" as @n
+card p2 battlefield "Plain Cat" as @c
+card p4 battlefield "Kin Tide" as @e
+mana p1 {2}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x face 2 as half target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @b graveyard
+zone @m graveyard
+zone @n graveyard
+zone @c battlefield
+zone @e battlefield

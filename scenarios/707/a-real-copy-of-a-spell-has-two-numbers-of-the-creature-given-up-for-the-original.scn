@@ -1,0 +1,51 @@
+# Four seats. Oracle id 6a5ce1b0-ac78-4a74-9eb7-4064e1687bf1: a copy has both numbers of the creature given up for the
+# original (CR 707.10, 400.7j): a 3/5 as it was sacrificed, so each of the two draws 3 cards and gains 5 life.
+scenario a-real-copy-of-a-spell-has-two-numbers-of-the-creature-given-up-for-the-original
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag cost sacrifice copy draw life oracle multiplayer
+def "Rich Feast" oracle 6a5ce1b0-ac78-4a74-9eb7-4064e1687bf1
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Stand-in Echo" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Rich Feast" as @x
+card p1 hand "Stand-in Echo" as @e
+card p1 battlefield "Grey Howler" as @wolf counter +1/+1 1
+mana p1 {2}{G}{G}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x sacrifice @wolf
+p1 cast @e target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x stack
+count p1 hand 3
+life p1 45
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+count p1 hand 6
+life p1 50

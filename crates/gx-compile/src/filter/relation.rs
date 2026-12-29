@@ -10,7 +10,7 @@
 //! resolving object (CR 608.2b), so "a land other than target 0" compiles there.
 
 use gx_ir::effect::Target;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, SetProp, SharedProp};
+use gx_ir::filter::{Filter, ObjRef, Relation, SetProp, SharedProp};
 use gx_ir::value::Value;
 use gx_prog::filter::host_ref::{SHARES_SET, of, share, shares as shares_value};
 use gx_prog::filter::operand::kind;
@@ -127,10 +127,13 @@ pub(crate) fn held(f: &Filter) -> Result<Option<ObjRef>, Refusal> {
         | ObjRef::Manifested(_)
         | ObjRef::Exiled(_)
         | ObjRef::Returned(_)
+        | ObjRef::Moved(_)
         | ObjRef::Picked(_) => Some(*o),
         _ => None,
     };
     match f {
+        // CR 205.3m, 608.2c: no context holds a target's creature types, so its register is read.
+        Filter::SharesWith(SharedProp::CreatureTypes, o @ ObjRef::Target(_)) => Ok(Some(*o)),
         Filter::SharesNameWith(o) | Filter::SharesWith(_, o) => Ok(one(o)),
         Filter::Not(x) => held(x),
         Filter::AllOf(v) | Filter::AnyOf(v) => {
@@ -159,18 +162,22 @@ fn in_common(property: u8, o: ObjRef, at: Option<(ObjRef, u8)>, site: Site) -> O
     (site == Site::Routine).then_some(Lit::Atom(atom::HOST_REF, cmp::EQ, value))
 }
 
-/// The atom of a filter that asks for something in common with another object. `at`: the object the
-/// routine holds in a register ([`held`]).
+/// The atom of a filter that asks for something in common with another object: one the routine holds
+/// in a register among them ([`held`]).
 pub(super) fn shares(
     f: &Filter,
-    neg: bool,
-    site: Site,
-    at: Option<(ObjRef, u8)>,
+    (neg, site): (bool, Site),
+    st: &Subtypes,
+    sx: &Scratch<'_>,
 ) -> Result<Lit, Refusal> {
+    if matches!(f, Filter::SharesWithSet(..) | Filter::SharesWithOther(..)) {
+        return with_set(f, (neg, site), st, sx);
+    }
     let property = match f {
         Filter::SharesNameWith(o) => Some((share::NAME, *o)),
         Filter::SharesWith(SharedProp::Colours, o) => Some((share::COLOUR, *o)),
         Filter::SharesWith(SharedProp::CardTypes, o) => Some((share::CARD_TYPE, *o)),
+        Filter::SharesWith(SharedProp::PermanentTypes, o) => Some((share::PERMANENT_TYPE, *o)),
         // The event object's creature types have a value of their own.
         Filter::SharesWith(SharedProp::CreatureTypes, o) if *o != ObjRef::EventSubject => {
             Some((share::CREATURE_TYPE, *o))
@@ -178,7 +185,7 @@ pub(super) fn shares(
         _ => None,
     };
     let own_name = matches!(f, Filter::SharesNameWith(ObjRef::EventSubject));
-    let lit = property.and_then(|(p, o)| in_common(p, o, at, site));
+    let lit = property.and_then(|(p, o)| in_common(p, o, sx.held, site));
     if let Some(lit) = lit.filter(|_| !neg && !own_name) {
         return Ok(lit);
     }
@@ -219,7 +226,7 @@ fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
 fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let kind = match p {
         SharedProp::Colours => atom::SHARES_COLOUR,
-        SharedProp::CardTypes => atom::SHARES_TYPE,
+        SharedProp::CardTypes | SharedProp::PermanentTypes => atom::SHARES_TYPE,
         // CR 205.3m, 608.2h: a creature type shared with the source's host, now or last known.
         SharedProp::CreatureTypes => {
             return match o {
@@ -245,25 +252,33 @@ fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, R
             };
         }
     };
+    let of = match p {
+        SharedProp::PermanentTypes => atom::OF_PERMANENT_TYPE,
+        _ => 0,
+    };
     match o {
         _ if neg => Err("engine:filter does not share".into()),
         ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
-            Ok(Lit::Atom(kind, cmp::EQ, i16::from(i)))
+            Ok(Lit::Atom(kind, cmp::EQ, i16::from(i) | of))
         }
         _ => Err("engine:filter shares with".into()),
     }
 }
 
-/// "Shares `p` with an object of `set`" (CR 109.3): the `SHARES_SET` atom and the set as the filter's
-/// one [`kind::SET`] operand, a packed count. Read where the engine asks for each candidate: a
+/// `f`, "shares a property with an object of a set", or with another one than itself (CR 109.3): the
+/// `SHARES_SET` atom and the set as the filter's one [`kind::SET`] operand, a packed count. Read where the engine asks for each candidate: a
 /// routine's own instructions and a target.
-pub(super) fn with_set(
-    p: SetProp,
-    set: &ObjSet,
+fn with_set(
+    f: &Filter,
     (neg, site): (bool, Site),
     st: &Subtypes,
     sx: &Scratch<'_>,
 ) -> Result<Lit, Refusal> {
+    let (p, set, reg) = match f {
+        Filter::SharesWithSet(p, set) => (p, set, 0),
+        Filter::SharesWithOther(p, set) => (p, set, kind::OTHERS),
+        _ => return Err("compile:filter literal".into()),
+    };
     let asked = matches!(
         site,
         Site::Routine | Site::SpellTarget | Site::TriggerTarget
@@ -271,7 +286,7 @@ pub(super) fn with_set(
     if !asked {
         return Err("engine:filter shares with a set".into());
     }
-    let (arg, ext) = crate::count::packed(&Value::Count(Box::new(set.clone())), st)
+    let (arg, ext) = crate::count::packed(&Value::Count(set.clone()), st)
         .filter(|(a, _)| a & crate::count::COUNT_HAND == 0)
         .ok_or("engine:filter shares with a set")?;
     let prop = match p {
@@ -284,7 +299,7 @@ pub(super) fn with_set(
     let o = Operand {
         kind: kind::SET,
         prop,
-        reg: 0,
+        reg,
         arg,
         ext,
     };
@@ -318,7 +333,9 @@ fn alike(p: SharedProp, first: u8, none: bool, site: Site) -> Result<Lit, Refusa
     let of = match p {
         SharedProp::CardTypes => 0,
         SharedProp::CreatureTypes => atom::OF_CREATURE_TYPE,
-        SharedProp::Colours => return Err("engine:filter targets alike".into()),
+        SharedProp::Colours | SharedProp::PermanentTypes => {
+            return Err("engine:filter targets alike".into());
+        }
     };
     if site == Site::Routine || usize::from(first) >= MAX_TARGET_REFS {
         return Err("engine:filter targets alike".into());

@@ -30,6 +30,10 @@ group! {
     /// A copy of a card that is cast is not written down, as a copy put straight onto the stack
     /// is not (wrong, CR 707.12).
     CastCopyReadsUncast,
+    /// "This spell has flash as long as" lets it be cast so at any time (wrong, CR 601.3d).
+    FlashWhileIsAlways,
+    /// Such a spell has no flash on the stack (wrong, CR 702.8a).
+    OwnFlashNotOnTheStack,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -109,6 +113,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.12"],
         &["a-real-cast-copy-of-a-card-was-cast"],
     ),
+    (
+        M::FlashWhileIsAlways,
+        &["601.3d"],
+        &[
+            "a-real-sorcery-has-flash-while-its-player-controls-a-merfolk",
+            "a-real-sorcery-has-flash-after-a-crime-of-its-player",
+            "a-real-creature-has-flash-while-its-player-controls-a-desert",
+            "a-real-aura-has-flash-while-its-player-controls-a-spirit",
+        ],
+    ),
+    (
+        M::OwnFlashNotOnTheStack,
+        &["601.3d"],
+        &[
+            "a-real-sorcery-has-flash-while-its-player-controls-a-merfolk",
+            "a-real-creature-has-flash-while-its-player-controls-a-desert",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -121,6 +143,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::WasCastTrueWhenPut, "gx-view::chars::subtype"),
     (M::WasCastNotNoted, "gx-core::control::cast::origin::rebound"),
     (M::CastCopyReadsUncast, "gx-core::control::cast::origin::rebound"),
+    (M::FlashWhileIsAlways, "gx-front::lower::casting::when"),
+    (M::OwnFlashNotOnTheStack, "gx-bench::real::statics"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -135,5 +159,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::NotCastFromHandAcceptsCopy => Some("not-cast-from-hand-accepts-copy"),
         M::AnotherCastCountsItself => Some("another-cast-counts-itself"),
         M::CastWhileAskedAgain => Some("cast-while-asked-again"),
+        M::FlashWhileIsAlways => Some("flash-while-is-always"),
+        M::OwnFlashNotOnTheStack => Some("own-flash-not-on-the-stack"),
     }
 }

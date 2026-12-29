@@ -70,7 +70,9 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
         return Some(crate::routine::play_shown::cast(r, x, true, c, t));
     }
     match x.set {
-        ObjSet::Zone { .. } => Some(crate::effects::play_cards(x, true, c, t)),
+        ObjSet::Zone { .. } | ObjSet::Without(..) => {
+            Some(crate::effects::play_cards(x, true, c, t))
+        }
         ObjSet::Top(_) if x.count != u8::MAX => Some(crate::effects::play_cards(x, true, c, t)),
         ObjSet::One(
             ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source | ObjRef::GrantingObject,

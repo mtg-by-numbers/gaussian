@@ -1,0 +1,70 @@
+# CR 603.3 (ruling 2024-11-08): a real {1}{B}{G} 3/3 Human Warrior
+# (Oracle id 602132c2-8ee8-41f8-bfac-cb17d32203f5) triggers whenever it attacks
+# or blocks to create a Food artifact token. In a four-seat game p1 first
+# blocks p2's 2/2 creature on p2's turn to create one Food token, then on p1's
+# turn attacks p3 to create a second Food token.
+scenario real-precon-attack-block-food-602132c2-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger token combat multiplayer
+def "Stand-in Forager" oracle 602132c2-8ee8-41f8-bfac-cb17d32203f5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Forager" as @forager
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @bear p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @forager @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 1 artifact
+token @f1 "Food"
+subtype @f1 Food
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @forager p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+tokens p1 2 artifact
+token @f2 "Food"
+subtype @f2 Food
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p3 37
+life p1 40
+zone @forager battlefield

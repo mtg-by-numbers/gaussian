@@ -24,6 +24,8 @@
 //! object word (#4344), and an activated or a triggered ability's too (a trigger's picks:
 //! `gx-core::control::trigger::run`). The count's flags say how many picks the run holds:
 //!
+//! "Any target" (CR 115.4) is such a word too, when all that is done to its picks is damage (`gathers`).
+//!
 //! | Word | `min_x` | `max_x` | Picks (CR) |
 //! |---|---|---|---|
 //! | "X target" | yes | yes | exactly X (601.2c, 107.3a) |
@@ -43,8 +45,8 @@ use crate::lower::lanes::m1_t4_read::{in_event, names};
 use crate::lower::total_word::{Shared, Var, total_of, variable, variable_with};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{
-    Body, Destination, Effect, KeywordAct, Recipient, Target, TargetCount, TargetForm, TargetTotal,
-    TotalCap, TotalProp,
+    Body, Destination, Effect, KeywordAct, Recipient, Target, TargetBase, TargetCount, TargetForm,
+    TargetKind, TargetTotal, TotalCap, TotalProp,
 };
 use gx_ir::filter::{Filter, ObjSet, Relation};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -64,9 +66,13 @@ pub(in crate::lower) fn word(t: &Value, p: i64) -> Option<(bool, bool)> {
         Var::UpToX => (false, true),
         Var::Any => (false, false),
     };
-    (t.get("kind").and_then(|k| k.get("Object")).is_some()
-        && t.get("slot").and_then(Value::int) == Some(p))
-    .then_some((min_x, max_x))
+    (names_objects(t) && t.get("slot").and_then(Value::int) == Some(p)).then_some((min_x, max_x))
+}
+
+/// Whether the spec `t` names objects, or objects and players ("any target", CR 115.4).
+fn names_objects(t: &Value) -> bool {
+    let kind = t.get("kind");
+    kind.is_some_and(|k| k.get("Object").is_some() || k.str() == Some("DamageRecipient"))
 }
 
 /// Replaces each reference to the word (slot `p`) in `v` with the run word's mark.
@@ -84,7 +90,14 @@ pub(in crate::lower) fn rewrite(v: &mut Value, p: i64) {
     }
     match v {
         Value::Arr(a) => a.iter_mut().for_each(|x| rewrite(x, p)),
-        Value::Obj(o) => o.iter_mut().for_each(|(_, x)| rewrite(x, p)),
+        Value::Obj(o) => o.iter_mut().for_each(|(k, x)| {
+            // The recipients of damage dealt to "any target" are the bare word (CR 115.4), not a set of objects.
+            let bare = k == "recipients" && x.get("kind").and_then(Value::str) == Some("Targets");
+            rewrite(x, p);
+            if bare && x.get(RUN).is_some() {
+                *x = node("Objects", core::mem::replace(x, Value::Null));
+            }
+        }),
         _ => {}
     }
 }
@@ -397,6 +410,10 @@ fn supported(b: &Body, p: u8) -> bool {
 /// mode's of a modal spell whose last word it is (CR 700.2c; `modeword::run_mode`).
 pub(in crate::lower) fn gathers(effects: &[Effect], t: Option<&Target>, p: u8) -> bool {
     let own = t.is_some_and(|t| owned(&t.filter, p));
+    // CR 115.4, 120.1: of what a word that names players too can be told, only damage is.
+    let any = t.is_some_and(|t| matches!(t.kind, TargetKind::UpTo(TargetBase::Any, _)));
+    let deals = |e: &Effect| matches!(e, Effect::Damage { .. } | Effect::DamageFrom { .. });
+    let on_word = |e: &Effect, own: bool, p: u8| on_word(e, own, p) && (!any || deals(e));
     effects.iter().any(|e| on_word(e, own, p))
         && effects.iter().all(|e| on_word(e, own, p) || beside(e, p))
 }
@@ -700,7 +717,7 @@ fn one_of(t: &Value, i: usize, how: &str) -> bool {
 fn read_word(t: &Value, p: i64) -> Option<(bool, bool)> {
     let exact = t.get("count")?.get("Exactly").is_some();
     ((exact || t.get("count")?.get("UpTo").is_some())
-        && t.get("kind").and_then(|k| k.get("Object")).is_some()
+        && names_objects(t)
         && t.get("slot").and_then(Value::int) == Some(p)
         && plain(t, &["chooser", "constraints", "distribute"]))
     .then_some((exact, false))

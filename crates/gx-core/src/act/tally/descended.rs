@@ -2,10 +2,7 @@
 //! `DESCENDED`, id 18), written for a program that reads it.
 
 use super::{EmitStore, Pre, zone};
-use gx_prog::subtype_kinds::ty::{ARTIFACT, BATTLE, CREATURE, ENCHANTMENT, LAND, PLANESWALKER};
-
-/// Card types a permanent card has on its printed front (CR 110.4, 700.11).
-const PERMANENT_TYPES: u16 = ARTIFACT | BATTLE | CREATURE | ENCHANTMENT | LAND | PLANESWALKER;
+use gx_prog::filter::atom::PERMANENT_TYPES;
 
 /// CR 700.11: a card whose printed front is a permanent card, put into a
 /// graveyard from another zone, counts for the graveyard's owner. A token or
@@ -30,7 +27,7 @@ pub(super) fn tally<G: EmitStore>(
     // Engine point: a token is counted as a card.
     let not_card = s.status & (zone::status::TOKEN | zone::status::COPY) != 0
         && !gx_state::mutant::on("descended-counts-tokens");
-    if not_card || prog.face(s.card, 0).types & PERMANENT_TYPES == 0 {
+    if not_card || prog.face(s.card, 0).types & PERMANENT_TYPES as u16 == 0 {
         return;
     }
     // A graveyard zone `3 * seat + 2` is its owner's (CR 404.1).

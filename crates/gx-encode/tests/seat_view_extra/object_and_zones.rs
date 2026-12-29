@@ -267,6 +267,11 @@ fn object_extra_classifies_stack_objects_and_redacts_face_down_spell() {
     assert_eq!(fd_owner.stack_ability, 0);
     assert_eq!(card_at_1(&v1), Some((true, 105)));
     assert_eq!(fd_owner.cast_x, 2);
+
+    // CR 107.1b: a cost that took a creature of power -1 recorded that number, seen as 0.
+    g.slots[2].cast_x = (-1i16).cast_unsigned();
+    let v0 = SeatView::new(Board::new(&mut *g, None), 0);
+    assert_eq!(v0.object_extra(4).expect("ability").cast_x, 0);
 }
 
 #[test]

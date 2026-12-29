@@ -1,0 +1,51 @@
+# CR 601.3d, 700.13: in the upkeep of p2 the sorcery of p1 may not be cast until p1 has committed a crime this turn, a spell that
+# targets an opponent. The spell needs not have resolved.
+scenario a-real-sorcery-has-flash-after-a-crime-of-its-player
+cites 601.3d
+source cr-rule 601.3d
+seats 4
+format commander
+tag flash cast crime oracle multiplayer
+def "Loud Loan" oracle 4f815ca4-0197-48c7-bfa2-5eb937c615e6
+def "Red Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Loud Loan" as @ride
+card p1 hand "Red Dart" as @bolt
+card p2 battlefield "Plain Bear" as @bear
+mana p1 {R}{2}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered cast @ride
+
+[actions]
+p1 cast @bolt target p2
+
+[expect]
+zone @bolt stack
+offered cast @ride
+
+[actions]
+p1 cast @ride target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @bear p1
+has-keyword @bear haste
+zone @bolt stack

@@ -1,0 +1,87 @@
+# Four seats. CR 603.3, 122.1a: a real {2}{G} hideaway enchantment (Oracle id
+# 117d89b2-b4c0-4421-a631-37810c0e0969) triggers at the beginning of combat on
+# its controller's turn to put a +1/+1 counter on target creature they control and
+# then, if they control a creature with power 7 or greater, lets them play the
+# exiled card without paying its mana cost. Putting the counter on a 6/4 creature
+# raises its power to 7 immediately, enabling the free cast of the exiled {7}{G}
+# creature with zero mana in pool.
+scenario real-precon-combat-counter-and-hideaway-free-cast-117d89b2-a1
+cites 603.3 122.1a
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle hideaway trigger counter free-cast multiplayer
+def "Stand-in Hideaway" oracle 117d89b2-b4c0-4421-a631-37810c0e0969
+def "Stand-in BigWurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in HugeWurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 hand "Stand-in Hideaway" as @hide
+card p1 battlefield "Stand-in BigWurm" as @wurm
+card p1 library "Stand-in HugeWurm" as @hidden
+card p1 library "Stand-in Bear" x 4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hide
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @hidden
+
+[expect]
+zone @hidden exile
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @wurm
+
+[actions]
+p1 choose target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @wurm +1/+1 1
+power @wurm 7
+toughness @wurm 5
+decision p1 choose
+offered choose @hidden
+offered choose done
+
+[actions]
+p1 choose @hidden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hidden battlefield
+count p1 exile 0
+power @hidden 7
+toughness @hidden 6

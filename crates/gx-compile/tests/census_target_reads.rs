@@ -122,6 +122,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::Manifested(_)
         | ObjRef::Exiled(_)
         | ObjRef::Returned(_)
+        | ObjRef::Moved(_)
         | ObjRef::Picked(_) => {}
     }
 }
@@ -281,6 +282,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
         | Filter::SharesWithSet(..)
+        | Filter::SharesWithOther(..)
         | Filter::Transformed
         | Filter::FaceDown
         | Filter::Unblocked
@@ -383,7 +385,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             Expr::Of(_, o)
             | Expr::CountersOn(_, o)
-            | Expr::CrewedBy(o)
+            | Expr::CrewedBy(o) | Expr::Devoured(o)
             | Expr::ManaSpent(o, _)
             | Expr::ManaSpentColours(o)
             | Expr::ManaSpentMaxColour(o) => {

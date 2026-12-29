@@ -303,6 +303,8 @@ pub(in crate::control::cast) fn designate_alt<
     let slot = cx.g.regions().slots.get(usize::from(o.slot));
     let cost = slot.map_or(0, |s| match s.cast_as {
         MADNESS => alt::MADNESS,
+        // Engine point (CR 601.3): wrong, a cast by its own permission leaves no mark.
+        super::YARD if !gx_state::mutant::on("own-yard-cast-not-marked") => alt::OWN_YARD,
         _ => cost_of(prog, s.card, s.face),
     });
     let cost = if cost == 0 && foretell::was(cx.g, o) {

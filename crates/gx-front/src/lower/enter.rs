@@ -959,7 +959,7 @@ fn counter_choice(a: &Value) -> Result<CounterChoice, Refusal> {
 
 /// A counter kind (CR 122.1), as `PutCounters` reads it: `±1/±1` and the
 /// named kinds the counter lowering knows (`lower::counter::kind`).
-fn counter(k: &Value) -> Result<Counter, Refusal> {
+pub(super) fn counter(k: &Value) -> Result<Counter, Refusal> {
     super::counter::object_kind(k)
 }
 

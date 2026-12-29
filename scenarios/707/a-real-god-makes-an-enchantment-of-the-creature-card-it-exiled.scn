@@ -1,0 +1,73 @@
+# Four seats. Oracle id 11329dd8-b10b-4659-b747-fbdbecf16308: the Cleric dies and p1 exiles its card: the token is a copy
+# that is an enchantment and no creature (CR 707.9a), and its own ability triggers as it enters. For the Goblin p1 says no,
+# and it stays in the graveyard.
+scenario a-real-god-makes-an-enchantment-of-the-creature-card-it-exiled
+cites 707.9 400.7j
+source cr-rule 707.9
+seats 4
+format commander
+tag copy token exile trigger dies oracle multiplayer
+def "Bone Lord" oracle 11329dd8-b10b-4659-b747-fbdbecf16308
+def "Kind Cleric" oracle 1050f029-60d4-4769-b39f-9100c949a822
+def "Quick Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Quick Jolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Bone Lord" as @s
+card p1 battlefield "Kind Cleric" as @c
+card p1 battlefield "Quick Raider" as @j
+card p1 hand "Quick Jolt" as @b1
+card p1 hand "Quick Jolt" as @b2
+await-copy @t @c
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @c exile
+tokens p1 1 enchantment
+tokens p1 0 creature
+zone @t battlefield
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+
+[actions]
+p1 cast @b2 target @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+zone @j graveyard
+tokens p1 1
+life p1 43

@@ -27,6 +27,8 @@ group! {
     HarmonizeTapMakesMana,
     /// A target whose tax only the tapped creature's power pays is not offered (CR 702.180a).
     HarmonizeTargetIgnoresTap,
+    /// A copy of a spell was cast as the spell was: it escaped or was foretold too (CR 707.10, 702.138b, 702.143c).
+    CopyWasCastToo,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +42,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HarmonizeReducesNothing, "harmonize-tap-reduces-nothing"),
     (M::HarmonizeTapMakesMana, "harmonize-tap-makes-mana"),
     (M::HarmonizeTargetIgnoresTap, "harmonize-target-ignores-tap"),
+    (M::CopyWasCastToo, "copy-was-cast-too"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -110,6 +113,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.180a"],
         &["a-real-harmonize-spell-can-target-what-the-tapped-creature-pays-the-tax-of"],
     ),
+    (
+        M::CopyWasCastToo,
+        &["707.10", "702.143c"],
+        &[
+            "a-real-copy-of-an-escaped-creature-spell-did-not-escape",
+            "a-real-copy-of-a-titan-that-escaped-is-sacrificed",
+            "a-real-instant-looks-at-two-cards-only-if-it-was-foretold",
+            "a-real-copy-of-a-spell-cast-from-a-graveyard-by-its-own-permission-gets-no-counter",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -123,4 +136,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HarmonizeReducesNothing, "gx-core::control::cast::origin"),
     (M::HarmonizeTapMakesMana, "gx-core::control::cast::origin"),
     (M::HarmonizeTargetIgnoresTap, "gx-core::control::cast::origin"),
+    (M::CopyWasCastToo, "gx-state::facts"),
 ];

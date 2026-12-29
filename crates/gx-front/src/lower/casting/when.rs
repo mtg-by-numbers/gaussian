@@ -8,6 +8,7 @@
 //! | `Require` of a part of the turn ([`period::window`]) | `Casting::OnlyCombatWindow` | 500.1, 506.8 |
 //! | `Require` of any other condition | `Casting::OnlyIf`, the condition by `flow::condition` | 601.3 |
 //! | `If { condition, rule }` | `Casting::If`, the condition by `flow::condition` and the rule by [`super::ability`] | 601.2f, 118.7 |
+//! | `FlashIf(condition)` ([`flash_while`]) | `Casting::If` of `FlashFor` of nothing, and a static that gives the card flash | 601.3d, 702.8a |
 //! | such a condition `TargetsMatch` of the spell itself | `Cond::Is(Target(0), filter)`; the program refuses a spell with another target count | 601.2c |
 //!
 //! A rule the family does not lower refuses `shape:conditional cast cost`.
@@ -18,6 +19,7 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, filter, flow, kind, period, shape};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
+use gx_ir::flow::Cond;
 
 /// The value of a field, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -137,6 +139,31 @@ pub(super) fn conditional(x: &Value) -> Result<Casting, Refusal> {
         Some(Ok(_)) | None => return Err(bad()),
     };
     Ok(Casting::If(Box::new(cond), rule))
+}
+
+/// "This spell has flash as long as [condition]" (CR 702.8a, 601.3d): the permission to cast it then, and
+/// the flash the spell has on the stack while the condition holds, which other abilities can ask for.
+/// `None` for any other ability.
+pub(in crate::lower) fn flash_while(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    if kind(a) != Some("FlashIf") {
+        return None;
+    }
+    Some(flow::condition(args(a)).and_then(|c| {
+        // Wrong compile (CR 601.3d): the condition is never asked for the cast.
+        let c = match crate::toggle::on("flash-while-is-always") {
+            true => Cond::Any(vec![c.clone(), Cond::Not(Box::new(c))]),
+            false => c,
+        };
+        let cast = Casting::If(Box::new(c), Box::new(Casting::FlashFor(Vec::new())));
+        Ok(vec![
+            Ability::Casting(Box::new(cast)),
+            crate::lower::statics::own_flash(args(a))?,
+        ])
+    }))
 }
 
 /// Whether `rule` is a flash permission with no added cost (CR 601.3d), which means something

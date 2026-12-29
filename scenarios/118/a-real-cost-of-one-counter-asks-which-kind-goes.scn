@@ -1,0 +1,43 @@
+# eb25920a costs one counter. With two kinds on it its player says which; with one kind nothing is asked
+# (CR 601.2h, 602.2b).
+scenario a-real-cost-of-one-counter-asks-which-kind-goes
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost counters oracle multiplayer
+def "Card A" oracle eb25920a-3162-4838-b092-09cbd43332fd
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 1 counter shield 2
+card p2 battlefield "Card B" as @v
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a target @v
+[expect]
+decision p1 choose
+offered choose shield
+offered choose +1/+1
+[actions]
+p1 choose +1/+1
+[expect]
+counter @a +1/+1 0
+counter @a shield 2
+decision p1 priority
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @a target @v
+[expect]
+decision p1 priority
+counter @a shield 1

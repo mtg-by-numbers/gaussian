@@ -602,11 +602,10 @@ fn price(p: &gx_ir::enter::Price, st: &Subtypes) -> Result<Price, Refusal> {
     use gx_prog::enter::price;
     use gx_prog::part::{self, Takes};
     let part = match &p.part {
-        CostPart::RevealCards { count, filter } => gx_prog::spell::Leg {
-            kind: part::REVEAL,
-            n: count.map_or(0, u16::from),
-            filter: crate::filter::compile(filter, Site::Other, st)?,
-        },
+        CostPart::RevealCards {
+            count: None,
+            filter,
+        } => crate::layout::parts::reveal_leg(0, filter, st)?,
         other => crate::layout::parts::leg(other, st)?,
     };
     let of = part::of(part.kind);

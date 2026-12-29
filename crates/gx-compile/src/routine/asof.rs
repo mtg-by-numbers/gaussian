@@ -122,6 +122,7 @@ fn decide(what: ObjRef, read: Read, (before, start): (u8, u8)) -> AsOf {
         | ObjRef::Manifested(_)
         | ObjRef::Exiled(_)
         | ObjRef::Returned(_)
+        | ObjRef::Moved(_)
         | ObjRef::Picked(_) => AsOf::After,
     }
 }

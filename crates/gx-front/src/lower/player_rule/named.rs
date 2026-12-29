@@ -74,7 +74,9 @@ fn permission(a: &Value) -> Option<&Value> {
     };
     let cards = p.get("cards")?;
     let named = match from.as_str() {
-        "Exile" => cards_of(cards).is_some() || one_set(cards) || own_card(cards),
+        "Exile" => {
+            cards_of(cards).is_some() || one_set(cards) || own_card(cards) || among_exiled(cards)
+        }
         "Graveyard" => target(cards) || own_card(cards) || exiles(p) && one_set(cards),
         _ => false,
     };
@@ -101,6 +103,29 @@ fn own_card(cards: &Value) -> bool {
 /// a set an earlier instruction kept (`lanes::pick_set`), or those of it that are still in exile.
 fn one_set(cards: &Value) -> bool {
     matches!(kind(cards), Some("InZone" | KEPT_SET | KEPT_WHERE))
+}
+
+/// The member that [`one_form`] gives a set it leaves as it is.
+const AS_IT_IS: &str = "as it is";
+
+/// Whether `cards` are those among the cards in exile that an earlier instruction put there and that pass
+/// the other tests, which the reader of sets takes as they are (`lower::results`).
+fn among_exiled(cards: &Value) -> bool {
+    let z = args(cards);
+    let f = z.get("filter").unwrap_or(&Value::Null);
+    let all = match kind(f) {
+        Some("AllOf") => args(f).arr().unwrap_or(&[]),
+        _ => std::slice::from_ref(f),
+    };
+    let put = |x: &Value| {
+        kind(x) == Some("InSet") && matches!(kind(args(x)), Some("Earlier" | "Transition"))
+    };
+    kind(cards) == Some("Zone")
+        && z.get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            == Some("Exile")
+        && all.iter().any(put)
 }
 
 /// The one player the effect is about.
@@ -348,9 +373,14 @@ fn any(v: &Value, all: &Value, hides: bool) -> bool {
                 d,
                 Some("EndOfTurn" | "UntilEndOfNextTurn" | "WhileExiled" | "WhileAnyExiled")
             );
-            p.get("cards")
-                .and_then(cards_of)
-                .is_some_and(|r| hides || wants(args(v), p) || lasts && from_elsewhere(all, r))
+            let cards = p.get("cards");
+            cards.and_then(cards_of).map_or_else(
+                || {
+                    cards.is_some_and(|c| among_exiled(c) && c.get(AS_IT_IS).is_none())
+                        && wants(args(v), p)
+                },
+                |r| hides || wants(args(v), p) || lasts && from_elsewhere(all, r),
+            )
         });
     own || match v {
         Value::Obj(m) => m.iter().any(|(_, x)| any(x, all, hides)),
@@ -376,9 +406,11 @@ fn one_form(v: &Value) -> Value {
     if kind(v) == Some("PlayerRule")
         && let Some(("PlayPermission", p)) = only(args(v))
         && let Some(cards) = p.get("cards")
-        && let Some(r) = cards_of(cards)
+        && let Some(set) = cards_of(cards)
+            .map(in_exile)
+            .or_else(|| among_exiled(cards).then(|| with(cards, AS_IT_IS, Value::Bool(true))))
     {
-        let p = with(p, "cards", in_exile(r));
+        let p = with(p, "cards", set);
         return with(v, "args", Value::Obj(vec![("PlayPermission".into(), p)]));
     }
     match v {
@@ -396,7 +428,9 @@ fn credit(v: &Value) {
             "CR 611.2a: each permission is lowered as an effect of its own",
         );
     }
-    if let Some(cards) = v.get("PlayPermission").and_then(|p| p.get("cards")) {
+    let cards = v.get("PlayPermission").and_then(|p| p.get("cards"));
+    // The tests of those that are not each card the move exiled are read as the set they are.
+    if let Some(cards) = cards.filter(|c| !among_exiled(c) || cards_of(c).is_some()) {
         fields::consume(cards, "CR 400.7: the cards the move put into exile");
     }
     if let Some(look) = v.get("Visibility") {
@@ -544,9 +578,19 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
         }
         // Each card's permission ends as it leaves, whether or not another stays.
         ("WhileExiled" | "WhileAnyExiled", x) => {
-            let r = moved(x).or_else(|| moved(args(x).get("objects")?))?;
-            let own = cards_of(cards).or_else(|| moved(args(cards).get("objects")?))?;
-            (r == own).then_some(match exiler_attacked(p) {
+            let same = || {
+                let r = moved(x).or_else(|| moved(args(x).get("objects")?))?;
+                let own = cards_of(cards).or_else(|| moved(args(cards).get("objects")?))?;
+                Some(r == own)
+            };
+            // Or the cards a player picked, which a set keeps (`lanes::pick_set`).
+            let picked = |v| (kind(v) == Some(KEPT_SET)).then(|| args(v).int()).flatten();
+            let kept = picked(x).is_some() && picked(x) == picked(cards);
+            // Wrong lowering (scenario mutant `PickedPermissionThisTurn`, CR 611.2a).
+            if kept && crate::toggle::on("picked-permission-this-turn") {
+                return Some(GrantUntil::EndOfTurn);
+            }
+            (kept || same()?).then_some(match exiler_attacked(p) {
                 true => GrantUntil::TurnsExilerAttacked,
                 false => GrantUntil::WhileThere,
             })
@@ -611,7 +655,7 @@ pub(super) fn effect(a: &Value) -> Option<Result<Effect, Refusal>> {
     }
     let p = permission(a).filter(|p| {
         p.get("cards")
-            .is_some_and(|c| one_set(c) || own_card(c) || target(c))
+            .is_some_and(|c| one_set(c) || own_card(c) || target(c) || c.get(AS_IT_IS).is_some())
     })?;
     Some(grant(a, p))
 }
@@ -686,6 +730,8 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
     let cards = match set(p.get("cards").ok_or_else(deny)?)? {
         ObjSet::One(ObjRef::Source) if exile => ObjSet::One(ObjRef::SourceBecame),
+        // Wrong lowering (scenario mutant `AmongExiledIsEach`, CR 608.2c).
+        ObjSet::MovedWhere(k, _) if crate::toggle::on("among-exiled-is-each") => ObjSet::Moved(k),
         s @ (ObjSet::MovedWhere(..)
         | ObjSet::Moved(_)
         | ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => s,

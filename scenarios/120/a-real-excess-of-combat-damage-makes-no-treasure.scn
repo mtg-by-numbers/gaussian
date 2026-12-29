@@ -1,0 +1,44 @@
+# Four seats. A 5/6 creature of p1 is blocked by a 2/2 of p2: the excess damage is combat damage, and 59322432 speaks of
+# other damage.
+scenario a-real-excess-of-combat-damage-makes-no-treasure
+cites 120.10
+source cr-rule 120.10
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Boat" oracle 59322432-591a-4e8d-aff5-12ca1feb1028
+def "Card Brute" oracle 490df8a0-182a-40b8-a36e-f2666fa7c7fa
+
+[setup]
+card p1 battlefield "Card Boat" as @v
+card p2 battlefield "Card Bear" as @b2
+card p1 battlefield "Card Brute" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b2 @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 graveyard
+stack 0
+tokens p1 0 artifact

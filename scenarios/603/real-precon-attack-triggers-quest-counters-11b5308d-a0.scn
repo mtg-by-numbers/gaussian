@@ -1,0 +1,81 @@
+# Four seats. CR 603.3, 508.1m, 603.5 (ruling 2009-10-01): a real {2}{G}
+# enchantment (Oracle id 11b5308d-5bc0-4782-875f-a28be36e665d) triggers once per
+# attacking creature its controller controls to optionally put a quest counter on
+# it, and gives its controller's creatures +5/+5 once it has seven or more quest
+# counters. Starting at five quest counters, attacking with three 2/2 creatures
+# puts three triggers on the stack; accepting two and declining the third brings
+# it to exactly seven quest counters, pumping all three attackers to 7/7 before
+# combat damage.
+scenario real-precon-attack-triggers-quest-counters-11b5308d-a0
+cites 603.3 508.1m
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger attack counter optional pump multiplayer
+def "Stand-in Ascension" oracle 11b5308d-5bc0-4782-875f-a28be36e665d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Ascension" as @asc counter quest 5
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bear" as @b3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+counter @asc quest 5
+power @b1 2
+toughness @b1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p3
+p1 attack @b3 p4
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+counter @asc quest 7
+power @b1 7
+toughness @b1 7
+power @b2 7
+toughness @b2 7
+power @b3 7
+toughness @b3 7
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 33
+life p3 33
+life p4 33

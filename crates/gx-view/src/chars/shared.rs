@@ -11,23 +11,26 @@ use super::{ChEntry, Facts, ch_flag, creature_types_of, sig_of, subtypes};
 use crate::ce::part::Program;
 use crate::derive::View;
 use gx_prog::filter::host_ref::{share, share_type};
+use gx_prog::filter::operand::kind;
 use gx_prog::filter::{Operand, atom, sig};
 
 /// The land bit of a card-type mask (02-signature bit order).
 const LAND: u16 = 1 << 8;
 
-/// Whether `e` has the property `o.prop` ([`share`]) in common with an object of the set `o` names
-/// for `who`.
+/// Whether `e`, the object in slot `own` or one that is gone, has the property `o.prop` ([`share`]) in
+/// common with an object of the set `o` names for `who`, itself left out when `o` says "another"
+/// ([`kind::OTHERS`]).
 pub fn with_set(
     prog: &dyn Program,
     f: &Facts<'_>,
     v: &View<'_>,
-    e: &ChEntry,
+    (own, e): (Option<usize>, &ChEntry),
     (o, who): (&Operand, Whose),
 ) -> bool {
+    let left_out = own.filter(|_| o.reg == kind::OTHERS);
     let mut any = false;
-    count::each(prog, f, v, (o.arg, o.ext), who, |_, m| {
-        any |= in_common(prog, o.prop, e, m);
+    count::each(prog, f, v, (o.arg, o.ext), who, |si, m| {
+        any |= Some(si) != left_out && in_common(prog, o.prop, e, m);
     });
     any
 }

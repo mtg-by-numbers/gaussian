@@ -1,0 +1,35 @@
+# CR 611.1, 609.3: p1 controls no land, so X is 0. No card is exiled and no question is asked.
+scenario a-real-pilot-without-a-land-exiles-nothing-and-asks-nothing
+cites 611.1
+source cr-rule 611.1
+engine-only "the creature enters by an op: its trigger does not read how it entered"
+seats 4
+format commander
+tag trigger exile land count oracle multiplayer
+def "Star Mate" oracle 7d7e232f-e4f9-41db-a2d9-cfe88721b7a9
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Star Mate" as @one
+
+card p2 library "Red Peak" as @a
+card p3 library "Red Peak" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @one p1 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @a library
+zone @b library

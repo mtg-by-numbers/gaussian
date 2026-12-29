@@ -2,7 +2,7 @@
 //! its found cards to `s0`, so a second `Search` refuses `engine:two searches`
 //! only while an earlier search's found set is still live (unconsumed). When
 //! the searches sit in exclusive `If` arms or have a consuming `Put` between
-//! them, both compile; `scry after search` stays on `searched(t)`.
+//! them, both compile, and so does a scry after one.
 
 gx_alloc::install!();
 
@@ -161,14 +161,24 @@ fn may_search_put_then_search_put_compiles_but_unconsumed_may_refuses() {
 }
 
 #[test]
-fn scry_after_search_still_refuses() {
-    let b = body(vec![
+fn scry_after_search_waits_for_the_put() {
+    let scry = || Effect::Library(Box::new(Library::Scry(PlayerRef::You, Value::Fixed(1))));
+    let live = body(vec![search(1), scry()]);
+    assert_eq!(
+        routine::compile(&live, &Subtypes::default()).unwrap_err(),
+        "engine:scry after search"
+    );
+    let away = body(vec![search(1), put(Dest::Battlefield), scry()]);
+    assert!(routine::compile(&away, &Subtypes::default()).is_ok());
+    // The scry's answer took the place of the found cards: a later put finds none.
+    let late = body(vec![
         search(1),
         put(Dest::Battlefield),
-        Effect::Library(Box::new(Library::Scry(PlayerRef::You, Value::Fixed(1)))),
+        scry(),
+        put(Dest::Battlefield),
     ]);
     assert_eq!(
-        routine::compile(&b, &Subtypes::default()).unwrap_err(),
-        "engine:scry after search"
+        routine::compile(&late, &Subtypes::default()).unwrap_err(),
+        "compile:selected without search"
     );
 }

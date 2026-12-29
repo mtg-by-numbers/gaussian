@@ -87,7 +87,7 @@ fn own_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let prog = cx.env.derive.prog;
     let Some((cost, flex)) = gx_view::chars::get(&cx.d.view(), si)
-        .and_then(|e| gx_view::chars::devotion::mana_cost(prog, &e))
+        .and_then(|e| gx_view::chars::devotion::mana_cost(prog, cx.g.regions().patches, e.copy))
     else {
         return 0;
     };

@@ -285,6 +285,7 @@ fn by_each(
         (empty(t)?, None)
     };
     let mark = t.next;
+    let who = seats::kept(seats::code(loops), t)?;
     let s = t.reg()?;
     let head = players::open(t);
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
@@ -316,12 +317,7 @@ fn by_each(
         }
         t.lines.push(format!("SET_OP s{all}, s{set}, #{UNION}"));
     }
-    let code = seats::code(loops);
-    players::close(
-        head,
-        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
-        t,
-    );
+    players::close(head, |end| format!("FOR_EACH_SEAT r{s}, {who}, #{end}"), t);
     t.release(mark, c);
     if let Some(votes) = &votes {
         votes.most_votes(all, c, t)?;

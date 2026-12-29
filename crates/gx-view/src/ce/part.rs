@@ -38,7 +38,7 @@ fn any_text<P: Program + ?Sized>(
     asks: fn(&[gx_prog::op::d02_ir_program_filters::Op]) -> bool,
 ) -> bool {
     p.card_masks().is_some()
-        && (0..=u16::MAX).any(|r| {
+        && p.some_routine(&mut |r| {
             p.spell_by_routine(r).is_some_and(|s| asks(s.ops))
                 || p.ability_by_routine(r).is_some_and(|a| asks(a.effect.ops))
                 || p.trigger_by_routine(r).is_some_and(|t| asks(t.effect.ops))
@@ -646,6 +646,11 @@ pub trait Program {
     fn has_spell_copy(&self) -> bool {
         false
     }
+    /// Whether `is` holds for some routine id that this program has a spell, an activated or a triggered
+    /// ability for. By default every id there is gets asked; a program that knows its own asks only those.
+    fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool {
+        (0..=u16::MAX).any(is)
+    }
     /// Whether some text has a player choose a source of damage (CR 609.7a): a card's own, or that of
     /// an ability it gives another object (CR 113.10). By default read off every routine, since an ability
     /// that is given is served by its routine only: asked once, for [`Self::rare`]. False for a program
@@ -676,7 +681,7 @@ pub trait Program {
                 .any(|t| gx_prog::delayed::reads_source(&t.effect))
         };
         self.card_masks().is_some()
-            && (0..=u16::MAX).any(|r| {
+            && self.some_routine(&mut |r| {
                 self.spell_by_routine(r).is_some_and(|s| reads(r, s.ops))
                     || self
                         .ability_by_routine(r)

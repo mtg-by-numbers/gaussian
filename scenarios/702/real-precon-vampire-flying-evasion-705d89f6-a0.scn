@@ -1,0 +1,51 @@
+# CR 702.9b: a real 4/4 Vampire with flying (Oracle id
+# 705d89f6-13a8-4f40-a01a-3d5d0ce4f34e) attacks p2 in a four-seat game; p2's
+# ground blocker is not offered while p2's flying blocker is, and when p2
+# declines to block, p2 takes 4 combat damage.
+scenario real-precon-vampire-flying-evasion-705d89f6-a0
+cites 702.9b
+source cr-rule 702.9b
+seats 4
+format commander
+tag oracle multiplayer combat flying
+def "Stand-in Vampire" oracle 705d89f6-13a8-4f40-a01a-3d5d0ce4f34e
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Flyer" oracle 10736ea3-6253-44c3-8a1e-3b9a7f38f3cf
+
+[setup]
+card p1 battlefield "Stand-in Vampire" as @vamp
+card p2 battlefield "Stand-in Bear" as @ground
+card p2 battlefield "Stand-in Flyer" as @flyer
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @vamp p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @ground @vamp
+offered block @flyer @vamp
+has-keyword @vamp flying
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36

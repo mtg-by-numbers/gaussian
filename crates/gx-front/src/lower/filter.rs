@@ -186,6 +186,8 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         // CR 608.2c: the object the enclosing "for each object" is at.
         Some("Bound") => super::each_object::bound(v).map_or_else(|| refuse("ObjectRef", v), Ok),
         Some("AttachedTo" | "AttachedToCurrentOrLastKnown") => host_ref(v),
+        // CR 400.7j, 608.2c: the one object an earlier instruction moved.
+        Some(super::result_set::kept::KEPT_ONE) => super::result_set::kept::object(v),
         // CR 603.10, 701.9a: "that card", where the discard put it.
         Some("Discarded") if super::evsubj::in_discard_body() => Ok(ObjRef::EventSubject),
         // CR 603.2, 608.2h: "that creature", the one object the trigger's event is about.
@@ -1157,7 +1159,9 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             .map(ObjSet::Created)
             .ok_or_else(|| shape("created objects")),
         // CR 607.2a, 607.3: "the exiled card", each card the source exiled that is still there.
-        Some("InZone") => still_exiled(a).map_or_else(|| refuse("ObjectSet", v), set),
+        Some("InZone") => still_exiled(a)
+            .or_else(|| others_exiled(a))
+            .map_or_else(|| refuse("ObjectSet", v), set),
         _ => refuse("ObjectSet", v),
     }
 }
@@ -1309,6 +1313,14 @@ pub(super) fn is_linked(v: &Value) -> bool {
 fn still_exiled(a: &Value) -> Option<&Value> {
     let all = the_exiled(a.get("objects")?)?;
     (a.get("zone")?.str() == Some("Exile")).then_some(all)
+}
+
+/// "The other cards exiled this way": those an earlier instruction exiled without some of them. A
+/// card that left exile since is another object and no member (CR 400.7, 608.2c).
+fn others_exiled(a: &Value) -> Option<&Value> {
+    let d = a.get("objects").filter(|d| kind(d) == Some("Difference"))?;
+    let exiled = super::results::marked(args(d).get("objects")?);
+    (exiled && a.get("zone")?.str() == Some("Exile")).then_some(d)
 }
 
 /// The one object and the zone of "it, if it is still there": `InZone { One(o), z }`, or the

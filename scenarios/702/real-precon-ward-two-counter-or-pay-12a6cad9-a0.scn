@@ -1,0 +1,61 @@
+# Four seats. CR 702.21a (ruling 2021-04-16): a real {2}{G}{U} 2/2 legendary
+# creature with ward {2} (Oracle id 12a6cad9-eb42-43bd-9e68-aaf862cd83db)
+# counters an opponent's targeting spell unless that opponent pays {2}. p2 casts
+# a 3-damage instant with no spare mana and has it countered; p3 casts a 3-damage
+# instant and pays {2} for ward, allowing the spell to resolve and destroy it.
+scenario real-precon-ward-two-counter-or-pay-12a6cad9-a0
+cites 702.21a
+source cr-rule 702.21a
+seats 4
+format commander
+tag oracle keyword ward trigger counterspell multiplayer
+def "Stand-in Twins" oracle 12a6cad9-eb42-43bd-9e68-aaf862cd83db
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Twins" as @twins
+card p2 hand "Stand-in Bolt" as @bolt2
+card p3 hand "Stand-in Bolt" as @bolt3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {R}
+mana p3 {R}{2}
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @twins ward
+
+[actions]
+p1 pass
+p2 cast @bolt2 target @twins
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bolt2 graveyard
+zone @twins battlefield
+damage @twins 0
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @bolt3 target @twins
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p3 0
+zone @bolt3 graveyard
+zone @twins graveyard

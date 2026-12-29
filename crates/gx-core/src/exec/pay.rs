@@ -344,6 +344,7 @@ fn resolving_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> u32 {
     use gx_state::event::push_ability::ACTIVATED;
     let o = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(FrameResolve, obj), 4) as u32);
+    let prog = cx.env.derive.prog;
     let r = cx.g.regions();
     let Some(s) = gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(si as usize))
     else {
@@ -355,7 +356,8 @@ fn resolving_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("pay-x-ignored") {
         return 0;
     }
-    u32::from(s.cast_x)
+    // CR 107.1b: a cost of a number below 0 is one of 0.
+    u32::from(crate::control::cast::paid_cost::shown_x(Some(prog), s))
 }
 
 /// `ab` with its `{X}` symbols (`leg::X_MANA`, CR 107.3a, 118.12) paid as the
@@ -395,6 +397,8 @@ fn entry<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let key = entry_key(r, u16::from(j));
     let ab =
         crate::trigger::keyword::ward_cost_ability(prog, key).or_else(|| prog.cost_ability(key))?;
+    // CR 118.6: with no mana cost there is nothing that pays it.
+    let ab = activate::cost_only::of_source(cx, src, ab)?;
     Some((src, r, ab))
 }
 
@@ -526,9 +530,10 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// The ask of a payment with one option or an any-of (`max` 0 or 3).
 /// CR 118.8, 118.12: the first option of a mandatory `OneOf` asks only when
 /// the second option (`j = 1`) is also payable; otherwise it pays at once and
-/// skips its paired pay op. CR 608.2d, 701.4a: "you may behold" one object is
-/// one pick list, `DONE` declining (the mark rolls back, `rK` 0), not a yes or
-/// no and then the pick.
+/// skips its paired pay op. CR 608.2d, 701.4a: "you may behold" one object, or
+/// reveal one card or exile one from any graveyard ([`lone_pick`]), is one pick
+/// list, `DONE` declining (the mark rolls back, `rK` 0). A payment with an "if you
+/// don't" (`unless`) is asked for with a yes or no, and then the pick.
 fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -539,7 +544,7 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (min, unless) = (bits & 0x01, bits & choose::UNLESS);
     let prog = cx.env.derive.prog;
     let behold =
-        max == 0 && unless == 0 && lone_behold(ab) && !gx_state::mutant::on("behold-asked-first");
+        max == 0 && unless == 0 && lone_pick(ab) && !gx_state::mutant::on("behold-asked-first");
     let alt = match prog.cost_ability(entry_key(r, 1)).filter(|_| max == 3) {
         Some(alt) => {
             let me = activate::cost_only::place(cx, src);
@@ -559,10 +564,16 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
-/// Whether `ab` is exactly one beheld object (CR 701.4a): no mana, one
-/// `BEHOLD` leg of count 1.
-fn lone_behold(ab: &Ability<'_>) -> bool {
-    !has_mana(ab) && matches!(ab.costs, [l] if l.kind == gx_prog::spell_legs::BEHOLD && l.n == 1)
+/// Whether [`ask`] makes one pick list of `ab` when no "if you don't" follows: `ab` is exactly one object to show (CR 701.4a, 701.20a) or one card of any graveyard, with no
+/// mana: what `gx-compile` `routine::pay_chosen` makes no pick list of.
+fn lone_pick(ab: &Ability<'_>) -> bool {
+    use gx_prog::part::{Does, Takes, flag, from};
+    let [l] = ab.costs else {
+        return false;
+    };
+    let p = l.part();
+    let any_yard = p.draws(from::YARD) && p.has(flag::ANYONE);
+    !has_mana(ab) && p.takes == Takes::Pick && l.n == 1 && (p.does == Does::Show || any_yard)
 }
 
 /// Whether the payment `r`'s option `j` has a symbol to announce.

@@ -1,0 +1,71 @@
+# Oracle id 9e769a65-7aa5-484d-9493-badb485b5964: each player exiles cards until a nonland card, an opponent chooses one of those, and
+# p1 may cast up to two of the others free. The chosen card is not offered (CR 406.1, 608.2g).
+scenario a-real-orc-casts-two-of-the-cards-an-opponent-did-not-choose
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile library cast free upkeep opponent oracle multiplayer
+def "Loud Orc" oracle 9e769a65-7aa5-484d-9493-badb485b5964
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Tall Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+
+[setup]
+card p1 battlefield "Loud Orc" as @orc
+card p1 library "Green Land" as @land
+card p1 library "Tame Bear" as @own
+card p2 library "Tame Bear" as @bear
+card p3 library "Grey Howler" as @wolf
+card p4 library "Tall Wyrm" as @wyrm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p2 choose @wyrm
+
+[expect]
+decision p1 choose
+offered choose @own
+offered choose @bear
+offered choose @wolf
+not-offered choose @wyrm
+not-offered choose @land
+
+[actions]
+p1 choose @own
+
+[expect]
+decision p1 choose
+not-offered choose @own
+offered choose @wolf
+not-offered choose @wyrm
+
+[actions]
+p1 choose @wolf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own battlefield
+zone @wolf battlefield
+controller @wolf p1
+zone @bear exile
+zone @wyrm exile

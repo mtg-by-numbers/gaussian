@@ -336,6 +336,8 @@ pub const SHARES_COLOUR: u8 = 48;
 /// Candidate shares a card type with earlier target `value` (CR 205.2a, 115.3):
 /// `EQ` only; reads the candidate's type bits against [`FilterCx::sigs`](super::FilterCx::sigs).
 pub const SHARES_TYPE: u8 = 49;
+/// Flag of a [`SHARES_TYPE`] atom's value: permanent types alone ([`PERMANENT_TYPES`]).
+pub const OF_PERMANENT_TYPE: i16 = 0x200;
 
 /// A quality of a target that is a player (CR 115.1, 601.2c, 608.2b): `value` is a
 /// [`seat_quality`], read by `gx-core::target::quality` alone. The rest of its filter is what one
@@ -413,6 +415,11 @@ pub const LAND_TYPE: i16 = 2;
 pub const SHARED_COLOURS: u32 = 0x1f;
 /// The card type bits of the signature's type field that [`SHARES_TYPE`] counts.
 pub const SHARED_TYPES: u32 = 0xffff;
+/// Those of them that are permanent types (CR 110.4): an instant, a sorcery and kindred are none.
+pub const PERMANENT_TYPES: u32 = {
+    use crate::subtype_kinds::ty::{ARTIFACT, BATTLE, CREATURE, ENCHANTMENT, LAND, PLANESWALKER};
+    (ARTIFACT | BATTLE | CREATURE | ENCHANTMENT | LAND | PLANESWALKER) as u32
+};
 
 /// What the engine knows about one atom kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

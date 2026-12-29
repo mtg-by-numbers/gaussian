@@ -301,6 +301,10 @@ impl Reads<'_> {
                 Some(any_of(kept_where(Value::Int(self.id), field(a, "filter"))))
             }
             Some("Sacrifice") => self.given_up(a).map(|x| node("Sacrifice", x)),
+            // CR 611.2a: a permission that lasts while the pick is in exile.
+            None if v.get("WhileExiled").is_some_and(|x| self.result(x)) => {
+                Some(obj(vec![("WhileExiled", node(KEPT_SET, Value::Int(self.id)))]))
+            }
             _ => self.names(v).or_else(|| self.in_kept(v)),
         };
         if new.is_some() {
@@ -420,6 +424,16 @@ pub(crate) fn run(
     base: usize,
 ) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     let Some(mut copy) = each_picks_then_acts(ins.get(at)?) else {
+        if let Some(acts) = may_put_attacking(ins.get(at)?) {
+            let before = &ins[at.saturating_sub(1)..at];
+            let copy = [before, &acts, &ins[at + 1..]].concat();
+            let since = crate::fields::mark();
+            // What this form does not read keeps the reading it had.
+            if let Some(out) = crate::fields::attempt(|| choice(&copy, before.len(), base)?.1.ok()) {
+                crate::fields::read_rewritten(since, &ins[at], &Value::Arr(acts));
+                return Some((ins.len() - at, Ok(out)));
+            }
+        }
         return choice(ins, at, base);
     };
     let acts = copy.len();
@@ -495,6 +509,59 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
     }
 }
 
+/// An optional put of a card from a hand as an attacking creature (CR 508.4) with more that the text says
+/// of the attack or the card: a choice of one card or none, not a yes or no (CR 608.2d), then
+/// what is done with it. What follows the put is done only when a card was chosen. `None` for
+/// any other optional instruction, and for one that says only that the card attacks, which is lowered as it stands.
+fn may_put_attacking(v: &Value) -> Option<Vec<Value>> {
+    let a = (kind(v) == Some("Optional") && kind(field(args(v), "decider")) == Some("AbilityController"))
+        .then(|| args(v))?;
+    let [pick, acts @ ..] = field(field(a, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let choose = field(args(pick), "operation");
+    let x = args(choose);
+    let r = field(args(pick), "result").int()?;
+    if kind(choose) != Some("ChooseObjects")
+        || kind(field(x, "player")) != Some("AbilityController")
+        || many(field(x, "count"))
+    {
+        return None;
+    }
+    let mv = field(args(acts.first()?), "operation");
+    let to = field(args(mv), "destination");
+    let states = field(field(to.get("Battlefield")?, "arrival"), "states").arr()?;
+    let attacks = |s: &Value| {
+        let when = field(field(s, "When"), "entry").get("states").and_then(Value::arr);
+        s.get("Attacking").is_some() || when.is_some_and(|w| w.iter().any(|s| s.get("Attacking").is_some()))
+    };
+    let what = field(args(mv), "objects");
+    if kind(mv) != Some("Move")
+        || kind(what) != Some("Selected")
+        || args(what).int() != Some(r)
+        || !states.iter().any(attacks)
+        || (acts.len() == 1 && states.len() == 1 && states[0].get("Attacking").is_some())
+    {
+        return None;
+    }
+    let one = node("Constant", Value::Int(1));
+    let obj = |fields: Vec<(&str, Value)>| Value::Obj(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    let x = with(x, "count", obj(vec![("UpTo", one.clone())]));
+    let pick = with(pick, "args", with(args(pick), "operation", with(choose, "args", x)));
+    let mut acts = acts.to_vec();
+    if let Some(either) = crate::lower::enter::when::by_card(&pick, &acts[0]) {
+        acts[0] = either;
+    }
+    if acts.len() == 1 {
+        return Some(vec![pick, acts.remove(0)]);
+    }
+    let test = node("Compare", obj(vec![("comparison", Value::Str("GreaterOrEqual".into())), ("value", one)]));
+    let taken = node("Compare", obj(vec![("left", node("CountObjects", what.clone())), ("test", test)]));
+    let body = |ins: Vec<Value>| obj(vec![("instructions", Value::Arr(ins))]);
+    let then = node("If", obj(vec![("condition", taken), ("then", body(acts)), ("otherwise", body(Vec::new()))]));
+    Some(vec![pick, then])
+}
+
 /// The instruction `ins[at]`, piles `x` made by one player or, in a loop, by `each`, and the choice of one
 /// of them right after it; then the rest.
 fn by_piles(
@@ -515,11 +582,12 @@ fn by_piles(
     })
 }
 
-/// The whole hand of one player the instruction `x` reveals, and its result (CR 701.20a).
+/// The whole hand of one player the instruction `x` reveals or has you look at, and its result (CR 701.20a, 701.20e).
 fn shown_hand(x: &Value) -> Option<(i64, &Value)> {
     let a = (kind(x) == Some("Effect")).then(|| args(x))?;
     let op = field(a, "operation");
-    let hand = (kind(op) == Some("Reveal")).then(|| field(args(op), "objects"))?;
+    let yours = kind(op) == Some("LookAt") && kind(field(args(op), "player")) == Some("AbilityController");
+    let hand = (yours || kind(op) == Some("Reveal")).then(|| field(args(op), "objects"))?;
     let of = field(field(args(hand), "scope"), "Players");
     (kind(hand) == Some("Zone")
         && field(of, "zone").str() == Some("Hand")
@@ -581,7 +649,7 @@ fn each_moves(v: &Value, each: (Seats, u8), r: Option<i64>) -> Option<&Value> {
 /// their hand that they put onto the battlefield, as the loop in which each picks
 /// and then what is done, once, with all the picks (CR 101.4, 608.2d). Who may do it picks none in place of
 /// not doing it. `None` when what is done names the player in a way the picks do not tell.
-fn each_picks_then_acts(v: &Value) -> Option<Vec<Value>> {
+pub(in crate::lower) fn each_picks_then_acts(v: &Value) -> Option<Vec<Value>> {
     let a = (kind(v) == Some("ForEachPlayer")).then(|| args(v))?;
     plain_loop(a)?;
     let b = field(a, "binding").int()?;
@@ -598,8 +666,9 @@ fn each_picks_then_acts(v: &Value) -> Option<Vec<Value>> {
     };
     let choose = field(args(pick), "operation");
     let x = args(choose);
-    // One object at most is a choice and a move of its own (`Effect::ChooseMove`).
-    if acts.is_empty() || !many(field(x, "count")) || kind(choose) != Some("ChooseObjects") || !me(field(x, "player")) {
+    // CR 611.2a: one player picks a card of each and may play it from then on, so one permission is over all the picks.
+    let permits = !acts.is_empty() && acts.iter().all(|act| permission(field(args(act), "operation")));
+    if acts.is_empty() || kind(choose) != Some("ChooseObjects") || !permits && !each_for_all(x, me) {
         return None;
     }
     // "They may": of a number that is not up to them, all or none is another choice than fewer.
@@ -614,6 +683,14 @@ fn each_picks_then_acts(v: &Value) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// Whether each player `me` makes the choice `x`, one that can be made for all of them at once. One object at
+/// most is a choice and a move of its own (`Effect::ChooseMove`), but for one at random: nobody is asked for
+/// that, so whoever picks it, one is picked for each player (CR 608.2d).
+fn each_for_all(x: &Value, me: impl Fn(&Value) -> bool) -> bool {
+    let random = || field(x, "constraints").arr().is_some_and(|c| c.iter().any(|c| c.str() == Some("AtRandom")));
+    (many(field(x, "count")) && me(field(x, "player"))) || random()
+}
+
 /// Whether every object of `v` is a card in a zone of the player `me`, who owns it (CR 400.1, 108.3).
 fn theirs(v: &Value, me: impl Fn(&Value) -> bool) -> bool {
     let of = field(field(args(v), "scope"), "Players");
@@ -624,7 +701,7 @@ fn theirs(v: &Value, me: impl Fn(&Value) -> bool) -> bool {
 /// The move, or the reveal, `v` of what the player `me` picked, as one of what every player did.
 fn done_at_once(v: &Value, of_theirs: bool, me: impl Fn(&Value) -> bool) -> Option<Value> {
     let op = (kind(v) == Some("Effect")).then(|| field(args(v), "operation"))?;
-    if !matches!(kind(op), Some("Move" | "Reveal")) {
+    if !matches!(kind(op), Some("Move" | "Reveal")) && !permission(op) {
         return None;
     }
     let (a, there) = (args(op), field(args(op), "destination"));
@@ -643,6 +720,13 @@ fn done_at_once(v: &Value, of_theirs: bool, me: impl Fn(&Value) -> bool) -> Opti
         v.clone()
     };
     (!binds(&one)).then_some(one)
+}
+
+/// Whether the operation `op` lets a player play cards, and does nothing else.
+fn permission(op: &Value) -> bool {
+    let rule = |c: &Value| kind(c) == Some("PlayerRule") && args(c).get("PlayPermission").is_some();
+    let all = field(args(op), "changes").arr();
+    kind(op) == Some("CreateContinuousEffect") && all.is_some_and(|c| !c.is_empty() && c.iter().all(rule))
 }
 
 /// Whether `v` names the player a loop is at.

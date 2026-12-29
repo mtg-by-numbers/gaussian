@@ -86,8 +86,9 @@ fn a_look_take_put_tapped_and_attacking_the_event_player_lowers() {
 #[test]
 fn an_attacking_arrival_keeps_its_tapped_word_and_its_player() {
     for (label, dest, put) in [
-        ("untapped", arrival(false, false, EVENT_SUBJECT), "tapped: false, counters: None, at: Some(EventSubject)"),
-        ("no player named", arrival(true, false, "null"), "tapped: true, counters: None, at: None"),
+        ("untapped", arrival(false, false, EVENT_SUBJECT), "tapped: false, counters: None, at: Some(EventSubject), walker: false"),
+        ("no player named", arrival(true, false, "null"), "tapped: true, counters: None, at: None, walker: false"),
+        ("or a planeswalker", arrival(true, true, EVENT_SUBJECT), "tapped: true, counters: None, at: Some(EventSubject), walker: true"),
     ] {
         let c = lower::lower(&card(&dest)).unwrap_or_else(|e| panic!("{label}: {e}"));
         let s = format!("{:?}", c.abilities);
@@ -96,13 +97,8 @@ fn an_attacking_arrival_keeps_its_tapped_word_and_its_player() {
     }
 }
 
-/// CR 508.4: "or a planeswalker" and a named player other than the event's keep the refusal.
+/// CR 508.4: a named player other than the event's keeps the refusal.
 #[test]
 fn every_other_attacking_arrival_of_a_look_take_refuses() {
-    for (label, dest) in [
-        ("or a planeswalker", arrival(true, true, EVENT_SUBJECT)),
-        ("you", arrival(true, false, YOU)),
-    ] {
-        assert!(lower::lower(&card(&dest)).is_err(), "{label} refuses");
-    }
+    assert!(lower::lower(&card(&arrival(true, false, YOU))).is_err(), "you refuses");
 }

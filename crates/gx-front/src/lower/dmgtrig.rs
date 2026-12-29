@@ -440,6 +440,11 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
         Some("Combat") => DamageKind::Combat,
         Some("Noncombat") => DamageKind::Noncombat,
         Some("Any") => DamageKind::Any,
+        // CR 120.10: the excess is of all the damage a permanent is dealt at once.
+        Some("Excess") => DamageKind::Excess,
+        // Wrong lowering (scenario mutant): the excess of combat damage is heard too.
+        Some("ExcessNoncombat") if crate::toggle::on("excess-of-combat-too") => DamageKind::Excess,
+        Some("ExcessNoncombat") => DamageKind::ExcessNoncombat,
         other => return Err(format!("DamageKind::{}", other.unwrap_or("?"))),
     };
     let per = match per(a) {
@@ -466,9 +471,15 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
         Some("Spell") => super::filter::and(Filter::Spell, sources),
         _ => return Err(shape("damage source kind")),
     };
+    let recipients = recipients(field(a, "recipients"))?;
+    // CR 120.10: only a permanent is dealt excess damage.
+    let excess = matches!(kind, DamageKind::Excess | DamageKind::ExcessNoncombat);
+    if excess && !matches!(recipients, Recipients::Objects(_)) {
+        return Err("DamageKind::Excess".into());
+    }
     Ok(DamageEvent {
         sources,
-        recipients: recipients(field(a, "recipients"))?,
+        recipients,
         kind,
         subject,
         per,

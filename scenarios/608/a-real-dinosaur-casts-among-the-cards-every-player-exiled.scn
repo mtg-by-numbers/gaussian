@@ -1,0 +1,73 @@
+# Oracle id 7514e401-7aa1-405d-9f7a-312b4e630cc2 enters: each player, its controller too, exiles cards until a nonland card, and
+# any number of the nonland cards are cast free: p1 casts their own and that of p3 (CR 406.1, 608.2g).
+scenario a-real-dinosaur-casts-among-the-cards-every-player-exiled
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile library cast free enters oracle multiplayer
+def "Old Storm" oracle 7514e401-7aa1-405d-9f7a-312b4e630cc2
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Tall Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+
+[setup]
+card p1 hand "Old Storm" as @storm
+mana p1 {5}{R}{R}
+card p1 library "Green Land" as @land
+card p1 library "Tame Bear" as @own
+card p2 library "Tame Bear" as @bear
+card p3 library "Green Land"
+card p3 library "Grey Howler" as @wolf
+card p4 library "Tall Wyrm" as @wyrm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @storm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 library 8
+count p2 library 8
+count p3 library 8
+count p4 library 8
+decision p1 choose
+offered choose @own
+offered choose @bear
+offered choose @wolf
+offered choose @wyrm
+not-offered choose @land
+
+[actions]
+p1 choose @own
+p1 choose @wolf
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own battlefield
+zone @wolf battlefield
+controller @wolf p1
+zone @bear exile
+zone @wyrm exile
+zone @land exile

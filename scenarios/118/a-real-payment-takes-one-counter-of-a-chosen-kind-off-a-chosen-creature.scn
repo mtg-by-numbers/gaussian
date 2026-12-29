@@ -1,0 +1,55 @@
+# 4a7c7ecc: the second mode. p1 has two creatures with counters and picks one, then which of its two kinds; the land
+# and the creature of p2 are not offered, and it is no "may": there is no way to decline. One counter goes and p1 draws.
+scenario a-real-payment-takes-one-counter-of-a-chosen-kind-off-a-chosen-creature
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 4a7c7ecc-df72-4da0-af35-dd0af58ec02c
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @h counter +1/+1 1
+card p1 battlefield "Card B" as @b counter +1/+1 1 counter shield 2
+card p1 battlefield "Card B" as @none
+card p1 battlefield "Card C" as @l counter charge 1
+card p2 battlefield "Card B" as @o counter +1/+1 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered choose @h
+offered choose @b
+not-offered choose @l
+not-offered choose @o
+not-offered choose @none
+not-offered choose done
+[actions]
+p1 choose @b
+[expect]
+offered choose shield
+offered choose +1/+1
+[actions]
+p1 choose shield
+[expect]
+counter @b shield 1
+counter @b +1/+1 1
+counter @h +1/+1 1
+count p1 hand 1

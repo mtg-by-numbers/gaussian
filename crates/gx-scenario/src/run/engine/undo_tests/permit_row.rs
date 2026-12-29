@@ -79,8 +79,8 @@ fn a_permission_for_one_exiled_card_is_undone_saved_and_loaded() {
 }
 
 /// What ends a permission in the course of a turn, or opens it: the next card its source exiles, an
-/// upkeep, the end of combat, an attack, the loss of the creature that exiled it, and the play of another of
-/// its cards (CR 611.2a, 611.2b, 607.2a, 601.3).
+/// upkeep, the end of combat, an attack, the loss of the creature that exiled it, the play of another of
+/// its cards, and a spell cast by its own (CR 611.2a, 611.2b, 607.2a, 601.3).
 #[test]
 fn a_permission_that_a_turn_or_a_play_ends_is_undone_and_forked() {
     for name in [
@@ -92,6 +92,7 @@ fn a_permission_that_a_turn_or_a_play_ends_is_undone_and_forked() {
         "611/a-real-permission-for-one-of-two-exiled-cards-is-used-up-by-either",
         "611/a-real-permission-while-you-control-its-exiler-is-over-for-good-once-you-do-not",
         "611/a-real-permission-while-you-control-its-exiler-never-begins-once-you-lost-it",
+        "614/a-real-creature-cast-from-a-graveyard-by-its-own-permission-enters-with-a-counter",
     ] {
         each_action_undone_and_forked(name);
     }

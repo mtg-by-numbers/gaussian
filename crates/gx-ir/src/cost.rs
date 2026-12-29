@@ -328,7 +328,7 @@ pub enum CostPart {
         x: Value,
     },
     /// Reveal cards of the payer's hand (CR 701.20a), so many of them or, without a number, any number. A
-    /// price as a permanent enters ([`crate::enter::Price`]) is the only cost it stands in.
+    /// price as a permanent enters ([`crate::enter::Price`]) is the only cost without a number.
     RevealCards {
         /// How many; `None` for any number.
         count: Option<u8>,
@@ -352,6 +352,33 @@ pub enum CostPart {
         many: Many,
         /// What is paid that many times.
         part: Box<CostPart>,
+    },
+    // SIGN: gx-d99c (cost parts, first cut), appended
+    /// Put `count` counters on one permanent that passes `filter`, the payer's choice among those they
+    /// control (CR 118.3, 602.2b, 122.6).
+    PutCountersOn {
+        /// What the chosen permanent must be.
+        filter: Filter,
+        /// The kind.
+        counter: Counter,
+        /// How many, 1 to 255.
+        count: u8,
+    },
+    /// Untap `count` tapped objects of the set (CR 602.2b, 701.26b), each picked by the payer. No `{Q}`: it
+    /// asks nothing about summoning sickness (CR 302.6).
+    UntapTapped {
+        /// How many.
+        count: u8,
+        /// The objects chosen from.
+        set: ObjSet,
+    },
+    /// Move every object of the set to `to`, its owner's zone (CR 118.3, 602.2b): nothing is chosen, and an
+    /// empty set pays it.
+    MoveAll {
+        /// The objects, all of them.
+        set: ObjSet,
+        /// Where they go.
+        to: crate::effect::Destination,
     },
 }
 

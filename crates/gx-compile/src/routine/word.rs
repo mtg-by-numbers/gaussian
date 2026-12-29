@@ -43,9 +43,10 @@
 //! refusal when the word is read in any other way, or when a target of the word
 //! has its information read (CR 608.2h).
 
-use gx_ir::effect::{Body, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, Destination, Effect, Recipient, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond;
+use gx_prog::filter::seats;
 
 use super::{Compiled, Text, targets};
 use crate::filter::Refusal;
@@ -742,6 +743,7 @@ fn each_of_word(
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
+    players(arm, (first, k), c, t)?;
     if own {
         t.lines.push("BATCH_CLOSE".into());
     }
@@ -749,6 +751,34 @@ fn each_of_word(
         t.lines.push(format!("SHUFFLE {seat}"));
     }
     t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
+    Ok(())
+}
+
+/// The loop over the players that word `k` names, `arm` performed on each, when it is a run word of "any target" (CR
+/// 115.4): it stands in the batch of the loop over the objects (CR 608.2f).
+fn players(
+    arm: &Effect,
+    (first, k): (u8, usize),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some((place, at)) = t.word.as_ref().and_then(|p| p.run) else {
+        return Ok(());
+    };
+    let kind = t.targets.get(usize::from(place)).map(|x| &x.kind);
+    let any = matches!(kind, Some(TargetKind::UpTo(TargetBase::Any, _)));
+    if !any || t.words().get(k).is_none_or(|w| *w != [place]) {
+        return Ok(());
+    }
+    let mark = t.next;
+    let head = t.pc();
+    t.lines.push(String::new());
+    super::line(arm, c, t)?;
+    t.next = mark;
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    let set = seats::PICKED | u16::from(at) << 8;
+    t.lines[head] = format!("FOR_EACH_SEAT r{first}, #{set}, #{end}");
     Ok(())
 }
 

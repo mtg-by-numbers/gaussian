@@ -1,0 +1,41 @@
+# af8fba92: the mana cost of the artifact is {5}.
+scenario a-real-artifact-stays-for-its-mana-cost
+cites 118.12a 202.1
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle af8fba92-f7e5-485d-a1da-a30c46a3992e
+def "Card B" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card B" as @x
+card p2 battlefield "Card A" attached @x as @a
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card C" as @l3
+card p1 battlefield "Card C" as @l4
+card p1 battlefield "Card C" as @l5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 activate @l5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+zone @x battlefield
+tapped @l5

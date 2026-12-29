@@ -369,7 +369,7 @@ ops! {
     Call = 0x05 "CALL" Control [Routine Val Dst] reads [] chars [] emits [];
     Test = 0x06 "TEST" Control [Dst Filter Obj] reads [] chars [] emits [];
     ForEachObj = 0x07 "FOR_EACH_OBJ" Control [Dst Filter Pc] reads [ZONE ORDER] chars [] emits [];
-    ForEachSeat = 0x08 "FOR_EACH_SEAT" Control [Dst Filter Pc] reads [SEAT_STATUS TURN] chars [] emits [];
+    ForEachSeat = 0x08 "FOR_EACH_SEAT" Control [Dst Val Pc] reads [SEAT_STATUS TURN] chars [] emits [];
     Next = 0x09 "NEXT" Control [Pc None None] reads [ZONE ORDER SEAT_STATUS TURN] chars [] emits [];
     BatchOpen = 0x0A "BATCH_OPEN" Control [None None None] reads [] chars [] emits [];
     BatchClose = 0x0B "BATCH_CLOSE" Control [None None None] reads [] chars [] emits [];

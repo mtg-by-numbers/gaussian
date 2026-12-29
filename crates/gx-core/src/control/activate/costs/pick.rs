@@ -28,7 +28,7 @@ use super::{Outer, POOL_LEGS, Whose, event, tap, yard};
 /// Who pays: the activator, the source slot, whether the source is removed
 /// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
 /// count as already gone, or kept for an enclosing cost ([`Outer`], [`lost`]).
-/// The last slot is one a mana ability has tapped: no candidate of a tap leg.
+/// The last slot is one that `{T}` or a mana ability has tapped: no candidate of a tap leg.
 pub(in super::super) type Who = (u8, u16, bool, Option<Outer>, Option<u16>);
 
 /// Loop-invariant filter context prepared once per leg walk ([`fit_ctx`]).
@@ -149,7 +149,10 @@ fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
 ) -> u32 {
-    if matches!(l.part().does, Does::Put | Does::Take | Does::Show) {
+    if matches!(
+        l.part().does,
+        Does::Put | Does::Take | Does::Show | Does::Untap
+    ) {
         return 0;
     }
     let spell = crate::control::cast::convoke::spent::walk_owner(cx);
@@ -277,6 +280,14 @@ fn in_place<M>(r: &Regions<'_, M>, who: Who, fcx: &FitCtx, si: usize) -> bool {
     } else {
         status::PHASED_OUT
     };
+    // CR 701.26b: only a tapped permanent untaps; one that `{T}` or a mana ability taps first is tapped by then.
+    if fcx.p.does == Does::Untap
+        && s.status & status::TAPPED == 0
+        && !who.4.is_some_and(|t| usize::from(t) == si)
+        && !gx_state::mutant::on("untap-cost-takes-an-untapped-one")
+    {
+        return false;
+    }
     s.status & barred == 0 && yard::takes_from(fcx.p, s, who.0, fcx.n)
 }
 

@@ -7,7 +7,7 @@ use gx_front::fields;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::discard::Discard;
 use gx_front::ir::effect::Effect;
-use gx_front::ir::filter::{CardType, Filter, PlayerRef};
+use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
@@ -107,13 +107,25 @@ fn out_of_scope_shapes_stay_refused() {
     for body in [
         triple(true, TARGET0, YOU, ONE, &own, 2, 1),
         triple(true, TARGET0, YOU, ONE, &own, 0, 2),
-        triple(false, TARGET0, TARGET0, ONE, &own, 0, 1),
     ] {
         let err = ability::body(Some(&body), Vec::new()).expect_err("must refuse");
         // A hand look alone lowers (`look_at`), so a near miss of the triple may stop at its pick.
         let stops = ["Reveal", "LookAt", "ChooseObjects", "ObjectSet::Matching"];
         assert!(stops.iter().any(|k| err.contains(k)), "{err}");
     }
+}
+
+/// CR 701.9b, 608.2c: a player whose hand is looked at picks one of their own cards, then discards that card.
+#[test]
+fn a_player_picks_from_their_own_hand_that_was_looked_at() {
+    let own = format!(r#"{{"args":{{"args":{TARGET0},"kind":"One"}},"kind":"OwnedBy"}}"#);
+    let body = triple(false, TARGET0, TARGET0, ONE, &own, 0, 1);
+    let got = ability::body(Some(&body), Vec::new()).expect("lowers").effects;
+    let [Effect::LookAtHand(PlayerRef::Target(0)), Effect::Pick(p), Effect::Discard(d)] = got.as_slice() else {
+        panic!("{got:?}");
+    };
+    assert_eq!((p.by, p.up_to, p.at_random), (PlayerRef::Target(0), false, false));
+    assert!(matches!(&**d, Discard::Objects(ObjSet::Moved(_))), "{d:?}");
 }
 
 #[test]

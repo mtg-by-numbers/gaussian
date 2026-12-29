@@ -3376,13 +3376,12 @@ Divided amounts (#4344 design B, slice 5): `xrun::divided` lowers the object wor
 activated or triggered ability (CR 602.2b, 603.3d), with an amount read as its targets are chosen ("X damage divided as you choose among any number of target
 creatures", or the amount a count or the greatest power among its caster's creatures) to one
 place and an open run word, its
-damage or counters on `ObjSet::RunWord` with the place's `Value::Share`; a word that may name a player
-keeps the seven places. A constant amount takes the same form where the word stands after other targets.
+damage or counters on `ObjSet::RunWord` with the place's `Value::Share`. A constant amount takes the same form where the word stands after other targets.
 A place past the last optional one is of another word, takes no share and may name a target of the
 divided word again (`upto::divided_end`, CR 115.3). The word reads the amount as its own bound, the
 announced X or a `Body::read` number, since each target takes at least 1; the amount divided is
 that same number (`Spell::divide` = `DIVIDE_WORD`, `cast::run::allowed`, CR 601.2d), so there is
-one reader. A word that may name a player has no run, and a read amount over it is refused. After the picks, the share stage asks each chosen pick its
+one reader. After the picks, the share stage asks each chosen pick its
 share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
 share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
 targets run (`divide::words`, two to a word after the mode word). A divided run grows as any open
@@ -3394,6 +3393,14 @@ object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point
 `divided-run-held-to-seven` (`divide::run_cap`) holds the word to the seven places of the spread,
 `divided-amount-held-to-eight` (`run::allowed`) divides at most 8 whatever X is, and
 `run-shares-swapped` (`exec::run_word`) reads the neighbouring entry's share.
+
+"Any target" (CR 115.4, #4344): a word that names objects and players is a run word too, when all that is done
+to its picks is damage. A pick that is a player is their seat in the targets run, as at a place; `cast::targets::code_of`
+is the one reader that tells a seat from an object, for the listing, the check of a pick, the recheck and new targets.
+At resolution `RUN_WORD` takes the objects, and a second loop in the same batch, `FOR_EACH_SEAT` over the set `PICKED`,
+takes the players that are still legal targets (CR 608.2b, 608.2f); `RUN_SHARE` finds the share of either. Engine points
+`run-reads-a-player-as-a-slot` and `run-word-drops-players`. A word of players alone keeps its places: a game has at
+most eight players.
 
 What stays spread (#4344 design B, slice 6): every other word whose number can pass eight keeps
 the places the other targets leave of eight. The crate test `census_spread_words` (`gx-compile`)
@@ -3410,7 +3417,7 @@ holds that set per card:
   listed as spread over eight places while their mode held them to four and five). A card held
   to fewer places than its line says fails; one held to more prints `raise me`.
 - A listed card that moves to a run word passes, and its line is printed as stale.
-- The causes today: a damage word that may name a player, a total over the picks, two words
+- The causes today: a total over the picks, two words
   in one body (four places each), a kicked branch's word beside the other branch's target
   (seven places), a branch that also changes the cards its word puts, and a word in a
   reflexive trigger.

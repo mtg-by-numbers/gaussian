@@ -75,6 +75,7 @@ pub(in crate::control) fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let p = part::of(kind);
     match p.does {
         Does::Tap => Some(Event::tap(0, o.to_u32())),
+        Does::Untap => Some(untapping(cx, o)),
         Does::Give => moved(cx, p, o, by),
         Does::Put | Does::Take => counted(cx, p, n, o, by),
         Does::Show if !on_battlefield(cx, usize::from(o.slot)) => {
@@ -86,6 +87,20 @@ pub(in crate::control) fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             )
         }
         _ => None,
+    }
+}
+
+/// The event by which `o` untaps as a cost, or loses a stun counter instead (CR 122.1d, 118.11).
+pub(super) fn untapping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Event {
+    let r = cx.g.regions();
+    match r.slots.get(usize::from(o.slot)) {
+        Some(s) if !mutant::on("untap-cost-skips-stun") => {
+            crate::stun::untap_or_unstun(o.slot, r.counter_spill, s)
+        }
+        _ => Event::untap(0, o.to_u32()),
     }
 }
 
@@ -209,13 +224,18 @@ fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let puts = !mutant::on("blight-cost-no-counters");
         return puts.then(|| ev.with_a(o.to_u32()).with_c(word));
     }
-    // Mutant: the removal takes no counter.
-    if mutant::on("remove-counters-from-takes-none") {
+    if takes_none() {
         return None;
     }
     let word = kw::taken(cx, usize::from(o.slot), n)?;
     let ev = Event::new(EventKind::RemoveCounters, 0).with_a(o.to_u32());
     Some(super::counters::named(ev.with_c(word), by))
+}
+
+/// Mutant: a removal from a picked permanent takes no counter.
+#[inline]
+pub(super) fn takes_none() -> bool {
+    mutant::on("remove-counters-from-takes-none")
 }
 
 /// Pays part `l` of the activation `f` of `ab` with `o`, and says whether that pays ([`emit`]).
@@ -255,6 +275,7 @@ const fn kind(p: Part) -> Option<EventKind> {
     match p.does {
         _ if p.has(flag::UNASKED) || !p.picked() => None,
         Does::Give => Some(EventKind::ZoneMove),
+        Does::Untap => Some(EventKind::Untap),
         Does::Put => Some(EventKind::AddCounters),
         Does::Take => Some(EventKind::RemoveCounters),
         _ => None,

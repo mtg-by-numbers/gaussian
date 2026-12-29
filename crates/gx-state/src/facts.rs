@@ -304,6 +304,34 @@ pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 pub const COPY_MASK: u64 =
     ALT.mask() | OPT.mask() | REF_SEAT.mask() | ATTACKED_SEAT.mask() | SPLICED.mask();
 
+/// The values of [`ALT`] that say how a spell was cast, not which cost was paid (`gx_prog::casting::alt` names
+/// them all). A copy of the spell isn't cast (CR 707.10), so it doesn't have them ([`copied`]).
+pub mod cast_by {
+    /// It was cast for an alternative cost that no keyword names.
+    pub const PLAIN: u64 = 1;
+    /// It was cast with an escape ability (CR 702.138b).
+    pub const ESCAPE: u64 = 14;
+    /// It was a foretold card before it was cast (CR 702.143c).
+    pub const FORETELL: u64 = 16;
+    /// It was cast by its own permission, for its mana cost (CR 601.3).
+    pub const OWN_YARD: u64 = 17;
+}
+
+/// What a copy of a spell or an ability with the word `w` has of it (CR 707.10): the decisions and the costs
+/// paid ([`COPY_MASK`]), without how it was cast. The escape or foretell cost was an alternative cost all the same.
+#[inline]
+pub fn copied(w: u64) -> u64 {
+    let kept = w & COPY_MASK;
+    let to = match get(w, ALT) {
+        // Engine point (CR 707.10, 702.138b): wrong, a copy was cast as the spell was.
+        _ if crate::mutant::on("copy-was-cast-too") => return kept,
+        cast_by::ESCAPE | cast_by::FORETELL => cast_by::PLAIN,
+        cast_by::OWN_YARD => 0,
+        _ => return kept,
+    };
+    kept & !ALT.mask() | to << ALT.shift
+}
+
 // Single bits of `opt` (carried) and `desig` (not carried).
 
 /// Gift promised (bit 8).

@@ -18,6 +18,7 @@
 //! | `ObjectMatches` of a destroy's, a sacrifice's or a return's `Result { phase: Before }` | that instruction | `Count(MovedWhere(i, filter)) >= 1`; for "dies", `filter` is "in a graveyard" | 608.2c, 608.2h, 700.4 |
 //! | `Performed(r)` | a destroy, also the one step of a "may" | `Count(Moved(i))`: what was not destroyed did not move | 608.2c, 701.8b, 702.12b |
 //! | `Expr::Earlier { what: Returned, measure: Count, by }` | a move to its owner's hand | the count of `ObjSet::Moved(i)`; by you, of `MovedWhere(i, owned by you)` | 608.2c, 108.3 |
+//! | `Matching { f, InZone { MovedBy { player: Bound(b), result: r }, Exile } }` | an exile from the top of each player's library | `ObjSet::MovedWhere(i, owned by that player, and f)` | 608.2c, 108.3 |
 //! | `PlayerTook { player: Bound(b), result: r }` | a discard, a sacrifice, or a card of their hand or graveyard put somewhere, one by each player of a loop | `Count(MovedBy { player: Bound(b) }) > 0`, read as above | 608.2c, 608.2d |
 //! | `CountPlayers(Matching(PlayerTook { .. }))` | the same | `Count(Moved(i))`: one object a player | 608.2c |
 //! | `Expr::Earlier { what: Milled, measure: Total(p) }` | the body's only mill, also one before it in the same arm of an "if" | `Expr::Sum(p, Moved(i))` | 608.2h |
@@ -119,7 +120,24 @@ pub(in crate::lower) fn effect_of(
     }
     // Where the choice and what is done with it are two effects, `pick_set` names what was kept.
     let from = m.at - usize::from(super::lanes::m1_t12::chose(ins, m.at));
-    index(&upto[..from], upto)
+    match index(&upto[..from], upto)? {
+        None if m.place != Place::Alone => step_of_picks(upto, m),
+        at => Ok(at),
+    }
+}
+
+/// The effect index of `m`, done with what each player of the loop that ends `upto` picked: the loop is one
+/// pick for them all and then each such step once (`pick_set`, CR 101.4).
+fn step_of_picks(upto: &[Value], m: &Made<'_>) -> Result<Option<i64>, Refusal> {
+    let steps = super::lanes::pick_set::each_picks_then_acts(&upto[m.at]).unwrap_or_default();
+    let is = |x: &Value| args(x).get("operation") == Some(m.op);
+    let Some(k) = steps.iter().position(is) else {
+        return Ok(None);
+    };
+    let n = start(&upto[..m.at])?;
+    (start(upto)? == n + steps.len())
+        .then(|| i64::try_from(n + k).map_err(|_| shape("this way source")))
+        .transpose()
 }
 
 /// The instruction before `j` with result `r`, when its operation is one of `kinds` and it is one
@@ -252,6 +270,11 @@ fn does(op: &Value, what: &str) -> bool {
     })
 }
 
+/// Whether an operation of `v`, at any depth, exiles something.
+pub(in crate::lower) fn exiles(v: &Value) -> bool {
+    doers(v, "Exiled") != 0
+}
+
 /// How many operations of `v`, at any depth, do the action `what`.
 fn doers(v: &Value, what: &str) -> usize {
     match v {
@@ -300,6 +323,7 @@ fn producer<'a>(
             };
             let one = ins[..j]
                 .iter()
+                .map(step)
                 .find(own)
                 .and_then(|x| args(x).get("result"));
             let all: usize = ins[..j].iter().map(|x| doers(x, w)).sum();
@@ -339,15 +363,22 @@ impl Producer<'_> {
         }
     }
 
-    /// Whether it moves cards of hands or graveyards, each of them its player's own.
+    /// Whether it moves cards of hands or graveyards, or from the top of libraries, each of them its player's own.
     fn of_own_cards(&self) -> bool {
         let o = self.op.get("objects").unwrap_or(&Value::Null);
+        let top = kind(o) == Some("Take");
+        let o = if top {
+            args(o).get("objects").unwrap_or(&Value::Null)
+        } else {
+            o
+        };
         let from = args(o).get("scope").and_then(|s| s.get("Players"));
         kind(o) == Some("Zone")
-            && matches!(
-                from.and_then(|f| f.get("zone")).and_then(Value::str),
-                Some("Hand" | "Graveyard")
-            )
+            && match from.and_then(|f| f.get("zone")).and_then(Value::str) {
+                Some("Hand" | "Graveyard") => !top,
+                Some("Library") => top,
+                _ => false,
+            }
     }
 
     /// Whether it exiles the one top card of a library.
@@ -400,6 +431,12 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
     }
     let r = a.get("result").and_then(Value::int);
     match kind(n) {
+        Some("Transition") => {
+            let r = exiled_each(ins, j, n).ok_or_else(|| shape("earlier read"))?;
+            let (at, op) = mover(ins, j, r, &[UNTIL])?.ok_or_else(|| shape("earlier read"))?;
+            let kind = UNTIL;
+            Ok((Producer { at, kind, op }, By::Nobody))
+        }
         Some("MovedBy") => {
             let who = by(a.get("player"))?;
             // A discarded card is the same card before the move and after it (CR 701.9a).
@@ -417,6 +454,21 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
     }
 }
 
+/// The exile of cards until one passes: of one player `library::until` reads it with what follows.
+const UNTIL: &str = "ExileLibraryUntil";
+
+/// The result of an [`UNTIL`] that each player of a loop before `j` did, when `e` is every card
+/// exiled so (CR 101.4, 406.1, 608.2c).
+fn exiled_each(ins: &[Value], j: usize, e: &Value) -> Option<i64> {
+    let after = kind(e) == Some("Transition") && crate::lower::before(args(e)) == Some(false);
+    let r = args(e)
+        .get("result")
+        .and_then(Value::int)
+        .filter(|_| after)?;
+    let m = made(&ins[..j], r)?;
+    (m.place == Place::Loop && kind(m.op) == Some(UNTIL)).then_some(r)
+}
+
 /// `n` marked as a read of effect `at`, read as `how`.
 fn mark(n: &Value, at: i64, how: &str) -> Value {
     with(
@@ -424,6 +476,17 @@ fn mark(n: &Value, at: i64, how: &str) -> Value {
         HOW,
         Value::Str(how.to_owned()),
     )
+}
+
+/// Whether `a`, what an earlier instruction did, is a word that another reader marks: the one card revealed
+/// (`reveal_top`), every card its player exiled for as long as they liked (`library::until`), or what a
+/// permanent devoured, which is no result of an instruction (`super::arith`).
+fn read_elsewhere(ins: &[Value], a: &Value) -> bool {
+    match a.get("what").and_then(Value::str) {
+        Some("Revealed" | "Devoured") => true,
+        Some("Exiled") => a.get("measure").is_none() && crate::lower::library::until::asked(ins),
+        _ => false,
+    }
 }
 
 /// The marked copy of node `n`, read by instruction `j` of `ins`, when it holds one of these
@@ -443,8 +506,8 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         return Ok(None);
     }
     match kind(n) {
-        Some("Matching") if is_read(e) => passing(ins, j, n, e),
-        Some("Matching") if kind(e) == Some("Transition") => destroyed_of(ins, j, n, e),
+        Some("Matching") => matched(ins, j, n, e),
+        Some("Transition") => of_those(ins, j, n, e),
         Some("Zone") => within(ins, j, n),
         Some("CreateReplacement") => heard(ins, j, n),
         Some("ObjectMatches") => was_moved(ins, j, n),
@@ -458,8 +521,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         // Objects dealt damage are asked for in a zone ([`within`]): these are players.
         Some("DamagedBy") => hurt_players(ins, j, n),
         Some("PlayerTook") => took(ins, j, a),
-        // The one revealed card's: `reveal_top` reads it.
-        Some("Earlier") if a.get("what").and_then(Value::str) == Some("Revealed") => Ok(None),
+        Some("Earlier") if read_elsewhere(ins, a) => Ok(None),
         Some("Earlier") if a.get("measure").is_some() => measured(ins, j, n),
         // One object an earlier instruction acted on: `result_set::kept` names it.
         Some("Recorded") if a.int().is_none() => Ok(None),
@@ -850,7 +912,9 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let all = tests(f);
     let mut reads = (all.iter().enumerate())
         .filter_map(|(k, x)| Some((k, member(x)?)))
-        .filter(|(_, (e, _))| is_read(e) || put_on(ins, j, e).is_some());
+        .filter(|(_, (e, _))| {
+            is_read(e) || put_on(ins, j, e).is_some() || exiled_each(ins, j, e).is_some()
+        });
     let Some((k, (e, is))) = reads.next() else {
         return Ok(None);
     };
@@ -882,6 +946,7 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     // of objects that are there now (CR 400.7).
     let there = |z: &str| match p.kind {
         "DealDamage" | PUT => z == "Battlefield",
+        UNTIL => z == "Exile",
         _ => p.to(z) || (z == "Graveyard" && p.does("PutInGraveyard")),
     };
     if !scoped_zone(a).is_some_and(there) {
@@ -973,6 +1038,39 @@ fn of_zone(v: &Value) -> Result<ObjSet, Refusal> {
     })
 }
 
+/// The cards a player was the one to have moved, of the set `e` of those that are in exile.
+fn exiled_there(e: &Value) -> Option<&Value> {
+    let of = args(e)
+        .get("objects")
+        .filter(|_| kind(e) == Some("InZone"))?;
+    let there = args(e).get("zone").and_then(Value::str) == Some("Exile");
+    (there && kind(of) == Some("MovedBy") && is_read(of)).then_some(of)
+}
+
+/// `Matching { filter, objects }` of `objects` `e`, when those are ones an earlier instruction moved.
+fn matched(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
+    match kind(e) {
+        _ if is_read(e) => passing(ins, j, n, e),
+        Some("Transition") => of_those(ins, j, n, e),
+        _ if exiled_there(e).is_some() => still_exiled(ins, j, n, e),
+        _ => Ok(None),
+    }
+}
+
+/// `Matching { filter, objects }` of `objects` `e`, one player's cards of those exiled and still there
+/// ([`exiled_there`]). A card that left exile is another object, no longer one of those moved (CR 400.7).
+fn still_exiled(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
+    let of = exiled_there(e).ok_or_else(|| shape("earlier read"))?;
+    match set_read(ins, j, of)? {
+        (p, By::Bound) if p.to("Exile") => {
+            crate::fields::read(e);
+            let cards = with(args(n), "objects", of.clone());
+            passing(ins, j, &with(n, "args", cards), of)
+        }
+        _ => Err(shape("earlier read")),
+    }
+}
+
 /// `Matching { filter, objects }` of `objects` `e`: the milled or discarded cards that pass.
 fn passing(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
     crate::fields::read(e);
@@ -990,6 +1088,20 @@ fn passing(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
         (p, By::You) if matches!(p.kind, "Discard" | "Sacrifice") => theirs(looped(&p, e)?, p.at),
         _ => Err(shape("earlier read")),
     }
+}
+
+/// `Transition`, bare or in `Matching { filter, .. }`: the cards each player exiled that pass, or [`destroyed_of`].
+fn of_those(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
+    if exiled_each(ins, j, e).is_none() {
+        return destroyed_of(ins, j, n, e);
+    }
+    let (p, _) = set_read(ins, j, e)?;
+    crate::fields::read(e);
+    if kind(n) == Some("Transition") {
+        return Ok(Some(mark(n, p.at, ALL)));
+    }
+    let inner = with(args(n), "objects", mark(e, p.at, ALL));
+    Ok(Some(mark(&with(n, "args", inner), p.at, MATCHING)))
 }
 
 /// `Matching { controlled by the loop's player, Transition }` of an earlier destroy ("a permanent

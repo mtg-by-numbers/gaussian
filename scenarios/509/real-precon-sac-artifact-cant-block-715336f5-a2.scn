@@ -1,0 +1,77 @@
+# CR 509.1b, 602.2, 602.2b (ruling 2016-09-20): a real 2/2 legendary Artificer
+# pays {1} and sacrifices an artifact to stop a target creature from blocking
+# this turn (Oracle id 715336f5-a708-488b-9f30-5702a9013af0). Only an artifact
+# is offered for the sacrifice cost, not a nonartifact creature; once resolved,
+# the targeted blocker cannot block while an untargeted sibling blocker can.
+# Four seats.
+scenario real-precon-sac-artifact-cant-block-715336f5-a2
+cites 509.1b 602.2b
+source cr-rule 509.1b
+seats 4
+format commander
+tag oracle multiplayer activate sacrifice combat
+def "Stand-in Artificer" oracle 715336f5-a708-488b-9f30-5702a9013af0
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Artificer" as @artificer
+card p1 battlefield "Stand-in Relic" as @relic
+card p1 battlefield "Stand-in Bear" as @ally_bear
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @artificer ability 1 target @b1
+
+[expect]
+decision p1 choose
+offered choose @relic
+not-offered choose @ally_bear
+
+[actions]
+p1 choose @relic
+
+[expect]
+zone @relic graveyard
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @artificer p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @b1 @artificer
+offered block @b2 @artificer
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

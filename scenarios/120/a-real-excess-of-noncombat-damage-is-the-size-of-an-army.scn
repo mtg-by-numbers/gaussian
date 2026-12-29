@@ -1,0 +1,44 @@
+# Four seats. Five damage to a creature of p2 with toughness 2: 33c0a8c0 amasses Orcs 3, the excess.
+scenario a-real-excess-of-noncombat-damage-is-the-size-of-an-army
+cites 120.10
+source cr-rule 120.10
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Five" oracle 27b4fee0-ae46-4d15-96cd-aff8f3009de8
+def "Card Orc" oracle 33c0a8c0-d1d9-4b03-869d-65dab8ace3df
+
+[setup]
+await @army "0/0"
+card p1 battlefield "Card Orc" as @o
+card p2 battlefield "Card Bear" as @b2
+card p1 hand "Card Five" as @k
+mana p1 {2}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1 creature
+counter @army +1/+1 3

@@ -57,6 +57,10 @@ pub enum FaceDown {
     Artifact5,
     /// "It's a Forest land."
     Forest,
+    /// Manifested: a 2/2 creature that may be turned face up for its mana cost (CR 701.40a).
+    Manifested,
+    /// Cloaked: the same with ward {2} (CR 701.58a).
+    Cloaked,
 }
 
 /// Where a [`Library::Put`] puts its objects.
@@ -82,6 +86,8 @@ pub enum ExileStop {
     Found(Filter),
     /// Once the exiled cards' mana values add up to at least this (CR 202.3).
     ManaValue(u16),
+    /// Whenever they choose to: they are asked before each card, with those exiled so far in sight (CR 608.2d).
+    Asked,
 }
 
 /// How long the cards of a [`Library::MayPlayUntil`] or [`Library::MayPlayLinked`] may be played
@@ -452,6 +458,8 @@ pub enum Library {
         counters: Option<(crate::effect::Counter, Value)>,
         /// The player it attacks, or `None` for the controller's choice.
         at: Option<PlayerRef>,
+        /// "Or a planeswalker they control": its controller picks among the player `at` and those.
+        walker: bool,
     },
     // SIGN: #3495, appended
     /// [`Library::RevealArrange`] onto the battlefield under `player`'s

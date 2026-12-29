@@ -40,7 +40,7 @@
 mod ban;
 mod caused;
 pub(super) mod named;
-mod permit;
+pub(super) mod permit;
 mod skip;
 pub(super) mod top;
 pub mod turn;

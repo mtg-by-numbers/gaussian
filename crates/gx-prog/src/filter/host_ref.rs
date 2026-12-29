@@ -48,6 +48,8 @@ pub mod share {
     pub const CREATURE_TYPE: u8 = 3;
     /// A land type (CR 205.3i); of a set alone.
     pub const LAND_TYPE: u8 = 4;
+    /// A permanent type (CR 110.4).
+    pub const PERMANENT_TYPE: u8 = 5;
 }
 
 /// The object a value of [`shares`] compares with, as [`FilterCx::event_ref`] holds it.
@@ -135,6 +137,7 @@ impl HostRef {
         match property {
             share::COLOUR => masks(sig::COLOURS, atom::SHARED_COLOURS),
             share::CARD_TYPE => masks(sig::TYPES, atom::SHARED_TYPES),
+            share::PERMANENT_TYPE => masks(sig::TYPES, atom::PERMANENT_TYPES),
             share::NAME => crate::table::name::shares(c.name, self.name),
             share::CREATURE_TYPE => share_type(&c.subtypes, &self.creature_types),
             _ => false,

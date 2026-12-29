@@ -7,6 +7,7 @@
 //! |---|---|
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(Constant n)] }` | `TapUntapped { count, set }` |
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(AnnouncedX)] }` | `Announced { X, TapUntapped }` (the X no mana symbol shows, CR 107.3a, 601.2b) |
+//! | `ChangeTapState { tapped: false, selections: [a set, choose: Exactly(Constant n)] }` | `UntapTapped { count, set }` (CR 701.26b) |
 //! | `ChangeTapState { tapped: true, selections: [`One(AttachedTo(Source))`, choose: null] }` | `TapHost` ("tap enchanted creature", CR 701.26a) |
 //! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set, of: Neither }`, or `Crew` in a crew ability ([`crewed`]) |
 //! | `Teamwork(N)` | `TapPower { power: N, set: creatures you control, of: Neither }` (CR 702.194a) |
@@ -37,8 +38,9 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Rela
 /// key's arm.
 pub(super) fn part(k: &str, a: &Value) -> Option<Result<CostPart, Refusal>> {
     match k {
-        // `tapped: false` is the shared arm's "untap this" (CR 107.6).
+        // `tapped: false` of the source is the shared arm's "untap this" (CR 107.6).
         "ChangeTapState" if taps(a) => Some(tap(a)),
+        "ChangeTapState" => untap(a),
         "Constrained" => Some(power(a)),
         // CR 702.194a: teamwork N taps creatures the caster controls.
         "Teamwork" => Some(
@@ -108,9 +110,9 @@ fn without(f: Filter, drop: &Filter) -> Filter {
 }
 
 /// The objects a tap cost picks from: a shared battlefield zone set the
-/// activator controls. `untapped` drops the "not tapped" atom, which the leg
-/// itself enforces (CR 602.2b).
-fn tap_set(v: &Value, untapped: bool) -> Result<ObjSet, Refusal> {
+/// activator controls. The atom `held`, "not tapped" or "tapped", is dropped: the
+/// leg itself enforces it (CR 602.2b).
+fn tap_set(v: &Value, held: Option<&Filter>) -> Result<ObjSet, Refusal> {
     let set = set(v)?;
     let ObjSet::Zone {
         zone: Zone::Battlefield,
@@ -124,11 +126,9 @@ fn tap_set(v: &Value, untapped: bool) -> Result<ObjSet, Refusal> {
     {
         return Err(shape("tap cost"));
     }
-    let not_tapped = Filter::Not(Box::new(Filter::Tapped));
-    let filter = if untapped {
-        without(filter, &not_tapped)
-    } else {
-        filter
+    let filter = match held {
+        Some(held) => without(filter, held),
+        None => filter,
     };
     Ok(ObjSet::Zone {
         zone: Zone::Battlefield,
@@ -157,17 +157,27 @@ fn is_host(sel: &Value) -> bool {
         && field(sel, "choose").is_null()
 }
 
+/// "Untap `count` tapped objects of the set you control" (CR 602.2b, 701.26b): the leg itself takes only
+/// tapped ones. `None` where no number of a set is chosen.
+fn untap(a: &Value) -> Option<Result<CostPart, Refusal>> {
+    let sel = one_selection(a).ok()?;
+    let count = constant(field(sel, "choose").get("Exactly")?)?;
+    let set = tap_set(field(sel, "objects"), Some(&Filter::Tapped));
+    Some(set.map(|set| CostPart::UntapTapped { count, set }))
+}
+
 /// "Tap `count` untapped objects of the set you control" (CR 602.2b).
 fn tap(a: &Value) -> Result<CostPart, Refusal> {
     let sel = one_selection(a)?;
     if is_host(sel) {
         return Ok(CostPart::TapHost);
     }
+    let not_tapped = Filter::Not(Box::new(Filter::Tapped));
     let choose = field(sel, "choose");
     if choose.get("Exactly").and_then(kind) == Some("AnnouncedX") {
         return Ok(CostPart::times_x(CostPart::TapUntapped {
             count: 1,
-            set: tap_set(field(sel, "objects"), true)?,
+            set: tap_set(field(sel, "objects"), Some(&not_tapped))?,
         }));
     }
     let Some(count) = constant(choose.get("Exactly").unwrap_or(&Value::Null)) else {
@@ -175,7 +185,7 @@ fn tap(a: &Value) -> Result<CostPart, Refusal> {
     };
     Ok(CostPart::TapUntapped {
         count,
-        set: tap_set(field(sel, "objects"), true)?,
+        set: tap_set(field(sel, "objects"), Some(&not_tapped))?,
     })
 }
 
@@ -232,7 +242,7 @@ fn power(a: &Value) -> Result<CostPart, Refusal> {
     }
     Ok(CostPart::TapPower {
         power,
-        set: tap_set(field(sel, "objects"), false)?,
+        set: tap_set(field(sel, "objects"), None)?,
         of: PowerTap::Neither,
     })
 }

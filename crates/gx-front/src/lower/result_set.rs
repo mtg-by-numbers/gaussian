@@ -20,6 +20,7 @@
 //! | `Performed(r)` or `CountersRemoved(r)`, `r` the one step before it in the same arm that has an amount, or that removes counters | `Expr::Performed(i)`, `i` the index of the `If` or `Optional` the arm is in, or of the loop whose body it is (what that player did) | 608.2c, 608.2d |
 //! | `CountersPlaced { by: you, kind, objects }` after the one `PutCounters` of that kind on a zone's objects, its filter having the tests of `objects` | `Expr::Performed(i)`, `i` its index | 608.2c, 122.6 |
 //! | `T` the cards of an earlier `Draw` of a fixed count by one player, named with no zone, by a filter or in the hand; revealed (`Reveal`) or discarded (`DiscardObjects`) | `ObjSet::Moved(i)`, `MovedWhere(i, ..)`; `Effect::Reveal`, `Discard::Objects` of it | 121.6c, 614.11b, 701.20a, 701.9a |
+//! | `Zone { Stack, Spell, filter: AllOf[.., InSet(Affected(r))] }`, `r` an earlier `PlayCards` that casts | `ObjSet::MovedWhere(i, ..)`: the spells cast this way | 601.2a, 608.2c |
 //! | `Discarded` in a trigger on its own card's discard | `ObjRef::Source` | 702.29c, 109.2 |
 //!
 //! [`resolve`] marks `T` with the mover's effect index; [`read`] turns the node around a marked
@@ -154,10 +155,10 @@ fn parse(v: &Value) -> Option<Read<'_>> {
                     (p.get("zone").and_then(Value::str)?, p.get("players"))
                 }
             };
-            let want = if zone == "Battlefield" {
-                "Permanent"
-            } else {
-                "Card"
+            let want = match zone {
+                "Battlefield" => "Permanent",
+                "Stack" => "Spell",
+                _ => "Card",
             };
             (a.get("kind").and_then(Value::str) == Some(want)).then_some(())?;
             let f = a.get("filter")?;
@@ -245,6 +246,7 @@ fn zone(z: &str) -> Result<Zone, Refusal> {
         "Graveyard" => Ok(Zone::Graveyard),
         "Exile" => Ok(Zone::Exile),
         "Hand" => Ok(Zone::Hand),
+        "Stack" => Ok(Zone::Stack),
         _ => Err(shape("moved set zone")),
     }
 }
@@ -553,6 +555,7 @@ fn leaves(op: &Value) -> bool {
             who.and_then(kind) == Some("One")
                 && n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() >= Some(1))
         }
+        Some("PlayCards") => casts(args(op)),
         k => k.is_some_and(|k| MOVERS.contains(&k)),
     }
 }
@@ -673,11 +676,16 @@ pub(in crate::lower) fn moved_one_choice(ins: &[Value], j: usize, op: &Value) ->
     let Some(by) = results::made(&ins[..upto], s).map(|m| m.op) else {
         return false;
     };
+    let counts = match (kind(by), args(by).get("choices").and_then(Value::arr)) {
+        (Some("Search"), Some([c])) => c,
+        _ => args(by),
+    };
     let one = |k: &str| {
-        let n = args(by).get("count").and_then(|c| c.get(k));
+        let n = counts.get("count").and_then(|c| c.get(k));
         n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1))
     };
-    kind(by) == Some("ChooseObjects") && ["UpTo", "AsManyAsCan", "Exactly"].iter().any(|k| one(k))
+    matches!(kind(by), Some("ChooseObjects" | "Search"))
+        && ["UpTo", "AsManyAsCan", "Exactly"].iter().any(|k| one(k))
 }
 
 /// Whether the choice `s` among `ins` picks cards of a player's zone: no token is among them.
@@ -710,7 +718,7 @@ pub(in crate::lower) fn player_cards(v: &Value) -> bool {
 fn cards_only(op: &Value) -> bool {
     let from = args(op).get("objects").unwrap_or(&Value::Null);
     match kind(op) {
-        Some("Mill" | "Surveil" | "Discard" | "DiscardObjects" | "Draw") => true,
+        Some("Mill" | "Surveil" | "Discard" | "DiscardObjects" | "Draw" | "PlayCards") => true,
         Some("Move") => all_cards(from),
         _ => false,
     }
@@ -721,6 +729,7 @@ fn sent_to(op: &Value) -> Option<&'static str> {
     match kind(op) {
         Some("Move") => {}
         Some("Draw") => return Some("Hand"),
+        Some("PlayCards") => return Some("Stack"),
         _ => return Some("Graveyard"),
     }
     let d = args(op).get("destination")?;
@@ -753,6 +762,8 @@ fn acted_on(n: &Value) -> Option<&Value> {
     }
     match kind(n)? {
         "CountObjects" | "Objects" => Some(args(n)),
+        // What is put face down (CR 701.40a, 701.58a).
+        "Manifest" => args(n).get("source")?.get("Cards"),
         // What a player may play (CR 608.2g).
         "PlayCards" => args(n).get("cards"),
         // What a loop runs over: its body reads whose each was (CR 608.2h).
@@ -869,6 +880,36 @@ fn mark(n: &Value, r: &Read<'_>, of: &Value, op: &Value, (at, cards): (i64, bool
     of
 }
 
+/// `n` with "the spells cast this way" named as what the earlier `PlayCards` of `ins[..j]` did: the spells it
+/// put onto the stack, as they are there (CR 601.2a, 608.2c, 608.2g).
+fn cast_there(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let zone = args(names(n).0);
+    let shared = zone.get("scope").and_then(|s| s.get("Shared"));
+    if shared.and_then(Value::str) != Some("Stack") {
+        return Ok(None);
+    }
+    map_node(n, &mut |x| {
+        let Some(r) = args(x).int().filter(|_| is_affected(x)) else {
+            return Ok(None);
+        };
+        let by = mover(ins, j, r, &["PlayCards"])?.filter(|(_, op)| casts(op));
+        Ok(by.map(|_| {
+            let of = [
+                ("phase", Value::Str("After".into())),
+                ("result", Value::Int(r)),
+            ];
+            let of = of.map(|(k, v)| (k.to_owned(), v));
+            let x = with(x, "kind", Value::Str("Transition".into()));
+            with(&x, "args", Value::Obj(of.into()))
+        }))
+    })
+}
+
+/// Whether a `PlayCards` of the arguments `a` casts each card, and plays no land.
+fn casts(a: &Value) -> bool {
+    a.get("action").and_then(Value::str) == Some("CastSpell")
+}
+
 /// The marked copy of node `n`, read by instruction `j` of `ins`: a moved set, alone or with the
 /// zone and the tests around it. `by_place` is the readers asked first, node by node.
 /// `Ok(None)` leaves the node for its own refusal.
@@ -883,6 +924,9 @@ pub(in crate::lower) fn resolve(
         .or(placed(ins, j, n)?)
     {
         return Ok(Some(m));
+    }
+    if let Some(new) = cast_there(ins, j, n)? {
+        return resolve(ins, j, &new, by_place);
     }
     one_of_several(ins, j, n)?;
     // CR 608.2h, 400.7j: a characteristic of a permanent that moved is its last known one in

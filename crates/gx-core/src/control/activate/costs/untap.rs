@@ -82,15 +82,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if dropped() {
         return Ok(Paid::On(Flow::Continue));
     }
-    let ev = if gx_state::mutant::on("untap-cost-skips-stun") {
-        Event::untap(0, src.to_u32())
-    } else {
-        let r = cx.g.regions();
-        r.slots.get(usize::from(src.slot)).map_or_else(
-            || Event::untap(0, src.to_u32()),
-            |s| crate::stun::untap_or_unstun(src.slot, r.counter_spill, s),
-        )
-    };
+    let ev = super::event::untapping(cx, src);
     if !emit(cx, f, &ev)? {
         return Ok(Paid::Fail);
     }

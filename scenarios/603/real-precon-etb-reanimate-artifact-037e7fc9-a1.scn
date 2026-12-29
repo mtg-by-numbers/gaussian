@@ -1,0 +1,59 @@
+# Four seats. CR 603.3, 603.3d: a real esper legendary artifact creature Sphinx
+# (Oracle id 037e7fc9-3aa6-484c-a2c8-43009e45f1d8; ruling 2020-08-07) triggers
+# on entry to optionally return a target artifact card from p1's graveyard to
+# the battlefield. Only an artifact card in p1's graveyard is a legal target
+# (not a nonartifact creature there or an artifact in p2's graveyard), and
+# choosing yes returns it to the battlefield.
+scenario real-precon-etb-reanimate-artifact-037e7fc9-a1
+cites 603.3 603.3d
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle precon multiplayer trigger graveyard artifact
+def "Stand-in Sphinx" oracle 037e7fc9-3aa6-484c-a2c8-43009e45f1d8
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Sphinx" as @sphinx
+card p1 graveyard "Stand-in Bauble" as @art
+card p1 graveyard "Stand-in Bear" as @nonart
+card p2 graveyard "Stand-in Bauble" as @foe_art
+mana p1 {3}{W}{U}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sphinx
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @art
+not-offered target @nonart
+not-offered target @foe_art
+
+[actions]
+p1 choose target @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @sphinx battlefield
+zone @art battlefield
+zone @nonart graveyard
+zone @foe_art graveyard

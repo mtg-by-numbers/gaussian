@@ -11,6 +11,10 @@ fn secret_answers_are_undone_saved_and_loaded() {
         "101/a-real-secret-number-chosen-for-a-player-who-left-counts-as-that-players",
         "101/a-real-second-round-of-secret-numbers-reads-only-its-own",
         "101/a-copy-of-a-real-spell-asks-for-secret-numbers-of-its-own",
+        "101/a-real-secret-number-is-chosen-for-a-player-who-left-while-another-chose",
+        "701/a-real-vote-of-a-player-who-left-while-another-voted-is-cast-by-another-opponent",
+        "701/a-real-vote-for-a-permanent-of-a-player-who-left-before-their-turn-is-cast-by-another",
+        "701/a-real-villainous-choice-of-an-opponent-who-left-before-it-is-faced-by-another",
     ] {
         each_action_undone_and_forked(name);
     }
@@ -19,6 +23,34 @@ fn secret_answers_are_undone_saved_and_loaded() {
 /// The copy each seat gets of the game of `e`.
 fn copies(e: &mut CoreEngine) -> [Vec<u8>; 4] {
     [0, 1, 2, 3].map(|seat| four(e).seat_blob(seat).expect("a seat's copy"))
+}
+
+/// p2's own secret number is `n`, and p4 is next asked for one in the place of p3, who left before (CR 800.4g): the
+/// copies then.
+fn before_the_substitute(n: u8) -> Option<[Vec<u8>; 4]> {
+    let name = "101/a-real-secret-number-is-chosen-for-a-player-who-left-while-another-chose.scn";
+    let root = crate::ledger::root().expect("the repository");
+    let text = std::fs::read_to_string(root.join("scenarios").join(name)).expect("the scenario");
+    let (before, _) = text
+        .split_once("p4 choose 0\n")
+        .expect("p4's answer for p3");
+    let before = before.replace("p2 choose 9\n", &format!("p2 choose {n}\n"));
+    let sc = dsl::parse(&before).expect("the scenario parses");
+    let (mut e, acts, _) = game(&sc)?;
+    for a in &acts {
+        e.apply(a).expect("an action");
+    }
+    Some(copies(&mut e))
+}
+
+/// Who chooses for a player who left sees no more than they would have (CR 101.4a): only p2 knows p2's number.
+#[test]
+fn who_chooses_for_another_sees_no_answer_before() {
+    let (Some(a), Some(b)) = (before_the_substitute(9), before_the_substitute(200)) else {
+        return;
+    };
+    let apart = [0, 1, 2, 3].map(|s: usize| a[s] != b[s]);
+    assert_eq!(apart, [false, true, false, false]);
 }
 
 /// p4 chooses `n` for p3, who left while asked (CR 800.4g): the copies right after the answer, after it was taken back

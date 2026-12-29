@@ -97,7 +97,7 @@ pub mod from {
     pub const FIELD: u8 = 1;
     /// The payer's hand.
     pub const HAND: u8 = 2;
-    /// The payer's graveyard.
+    /// The payer's graveyard, or every player's ([`super::flag::ANYONE`]).
     pub const YARD: u8 = 4;
 }
 
@@ -107,7 +107,7 @@ pub mod flag {
     pub const OTHER: u16 = 1;
     /// `n` is no count of objects: one object is taken, whatever `n` says.
     pub const ONE: u16 = 1 << 1;
-    /// Whoever controls the permanents, not the payer alone.
+    /// Whoever controls the permanents, or whose graveyard the cards are in, not the payer alone.
     pub const ANYONE: u16 = 1 << 2;
     /// The power of what is taken becomes the ability's X (CR 400.7j, 107.3a).
     pub const POWER: u16 = 1 << 3;
@@ -341,6 +341,9 @@ parts! {
     SACRIFICE_ALL = 65: Give All FIELD, Sacrificed, 0;
     TAP_POWER_PLAIN = 66: Tap Sum FIELD, Stays, OTHER | CAST;
     REVEAL = 67: Show Pick HAND, Stays, 0;
+    EXILE_FROM_ANY_GRAVEYARD = 68: Give Pick YARD, Exile, ANYONE;
+    UNTAP = 69: Untap Pick FIELD, Stays, 0;
+    EXILE_GRAVEYARD = 70: Give All YARD, Exile, 0;
     HELPED = 71: Nothing Nobody 0, Stays, KEEPS_X | CAST;
     REMOVE_COUNTERS_SELF_X = 72: Take Source FIELD, Stays, KEEPS_X, as REMOVE_COUNTERS_SELF;
 }

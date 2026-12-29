@@ -1,0 +1,90 @@
+# CR 613.1d, 613.1e, 611.2a, 602.2 (ruling 2013-04-15): a real {3} colorless
+# artifact pays {W}{U} to become a 2/2 white and blue Bird artifact creature
+# with flying until end of turn (Oracle id
+# 7266b491-54e6-4393-a448-d5ae99d965c6). Before activation it is colorless and
+# not a creature; after resolution it gains the creature type, Bird subtype,
+# white and blue colors, 2/2 size, and flying evasion in combat; on the next
+# turn the effect ends and it reverts to a colorless noncreature artifact. Four
+# seats.
+scenario real-precon-artifact-animates-bird-flyer-7266b491-a1
+cites 613.1e
+source cr-rule 613.1e
+seats 4
+format commander
+tag oracle multiplayer activate animate layers flying
+def "Stand-in Key" oracle 7266b491-54e6-4393-a448-d5ae99d965c6
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Flyer" oracle 10736ea3-6253-44c3-8a1e-3b9a7f38f3cf
+
+[setup]
+card p1 battlefield "Stand-in Key" as @rune
+card p2 battlefield "Stand-in Bear" as @ground
+card p2 battlefield "Stand-in Flyer" as @flyer
+mana p1 {W}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+colourless @rune
+not-type @rune creature
+
+[actions]
+p1 activate @rune ability 2
+
+[expect]
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @rune artifact
+has-type @rune creature
+subtype @rune Bird
+colour @rune W U
+stats @rune 2 2
+has-keyword @rune flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rune p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @ground @rune
+offered block @flyer @rune
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-type @rune creature
+colourless @rune
+not-subtype @rune Bird
+not-keyword @rune flying

@@ -57,7 +57,10 @@ fn draws(p: &CostPart) -> bool {
         | CostPart::ManaCounted { .. }
         | CostPart::Helped { .. }
         | CostPart::RemoveCountersFrom { .. }
-        | CostPart::RevealCards { .. } => false,
+        | CostPart::RevealCards { .. }
+        | CostPart::PutCountersOn { .. }
+        | CostPart::UntapTapped { .. }
+        | CostPart::MoveAll { .. } => false,
     }
 }
 

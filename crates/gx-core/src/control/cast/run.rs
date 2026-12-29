@@ -294,13 +294,12 @@ pub(crate) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         x => x,
     };
     let need = all.saturating_sub(i - run.start);
-    let (t, n) = taken(cx.g, o, run, i);
+    let t = taken_codes(cx.g, o, run, i);
     let mut have = 0usize;
     if need > 0 {
         candidates::candidates(cx, spec, o.slot, by_source, |c| {
             let own = c == OBJECT + u32::from(o.slot);
-            let picked = |&v: &u32| ObjRef::from_u32(v).slot as u32 + OBJECT == c;
-            have += usize::from(!own && !t.iter().take(n).any(picked));
+            have += usize::from(!own && !t.contains(&c));
             have < need
         })?;
     }
@@ -473,6 +472,21 @@ fn taken<G: EmitStore + ?Sized>(
     (out, k)
 }
 
+/// The codes a candidate list gives the picks entries `start..i` of stack object `o` hold ([`super::code_of`]); the
+/// rest is [`stack_word::UNCHOSEN`], which is no code.
+fn taken_codes<G: EmitStore + ?Sized>(
+    g: &mut G,
+    o: ObjRef,
+    run: &Run,
+    i: usize,
+) -> [u32; MAX_TARGETS] {
+    let (mut t, n) = taken(g, o, run, i);
+    for v in t.iter_mut().take(n) {
+        *v = super::code_of(g, *v).unwrap_or(stack_word::UNCHOSEN);
+    }
+    t
+}
+
 /// [`list_but`] that leaves out no candidate for its cost.
 pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -501,7 +515,8 @@ fn list_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 707.10c: the target the pick has, unless an earlier pick took it (115.3), and
     // its listed code while it is the same object.
     let kept = kept(cx.g, o, run, i).filter(|k| !t.iter().take(n).any(|v| v == k));
-    let live = kept.and_then(|k| listed_as(cx.g, k));
+    let live = kept.and_then(|k| super::code_of(cx.g, k));
+    let codes = taken_codes(cx.g, o, run, i);
     // CR 601.2c, 115.7e: what a total or a comparison of the picks leaves out.
     let bars = total::run_bars(cx, (o, run, i), spec, by_source)?;
     if bars.is_none() && kept.is_some() && must_keep(cx, (o, run, i), (spec, by_source), live)? {
@@ -510,11 +525,7 @@ fn list_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut listed = false;
     candidates::candidates(cx, spec, o.slot, by_source, |c| {
-        let dup = t
-            .iter()
-            .take(n)
-            .any(|&v| ObjRef::from_u32(v).slot as u32 + OBJECT == c);
-        if !dup && !holds(out, c) && !holds(&bars, c) {
+        if !codes.contains(&c) && !holds(out, c) && !holds(&bars, c) {
             listed |= live == Some(c);
             sink.push(code(class::CHOOSE, c));
         }
@@ -555,15 +566,13 @@ fn must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .count();
     let mut held = [None; MAX_TARGETS];
     for (h, &v) in held.iter_mut().zip(later) {
-        *h = listed_as(cx.g, v);
+        *h = super::code_of(cx.g, v);
     }
+    let taken = taken_codes(cx.g, o, run, i);
     let (mut legal, mut spare) = (false, 0usize);
     candidates::candidates(cx, spec, o.slot, by_source, |c| {
-        let taken = earlier
-            .iter()
-            .any(|&v| ObjRef::from_u32(v).slot as u32 + OBJECT == c);
         legal |= live == Some(c);
-        spare += usize::from(!taken && live != Some(c) && !held.contains(&Some(c)));
+        spare += usize::from(!taken.contains(&c) && live != Some(c) && !held.contains(&Some(c)));
         true
     })?;
     Ok(!legal && displaced >= spare)
@@ -577,13 +586,6 @@ fn kept<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, run: &Run, i: usize) -> Opt
     let first = stack_word::run(g.regions().slots.get(usize::from(o.slot))?.targets_at)?.0;
     let v = g.regions().targets.get(first + i)?.to_u32();
     (v != stack_word::UNCHOSEN).then_some(v)
-}
-
-/// The code a candidate list gives object `v`, while its slot still holds it.
-pub(super) fn listed_as<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
-    let o = ObjRef::from_u32(v);
-    let s = g.regions().slots.get(usize::from(o.slot))?;
-    (s.incarnation == o.incarnation).then_some(OBJECT + u32::from(o.slot))
 }
 
 /// Whether pick `i` of `run` is passed unasked (CR 707.10c): new targets leave an unchosen
@@ -609,7 +611,7 @@ pub(crate) fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let one = codes[0];
     Ok(n == 1
         && (one == candidates::upto::DONE
-            || listed_as(cx.g, k).is_some_and(|c| one == code(class::CHOOSE, c))))
+            || super::code_of(cx.g, k).is_some_and(|c| one == code(class::CHOOSE, c))))
 }
 
 /// Whether the open run `run`, full at pick `i`, has grown and asks on (CR 601.2c, 115.1d): its
@@ -691,29 +693,6 @@ fn repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     let (t, n) = taken(cx.g, o, run, i);
     t.iter().take(n).any(|&p| p == v)
-}
-
-/// The object `ObjRef` word the listed answer `a` names, never `skip` (CR 115.5).
-pub(crate) fn object_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    a: u32,
-    skip: u16,
-) -> Result<u32, StepError> {
-    let slot = a.checked_sub(OBJECT).ok_or(StepError::OutOfRange)?;
-    if slot == u32::from(skip) {
-        return Err(StepError::OutOfRange);
-    }
-    let incarnation =
-        cx.g.regions()
-            .slots
-            .get(slot as usize)
-            .map(|s| s.incarnation)
-            .ok_or(StepError::OutOfRange)?;
-    Ok(ObjRef {
-        slot: slot as u16,
-        incarnation,
-    }
-    .to_u32())
 }
 
 /// Answers pick `i` of `run` with `v`, once the caller judged it legal and not a
@@ -832,7 +811,7 @@ pub(crate) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         if stops(cx, f, (o, &spell), &run)? {
             return Err(StepError::OutOfRange);
         }
-        let v = object_of(cx, arg_of(action), o.slot)?;
+        let v = candidates::answered(cx, arg_of(action), o.slot)?;
         let spec = *spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
         let (by, colours) = (
             super::controller(cx.g, o),
@@ -860,7 +839,7 @@ fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     v: u32,
 ) -> Result<bool, StepError> {
     let bars = total::run_bars(cx, at, spec, (by, 0))?;
-    Ok(listed_as(cx.g, v).is_some_and(|c| holds(&bars, c)))
+    Ok(super::code_of(cx.g, v).is_some_and(|c| holds(&bars, c)))
 }
 
 /// Engine point (CR 115.7d): wrong, a target is kept though another one changed and the set then breaks the total.
@@ -881,7 +860,7 @@ fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if repeats(cx, (o, run, i), k) {
         return Err(StepError::OutOfRange);
     }
-    if listed_as(cx.g, k).is_some() {
+    if super::code_of(cx.g, k).is_some() {
         let spec = *spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
         let (by, colours) = (
             super::controller(cx.g, o),

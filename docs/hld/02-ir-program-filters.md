@@ -548,8 +548,12 @@ program). The ops built on it, in `gx-core::exec::each`:
 - `FOR_EACH_SEAT dst, seats, exit`: `seats` is `gx_prog::filter::seats`
   (0 every seat still in the game, 1 every opponent of `ctx.controller`, 2 the
   opponents who left the game too, to find what a player did, 800.4i, 3 every
-  seat still in the game from `ctx.controller`, "starting with you", 701.38a),
-  the others visited in turn order from `ctx.active` (101.4).
+  seat still in the game from `ctx.controller`, "starting with you", 701.38a, 4 the
+  players the run word of the resolving object names, its first entry in the high byte, 115.4),
+  the others visited in turn order from `ctx.active` (101.4). A register in its place keeps who was
+  in such a set (`GET` of `SEAT_BIT` with 1 + the set in the high byte): votes, secret choices and
+  the picks of each player visit whoever was in the game as the choices began, and another player
+  chooses for one who left since (800.4g, `control::choose::player`).
 - `COUNT dst, filter` counts the matches (107.3a); `GET dst, obj, prop`
   reads `gx_prog::filter::prop` (power, toughness, mana value, layer-2
   controller, owner; `SEAT_BIT`, a seat's own bit of a mask); a gone object leaves
@@ -1415,7 +1419,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CALL` | 0x05 | `routine` predicate | `val` argument | `dst` result | none | none | [02](#evaluation-model) | new |
 | `TEST` | 0x06 | `dst` result | `filter` | `obj` candidate | none | none | [02](#algorithms) | new |
 | `FOR_EACH_OBJ` | 0x07 | `dst` object | `filter` | `pc` exit | `ZONE`, `ORDER` | none | [02](#evaluation-model) | [02](#algorithms) |
-| `FOR_EACH_SEAT` | 0x08 | `dst` seat | `filter` | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#evaluation-model) | [02](#algorithms) |
+| `FOR_EACH_SEAT` | 0x08 | `dst` seat | `val` seats | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#evaluation-model) | [02](#algorithms) |
 | `NEXT` | 0x09 | `pc` loop head | - | - | `ZONE`, `ORDER`, `SEAT_STATUS`, `TURN` | none | [02](#evaluation-model) | [02](#algorithms) |
 | `BATCH_OPEN` | 0x0A | - | - | - | none | none | [03](03-events-journal.md) | new |
 | `BATCH_CLOSE` | 0x0B | - | - | - | none | none | [03](03-events-journal.md) | new |

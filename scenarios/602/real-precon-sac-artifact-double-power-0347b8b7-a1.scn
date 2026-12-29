@@ -1,0 +1,59 @@
+# Four seats. CR 602.2b: a real red equipment (Oracle id
+# 0347b8b7-0553-4a1f-9677-ad730470c345; rulings 2024-03-08) has an activated
+# ability costing {3} and sacrificing another artifact to double the equipped
+# creature's power until end of turn. Activating it twice on an equipped 3/3
+# sacrifices both other artifacts as costs and compounds the doubling from 3
+# to 6 and then to 12.
+scenario real-precon-sac-artifact-double-power-0347b8b7-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle precon multiplayer activated equipment sacrifice
+def "Stand-in Gear" oracle 0347b8b7-0553-4a1f-9677-ad730470c345
+def "Stand-in Elk" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in Elk" as @ally
+card p1 battlefield "Stand-in Gear" as @eq attached @ally
+card p1 battlefield "Stand-in Bauble" as @art1
+card p1 battlefield "Stand-in Bauble" as @art2
+mana p1 {6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @eq ability 0 sacrifice @art1
+
+[expect]
+stack 1
+zone @art1 graveyard
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @ally 6
+toughness @ally 3
+
+[actions]
+p1 activate @eq ability 0 sacrifice @art2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @art2 graveyard
+power @ally 12
+toughness @ally 3
+pool p1 0

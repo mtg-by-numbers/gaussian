@@ -1,0 +1,90 @@
+# Four seats. CR 603.3, 121.1 (ruling 2012-07-01): a real {4}{G} 4/4 creature
+# (Oracle id 13279222-422d-4447-9451-2463b0c714c6) triggers whenever another
+# creature its controller controls with power 3 or greater enters, letting its
+# controller optionally draw a card. A 2/2 entering under p1 does not trigger it,
+# a 3/3 entering under p1 triggers it and draws the top card, and a 3/3 entering
+# under p2 does not trigger it.
+scenario real-precon-another-power-three-enters-may-draw-13279222-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters power draw optional multiplayer
+def "Stand-in Leader" oracle 13279222-422d-4447-9451-2463b0c714c6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Leader" as @leader
+card p1 hand "Stand-in Bear" as @small
+card p1 hand "Stand-in Centaur" as @big
+card p2 hand "Stand-in Centaur" as @foe_big
+card p2 battlefield "Stand-in Wood" as @w1
+card p2 battlefield "Stand-in Wood" as @w2
+card p2 battlefield "Stand-in Wood" as @w3
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{G}{2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @small battlefield
+count p1 stack 0
+zone @d1 library
+
+[actions]
+p1 cast @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @big battlefield
+zone @d1 hand
+zone @d2 library
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @w1
+p2 activate @w2
+p2 activate @w3
+p2 cast @foe_big
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @foe_big battlefield
+count p1 stack 0
+zone @d2 library

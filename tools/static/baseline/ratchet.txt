@@ -136,7 +136,6 @@ fn-length	gx-compile	crates/gx-compile/src/routine/flow.rs	test
 fn-length	gx-compile	crates/gx-compile/src/routine/flow/row.rs	fold
 fn-length	gx-compile	crates/gx-compile/src/routine/flow/row.rs	fold_row
 fn-length	gx-compile	crates/gx-compile/src/routine/m1p_reveal.rs	until_rest
-fn-length	gx-compile	crates/gx-compile/src/routine/pay.rs	leg
 fn-length	gx-compile	crates/gx-compile/src/routine/value.rs	amount
 fn-length	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
 fn-length	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answer

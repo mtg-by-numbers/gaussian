@@ -19,6 +19,7 @@ use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::{Cond, DayNight};
+use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 
 /// The member `k` of an object, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -484,6 +485,46 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(out)
 }
 
+/// `Operation::Manifest` of cards an earlier instruction chose (CR 701.40a, 701.58a): the face-down
+/// put, under the control of the one player who does it, whoever owns the card.
+fn manifest_cards(a: &Value, cards: &Value) -> Result<Effect, Refusal> {
+    let (to, tapped) = manifested(a).ok_or_else(|| shape("manifest entry"))?;
+    let PlayerSet::One(controller) = player_set(field(a, "actor"))? else {
+        return Err(shape("manifest actor"));
+    };
+    Ok(Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(set(cards)?),
+        to,
+        tapped,
+        controller,
+    })))
+}
+
+/// The face the manifest `a` gives its cards, and whether they enter tapped. `None`: they enter with
+/// something else.
+fn manifested(a: &Value) -> Option<(Dest, bool)> {
+    let entry = field(a, "entry");
+    if !matches!(field(entry, "controller"), Value::Null)
+        || !super::empty(entry.get("counters"))
+        || !super::empty(entry.get("states"))
+    {
+        return None;
+    }
+    let down = match field(a, "cloak") {
+        Value::Bool(true) if !crate::toggle::on("cloaked-cards-are-manifested") => {
+            FaceDown::Cloaked
+        }
+        Value::Bool(_) => FaceDown::Manifested,
+        _ => return None,
+    };
+    let tapped = match field(entry, "tapped") {
+        Value::Null | Value::Bool(false) => false,
+        Value::Bool(true) => true,
+        _ => return None,
+    };
+    Some((Dest::BattlefieldTurned(Turned::FaceDown(down)), tapped))
+}
+
 /// `Operation::Manifest` from the top of the actor's own library, and
 /// `KeywordAction::ManifestDread` (CR 701.40a, 701.58a, 701.62a): one
 /// `KeywordAct::Manifest`. The actor is one player, and so is the library's; a new
@@ -492,6 +533,9 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
 pub(super) fn manifest(a: &Value) -> Result<Effect, Refusal> {
     super::statics::check_keys(a, &["actor", "cloak", "entry", "source"])
         .map_err(|_| shape("manifest"))?;
+    if let Some(cards) = field(a, "source").get("Cards") {
+        return manifest_cards(a, cards);
+    }
     let entry = field(a, "entry");
     let inert = matches!(field(entry, "controller"), Value::Null)
         && field(entry, "counters")

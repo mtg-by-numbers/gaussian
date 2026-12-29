@@ -27,12 +27,15 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
             | CostPart::Helped { by: f, .. }
-            | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
+            | CostPart::RemoveCountersFrom { filter: f, .. }
+            | CostPart::PutCountersOn { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) | CostPart::ManaCounted { x: v, .. } => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
             CostPart::ManaCostOf(r) => obj_ref(*r, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
+            | CostPart::UntapTapped { set, .. }
+            | CostPart::MoveAll { set, .. }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }

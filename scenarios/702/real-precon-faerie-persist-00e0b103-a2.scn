@@ -1,0 +1,61 @@
+# Four seats. CR 702.79a: a real black Faerie Wizard with persist (Oracle id
+# 00e0b103-892c-49b3-836d-867fff197bbd; rulings 2013-06-07) returns to the
+# battlefield with a -1/-1 counter when it dies without one (becoming a 2/1).
+# When destroyed a second time while carrying that -1/-1 counter, persist does
+# not trigger and it stays in its owner's graveyard.
+scenario real-precon-faerie-persist-00e0b103-a2
+cites 702.79a
+source cr-rule 702.79a
+seats 4
+format commander
+tag oracle precon multiplayer persist counter
+def "Stand-in Faerie" oracle 00e0b103-892c-49b3-836d-867fff197bbd
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Faerie" as @faerie
+card p2 hand "Stand-in Doom" as @d1
+card p2 hand "Stand-in Doom" as @d2
+mana p2 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @d1 target @faerie
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @faerie graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @faerie battlefield
+counter @faerie -1/-1 1
+power @faerie 2
+toughness @faerie 1
+
+[actions]
+p1 pass
+p2 cast @d2 target @faerie
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @faerie graveyard
+stack 0

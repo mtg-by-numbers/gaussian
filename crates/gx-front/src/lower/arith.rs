@@ -34,6 +34,7 @@
 //! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
 //! | the same over a zone's objects or the object the trigger fired for | `Expr::CountersIn` | 122.1, 603.10a, 608.2h |
 //! | `EventHistory` of the `DistinctSources` that crewed one object this turn | `Expr::CrewedBy` | 702.122b |
+//! | `Earlier` of the `Count` of the creatures `Devoured` by the source | `Expr::Devoured` | 702.82b |
 //! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
 //! | `CountCounters` of `PoisonCounter`, `RadCounter` or `ExperienceCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
@@ -159,6 +160,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "CastX" | "EventActivationX" => Ok(event_x(v)?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => counters(args(v)),
+        "Earlier" => devoured(args(v))?,
         "EventHistory" => return crewed_by(args(v)).or_else(|| super::history::number(v)),
         "CountDistinct" => distinct(args(v))?,
         "LargestSharedGroup" => largest_group(args(v)),
@@ -449,6 +451,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         // and no routine holds the object the source is attached to.
         ObjRef::AttachedToSource
         | ObjRef::SourceCard
+        | ObjRef::Moved(_)
         | ObjRef::HostOfTarget(_)
         | ObjRef::HostOfSourceHost
         | ObjRef::GrantingObject
@@ -603,6 +606,24 @@ fn without_two_colours(v: &Value) -> Value {
         ),
         _ => v.clone(),
     }
+}
+
+/// "Each creature it devoured" (CR 702.82b), or `None` for a read of another instruction. Creatures of a
+/// kind are refused: their types as they were sacrificed are not kept.
+fn devoured(a: &Value) -> Option<Result<Expr, Refusal>> {
+    if text(a, "what") != Some("Devoured") {
+        return None;
+    }
+    let null = |k: &str| super::null(a.get(k));
+    let creature = a
+        .get("filter")
+        .is_some_and(|f| kind(f) == Some("CardType") && args(f).str() == Some("Creature"));
+    let plain = null("by") && null("result") && text(a, "measure") == Some("Count");
+    Some(if creature && plain {
+        Ok(Expr::Devoured(ObjRef::Source))
+    } else {
+        Err(shape("devoured creatures of a kind"))
+    })
 }
 
 /// "Each creature that crewed it this turn" (CR 702.122b): the sources of the crewing of one object, each
