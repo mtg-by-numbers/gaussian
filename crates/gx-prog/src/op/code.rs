@@ -520,7 +520,7 @@ ops! {
 
     AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];
     Delay = 0x81 "DELAY" Effect [Routine Filter Key] reads [DELAYED] chars [] emits [DelayedAdd];
-    Reflex = 0x82 "REFLEX" Effect [Routine None None] reads [PENDING] chars [] emits [TriggerPend];
+    Reflex = 0x82 "REFLEX" Effect [Routine IndexOr None] reads [PENDING] chars [] emits [TriggerPend];
     Link = 0x83 "LINK" Effect [Obj Index None] reads [LINK] chars [] emits [LinkSet];
     Note = 0x84 "NOTE" Effect [Index Obj Obj] reads [] chars [] emits [Act];
     Flip = 0x85 "FLIP" Effect [Dst Obj IndexOr] reads [RNG] chars [] emits [Chance];

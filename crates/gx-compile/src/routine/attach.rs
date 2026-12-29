@@ -320,13 +320,14 @@ pub(super) fn chosen(
     if t.batched {
         return Err("engine:choose host in a batch".into());
     }
-    let ObjSet::Zone {
-        zone: Zone::Battlefield,
-        players: None,
-        filter,
-    } = what
-    else {
-        return Err("engine:choose host set".into());
+    let filter = match what {
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => Some(filter),
+        ObjSet::EventGroup => None,
+        _ => return Err("engine:choose host set".into()),
     };
     let min = if may { 0 } else { *min };
     let max = if crate::toggle::on("attach-any-picks-one") {
@@ -344,7 +345,14 @@ pub(super) fn chosen(
         Host::Object(o) => t.lines.push(format!("LOAD r{h}, {o}")),
     }
     let things = super::sacrifice::free_set(t, "choose host")?;
-    members(filter, things, c, t)?;
+    if let Some(filter) = filter {
+        members(filter, things, c, t)?;
+    } else {
+        t.lines.push(format!("SET_OP s{things}, s{things}, #0"));
+        each_obj(what, true, false, t, c, |o| {
+            format!("SET_ADD s{things}, {o}, #0")
+        })?;
+    }
     // Wrong compile (CR 608.2d): what cannot be attached to the host is a choice too.
     if !crate::toggle::on("attach-any-offers-what-cannot-be-attached") {
         t.lines

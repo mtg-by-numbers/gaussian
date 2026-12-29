@@ -38,6 +38,12 @@ group! {
     AnotherByAnySource,
     /// The next card exiled ends nothing (wrong, CR 611.2a).
     AnotherEndsNothing,
+    /// "For as long as you control this" goes on after it died (wrong, CR 611.2b).
+    OutlivesItsExiler,
+    /// A player who gets the permanent back may play the card again (wrong, CR 611.2b).
+    ReturnsWithItsExiler,
+    /// It begins though the player lost the permanent before the ability resolved (wrong, CR 611.2b).
+    BeginsWithoutItsExiler,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -58,6 +64,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OneSparesTheOthers, "one-of-permit-spares-the-others"),
     (M::AnotherByAnySource, "another-exile-by-any-source"),
     (M::AnotherEndsNothing, "another-exile-ends-nothing"),
+    (M::OutlivesItsExiler, "permit-outlives-its-exiler"),
+    (M::ReturnsWithItsExiler, "permit-returns-with-its-exiler"),
+    (M::BeginsWithoutItsExiler, "permit-begins-without-its-exiler"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -114,6 +123,15 @@ const ONE_OF: &str =
     "a-real-permission-for-one-of-two-exiled-cards-is-used-up-by-either";
 const ATTACKED: &str =
     "a-real-permission-in-turns-its-exiler-attacked-is-for-that-creature-alone";
+const HELD_COPY: &str =
+    "a-real-permission-while-you-control-its-exiler-holds-while-that-is-a-copy";
+const LOST: &str =
+    "a-real-permission-while-you-control-its-exiler-is-over-for-good-once-you-do-not";
+const PHASED: &str =
+    "a-real-permission-while-you-control-its-exiler-is-over-once-that-phases-out";
+const DEAD: &str = "a-real-permission-while-you-control-its-exiler-ends-as-that-dies";
+const NEVER: &str =
+    "a-real-permission-while-you-control-its-exiler-never-begins-once-you-lost-it";
 const A_COPY: &str =
     "a-real-permission-in-turns-its-exiler-attacked-holds-while-that-is-a-copy";
 
@@ -136,10 +154,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::OutlivesCombat, &["511.3"], &[COMBAT_NEXT, COMBAT_TWO]),
     (M::NeedsNoAttack, &["508.1a"], &[ATTACKED]),
     (M::ForAnyAttacker, &["508.1a"], &[ATTACKED]),
-    (M::AsksItsPresentText, &["508.1a"], &[A_COPY]),
+    (M::AsksItsPresentText, &["508.1a", "611.1"], &[A_COPY, HELD_COPY]),
     (M::OneSparesTheOthers, &["611.1"], &[ONE_OF]),
     (M::AnotherByAnySource, &["607.2a"], &[ANOTHER, ANOTHER_NEW]),
     (M::AnotherEndsNothing, &["607.2a"], &[ANOTHER, ANOTHER_MAY, ANOTHER_NEW]),
+    (M::OutlivesItsExiler, &["611.1"], &[DEAD]),
+    (M::ReturnsWithItsExiler, &["611.1"], &[LOST, PHASED]),
+    (M::BeginsWithoutItsExiler, &["611.1"], &[NEVER]),
 ];
 
 /// The module each wrong engine breaks.
@@ -160,4 +181,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneSparesTheOthers, "gx-core::control::cast::origin::permit"),
     (M::AnotherByAnySource, "gx-core::exec::may_cast"),
     (M::AnotherEndsNothing, "gx-core::exec::may_cast"),
+    (M::OutlivesItsExiler, "gx-core::control::cast::origin::permit"),
+    (M::ReturnsWithItsExiler, "gx-core::act::while_over"),
+    (M::BeginsWithoutItsExiler, "gx-core::exec::may_cast"),
 ];

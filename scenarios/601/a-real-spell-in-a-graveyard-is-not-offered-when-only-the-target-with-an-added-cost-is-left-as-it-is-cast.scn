@@ -1,0 +1,55 @@
+# 00e94b75 has flashback {2}{W} from be2b3954 and destroys a creature with power 3 or more. 45900b2f counts the card
+# types in all graveyards: 3, and 2 once 00e94b75 is on the stack (CR 601.2a, 601.2c). Only 99c8647f is left to
+# target, for {2} more (CR 601.2f): five mana, and p1 has four. With a fifth it is cast.
+scenario a-real-spell-in-a-graveyard-is-not-offered-when-only-the-target-with-an-added-cost-is-left-as-it-is-cast
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast targeting cost oracle multiplayer
+def "Tall Slayer" oracle 00e94b75-ad31-4e1f-b3be-eed7cd3e4d76
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Marsh Reader" oracle 45900b2f-f6a9-4c42-9642-008f3c1cf6dd
+def "Dear Elemental" oracle 99c8647f-e08d-4217-b637-3f8f2bffdaa3
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Back Fire" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+
+[setup]
+card p1 battlefield "Back Fire"
+card p2 battlefield "Dear Elemental" as @t
+card p3 battlefield "Marsh Reader" as @g
+card p3 graveyard "Ash Bear"
+card p3 graveyard "Wood"
+card p1 graveyard "Tall Slayer" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {W}{W}{W}{W}
+turn p1 main1
+priority p1
+
+[expect]
+power @g 3
+not-castable-as @s given-flashback
+
+[actions]
+p1 op ADD_MANA p1 73728
+
+[expect]
+castable-as @s given-flashback
+
+[actions]
+p1 cast @s as given-flashback target @t
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard

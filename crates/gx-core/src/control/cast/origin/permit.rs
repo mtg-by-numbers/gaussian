@@ -128,7 +128,10 @@ pub(super) fn turned(
     match p.until {
         // The wrong engine (`held-permit-ends-with-turn`) ends it with the turn.
         until::WHILE_THERE if gx_state::mutant::on("held-permit-ends-with-turn") => Turned::Ends,
-        until::WHILE_THERE | until::YOUR_NEXT_UPKEEP | until::ANOTHER_IS_EXILED => Turned::Stays,
+        until::WHILE_THERE
+        | until::YOUR_NEXT_UPKEEP
+        | until::ANOTHER_IS_EXILED
+        | until::ITS_EXILER_IS_CONTROLLED => Turned::Stays,
         // The turn of the attack is over.
         until::TURNS_ITS_EXILER_ATTACKED if last => Turned::Last(rec.value & !LAST),
         until::TURNS_ITS_EXILER_ATTACKED => Turned::Stays,
@@ -181,26 +184,8 @@ pub(super) fn passed(
             Turned::Ends
         }
         (until::TURNS_ITS_EXILER_ATTACKED, Point::Attack(source)) if !last => {
-            let card = ObjRef::from_u32(rec.owner);
-            let cells = (r.slots, r.links, r.links_free, r.n);
-            // The creature is asked for, whatever text it has now: a copy of another until end of turn is
-            // still the one that exiled the card.
-            // Engine point (CR 508.1k): wrong, only while it has the ability that did.
-            let origin = if gx_state::mutant::on("permit-asks-the-attackers-present-text") {
-                crate::exec::origin(crate::chosen::choices_ref(r), (0, source))
-            } else {
-                gx_view::ce::linked::origin_of(cells, rec.owner)
-            };
-            let by = gx_view::ce::linked::Asker {
-                source,
-                link: LINK,
-                origin,
-            };
             // Engine point (CR 607.2a): wrong, any creature that attacks will do.
-            let it = gx_state::mutant::on("permit-for-any-attacker")
-                || gx_state::store::resolve(r.slots, card).is_some()
-                    && crate::exec::exiled_by(cells, by, card.slot);
-            if it {
+            if gx_state::mutant::on("permit-for-any-attacker") || exiler(r, source, rec.owner) {
                 Turned::Last(rec.value | LAST)
             } else {
                 Turned::Stays
@@ -208,6 +193,73 @@ pub(super) fn passed(
         }
         _ => Turned::Stays,
     }
+}
+
+/// Whether `seat` controls the permanent `source` now (CR 611.2b): one phased out is nobody's (CR 702.26d).
+pub(crate) fn controls(r: &gx_state::event::RegionsRef<'_>, seat: u8, source: u32) -> bool {
+    gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
+        .and_then(|s| r.slots.get(usize::from(s)))
+        .is_some_and(|s| {
+            s.zone == zone::battlefield(r.n)
+                && s.status & zone::status::PHASED_OUT == 0
+                && s.controller() == seat
+        })
+}
+
+/// Whether the permanent `source` exiled the card `card`, whatever text it has now: a copy of another until
+/// end of turn is still the one that did (CR 113.7).
+fn exiler(r: &gx_state::event::RegionsRef<'_>, source: u32, card: u32) -> bool {
+    let cells = (r.slots, r.links, r.links_free, r.n);
+    // Engine point (CR 508.1k): wrong, only while it has the ability that did.
+    let origin = if gx_state::mutant::on("permit-asks-the-attackers-present-text") {
+        crate::exec::origin(crate::chosen::choices_ref(r), (0, source))
+    } else {
+        gx_view::ce::linked::origin_of(cells, card)
+    };
+    let by = gx_view::ce::linked::Asker {
+        source,
+        link: LINK,
+        origin,
+    };
+    let card = ObjRef::from_u32(card);
+    gx_state::store::resolve(r.slots, card).is_some()
+        && crate::exec::exiled_by(cells, by, card.slot)
+}
+
+/// Whether `seat` controls the permanent that exiled `card`: one that left and came back is another
+/// (CR 400.7).
+#[cold]
+fn exiler_is_controlled(r: &gx_state::event::RegionsRef<'_>, seat: u8, card: u32) -> bool {
+    // Engine point (CR 611.2b): wrong, the permission stays when the permanent has gone.
+    gx_state::mutant::on("permit-outlives-its-exiler")
+        || r.slots.iter().enumerate().any(|(i, s)| {
+            let source = ObjRef {
+                slot: i as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32();
+            controls(r, seat, source) && exiler(r, source, card)
+        })
+}
+
+/// The first row of the link pool whose permission is over for good as `source` is no longer its seat's: it
+/// goes to the player `to`, or phases out (`None`; CR 611.2b).
+pub(crate) fn lost(
+    r: &gx_state::event::RegionsRef<'_>,
+    prog: &dyn Program,
+    (source, to): (u32, Option<u8>),
+) -> Option<usize> {
+    crate::marks::used_rows(r.links_free, r.links.len()).find(|&i| {
+        r.links.get(i).is_some_and(|rec| {
+            let (seat, row) = parts(rec.value);
+            rec.link == PLAY_PERMIT
+                && to != Some(seat)
+                && prog
+                    .permit(row)
+                    .is_some_and(|p| p.until == until::ITS_EXILER_IS_CONTROLLED)
+                && exiler(r, source, rec.owner)
+        })
+    })
 }
 
 /// How the permissions of a card let it be cast now, together.
@@ -281,6 +333,11 @@ fn held<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if !p.exiled_with {
         marked(cx.g, rec.owner)?;
+    }
+    if p.until == until::ITS_EXILER_IS_CONTROLLED
+        && !exiler_is_controlled(&cx.g.regions_ref(), who, rec.owner)
+    {
+        return None;
     }
     // The wrong engine (`held-permit-condition-ignored`) never asks.
     let asked = p.cond.kind != cond::NONE && !gx_state::mutant::on("held-permit-condition-ignored");

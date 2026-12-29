@@ -304,7 +304,46 @@ impl Driver<'_> {
             let turned = PickList::Targets(ts.iter().rev().cloned().collect());
             return self.choose_ordered(by, &turned);
         }
+        if let PickList::Targets(ts) = picks
+            && !self.library.probing
+            && ts.len() >= 2
+            && self.lands_reversed(by, picks, ts)
+        {
+            let turned = PickList::Targets(ts.iter().rev().cloned().collect());
+            return self.choose_ordered(by, &turned);
+        }
         self.choose_ordered(by, picks)
+    }
+
+    /// Whether the list `ts`, answered as written, leaves its cards on top of their library in
+    /// the reverse order. A scry's or a surveil's answers count from the top, but not those of
+    /// a look that may exile and exiled nothing, though its loop reads the same (CR 401.4): a
+    /// fresh game tells them apart.
+    #[cold]
+    #[inline(never)]
+    fn lands_reversed(&mut self, by: usize, picks: &PickList, ts: &[Target]) -> bool {
+        if !matches!(self.eng.scry_loop_pending(), Ok(true)) {
+            return false;
+        }
+        let slots = self.object_slots(ts);
+        let Some(mut probe) = self.replayed() else {
+            return false;
+        };
+        if probe.choose_ordered(by, picks).is_err() {
+            return false;
+        }
+        let Ok(read) = probe.read() else {
+            return false;
+        };
+        read.zones.iter().any(|(z, _, os)| {
+            *z == crate::dsl::Zone::Library
+                && os.len() >= slots.len()
+                && os
+                    .iter()
+                    .map(|o| o.slot)
+                    .take(slots.len())
+                    .eq(slots.iter().rev().copied())
+        })
     }
 
     /// Whether the pending decision orders more cards of a library than the `n` a list names,

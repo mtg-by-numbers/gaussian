@@ -567,6 +567,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     };
     let counted = filter_ref(c, &counted, t)?;
     let (w, acc, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    let gate = super::about_to(&o, (gx_prog::repl::qual::CONNIVES, &n), yes, t);
     let mut gone = None;
     // Scoped wrong compile (CR 701.50c): a permanent gone from the battlefield
     // does not connive at all (the body runs for the permanent only while it
@@ -614,6 +615,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
             *l = format!("FOR_EACH_OBJ r{yes}, {live}, #{end}");
         }
     }
+    super::land_gate(gate, t);
     if let Some((r, gf, head)) = subj_loop {
         t.lines.push(format!("NEXT #{head}"));
         let end = t.pc();

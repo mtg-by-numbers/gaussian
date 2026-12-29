@@ -464,6 +464,9 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
     };
     let mut choices = choose(&mut b, stock, i, &t.targets)?;
     b.fund(t)?;
+    // CR 106.4: mana given before a trigger's event is gone by the step it comes in, so no board pays with it.
+    let stays = happened.is_none() || b.world.more.brawl.is_some() || b.world.more.purse.is_none();
+    stays.then_some(())?;
     brawl_purse(&mut b)?;
     let setup = match &happened {
         Some(h) => b.world.more.prior.is_empty().then(|| h.setup(&b))??,

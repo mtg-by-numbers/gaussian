@@ -27,6 +27,7 @@ const _: () = assert!(c::kind::GAIN_LIFE == EventKind::GainLife as u8);
 const _: () = assert!(c::kind::LOSE_LIFE == EventKind::LoseLife as u8);
 const _: () = assert!(c::kind::ZONE_MOVE == EventKind::ZoneMove as u8);
 const _: () = assert!(c::kind::SEAT_LEAVES == EventKind::SeatLeaves as u8);
+const _: () = assert!(c::kind::ACT == EventKind::Act as u8);
 const _: () = assert!(c::kind::GAME_OVER == EventKind::GameOver as u8);
 const _: () = assert!(c::DIE == 1 << ZoneClass::Die as u16);
 
@@ -237,6 +238,7 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
         c::kind::TURN_FACE_UP => EventKind::TurnFaceUp,
         c::kind::DESIGNATE => EventKind::Designate,
         c::kind::SEAT_LEAVES => EventKind::SeatLeaves,
+        c::kind::ACT => EventKind::Act,
         c::kind::GAME_OVER => EventKind::GameOver,
         c::kind::TURN_BEGIN => EventKind::TurnBegin,
         k => return Err(format!("replacement kind code {k}")),

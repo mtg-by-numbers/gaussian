@@ -23,6 +23,7 @@ pub(crate) mod apnap;
 mod body;
 pub(crate) mod chance;
 mod contest;
+mod copy_host;
 mod counters;
 pub(crate) mod creation;
 mod damage_amount;
@@ -408,6 +409,36 @@ where
     }
     let cand = probe(g, pcx.prog, &idx, &d.view(), ev, &EMPTY, staged);
     Ok(!repl_index::is_empty(&cand) && narrow(&idx, &cand).1)
+}
+
+/// Whether an effect has something else done in place of the keyword action `ev`, an `Act` that is about to be done
+/// (CR 614.1a), but for the effects that were applied to the action in whose place this one is done (CR 614.5).
+/// No such effect asks whether to apply, so it is replaced whichever of them is chosen.
+#[cold]
+#[inline(never)]
+pub(crate) fn takes_place<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    for v in [ViewId::Chars, ViewId::ReplIndex] {
+        pcx.pull(&*g, d, v).map_err(ReplError::Derive)?;
+    }
+    let idx = repl_index::read(&*d).map_err(ReplError::Derive)?;
+    // Engine point (CR 614.6): wrong, the action is done whatever takes its place.
+    if idx.kinds() & K::Act.mask() == 0 || gx_state::mutant::on("keyword-action-not-replaced") {
+        return Ok(false);
+    }
+    let had = match crate::control::replace::resolves(g) {
+        true => crate::control::replace::already(g, &idx),
+        false => EMPTY,
+    };
+    let cand = probe(g, pcx.prog, &idx, &d.view(), ev, &had, &[]);
+    Ok(!repl_index::is_empty(&cand))
 }
 
 /// Whether an engine point drops candidate `e` for `ev` (never in release).

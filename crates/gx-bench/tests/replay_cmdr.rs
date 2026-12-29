@@ -249,7 +249,10 @@ impl Game {
         if let Some(i) = find(class::DONE) {
             return i as u16;
         }
-        if let Some(i) = find(class::MANA) {
+        let slots = &EmitStore::regions(&mut *self.g).slots;
+        if let Some(i) = (self.real.book.answer_past_mana(slots, d.topic, codes))
+            .or_else(|| find(class::MANA))
+        {
             return i as u16;
         }
         let seat = d.seat;

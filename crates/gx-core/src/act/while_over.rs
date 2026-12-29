@@ -21,12 +21,17 @@
 //!
 //! Only a program with such a text has rows (`gx_prog::rare::SOURCE_WHILE`): any other pays no test of its own.
 //!
+//! A permission to play an exiled card for as long as its player controls the source ends here too, for good
+//! ([`permit::lost`]).
+//!
 //! What the row does not tell, [`Exec::begins`](crate::exec::Exec) asks: "for as long as you control" the source
 //! begins only if the ability's controller controls it now, which a copy made after the source changed hands does not see.
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md).
 
-use gx_prog::op::while_kind;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode, while_kind};
+use gx_prog::side::until;
 use gx_state::event::emit::{LINK_BY_VALUE, pflag};
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
@@ -34,6 +39,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
+use crate::control::cast::origin::permit;
 use crate::marks::link::WHILE_OVER;
 use crate::marks::{link_value, used_rows};
 
@@ -76,7 +82,22 @@ fn kinds_of(prog: &dyn Program, routine: u16) -> u8 {
             .ability_by_routine(routine)
             .map_or(&[][..], |a| a.effect.ops),
     };
-    gx_prog::op::while_source(ops)
+    gx_prog::op::while_source(ops) | permitted(prog, routine, ops)
+}
+
+/// [`while_kind::CONTROLLED`] when `ops` give a permission to play a card for as long as its player controls the
+/// source.
+fn permitted(prog: &dyn Program, routine: u16, ops: &[Op]) -> u8 {
+    let held = ops
+        .iter()
+        .filter(|op| op.is(Opcode::Permit))
+        .filter_map(|op| Instr::decode(*op).ok())
+        .filter_map(|i| match i.args[2] {
+            Arg::Imm(k) => prog.permit(prog.permit_made(routine, u8::try_from(k).ok()?)?),
+            _ => None,
+        })
+        .any(|p| p.until == until::ITS_EXILER_IS_CONTROLLED);
+    if held { while_kind::CONTROLLED } else { 0 }
 }
 
 /// The value of a waiting trigger of batch `batch` whose durations `kinds` are over.
@@ -105,6 +126,16 @@ pub(crate) fn note<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         let ended = ended_by(ev);
         if ended == 0 {
             continue;
+        }
+        if ended & while_kind::CONTROLLED != 0 {
+            let to = (ev.event_kind() == Some(K::ControlChange)).then(|| ev.seat());
+            // Engine point (CR 611.2b): wrong, a player who gets the source back may play the cards again.
+            while let Some(i) = permit::lost(&g.regions_ref(), prog, (ev.a, to))
+                .filter(|_| !gx_state::mutant::on("permit-returns-with-its-exiler"))
+            {
+                let clear = Event::new(K::LinkClear, batch).with_c(i as u32);
+                emit::<J, L, G>(g, d, log, &clear, &[])?;
+            }
         }
         let mut at = 0;
         while let Some((i, obj, kinds)) = on_stack(g, prog, ev, ended, at) {

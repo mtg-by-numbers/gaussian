@@ -1,0 +1,77 @@
+# A spell of mana value 5 is countered while the trigger it made waits. A card an opponent reveals has
+# its card type, so the spell is copied as it last was, once, though both opponents reveal such a card, and
+# each opponent draws (CR 608.2h, 707.10). The next spell shares no type with what is revealed: its caster draws.
+# Real Oracle cards:
+# - Card A (4563ae4b-6226-4cc9-abde-582d0ab83433): a creature: a spell of mana value 5 or more is copied if a revealed card shares a type with it, otherwise draw a card.
+# - Card T (0c8ab7bf-7b6a-4a34-b988-9f3f4d84a9ea): a sorcery of mana value 5, two 2/3 creature tokens.
+# - Card G (38bdb4f8-012e-460c-ad20-e51bec1e6745): a red and green 6/4 creature of mana value 5.
+# - Card C (cc187110-1148-4090-bbb8-e205694a39f5): an instant, counter target spell.
+scenario a-real-spell-is-copied-after-it-was-countered-when-a-revealed-card-shares-its-type
+cites 608.2h
+source cr-rule 608.2h
+seats 3
+format commander
+tag trigger spell copy oracle multiplayer
+def "Card A" oracle 4563ae4b-6226-4cc9-abde-582d0ab83433
+def "Card T" oracle 0c8ab7bf-7b6a-4a34-b988-9f3f4d84a9ea
+def "Card G" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Card C" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card T" as @t
+card p1 hand "Card G" as @g
+card p2 hand "Card C" as @no
+card p2 library "Card T" as @top2
+card p3 library "Card T" as @top3
+card p2 library "Card T" as @next2
+card p3 library "Card T" as @next3
+mana p1 {R}{R}{G}{10}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 cast @no target @t
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @t graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @top2 hand
+zone @top3 hand
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 2 creature
+stack 0
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 hand 1
+zone @next2 library
+zone @next3 library
+stack 1

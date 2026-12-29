@@ -24,7 +24,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 
 use super::super::affinity;
-use super::{Listing, SlotWalk, printed_testable};
+use super::{Listing, SlotWalk, own_ways};
 use crate::control::{Ctx, GameStore, StepError};
 
 /// Engine point (CR 113.6b): wrong, a permission of the graveyard is one of exile too.
@@ -114,5 +114,5 @@ pub(super) fn yard_castable<
     if !held {
         return Ok(false);
     }
-    printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
+    Ok(own_ways(cx, seat, (slot, card, 0), &spell, memo))
 }

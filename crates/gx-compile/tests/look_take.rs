@@ -154,17 +154,23 @@ fn a_reveal_found_needs_a_search_before_it() {
 #[test]
 fn one_library_set_per_body() {
     let hand = Dest::Zone(Destination::Hand);
-    let scry = Library::Scry(PlayerRef::You, Value::Fixed(1));
     for b in [
         body(vec![look(6, 1, hand), search()]),
         body(vec![search(), look(6, 1, hand)]),
         body(vec![until(), look(6, 1, hand)]),
         body(vec![look(6, 1, hand), until()]),
-        body(vec![scry.clone(), until()]),
-        body(vec![until(), scry]),
     ] {
         assert_eq!(refusal(&b), "engine:two library sets");
     }
+}
+
+/// CR 701.22a, 608.2c: a scry is over before the next instruction, which reads nothing of it. One
+/// after a set would write over what is still read.
+#[test]
+fn a_scry_leaves_no_library_set() {
+    let scry = Library::Scry(PlayerRef::You, Value::Fixed(1));
+    assert!(ops_of(&body(vec![scry.clone(), until()])).contains("opcode"));
+    assert_eq!(refusal(&body(vec![until(), scry])), "engine:two library sets");
 }
 
 #[test]

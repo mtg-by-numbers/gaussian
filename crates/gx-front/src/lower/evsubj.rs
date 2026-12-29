@@ -27,6 +27,8 @@ std::thread_local! {
     /// Whether the body belongs to another single-object trigger whose object
     /// is read from its event group for live-or-LKI controller (CR 608.2h).
     static IN_OBJ_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether the event of the body being lowered names one object, of whatever sort ([`named`]).
+    static NAMED: Cell<bool> = const { Cell::new(false) };
     /// Whether the body being lowered belongs to a becomes-a-target trigger.
     static IN_TARGET_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the body belongs to a "whenever a player casts a spell" trigger, whose event is
@@ -108,6 +110,7 @@ fn about_source(ev: &TriggerEvent) -> bool {
         | TriggerEvent::BecomesUntapped(f)
         | TriggerEvent::Attacks(f)
         | TriggerEvent::AttacksAlone(f, _)
+        | TriggerEvent::NthCounterPut { objects: f, .. }
         | TriggerEvent::Blocks(f) => is_self_source(f),
         _ => false,
     }
@@ -252,33 +255,17 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// object, which is then the one it names.
 fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let zc = matches!(ev, TriggerEvent::ZoneChange { .. });
-    let obj = matches!(
-        ev,
-        TriggerEvent::Leaves(_)
-            | TriggerEvent::LeavesAlive(_)
-            | TriggerEvent::BecomesTapped(_)
-            | TriggerEvent::Taps { .. }
-            | TriggerEvent::TurnsFaceUp { .. }
-            | TriggerEvent::BecomesPlotted(_)
-            | TriggerEvent::BecomesUntapped(_)
-            | TriggerEvent::Attacks(_)
-            | TriggerEvent::AttacksAlone(..)
-            | TriggerEvent::AttacksDefender { .. }
-            | TriggerEvent::AttacksEnchanted { .. }
-            | TriggerEvent::Blocks(_)
-            | TriggerEvent::BlocksAttacker(_)
-            | TriggerEvent::BecomesBlockedBy(_)
-            | TriggerEvent::BecomesBlocked(_)
-            | TriggerEvent::AttacksUnblocked(_)
-            | TriggerEvent::BecomesMonstrous(_)
-            | TriggerEvent::Connives(_)
-            | TriggerEvent::Explores(_)
-            | TriggerEvent::Fights(_)
-            | TriggerEvent::TurnedFaceUp(_)
-            | TriggerEvent::CountersPut { .. }
-            | TriggerEvent::EachCounterPut { .. }
-    ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d))
-        || held;
+    let one = names_one_object(ev);
+    let obj = held
+        || one
+            && match ev {
+                TriggerEvent::ZoneChange { .. }
+                | TriggerEvent::Cast { .. }
+                | TriggerEvent::Copies { .. }
+                | TriggerEvent::CastGiven { .. } => false,
+                TriggerEvent::Damage(d) => names_side(d),
+                _ => true,
+            };
     let target = matches!(
         ev,
         TriggerEvent::BecomesTarget { .. }
@@ -325,9 +312,11 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
         _ => None,
     };
     let before = PAIR.with(|c| c.replace(pair));
+    let named = NAMED.with(|c| c.replace(one || held || target));
     let host = HOST.with(|c| c.replace(host_of(ev)));
     let out = enchanted_scope(ev, f);
     HOST.with(|c| c.set(host));
+    NAMED.with(|c| c.set(named));
     PAIR.with(|c| c.set(before));
     out
 }
@@ -404,6 +393,12 @@ pub fn pair() -> Option<(bool, bool)> {
 /// Whether the body being lowered is a single-object trigger's (group-carrying).
 pub fn in_body() -> bool {
     IN_BODY.with(Cell::get) || IN_OBJ_BODY.with(Cell::get)
+}
+
+/// Whether "it" of the body being lowered is one object of the trigger's event: a permanent, a spell or a
+/// source of damage (CR 603.2). What is read of one that has left is what it last was (CR 608.2h).
+pub(super) fn named() -> bool {
+    NAMED.with(Cell::get)
 }
 
 /// Whether the body being lowered is a cast trigger's, whose event subject is the spell.

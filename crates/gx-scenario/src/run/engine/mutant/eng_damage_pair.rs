@@ -56,6 +56,8 @@ group! {
     HurtSeatsAreEverySeat,
     /// The damage dealt this way is what the last object or player was dealt (wrong, CR 120.3).
     DealtKeepsTheLast,
+    /// Counters put by a step count as damage dealt this way (wrong, CR 120.3, 608.2h).
+    CountersPutCountAsDealt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -82,6 +84,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DamagedSetTakesTheSource, "damaged-set-takes-the-source"),
     (M::HurtSeatsAreEverySeat, "hurt-seats-are-every-seat"),
     (M::DealtKeepsTheLast, "dealt-keeps-the-last"),
+    (M::CountersPutCountAsDealt, "counters-put-count-as-dealt"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -108,6 +111,7 @@ const HURT: &str = "a-real-spell-pumps-only-the-creatures-it-dealt-damage";
 const HIT_ONE: &str = "a-real-dragon-makes-only-the-player-it-hurt-discard";
 const HIT_MANY: &str = "a-real-spell-gains-the-damage-it-dealt-to-each-creature-it-hit";
 const HIT_ALL: &str = "a-real-upkeep-damage-with-lifelink-gains-both-amounts";
+const NOT_DEALT: &str = "counters-put-after-damage-add-nothing-to-the-damage-dealt";
 const SADDLED: &str = "a-real-attack-puts-a-counter-only-on-a-creature-that-saddled-this-mount";
 const PILOT: &str = "a-real-creature-pays-for-a-combat-only-when-a-vehicle-it-crewed-attacks";
 const BOTH: &str = "a-real-copy-is-crewed-then-saddled-and-tells-the-two-apart";
@@ -134,6 +138,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DamagedSetTakesTheSource, &["120.6"], &[HURT]),
     (M::HurtSeatsAreEverySeat, &["608.2h"], &[HIT_ONE]),
     (M::DealtKeepsTheLast, &["608.2h"], &[HIT_MANY, HIT_ALL]),
+    (M::CountersPutCountAsDealt, &["608.2h"], &[NOT_DEALT]),
 ];
 
 /// The module each engine point breaks.
@@ -157,4 +162,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DamagedSetTakesTheSource, "gx-state::event::emit"),
     (M::HurtSeatsAreEverySeat, "gx-state::event::emit"),
     (M::DealtKeepsTheLast, "gx-state::event::emit"),
+    (M::CountersPutCountAsDealt, "gx-state::event::emit"),
 ];

@@ -94,6 +94,16 @@ group! {
     NinjutsuSourceUnrevealed,
     /// A ninjutsu card stays shown after its ability leaves the stack (CR 702.49b).
     NinjutsuRevealPersists,
+    /// A card shown for two abilities from the hand is hidden as the first of them leaves the stack
+    /// (CR 602.2a, 701.20a).
+    FirstAbilityHidesTheCard,
+    /// A copy of the ability a card in hand was shown for shows it on (CR 602.2a, 707.10).
+    CopiedAbilityShowsTheCard,
+    /// A card in hand shown for an ability stays shown when the turn ends with that ability on the stack
+    /// (CR 701.20a, 725.1b).
+    EndedTurnLeavesTheCardShown,
+    /// The mana value of a spell stops at 255, whatever its X (CR 202.3e).
+    ManaValueStopsAt255,
     /// Umbra armor's replacement-destroyed Aura is collected into a `MOVE_SET`
     /// destroy batch as if it were an original member (CR 702.89a, 608.2c).
     UmbraAuraCountedInBatch,
@@ -143,6 +153,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CommandAbilityHandOnly, "command-ability-hand-only"),
     (M::NinjutsuSourceUnrevealed, "ninjutsu-source-unrevealed"),
     (M::NinjutsuRevealPersists, "ninjutsu-reveal-persists"),
+    (M::FirstAbilityHidesTheCard, "first-ability-hides-the-card"),
+    (M::CopiedAbilityShowsTheCard, "copied-ability-shows-the-card"),
+    (M::EndedTurnLeavesTheCardShown, "ended-turn-leaves-the-card-shown"),
+    (M::ManaValueStopsAt255, "mana-value-stops-at-255"),
     (M::UmbraAuraCountedInBatch, "umbra-aura-counted-in-batch"),
     (M::DestroyBatchDropsRedirected, "destroy-batch-drops-redirected"),
     (M::DiscardBatchDropsRedirected, "discard-batch-drops-redirected"),
@@ -306,6 +320,33 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack"],
     ),
     (
+        M::FirstAbilityHidesTheCard,
+        &["402.3", "702.49b"],
+        &[
+            "a-real-card-shown-for-two-abilities-stays-shown-until-the-last-leaves",
+            "a-real-ninjutsu-card-stays-shown-when-one-of-its-two-abilities-is-countered",
+        ],
+    ),
+    (
+        M::CopiedAbilityShowsTheCard,
+        &["402.3"],
+        &["a-real-card-shown-for-an-ability-is-hidden-while-only-its-copy-waits"],
+    ),
+    (
+        M::EndedTurnLeavesTheCardShown,
+        &["402.3"],
+        &["a-real-card-shown-for-an-ability-is-hidden-as-the-turn-ends"],
+    ),
+    (
+        M::ManaValueStopsAt255,
+        &["202.3e", "107.3"],
+        &[
+            "a-real-trigger-deals-damage-of-a-mana-value-over-255",
+            "a-real-token-has-the-size-of-a-mana-value-over-255",
+            "a-real-total-of-mana-values-has-one-over-255",
+        ],
+    ),
+    (
         M::AltHasteIgnored,
         &["702.109a", "702.152a"],
         &[
@@ -410,6 +451,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CommandAbilityHandOnly, "gx-core::control::activate::hand"),
     (M::NinjutsuSourceUnrevealed, "gx-core::control::activate::hand"),
     (M::NinjutsuRevealPersists, "gx-core::control::activate::hand"),
+    (M::FirstAbilityHidesTheCard, "gx-core::control::activate::hand"),
+    (M::CopiedAbilityShowsTheCard, "gx-core::control::activate::hand"),
+    (M::EndedTurnLeavesTheCardShown, "gx-core::exec::turns"),
+    (M::ManaValueStopsAt255, "gx-view::chars::base"),
     (M::UmbraAuraCountedInBatch, "gx-core::replace::regen"),
     (M::DestroyBatchDropsRedirected, "gx-core::exec::sets"),
     (M::DiscardBatchDropsRedirected, "gx-core::exec::sets"),

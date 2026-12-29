@@ -393,7 +393,10 @@ fn reflex_marks(
     let sum = targets
         .iter()
         .any(|t| t.filter.reads_group_sum() || t.filter.reads_event_object());
-    if sum && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch))) {
+    if sum
+        && !body.carries
+        && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch)))
+    {
         return Err("engine:event group without a batch of objects".into());
     }
     // CR 603.7: a held row's stack object keeps no amount for a target to read; a reflexive one

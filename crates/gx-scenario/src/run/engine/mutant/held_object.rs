@@ -23,6 +23,8 @@ group! {
     FollowedTokenIsTheSource,
     /// A card that its own cost moved isn't found by the delayed trigger that returns it (wrong, CR 400.7j).
     OwnCostCardForgotten,
+    /// It finds that card in the zone the cost names only (wrong, CR 400.7j, 614.6).
+    OwnCostCardElsewhereLost,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -42,6 +44,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-that-dealt-damage-returns-to-its-owners-hand", "a-real-pair-of-unblockable-creatures-each-return-when-they-deal-damage", "a-real-stolen-equipment-comes-off-when-its-controller-loses-it"],
     ),
     (M::KeptNumberReadAfterTheMove, &["608.2h"], &["a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent"]),
+    (
+        M::OwnCostCardElsewhereLost,
+        &["603.7c"],
+        &["a-real-host-that-its-cost-exiled-comes-back-all-the-same", "a-real-host-that-an-opponents-rule-sent-to-exile-comes-back"],
+    ),
     (
         M::OwnCostCardForgotten,
         &["603.7c"],
@@ -64,6 +71,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FollowedTargetIsTheSource, "gx-front::lower::lanes::sb_delayed"),
     (M::KeptNumberReadAfterTheMove, "gx-compile::routine::targets"),
     (M::FollowedTokenIsTheSource, "gx-compile::routine::delayed_trigger"),
+    (M::OwnCostCardElsewhereLost, "gx-compile::routine::delayed_trigger"),
     (M::OwnCostCardForgotten, "gx-front::lower::lanes::m1p_delayed"),
 ];
 
@@ -78,6 +86,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::FollowedTargetIsTheSource => "followed-target-is-the-source",
         M::KeptNumberReadAfterTheMove => "kept-number-read-after-the-move",
         M::FollowedTokenIsTheSource => "followed-token-is-the-source",
+        M::OwnCostCardElsewhereLost => "held-cost-card-in-the-graveyard-only",
         M::OwnCostCardForgotten => "own-cost-card-forgotten",
     }
 }

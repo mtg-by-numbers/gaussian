@@ -24,6 +24,7 @@ pub mod faces;
 pub mod flat;
 mod layer_op;
 pub mod legality;
+mod picks;
 pub use legality::{legalities, legality_of};
 pub mod mana;
 pub mod mech;

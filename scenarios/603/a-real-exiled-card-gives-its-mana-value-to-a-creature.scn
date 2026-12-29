@@ -1,0 +1,47 @@
+# At the beginning of combat a real creature (Oracle id 31851cb6) has its controller exile the top card of their library.
+# When they do, a creature of theirs gets that much power: 4 (CR 603.12, 608.2c).
+scenario a-real-exiled-card-gives-its-mana-value-to-a-creature
+cites 603.3d 608.2h
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Seer" oracle 31851cb6-0caf-4575-aa5e-41aeadccafc1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p1 library "Stand-in Giant" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @x exile
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b 6
+toughness @b 2

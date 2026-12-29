@@ -325,6 +325,9 @@ pub enum AbilitySort {
     PowerUp,
     /// Outlast (CR 702.107a).
     Outlast,
+    /// A mana ability with `{T}` in its cost that made mana, "taps it for mana" (CR 106.12, 106.12a); never on
+    /// [`Limits`].
+    TappedForMana,
 }
 
 /// What a player would do that [`Repl::Deed`] replaces.
@@ -562,6 +565,9 @@ pub enum Repl {
     /// the event as it was. Each face is a token of count one, as in
     /// [`Repl::TokensChange`].
     TokensMay(Vec<Box<crate::tokens::CreateTokens>>),
+    /// An optional replacement of the first tokens the controller creates in a turn: as many copies of
+    /// the permanent the source is attached to (CR 614.1a, 616.1, 707.2).
+    FirstTokensCopyHost,
     // #4800 (D-LABEL append; SIGN)
     /// "If a token of `kind` would be created under your control, one of each
     /// of these tokens is created instead", for each such token: the first face
@@ -722,6 +728,12 @@ pub enum Replaced {
     ///
     /// [`ObjRef::EventOther`]: crate::filter::ObjRef::EventOther
     Destroyed(Filter),
+    /// You scry (CR 701.22a): "that many" is how many cards.
+    YourScry,
+    /// One of these permanents explores (CR 701.44a), named as a destroyed one is.
+    Explores(Filter),
+    /// One of these permanents connives (CR 701.50a), named as a destroyed one is.
+    Connives(Filter),
 }
 
 /// What replaces one draw of a player ([`Repl::DrawInstead`]).

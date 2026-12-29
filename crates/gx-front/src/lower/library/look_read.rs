@@ -206,6 +206,23 @@ struct Take<'a> {
     counters: Option<(&'a Value, &'a Value)>,
 }
 
+impl Take<'_> {
+    /// The take when its player may leave it out: a pick of one card for the battlefield is then one of one or
+    /// none (CR 608.2d). `None` for any other that takes as many as it can.
+    fn chosen_or_not(self) -> Option<Self> {
+        if !self.mandatory {
+            return Some(self);
+        }
+        let one = self.take_n == Some(1) && self.to.0 == "Battlefield";
+        one.then_some(Self {
+            count: Value::Int(1),
+            take_n: None,
+            mandatory: false,
+            ..self
+        })
+    }
+}
+
 /// More cards than any look takes (the compile's most, 255): a mandatory take
 /// of this many is of every card that passes, which the compile moves with no
 /// choice (CR 608.2d, 701.20a).
@@ -555,8 +572,11 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     // A refusal takes the rest too, when it reads the looked-at cards.
     let used = after + usize::from(rest_at.is_some_and(|i| mentions(i, r0))) - at;
     let take = match found {
-        Ok(t) if !(may && t.mandatory) => t,
-        Ok(_) => return Some((used, Err("take"))),
+        Ok(t) if !may => t,
+        Ok(t) => match t.chosen_or_not() {
+            Some(t) => t,
+            None => return Some((used, Err("take"))),
+        },
         // A reveal whose chooser is not plain `AbilityController` (e.g. a
         // singleton `OneOf` or another player) belongs to `shown_set` + `pick_set`.
         Err("who") if head == "Reveal" => return None,
@@ -731,6 +751,79 @@ pub(in crate::lower) fn rest_first(ins: &[Value], at: usize) -> Option<Vec<Value
     out.extend([last.clone(), new]);
     out.extend_from_slice(&ins[after + used..]);
     Some(out)
+}
+
+/// `ins` with a look at `at` in the form [`read`] reads: a "when you put it there" that ends an optional
+/// take comes after the rest is put away, since it waits for the end of the resolution (CR 603.12), and
+/// "the rest on the bottom at random" names its cards (CR 401.4). `None` when both are so already.
+pub(in crate::lower) fn plain_form(ins: &[Value], at: usize) -> Option<Vec<Value>> {
+    let (Some(r0), "LookAt", _) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (may, end) = (ins.get(at + 1)?, ins.get(at + 2)?);
+    let a = args(may);
+    let steps = field(field(a, "body"), "instructions").arr();
+    let steps = steps.filter(|_| kind(may) == Some("Optional"))?;
+    let (last, take) = steps.split_last()?;
+    let waits = matches!(effect_op(last), Some((_, "ReflexiveTrigger", _)));
+    let take = if waits { take } else { steps };
+    let (Some(moved), "Move", _) = effect_op(take.last()?)? else {
+        return None;
+    };
+    let rest = the_rest(end, r0, moved);
+    if !waits && rest.is_none() {
+        return None;
+    }
+    let mut out = ins.to_vec();
+    if let Some(rest) = rest {
+        out[at + 2] = rest;
+    }
+    if waits {
+        let body = with(field(a, "body"), "instructions", Value::Arr(take.to_vec()));
+        out[at + 1] = with(may, "args", with(a, "body", body));
+        out.insert(at + 3, last.clone());
+    }
+    Some(out)
+}
+
+/// The keyword instruction `i`, "put the rest on the bottom at random", as the put of the cards of look
+/// `r0` that move `moved` did not take.
+fn the_rest(i: &Value, r0: i64, moved: i64) -> Option<Value> {
+    let (_, "Keyword", a) = effect_op(i)? else {
+        return None;
+    };
+    let who = field(a, "actor");
+    if field(a, "action").str() != Some("RemainingToBottomAtRandom")
+        || kind(who) != Some("One")
+        || !is_you(args(who))
+    {
+        return None;
+    }
+    let obj =
+        |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.into(), v)).collect());
+    let s = |v: &str| Value::Str(v.into());
+    let node = |k: &str, a: Value| obj(vec![("kind", s(k)), ("args", a)]);
+    let gone = obj(vec![("phase", s("Before")), ("result", Value::Int(moved))]);
+    let left = obj(vec![
+        ("objects", node("Observed", Value::Int(r0))),
+        ("excluding", node("Transition", gone)),
+    ]);
+    let left = obj(vec![
+        ("objects", node("Difference", left)),
+        ("zone", s("Library")),
+    ]);
+    let put = obj(vec![
+        ("chooser", args(who).clone()),
+        ("library_owner", args(who).clone()),
+        ("objects", node("InZone", left)),
+        ("order", s("Random")),
+        ("end", s("Bottom")),
+    ]);
+    Some(with(
+        i,
+        "args",
+        with(args(i), "operation", node("ReorderLibrary", put)),
+    ))
 }
 
 /// Whether `n` is `TransitionWhere { Before, from: Library, to: Graveyard }`

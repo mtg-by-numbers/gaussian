@@ -40,14 +40,18 @@ use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
 use crate::lower::lanes::m1_t4_read::{in_event, names};
-use crate::lower::total_word::{Shared, Var, variable};
+use crate::lower::total_word::{Shared, Var, total_of, variable, variable_with};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{
-    Body, Destination, Effect, KeywordAct, Recipient, Target, TargetCount, TargetForm,
+    Body, Destination, Effect, KeywordAct, Recipient, Target, TargetCount, TargetForm, TargetTotal,
+    TotalCap, TotalProp,
 };
 use gx_ir::filter::{Filter, ObjSet, Relation};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value as Num;
+
+/// What the picks of a word are summed or compared by, and how (CR 601.2c).
+pub(in crate::lower) type Total = (TotalProp, TotalCap);
 
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
@@ -547,17 +551,12 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     let p = i64::try_from(at).ok()?;
     let place = u8::try_from(at).ok()?;
     let places = before(&mut others)?;
-    let (min_x, max_x) = if read.is_some() {
-        read_word(t, p)?
-    } else {
-        word(t, p)?
-    };
+    let (mut spec, (min_x, max_x), total) = own_place(t, p, read.is_some(), k == "Triggered")?;
     // CR 603.3d, 107.3: a triggered ability announces no X, so its "X target" and "up to
     // X target" words keep their refusal (`m1_t4`).
     if k == "Triggered" && max_x {
         return None;
     }
-    let mut spec = t.clone();
     *field_mut(&mut spec, "count")? = Value::Null;
     let mut rewrote = Vec::new();
     of_tapped(args, p, &mut rewrote);
@@ -586,6 +585,7 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
         min_x,
         max_x,
     });
+    row(body, total, place);
     // CR 601.2c, 603.3d: a number read from the game bounds the picks; the engine reads
     // it once, as the targets are chosen.
     body.read = read.map(|max| gx_ir::effect::TargetRead {
@@ -601,6 +601,43 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     crate::fields::read_rewritten(since, a, &out);
     credit_looped(since, a, &out, &rewrote);
     Some(lowered)
+}
+
+/// The word `t` at slot `p` of a `triggered` ability or another: its spec without a total or comparison of the picks (CR
+/// 601.2c), its count flags, and that total. `read`: its number is read from the game.
+fn own_place(
+    t: &Value,
+    p: i64,
+    read: bool,
+    triggered: bool,
+) -> Option<(Value, (bool, bool), Option<Total>)> {
+    if read {
+        return Some((t.clone(), read_word(t, p)?, None));
+    }
+    let (mut spec, total) = (t.clone(), summed(t, triggered));
+    if total.is_some() {
+        *field_mut(&mut spec, "constraints")? = Value::Null;
+    }
+    let count = word(&spec, p)?;
+    Some((spec, count, total))
+}
+
+/// The one total or comparison that the "any number of target" object word `t` carries (CR 601.2c), of an ability that is
+/// `triggered` or not. A word of targets of different players has a place for each player there can be, and keeps them.
+pub(in crate::lower) fn summed(t: &Value, triggered: bool) -> Option<Total> {
+    variable_with(t, Some(triggered)).filter(|v| *v == Var::Any)?;
+    total_of(t, triggered).filter(|(prop, _)| *prop != TotalProp::Controller)
+}
+
+/// Gives `body` the row `total` of its run word at `place`.
+pub(in crate::lower) fn row(body: &mut Body, total: Option<Total>, place: u8) {
+    let total = total.filter(|_| !crate::toggle::on("total-dropped"));
+    body.totals.extend(total.map(|(prop, cap)| TargetTotal {
+        start: place,
+        places: 1,
+        prop,
+        cap,
+    }));
 }
 
 /// The lane's `ability` hook: the run word's shape, else the spread of `m1_t4`.

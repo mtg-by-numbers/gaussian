@@ -27,7 +27,7 @@
 //!   source's card number there, and makes no record when the controller has one of that routine and
 //!   card (CR 702.192a): the record never ends, so it is the memory of the first time. "turn"
 //!   (`gx_prog::delayed::TURN`) keeps there the one turn it waits for (`trigger::its_turn`).
-//! - `REFLEX routine` pends routine `routine` of the resolving ability's
+//! - `REFLEX routine, set?` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
 //!   `GrantTrigger` effect part, resolved to its unprinted row's routine as
@@ -109,6 +109,44 @@ impl Exec<'_> {
         Ok((routine, e.kind, e.qualifier))
     }
 
+    /// Runs REFLEX with its second operand (CR 603.12, 608.2c): the live objects of the set register it
+    /// names go along as the trigger's event group. Whether the instruction was done is the program's guard.
+    fn reflex_along<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (arg, along): (u16, Arg),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = Opcode::Reflex;
+        // A set register + 1, or left out.
+        let along = if let Arg::Imm(s) = along { s } else { 0 };
+        let Some(reg) = along.checked_sub(1) else {
+            let one = [self.event_object(g)];
+            let group = if one == [0] { &[][..] } else { &one };
+            return self.reflex_step::<J, L, G>(g, d, log, (arg, group), pc);
+        };
+        let reg = u8::try_from(reg).map_err(|_| ExecError::Operand { pc, op })?;
+        let (set, n) = self.collect_held_set(g, reg, pc, op)?;
+        // Engine points (CR 603.12, 608.2c), wrong: only the first of them goes along; or none does.
+        let n = if gx_state::mutant::on("reflexive-carries-one") {
+            n.min(1)
+        } else {
+            n
+        };
+        let group = set.get(..n).ok_or(ExecError::Staging(pc))?;
+        let group = if gx_state::mutant::on("reflexive-carries-none") {
+            &[]
+        } else {
+            group
+        };
+        self.reflex_step::<J, L, G>(g, d, log, (arg, group), pc)
+    }
+
     /// Runs REFLEX (CR 603.12): pends routine `arg` of the resolving
     /// ability's source for its controller; with `gx_prog::delayed::PART`
     /// set, `arg` names the running routine's effect part that grants a
@@ -118,7 +156,7 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        arg: u16,
+        (arg, group): (u16, &[u32]),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -155,7 +193,6 @@ impl Exec<'_> {
         let seat = Some(crate::trigger::player::event_seat(g, self.stack_obj))
             .filter(|&s| s < gx_prog::filter::NO_EVENT_PLAYER);
         let defending = crate::control::combat::defended::handed_on(g, source, self.stack_obj);
-        let group = self.event_object_live(g);
         trigger::reflexive_group::<J, L, G>(
             g,
             d,
@@ -167,16 +204,15 @@ impl Exec<'_> {
         .map_err(|e| refused(pc, e))
     }
 
-    /// The live object the resolving trigger's event group holds, `0` when it
+    /// The object the resolving trigger's event group holds, `0` when it
     /// has none (CR 603.12: the reflexive trigger reads "that creature" of the
-    /// first one; a departed object is not carried).
-    fn event_object_live<G: EmitStore + ?Sized>(&self, g: &mut G) -> u32 {
+    /// first one, which may have left by now, CR 608.2h).
+    fn event_object<G: EmitStore + ?Sized>(&self, g: &mut G) -> u32 {
         let Some((first, 1)) = self.group_run(g) else {
             return 0;
         };
         Self::group_member_at(g, first)
             .filter(|o| o.incarnation != 0)
-            .filter(|&o| store::resolve(g.regions().slots, o).is_some())
             .map_or(0, ObjRef::to_u32)
     }
 
@@ -538,7 +574,7 @@ impl Exec<'_> {
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
         if op == gx_prog::op::Opcode::Reflex {
-            return self.reflex_step::<J, L, G>(g, d, log, Self::imm(a), pc);
+            return self.reflex_along::<J, L, G>(g, d, log, (Self::imm(a), b), pc);
         }
         let routine = Self::imm(a);
         if routine & !ROUTINE != 0 {

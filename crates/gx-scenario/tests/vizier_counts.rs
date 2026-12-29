@@ -568,3 +568,75 @@ fn a_division_answers_no_yes_or_no() {
         illegal(&state, &format!("A cast $c;\nA choose for $c choice 0 = {said};"));
     }
 }
+
+/// An enchantment whose entry looks at ten cards, exiles any number and puts the rest back on top in
+/// an order; a creature with enlist that scries when it enlists.
+const LOOKS: &str = "2786f210-ec64-46ea-9a7f-b03759fb1dae";
+const ENLISTS: &str = "33747a34-79cc-446f-8718-b499bd497687";
+/// A Spacecraft that puts a counter of its controller's choice on up to one other artifact at combat.
+const VESSEL: &str = "554df866-3dbb-4811-8573-6033481591aa";
+
+/// CR 401.4: a list for the top of a library begins with the top card, also after a look that could
+/// have exiled and did not.
+#[test]
+fn an_order_put_back_on_top_names_the_top_card_first() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = { blue: 1, colorless: 1 };\n".into(),
+        card("k", LOOKS, "A", "hand", ""),
+        format!(
+            "zone A.library bottom_to_top {{\n card oracle \"{BEAR}\" as $b {{ owner = A; }};\n \
+             card oracle \"{SHOCK}\" as $s {{ owner = A; }};\n}}\n"
+        ),
+    ]
+    .concat();
+    for [top, under] in [["$b", "$s"], ["$s", "$b"]] {
+        let actions = format!(
+            "A cast $k;\nA choose for $k choice 0 = [];\nA choose for $k choice 0 = ordered [{top}, {under}];"
+        );
+        let order = format!("A.library.objects = [{under}, {top}]");
+        legal(&state, &actions, &[&order]);
+    }
+}
+
+/// CR 702.154a, 603.3b: enlist's pump is numbered before what its card does on enlisting, so the list
+/// `[1, 2]` puts the scry on top of the stack.
+#[test]
+fn an_enlist_pump_is_numbered_first_of_its_creature() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        card("g", ENLISTS, "A", "battlefield", "controlled_since = before_current_turn;"),
+        card("b", BEAR, "A", "battlefield", "controlled_since = before_current_turn;"),
+        format!("zone A.library bottom_to_top {{\n card oracle \"{SHOCK}\" as $s {{ owner = A; }};\n}}\n"),
+    ]
+    .concat();
+    let actions = "A attack [$g] at B hold;\nA choose for $g choice 0 = [$b];\n\
+                   A choose for $g choice 0 = ordered [1, 2];\nA pass priority;\nB pass priority;\n\
+                   A choose for $g choice 0 = ordered [];\nA pass priority;\nB pass priority;";
+    legal(&state, actions, &["$b.tapped = true"]);
+}
+
+/// CR 608.2d: with nothing to target, no counter kind is asked, and the one the case names is passed
+/// over; with no ability of that object, it is not.
+#[test]
+fn a_counter_kind_for_no_target_is_passed_over() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        card("v", VESSEL, "A", "battlefield", "counters = {\"charge\": 8};"),
+        card("b", BEAR, "A", "battlefield", ""),
+    ]
+    .concat();
+    let trigger = "A pass priority;\nB pass priority;\nA choose for $v choice 0 = [];\n\
+                   A pass priority;\nB pass priority;\n";
+    legal(&state, &format!("{trigger}A choose for $v choice 0 = 1;"), &[]);
+    let (code, out) = run(&state, &format!("{trigger}A choose for $b choice 0 = 1;"));
+    assert_ne!(code, Code::Legal, "{out}");
+    let (code, out) = run(&state, "A choose for $v choice 0 = 1;");
+    assert_ne!(code, Code::Legal, "{out}");
+}

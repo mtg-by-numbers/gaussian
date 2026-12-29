@@ -428,17 +428,17 @@ fn hide_shown<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ability: bool,
     at: usize,
 ) -> Result<usize, StepError> {
-    let src = si
-        .filter(|_| ability)
-        .and_then(|i| cx.g.regions().slots.get(i).map(|s| s.stack_source))
-        .map(ObjRef::from_u32);
-    let Some((src, others)) = src.and_then(|src| crate::control::activate::hand_conceal(cx.g, src))
+    let shown = si.filter(|_| ability).and_then(|i| {
+        let s = cx.g.regions().slots.get(i)?;
+        Some(ObjRef {
+            slot: i as u16,
+            incarnation: s.incarnation,
+        })
+    });
+    let Some(hide) = shown.and_then(|own| crate::control::activate::hand_conceal(cx.g, own, &[]))
     else {
         return Ok(0);
     };
-    let hide = Event::new(K::Conceal, 0)
-        .with_a(src.to_u32())
-        .with_b(others);
     crate::control::step::stage(cx, at, hide)?;
     Ok(1)
 }

@@ -40,7 +40,7 @@ use super::super::candidates::{candidates_with, named_slots, upto};
 use super::super::modes::{all_modes, target_range};
 use super::super::origin::target_match::{Records, passes, records};
 use super::super::origin::{inactive_alt_mask_for, untargeted_reduction};
-use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag};
+use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag, on_stack};
 use super::by_x::{self, Allowed};
 use super::targeting::{Gain, Hits, mana};
 use super::taxed::Set;
@@ -229,8 +229,25 @@ struct Walk<'a> {
     ways: Ways,
 }
 
-/// The ways the targets of `spell`, cast by `seat` from `slot`, can change its cost.
+/// The ways the targets of `spell`, cast by `seat` from `slot`, can change its cost, with the card on the stack when
+/// that can change them (CR 601.2a, 601.2c, 601.2f).
 fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    who: (u8, u16, u16, u8),
+    spell: &Spell<'_>,
+    made: Made,
+) -> Result<Ways, StepError> {
+    let (seat, slot, card, face) = who;
+    let reads = active.reads(cx.env.derive.prog, (card, face));
+    let there = on_stack::moves_price(cx, spell, reads, (slot, seat))?;
+    on_stack::judged(cx, there, (slot, seat, face), |cx| {
+        ways_now(cx, active, who, spell, made)
+    })
+}
+
+/// [`ways`] of the board as it is.
+fn ways_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     (seat, slot, card, face): (u8, u16, u16, u8),

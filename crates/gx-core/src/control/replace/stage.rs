@@ -54,6 +54,7 @@ fn row_payload<'a, G: EmitStore>(
     let at = ev.a as usize;
     let c = ev.c() as usize;
     match ev.event_kind() {
+        _ if changed::whole(ev) => Ok(None),
         Some(K::Shuffle) => {
             let len = library_len(g, ev);
             Ok(c.checked_add(len).and_then(|end| payload.get(c..end)))
@@ -86,7 +87,6 @@ fn row_payload<'a, G: EmitStore>(
                 .map(Some)
                 .ok_or(StepError::Derive)
         }
-        Some(K::CeAdd) if changed::is_made(ev) => Ok(None),
         Some(K::CeAdd) => {
             let rec = payload
                 .get(at..)
@@ -159,7 +159,7 @@ pub(super) fn put_rows<G: EmitStore>(
         let mut ev = *ev;
         let words =
             ev.kind == K::PatchAdd as u8 || ev.kind < 128 && (PAYLOAD_LO >> ev.kind) & 1 != 0;
-        if !words || changed::is_made(&ev) {
+        if !words || changed::whole(&ev) {
             put(body, rows_at + 16 * i, &ev.to_bytes());
             continue;
         }

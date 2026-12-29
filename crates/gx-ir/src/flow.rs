@@ -242,6 +242,8 @@ pub enum CausedBy {
     Opponent,
     /// The player the event names ("causes its controller to shuffle").
     EventPlayer,
+    /// Anything or nothing, but not a player who plays the land that enters ("without being played", CR 305.4).
+    AnythingButPlay,
 }
 
 /// The game's day and night designation (CR 732.1).

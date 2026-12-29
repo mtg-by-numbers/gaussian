@@ -44,8 +44,7 @@ use super::spend::Spend;
 use super::top_permit::faces::{at_own_cost, option};
 use super::top_permit::unpaid;
 use super::{
-    AFTERMATH, EXILE_PERMIT, aftermath, alt_cast, exile_permit, given, permit, plot, prepared,
-    turn_permit,
+    AFTERMATH, EXILE_PERMIT, aftermath, exile_permit, given, permit, plot, prepared, turn_permit,
 };
 use crate::control::{Ctx, GameStore};
 use crate::legal::{Sink, class, code};
@@ -212,12 +211,11 @@ fn others<
         };
         // CR 609.4b: how mana may be spent is what the permission says of this face.
         memo.held = exile_permit::spend_of(price);
-        let castable = printed_testable(cx, seat, (slot, card), &spell, memo, true, face)
-            .unwrap_or(false)
-            || (prog.has_casting()
-                && price != price::TWO
-                && alt_cast::alt_castable(cx, seat, slot, (card, true), face, memo, false)
-                    .unwrap_or(false));
+        let castable = if price == price::TWO {
+            printed_testable(cx, seat, (slot, card), &spell, memo, true, face).unwrap_or(false)
+        } else {
+            super::own_ways(cx, seat, at, &spell, memo)
+        };
         memo.held = Spend::No;
         if castable && !sink.push(code(class::CAST, as_)) {
             return false;

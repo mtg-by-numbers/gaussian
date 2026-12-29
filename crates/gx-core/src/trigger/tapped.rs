@@ -8,19 +8,28 @@
 //! [`crate::control::activate::hears`] reads it as the ability resolves.
 //!
 //! Cost: one bit of the rare-parts word a batch in a game with no triggered mana ability (`rare::MANA_TRIGGER`).
+//!
+//! A trigger on such a tap that is no mana ability (it has a target or adds no mana, CR 605.1b) is a row on the
+//! activation of an ability of the sort [`TAPPED_FOR_MANA`] and goes on the stack. [`heard`] observes it as the mana
+//! ability ends, if that made mana. For a source that leaves for its own mana [`leaves`] pends it just before, so the
+//! row keeps what the source was, and [`heard`] takes it back when no mana was made.
 
 use gx_prog::rare;
-use gx_state::event::emit::kind_of;
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit};
+use gx_prog::spell::On;
+use gx_prog::spell::ability_sort::{MANA, TAPPED_FOR_MANA};
+use gx_state::event::emit::{kind_of, trig_put};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit, emit_control};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, ZoneClass};
-use gx_view::derive::{Buffer, Program};
+use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 use gx_view::sba_cand::counter;
 use gx_view::trig_index;
 
-use super::{Match, Matches, TrigError, bits, group};
+use super::{Match, Matches, TrigError, activated, bits, door, group};
 use crate::control::activate::{hears, tapped_source};
+use crate::control::{Ctx, GameStore, StepError};
 use crate::marks::done;
 
 /// Whether a row of the batch moves the source of the mana ability on top, when `{T}` is in its cost. `rare` is
@@ -145,6 +154,84 @@ pub(crate) fn hear<G: EmitStore, D: Buffer + ?Sized>(
             subject: src.to_u32(),
             amount: 0,
         })?;
+    }
+    Ok(())
+}
+
+/// Pends in `batch` the triggers with no mana ability of their own that hear the source of the mana ability on top,
+/// which `rows` are about to take away for its mana.
+#[cold]
+#[inline(never)]
+pub(crate) fn leaves<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    batch: u16,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    let Some((_, seat, src)) = source(g, pcx.prog, rows) else {
+        return Ok(());
+    };
+    // Engine point (CR 113.7a): wrong, a source paid for its own mana is not heard.
+    if gx_state::mutant::on("tapped-for-mana-forgets-a-source-that-left") {
+        return Ok(());
+    }
+    pcx.pull(&*g, d, ViewId::Chars).map_err(TrigError::Derive)?;
+    let ev = activated::row((src.to_u32(), 0), seat, TAPPED_FOR_MANA | MANA);
+    door::observe_act::<J, L, G>((g, d, log), pcx, ev, batch)
+}
+
+/// Observes that `seat` tapped `src` for mana as the mana ability ends (CR 106.12a), when it `made` some; a source
+/// that has left was heard as it did ([`leaves`]).
+pub(crate) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: ObjRef,
+    seat: u8,
+    made: bool,
+) -> Result<(), StepError> {
+    if cx.env.derive.prog.rare() & rare::ACTIVATED == 0 {
+        return Ok(());
+    }
+    // Engine point (CR 106.12a): wrong, a tap that made no mana is heard too.
+    let made = made || gx_state::mutant::on("tapped-for-mana-that-made-none");
+    match resolve(cx.g.regions().slots, src) {
+        None if !made => return taken_back(cx, src),
+        Some(_) if made => {}
+        _ => return Ok(()),
+    }
+    activated::observe(cx, (src.to_u32(), 0), seat, TAPPED_FOR_MANA | MANA)
+}
+
+/// Drops the rows that [`leaves`] pended for `src`, now gone, since its mana ability made no mana.
+#[cold]
+#[inline(never)]
+fn taken_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: ObjRef,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    for i in 0..cx.g.regions().pending.len() {
+        let r = cx.g.regions();
+        let free = r
+            .pending_free
+            .get(i / 32)
+            .is_none_or(|w| w & (1 << (i % 32)) != 0);
+        let tapped = r.pending.get(i).is_some_and(|p| {
+            !free
+                && p.subject == src.to_u32()
+                && prog
+                    .trigger_by_routine(p.ability)
+                    .is_some_and(|t| t.on == On::Activated(TAPPED_FOR_MANA | MANA))
+        });
+        if tapped {
+            let batch = cx.batch()?;
+            let ev = Event::new(K::TriggerPut, batch)
+                .with_c(i as u32)
+                .with_cause(trig_put::DROP);
+            emit_control::<J, L, G>(cx.g, cx.d, cx.log, &ev, &[])?;
+        }
     }
     Ok(())
 }

@@ -1,0 +1,29 @@
+# Four seats. p2 plays a land from their hand: the creature of p1 (d4e3440d) hears only lands that enter without being
+# played.
+scenario a-real-creature-does-not-hear-a-land-that-an-opponent-plays
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Mold" oracle d4e3440d-4e34-40d7-8a42-c673225c0332
+def "Card Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Mold" as @c
+card p1 library "Card Plains" as @k
+card p2 hand "Card Wood" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 play @g
+
+[expect]
+zone @g battlefield
+stack 0

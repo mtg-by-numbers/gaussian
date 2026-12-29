@@ -113,7 +113,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DamageWordFirstOnly,
         &["601.2c"],
-        &["a-real-x-spell-damages-each-of-its-chosen-creatures-by-its-power"],
+        &[
+            "a-real-mode-rolls-a-die-for-how-many-creatures-its-trigger-may-target",
+            "a-real-spell-makes-nine-attackers-blocked-and-damages-each",
+            "a-real-x-spell-damages-each-of-its-chosen-creatures-by-its-power",
+        ],
     ),
     (
         M::ContinuousWordFirstOnly,

@@ -5,7 +5,7 @@
 //! A member that phases out is captured the same way (CR 702.26b), and again each time it departs after that:
 //! the new image takes the place of the old one.
 //!
-//! Cost: [`group_watching`] is called only when a batch has a `ZoneMove` or a `PhaseOut` and
+//! Cost: [`group_watching`] is called only when a batch has a `ZoneMove`, a `PushSpell` or a `PhaseOut` and
 //! either the stack is non-empty or a pending trigger exists, and returns
 //! `false` immediately unless some pending row has `group_at != 0` or some
 //! stack triggered ability holds a group handle in `choices`.
@@ -131,13 +131,20 @@ pub(super) fn phases_out(ev: &Event) -> bool {
     kind_of(ev.kind) == Some(K::PhaseOut) && !gx_state::mutant::on("phased-out-member-unknown")
 }
 
+/// Whether `ev` casts a card: it leaves the zone where a trigger is about it for the stack (CR 400.7, 601.2a).
+#[inline]
+pub(super) fn casts(ev: &Event) -> bool {
+    // Engine point (CR 608.2h, 400.7; wrong): nothing is known of it afterwards.
+    kind_of(ev.kind) == Some(K::PushSpell) && !gx_state::mutant::on("cast-member-unknown")
+}
+
 /// Whether `ev` takes its object out of what a waiting trigger can look at.
 #[inline]
 pub(super) fn departs(ev: &Event) -> bool {
-    is_object_move(ev) || counters_ability(ev) || phases_out(ev)
+    is_object_move(ev) || counters_ability(ev) || phases_out(ev) || casts(ev)
 }
 
-/// Whether any `ZoneMove`, phasing out or [countered ability](counters_ability) in `rows` is a live member
+/// Whether any `ZoneMove`, cast, phasing out or [countered ability](counters_ability) in `rows` is a live member
 /// (`incarnation != 0`) of a pending trigger's or stack triggered ability's event group.
 #[cold]
 #[inline(never)]

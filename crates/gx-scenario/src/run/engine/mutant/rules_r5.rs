@@ -70,6 +70,9 @@ group! {
     /// the move: an object that can't be sacrificed can't be picked for the
     /// counter either (CR 608.2d).
     PickReadsPastAnEffect,
+    /// The permanents that can't be sacrificed are left out of a pick only when its own set moves, not when the picks
+    /// of several players are joined first (CR 614.17b).
+    JoinedPicksUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -96,6 +99,7 @@ pub const POINTS: &[(M, &str)] = &[
         "chosen-source-shield-keeps-no-properties",
     ),
     (M::PickReadsPastAnEffect, "pick-reads-past-an-effect"),
+    (M::JoinedPicksUnread, "joined-picks-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -243,6 +247,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.17b"],
         &["a-pick-that-does-something-before-the-sacrifice-offers-every-creature"],
     ),
+    (
+        M::JoinedPicksUnread,
+        &["614.17b"],
+        &[
+            "a-real-sacrifice-of-half-the-permanents-offers-only-what-may-be-sacrificed",
+            "a-real-sacrifice-of-a-chosen-number-asks-nobody-while-nothing-may-be-sacrificed",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -266,4 +278,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HostReadsAnyObject, "gx-core::replace::damage_amount"),
     (M::ChosenShieldKeepsNoProperties, "gx-core::replace::source"),
     (M::PickReadsPastAnEffect, "gx-core::exec::choice::forbidden"),
+    (M::JoinedPicksUnread, "gx-core::exec::choice::forbidden"),
 ];

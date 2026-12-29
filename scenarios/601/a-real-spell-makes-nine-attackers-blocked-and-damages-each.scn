@@ -1,0 +1,89 @@
+# Ten 2/2 creatures of p1 attack p2 and nobody blocks. p2's instant with X = 9 (Oracle id 3b6b565e) makes nine of them blocked and
+# deals 1 damage to each of the nine, past eight targets (CR 509.1h, 601.2c). Only the tenth deals its damage to p2.
+scenario a-real-spell-makes-nine-attackers-blocked-and-damages-each
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target multiplayer
+def "Stand-in Vines" oracle 3b6b565e-c0b5-48f9-b3e0-4d5d4b065402
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Moss Bear" as @a1
+card p1 battlefield "Moss Bear" as @a2
+card p1 battlefield "Moss Bear" as @a3
+card p1 battlefield "Moss Bear" as @a4
+card p1 battlefield "Moss Bear" as @a5
+card p1 battlefield "Moss Bear" as @a6
+card p1 battlefield "Moss Bear" as @a7
+card p1 battlefield "Moss Bear" as @a8
+card p1 battlefield "Moss Bear" as @a9
+card p1 battlefield "Moss Bear" as @a10
+card p2 hand "Stand-in Vines" as @vines
+card p2 battlefield "Green Wood" x 10
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a1 p2
+p1 attack @a2 p2
+p1 attack @a3 p2
+p1 attack @a4 p2
+p1 attack @a5 p2
+p1 attack @a6 p2
+p1 attack @a7 p2
+p1 attack @a8 p2
+p1 attack @a9 p2
+p1 attack @a10 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @vines x 9
+p2 choose target @a1
+p2 choose target @a2
+p2 choose target @a3
+p2 choose target @a4
+p2 choose target @a5
+p2 choose target @a6
+p2 choose target @a7
+p2 choose target @a8
+p2 choose target @a9
+
+[expect]
+zone @vines stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocked @a1
+blocked @a8
+blocked @a9
+damage @a1 1
+damage @a9 1
+damage @a10 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

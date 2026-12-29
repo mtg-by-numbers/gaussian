@@ -227,8 +227,14 @@ impl Exec<'_> {
             let Some((idx, obj, ability)) = item else {
                 break;
             };
-            let need_room = idx == 0 && limit >= 2 && self.staged + 2 > limit;
-            if self.staged > 0 && (self.staged >= limit || need_room) {
+            // Engine point (CR 725.1b, 701.20a): wrong, a card shown for an ability stays shown as the turn ends.
+            let hides = ability && !gx_state::mutant::on("ended-turn-leaves-the-card-shown");
+            let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+            let hide = (hides.then(|| ObjRef::from_u32(obj)))
+                .and_then(|o| crate::control::activate::hand_conceal(g, o, staged));
+            // The last row waits for the mark that follows it.
+            let rows = 1 + usize::from(hide.is_some()) + usize::from(idx == 0);
+            if self.staged > 0 && self.staged + rows > limit {
                 self.flush::<J, L, G>(g, d, log, pc)?;
                 let after = {
                     let r = g.regions();
@@ -254,6 +260,10 @@ impl Exec<'_> {
                     .unwrap_or(Event::zone_move(0, obj, exile, Cause::Exile))
             };
             self.stage(ev, pc)?;
+            // CR 702.49b: a card the ability showed is hidden again.
+            if let Some(hide) = hide {
+                self.stage(hide, pc)?;
+            }
         }
         if self.staged > 0 && self.staged >= limit {
             self.flush::<J, L, G>(g, d, log, pc)?;

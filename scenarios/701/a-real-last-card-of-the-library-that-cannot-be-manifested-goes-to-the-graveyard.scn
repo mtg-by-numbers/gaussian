@@ -1,0 +1,35 @@
+# p1 has one card in the library and looks at that one for df5a66d1. 753cb2b2 of p2 keeps it from being manifested (CR
+# 701.40f), so it goes to the graveyard (CR 701.62a).
+scenario a-real-last-card-of-the-library-that-cannot-be-manifested-goes-to-the-graveyard
+cites 701.40f
+source cr-rule 701.40f
+seats 4
+format commander
+tag token faces library graveyard oracle multiplayer
+def "Dread Omen" oracle df5a66d1-61f6-44d9-b464-3ee739e78dce
+def "Shut Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Dread Omen" as @o
+card p2 battlefield "Shut Cage"
+card p1 library "Ash Bear" as @b
+mana p1 {1}{G}
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+count p1 library 0
+count p1 battlefield 0
+decision p1 priority main1

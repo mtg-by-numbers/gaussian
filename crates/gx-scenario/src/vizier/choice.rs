@@ -189,6 +189,9 @@ impl Driver<'_> {
                 return self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))]);
             }
         }
+        if self.counter_for_no_target(of)? {
+            return Ok(());
+        }
         self.choose_number(by, n)
     }
 
@@ -687,6 +690,8 @@ impl Driver<'_> {
 /// (CR 701.47a) without accepting unrelated choices at priority.
 #[derive(Default)]
 pub(super) struct AutoChoiceSnap {
+    /// The object whose ability went on the stack with no target ([`Driver::note_no_target`]).
+    pub(super) no_target: Option<String>,
     log_tail: u64,
     resolutions: u32,
     pub(super) plus_one: BTreeMap<String, u32>,
@@ -735,6 +740,7 @@ impl Driver<'_> {
             }
         }
         self.auto_choice = AutoChoiceSnap {
+            no_target: self.auto_choice.no_target.take(),
             log_tail,
             resolutions,
             plus_one,

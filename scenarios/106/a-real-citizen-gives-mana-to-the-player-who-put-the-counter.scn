@@ -1,0 +1,54 @@
+# The player whose main phase it is may put the counter and gets the mana for every counter.
+scenario a-real-citizen-gives-mana-to-the-player-who-put-the-counter
+cites 106.4
+source cr-rule 106.4
+seats 4
+format commander
+tag trigger mana oracle
+def "Shared Citizen" oracle e11839d5-99fe-4cc8-802e-be669ad274ee
+
+[setup]
+card p1 battlefield "Shared Citizen" as @c counter +1/+1 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+counter @c +1/+1 2
+pool p2 2
+pool p1 0
+
+[actions]
+p2 pass-to p3 main1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose 0
+
+[expect]
+counter @c +1/+1 2
+pool p3 0
+pool p2 0

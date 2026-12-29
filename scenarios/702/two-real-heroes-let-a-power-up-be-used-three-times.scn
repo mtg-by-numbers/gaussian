@@ -1,0 +1,52 @@
+# Four seats. Two creatures of one name (Oracle id e2c49754) stay together under a creature that spares them the
+# "legend rule" (Oracle id 33fa949c). Each lets every power-up ability of their controller be activated once more, so
+# that of a third creature (Oracle id 556f127f) is activated three times, and no fourth time (CR 702.193a, 101.1).
+scenario two-real-heroes-let-a-power-up-be-used-three-times
+cites 702.193a 101.1
+source cr-rule 702.193a
+seats 4
+format commander
+tag keyword activate legend oracle multiplayer
+def "Stand-in Hero" oracle e2c49754-711e-43b3-82f1-5376a4d99701
+def "Stand-in Mirror" oracle 33fa949c-f29e-4a98-9381-ecfa9e5c3f6d
+def "Stand-in Coil" oracle 556f127f-6131-4171-b1ed-11420c21d345
+
+[setup]
+card p1 battlefield "Stand-in Mirror" as @m
+card p1 battlefield "Stand-in Hero" as @a
+card p1 battlefield "Stand-in Hero" as @b
+card p1 battlefield "Stand-in Coil" as @c
+mana p1 {G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 4
+offered activate @c
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 6
+not-offered activate @c

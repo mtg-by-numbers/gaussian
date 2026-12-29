@@ -1,0 +1,51 @@
+# 4a3cc4f6 has flashback {2}{B} from be2b3954 and destroys a creature with power 3 or less; df561b38 adds {2} for a
+# target of p2. 45900b2f counts the card types in all graveyards: 4, and 3 once 4a3cc4f6 is on the stack (CR 601.2a,
+# 601.2c). Then it may be chosen, for five mana (CR 601.2f), which p1 has.
+scenario a-real-spell-in-a-graveyard-is-offered-with-the-added-cost-of-a-target-that-shrinks-as-it-is-cast
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast targeting cost oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Old Vial" oracle 1820af5c-9cc2-4b77-b4ca-86084442f087
+def "Marsh Reader" oracle 45900b2f-f6a9-4c42-9642-008f3c1cf6dd
+def "Small Slayer" oracle 4a3cc4f6-037f-461d-a3b7-9f9e24c4b8cf
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Back Fire" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Toll Keeper" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+
+[setup]
+card p2 battlefield "Toll Keeper" as @taxer counter loyalty 5
+card p1 battlefield "Back Fire"
+card p2 battlefield "Marsh Reader" as @g
+card p3 graveyard "Ash Bear"
+card p3 graveyard "Wood"
+card p3 graveyard "Old Vial"
+card p1 graveyard "Small Slayer" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+power @g 4
+castable-as @s given-flashback
+
+[actions]
+p1 cast @s as given-flashback target @g
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g graveyard

@@ -143,16 +143,19 @@ fn untap_limit(v: &Value) -> Result<Rule, Refusal> {
 }
 
 /// More freedom with the loyalty abilities of some permanents (CR 606.3): in time, or a second one each turn
-/// with each permanent; or with every equip ability, in time (CR 702.6a). Any other ability or freedom refuses.
+/// with each permanent; with every equip ability, in time (CR 702.6a); or one more use of power-up abilities (CR
+/// 702.193a). Any other ability or freedom refuses.
 fn loyalty(v: &Value) -> Result<Rule, Refusal> {
     let bad = || shape("activation grant");
     super::statics::check_keys(v, &["abilities", "grant"]).map_err(|_| bad())?;
     let grant = v.get("grant").ok_or_else(bad)?;
-    let equip = |a: &Value| {
+    let of_keyword = |a: &Value, word| {
         kind(a) == Some("OnStack")
-            && matches!(only(args(a)), Some(("Keyword", k)) if k.str() == Some("Equip"))
+            && matches!(only(args(a)), Some(("Keyword", k)) if k.str() == Some(word))
     };
-    if v.get("abilities").is_some_and(equip) && grant.str() == Some("InstantSpeed") {
+    if v.get("abilities").is_some_and(|a| of_keyword(a, "Equip"))
+        && grant.str() == Some("InstantSpeed")
+    {
         return Ok(Rule::LoyaltyMay(
             Loyalty::EquipAnyTime,
             gx_ir::filter::Filter::Any,
@@ -162,19 +165,35 @@ fn loyalty(v: &Value) -> Result<Rule, Refusal> {
     let [sort, of] = all.and_then(|a| args(a).arr()).ok_or_else(bad)? else {
         return Err(bad());
     };
-    if kind(sort) != Some("OnStack")
-        || args(sort).str() != Some("Loyalty")
-        || kind(of) != Some("AbilityOf")
-    {
+    if kind(of) != Some("AbilityOf") {
+        return Err(bad());
+    }
+    let powers = of_keyword(sort, "PowerUp");
+    if !powers && (kind(sort) != Some("OnStack") || args(sort).str() != Some("Loyalty")) {
         return Err(bad());
     }
     let may = match only(grant) {
+        Some(("AdditionalLifetimeUses", n)) if powers && small(n) == Some(1) => {
+            Loyalty::PowerUpAgain
+        }
+        _ if powers => return Err(bad()),
         _ if grant.str() == Some("InstantSpeed") => Loyalty::AnyTime,
         Some(("InstantSpeedDuring", p)) if kind(p) == Some("All") => Loyalty::AnyTime,
         Some(("AtLeastEachTurn", n)) if small(n) == Some(2) => Loyalty::Twice,
         _ => return Err(bad()),
     };
     filter(args(of)).map(|f| Rule::LoyaltyMay(may, f))
+}
+
+/// The controller of the rule.
+const YOU: PlayerSet = PlayerSet::One(PlayerRef::You);
+
+/// Whether `c` is about power-up abilities of permanents you control: a rule of yours, whichever players it names, for
+/// only the controller of a permanent activates its abilities (CR 602.2).
+fn own_powers(c: &Change) -> bool {
+    let yours = Filter::Controller(Relation::You);
+    matches!(c, Change::Rule(r) if matches!(&**r, Rule::LoyaltyMay(Loyalty::PowerUpAgain, f)
+        if *f == yours || matches!(f, Filter::AllOf(x) if x.contains(&yours))))
 }
 
 /// "You choose which creatures block and how" (CR 509.1a): every creature, or those of the opponents, who
@@ -519,6 +538,11 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             .concat();
         changes.extend(shown);
         changes.extend(permit::changes(permits.into_iter())?);
+        let who = if changes.iter().all(own_powers) {
+            YOU
+        } else {
+            who
+        };
         Ok(Ability::Static(StaticAbility {
             scope: Scope::Players(who),
             changes,

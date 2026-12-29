@@ -334,11 +334,12 @@ pub(super) fn push<
         spell.cost = pay_two(spell.cost);
     }
     memo.held = any;
-    let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
-        .unwrap_or(false)
-        || (prog.has_casting()
-            && super::alt_cast::alt_castable(cx, seat, slot, (card, true), 0, memo, false)
-                .unwrap_or(false));
+    // CR 118.9a: {2} instead of the mana cost is an alternative cost, and no second one is paid.
+    let castable = if fixed {
+        super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0).unwrap_or(false)
+    } else {
+        super::own_ways(cx, seat, (slot, card, 0), &spell, memo)
+    };
     memo.held = Spend::No;
     if !castable {
         return true;

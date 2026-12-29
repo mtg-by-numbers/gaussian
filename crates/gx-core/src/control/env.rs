@@ -116,6 +116,9 @@ pub struct Env<'a, C> {
     /// (`question::packed::steps`): the lists of its costs and of the colours of its mana leave
     /// nothing out, so no payment is looked for inside the one that is.
     pub(in crate::control) planned: bool,
+    /// Scratch: whether the parts of a cost that an instruction makes can be paid is asked, before that payment
+    /// has a frame (`activate::cost_only`), so what they take is caused by what resolves (CR 608.2c).
+    pub(in crate::control) made_cost: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -240,6 +243,7 @@ macro_rules! core_scratch {
                     hand_for: $crate::control::activate::HandFor::Frame,
                     hand_kept: None,
                     planned: false,
+                    made_cost: false,
                     restricted_mana: prog.has_restricted_mana(),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),

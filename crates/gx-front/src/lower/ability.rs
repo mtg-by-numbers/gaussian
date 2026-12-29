@@ -751,6 +751,9 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     if let Some(ev) = event::tested_object(ev) {
         return triggered(x, &ev);
     }
+    if let Some(ev) = event::tapped_no_mana_back(x, ev) {
+        return triggered(x, &ev);
+    }
     if let Some(ev) = x
         .get("intervening_if")
         .and_then(|c| event::nth_cast_subject(ev, c))
@@ -771,7 +774,7 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
             || ev.get("Filtered").is_some()
             || ev.get("Caused").is_some()
             || super::discard::caused(ev).is_some()
-            || super::flow::unplayed(ev)
+            || super::flow::unplayed(ev).is_some()
             || ev.get("AttacksAsGroup").is_some()
             || super::flow::has_cast_lead(ev)
             || super::dmgtrig::matching(ev).is_some()

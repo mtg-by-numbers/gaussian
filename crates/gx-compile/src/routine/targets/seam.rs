@@ -238,9 +238,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // CR 603.7c: the target a delayed trigger's event follows or the set it
         // holds; its body is its own routine's (`routine::delayed_trigger`).
         Effect::DelayedTrigger(d) => delayed_trigger(d, seen),
-        Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => {
-            obj_ref(*o, seen);
-        }
+        Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => obj_ref(*o, seen),
         // CR 611.2a: a rule of the controller names no object.
         Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) => {}
         // CR 115.1, 611.2a: the player who has the ability.
@@ -284,6 +282,10 @@ fn planned(e: &Effect, seen: &mut Seen) {
         Effect::ChooseCardsTogether(x) => picks(x, seen),
         // CR 608.2h: the mana that stays is made by the production inside.
         Effect::AddManaPersists(made, _) => super::effect(made, seen),
+        Effect::AddManaFor(who, made) => {
+            super::player_ref(*who, seen);
+            super::effect(made, seen);
+        }
         // CR 118.9: the linked card is not a target of this instruction; CR
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.

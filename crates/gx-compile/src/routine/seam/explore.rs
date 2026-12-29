@@ -50,6 +50,7 @@ fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let land = filter_ref(c, &Filter::Type(CardType::Land), t)?;
     c.library = true;
     let (w, card, yes) = (t.reg()?, t.reg()?, t.reg()?);
+    let gate = super::super::about_to(o, (gx_prog::repl::qual::EXPLORES, "#1"), yes, t);
     t.lines
         .push(format!("GET r{w}, {o}, #{}", prop::CONTROLLER));
     t.lines.push(format!("TAKE_TOP s0, r{w}, #1"));
@@ -90,6 +91,7 @@ fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         let id = gx_prog::enter::DESIGNATE_EXPLORED;
         t.lines.push(format!("DESIGNATE {o}, #{id}, r{w}"));
     }
+    super::super::land_gate(gate, t);
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{card}, s0, #{none}");
     }

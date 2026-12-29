@@ -15,7 +15,7 @@ use gx_state::event::emit::{
     NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, lki_to_bytes,
     pend as pbit, pending_to_bytes, pflag,
 };
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -298,12 +298,13 @@ pub fn reflexive_for<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    reflexive_group::<J, L, G>(g, d, log, ids, amount, (seat, None, 0))
+    reflexive_group::<J, L, G>(g, d, log, ids, amount, (seat, None, &[]))
 }
 
-/// [`reflexive_for`] whose trigger also holds `group`, a live object the first
-/// trigger's event named (or `0`), as a one-member event group, which its
-/// routine reads as "that creature" (CR 603.12, 603.2), and keeps `defending` as its defending
+/// [`reflexive_for`] whose trigger also holds `group` as its event group: the object the
+/// first trigger's event named, as it last was once it left (CR 608.2h), or those the instruction it follows
+/// moved or made, which its routine reads as "that creature" or "those cards" (CR 603.12, 603.2, 608.2c), and
+/// keeps `defending` as its defending
 /// player (CR 508.5).
 pub fn reflexive_group<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
@@ -311,7 +312,7 @@ pub fn reflexive_group<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     log: &mut L,
     (source, routine, ctl): (u32, u16, u8),
     amount: u32,
-    (seat, defending, group): (Option<u8>, Option<u8>, u32),
+    (seat, defending, group): (Option<u8>, Option<u8>, &[u32]),
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
@@ -328,7 +329,7 @@ pub(super) fn reflexive_in<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Size
     log: &mut L,
     (source, routine, ctl): (u32, u16, u8),
     amount: u32,
-    (seat, defending, group): (Option<u8>, Option<u8>, u32),
+    (seat, defending, group): (Option<u8>, Option<u8>, &[u32]),
     batch: u16,
 ) -> Result<(), TrigError>
 where
@@ -349,38 +350,52 @@ where
     };
     p.set_event_seat(seat.map_or(0, |s| s + 1));
     p.set_defending(defending.map_or(0, |s| s + 1));
-    let mut w = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS + 3];
+    let mut w = [0u16; TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS + 1 + 2 * stack_word::MAX_GROUP];
     bytes_to_words(&pending_to_bytes(&p), &mut w);
     let mut ev = Event::new(K::TriggerPend, batch);
     let mut n = TRIG_RECORD_WORDS;
-    if let (Some(img), Some(at)) = (
-        departed_source(g, d, source),
-        w.get_mut(TRIG_RECORD_WORDS..),
-    ) {
+    if let (Some(img), Some(at)) = (departed(g, d, source), w.get_mut(TRIG_RECORD_WORDS..)) {
         bytes_to_words(&img, at);
         ev = ev.with_cause(pbit::SOURCE_LKI);
         n += TRIG_LKI_WORDS;
     }
-    if group != 0 {
-        // As `pend_named` lays out a one-member live group after the images.
-        if let Some(dst) = w.get_mut(n..n + 3) {
-            dst.copy_from_slice(&[1, group as u16, (group >> 16) as u16]);
+    let gone = match group {
+        &[o] => departed(g, d, o),
+        _ => None,
+    };
+    // Engine point (CR 608.2h): wrong, nothing is known of an object that has left.
+    let forgotten = gone.is_some() && gx_state::mutant::on("reflexive-forgets-what-left");
+    if !group.is_empty() && !forgotten {
+        // As `pend_named` lays out a live group after the images.
+        let len = 1 + 2 * group.len();
+        let dst = w.get_mut(n..n + len).ok_or(TrigError::Full)?;
+        let half = group.iter().flat_map(|&o| [o as u16, (o >> 16) as u16]);
+        for (at, v) in dst
+            .iter_mut()
+            .zip(core::iter::once(group.len() as u16).chain(half))
+        {
+            *at = v;
         }
-        n += 3;
+        n += len;
         ev = ev.with_cause(ev.cause | pbit::GROUP);
+        if let (Some(img), Some(at)) = (gone, w.get_mut(n..)) {
+            bytes_to_words(&img, at);
+            ev = ev.with_cause(ev.cause | pbit::GROUP_LKI);
+            n += TRIG_LKI_WORDS;
+        }
     }
     emit::<J, L, G>(g, d, log, &ev, w.get(..n).ok_or(TrigError::Full)?)?;
     Ok(())
 }
 
-/// The `Lki` image a reflexive trigger holds for its source when the source
+/// The `Lki` image a reflexive trigger holds for its source, or for its event's object, when that
 /// has left (CR 603.12: same source as the ability that made it), so its
 /// target tests find the card the source became (CR 400.7, 603.3d): the row
-/// the resolving ability already holds, else the source's slot as it is now,
+/// the resolving ability already holds, else the object's slot as it is now,
 /// when it left during this resolution ("sacrifice this. When you do").
-/// `None` while the source is [`here`](crate::act::lki::here).
+/// `None` while it is [`here`](crate::act::lki::here).
 #[cold]
-fn departed_source<G: EmitStore + ?Sized>(
+fn departed<G: EmitStore + ?Sized>(
     g: &mut G,
     d: &G::Derived,
     source: u32,
@@ -392,7 +407,7 @@ where
     if source == 0 || crate::act::lki::here(g, None, source).is_some() {
         return None;
     }
-    if let Some(l) = crate::act::lki::top_source_lki_row(g, source) {
+    if let Some((l, _)) = crate::act::lki::held_row(g, source) {
         return Some(lki_to_bytes(&l));
     }
     // Only the object the source became by its one move (CR 400.7).

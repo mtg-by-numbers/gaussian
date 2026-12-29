@@ -22,7 +22,7 @@ pub(super) fn token_rider(
         .map(|d| routine::riders(d.routine))
         .sum::<usize>();
     let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
-    if rider >= routine::TOKEN_THAT_MANY {
+    if rider >= routine::COPY_OF_HOST {
         return Err("engine:replacement riders".into());
     }
     let mode = if instead {
@@ -93,6 +93,16 @@ pub(super) fn tokens_may(faces: usize, out: &mut Vec<ReplDef>) -> Result<(), Ref
         });
     }
     Ok(())
+}
+
+/// A [`Repl::FirstTokensCopyHost`]: one optional swap of the first tokens of the turn.
+pub(super) fn first_copy_host() -> ReplDef {
+    ReplDef {
+        qualifier: qual::CREATED_FIRST,
+        flags: flags::OPTIONAL,
+        routine: routine::code(routine::REPEAT, routine::TOKEN_SWAP | routine::COPY_OF_HOST),
+        ..times(1, filter::YOU)
+    }
 }
 
 /// A [`Repl::TokensEach`] of `faces` faces: one row, as the sentence is one replacement

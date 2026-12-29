@@ -25,3 +25,16 @@ fn a_ban_on_life_gain_an_effect_makes_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// CR 101.2, 614.17, 701.40f, 701.58f (#7966): face-down entries under a zone-card ban are undone,
+/// forked, saved and loaded identically.
+#[test]
+fn a_face_down_zone_ban_is_undone_saved_and_loaded() {
+    for name in [
+        "614/a-creature-card-in-a-graveyard-cannot-return-face-down-as-a-land",
+        "614/a-card-manifested-or-cloaked-from-a-library-cannot-enter-under-a-creature-ban",
+        "101/a-noncreature-card-in-a-graveyard-returns-face-down-as-a-land-under-a-creature-ban",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

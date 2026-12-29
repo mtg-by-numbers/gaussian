@@ -44,8 +44,9 @@ pub(crate) fn line(
     }
     let row = terms(play, c, t)?;
     let lasts = row.until == until::WHILE_THERE;
-    // `PERMIT` alone ends the permission of the card exiled before.
-    if play.look && !lasts || row.until == until::ANOTHER_IS_EXILED {
+    // `PERMIT` alone asks what its source exiled or whether it is still its player's.
+    let source = [until::ANOTHER_IS_EXILED, until::ITS_EXILER_IS_CONTROLLED].contains(&row.until);
+    if play.look && !lasts || source {
         return Err("engine:impulse held window".into());
     }
     // The op's own player is the library's: the controller, for a turn or so and lands too.

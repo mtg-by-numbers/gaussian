@@ -234,8 +234,10 @@ fn one_of_the_cards_has_its_rows() {
 /// CR 607.2a: "until you exile another card with this" is `PERMIT`'s, never this op's.
 #[test]
 fn until_another_is_exiled_refuses() {
-    let b = body(PlayerRef::You, Value::Fixed(1), false, GrantUntil::AnotherExiled);
-    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"));
+    for until in [GrantUntil::AnotherExiled, GrantUntil::WhileSourceControlled] {
+        let b = body(PlayerRef::You, Value::Fixed(1), false, until);
+        assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"), "{until:?}");
+    }
 }
 
 /// CR 611.2a, 609.4b: the controller plays while the card stays, cast only, with mana of any type or

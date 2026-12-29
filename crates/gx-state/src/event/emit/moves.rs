@@ -783,6 +783,29 @@ pub const CREATE_PATCH: u8 = 4;
 /// cost of its own cycling (CR 702.29a, 702.29c, 702.29d), so "when you
 /// cycle" and "whenever you cycle or discard" tell it from any discard.
 pub const CYCLED: u8 = 4;
+/// `ZoneMove` cause `Sacrifice`, `Discard` or `Exile`, `flags` bit 3: whether the move can happen is asked for
+/// the cost of a spell or ability that its player would cast or activate, which causes it (CR 601.2h, 602.2b)
+/// though it has not begun. No event that is emitted has it ([`super::emit`] checks that in a debug build).
+pub const OWN_COST: u8 = 8;
+
+/// Whether `ev` is a move that is only asked about for a cost of the player's own ([`OWN_COST`]).
+#[inline]
+pub fn asked_for_own_cost(ev: &Event) -> bool {
+    let given = [Cause::Sacrifice, Cause::Discard, Cause::Exile];
+    ev.kind == K::ZoneMove as u8
+        && ev.flags() & OWN_COST != 0
+        && given.iter().any(|&c| ev.cause == c as u8)
+}
+
+/// Checks in a debug build that `ev`, which is emitted, is no move that was only asked about.
+#[inline(always)]
+pub(super) fn not_only_asked(ev: &Event) {
+    debug_assert!(
+        !asked_for_own_cost(ev),
+        "a move that was only asked about is emitted"
+    );
+}
+
 /// `ZoneMove` cause `Destroy`, `flags` bit 2: the permanent can't be
 /// regenerated, so no regeneration shield applies to this destruction (CR
 /// 701.19c).

@@ -1,0 +1,83 @@
+# p1 copies (Oracle id a1f55890) a sorcery on five creature cards with total power 10 (Oracle id ad5ff61f). The first target
+# becomes a card with power 5 and two are kept, a total of 9. The fourth can't be kept, as the final set would break the
+# total; it has to become a card with power 0 (CR 115.7d, 115.7e, 707.10c).
+scenario a-real-copy-cannot-keep-a-target-that-breaks-the-total-once-one-changed
+cites 707.10c 601.2c
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy cast target choose oracle
+def "Stand-in Reunion" oracle ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Husk" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Stand-in Giant" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 hand "Stand-in Reunion" as @reunion
+card p1 hand "Echo Charm" as @echo
+card p1 graveyard "Moss Bear" as @b1
+card p1 graveyard "Moss Bear" as @b2
+card p1 graveyard "Moss Bear" as @b3
+card p1 graveyard "Moss Bear" as @b4
+card p1 graveyard "Moss Bear" as @b5
+card p1 graveyard "Stand-in Giant" as @g
+card p1 graveyard "Stand-in Husk" as @z1
+card p1 graveyard "Stand-in Husk" as @z2
+card p1 graveyard "Stand-in Husk" as @z3
+mana p1 {5}{W}{W}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reunion
+p1 choose target @b1
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+p1 choose target @b5
+p1 choose done
+p1 cast @echo target @reunion
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @b1
+offered target @g
+
+[actions]
+p1 choose target @g
+p1 choose target @b2
+p1 choose target @b3
+
+[expect]
+decision p1 choose
+offered target @z1
+not-offered target @b4
+not-offered choose done
+
+[actions]
+p1 choose target @z1
+p1 choose target @z2
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+zone @b3 battlefield
+zone @z2 battlefield
+zone @b4 graveyard

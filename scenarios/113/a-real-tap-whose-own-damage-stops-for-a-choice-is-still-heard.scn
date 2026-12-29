@@ -1,0 +1,32 @@
+# The land's own damage asks which of two effects applies first; the mana made before that still counts as made.
+scenario a-real-tap-whose-own-damage-stops-for-a-choice-is-still-heard
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Hot Lands" oracle 0f1afedd-c60f-454f-b84a-c8117aec0128
+def "Burning Reef" oracle 0fe16212-66c3-4e45-a641-7391e9b2e304
+def "Fire Lens" oracle 68715465-6cf9-4006-87e9-31f227fe9ed3
+def "Damp Orb" oracle e5fa232a-c8f2-4532-88bf-60d1223181b0
+
+[setup]
+card p1 battlefield "Hot Lands"
+card p2 battlefield "Burning Reef" as @r
+card p2 battlefield "Fire Lens" as @x
+card p2 battlefield "Damp Orb" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @r ability 1
+p2 choose @x
+
+[expect]
+life p2 39
+pool p2 1
+stack 1

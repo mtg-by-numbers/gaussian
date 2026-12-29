@@ -1,0 +1,33 @@
+# Four seats. A real artifact (Oracle id a68f41a2-37ee-46e1-bf3c-164c78b003ca) is exiled and its controller's life total becomes 1
+# in place of their loss of the game (CR 614.6, 119.5): once for a life total under 0 and a draw from an empty library found
+# at one check (CR 704.3, 704.5a, 704.5b). Another player who loses at that check leaves the game.
+scenario a-real-artifact-takes-the-place-of-its-controllers-loss
+cites 614.6 704.3 704.5a 704.5b
+source cr-rule 614.6
+seats 4
+format commander
+tag replace sba multiplayer-loss oracle multiplayer
+engine-only "the draw and the lives lost are ops: the check of state-based actions that finds them together is the fact"
+def "Card G" oracle a68f41a2-37ee-46e1-bf3c-164c78b003ca
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+life p1 3
+life p2 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+p1 op LOSE_LIFE p1 7
+p1 op LOSE_LIFE p2 2
+p1 pass
+
+[expect]
+lost p2
+life p1 1
+zone @g exile
+decision p3 priority main1

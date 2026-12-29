@@ -57,6 +57,24 @@ pub(super) fn takes(e: &Effect) -> bool {
     )
 }
 
+/// What `COLLECT_NEXT` collects of a put of counters (`gx_state::event::emit::COLLECT_COUNTERED`).
+pub(super) const COLLECTED: u16 = 0x10;
+
+/// The counters instruction `e`; a put leaves what counters were put on for a later instruction.
+pub(super) fn step(
+    e: &Effect,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        Effect::AddCounters { .. } => {
+            super::results::acting(COLLECTED, c, t, |c, t| line(e, alone, c, t))
+        }
+        _ => line(e, alone, c, t),
+    }
+}
+
 /// `AddCounters`: a doubling of one kind on one object (CR 701.10e), else
 /// [`counter::add_counters`].
 /// An `AddCounters` or a `RemoveCounters` line (CR 122.1, 122.8).

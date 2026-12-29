@@ -6,7 +6,7 @@
 //!
 //! | Parser node | Field | CR |
 //! |---|---|---|
-//! | `duration` `EndOfTurn`, `UntilEndOfNextTurn`, `UntilNext` (`EndStepBegins`, `UpkeepBegins`), `UntilNextTurn`, `DuringNextTurn`, `EndOfCombatOnNextTurn`, `UntilAnotherExiled`, `WhileExiled`, `WhileAnyExiled`, of the player | `until` | 611.2a, 502.4, 511.3, 400.7 |
+//! | `duration` `EndOfTurn`, `UntilEndOfNextTurn`, `UntilNext` (`EndStepBegins`, `UpkeepBegins`), `UntilNextTurn`, `DuringNextTurn`, `EndOfCombatOnNextTurn`, `UntilAnotherExiled`, `WhileControlled` of the source, `WhileExiled`, `WhileAnyExiled`, of the player | `until` | 611.2a, 502.4, 511.3, 400.7 |
 //! | `condition` that the player attacked with the source this turn | `until` `TurnsExilerAttacked` | 508.1k |
 //! | `action` `CastSpell`, `Either`; `PlayLand`, whose `spells` are the lands: none | `cast_only` | 305.1, 305.9 |
 //! | `cost` `Normal` or `Free`, `spend_as` | `price` | 118.9, 609.4b |
@@ -132,6 +132,7 @@ fn wants(a: &Value, p: &Value) -> bool {
         || d.get("DuringNextTurn").is_some()
         || d.get("EndOfCombatOnNextTurn").is_some()
         || d.get("UntilAnotherExiled").is_some()
+        || d.get("WhileControlled").is_some()
         || exiler_attacked(p)
         || player(a).and_then(kind) != Some("AbilityController")
 }
@@ -537,6 +538,9 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
             let by = x.get("by").filter(|p| kind(p) == Some("One"))?;
             same(args(by))?;
             (x.get("with").and_then(kind) == Some("Source")).then_some(GrantUntil::AnotherExiled)
+        }
+        ("WhileControlled", _) if crate::lower::effects::while_you_control_source(d) => {
+            (kind(who) == Some("AbilityController")).then_some(GrantUntil::WhileSourceControlled)
         }
         // Each card's permission ends as it leaves, whether or not another stays.
         ("WhileExiled" | "WhileAnyExiled", x) => {

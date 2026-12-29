@@ -1,0 +1,71 @@
+# A creature card in its owner's graveyard (Oracle id e790f7e6) returns any number of target artifact cards with total mana
+# value 10 or less. Three with mana value 3 and one with 1 fill the total, and five with mana value 0 go beside them, nine
+# targets in all; one with mana value 1 more is not offered (CR 601.2c, 602.2b).
+scenario a-real-graveyard-ability-returns-nine-artifacts-of-total-mana-value-ten
+cites 601.2c 602.2b
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target activated zone multiplayer
+def "Stand-in Mentor" oracle e790f7e6-45f5-45df-b8e5-bcbda4f69f8a
+def "Stand-in Trinket One" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Trinket Three" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Stand-in Gem" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 graveyard "Stand-in Mentor" as @mentor
+card p1 graveyard "Stand-in Trinket Three" as @t1
+card p1 graveyard "Stand-in Trinket Three" as @t2
+card p1 graveyard "Stand-in Trinket Three" as @t3
+card p1 graveyard "Stand-in Trinket One" as @o1
+card p1 graveyard "Stand-in Trinket One" as @o2
+card p1 graveyard "Stand-in Gem" as @m1
+card p1 graveyard "Stand-in Gem" as @m2
+card p1 graveyard "Stand-in Gem" as @m3
+card p1 graveyard "Stand-in Gem" as @m4
+card p1 graveyard "Stand-in Gem" as @m5
+mana p1 {2}{G}{G}{W}{W}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mentor
+p1 choose target @t1
+p1 choose target @t2
+p1 choose target @t3
+p1 choose target @o1
+p1 choose target @m1
+p1 choose target @m2
+p1 choose target @m3
+p1 choose target @m4
+
+[expect]
+decision p1 choose
+offered target @m5
+not-offered target @o2
+offered choose done
+
+[actions]
+p1 choose target @m5
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t1 battlefield
+zone @t3 battlefield
+zone @o1 battlefield
+zone @m1 battlefield
+zone @m5 battlefield
+zone @o2 graveyard
+zone @mentor exile

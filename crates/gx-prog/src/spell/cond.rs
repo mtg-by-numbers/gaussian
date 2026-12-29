@@ -358,6 +358,9 @@ pub const CAUSED: u8 = 72;
 pub const CAUSED_BY: i16 = 3;
 /// The [`CAUSED`] row's `value` bit: the filter is read of the cause, which must be on the stack.
 pub const CAUSED_IS: i16 = 4;
+/// The [`CAUSED`] row's `value` bit: whatever causes the event, or nothing does, but no player plays the land it moves
+/// (CR 305.4, 701.18a).
+pub const CAUSED_UNPLAYED: i16 = 8;
 
 /// It is one of the controller's own first `value` turns of the game (CR 500.1, 102.1): their turn
 /// now, and of the turns they have begun at most so many. `cmp` [`super::cmp::NE`] negates it.

@@ -571,9 +571,25 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             depart(cx, f)
         }
         Ok(Acted::Done { emitted, .. }) => finish(cx, usize::from(emitted) > kept),
-        Ok(Acted::Suspended { .. }) => Ok(Flow::Continue),
+        Ok(Acted::Suspended { .. }) => waits(cx, f),
         Err(e) => Err(act_error(e, f)),
     }
+}
+
+/// The batch of the pass `f` waits for a choice or a text in place of one of its actions. With at most one
+/// player left the game ends before that (CR 104.2a, 104.4a).
+fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    // Engine point (CR 104.2a): wrong, the end of the game waits for the text.
+    if cx.read(f.at as usize + STEP, 1) as u8 != stage::LEAVE
+        || cx.live_mask().count_ones() > 1
+        || gx_state::mutant::on("text-in-place-outlives-the-game")
+    {
+        return Ok(Flow::Continue);
+    }
+    depart(cx, f)
 }
 
 /// The departure tail (module doc, Leave): the pass's losers whose left flag

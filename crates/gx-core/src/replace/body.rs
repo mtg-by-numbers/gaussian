@@ -44,7 +44,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if body::is_moved(e.routine) {
         return behind_move(g, ch, rows, (at, &ev), (e, b));
     }
-    if matches!(ev.event_kind(), Some(K::SeatLeaves | K::ZoneMove)) {
+    if matches!(ev.event_kind(), Some(K::SeatLeaves | K::ZoneMove))
+        || super::drawn::is_about_to(&ev)
+    {
         let you = filters::doer_of(g, ch, e).filter(|&s| !crate::exec::each::left(g, s));
         return in_place(rows, (at, you), e, b);
     }
@@ -347,9 +349,10 @@ fn number<G: EmitStore + Source + ?Sized>(
     crate::exec::counters::counters_on(g, si, (what & 0xFF) as u8)
 }
 
-/// The loss of the game or the destruction at row `at` becomes the text of `e`, which `you` follow behind every
+/// The loss of the game, the destruction or the keyword action at row `at` becomes the text of `e`, which `you`
+/// follow behind every
 /// other row, for all that goes on at that time goes on first (CR 104.3, 614.6, 701.8a, 704.3). It names the
-/// object that was to be destroyed ([`super::drawn::replaced`]).
+/// object that was to be destroyed or to do the action ([`super::drawn::replaced`]), and of how many cards.
 fn in_place(
     rows: &mut Rows<'_>,
     (at, you): (usize, Option<u8>),
@@ -368,7 +371,14 @@ fn in_place(
         Affected::Obj(it) => it,
         _ => 0,
     };
-    *ev = super::drawn::after_damage(ev.batch, (e.source, b.steps[0].what), 1, you).with_c(it);
+    // Engine point (CR 614.6): wrong, the text in place of a keyword action is told no number.
+    let n = match super::drawn::is_about_to(ev)
+        && !gx_state::mutant::on("keyword-action-number-unread")
+    {
+        true => ev.c() >> 8,
+        false => 1,
+    };
+    *ev = super::drawn::after_damage(ev.batch, (e.source, b.steps[0].what), n, you).with_c(it);
     rows.result |= super::result::MODIFIED;
     Ok(())
 }

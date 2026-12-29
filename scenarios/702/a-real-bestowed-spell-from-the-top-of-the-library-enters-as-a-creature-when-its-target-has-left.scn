@@ -1,0 +1,40 @@
+# 0930a976 is cast bestowed from the top of the library by 93a0e938. Its target leaves before it resolves, so it is a
+# creature spell again and resolves (CR 702.103e, 608.3b).
+scenario a-real-bestowed-spell-from-the-top-of-the-library-enters-as-a-creature-when-its-target-has-left
+cites 702.103e
+source cr-rule 702.103e
+seats 4
+format commander
+tag faces cost alternative cast permission oracle multiplayer
+def "Open Book" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Night Wisp" oracle 0930a976-f69e-44a8-8b19-72095f20ed13
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Open Book" as @k
+card p1 battlefield "Plain Bear" as @c
+card p1 library "Night Wisp" as @x
+mana p1 {4}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @x top-other
+
+[actions]
+p1 cast @x as top-other target @c
+p1 op MOVE @c hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+unattached @x
+has-type @x creature
+stats @x 1 1

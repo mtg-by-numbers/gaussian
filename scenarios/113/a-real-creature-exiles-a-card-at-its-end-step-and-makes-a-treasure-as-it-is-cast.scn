@@ -1,0 +1,68 @@
+# Four seats. At the beginning of the end step a creature (1e9b0fd6) exiles the top card, an instant. Cast from exile in
+# the same step, it is a card played from exile: a Treasure.
+scenario a-real-creature-exiles-a-card-at-its-end-step-and-makes-a-treasure-as-it-is-cast
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Boon" oracle 1e9b0fd6-5aae-401a-8df5-d94ce6442696
+def "Card Moun" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card Pump" oracle 05bbd557-e2c0-4855-8fe6-00527fa39878
+
+[setup]
+card p1 battlefield "Card Boon" as @c
+card p1 battlefield "Card Moun" as @m
+card p1 battlefield "Card Moun" as @m2
+card p1 library "Card Pump" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k exile
+stack 0
+
+[actions]
+p1 activate @m
+p1 activate @m2
+
+[expect]
+castable-impulse @k
+
+[actions]
+p1 cast @k as impulse target @c
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+zone @k stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k graveyard
+stack 0
+power @c 4

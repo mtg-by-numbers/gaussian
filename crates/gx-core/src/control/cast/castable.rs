@@ -131,7 +131,7 @@ fn card_test<
     if ok || lean {
         return Ok(ok);
     }
-    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, true)
+    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, false)
 }
 
 /// [`castable_in`](super::castable_in) for one card outside a listing

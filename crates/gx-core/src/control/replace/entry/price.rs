@@ -240,7 +240,7 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     for &o in objs.iter().rev() {
         let part = (p.part.kind, p.part.n);
-        if let Some(ev) = costs::event::of(cx, part, ObjRef::from_u32(o), by) {
+        if let Some(ev) = costs::event::paying(cx, part, ObjRef::from_u32(o), by) {
             let ev = Event { batch, ..ev };
             crate::act::entering::insert(rows, row, ev)
                 .map_err(|e| step_error(act::ActError::Replace(e), f))?;

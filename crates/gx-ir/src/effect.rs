@@ -908,6 +908,9 @@ pub enum Effect {
     AttachToPlayer(ObjRef, PlayerRef),
     /// A secret choice, or the reveal of all of them (CR 101.4).
     Secret(crate::secret::Secret),
+    /// The mana the inner effect adds goes to this player, who also makes its choices (CR 106.4): "that
+    /// player adds {G}".
+    AddManaFor(PlayerRef, Box<Effect>),
 }
 
 /// Dice that one player rolls in one instruction ([`Effect::RollDice`]).

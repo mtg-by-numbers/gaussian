@@ -275,6 +275,13 @@ fn ours(ins: &[Value], j: usize, r: i64) -> bool {
 const PRODUCERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move"];
 /// The operations that leave the objects they act on where they are, by the test that names them.
 const DAMAGE: &[&str] = &["DealDamage"];
+const PUT: &str = "PutCounters";
+
+/// The result of the put of counters `e` names ("that had a counter put on it this way").
+fn put_on(ins: &[Value], j: usize, e: &Value) -> Option<i64> {
+    let r = args(e).int().filter(|_| kind(e) == Some("Affected"))?;
+    (kind(made(&ins[..j], r)?.op) == Some(PUT)).then_some(r)
+}
 
 /// The instruction before `j` that `r` (its result) or else `what` names, when it lowers
 /// to one effect. A word that two instructions answer names neither (CR 608.2c).
@@ -386,6 +393,10 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
         let (at, op) = mover(ins, j, r, DAMAGE)?.ok_or_else(|| shape("damaged this way"))?;
         let kind = "DealDamage";
         return Ok((Producer { at, kind, op }, By::Nobody));
+    }
+    if let Some(r) = put_on(ins, j, n) {
+        let (at, op) = mover(ins, j, r, &[PUT])?.ok_or_else(|| shape("counters put this way"))?;
+        return Ok((Producer { at, kind: PUT, op }, By::Nobody));
     }
     let r = a.get("result").and_then(Value::int);
     match kind(n) {
@@ -839,7 +850,7 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let all = tests(f);
     let mut reads = (all.iter().enumerate())
         .filter_map(|(k, x)| Some((k, member(x)?)))
-        .filter(|(_, (e, _))| is_read(e));
+        .filter(|(_, (e, _))| is_read(e) || put_on(ins, j, e).is_some());
     let Some((k, (e, is))) = reads.next() else {
         return Ok(None);
     };
@@ -852,8 +863,10 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     {
         return Ok(None);
     }
-    // Wrong lowering (scenario mutant): every object there was dealt damage.
-    if kind(e) == Some("DamagedBy") && crate::toggle::on("damaged-by-every-object") {
+    // Wrong lowering (scenario mutant): every object there was dealt damage, or had a counter put on it.
+    if matches!(kind(e), Some("DamagedBy" | "Affected"))
+        && crate::toggle::on("damaged-by-every-object")
+    {
         let any = Value::Obj(vec![("kind".to_owned(), Value::Str("Any".to_owned()))]);
         return Ok(Some(with(
             n,
@@ -868,7 +881,7 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     // In the zone they were taken from the text means them as they last were there, which is no set
     // of objects that are there now (CR 400.7).
     let there = |z: &str| match p.kind {
-        "DealDamage" => z == "Battlefield",
+        "DealDamage" | PUT => z == "Battlefield",
         _ => p.to(z) || (z == "Graveyard" && p.does("PutInGraveyard")),
     };
     if !scoped_zone(a).is_some_and(there) {

@@ -59,6 +59,8 @@ group! {
     ActivatedFindsAHostThatLeft,
     /// Nothing is known of an event's other object once it left (CR 608.2h broken).
     GoneEventOtherUnknown,
+    /// "When you do" forgets the object of the first event once it left (CR 608.2h broken).
+    ReflexiveForgetsWhatLeft,
     /// A source of damage that was gone as it dealt it is the card it became (CR 608.2h broken).
     GoneDamageSourceIsTheCard,
     /// The card that a source of damage became before it dealt the damage is moved as "that permanent" (wrong, CR 400.7).
@@ -111,6 +113,10 @@ pub const POINTS: &[(M, &str)] = &[
         "activated-finds-a-host-that-left",
     ),
     (M::GoneEventOtherUnknown, "gone-event-other-unknown"),
+    (
+        M::ReflexiveForgetsWhatLeft,
+        "reflexive-forgets-what-left",
+    ),
     (
         M::GoneDamageSourceIsTheCard,
         "gone-damage-source-is-the-card",
@@ -296,6 +302,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-equipment-copies-no-ability-whose-cost-was-its-creature"],
     ),
     (
+        M::ReflexiveForgetsWhatLeft,
+        &["608.2h"],
+        &["a-real-creature-that-died-still-deals-the-damage-that-was-paid-for"],
+    ),
+    (
         M::GoneEventOtherUnknown,
         &["608.2h"],
         &[
@@ -353,6 +364,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::trigger::activated",
     ),
     (M::GoneEventOtherUnknown, "gx-core::act::lki::read"),
+    (M::ReflexiveForgetsWhatLeft, "gx-core::trigger::link"),
     (M::GoneDamageSourceIsTheCard, "gx-core::trigger::image"),
     (M::GoneSourceIsFound, "gx-core::trigger::image"),
 ];

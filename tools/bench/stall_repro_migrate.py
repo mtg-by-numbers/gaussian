@@ -51,7 +51,8 @@ was discarded this turn, which was mark 0x7E90: a file with either is refused. S
 0x7C00, a rule for the rest of the game, so a file with it is refused. Since revision 12 byte 18 of the turn's frame
 counts its main phases; it stays 0 in these files, and only a trigger of a second main phase reads it. Since revision 13 the marks
 0x7E10 to 0x7E1F hold the bits of a count of uses, where they held slots, so a file with one is refused. Since revision 14 a byte of the choose frame
-names a set that was a reserve, 0 in these files, and three bits of the collect byte say what a set collects, 0 as before. When a record
+names a set that was a reserve, 0 in these files, and three bits of the collect byte say what a set collects, 0 as before. Since revision 15 a
+flag of a waiting row that adds a patch says that the row carries it; no such row waits in these files. When a record
 changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.

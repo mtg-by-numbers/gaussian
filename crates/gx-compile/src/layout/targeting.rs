@@ -84,6 +84,7 @@ pub(super) fn ability_sort(s: AbilitySort) -> u8 {
         AbilitySort::Exhaust => a::EXHAUST,
         AbilitySort::PowerUp => a::POWER_UP,
         AbilitySort::Outlast => a::OUTLAST,
+        AbilitySort::TappedForMana => a::TAPPED_FOR_MANA,
     }
 }
 

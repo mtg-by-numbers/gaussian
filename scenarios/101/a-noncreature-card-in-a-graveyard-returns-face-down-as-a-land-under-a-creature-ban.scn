@@ -1,0 +1,88 @@
+# Four seats. With 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd keeping creature cards in graveyards from
+# entering (ruling 2019-07-12), a noncreature permanent that died as a creature (a crewed Vehicle
+# 18a22d9f-81bc-4ed5-bd83-e3f8ec5e38c8, or a land animated by 30e99293-3212-4e3f-b543-b1c7c416575d)
+# is not a creature card in the graveyard and its face-down land profile is not a creature, so
+# 1fa20b05-cc06-4fb7-ae76-677a29e2185a still asks and returns it face down as a land (CR 101.2, 614.17).
+scenario a-noncreature-card-in-a-graveyard-returns-face-down-as-a-land-under-a-creature-ban
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Stand-in Druid" oracle 1fa20b05-cc06-4fb7-ae76-677a29e2185a
+def "Stand-in Vessel" oracle 18a22d9f-81bc-4ed5-bd83-e3f8ec5e38c8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Waking Land" oracle 30e99293-3212-4e3f-b543-b1c7c416575d
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p2 battlefield "Cage"
+card p3 battlefield "Waking Land"
+card p1 battlefield "Stand-in Druid"
+card p1 battlefield "Stand-in Vessel" as @v
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Yard Forest" as @land
+card p1 hand "Stand-in Kill" as @k1
+card p1 hand "Stand-in Kill" as @k2
+mana p1 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v
+p1 choose @bear
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k1 target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @v battlefield
+has-type @v land
+decision p1 priority main1
+
+[actions]
+p1 cast @k2 target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @land battlefield
+has-type @land land
+decision p1 priority main1

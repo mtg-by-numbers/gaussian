@@ -202,7 +202,8 @@ fn anyof_takes_nothing_that_lowers_today() {
         for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
             let mut kinds = BTreeSet::new();
             schema.ability(a, &mut kinds);
-            if kinds.contains("EventSpec::AnyOf") || any_of_counts(a) || either_main_phase(a) {
+            let own = any_of_counts(a) || either_main_phase(a) || a_card_played(a);
+            if kinds.contains("EventSpec::AnyOf") || own {
                 continue;
             }
             assert!(
@@ -215,4 +216,17 @@ fn anyof_takes_nothing_that_lowers_today() {
     })
     .expect("the faces decode");
     assert!(seen > 0, "no ability checked");
+}
+
+/// Whether `a` triggers on a card played, a land played or a spell cast (CR 701.18b), two alternatives of
+/// this family.
+fn a_card_played(a: &Value) -> bool {
+    if a.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        return a.get("args").and_then(|x| x.get("ability")).is_some_and(a_card_played);
+    }
+    ["args", "event", "Player", "event"]
+        .iter()
+        .try_fold(a, |v, k| v.get(k))
+        .and_then(Value::str)
+        .is_some_and(|e| matches!(e, "PlaysCard" | "PlaysCardFromExile"))
 }

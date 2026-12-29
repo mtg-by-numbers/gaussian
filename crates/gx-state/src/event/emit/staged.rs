@@ -83,7 +83,7 @@ const STAGED_TABLE: [bool; 256] = {
 pub(super) fn stages(kind: K, ev: &Event) -> bool {
     STAGED_TABLE.get(kind as usize).copied().unwrap_or(false)
         && !(kind == K::FramePush && ev.a == NO_BODY)
-        && !(kind == K::CeAdd && ev.flags() & super::ce::ADD_MADE != 0)
+        && !(matches!(kind, K::CeAdd | K::PatchAdd) && ev.flags() & super::ce::ADD_MADE != 0)
 }
 
 /// The generator an `Rng` `Shuffle` folds from, taken before its fold

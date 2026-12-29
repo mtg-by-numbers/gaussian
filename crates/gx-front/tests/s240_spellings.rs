@@ -1,6 +1,6 @@
 //! Schema 240 (grammar v0.19.x and v0.20.x) spellings and refusals:
 //! - `ObjectFilter::HasBasicLandType` lowers as the five basic land types (CR 305.6),
-//! - `m1p_zonerepl` accepts the explicit `IsCard` / `AnyOf[IsCard, Token]` forms,
+//! - `replace_dies` accepts the explicit `IsCard` / `AnyOf[IsCard, Token]` forms,
 //! - `m1p_reveal` lowers `ExileLibraryUntil` + `ExileUntilMatches` chains,
 //! - `m1_t15` accepts `SelectionConstraint::CanMoveTo` matching the following
 //!   battlefield `Move` (restricting the pick to permanent cards, CR 608.2d),

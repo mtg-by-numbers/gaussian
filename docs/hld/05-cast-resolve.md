@@ -3352,6 +3352,17 @@ damage the word's objects deal, damage to each of them with a quality, and a cha
 move puts onto the battlefield are read from the run. A full table while such a spell resolves is a
 counted stall before any of the step is done, so the cast can be taken back.
 
+A total or a comparison over the word (#4344, CR 601.2c, 202.3): "any number of target ... with total mana value
+N or less", "with equal toughness" and "that each have a different mana value" are run words too, with a
+`Program::target_totals` row that names the word's place. `cast::candidates::total` stays the one place that adds and
+compares: a pick is not offered when it would break the row beside the picks already made (`run_bars`), the write
+checks it again (`run_takes`), and with only `DONE` left the word ends unasked. As the spell or ability resolves the picks
+still legal must keep to the row (`run_keeps`); if they do not, every one of them is an illegal target (CR 608.2b). For
+the new targets of a copy only the final set counts (CR 115.7e): a pick is offered when the picks still to come, each on
+its own target or another, can bring the set within the row, at the least they can come to (`completes`), and a target
+that is no longer legal counts for nothing. Until one is changed each may be kept as it is (CR 707.10c, 115.7d); after that
+one that breaks the set has to change, which the lowest bit of the frame's flags remembers. A program with no such row pays one bool test. Targets of different players keep their eight places.
+
 More effects (#4344 design B, slice 3): `lower::xrun` also takes a move of the word to another
 zone (CR 400.6) and a continuous effect on it (CR 611.2c), which `routine::word` already compiles as
 one loop over the set (`RUN_WORD`, `FOR_EACH_IN`, the effect on the word's place register). Beside

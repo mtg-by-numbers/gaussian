@@ -888,6 +888,7 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
                                 | Repl::TokensChange { .. }
                                 | Repl::TokensOf { .. }
                                 | Repl::TokensMay(_)
+                                | Repl::FirstTokensCopyHost
                                 | Repl::PutCounters(_)
                                 | Repl::GainLifeInstead { .. }
                                 | Repl::LoseLifeTimes { .. }

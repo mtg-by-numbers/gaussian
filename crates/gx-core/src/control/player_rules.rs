@@ -943,10 +943,26 @@ pub(in crate::control) fn loyalty_may<G: EmitStore + gx_view::derive::Source + ?
     at: (u8, u16),
     may: u8,
 ) -> bool {
-    prog.has_loyalty_grants() && loyalty_given(prog, g, v, at, may)
+    loyalty_times(prog, g, v, at, may) > 0
 }
 
-/// [`loyalty_may`] in a program with such a rule.
+/// How many rules give the freedom [`loyalty_may`] asks for: a program without such a rule pays one flag.
+#[inline]
+pub(in crate::control) fn loyalty_times<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    at: (u8, u16),
+    may: u8,
+) -> u16 {
+    if prog.has_loyalty_grants() {
+        loyalty_given(prog, g, v, at, may)
+    } else {
+        0
+    }
+}
+
+/// [`loyalty_times`] in a program with such a rule.
 #[cold]
 #[inline(never)]
 fn loyalty_given<G: EmitStore + gx_view::derive::Source + ?Sized>(
@@ -955,10 +971,10 @@ fn loyalty_given<G: EmitStore + gx_view::derive::Source + ?Sized>(
     v: &View<'_>,
     (seat, slot): (u8, u16),
     may: u8,
-) -> bool {
+) -> u16 {
     let si = usize::from(slot);
     let (Some(e), Some(s)) = (chars::get(v, si), g.regions().slots.get(si).copied()) else {
-        return false;
+        return 0;
     };
     let obj = ObjRef {
         slot,
@@ -969,6 +985,7 @@ fn loyalty_given<G: EmitStore + gx_view::derive::Source + ?Sized>(
         gx_state::mutant::on("loyalty-freedoms-are-one"),
         gx_state::mutant::on("loyalty-freedom-is-of-every-walker"),
     );
+    let mut times = 0;
     // The walk holds the store, so it only finds the `k`th such rule; there are one or two.
     for k in 0.. {
         let (mut seen, mut found) = (0u32, None);
@@ -988,16 +1005,14 @@ fn loyalty_given<G: EmitStore + gx_view::derive::Source + ?Sized>(
             },
         );
         let Some((r, src)) = found else {
-            return false;
+            break;
         };
         let source = object(g, src);
         let cx = names_cx(g, &r, seat, source);
         let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&s));
-        if all || gx_prog::filter::test(&r.filter, &c, &cx) {
-            return true;
-        }
+        times += u16::from(all || gx_prog::filter::test(&r.filter, &c, &cx));
     }
-    false
+    times
 }
 
 /// Whether some rule of `kind` whose filter passes the object in slot `si` also passes `also`, which is

@@ -1,0 +1,48 @@
+# A real instant (Oracle id 670df8be) returns a creature card to the battlefield, and when it does that creature
+# fights up to one creature of another player (CR 603.12, 608.2c, 701.14a).
+scenario a-real-returned-creature-fights-the-target-of-its-when-you-do
+cites 603.3d 608.2h
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in More" oracle 670df8be-21cd-49d8-92e3-d7cc38b256d6
+def "Stand-in Giant" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Stand-in Horror" oracle 1e53032e-fe14-4424-86ee-f69336f049fe
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in More" as @m
+card p1 graveyard "Stand-in Giant" as @x
+card p2 battlefield "Stand-in Horror" as @h
+card p1 battlefield "Stand-in Bear" as @b
+mana p1 {4}{B}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @h
+not-offered choose @b
+not-offered choose @x
+
+[actions]
+p1 choose target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @h 3
+zone @x graveyard

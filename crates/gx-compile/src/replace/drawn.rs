@@ -69,7 +69,10 @@ pub(crate) fn routine_row(
     let body = run(r)?;
     let mut row = || crate::routine::reflexive::row(body, None, st, granted);
     Some(match r {
-        Repl::TextInstead(Replaced::Destroyed(_), _) => crate::routine::reflexive::in_place(row),
+        Repl::TextInstead(
+            Replaced::Destroyed(_) | Replaced::Explores(_) | Replaced::Connives(_),
+            _,
+        ) => crate::routine::reflexive::in_place(row),
         _ => row(),
     })
 }
@@ -95,6 +98,9 @@ fn text(of: &Replaced, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     let (kind, zq, qualifier, affected) = match of {
         Replaced::YourLoss => (kind::SEAT_LEAVES, 0, qual::LOST, filter::YOU),
         Replaced::Destroyed(f) => (kind::ZONE_MOVE, super::DIE, qual::DESTROYED, pf.code(f)?),
+        Replaced::YourScry => (kind::ACT, 0, qual::SCRIES, filter::YOU),
+        Replaced::Explores(f) => (kind::ACT, 0, qual::EXPLORES, pf.code(f)?),
+        Replaced::Connives(f) => (kind::ACT, 0, qual::CONNIVES, pf.code(f)?),
     };
     Ok(ReplDef {
         kind,

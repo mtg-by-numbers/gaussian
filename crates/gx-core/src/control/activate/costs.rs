@@ -83,7 +83,7 @@ pub(in crate::control) mod several;
 pub(super) mod tap;
 mod untap;
 mod yard;
-pub(in crate::control) use event::{cant_give, gives_watched};
+pub(in crate::control) use event::{Whose, cant_give, gives_watched};
 pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{any_time, cant as cant_loyalty, counters as loyalty_counters};
@@ -564,7 +564,10 @@ fn own_can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let p = l.part();
     match p.does {
         // CR 614.17b: a sacrifice that can't happen is no cost to pay.
-        Does::Give => p.to != To::Sacrificed || moved::sacrifice_payable(cx, seat, slot),
+        Does::Give if p.to == To::Sacrificed => {
+            let whose = event::whose(cx, (slot, l));
+            moved::sacrifice_payable(cx, seat, slot, whose)
+        }
         // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
         Does::Untap => untap::payable(cx, slot),
         // CR 602.2b, 701.26a: the host must be untapped and tappable.

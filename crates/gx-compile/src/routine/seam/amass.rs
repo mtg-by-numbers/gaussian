@@ -69,6 +69,14 @@ pub(in crate::routine) fn line(
     } else {
         None
     };
+    // CR 603.12: a "when you do" that names the Army takes it along.
+    let kept = if t.this_way.read() {
+        let s = crate::routine::sacrifice::free_set_past_library(t, "amassed Army")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        Some(s)
+    } else {
+        None
+    };
     t.lines.push(format!("COUNT r{k}, {f}"));
     t.lines.push(format!("LE r{k}, r{k}, #1"));
     let to_one = t.lines.len();
@@ -93,6 +101,9 @@ pub(in crate::routine) fn line(
             t.lines.push(format!("JUMP #{}", at + 3));
         }
         t.lines.push(format!("LOAD r{r}, r{o}"));
+    }
+    if let Some(s) = kept {
+        t.lines.push(format!("SET_ADD s{s}, r{o}, #0"));
     }
     // Scoped wrong compile (CR 701.47a): the chosen Army gets no counters.
     if !crate::toggle::on("amass-counters-dropped") {
@@ -121,6 +132,9 @@ pub(in crate::routine) fn line(
         if let Some(x) = t.lines.get_mut(at) {
             *x = l;
         }
+    }
+    if let Some(s) = kept {
+        crate::routine::results::leave(t, t.this_way.at, crate::routine::results::Place::Set(s));
     }
     Ok(())
 }

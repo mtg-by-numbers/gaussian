@@ -66,8 +66,9 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// check of state-based actions may stand after a text that took the place of one; 12: a turn counts its main phases,
 /// the points a permanent was dealt this turn are links by seat, and a waiting mark says what enters blocks; 13: the
 /// uses of an ability in a turn are counted in rows by the ability, one for each bit of the count; 14: a choice in a loop over the players names the
-/// set with what the players before picked, and a set may collect what a batch deals damage to).
-pub const HISTORY_REV: u16 = 14;
+/// set with what the players before picked, and a set may collect what a batch deals damage to; 15: a set may collect
+/// what a batch puts counters on, and a staged row that adds a patch may carry the whole patch while a replacement waits).
+pub const HISTORY_REV: u16 = 15;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

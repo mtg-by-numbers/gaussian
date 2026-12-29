@@ -67,13 +67,11 @@ pub(in crate::routine) fn reveal_mask() -> u8 {
 }
 
 /// Records on `t` if any line emitted from `start` onward used a library set
-/// (`s1`, `SEARCH`, `SCRY`, or `SURVEIL`).
+/// (`s1`, `SEARCH` or `SURVEIL`).
 pub(in crate::routine) fn note_lines(start: usize, t: &mut Text<'_>) {
     if t.lines[start..].iter().any(|l| {
-        l.contains(" s1,")
-            || l.starts_with("SEARCH ")
-            || l.starts_with("SCRY ")
-            || l.starts_with("SURVEIL ")
+        // A scry leaves nothing that is read later: the next line empties its set.
+        l.contains(" s1,") || l.starts_with("SEARCH ") || l.starts_with("SURVEIL ")
     }) {
         t.look_used = true;
     }

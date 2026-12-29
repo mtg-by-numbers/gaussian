@@ -98,6 +98,9 @@ group! {
     /// The top card of the library is offered fused (CR 702.102a). Engine point
     /// `top-permit-offers-fused`.
     TopOffersFused,
+    /// A permission to cast from another zone lets the card be cast for its mana cost alone, not for an
+    /// alternative cost of its own (CR 118.9). Engine point `permit-leaves-the-mana-cost-alone`.
+    PermitLeavesManaCostAlone,
     /// A card with bestow is cast bestowed without paying too, by a permission to cast without
     /// paying the mana cost (CR 118.9a, 702.103a broken).
     FreeCastTakesASecondCost,
@@ -150,6 +153,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PermitListsPrintedFace, "play-permit-lists-the-printed-face"),
     (M::PermitAsksPrintedFace, "play-permit-asks-the-printed-face"),
     (M::TopOffersFused, "top-permit-offers-fused"),
+    (M::PermitLeavesManaCostAlone, "permit-leaves-the-mana-cost-alone"),
     (M::FreeCastTakesASecondCost, "free-cast-takes-a-second-cost"),
     (M::GraveTypeListsPrintedFace, "grave-type-lists-the-printed-face"),
     (M::AftermathHidesTheFirstHalf, "aftermath-hides-the-first-half"),
@@ -347,6 +351,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-top-card-is-cast-as-a-half-and-never-fused"],
     ),
     (
+        M::PermitLeavesManaCostAlone,
+        &["702.74a"],
+        &[
+            "a-real-evoke-card-is-cast-for-its-evoke-cost-by-a-spell-that-opens-the-graveyard",
+            "a-real-evoke-card-is-cast-for-its-evoke-cost-by-the-rule-for-each-permanent-type",
+            "a-real-evoke-card-is-cast-from-the-graveyard-for-its-evoke-cost-alone",
+            "a-real-evoke-card-is-cast-from-the-top-of-the-library-for-its-evoke-cost-alone",
+        ],
+    ),
+    (
+        M::PermitLeavesManaCostAlone,
+        &["702.190a"],
+        &["a-real-sneak-card-is-cast-from-the-graveyard-in-the-declare-blockers-step"],
+    ),
+    (
+        M::PermitListsPrintedFace,
+        &["702.103a", "702.103e"],
+        &[
+            "a-real-bestow-card-on-top-of-the-library-is-cast-bestowed",
+            "a-real-bestowed-spell-from-the-top-of-the-library-enters-as-a-creature-when-its-target-has-left",
+        ],
+    ),
+    (
         M::FreeCastTakesASecondCost,
         &["702.103a"],
         &[
@@ -401,6 +428,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PermitListsPrintedFace, "gx-core::control::cast::origin"),
     (M::PermitAsksPrintedFace, "gx-core::control::cast::origin"),
     (M::TopOffersFused, "gx-core::control::cast::origin"),
+    (M::PermitLeavesManaCostAlone, "gx-core::control::cast::origin"),
     (M::FreeCastTakesASecondCost, "gx-core::control::cast::origin"),
     (M::GraveTypeListsPrintedFace, "gx-core::control::cast::origin"),
     (M::AftermathHidesTheFirstHalf, "gx-core::control::cast::faces"),

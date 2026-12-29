@@ -53,8 +53,9 @@ pub(super) fn line(
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-        gx_prog::op::OPTION_BASE + n
+        "CHOOSE_VALUE r{d}, #{}, {}",
+        gx_prog::op::OPTION_BASE + n,
+        t.mana_seat()
     ));
     let mut ends = Vec::with_capacity(colours.len());
     for (i, off) in offs.iter().enumerate() {
@@ -70,7 +71,8 @@ pub(super) fn line(
         } else {
             *off
         };
-        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+        t.lines
+            .push(format!("ADD_MANA {}, k@F{off}", t.mana_seat()));
         if let Some(at) = skip {
             ends.push(t.pc());
             t.lines.push(String::new());

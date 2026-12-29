@@ -373,7 +373,13 @@ fn offered(
             t.next = word;
             left_over(next, set, t);
             t.lines.push(format!("{op} r{next}, #0, r{k}"));
-            t.lines.push(format!("SET_OP s{set}, s{next}, #{UNION}"));
+            // Scoped wrong compile (CR 608.2d): the later pick takes the place of the one before it.
+            let op = if crate::toggle::on("two-kinds-move-one") {
+                1
+            } else {
+                UNION
+            };
+            t.lines.push(format!("SET_OP s{set}, s{next}, #{op}"));
         }
     }
     c.regs = c.regs.max(t.next);

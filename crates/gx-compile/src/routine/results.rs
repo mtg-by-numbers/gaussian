@@ -571,7 +571,8 @@ pub(super) fn acting(
     let batches = lines("BATCH_OPEN");
     if lines("COLLECT_NEXT ") != 0
         || batches > 1
-        || batches == 0 && (lines("DEAL_DAMAGE") != 1 || lines("FOR_EACH") != 0)
+        || batches == 0
+            && (lines("DEAL_DAMAGE") + lines("ADD_COUNTERS") != 1 || lines("FOR_EACH") != 0)
     {
         return Err(THIS_WAY.into());
     }

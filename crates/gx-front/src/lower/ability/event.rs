@@ -503,6 +503,52 @@ fn tapped_for_mana(a: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
+/// The word of an ability on the stack that says it was a permanent tapped for mana ([`tapped_no_mana_back`]).
+const TAPPED: &str = "TappedForMana";
+
+/// The event of a trigger `x` on a permanent being tapped for mana that is no mana ability, since it has a target or
+/// no way to add mana (CR 605.1b): the activation of an ability of that sort (CR 106.12, 106.12a), which such a
+/// trigger waits on the stack for. `None` for any other trigger.
+pub(super) fn tapped_no_mana_back(x: &Value, ev: &Value) -> Option<Value> {
+    fn adds(v: &Value) -> bool {
+        match v {
+            Value::Obj(m) => kind(v) == Some("AddMana") || m.iter().any(|(_, x)| adds(x)),
+            Value::Arr(xs) => xs.iter().any(adds),
+            _ => false,
+        }
+    }
+    let one = |k: &str, v: Value| Value::Obj(vec![(k.into(), v)]);
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("args".into(), a),
+            ("kind".into(), Value::Str(k.into())),
+        ])
+    };
+    let said = |e: &Value, word: &str| field(e, "event").str() == Some(word);
+    let (objects, players) = match (ev.get("Player"), ev.get("Object")) {
+        (Some(e), _) if said(e, "TapsForMana") => (e.get("objects")?, e.get("players")?.clone()),
+        (_, Some(e)) if said(e, TAPPED) => {
+            let all = Value::Obj(vec![("kind".into(), Value::Str("All".into()))]);
+            (e.get("objects")?, all)
+        }
+        _ => return None,
+    };
+    let targets = field(field(x, "announcement"), "targets").arr();
+    // Wrong lowering (scenario mutant): one that adds no mana is a mana ability too.
+    if targets.is_none_or(<[_]>::is_empty) && adds(field(x, "body")) {
+        return None;
+    }
+    let abilities = Value::Arr(vec![
+        node("OnStack", one("Keyword", Value::Str(TAPPED.into()))),
+        node("AbilityOf", objects.clone()),
+    ]);
+    let event = Value::Obj(vec![
+        ("abilities".into(), node("AllOf", abilities)),
+        ("players".into(), players),
+    ]);
+    Some(one("Activated", event))
+}
+
 /// `lower` of `x`, the body of a trigger on `ev`, with "its controller" read as
 /// "you" when `ev` is a permanent being tapped for mana (CR 106.12a, 605.4a): the row runs for the
 /// seat that tapped, so the one who adds the mana is the ability's controller.
@@ -636,6 +682,7 @@ fn named_sort(t: &Value) -> Option<AbilitySort> {
         "Exhaust" => Some(AbilitySort::Exhaust),
         "PowerUp" => Some(AbilitySort::PowerUp),
         "Outlast" => Some(AbilitySort::Outlast),
+        TAPPED => Some(AbilitySort::TappedForMana),
         _ => None,
     }
 }

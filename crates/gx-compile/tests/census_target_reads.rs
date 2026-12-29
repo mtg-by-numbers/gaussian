@@ -1055,6 +1055,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.rest, seen);
         }
         Effect::AddManaPersists(inner, _) => effect(inner, seen),
+        Effect::AddManaFor(p, inner) => {
+            player_ref(*p, seen);
+            effect(inner, seen);
+        }
     }
 }
 

@@ -1,0 +1,54 @@
+# Four seats. A real instant (Oracle id 324af60d-142b-4b6c-afe9-6aa36267d5ee) says that its controller loses the game at the
+# end step of the extra turn it gives (CR 104.3e). A real artifact (Oracle id a68f41a2-37ee-46e1-bf3c-164c78b003ca) takes the place of that loss (CR
+# 614.6): it is exiled, their life total is 1 and nobody leaves the game. It does nothing for a player who concedes (CR 104.3a).
+scenario an-effects-loss-is-replaced-and-a-concession-is-not
+cites 614.6 104.3a
+source cr-rule 614.6
+seats 4
+format commander
+tag replace multiplayer-loss oracle multiplayer
+def "Card G" oracle a68f41a2-37ee-46e1-bf3c-164c78b003ca
+def "Card I" oracle 324af60d-142b-4b6c-afe9-6aa36267d5ee
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p1 hand "Card I" as @i
+mana p1 {1}{R}{W}
+card p2 battlefield "Card G" as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 1
+zone @g exile
+decision p1 priority end
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+life p1 1
+decision p1 priority end

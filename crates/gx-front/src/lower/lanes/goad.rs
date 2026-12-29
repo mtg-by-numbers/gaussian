@@ -126,6 +126,7 @@ pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         // CR 601.2c: the picks of a word of any number, goaded together.
         ObjSet::One(_)
         | ObjSet::RunWord
+        | ObjSet::MovedWhere(..)
         | ObjSet::Zone {
             zone: Zone::Battlefield,
             ..

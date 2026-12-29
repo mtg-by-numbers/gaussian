@@ -1,0 +1,67 @@
+# A token's size that the effect making it gave is a copiable value (CR 111.3, 707.2): the copies of the enchanted
+# token are 2/2, and the 1/1 tokens they replace had flying, which they have not.
+# Real Oracle cards:
+# - Card A (df702b0c-e011-497f-ae29-9876efac4a4c): an Aura on an artifact or creature of yours: the first tokens of each turn may be copies of that permanent.
+# - Card P (bc71ebf6-2056-41f7-be35-b2e5c34afa99): a basic Plains.
+# - Card W (a79e21fc-89bd-4547-8bef-5510554e1431): an instant: two 1/1 creature tokens with flying.
+# - Card X (5eb6626a-1e0a-438e-9e95-a1e86be6489d): a sorcery, sacrifice X lands: two X/X creature tokens.
+scenario a-real-aura-copies-a-token-with-the-size-its-effect-gave-it
+cites 111.3
+source cr-rule 111.3
+seats 2
+format duel
+tag replace token copy oracle aura
+def "Card A" oracle df702b0c-e011-497f-ae29-9876efac4a4c
+def "Card P" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card W" oracle a79e21fc-89bd-4547-8bef-5510554e1431
+def "Card X" oracle 5eb6626a-1e0a-438e-9e95-a1e86be6489d
+
+[setup]
+card p1 battlefield "Card P" as @l1
+card p1 battlefield "Card P" as @l2
+card p1 battlefield "Card P"
+card p1 battlefield "Card P"
+card p1 battlefield "Card P"
+card p1 hand "Card X" as @x
+card p1 hand "Card A" as @a
+card p1 hand "Card W" as @w
+await @t "0/0"
+await @u "0/0"
+await @c "0/0"
+autopay
+mana p1 {R}{U}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+[actions]
+p1 cast @x x 2
+p1 choose @l1
+p1 choose @l2
+p1 pass
+p2 pass
+p1 cast @a target @t
+p1 pass
+p2 pass
+
+[expect]
+attached @a @t
+stats @t 2 2
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 cast @w
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+tokens p1 4 creature
+stats @c 2 2
+not-keyword @c flying

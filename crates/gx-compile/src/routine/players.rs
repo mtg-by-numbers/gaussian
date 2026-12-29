@@ -44,7 +44,7 @@ use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats, Who};
 use gx_ir::secret::{Answer, Secret};
-use gx_ir::tokens::EnterState;
+use gx_ir::tokens::{CreateTokens, EnterState};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 use gx_prog::op::{Opcode, spec::EventKind as K};
@@ -943,6 +943,9 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
         Effect::FlipCoins(f) => bind_flips(f, k, r),
         Effect::RollDice(x) => bind_dice(x, k, r),
         Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
+        Effect::AddManaFor(p, made) => {
+            Effect::AddManaFor(player(p, k, r), Box::new(bind(made, k, r)))
+        }
         Effect::ExchangeLife(p, with) => {
             Effect::ExchangeLife(player(p, k, r), life_for(with, k, r))
         }
@@ -979,13 +982,11 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             counter: *counter,
             count: number(count, k, r),
         },
-        Effect::CreateTokens(tokens) => {
-            Effect::CreateTokens(Box::new(gx_ir::tokens::CreateTokens {
-                count: number(&tokens.count, k, r),
-                who: player(&tokens.who, k, r),
-                face: tokens.face.clone(),
-            }))
-        }
+        Effect::CreateTokens(tokens) => Effect::CreateTokens(Box::new(CreateTokens {
+            count: number(&tokens.count, k, r),
+            who: player(&tokens.who, k, r),
+            face: tokens.face.clone(),
+        })),
         Effect::AddCounters { on, counter, count } => Effect::AddCounters {
             on: on.clone(),
             counter: *counter,

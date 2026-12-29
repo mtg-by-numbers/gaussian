@@ -22,6 +22,12 @@ group! {
     ActivatedSortIgnored,
     /// A mana ability of the sort named is not heard (wrong, CR 603.2, 605.1a).
     ManaAbilityOfASortUnheard,
+    /// A permanent that its own cost takes as it is tapped for mana is not heard (wrong, CR 113.7a).
+    TappedForgetsASourceThatLeft,
+    /// A permanent tapped for a mana ability that made no mana is heard (wrong, CR 106.12a).
+    TappedThatMadeNone,
+    /// The mana a mana ability made before it stopped for a replacement choice is not heard (wrong, CR 106.12a).
+    ManaBeforeAChoiceForgotten,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -32,6 +38,15 @@ pub const POINTS: &[(M, &str)] = &[
         M::ManaAbilityOfASortUnheard,
         "mana-ability-of-a-sort-unheard",
     ),
+    (
+        M::TappedForgetsASourceThatLeft,
+        "tapped-for-mana-forgets-a-source-that-left",
+    ),
+    (M::TappedThatMadeNone, "tapped-for-mana-that-made-none"),
+    (
+        M::ManaBeforeAChoiceForgotten,
+        "mana-before-a-replacement-choice-forgotten",
+    ),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -41,7 +56,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AmassNotHeard => Some("amass-not-heard"),
         M::ProliferateNotHeard => Some("proliferate-not-heard"),
         M::FirstSurveilIsOnceEachTurn => Some("first-surveil-is-once-each-turn"),
-        M::LookEmptyLibraryNotHeard | M::ActivatedSortIgnored | M::ManaAbilityOfASortUnheard => {
+        M::LookEmptyLibraryNotHeard | M::ActivatedSortIgnored | M::ManaAbilityOfASortUnheard
+        | M::TappedForgetsASourceThatLeft
+        | M::TappedThatMadeNone
+        | M::ManaBeforeAChoiceForgotten => {
             None
         }
     }
@@ -89,6 +107,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ability-activated-only-once-is-no-exhaust-ability"],
     ),
     (
+        M::TappedForgetsASourceThatLeft,
+        &["113.3c"],
+        &["a-real-land-sacrificed-for-its-own-mana-still-burns-who-tapped-it"],
+    ),
+    (
+        M::ManaBeforeAChoiceForgotten,
+        &["113.3c", "605.4a"],
+        &[
+            "a-real-tap-whose-own-damage-stops-for-a-choice-is-still-heard",
+            "a-real-land-whose-own-damage-stops-for-a-choice-still-adds-the-extra-mana",
+        ],
+    ),
+    (
+        M::TappedThatMadeNone,
+        &["113.3c"],
+        &[
+            "a-real-land-that-made-no-mana-burns-nobody",
+        ],
+    ),
+    (
         M::ManaAbilityOfASortUnheard,
         &["605.3b"],
         &["a-real-exhaust-mana-ability-is-heard-as-an-exhaust-ability"],
@@ -104,4 +142,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FirstSurveilIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::ActivatedSortIgnored, "gx-core::trigger::activated"),
     (M::ManaAbilityOfASortUnheard, "gx-core::trigger::activated"),
+    (M::TappedForgetsASourceThatLeft, "gx-core::trigger::tapped"),
+    (M::TappedThatMadeNone, "gx-core::trigger::tapped"),
+    (
+        M::ManaBeforeAChoiceForgotten,
+        "gx-core::control::activate::stages",
+    ),
 ];

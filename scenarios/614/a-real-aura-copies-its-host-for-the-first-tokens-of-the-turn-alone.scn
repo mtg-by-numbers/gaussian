@@ -1,0 +1,51 @@
+# The first tokens of the turn become as many copies of the enchanted creature (CR 614.1a, 707.2): both, on one answer.
+# The next tokens of the turn are made as they are, and nothing is asked.
+# Real Oracle cards:
+# - Card A (df702b0c-e011-497f-ae29-9876efac4a4c): an Aura on an artifact or creature of yours: the first tokens of each turn may be copies of that permanent.
+# - Card G (7efd5d62-6da2-428a-98e3-5b842f668656): a 1/1 creature that is no artifact.
+# - Card S (76a6ddc2-f894-4331-89a9-87ca16efd0c0): a sorcery: two artifact creature tokens.
+scenario a-real-aura-copies-its-host-for-the-first-tokens-of-the-turn-alone
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token copy oracle aura
+def "Card A" oracle df702b0c-e011-497f-ae29-9876efac4a4c
+def "Card G" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card S" oracle 76a6ddc2-f894-4331-89a9-87ca16efd0c0
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card A" attached @g as @a
+card p1 hand "Card S" as @s1
+card p1 hand "Card S" as @s2
+mana p1 {W}{W}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+tokens p1 2 creature
+tokens p1 0 artifact
+decision p1 priority main1
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 4 creature
+tokens p1 2 artifact

@@ -88,7 +88,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OwnCardIsAnother,
         &["400.7e"],
-        &["a-creature-that-returns-another-creature-card-as-it-leaves-is-not-that-card"],
+        &[
+            "a-creature-that-returns-another-creature-card-as-it-leaves-is-not-that-card",
+            "a-real-dead-creature-exiles-another-card-and-counts-its-types",
+        ],
     ),
     (
         M::DelayedMayAskedNow,

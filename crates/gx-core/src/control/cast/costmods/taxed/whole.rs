@@ -16,8 +16,8 @@
 //! Each place is first read alone ([`Search::alone`]): one whose every object adds a cost that
 //! cannot be paid hides the cast, however many choices the others leave.
 //!
-//! The answer is first looked for with the card where it is. Where a condition or a static could
-//! read a hand or the stack, a no is asked for again with the card on the stack (CR 601.2a).
+//! The answer is looked for with the card on the stack where that can change its targets (CR 601.2a), else first
+//! where the card is; if a condition or a static could read a hand or the stack, a no is asked for again there.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
@@ -302,8 +302,11 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         symbols: Some(0),
     };
     let of = (!recs.iter().any(|c| c.choice())).then_some((seat, of));
-    // CR 601.2a: what is read of a hand or of a condition is asked again with the card on the stack.
-    let again = cx.env.cond_read || cx.env.reads_hand_stack;
+    // CR 601.2a: the targets are those of the card on the stack, and what is read of a hand or of a condition is asked
+    // again there.
+    let reads = active.reads(prog, (card, face));
+    let there = on_stack::moves_price(cx, spell, reads, (slot, seat))?;
+    let again = there || cx.env.cond_read || cx.env.reads_hand_stack;
     let cast = Cast {
         who,
         spell,
@@ -327,18 +330,13 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         again,
     };
     let mut lost = Lost::NONE;
-    if !refused(cx, &cast, active, &mut lost)? {
+    if !there && !refused(cx, &cast, active, &mut lost)? {
         return Ok(false);
     }
-    if !again {
-        return Ok(true);
-    }
-    let Some((mark, moved)) = on_stack::put(cx, (slot, seat), (spell.routine, face)) else {
-        return Ok(false);
-    };
-    let no = moved.and_then(|moved| Ok(moved && refused(cx, &cast, active, &mut lost)?));
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, mark)?;
-    no
+    Ok(!again
+        || on_stack::judged(cx, true, (slot, seat, face), |cx| {
+            refused(cx, &cast, active, &mut lost)
+        })?)
 }
 
 /// The places of `spell` that a cast paid so does not fill (CR 601.2c), as a bit set. `by_cost`: its

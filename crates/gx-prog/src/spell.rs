@@ -671,6 +671,9 @@ pub mod ability_sort {
     pub const OUTLAST: u8 = 5;
     /// Equip (CR 702.6a).
     pub const EQUIP: u8 = 6;
+    /// A mana ability with `{T}` in its cost that made mana (CR 106.12a): seen as it resolves, never what
+    /// `Program::ability_sort` gives.
+    pub const TAPPED_FOR_MANA: u8 = 7;
     /// On a row, the ability is a mana ability (CR 605.1a); on a trigger, it hears those too.
     pub const MANA: u8 = 0x80;
 

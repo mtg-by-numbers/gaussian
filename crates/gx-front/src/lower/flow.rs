@@ -319,9 +319,12 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     if let Some((cause, event)) = super::discard::caused(ev) {
         return Some(caused(cause, Cow::Owned(event)));
     }
-    // Refused by name: a land that comes back as a duration ends (CR 610.3) has no cause and isn't played either.
-    if unplayed(ev) {
-        return Some(Err(shape("a land that enters without being played")));
+    if let Some(event) = unplayed(ev) {
+        let test = Cond::Caused(CausedBy::AnythingButPlay, None);
+        return Some(Ok((
+            Cow::Owned(event),
+            Effect::Intervening(Cond::OnEvent(Box::new(test))),
+        )));
     }
     if let Some(a) = ev.get("AttacksAsGroup") {
         return Some(super::history::attacks_as_group(a));
@@ -342,10 +345,29 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     )
 }
 
-/// Whether `ev` is "one or more lands enter under a player's control without being played" (CR 305.4).
-pub(super) fn unplayed(ev: &Value) -> bool {
-    let event = ev.get("Player").and_then(|p| p.get("event"));
-    event.and_then(Value::str) == Some("EntersUnplayed")
+/// The event of a trigger on the lands that a player gets by anything but a land play (CR 305.4, 603.2c): the entry
+/// of such permanents as one event, whatever makes it. `None` for any other event.
+pub(super) fn unplayed(ev: &Value) -> Option<Value> {
+    let p = ev.get("Player")?;
+    (p.get("event")?.str()? == "EntersUnplayed").then_some(())?;
+    let str = |s: &str| Value::Str(s.into());
+    let obj =
+        |v: Vec<(&str, Value)>| Value::Obj(v.into_iter().map(|(k, v)| (k.into(), v)).collect());
+    let node = |k: &str, v: Value| obj(vec![("kind", str(k)), ("args", v)]);
+    let theirs = node("ControlledBy", p.get("players")?.clone());
+    let objects = node("AllOf", Value::Arr(vec![p.get("objects")?.clone(), theirs]));
+    let enters = obj(vec![
+        ("from", Value::Null),
+        ("objects", objects),
+        ("to", str("Battlefield")),
+    ]);
+    let batch = vec![
+        ("count", Value::Null),
+        ("event", obj(vec![("ZoneChange", enters)])),
+        ("including", Value::Null),
+        ("per", str("Whole")),
+    ];
+    Some(obj(vec![("Batch", obj(batch))]))
 }
 
 /// Who controls the spell or ability `cause`, and what else it must be (CR 603.2, 608.2).

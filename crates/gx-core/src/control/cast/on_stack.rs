@@ -14,8 +14,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::filter::needs;
-use gx_prog::spell::Spell;
+use gx_prog::filter::{Filter, needs};
+use gx_prog::spell::{Spell, Target};
 use gx_state::event::chars_field::FieldMask;
 use gx_state::event::emit::open_mark;
 use gx_state::event::{Event, EventKind as K};
@@ -90,6 +90,7 @@ pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     spell: &Spell<'_>,
+    price: Reads,
 ) -> bool {
     use gx_state::event::chars_field::CHARS_PT;
     const SOURCES: usize = 4;
@@ -124,10 +125,11 @@ pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     } else {
         zones = u8::MAX;
     }
-    spell.targets.iter().any(|t| {
-        t.filter.needs & (needs::X | needs::TARGETS | needs::OPERANDS) != 0
-            || (t.filter.chars_reads & w != 0 && (zones & crate::target::widened(t.zones) != 0))
-    })
+    let moving = |r: Reads, t: &Target| {
+        r.needs & (needs::X | needs::TARGETS | needs::OPERANDS) != 0
+            || (r.chars & w != 0 && (zones & crate::target::widened(t.zones) != 0))
+    };
+    (spell.targets.iter()).any(|t| moving(Reads::of([&t.filter]), t) || moving(price, t))
 }
 
 /// Whether the move of the card in `slot` to the stack can change which targets `spell` has, cast by `seat` from where
@@ -137,22 +139,57 @@ pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 pub(super) fn moves_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
+    at: (u16, u8),
+) -> Result<bool, StepError> {
+    moves_price(cx, spell, Reads::NONE, at)
+}
+
+/// What some filters read of an object.
+#[derive(Clone, Copy)]
+pub(super) struct Reads {
+    needs: u16,
+    chars: FieldMask,
+}
+
+impl Reads {
+    const NONE: Self = Self { needs: 0, chars: 0 };
+
+    /// All that `filters` read.
+    pub(super) fn of<'f>(filters: impl IntoIterator<Item = &'f Filter>) -> Self {
+        let add = |r: Self, f: &Filter| Self {
+            needs: r.needs | f.needs,
+            chars: r.chars | f.chars_reads,
+        };
+        filters.into_iter().fold(Self::NONE, add)
+    }
+}
+
+/// [`moves_targets`], or what a target does to the cost, by the filters that `price` sums up (CR 601.2f).
+#[inline]
+pub(super) fn moves_price<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    price: Reads,
     (slot, seat): (u16, u8),
 ) -> Result<bool, StepError> {
     if spell.targets.is_empty() {
         return Ok(false);
     }
     let zone = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
-    if zone == Some(zone::hand(usize::from(seat))) && !cx.env.reads_hand_stack && !measured(spell) {
+    if zone == Some(zone::hand(usize::from(seat)))
+        && !cx.env.reads_hand_stack
+        && !measured(spell, price)
+    {
         return Ok(false);
     }
-    moves_slow(cx, spell, (slot, zone))
+    moves_slow(cx, spell, price, (slot, zone))
 }
 
-/// Whether a target of `spell` is measured by a number that the game counts.
+/// Whether a target of `spell`, or what it does to the cost, is measured by a number that the game counts.
 #[inline]
-fn measured(spell: &Spell<'_>) -> bool {
-    (spell.targets.iter()).any(|t| t.filter.needs & needs::OPERANDS != 0)
+fn measured(spell: &Spell<'_>, price: Reads) -> bool {
+    let targets = Reads::of(spell.targets.iter().map(|t| &t.filter));
+    (targets.needs | price.needs) & needs::OPERANDS != 0
 }
 
 /// [`moves_targets`] out of line, for the card in `slot` of `zone`.
@@ -161,6 +198,7 @@ fn measured(spell: &Spell<'_>) -> bool {
 fn moves_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
+    price: Reads,
     (slot, zone): (u16, Option<u8>),
 ) -> Result<bool, StepError> {
     // Engine point (CR 601.2c, wrong): the targets are judged with the card where it lies.
@@ -174,8 +212,10 @@ fn moves_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let owner = s.owner();
     match zone::kind(zone, n) {
         ZoneKind::Stack => Ok(false),
-        _ if measured(spell) => Ok(true),
-        ZoneKind::Hand | ZoneKind::Command => Ok(board_reads(cx)? && differs(cx, owner, spell)),
+        _ if measured(spell, price) => Ok(true),
+        ZoneKind::Hand | ZoneKind::Command => {
+            Ok(board_reads(cx)? && differs(cx, owner, spell, price))
+        }
         // A graveyard, exile or a library is left by few cards that are cast: the entries are asked each time.
         _ => {
             if board_reads(cx)? {
@@ -189,14 +229,15 @@ fn moves_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// What `test` says of the targets of the spell that `seat` casts with face `face` of the card in `slot`: with the card
 /// on the stack when `there` ([`moves_targets`]), as it is when they are chosen (CR 601.2a, 601.2c), and where it lies
-/// when that says the same, or no undo mark can be opened. Every listing asks for targets through this.
+/// when that says the same, or no undo mark can be opened. Every listing asks for targets, and
+/// for what they add to or take off the cost (CR 601.2f), through this.
 #[inline]
-pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     there: bool,
     at: (u16, u8, u8),
-    mut test: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>) -> Result<bool, StepError>,
-) -> Result<bool, StepError> {
+    mut test: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>) -> Result<R, StepError>,
+) -> Result<R, StepError> {
     if there && let Some(said) = with(cx, at, &mut test)? {
         return said;
     }

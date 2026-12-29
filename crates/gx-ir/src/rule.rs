@@ -250,6 +250,8 @@ pub enum Loyalty {
     Twice,
     /// The timing of equip abilities, not of loyalty abilities (CR 702.6a).
     EquipAnyTime,
+    /// The one use there is of each power-up ability: one more (CR 702.193a, 602.5b).
+    PowerUpAgain,
 }
 
 /// What some spells and abilities can't make the player do ([`Rule::CantBeCaused`]).

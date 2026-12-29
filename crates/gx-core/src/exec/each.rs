@@ -116,6 +116,20 @@ pub(crate) fn place_after<G: EmitStore + ?Sized>(
     }
 }
 
+/// The mana value of the object in slot `si` with entry `e`, the X of a spell counted whole (CR 202.3e).
+pub(crate) fn spell_value<G: EmitStore + Source + ?Sized>(
+    g: &G,
+    prog: &dyn gx_view::derive::Program,
+    si: usize,
+    e: &gx_state::store::d06_layers::ChEntry,
+) -> u32 {
+    let f = g.facts();
+    let spell = (f.slots.get(si))
+        .filter(|s| s.zone == gx_state::zone::stack(f.n) && s.stack_source == 0)
+        .map(|s| u32::from(s.cast_x));
+    chars::whole_mana_value(prog, f.patches, e, spell)
+}
+
 /// Property `p` of an object with entry `e`, one the entry holds as a number (CR 109.3).
 #[inline]
 pub(crate) fn number(e: &gx_state::store::d06_layers::ChEntry, p: u8) -> Option<u32> {
@@ -840,6 +854,7 @@ impl Exec<'_> {
             // CR 113.7a: an ability on the stack, whose source may be gone.
             prop::SOURCE_OF => (g.regions().slots.get(si).map(|s| s.stack_source))
                 .filter(|&s| s != 0 && s != gx_state::event::emit::SOURCELESS),
+            prop::MANA_VALUE => e.map(|e| spell_value(g, self.work.derive.prog, si, &e)),
             _ => e.and_then(|e| number(&e, p)),
         })
     }

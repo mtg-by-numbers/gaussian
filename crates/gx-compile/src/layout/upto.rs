@@ -60,8 +60,8 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
 
 /// The total caps of body `b` (CR 601.2c; `Program::target_totals`): each row
 /// sums or compares one characteristic over the word's targets, `places` in a row from
-/// `start`, all of them `UpTo` places of one word. A word of any number of targets that compare
-/// refuses until its picks may be a run (#4344).
+/// `start`, all of them `UpTo` places of one word, or over the one place of a run word, whose picks it is
+/// about. A word of any number of targets that compare is a run word, or refuses.
 pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
     use gx_ir::effect::{TotalCap, TotalProp};
     use gx_prog::spell as sp;

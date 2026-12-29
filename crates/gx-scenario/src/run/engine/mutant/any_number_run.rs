@@ -22,6 +22,20 @@ group! {
     /// Of the targets an amount is divided over, those past the first 32 entries of the run
     /// take no share (CR 601.2d).
     SharesEndAtThirtyTwo,
+    /// The picks of an "any number of target" run word are never summed or compared, so any candidate may stand
+    /// beside those chosen (CR 601.2c).
+    RunTotalNotAsked,
+    /// The total or the comparison of a run word's picks is not asked again as the spell or ability resolves (CR 608.2b).
+    RunTotalNotRechecked,
+    /// A new target for a copy is offered beside the earlier picks alone, though it leaves the later ones no answer
+    /// that keeps to the total or the comparison (CR 115.7e, 707.10c).
+    NewTargetBreaksTheRest,
+    /// Of a copy a kept target that is no legal target counts in the total or the comparison (CR 115.7d, 608.2b).
+    IllegalKeptTargetCounts,
+    /// Of a copy a target may be kept though another one changed and the final set then breaks the total (CR 115.7d).
+    DoneBreaksTheNewTotal,
+    /// The total or the comparison of a run word reads the first 32 of the targets chosen before (CR 601.2c).
+    RunTotalReadsThirtyTwo,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,6 +49,12 @@ pub const POINTS: &[(M, &str)] = &[
         "grown-run-forgets-its-targets",
     ),
     (M::SharesEndAtThirtyTwo, "shares-end-at-thirty-two"),
+    (M::RunTotalNotAsked, "run-total-not-asked"),
+    (M::RunTotalNotRechecked, "run-total-not-rechecked"),
+    (M::NewTargetBreaksTheRest, "new-target-breaks-the-rest"),
+    (M::IllegalKeptTargetCounts, "illegal-kept-target-counts"),
+    (M::DoneBreaksTheNewTotal, "done-breaks-the-new-total"),
+    (M::RunTotalReadsThirtyTwo, "run-total-reads-thirty-two"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -88,6 +108,55 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2d"],
         &["a-real-divided-damage-gives-each-of-forty-targets-its-share"],
     ),
+    (
+        M::RunTotalNotAsked,
+        &["601.2c"],
+        &[
+            "a-real-copy-of-a-nine-target-total-takes-new-targets-that-keep-to-it",
+            "a-real-graveyard-ability-returns-nine-artifacts-of-total-mana-value-ten",
+            "a-real-sorcery-targets-nine-creature-cards-of-which-four-have-no-power",
+            "a-real-spell-destroys-forty-chosen-creatures-with-equal-toughness",
+            "a-real-trigger-destroys-nine-artifacts-of-total-mana-value-two",
+        ],
+    ),
+    (
+        M::NewTargetBreaksTheRest,
+        &["601.2c", "707.10c"],
+        &[
+            "a-real-copy-moves-to-nine-creatures-of-another-toughness",
+            "a-real-copy-of-a-nine-target-total-takes-new-targets-that-keep-to-it",
+        ],
+    ),
+    (
+        M::IllegalKeptTargetCounts,
+        &["601.2c", "707.10c"],
+        &[
+            "a-real-copy-ignores-the-toughness-of-a-kept-target-that-left",
+            "a-real-copy-of-another-player-ignores-the-power-of-the-targets-it-keeps",
+        ],
+    ),
+    (
+        M::DoneBreaksTheNewTotal,
+        &["601.2c", "707.10c"],
+        &["a-real-copy-cannot-keep-a-target-that-breaks-the-total-once-one-changed"],
+    ),
+    (
+        M::RunTotalReadsThirtyTwo,
+        &["601.2c"],
+        &[
+            "a-real-copy-counts-a-new-target-chosen-after-thirty-three-others",
+            "a-real-total-counts-a-target-chosen-after-thirty-three-others",
+        ],
+    ),
+    (
+        M::RunTotalNotRechecked,
+        &["601.2c"],
+        &[
+            "a-real-sorcery-returns-none-of-eight-cards-whose-total-power-grew-too-great",
+            "a-real-spell-destroys-none-of-forty-creatures-once-one-has-another-toughness",
+            "a-real-spell-destroys-none-of-nine-creatures-once-one-has-another-toughness",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -101,4 +170,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-state::event::emit::cast",
     ),
     (M::SharesEndAtThirtyTwo, "gx-core::control::cast::divide"),
+    (M::RunTotalNotAsked, "gx-core::control::cast::candidates::total"),
+    (M::RunTotalNotRechecked, "gx-core::control::cast::candidates::total"),
+    (M::NewTargetBreaksTheRest, "gx-core::control::cast::candidates::total"),
+    (M::IllegalKeptTargetCounts, "gx-core::control::cast::candidates::total"),
+    (M::DoneBreaksTheNewTotal, "gx-core::control::cast::run"),
+    (M::RunTotalReadsThirtyTwo, "gx-core::control::cast::candidates::total"),
 ];

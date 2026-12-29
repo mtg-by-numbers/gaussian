@@ -103,15 +103,16 @@ pub use marks::{
     open_mark_logged, rollback, undo_guard,
 };
 pub use moves::{
-    CREATE_COPY, CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN, CYCLED, NO_COLLECT, NO_REGEN,
-    SOURCELESS, enter_face, seen,
+    CREATE_COPY, CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN, CYCLED, NO_COLLECT, NO_REGEN, OWN_COST,
+    SOURCELESS, asked_for_own_cost, enter_face, seen,
 };
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
 pub use sets::{
-    ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, COLLECT_DAMAGED, COLLECT_NO_EXTRA, COLLECT_NONE,
-    COLLECT_REG, COLLECT_SPLIT_EXTRA, COLLECT_WHAT, GAME_KIND, LkiTail, MAX_SETS, PRIORITY_KIND,
-    REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ, STEP_KIND, TURN_KIND, choose_pick, tail as set_tail,
+    ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, COLLECT_COUNTERED, COLLECT_DAMAGED, COLLECT_NO_EXTRA,
+    COLLECT_NONE, COLLECT_REG, COLLECT_SPLIT_EXTRA, COLLECT_WHAT, GAME_KIND, LkiTail, MAX_SETS,
+    PRIORITY_KIND, REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ, STEP_KIND, TURN_KIND, choose_pick,
+    tail as set_tail,
 };
 pub use shields::{
     SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,
@@ -633,6 +634,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     payload: &[u16],
 ) -> Result<ObjRef, EmitError> {
     let kind = kind_of(ev.kind).ok_or(EmitError::Undefined(ev.kind))?;
+    moves::not_only_asked(ev);
     let w = WRITES.get(kind as usize).copied().unwrap_or_default();
     // Each read below takes its own `Regions`, so none is built whole on
     // the stack for a fold that reads a few fields (`fold_hot`).

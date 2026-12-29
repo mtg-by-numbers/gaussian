@@ -1,0 +1,34 @@
+# A trigger with a target is no mana ability: it goes on the stack.
+scenario a-real-haunted-land-gives-an-opponent-a-spirit
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Haunted Land" oracle cfd60d1f-9832-4408-b84e-0fd3018b015b
+
+[setup]
+card p1 battlefield "Haunted Land" as @l
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l
+p1 choose p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p3 1 creature
+tokens p1 0 creature

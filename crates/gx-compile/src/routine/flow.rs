@@ -104,7 +104,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // Only one arm runs, so each may look at a library (CR 608.2c).
             (t.found_live, t.look_used) = (found_before, look_before);
             t.last_search = search_before;
+            if matches!(k, gx_ir::flow::Cond::AltCostPaid(_)) && t.effects.len() == 1 {
+                t.other_arm = jump..skip;
+            }
             super::created::branch_lines(k, then, c, t)?;
+            t.other_arm = 0..0;
             t.this_way.rejoin(left_before, left_otherwise);
             super::pay::close(c, [p0, p1, super::pay::ordinal(t)]);
             t.found_live |= found_otherwise;
@@ -705,8 +709,9 @@ pub(super) fn mana_pick(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     let d = t.reg()?;
     let e = t.reg()?;
     t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-        gx_prog::op::OPTION_BASE + n
+        "CHOOSE_VALUE r{d}, #{}, {}",
+        gx_prog::op::OPTION_BASE + n,
+        t.mana_seat()
     ));
     let mut ends = Vec::new();
     for (i, &m) in colours.iter().enumerate() {
@@ -717,7 +722,7 @@ pub(super) fn mana_pick(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Resul
             t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
             hole(t)
         });
-        t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
+        t.lines.push(format!("ADD_MANA {}, k{k}", t.mana_seat()));
         if let Some(at) = skip {
             ends.push(hole(t));
             let next = t.pc();

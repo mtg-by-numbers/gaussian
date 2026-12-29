@@ -399,6 +399,11 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the first for a card from outside the game, which is never on offer (CR 701.48a); `false` takes the
   first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
+- a counter kind the case names for an ability that went on the stack with no question and no target is
+  passed over once it has resolved, and the adapter says so on standard error (CR 608.2d);
+- a list that puts cards back on top of a library begins with the top card, also after a look that could
+  have exiled and exiled nothing (CR 401.4);
+- enlist's pump is numbered first among its creature's triggers, as its card prints it (CR 702.154a);
 - `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source: the creatures of the blocks just declared as they were declared, then the
   cards of `state` by alias, those that have changed zones since after the others (CR 400.7), and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
 - the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they

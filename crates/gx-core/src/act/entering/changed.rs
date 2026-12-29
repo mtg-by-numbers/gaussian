@@ -54,6 +54,12 @@ pub(crate) fn is_made(r: &Event) -> bool {
     r.kind == K::CeAdd as u8 && r.flags() & CE_ADD_MADE != 0
 }
 
+/// Whether `r` indexes no payload words: such a record, or a patch that its row says whole.
+#[inline]
+pub(crate) fn whole(r: &Event) -> bool {
+    is_made(r) || r.kind == K::PatchAdd as u8 && r.flags() & CE_ADD_MADE != 0
+}
+
 /// Whether `r`, a `CeAdd` row, is such a one.
 #[inline]
 pub(crate) fn is(r: &Event) -> bool {

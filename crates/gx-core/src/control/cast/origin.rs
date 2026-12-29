@@ -155,6 +155,7 @@ pub(crate) use alt_ask::inactive_alt_mask;
 pub(in crate::control::cast) use alt_ask::{
     alt_answer, alt_list, alt_skip, announce, designate_alt, inactive_alt_mask_for, wants_announce,
 };
+use target_match::Aim;
 
 /// Appends `seat`'s casts by another way or from another zone, as
 /// `class::CAST` codes, after the printed casts of `cast::list`: the cards of
@@ -565,7 +566,11 @@ pub(in crate::control::cast) fn testable<
     macro_rules! run {
         ($m:expr, $f:expr) => {{
             let mut l = Listing::<$m, $f>::new();
-            printed_testable(cx, seat, at, spell, &mut l, printed_cost, face)
+            if printed_cost {
+                let at = (at.0, at.1, face);
+                return Ok(own_ways(cx, seat, at, spell, &mut l));
+            }
+            printed_testable(cx, seat, at, spell, &mut l, false, face)
         }};
     }
     match (
@@ -602,6 +607,35 @@ fn printed_testable<
     face: u8,
 ) -> Result<bool, StepError> {
     printed_testable_for(cx, seat, (slot, card, face), spell, memo, (printed_cost, 0))
+}
+
+/// Whether a face of a card may be cast now by a permission that leaves the cost to the card: for its mana cost,
+/// that `spell` carries, or as from a hand for an alternative cost of its own, or kicked (CR 601.2b, 601.3, 118.9).
+/// Every such permission asks this, whatever the zone; one that names the cost asks [`printed_testable`] (CR
+/// 118.9a). What it says of the mana holds for each of the ways (`any_type::how`, CR 609.4b).
+fn own_ways<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    if printed_testable(cx, seat, (slot, card), spell, memo, true, face).unwrap_or(false) {
+        return true;
+    }
+    let instant = spell.timing == Timing::Instant;
+    // Engine point (CR 118.9, wrong): a permission lets the card be cast for its mana cost alone.
+    cx.env.derive.prog.has_casting()
+        && !gx_state::mutant::on("permit-leaves-the-mana-cost-alone")
+        && alt_cast::alt_castable(cx, seat, slot, (card, true), face, memo, instant)
+            .unwrap_or(false)
 }
 
 /// `printed_testable` for branch `mode`: `0` printed, `1` alt, `2` kicked (CR 118.9, 702.33d).
@@ -813,7 +847,7 @@ pub(super) fn own_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !cx.env.has_casting {
         return Ok([0; 8]);
     }
-    own_reduction_slow(cx, seat, slot, (card, face))
+    own_reduction_slow(cx, seat, slot, (card, face), Aim::Chosen)
 }
 
 /// [`own_reduction`] for a card a listing tests where it could be cast from:
@@ -828,7 +862,10 @@ pub(super) fn listed_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if gx_state::mutant::on("own-reduction-not-in-hand") {
         return Ok([0; 8]);
     }
-    own_reduction(cx, seat, slot, (card, face))
+    if !cx.env.has_casting {
+        return Ok([0; 8]);
+    }
+    own_reduction_slow(cx, seat, slot, (card, face), Aim::Any)
 }
 
 #[inline(never)]
@@ -837,6 +874,7 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     seat: u8,
     slot: u16,
     (card, face): (u16, u8),
+    aim: Aim,
 ) -> Result<Pips, StepError> {
     if !cx
         .env
@@ -850,7 +888,7 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     let mut red = untargeted_reduction(cx, seat, slot, (card, face))?;
     // CR 601.2c, 601.2f: a reduction read from the spell's target.
-    target_match::add(cx, seat, slot, (card, face), &mut red)?;
+    target_match::add(cx, seat, slot, (card, face), aim, &mut red)?;
     Ok(red)
 }
 

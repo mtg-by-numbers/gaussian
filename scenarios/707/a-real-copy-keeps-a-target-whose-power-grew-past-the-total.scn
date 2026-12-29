@@ -1,0 +1,68 @@
+# p1 copies (Oracle id a1f55890) a sorcery on a card whose power is the number of cards in p1's hand (Oracle id ef32258a) and
+# three with power 2 (Oracle id ad5ff61f, total 10 or less). Five cards come into the hand in response: 7 and 6 are over
+# the total. The first target is kept as it is all the same (CR 707.10c), and so are the others that no longer fit. No target
+# of the copy is legal as it resolves, and nothing returns.
+scenario a-real-copy-keeps-a-target-whose-power-grew-past-the-total
+cites 707.10c 601.2c
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy cast target choose oracle
+def "Stand-in Reunion" oracle ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mind" oracle ef32258a-d567-4fbc-ab85-8c00080f5b36
+
+[setup]
+card p1 hand "Stand-in Reunion" as @reunion
+card p1 hand "Echo Charm" as @echo
+card p1 hand "Filler Card" x 2
+card p1 battlefield "Moss Bear" as @l1
+card p1 battlefield "Moss Bear" as @l2
+card p1 battlefield "Moss Bear" as @l3
+card p1 battlefield "Moss Bear" as @l4
+card p1 battlefield "Moss Bear" as @l5
+card p1 graveyard "Stand-in Mind" as @mind
+card p1 graveyard "Moss Bear" as @b1
+card p1 graveyard "Moss Bear" as @b2
+card p1 graveyard "Moss Bear" as @b3
+mana p1 {5}{W}{W}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reunion
+p1 choose target @mind
+p1 choose target @b1
+p1 choose target @b2
+p1 choose target @b3
+p1 cast @echo target @reunion
+p1 op MOVE @l1 hand
+p1 op MOVE @l2 hand
+p1 op MOVE @l3 hand
+p1 op MOVE @l4 hand
+p1 op MOVE @l5 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @echo graveyard
+decision p1 priority
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+zone @mind graveyard
+zone @b1 graveyard

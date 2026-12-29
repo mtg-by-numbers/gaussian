@@ -217,10 +217,18 @@ fn gathered(
         return Ok(Some((reg, Some(rest))));
     }
     if let ObjSet::Without(all, those) = s {
-        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
-        each_zone_ops(all, true, t, c, |o, lines| {
-            lines.push(format!("SET_ADD s{reg}, {o}, #0"));
-        })?;
+        if results::any(all).is_some() {
+            // The rest of what an earlier instruction looked at or revealed.
+            let whole = earlier_set(all, c, t)?;
+            // Scoped wrong compile (CR 608.2c): the rest is nothing, and stays where it is.
+            let op = u8::from(!crate::toggle::on("rest-of-a-look-stays"));
+            t.lines.push(format!("SET_OP s{reg}, s{whole}, #{op}"));
+        } else {
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            each_zone_ops(all, true, t, c, |o, lines| {
+                lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+            })?;
+        }
         // Scoped wrong compile (CR 608.2c): the objects just created are among them.
         if !crate::toggle::on("others-hold-the-created") {
             let out = earlier_set(those, c, t)?;

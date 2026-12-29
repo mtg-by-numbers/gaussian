@@ -26,6 +26,16 @@ group! {
     DrawLimitOfTheStep,
     /// A choice to draw two cards is offered to a player who may draw one (wrong, CR 121.2b).
     DrawLimitOffersSeveral,
+    /// The last loss of a check with a text in its place: the game's end waits for the text (CR 104.2a).
+    TextOutlivesGame,
+    /// A creature explores or connives and a player scries whatever an effect has in place of it (wrong, CR 614.6).
+    ActNotReplaced,
+    /// An effect on one keyword action takes the place of every one (wrong, CR 614.1a).
+    ActAnyAction,
+    /// "Scry that many" in place of a scry is told no number (wrong, CR 614.6).
+    ActNumberUnread,
+    /// A permanent that left explores or connives with nobody as who controlled it (wrong, CR 701.44c, 701.50c).
+    GoneActsForNobody,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -40,6 +50,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BodySharesNoColour, "replaced-damage-shares-no-colour"),
     (M::DrawLimitOfTheStep, "draw-limit-of-the-step"),
     (M::DrawLimitOffersSeveral, "draw-limit-offers-several"),
+    (M::TextOutlivesGame, "text-in-place-outlives-the-game"),
+    (M::ActNotReplaced, "keyword-action-not-replaced"),
+    (M::ActAnyAction, "keyword-action-of-any-kind"),
+    (M::ActNumberUnread, "keyword-action-number-unread"),
+    (M::GoneActsForNobody, "gone-permanent-acts-for-nobody"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -47,6 +62,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::TextOutlivesGame,
+        &["614.6"],
+        &["who-chooses-a-resolved-text-for-their-loss-wins-when-everybody-loses", "who-chooses-an-artifacts-text-for-their-loss-wins-when-everybody-loses", "who-chooses-between-two-texts-for-their-loss-wins-when-everybody-loses", "who-replaces-their-loss-wins-when-everybody-loses"],
+    ),
     (
         M::BodyDropped,
         &["614.6", "615.5"],
@@ -60,8 +80,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-doctor-has-a-creature-lose-its-counters-instead-of-being-destroyed",
             "a-real-red-aura-is-sacrificed-instead-of-its-land",
             "a-real-instant-has-a-player-draw-seven-instead-of-losing",
+            "a-real-creature-draws-before-each-connive",
+            "a-real-creature-makes-another-explore-twice",
+            "a-real-enchantment-has-each-explore-begin-with-a-scry",
+            "a-player-chooses-between-two-real-effects-on-a-scry",
+            "a-real-enchantment-has-a-gone-creature-explore-after-a-scry",
+            "a-real-enchantments-own-explore-and-its-other-side",
         ],
     ),
+    (M::ActNotReplaced, &["614.6"], &["a-real-creature-draws-before-each-connive", "a-real-creature-makes-another-explore-twice", "a-real-enchantment-has-each-explore-begin-with-a-scry", "a-player-chooses-between-two-real-effects-on-a-scry", "a-real-enchantment-has-a-gone-creature-explore-after-a-scry", "a-real-enchantments-own-explore-and-its-other-side"]),
+    (M::ActNotReplaced, &["616.1"], &["a-player-chooses-between-two-real-effects-on-an-explore"]),
+    (M::ActAnyAction, &["614.6"], &["a-real-enchantment-has-a-gone-creature-explore-after-a-scry"]),
+    (M::ActNumberUnread, &["614.6"], &["a-player-chooses-between-two-real-effects-on-a-scry"]),
+    (M::GoneActsForNobody, &["701.44c", "701.50c"], &["a-real-enchantment-has-a-gone-creature-explore-after-a-scry"]),
     (
         M::BodyDropped,
         &["614.1a"],
@@ -156,4 +187,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BodySharesNoColour, "gx-core::replace::body"),
     (M::DrawLimitOfTheStep, "gx-core::replace::drawn"),
     (M::DrawLimitOffersSeveral, "gx-core::replace::drawn"),
+    (M::TextOutlivesGame, "gx-core::control::sba"),
+    (M::ActNotReplaced, "gx-core::replace"),
+    (M::ActAnyAction, "gx-core::replace::qual"),
+    (M::ActNumberUnread, "gx-core::replace::body"),
+    (M::GoneActsForNobody, "gx-core::act::lki"),
 ];

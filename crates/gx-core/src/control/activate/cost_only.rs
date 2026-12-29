@@ -11,7 +11,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::CastFrame;
@@ -30,11 +30,28 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
-    if !ab.costs.is_empty() && !super::costs::payable(cx, seat, slot, ab) {
+    if !parts_payable(cx, seat, slot, ab) {
         return Ok(false);
     }
     let admit = crate::control::admit::cost_only(cx);
     super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), admit)
+}
+
+/// Whether `seat` can pay the parts of `ab`, a cost that an instruction makes: what they take is caused by what
+/// resolves (CR 118.12, 608.2c).
+fn parts_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    if ab.costs.is_empty() {
+        return true;
+    }
+    let was = core::mem::replace(&mut cx.env.made_cost, true);
+    let ok = super::costs::payable(cx, seat, slot, ab);
+    cx.env.made_cost = was;
+    ok
 }
 
 /// The most times `ab`'s energy legs can be paid by `seat`, or `None` when it
@@ -66,7 +83,7 @@ pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
-    if !ab.costs.is_empty() && !super::costs::payable(cx, seat, slot, ab) {
+    if !parts_payable(cx, seat, slot, ab) {
         return Ok(false);
     }
     super::flex::pays(cx, seat, slot, ab, &mut super::afford::Afford::new())
@@ -91,7 +108,7 @@ pub(crate) fn is_flex(ab: &Ability<'_>) -> bool {
     super::flex::any(ab)
 }
 
-/// Whether a cost of `ab` takes its own source away and `src` is no longer
+/// Whether a cost of `ab` takes its own source away or puts counters on it, and `src` is no longer
 /// that object (CR 400.7: it left, so it is a new object): such a cost cannot
 /// be paid, whoever asks (a resolving trigger whose source was exiled).
 pub(crate) fn source_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -99,7 +116,13 @@ pub(crate) fn source_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     src: gx_state::store::ObjRef,
     ab: &Ability<'_>,
 ) -> bool {
-    super::costs::removes_self(ab) && gx_state::store::resolve(cx.g.regions().slots, src).is_none()
+    // Engine point (CR 400.7, 118.3): wrong, counters can be put on a source that left.
+    let puts = |l: &Leg| {
+        l.kind == leg::ADD_COUNTERS_SELF
+            && !gx_state::mutant::on("pay-puts-counters-on-gone-source")
+    };
+    (super::costs::removes_self(ab) || ab.costs.iter().any(puts))
+        && gx_state::store::resolve(cx.g.regions().slots, src).is_none()
 }
 
 /// The slot of the source `src` for the legs of a cost-only payment, or

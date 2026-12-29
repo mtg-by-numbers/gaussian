@@ -1,0 +1,56 @@
+# At the beginning of combat a real creature (Oracle id 31851cb6) has its controller exile the top card of their library.
+# They cast it in response. The trigger reads the mana value it had in exile, 1 (CR 603.12, 608.2h).
+scenario a-real-exiled-card-cast-in-response-still-gives-its-mana-value
+cites 603.3d 608.2h
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Seer" oracle 31851cb6-0caf-4575-aa5e-41aeadccafc1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Mount" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p1 library "Stand-in Bolt" as @x
+card p1 battlefield "Stand-in Mount" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose target @b
+p1 activate @l
+p1 cast @x as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @x graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b 3

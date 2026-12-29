@@ -99,6 +99,7 @@ mod apply;
 mod attacked;
 pub use attacked::Fight;
 pub(crate) mod base;
+pub use base::whole_mana_value;
 mod cda;
 pub mod chosen;
 mod cmdr;

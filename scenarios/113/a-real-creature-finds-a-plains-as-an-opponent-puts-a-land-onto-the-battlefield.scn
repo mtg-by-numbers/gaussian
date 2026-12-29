@@ -1,0 +1,52 @@
+# Four seats. A spell of p2 puts a land onto the battlefield without its being played: p1 finds a Plains for their
+# creature (d4e3440d).
+scenario a-real-creature-finds-a-plains-as-an-opponent-puts-a-land-onto-the-battlefield
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Mold" oracle d4e3440d-4e34-40d7-8a42-c673225c0332
+def "Card Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card Ramp" oracle 8539f295-5d58-4436-a73a-b9277c4c7795
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Mold" as @c
+card p1 library "Card Plains" as @k
+card p2 hand "Card Ramp" as @s
+card p2 library "Card Wood" as @g
+mana p2 {1}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+tape shuffle p2 12 11 10 9 8 7 6 5 4 3 2 1
+tape shuffle p1 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @g
+
+[expect]
+stack 1
+zone @g battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+p1 choose @k
+
+[expect]
+stack 0
+zone @k battlefield
+tapped @k

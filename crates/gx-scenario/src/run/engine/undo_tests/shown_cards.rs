@@ -136,3 +136,16 @@ fn a_look_at_face_down_creatures_is_undone_saved_and_loaded() {
         super::each_action_undone_and_forked(name);
     }
 }
+
+/// The card stays shown for the second of its two abilities (CR 602.2a, 701.20a), and is hidden when the turn ends
+/// or only a copy of the ability is left, at each step.
+#[test]
+fn a_card_shown_for_abilities_is_undone_saved_and_loaded() {
+    for name in [
+        "402/a-real-card-shown-for-two-abilities-stays-shown-until-the-last-leaves",
+        "402/a-real-card-shown-for-an-ability-is-hidden-while-only-its-copy-waits",
+        "402/a-real-card-shown-for-an-ability-is-hidden-as-the-turn-ends",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
