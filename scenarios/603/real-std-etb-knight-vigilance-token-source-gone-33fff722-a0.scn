@@ -1,0 +1,69 @@
+# CR 603.3, 113.7a: a real {1}{W} enchantment (Oracle id
+# 33fff722-5cc5-4d0e-b788-166b3edb1223) triggers on entry to create a 2/2 white
+# Knight token with vigilance and on going to graveyard from battlefield to
+# scry 2. Destroying it in response to its entry trigger puts scry 2 on top of
+# the stack, and after scry 2 resolves the entry trigger still creates the 2/2
+# vigilance Knight with source gone. Four seats.
+scenario real-std-etb-knight-vigilance-token-source-gone-33fff722-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters token vigilance source-gone
+def "Stand-in Ench" oracle 33fff722-5cc5-4d0e-b788-166b3edb1223
+def "Stand-in Disench" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Ench" as @ench
+card p1 library "Stand-in Wood" as @top1
+card p1 library "Stand-in Plain" as @top2
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Disench" as @dis
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{W}
+mana p2 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ench
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ench battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @dis target @ench
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ench graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @top1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @kn "2/2 Knight"
+has-keyword @kn vigilance

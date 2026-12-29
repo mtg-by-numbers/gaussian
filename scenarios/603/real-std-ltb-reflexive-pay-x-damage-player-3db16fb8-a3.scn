@@ -1,0 +1,72 @@
+# CR 603.6c, 603.12 (ruling 2025-09-19): a real {1}{R}{R} 2/3 flying Villain
+# (Oracle id 3db16fb8-5650-4568-b975-42ad3d44ebcd) triggers when it leaves the
+# battlefield to optionally pay {X}; when paid, a reflexive trigger deals X
+# damage to target player. When p2 destroys it while p1 has {R}{R}{R} floating,
+# p1 keeps that mana during the current phase, pays X=3 on resolution, and
+# targets p3 with the reflexive trigger to deal 3 damage. Four seats.
+scenario real-std-ltb-reflexive-pay-x-damage-player-3db16fb8-a3
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag oracle multiplayer trigger ltb reflexive pay-x damage
+def "Stand-in Vil" oracle 3db16fb8-5650-4568-b975-42ad3d44ebcd
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Vil" as @vil sick
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}{R}{R}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @kill target @vil
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @vil graveyard
+count p1 stack 1
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 4
+
+[expect]
+pool p1 0
+decision p1 choose
+offered choose p3
+
+[actions]
+p1 choose p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p2 40

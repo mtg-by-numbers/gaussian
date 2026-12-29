@@ -1,0 +1,73 @@
+# CR 603.4 (ruling 2023-11-10): a real {6}{B}{B} 6/6 Demon (Oracle id
+# 0fb9a8a2-4331-4259-9460-a37397554962) has an intervening-if entry trigger
+# when cast: each player sacrifices all other creatures they control, then
+# returns all creature cards from their graveyard not put there this way. Across
+# all four seats, each player's battlefield creature is sacrificed and only
+# their pre-existing graveyard creature returns; flickering it later does not
+# trigger the ability. Four seats.
+scenario real-std-etb-if-cast-living-death-swap-four-seats-0fb9a8a2-a1
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer trigger intervening-if sacrifice graveyard
+def "Stand-in Demon" oracle 0fb9a8a2-4331-4259-9460-a37397554962
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Flicker" oracle ad0070db-6454-41cb-861f-8f5b8fc2a3b8
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Demon" as @demon
+card p1 hand "Stand-in Flicker" as @flick
+card p1 battlefield "Stand-in Isle" as @u1
+card p1 battlefield "Stand-in Bear" as @p1_bf
+card p1 graveyard "Stand-in Centaur" as @p1_gy
+card p2 battlefield "Stand-in Bear" as @p2_bf
+card p2 graveyard "Stand-in Centaur" as @p2_gy
+card p3 battlefield "Stand-in Bear" as @p3_bf
+card p3 graveyard "Stand-in Centaur" as @p3_gy
+card p4 battlefield "Stand-in Bear" as @p4_bf
+card p4 graveyard "Stand-in Centaur" as @p4_gy
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {8}{B}{B}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @demon
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @demon battlefield
+zone @p1_bf graveyard
+zone @p1_gy battlefield
+zone @p2_bf graveyard
+zone @p2_gy battlefield
+zone @p3_bf graveyard
+zone @p3_gy battlefield
+zone @p4_bf graveyard
+zone @p4_gy battlefield
+
+[actions]
+p1 cast @flick target @demon target @u1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @demon battlefield
+count p1 stack 0
+zone @p1_gy battlefield
+zone @p1_bf graveyard

@@ -1,0 +1,57 @@
+# Four seats. CR 605.3a (rulings 2025-02-07): a real {3} artifact with start
+# your engines (Oracle id d608a3fa-faee-44a4-9ab6-be701d3b7a49) has a tap mana
+# ability adding any color. Cast from hand, it sets speed to 1 without enabling
+# max speed and immediately taps without using the stack for red mana to cast a
+# red instant at p2.
+scenario real-std-engines-artifact-any-color-mana-d608a3fa-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle activated mana-ability artifact speed multiplayer
+def "Stand-in Engine" oracle d608a3fa-faee-44a4-9ab6-be701d3b7a49
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Engine" as @eng
+card p1 hand "Stand-in Bolt" as @bolt
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eng
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eng battlefield
+offered activate @eng 3
+not-offered activate @eng 5
+
+[actions]
+p1 activate @eng ability 3
+
+[expect]
+tapped @eng
+count p1 stack 0
+pool p1 1
+castable @bolt
+
+[actions]
+p1 cast @bolt
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+pool p1 0

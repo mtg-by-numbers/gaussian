@@ -1,0 +1,43 @@
+# Four seats. CR 605.3a (ruling 2025-10-02): a real {4} artifact (Oracle id
+# f8a5e009-45b7-4e62-a494-1579f5fc0ba6) enters tapped and taps for X mana of
+# any one color, where X is the greatest number of controlled creatures sharing
+# a creature type. Controlling three Warriors (two also Elves/Humans) and two
+# Bears (plus an opponent's Warrior), it taps without using the stack for 3
+# red mana.
+scenario real-std-tile-greatest-shared-type-mana-f8a5e009-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle activated mana-ability artifact subtype count multiplayer
+def "Stand-in Tile" oracle f8a5e009-45b7-4e62-a494-1579f5fc0ba6
+def "Stand-in Elf" oracle 16fb84e1-0bc7-469c-bd73-40747be56d9e
+def "Stand-in Warrior" oracle c9bc1a28-8d3c-4d9f-a67d-b044cfe9d6c1
+def "Stand-in Leader" oracle c115159c-6991-4812-b3b6-6ed80221cab4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Tile" as @tile
+card p1 battlefield "Stand-in Elf" as @w1
+card p1 battlefield "Stand-in Warrior" as @w2
+card p1 battlefield "Stand-in Leader" as @w3
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Warrior" as @foew
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @tile 3
+
+[actions]
+p1 activate @tile ability 3
+
+[expect]
+tapped @tile
+count p1 stack 0
+pool p1 3

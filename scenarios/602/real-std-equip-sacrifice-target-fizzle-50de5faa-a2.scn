@@ -1,0 +1,79 @@
+# Four seats. CR 602.2b, 702.6a (ruling 2024-09-20): a real {5} Equipment
+# (Oracle id 50de5faa-d22e-4909-a1ff-3810cfcfcb1a) has Equip sacrificing a
+# creature as its cost. Targeting a creature and sacrificing that same creature
+# makes the equip ability fizzle so the Equipment stays attached to its prior
+# host; activating again targeting a third creature while sacrificing the
+# currently equipped creature succeeds and attaches the Equipment to the new
+# target, while the ability is not offered on p2's turn.
+scenario real-std-equip-sacrifice-target-fizzle-50de5faa-a2
+cites 602.2b 702.6a
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated equip sacrifice fizzle multiplayer
+def "Stand-in Tools" oracle 50de5faa-d22e-4909-a1ff-3810cfcfcb1a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @c1
+card p1 battlefield "Stand-in Bear" as @c2
+card p1 battlefield "Stand-in Bear" as @c3
+card p1 battlefield "Stand-in Tools" as @eq attached @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+attached @eq @c1
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0 target @c2 sacrifice @c2
+
+[expect]
+zone @c2 graveyard
+attached @eq @c1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @c1
+power @c1 4
+toughness @c1 4
+
+[actions]
+p1 activate @eq ability 0 target @c3 sacrifice @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 graveyard
+attached @eq @c3
+power @c3 4
+toughness @c3 4
+has-keyword @c3 deathtouch
+has-keyword @c3 lifelink
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @eq 0

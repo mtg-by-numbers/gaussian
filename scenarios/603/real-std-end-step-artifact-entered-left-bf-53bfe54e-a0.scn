@@ -1,0 +1,91 @@
+# Four seats. CR 603.3, 603.4 (ruling 2023-11-10): a real {2}{U} 1/5 legendary
+# Human Advisor (Oracle id 53bfe54e-9b97-4113-97d9-3c5dbc85e7cf) triggers at
+# each player's end step if an artifact entered under its controller's control
+# this turn, looking at the top two cards and putting one into hand and the
+# other into the graveyard. Even after p2 destroys the artifact p1 cast this
+# turn, p1's end step still triggers and resolves; on p2's turn when no
+# artifact entered for p1, p2's end step does not trigger it.
+scenario real-std-end-step-artifact-entered-left-bf-53bfe54e-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger end-step intervening-if artifact multiplayer
+def "Stand-in Advisor" oracle 53bfe54e-9b97-4113-97d9-3c5dbc85e7cf
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @adv
+card p1 hand "Stand-in Bauble" as @art
+card p2 hand "Stand-in Shatter" as @shat
+mana p2 {1}{R}
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @shat target @art
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @art graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @top1
+
+[expect]
+zone @top1 hand
+zone @top2 graveyard
+
+[actions]
+p1 pass-to p2 main2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority end
+stack 0

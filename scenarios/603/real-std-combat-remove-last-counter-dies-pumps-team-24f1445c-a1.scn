@@ -1,0 +1,55 @@
+# CR 603.3, 704.5f: a real {X}{W} 1/0 Hydra (Oracle id
+# 24f1445c-16c9-45c0-be56-0266e6c78cdb) triggers at beginning of combat on p1's
+# turn to optionally remove a +1/+1 counter from itself and put a +1/+1 counter
+# on each other creature p1 controls. Starting with one +1/+1 counter (2/1),
+# removing its last counter kills it via 0-toughness SBA after resolution while
+# still giving p1's other creatures (not p2's) a +1/+1 counter. Four seats.
+scenario real-std-combat-remove-last-counter-dies-pumps-team-24f1445c-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger combat counters sba
+def "Stand-in Hydra" oracle 24f1445c-16c9-45c0-be56-0266e6c78cdb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hydra" as @hyd counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @hyd graveyard
+counter @a1 +1/+1 1
+counter @a2 +1/+1 1
+counter @foe +1/+1 0
+power @a1 3
+power @a2 3

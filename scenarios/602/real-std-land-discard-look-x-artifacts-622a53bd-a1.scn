@@ -1,0 +1,79 @@
+# Four seats. CR 602.2b: a real colourless land (Oracle id
+# 622a53bd-d894-422c-a606-7126041afa02) pays {3}, taps, and discards a card
+# to look at the top X cards of its controller's library where X is the number
+# of artifacts they control, putting one into hand and the rest on bottom in a
+# random order. Activated on p2's turn with three artifacts on board, the card
+# is discarded upfront and exactly the top three cards (not the fourth) are
+# offered.
+scenario real-std-land-discard-look-x-artifacts-622a53bd-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated discard look artifacts opponent-turn multiplayer
+def "Stand-in Spire" oracle 622a53bd-d894-422c-a606-7126041afa02
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+tape pick 2 0
+card p1 battlefield "Stand-in Spire" as @land
+card p1 battlefield "Stand-in Bauble" as @a1
+card p1 battlefield "Stand-in Bauble" as @a2
+card p1 battlefield "Stand-in Bauble" as @a3
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 hand "Stand-in Bear" as @disc
+card p1 library "Stand-in Bear" as @t1
+card p1 library "Stand-in Bear" as @t2
+card p1 library "Stand-in Bear" as @t3
+card p1 library "Stand-in Bear" as @t4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @u1 ability 0
+p1 activate @u2 ability 0
+p1 activate @u3 ability 0
+
+[expect]
+offered activate @land 1
+
+[actions]
+p1 activate @land ability 1 discard @disc
+
+[expect]
+tapped @land
+zone @disc graveyard
+zone @t3 library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @t1
+offered choose @t2
+offered choose @t3
+not-offered choose @t4
+
+[actions]
+p1 choose @t3
+
+[expect]
+zone @t3 hand
+zone @t1 library
+zone @t2 library
+count p1 hand 1

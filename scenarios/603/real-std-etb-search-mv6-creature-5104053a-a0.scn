@@ -1,0 +1,62 @@
+# Four seats. CR 603.3 (ruling 2024-11-08): a real {2}{G} 1/1 Elf (Oracle id
+# 5104053a-d394-4b00-82a4-60fd9f051a6e) triggers on entry to optionally search
+# its controller's library for a creature card with mana value 6 or greater,
+# reveal it, put it into hand, and shuffle. Only a mana-value-6 creature is
+# offered (not a mana-value-5 creature or a mana-value-8 Room enchantment),
+# and selecting it puts it into hand revealed to all players.
+scenario real-std-etb-search-mv6-creature-5104053a-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb search mana-value multiplayer
+def "Stand-in Elf" oracle 5104053a-d394-4b00-82a4-60fd9f051a6e
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Overlord" oracle 4669e8c7-fc37-4b97-9cb7-8d29b43d9176
+def "Stand-in Room" oracle 4122720b-cad9-4ebb-b458-be71411c21e3
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 hand "Stand-in Elf" as @elf
+mana p1 {2}{G}
+card p1 library "Stand-in Wurm" as @mv6
+card p1 library "Stand-in Overlord" as @mv5
+card p1 library "Stand-in Room" as @room
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @mv6
+not-offered choose @mv5
+not-offered choose @room
+offered choose done
+
+[actions]
+p1 choose @mv6
+
+[expect]
+zone @mv6 hand
+known-to @mv6 p2
+count p1 hand 1

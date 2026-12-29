@@ -1,0 +1,92 @@
+# Four seats. CR 603.3: a real {2}{B}{G}{U} 5/6 legendary Elf Noble (Oracle id
+# 4a5f76e7-40be-4b06-9935-4a3b2672e1c2) triggers whenever another legendary Elf
+# its controller controls enters, drawing two cards and discarding one. Its own
+# entry, a non-legendary Elf, and a legendary non-Elf do not trigger it;
+# casting another legendary Elf triggers it to draw two cards and discard one.
+scenario real-std-another-legendary-elf-etb-loot-4a5f76e7-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb legendary subtype loot multiplayer
+def "Stand-in King" oracle 4a5f76e7-40be-4b06-9935-4a3b2672e1c2
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Angel" oracle 48e6d3d8-2f27-4017-acdd-40bce8cdbc02
+def "Stand-in Druid" oracle 3015882b-4897-4d2c-8e33-6731c85a0d03
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in King" as @king
+card p1 hand "Stand-in Elf" as @nonleg
+card p1 hand "Stand-in Angel" as @nonelf
+card p1 hand "Stand-in Druid" as @legelf
+mana p1 {3}{W}{U}{B}{G}{G}{G}{G}
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @king
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @king battlefield
+stack 0
+
+[actions]
+p1 cast @nonleg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @nonleg battlefield
+stack 0
+
+[actions]
+p1 cast @nonelf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @nonelf battlefield
+stack 0
+
+[actions]
+p1 cast @legelf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @legelf battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d1
+
+[expect]
+zone @d1 graveyard
+zone @d2 hand
+count p1 hand 1

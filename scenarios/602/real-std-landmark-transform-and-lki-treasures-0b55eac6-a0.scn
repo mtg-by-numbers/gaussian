@@ -1,0 +1,83 @@
+# CR 602.2b, 701.28a (ruling 2017-09-29): a real {2} transforming artifact
+# (Oracle id 0b55eac6-a745-4bf4-8926-5ce83bc38d7d) activates for {1}, {T} to
+# scry 1 and add a landmark counter; if it then has three or more, it removes
+# them, transforms, and creates three Treasure tokens. Activated on p2's turn
+# from 2 counters, it scries, removes the counters, transforms into a land, and
+# creates three Treasures. A second copy already at 3 counters destroyed in
+# response still creates three Treasures per ruling 2017-09-29. Four seats.
+scenario real-std-landmark-transform-and-lki-treasures-0b55eac6-a0
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated transform scry treasure
+def "Stand-in Map" oracle 0b55eac6-a745-4bf4-8926-5ce83bc38d7d
+def "Stand-in Shatter" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Map" as @map1 counter landmark 2
+card p1 battlefield "Stand-in Map" as @map2 counter landmark 3
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Shatter" as @dis
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}
+mana p2 {1}{W}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @map1 0
+
+[actions]
+p1 activate @map1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @top1
+
+[expect]
+counter @map1 landmark 0
+library p1 @top2
+count p1 battlefield 5
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @map2 ability 0
+p1 pass
+p2 cast @dis target @map2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @map2 graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose done
+
+[expect]
+count p1 battlefield 7

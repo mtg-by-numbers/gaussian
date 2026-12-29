@@ -1,0 +1,95 @@
+# Four seats. CR 603.3, 113.7a: a real {5}{B}{B} 6/6 legendary Horror (Oracle
+# id 42c77c4d-90bb-45d6-a9e0-36704b5a2b11) triggers at the beginning of its
+# controller's end step to make target opponent discard two cards. It does not
+# trigger on an opponent's end step, cannot target its controller, and when
+# removed from the battlefield in response to its trigger the trigger still
+# resolves and forces the chosen opponent to discard two of three cards.
+scenario real-std-end-step-opponent-discards-two-42c77c4d-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger end-step discard source-gone multiplayer
+def "Stand-in Horror" oracle 42c77c4d-90bb-45d6-a9e0-36704b5a2b11
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Horror" as @hor
+card p2 battlefield "Stand-in Bog" as @b1
+card p2 battlefield "Stand-in Bog" as @b2
+card p2 battlefield "Stand-in Bog" as @b3
+card p2 hand "Stand-in Doom" as @doom
+card p3 hand "Stand-in Bear" as @c1
+card p3 hand "Stand-in Bear" as @c2
+card p3 hand "Stand-in Bear" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main2
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority end
+stack 0
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose p1
+offered choose p3
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 activate @b1 ability 0
+p2 activate @b2 ability 0
+p2 activate @b3 ability 0
+p2 cast @doom target @hor
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @hor graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @c1
+p3 choose @c2
+
+[expect]
+zone @c1 graveyard
+zone @c2 graveyard
+zone @c3 hand
+count p3 hand 2

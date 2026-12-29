@@ -1,0 +1,78 @@
+# Four seats. CR 603.3, 111.1: a real 3/2 flying creature (Oracle id
+# c1348afe-4dc7-41bb-9d3f-1e8751abd7db) triggers when it dies to create a 1/1
+# red Mercenary token with a sorcery-speed tap pump ability. Dying on an
+# opponent's turn creates the token under its owner's control; the token cannot
+# activate on the opponent's turn, then on its controller's next main phase it
+# taps to give another creature +1/+0 until end of turn.
+scenario real-std-dies-mercenary-token-opp-turn-c1348afe-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger dies token sorcery-only multiplayer
+def "Stand-in Flyer" oracle c1348afe-4dc7-41bb-9d3f-1e8751abd7db
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Flyer" as @flyer
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Bolt" as @bolt
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bolt
+p2 choose target @flyer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @flyer graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+token @merc "1/1 Mercenary"
+controller @merc p1
+power @merc 1
+toughness @merc 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @merc 0
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+offered activate @merc 0
+
+[actions]
+p1 activate @merc ability 0
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @merc
+power @bear 3
+toughness @bear 2

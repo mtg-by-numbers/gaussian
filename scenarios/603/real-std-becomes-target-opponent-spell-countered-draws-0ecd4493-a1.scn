@@ -1,0 +1,86 @@
+# CR 603.3 (ruling 2026-03-20): a real {4}{G} 4/5 Troll (Oracle id
+# 0ecd4493-dfb4-4d56-a90e-08b74b474f39) triggers whenever it becomes the target
+# of a spell or ability an opponent controls to optionally draw a card. P1's own
+# spell targeting it does not trigger it; p2's spell targeting it triggers and
+# still lets p1 draw a card even after p1 counters p2's spell. Four seats.
+scenario real-std-becomes-target-opponent-spell-countered-draws-0ecd4493-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger target draw countered
+def "Stand-in Troll" oracle 0ecd4493-dfb4-4d56-a90e-08b74b474f39
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Stop" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Troll" as @troll
+card p1 hand "Stand-in Growth" as @pump
+card p1 hand "Stand-in Stop" as @stop
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{U}{U}
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pump target @troll
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @troll 7
+zone @d1 library
+
+[actions]
+p1 pass
+p2 cast @bolt target @troll
+
+[expect]
+count p1 stack 1
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @stop target @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @d1 hand
+zone @d2 library

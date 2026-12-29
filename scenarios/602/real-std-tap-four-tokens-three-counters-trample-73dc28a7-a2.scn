@@ -1,0 +1,87 @@
+# Four seats. CR 602.2b (ruling 2024-07-26): a real {R}{G}{W} 4/3 legendary
+# Rabbit Warrior (Oracle id 73dc28a7-37ac-4b16-aa00-967c9c44d979) taps four
+# untapped tokens its controller controls to put three +1/+1 counters on itself
+# and gain trample until end of turn. With only two tokens the ability is not
+# offered; after creating two more summoning-sick tokens, tapping all four
+# upfront puts three +1/+1 counters on it (7/6) with trample on resolution.
+scenario real-std-tap-four-tokens-three-counters-trample-73dc28a7-a2
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated token tap-cost counters trample multiplayer
+def "Stand-in Rabbit" oracle 73dc28a7-37ac-4b16-aa00-967c9c44d979
+def "Stand-in Vessel" oracle 472eac8f-2b82-4fa9-a40c-af11ec40f19e
+
+[setup]
+card p1 battlefield "Stand-in Rabbit" as @rab
+card p1 hand "Stand-in Vessel" as @s1
+card p1 hand "Stand-in Vessel" as @s2
+mana p1 {10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+token @t1 "1/1 Officer"
+token @t2 "1/1 Officer"
+not-offered activate @rab 6
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 4 creature
+token @t3 "1/1 Officer"
+token @t4 "1/1 Officer"
+offered activate @rab 6
+
+[actions]
+p1 activate @rab ability 6
+p1 choose @t1
+p1 choose @t2
+p1 choose @t3
+p1 choose @t4
+
+[expect]
+tapped @t1
+tapped @t2
+tapped @t3
+tapped @t4
+counter @rab +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @rab +1/+1 3
+power @rab 7
+toughness @rab 6
+has-keyword @rab trample

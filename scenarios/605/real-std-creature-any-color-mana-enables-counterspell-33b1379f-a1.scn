@@ -1,0 +1,65 @@
+# CR 605.3a: a real {1}{G} 1/1 Shapeshifter (Oracle id
+# 33b1379f-b329-42cd-92ed-4811d44ed8dd) has {T}: Add one mana of any color (and
+# +2/+2 with two creature cards in graveyard). On p2's turn in response to a
+# creature spell, activating its blue mana ability resolves immediately without
+# using the stack to supply the second {U} needed to cast Counterspell. Four
+# seats.
+scenario real-std-creature-any-color-mana-enables-counterspell-33b1379f-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana-ability any-color counterspell opponent-turn
+def "Stand-in Shifter" oracle 33b1379f-b329-42cd-92ed-4811d44ed8dd
+def "Stand-in Isl" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Stand-in Shifter" as @dork
+card p1 battlefield "Stand-in Isl" as @i1
+card p1 graveyard "Stand-in Elf" as @gy1
+card p1 graveyard "Stand-in Elf" as @gy2
+card p1 hand "Stand-in Counter" as @cs
+card p2 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {1}{G}
+turn p2 main1
+priority p2
+
+[expect]
+power @dork 3
+toughness @dork 3
+
+[actions]
+p2 cast @bear
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+offered activate @dork 1
+
+[actions]
+p1 activate @dork ability 1
+
+[expect]
+tapped @dork
+pool p1 1
+count p1 stack 0
+
+[actions]
+p1 activate @i1
+p1 cast @cs target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard

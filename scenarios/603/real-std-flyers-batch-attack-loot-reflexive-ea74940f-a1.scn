@@ -1,0 +1,80 @@
+# Four seats. CR 603.3, 603.12: a real 1/4 flying legendary Pilot (Oracle id
+# ea74940f-01de-4804-92ed-b273fddf6d62) triggers whenever one or more
+# controlled flying creatures attack to draw and discard, with a reflexive
+# trigger putting a +1/+1 counter on target controlled creature when a nonland
+# card is discarded. Attacking with two flyers triggers it only once;
+# discarding a nonland card puts the reflexive trigger on the stack targeting
+# a controlled creature (not an opponent's creature).
+scenario real-std-flyers-batch-attack-loot-reflexive-ea74940f-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger batch attack flying reflexive counter multiplayer
+def "Stand-in Pilot" oracle ea74940f-01de-4804-92ed-b273fddf6d62
+def "Stand-in Flyer" oracle c1348afe-4dc7-41bb-9d3f-1e8751abd7db
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Pilot" as @pil
+card p1 battlefield "Stand-in Flyer" as @fly
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Wood" as @land
+card p1 library "Stand-in Bear" as @nonland
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pil p2
+p1 attack @fly p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @nonland
+
+[expect]
+decision p1 choose
+offered target @pil
+offered target @fly
+not-offered target @foe
+
+[actions]
+p1 choose target @pil
+
+[expect]
+zone @nonland graveyard
+count p1 stack 1
+counter @pil +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @pil +1/+1 1
+power @pil 2
+toughness @pil 5
+zone @d2 library

@@ -1,0 +1,57 @@
+# Four seats. CR 614.1c: a real {5} artifact (Oracle id
+# 8c220dbd-6572-4715-aae6-dd09a4252d68) chooses a creature type as it enters
+# and enters with a fellowship counter for each creature its controller
+# controls of that type, boosting creatures its controller controls of that
+# type by +1/+1 per counter. Controlling two Merfolk and a Bear while p2
+# controls a Merfolk, p1 chooses Merfolk: the artifact enters with exactly two
+# fellowship counters, boosting p1's two Merfolk from 1/3 to 3/5 while p1's
+# Bear stays 2/2 and p2's Merfolk stays 1/3.
+scenario real-std-enters-choose-type-fellowship-counters-8c220dbd-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle standard multiplayer replacement choose-type counters tribal
+def "Stand-in Banner" oracle 8c220dbd-6572-4715-aae6-dd09a4252d68
+def "Stand-in Merfolk" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Banner" as @banner
+card p1 battlefield "Stand-in Merfolk" as @m1
+card p1 battlefield "Stand-in Merfolk" as @m2
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Merfolk" as @foe_m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {5}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Merfolk
+
+[expect]
+zone @banner battlefield
+chosen-type @banner Merfolk
+counter @banner fellowship 2
+power @m1 3
+toughness @m1 5
+power @m2 3
+toughness @m2 5
+power @bear 2
+toughness @bear 2
+power @foe_m 1
+toughness @foe_m 3

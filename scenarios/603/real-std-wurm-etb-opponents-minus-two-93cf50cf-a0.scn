@@ -1,0 +1,85 @@
+# Four seats. CR 603.3: a real {3}{B}{B}{B} 6/5 Phyrexian Wurm (Oracle id
+# 93cf50cf-0ecc-4d3e-abea-778c1ebacec4) triggers on entering to give creatures
+# opponents control -2/-2 until end of turn. Resolving it kills p2's 2/2 and
+# p3's 2/2 (each triggering its death drain for 2 life), shrinks p2's 3/3 to
+# 1/1 until end of turn, leaves p1's own 2/2 untouched, does not affect a
+# creature p2 casts later that turn, and wears off on p2's turn.
+scenario real-std-wurm-etb-opponents-minus-two-93cf50cf-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb shrink continuous
+def "Stand-in Wurm" oracle 93cf50cf-0ecc-4d3e-abea-778c1ebacec4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Stand-in Wurm" as @wurm
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @p2_small
+card p2 battlefield "Stand-in Centaur" as @p2_big
+card p3 battlefield "Stand-in Bear" as @p3_small
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wurm battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2_small graveyard
+zone @p3_small graveyard
+zone @ally battlefield
+power @ally 2
+toughness @ally 2
+power @p2_big 1
+toughness @p2_big 1
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 38
+life p4 40
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @p2_big 3
+toughness @p2_big 3

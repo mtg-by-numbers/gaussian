@@ -1,0 +1,67 @@
+# CR 603.3, 113.7a: a real {W}{W} 2/1 Mercenary (Oracle id
+# 33d2584b-bf29-4c22-bd45-14ba2fb98c0e) triggers on entry to search p1's
+# library for an Equipment card, reveal it, put it into hand, and shuffle.
+# Destroyed in response to its entry trigger, it still resolves, offering only
+# the Equipment card (not a non-Equipment artifact) and putting it into hand.
+# Four seats.
+scenario real-std-etb-search-equipment-source-gone-33d2584b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters search equipment source-gone
+def "Stand-in Merc" oracle 33d2584b-bf29-4c22-bd45-14ba2fb98c0e
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Gear" oracle 2ffb38ec-5852-4e91-85a5-cfccd1f23556
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 hand "Stand-in Merc" as @merc
+card p1 library "Stand-in Ring" as @ring
+card p1 library "Stand-in Gear" as @eq
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {W}{W}
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @merc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @bolt target @merc
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @merc graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @eq
+not-offered choose @ring
+offered choose done
+
+[actions]
+p1 choose @eq
+
+[expect]
+zone @eq hand
+zone @ring library

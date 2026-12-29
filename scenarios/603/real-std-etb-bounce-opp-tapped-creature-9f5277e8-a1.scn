@@ -1,0 +1,81 @@
+# Four seats. CR 603.3: a real {U}{U} 2/2 Merfolk Wizard (Oracle id
+# 9f5277e8-1cbe-478c-a8bc-ac028f13305e) can be cast with flash by paying {2}
+# more and triggers on entering to optionally return target tapped creature an
+# opponent controls to its owner's hand. Cast during p2's combat after p2
+# attacks with one creature (now tapped) while leaving another untapped and p1
+# controls a tapped creature, targeting offers only p2's tapped attacker and
+# returns it to p2's hand so p1 takes no combat damage.
+scenario real-std-etb-bounce-opp-tapped-creature-9f5277e8-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb bounce tapped flash
+def "Stand-in Trickster" oracle 9f5277e8-1cbe-478c-a8bc-ac028f13305e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Trickster" as @wiz
+card p1 battlefield "Stand-in Bear" as @ally_tap tapped
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 battlefield "Stand-in Shore" as @u4
+card p2 battlefield "Stand-in Bear" as @foe_atk
+card p2 battlefield "Stand-in Bear" as @foe_untap
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @foe_atk p1
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 activate @u1
+p1 activate @u2
+p1 activate @u3
+p1 activate @u4
+p1 cast @wiz
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wiz battlefield
+offered target @foe_atk
+not-offered target @foe_untap
+not-offered target @ally_tap
+
+[actions]
+p1 choose target @foe_atk
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @foe_atk hand
+out-of-combat @foe_atk
+zone @foe_untap battlefield

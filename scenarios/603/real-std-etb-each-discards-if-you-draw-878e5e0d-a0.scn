@@ -1,0 +1,98 @@
+# Four seats. CR 603.3: a real {3}{B} 2/2 Human Cleric (Oracle id
+# 878e5e0d-beb9-4f8d-a640-62140c907e52) triggers on entering so each player
+# discards a card, and its controller draws a card only if they discarded a
+# card this way. On p1's first copy, p1 discards 1 card, p2 chooses between 2
+# cards, p3 discards its card, p4 has an empty hand, and p1 draws a card. After
+# p1 casts the drawn card and then casts a second copy as the last card in
+# hand, p2 and p3 discard while p1 discards nothing and therefore draws nothing.
+scenario real-std-etb-each-discards-if-you-draw-878e5e0d-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb discard draw
+def "Stand-in Cleric" oracle 878e5e0d-beb9-4f8d-a640-62140c907e52
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 hand "Stand-in Cleric" as @c1
+card p1 hand "Stand-in Cleric" as @c2
+card p1 hand "Stand-in Bear" as @p1_disc
+card p2 hand "Stand-in Bear" as @p2_a
+card p2 hand "Stand-in Bear" as @p2_b
+card p3 hand "Stand-in Bear" as @p3_a
+card p3 hand "Stand-in Bear" as @p3_b
+card p1 library "Stand-in Elf" as @p1_draw
+card p1 library "Stand-in Bear" as @p1_no_draw
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}{B}{B}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @p1_disc
+p2 choose @p2_a
+p3 choose @p3_a
+
+[expect]
+zone @p1_disc graveyard
+zone @p2_a graveyard
+zone @p2_b hand
+zone @p3_a graveyard
+zone @p3_b hand
+zone @p1_draw hand
+
+[actions]
+p1 cast @p1_draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 battlefield
+count p1 hand 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @p2_b
+p3 choose @p3_b
+
+[expect]
+zone @p2_b graveyard
+zone @p3_b graveyard
+count p1 hand 0
+zone @p1_no_draw library

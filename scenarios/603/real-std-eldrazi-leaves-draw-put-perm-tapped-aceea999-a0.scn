@@ -1,0 +1,74 @@
+# Four seats. CR 603.3 (ruling 2025-07-25): a real {6} 7/5 Eldrazi (Oracle id
+# aceea999-90ab-472c-86a7-48af1542cbcf) triggers when it leaves the battlefield
+# to draw a card and optionally put a permanent card with mana value at most
+# the number of lands its controller controls from hand onto the battlefield
+# tapped (X=0 in hand). With two lands controlled, when p2 destroys it, p1
+# draws a card and is offered a mana-value-2 creature and an {X}{G}{G} Hydra
+# (mana value 2) — not a mana-value-3 creature or an instant — putting the
+# mana-value-2 creature onto the battlefield tapped.
+scenario real-std-eldrazi-leaves-draw-put-perm-tapped-aceea999-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger leaves-battlefield draw put-permanent
+def "Stand-in Eldrazi" oracle aceea999-90ab-472c-86a7-48af1542cbcf
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hydra" oracle 01dbf1bc-ca62-4fb6-959c-ef7c0dc03bb0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Eldrazi" as @eld
+card p1 battlefield "Stand-in Wood" as @l1
+card p1 battlefield "Stand-in Wood" as @l2
+card p1 hand "Stand-in Bear" as @mv2
+card p1 hand "Stand-in Hydra" as @mv2_x
+card p1 hand "Stand-in Centaur" as @mv3
+card p1 hand "Stand-in Bolt" as @inst
+card p1 library "Stand-in Bolt" as @d1
+card p1 library "Filler Card" x 7
+card p2 hand "Stand-in Kill" as @kill
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @kill target @eld
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @eld graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d1 hand
+decision p1 choose
+offered choose @mv2
+offered choose @mv2_x
+not-offered choose @mv3
+not-offered choose @inst
+offered choose done
+
+[actions]
+p1 choose @mv2
+
+[expect]
+zone @mv2 battlefield
+tapped @mv2
+zone @mv3 hand

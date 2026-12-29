@@ -1,0 +1,71 @@
+# Four seats. CR 602.1c (ruling 2023-11-10): a real {U}{B} 8/8 legendary Spirit
+# God (Oracle id 6615f881-960c-4216-a32a-63856bc3afd0) pays {2}{U}{B} to draw a
+# card and discard a card, triggering a reflexive ability when a card is
+# discarded to mill target player equal to its mana value. Target selection
+# happens only after discarding the mana-value-6 creature card, milling six
+# cards from p2's library on resolution.
+scenario real-std-god-loot-reflexive-mill-mana-value-6615f881-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated loot reflexive mill mana-value multiplayer
+def "Stand-in God" oracle 6615f881-960c-4216-a32a-63856bc3afd0
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in God" as @god
+card p1 hand "Stand-in Wurm" as @mv6
+mana p1 {2}{U}{B}
+card p1 library "Stand-in Bear" as @draw
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @god 0
+
+[actions]
+p1 activate @god ability 0
+
+[expect]
+pool p1 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @mv6
+
+[expect]
+zone @mv6 graveyard
+zone @draw hand
+decision p1 choose
+
+[actions]
+p1 choose target p2
+
+[expect]
+stack 1
+count p2 graveyard 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 graveyard 6
+count p2 library 2

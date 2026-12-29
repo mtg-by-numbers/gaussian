@@ -1,0 +1,49 @@
+# CR 603.3, 302.6: a real {3}{W} 4/4 Vehicle (Oracle id
+# 0e9d8e12-b9da-4452-a758-5caffd8a752e) triggers on entry to create a 1/1
+# colorless Hero creature token and has Crew 1. Entering on p1's turn creates
+# the summoning-sick 1/1 Hero token, which can immediately tap to pay Crew 1
+# and turn the Vehicle into a 4/4 artifact creature. Four seats.
+scenario real-std-etb-hero-token-immediately-crews-vehicle-0e9d8e12-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters token vehicle crew
+def "Stand-in Vehicle" oracle 0e9d8e12-b9da-4452-a758-5caffd8a752e
+
+[setup]
+card p1 hand "Stand-in Vehicle" as @veh
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veh
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @hero "1/1 Hero"
+
+[actions]
+p1 activate @veh ability 0
+p1 choose @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @hero
+power @veh 4
+toughness @veh 4

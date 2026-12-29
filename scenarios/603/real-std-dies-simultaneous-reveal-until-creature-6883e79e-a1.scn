@@ -1,0 +1,74 @@
+# Four seats. CR 603.3 (ruling 2024-11-08): a real {2}{G} 4/3 reach Spider
+# Spirit (Oracle id 6883e79e-0b4f-4fb8-aee3-a3905246a408) triggers whenever
+# another nontoken creature its controller controls dies to optionally reveal
+# from the top of the library until a creature card is revealed and put it into
+# hand. When it and another nontoken creature die simultaneously in combat,
+# its trigger still fires for the other creature, skipping two noncreature
+# cards to put the revealed creature card into hand.
+scenario real-std-dies-simultaneous-reveal-until-creature-6883e79e-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger dies simultaneous reveal combat multiplayer
+def "Stand-in Spider" oracle 6883e79e-0b4f-4fb8-aee3-a3905246a408
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+tape pick 2 0
+card p1 battlefield "Stand-in Spider" as @spid
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Wurm" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 library "Stand-in Bolt" as @skip1
+card p1 library "Stand-in Bolt" as @skip2
+card p1 library "Stand-in Bear" as @found
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @spid p2
+p1 attack @own p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b1 @spid
+p2 block @b2 @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spid graveyard
+zone @own graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @found hand
+known-to @found p2
+zone @skip1 library
+zone @skip2 library

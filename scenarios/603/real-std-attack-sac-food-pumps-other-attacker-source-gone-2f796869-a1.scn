@@ -1,0 +1,106 @@
+# CR 603.3, 113.7a (ruling 2024-11-08): a real {2}{G}{G} 3/3 Beast Peasant
+# (Oracle id 2f796869-7350-4886-b210-cb5b9cb3e78a) triggers on attack to
+# optionally sacrifice a Food so attacking creatures get +1/+1 and gain trample
+# until end of turn. Destroyed in response to its attack trigger, p1 still
+# sacrifices a non-token Food artifact creature (any Food artifact counts),
+# pumping the other attacker to 3/3 trample while a non-attacker stays 1/1.
+# Four seats.
+scenario real-std-attack-sac-food-pumps-other-attacker-source-gone-2f796869-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack sacrifice food trample
+def "Stand-in Beast" oracle 2f796869-7350-4886-b210-cb5b9cb3e78a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Food" oracle 10b8d4c7-7553-4d76-b643-d98b80701e13
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @beast
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Elf" as @elf tapped
+card p1 battlefield "Stand-in Food" as @food sick
+card p2 battlefield "Stand-in Bear" as @blk
+card p2 battlefield "Stand-in Swamp" as @s1
+card p2 battlefield "Stand-in Swamp" as @s2
+card p2 battlefield "Stand-in Swamp" as @s3
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @beast p2
+p1 attack @bear p2
+p1 attack done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @s1
+p2 activate @s2
+p2 activate @s3
+p2 cast @kill target @beast
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @beast graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @food
+
+[actions]
+p1 choose @food
+
+[expect]
+zone @food graveyard
+power @bear 3
+toughness @bear 3
+has-keyword @bear trample
+power @elf 1
+toughness @elf 1
+not-keyword @elf trample
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blk graveyard
+life p2 39
+zone @bear battlefield

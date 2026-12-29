@@ -1,0 +1,64 @@
+# Four seats. CR 603.3: a real {4}{B}{B} 5/4 flying Demon (Oracle id
+# 540693f3-985c-4a4a-945c-c957c5aad395) requires sacrificing a creature to cast
+# and triggers on entry so each opponent discards a card and loses 2 life while
+# its controller draws a card and gains 2 life. In a four-seat game where p2
+# has two cards, p3 has none, and p4 has one, p2 chooses one to discard, p3
+# skips discard but still loses 2 life, p4 discards their card, and p1 draws
+# one and gains 2 life.
+scenario real-std-etb-each-opp-discard-drain-540693f3-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb discard drain multiplayer
+def "Stand-in Demon" oracle 540693f3-985c-4a4a-945c-c957c5aad395
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Demon" as @dem
+card p1 battlefield "Stand-in Bear" as @sac
+card p2 hand "Stand-in Bear" as @p2a
+card p2 hand "Stand-in Bear" as @p2b
+card p4 hand "Stand-in Bear" as @p4a
+mana p1 {4}{B}{B}
+card p1 library "Stand-in Bear" as @top
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dem sacrifice @sac
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sac graveyard
+zone @dem battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2a
+
+[expect]
+zone @p2a graveyard
+zone @p2b hand
+zone @p4a graveyard
+zone @top hand
+life p1 42
+life p2 38
+life p3 38
+life p4 38

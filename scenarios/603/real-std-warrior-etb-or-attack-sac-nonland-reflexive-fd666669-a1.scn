@@ -1,0 +1,107 @@
+# Four seats. CR 603.3, 603.12, 113.7a: a real 3/3 trample legendary Human
+# Warrior (Oracle id fd666669-ad23-4e41-b78c-1cd7b82eb8b4) triggers on entry
+# or attack to optionally sacrifice a nonland permanent, firing a reflexive
+# trigger that puts a +1/+1 counter on each controlled creature. On entry a
+# Forest is not offered and p1 declines; on attack p1 sacrifices a Food, p2
+# bolts p1's Bear in response to the reflexive trigger, and the reflexive
+# trigger still gives the Warrior a +1/+1 counter for 4 trample damage to p2.
+scenario real-std-warrior-etb-or-attack-sac-nonland-reflexive-fd666669-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters-or-attacks sacrifice reflexive nonland multiplayer
+def "Stand-in Warrior" oracle fd666669-ad23-4e41-b78c-1cd7b82eb8b4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Food" oracle 1389c9fa-fec2-4212-a7aa-6dfb318dc202
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+card p1 hand "Stand-in Warrior" as @war
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Food" as @food
+card p1 battlefield "Stand-in Forest" as @for
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Mountain" as @mtn
+mana p1 {W}{B}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @war
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @food
+not-offered choose @for
+
+[actions]
+p1 choose done
+
+[expect]
+counter @war +1/+1 0
+counter @bear +1/+1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @war p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @food
+
+[expect]
+zone @food graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @mtn ability 0
+p2 cast @bolt
+p2 choose target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @war +1/+1 1
+power @war 4
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 36

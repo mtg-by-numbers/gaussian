@@ -1,0 +1,114 @@
+# Four seats. CR 603.3: a real {2}{G} Spacecraft artifact (Oracle id
+# b3f3d55c-a3f6-441b-a380-60c0734dc514) triggers on entering to let its
+# controller sacrifice a land or Lander and, if they do, search their library
+# for up to two basic land cards and put them onto the battlefield tapped.
+# Non-land creatures are not offered to sacrifice and nonbasic lands are not
+# offered in the search; sacrificing a land puts two basic lands onto the
+# battlefield tapped, while p2 declining to sacrifice searches zero lands.
+scenario real-std-spacecraft-etb-sac-land-two-basics-b3f3d55c-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb sacrifice-land search-two-basics
+def "Stand-in Craft" oracle b3f3d55c-a3f6-441b-a380-60c0734dc514
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Town" oracle 13fbd525-c9ee-4bd6-b269-94fb264024b6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Craft" as @c1
+card p1 battlefield "Stand-in Grove" as @g1
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Stand-in Grove" as @lib1
+card p1 library "Stand-in Grove" as @lib2
+card p1 library "Stand-in Town" as @town
+card p1 library "Filler Card" x 6
+card p2 hand "Stand-in Craft" as @c2
+card p2 battlefield "Stand-in Grove" as @g2a
+card p2 battlefield "Stand-in Grove" as @g2b
+card p2 battlefield "Stand-in Grove" as @g2c
+card p2 library "Filler Card" x 2
+card p2 library "Stand-in Grove" as @p2_lib
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}
+tape shuffle p1 1 2 3 4 5 6 7
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @g1
+not-offered choose @bear
+
+[actions]
+p1 choose @g1
+
+[expect]
+zone @g1 graveyard
+decision p1 choose
+offered choose @lib1
+offered choose @lib2
+not-offered choose @town
+
+[actions]
+p1 choose @lib1
+p1 choose @lib2
+
+[expect]
+zone @lib1 battlefield
+tapped @lib1
+zone @lib2 battlefield
+tapped @lib2
+zone @town library
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @g2a
+p2 activate @g2b
+p2 activate @g2c
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @g2a
+
+[actions]
+p2 choose done
+
+[expect]
+zone @g2a battlefield
+zone @p2_lib library

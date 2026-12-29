@@ -1,0 +1,91 @@
+# Four seats. CR 603.3, 603.5 (ruling 2024-09-20): a real {R} 2/1 legendary
+# creature (Oracle id 425d755b-7a15-423d-9640-494debc79dd9) triggers whenever a
+# creature its controller controls becomes blocked, allowing them to exile it
+# and play it from exile this turn. When two attackers are blocked by 2/2
+# blockers, exiling the first saves both it and its blocker from combat damage
+# and allows casting it from exile in main2 (not during combat), while
+# declining on the second lets both creatures trade in combat.
+scenario real-std-blocked-may-exile-play-turn-425d755b-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger blocked exile impulse multiplayer
+def "Stand-in Coward" oracle 425d755b-7a15-423d-9640-494debc79dd9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Coward" as @coward
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a1 p2
+p1 attack @a2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b1 @a1
+p2 block @b2 @a2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @a1 exile
+zone @a2 battlefield
+not-castable-impulse @a1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @b1 battlefield
+zone @a2 graveyard
+zone @b2 graveyard
+zone @a1 exile
+castable-impulse @a1
+
+[actions]
+p1 cast @a1 as impulse pay @g1 pay @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 battlefield

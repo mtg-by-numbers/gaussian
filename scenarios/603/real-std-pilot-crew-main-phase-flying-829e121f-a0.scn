@@ -1,0 +1,94 @@
+# Four seats. CR 603.3: a real {1}{W} 3/1 Kor Pilot (Oracle id
+# 829e121f-d2fa-40ef-afc7-9b2072a949d7) triggers whenever it saddles a Mount or
+# crews a Vehicle during its controller's main phase, granting that Mount or
+# Vehicle flying until end of turn. Crewing a Vehicle during p1's begin-combat
+# step does not trigger it and grants no flying; on p1's next main phase,
+# crewing the Vehicle does trigger onto the stack and grants flying until end
+# of turn, after which flying wears off on p2's turn.
+scenario real-std-pilot-crew-main-phase-flying-829e121f-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger crew vehicle flying
+def "Stand-in Pilot" oracle 829e121f-d2fa-40ef-afc7-9b2072a949d7
+def "Stand-in Vehicle" oracle 86d67952-19b8-4bb8-b7d7-b2751e86591c
+
+[setup]
+card p1 battlefield "Stand-in Pilot" as @pilot
+card p1 battlefield "Stand-in Vehicle" as @veh
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @veh
+p1 choose @pilot
+
+[expect]
+tapped @pilot
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @veh creature
+not-keyword @veh flying
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @veh
+p1 choose @pilot
+
+[expect]
+tapped @pilot
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @veh flying
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @veh creature
+has-keyword @veh flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @veh flying

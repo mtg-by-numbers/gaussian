@@ -1,0 +1,94 @@
+# CR 603.3, 608.2b: a real {2}{W} 3/2 Dwarf (Oracle id
+# 171150fb-dbe1-4a07-a7ac-5f45762a26b0) triggers on entry to optionally return
+# another target nonland permanent p1 controls to its owner's hand and scry 2
+# if they do. It cannot target itself, a land, or an opponent's creature; when
+# p2 destroys the target of copy 1 in response, the trigger fizzles without
+# scrying; copy 2 returns an artifact and scries 2. Four seats.
+scenario real-std-etb-bounce-other-nonland-fizzle-then-scry-171150fb-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters bounce scry fizzle
+def "Stand-in Knight" oracle 171150fb-dbe1-4a07-a7ac-5f45762a26b0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Knight" as @k1
+card p1 hand "Stand-in Knight" as @k2
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Ring" as @ring
+card p1 battlefield "Stand-in Wood" as @land
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Stand-in Wood" as @top3
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 hand "Stand-in Doom" as @kill
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{W}{W}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ally
+offered choose @ring
+not-offered choose @k1
+not-offered choose @land
+not-offered choose @foe
+
+[actions]
+p1 choose @ally
+p1 pass
+p2 cast @kill target @ally
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ally graveyard
+library p1 @top1 @top2
+
+[actions]
+p1 cast @k2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @ring
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @top1
+p1 choose done
+
+[expect]
+zone @ring hand
+library p1 @top2 @top3

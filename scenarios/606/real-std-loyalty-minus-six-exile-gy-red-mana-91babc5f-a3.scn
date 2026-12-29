@@ -1,0 +1,79 @@
+# Four seats. CR 606.2, 606.4 (ruling 2023-11-10): a real {3}{R}{W}
+# planeswalker (Oracle id 91babc5f-ebeb-4894-8c35-b0f60249cb80) has a -6
+# loyalty ability that exiles any number of target cards from its controller's
+# graveyard, adds {R} for each card exiled, and allows playing them this turn.
+# At loyalty 6, activating -6 offers only p1's graveyard cards (not p2's),
+# sends the planeswalker to the graveyard as a state-based action, exiles two
+# targeted cards to add {R}{R}, lets p1 cast the exiled instant with that red
+# mana, and leaves the uncast creature uncastable on p2's turn.
+scenario real-std-loyalty-minus-six-exile-gy-red-mana-91babc5f-a3
+cites 606.2 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle standard multiplayer planeswalker loyalty exile graveyard mana
+def "Stand-in Walker" oracle 91babc5f-ebeb-4894-8c35-b0f60249cb80
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 6
+card p1 graveyard "Stand-in Bolt" as @gy_bolt
+card p1 graveyard "Stand-in Bear" as @gy_bear
+card p2 graveyard "Stand-in Bolt" as @p2_gy
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @pw 2
+
+[actions]
+p1 activate @pw ability 2
+
+[expect]
+offered target @gy_bolt
+offered target @gy_bear
+not-offered target @p2_gy
+
+[actions]
+p1 choose target @gy_bolt
+p1 choose target @gy_bear
+
+[expect]
+zone @pw graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gy_bolt exile
+zone @gy_bear exile
+pool p1 2
+castable-impulse @gy_bolt
+
+[actions]
+p1 cast @gy_bolt as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+pool p1 1
+zone @gy_bolt graveyard
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-castable-impulse @gy_bear
+zone @gy_bear exile

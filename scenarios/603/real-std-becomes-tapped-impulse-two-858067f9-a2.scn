@@ -1,0 +1,80 @@
+# Four seats. CR 603.3 (ruling 2024-04-12): a real {3}{R}{G}{W} 4/5 legendary
+# creature (Oracle id 858067f9-eb1f-4569-9831-30441cba5f90) triggers whenever
+# it becomes tapped to exile the top two cards of its controller's library and
+# allow playing them this turn under normal timing rules. Attacking taps it and
+# exiles an instant and a creature: during combat the instant is castable from
+# exile while the creature is not; in main2 the creature becomes castable from
+# exile; left uncast until p2's turn, it is no longer castable from exile.
+scenario real-std-becomes-tapped-impulse-two-858067f9-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger becomes-tapped exile impulse
+def "Stand-in Rider" oracle 858067f9-eb1f-4569-9831-30441cba5f90
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @rider
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+card p1 library "Stand-in Bolt" as @ex_bolt
+card p1 library "Stand-in Bear" as @ex_bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+
+[expect]
+tapped @rider
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ex_bolt exile
+zone @ex_bear exile
+castable-impulse @ex_bolt
+not-castable-impulse @ex_bear
+
+[actions]
+p1 activate @r1
+p1 cast @ex_bolt as impulse target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ex_bolt graveyard
+life p3 37
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+castable-impulse @ex_bear
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-castable-impulse @ex_bear
+zone @ex_bear exile

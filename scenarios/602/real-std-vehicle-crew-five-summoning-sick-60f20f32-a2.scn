@@ -1,0 +1,60 @@
+# Four seats. CR 602.2b, 702.122a: a real {3} 6/5 Vehicle (Oracle id
+# 60f20f32-b6db-4ee7-a0aa-535647e6fcd5) has Crew 5. With only a 2/2 creature
+# on the battlefield, Crew 5 cannot be activated; after casting a summoning-sick
+# 6/4 creature, Crew 5 becomes offered and tapping that summoning-sick 6/4
+# turns the Vehicle into a 6/5 artifact creature until end of turn.
+scenario real-std-vehicle-crew-five-summoning-sick-60f20f32-a2
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated crew vehicle summoning-sickness multiplayer
+def "Stand-in Carriage" oracle 60f20f32-b6db-4ee7-a0aa-535647e6fcd5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 battlefield "Stand-in Carriage" as @veh
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Wurm" as @wurm
+mana p1 {5}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-type @veh creature
+not-offered activate @veh 1
+
+[actions]
+p1 cast @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @veh 1
+
+[actions]
+p1 activate @veh ability 1
+p1 choose @wurm
+p1 choose done
+
+[expect]
+tapped @wurm
+not-type @veh creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @veh creature
+power @veh 6
+toughness @veh 5

@@ -1,0 +1,77 @@
+# Four seats. CR 605.3b (ruling 2022-06-10): a real {2}{R} artifact (Oracle id
+# 651c967c-8f71-4eb5-b22f-545e55ea050e) taps to add {R}, granting haste until
+# end of turn if that mana is spent on a Dragon creature spell. Spending its
+# {R} on a Dragon creature gives it haste so it attacks immediately, whereas
+# spending a second copy's {R} on a non-Dragon creature leaves that creature
+# without haste and unable to attack.
+scenario real-std-dragon-orb-mana-haste-vs-nondragon-651c967c-a0
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana haste subtype dragon multiplayer
+def "Stand-in Orb" oracle 651c967c-8f71-4eb5-b22f-545e55ea050e
+def "Stand-in Dragon" oracle 52ec472e-a745-4e25-b9a7-8e1eb8873594
+def "Stand-in Bard" oracle 50c038a4-6546-4a15-a117-176849edaa3d
+
+[setup]
+card p1 battlefield "Stand-in Orb" as @orb1
+card p1 battlefield "Stand-in Orb" as @orb2
+card p1 hand "Stand-in Dragon" as @drg
+card p1 hand "Stand-in Bard" as @bard
+mana p1 {3}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @orb1 ability 0
+
+[expect]
+tapped @orb1
+stack 0
+pool p1 5
+
+[actions]
+p1 cast @drg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drg battlefield
+has-keyword @drg haste
+
+[actions]
+p1 activate @orb2 ability 0
+p1 cast @bard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bard battlefield
+not-keyword @bard haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @drg p2
+not-offered attack @bard p2
+
+[actions]
+p1 attack @drg p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 37

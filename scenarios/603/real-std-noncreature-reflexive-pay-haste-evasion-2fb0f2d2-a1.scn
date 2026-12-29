@@ -1,0 +1,101 @@
+# CR 603.3, 603.12: a real {1}{R} 2/2 haste Mutant Hero (Oracle id
+# 2fb0f2d2-ed1f-4181-91f2-684a71c34998) triggers when controller casts a
+# noncreature spell to optionally pay {1}; when paid, a reflexive trigger makes
+# target creature with haste unblockable this turn except by creatures with
+# haste. Casting a creature spell does not trigger it; casting a noncreature
+# spell triggers it, only the haste creature can be targeted (not a non-haste
+# ally), and opponent's non-haste blocker cannot block it. Four seats.
+scenario real-std-noncreature-reflexive-pay-haste-evasion-2fb0f2d2-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger noncreature reflexive haste unblockable
+def "Stand-in Hero" oracle 2fb0f2d2-ed1f-4181-91f2-684a71c34998
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Opt" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @hero sick
+card p1 hand "Stand-in Elf" as @elf
+card p1 hand "Stand-in Opt" as @opt
+card p1 library "Stand-in Wood" as @top
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Bear" as @blk
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{U}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @elf
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf battlefield
+
+[actions]
+p1 cast @opt
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @hero
+not-offered choose @elf
+
+[actions]
+p1 choose @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @top hand
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hero p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 38

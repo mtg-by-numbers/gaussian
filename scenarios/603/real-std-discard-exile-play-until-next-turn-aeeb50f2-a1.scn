@@ -1,0 +1,83 @@
+# Four seats. CR 603.3: a real {3}{B} 2/4 flying legendary Villain (Oracle id
+# aeeb50f2-8e02-4d40-a1dd-28b1c5c85c7e) triggers whenever its controller
+# discards a card to optionally exile that card from graveyard and allow
+# playing it until the end of their next turn. Discarding a burn spell via a
+# looter triggers it, exiling the burn spell; left uncast on turn 1, it remains
+# castable from exile on p1's next turn and deals 3 damage to p2.
+scenario real-std-discard-exile-play-until-next-turn-aeeb50f2-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger discard exile impulse next-turn
+def "Stand-in Doctor" oracle aeeb50f2-8e02-4d40-a1dd-28b1c5c85c7e
+def "Stand-in Looter" oracle a680d1ab-99f2-43d0-b289-5fdba4083d03
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Doctor" as @doc
+card p1 battlefield "Stand-in Looter" as @wiz
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @wiz ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bolt
+
+[expect]
+zone @bolt graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @bolt exile
+castable-impulse @bolt
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+castable-impulse @bolt
+
+[actions]
+p1 activate @r1
+p1 cast @bolt as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @bolt graveyard

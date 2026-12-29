@@ -1,0 +1,75 @@
+# CR 301.5, 702.6a, 608.2b: a real {7} Equipment (Oracle id
+# 0dc4bf39-67d6-44e5-8993-dd18b20cfdee) has Equip {7} and grants equipped
+# creature +7/+7. Equip is not offered on p2's turn or with only 6 mana; with
+# 7 mana on p1's main phase it targets only p1's creature (not p2's) and buffs
+# it to 9/9, and a fizzled re-equip leaves it attached to the first creature.
+# Four seats.
+scenario real-std-equip-seven-cost-and-fizzle-stays-attached-0dc4bf39-a2
+cites 301.5
+source cr-rule 301.5
+seats 4
+format commander
+tag oracle multiplayer equip attach fizzle
+def "Stand-in Sword" oracle 0dc4bf39-67d6-44e5-8993-dd18b20cfdee
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Sword" as @sword
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 hand "Stand-in Doom" as @kill
+card p2 battlefield "Stand-in Fen" as @f1
+card p2 battlefield "Stand-in Fen" as @f2
+card p2 battlefield "Stand-in Fen" as @f3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {14}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @sword 0
+
+[actions]
+p1 activate @sword ability 0
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @foe
+
+[actions]
+p1 choose @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @sword @a1
+power @a1 9
+toughness @a1 9
+
+[actions]
+p1 activate @sword ability 0 target @a2
+p1 pass
+p2 cast @kill target @a2 pay @f1 pay @f2 pay @f3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a2 graveyard
+attached @sword @a1
+power @a1 9
+toughness @a1 9

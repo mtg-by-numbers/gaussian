@@ -1,0 +1,108 @@
+# Four seats. CR 602.1c, 608.2b (ruling 2023-11-10): a real transform Bat
+# God's back-face Land (Oracle id fcdfe9d5-2743-4d3e-ab57-bf0f96beaa15) can
+# pay {2}{B} and tap as a sorcery to transform only if a player has one or
+# fewer cards in hand, and resolves even if every player has two or more cards
+# on resolution. With all seats holding 2+ cards it is not offered; after p1
+# casts down to 1 card it activates, then in response p1 sacrifices a Food to
+# draw back up to 2 cards so every player holds 2+ cards, yet the land still
+# transforms back into the 4/4 Bat God.
+scenario real-std-bat-god-back-land-transform-opp-draws-in-response-fcdfe9d5-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated transform back-face condition sorcery-speed multiplayer
+def "Stand-in God" oracle fcdfe9d5-2743-4d3e-ab57-bf0f96beaa15
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Food" oracle 1389c9fa-fec2-4212-a7aa-6dfb318dc202
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Stand-in God" as @god
+card p1 battlefield "Stand-in Food" as @food
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Plains" as @p1l
+card p1 battlefield "Stand-in Plains" as @p2l
+card p1 battlefield "Stand-in Plains" as @p3l
+card p1 battlefield "Stand-in Plains" as @p4l
+card p1 battlefield "Stand-in Mountain" as @mtn
+card p1 hand "Stand-in Murder" as @murd
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 hand "Filler Card" x 2
+card p3 hand "Filler Card" x 2
+card p4 hand "Filler Card" x 2
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @murd
+p1 choose target @god
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @s1 ability 0
+p1 activate @p1l ability 0
+p1 activate @p2l ability 0
+p1 activate @p3l ability 0
+p1 activate @p4l ability 0
+p1 activate @mtn ability 0
+
+[expect]
+untapped @god
+has-type @god land
+count p1 hand 2
+count p2 hand 3
+count p3 hand 3
+count p4 hand 3
+not-offered activate @god 1
+
+[actions]
+p1 cast @bolt
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+offered activate @god 1
+
+[actions]
+p1 activate @god ability 1
+p1 activate @food ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @god creature
+power @god 4
+toughness @god 4

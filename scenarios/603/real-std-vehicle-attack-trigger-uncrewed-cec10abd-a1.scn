@@ -1,0 +1,73 @@
+# Four seats. CR 603.3 (ruling 2025-02-07): a real 3/3 Vehicle (Oracle id
+# cec10abd-2a2d-4d89-9ecc-ea50c2ac1538) triggers whenever its controller attacks
+# to draw a card then discard a card. While uncrewed (not a creature), attacking
+# with two Bears triggers it exactly once, drawing and discarding one card;
+# when an opponent attacks on their turn, it does not trigger.
+scenario real-std-vehicle-attack-trigger-uncrewed-cec10abd-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger attack vehicle loot multiplayer
+def "Stand-in Vehicle" oracle cec10abd-2a2d-4d89-9ecc-ea50c2ac1538
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Vehicle" as @veh
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Bear" as @keep
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @keep
+
+[expect]
+zone @keep graveyard
+zone @d1 hand
+zone @d2 library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @foe p3
+
+[expect]
+count p1 stack 0
+zone @d2 library

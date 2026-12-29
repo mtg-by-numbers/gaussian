@@ -1,0 +1,71 @@
+# CR 614.12 (ruling 2025-04-04): a real {2}{W}{B} enchantment (Oracle id
+# 228d3307-69a9-45ce-a610-77754ed50877) chooses between two words as it enters:
+# word 0 puts a +1/+1 counter on each creature p1 controls at end step, while
+# word 1 triggers at end step only if a creature died under p1's control. Copy
+# 1 chooses word 1 with no death (no end-step trigger); copy 2 chooses word 0
+# and puts a +1/+1 counter on p1's creature (not p2's). Four seats.
+scenario real-std-siege-choose-word-abzan-vs-mardu-no-death-228d3307-a0
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle multiplayer replacement choose-word counters
+def "Stand-in Siege" oracle 228d3307-69a9-45ce-a610-77754ed50877
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Siege" as @s1
+card p1 hand "Stand-in Siege" as @s2
+card p1 battlefield "Stand-in Bear" as @ally sick
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{W}{W}{B}{B}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+chosen-word @s1 1
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+chosen-word @s2 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ally +1/+1 1
+counter @foe +1/+1 0
+zone @foe battlefield

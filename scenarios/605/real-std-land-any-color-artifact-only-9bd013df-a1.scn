@@ -1,0 +1,92 @@
+# Four seats. CR 605.3b, 117.1d: a real land (Oracle id
+# 9bd013df-ad75-4099-940b-1765c58faf26) taps without using the stack to add
+# one mana of any color spendable only to cast an artifact spell. p1 taps it
+# for {W} (ability 1) so a {W} artifact becomes castable while a {W}
+# nonartifact does not, then casts the {W} artifact; on p2's turn p2 taps a
+# second copy for {R} (ability 4) alongside a colorless source to cast a {1}{R}
+# artifact while a {R} instant stays uncastable.
+scenario real-std-land-any-color-artifact-only-9bd013df-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer land mana-ability restricted artifact-only
+def "Stand-in Foundry" oracle 9bd013df-ad75-4099-940b-1765c58faf26
+def "Stand-in Haunch" oracle 85fdfa3c-4912-496a-bbcb-1ae13a34e917
+def "Stand-in Core" oracle 86e0e718-82b5-4c99-9837-1b4d8729a27e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Stand-in Foundry" as @f1
+card p1 hand "Stand-in Haunch" as @w_art
+card p1 hand "Stand-in Elf" as @g_crea
+card p2 battlefield "Stand-in Foundry" as @f2
+card p2 battlefield "Stand-in Foundry" as @f2_c
+card p2 hand "Stand-in Core" as @r_art
+card p2 hand "Stand-in Bolt" as @r_inst
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @f1 1
+
+[actions]
+p1 activate @f1 ability 1
+
+[expect]
+tapped @f1
+count p1 stack 0
+pool p1 1
+castable @w_art
+not-castable @g_crea
+not-offered activate @f1 1
+
+[actions]
+p1 cast @w_art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w_art battlefield
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @f2 ability 4
+
+[expect]
+tapped @f2
+count p2 stack 0
+pool p2 1
+not-castable @r_inst
+
+[actions]
+p2 activate @f2_c ability 0
+
+[expect]
+pool p2 2
+castable @r_art
+not-castable @r_inst
+
+[actions]
+p2 cast @r_art
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose done
+
+[expect]
+zone @r_art battlefield
+pool p2 0

@@ -1,0 +1,90 @@
+# Four seats. CR 603.3, 122.1a (ruling 2026-10-07): a real {2}{W} 3/3
+# legendary artifact Officer (Oracle id b572be16-ad13-4f9f-bcf6-085f81e5292c)
+# triggers whenever its controller attacks while creatures they control have
+# total power 8 or greater to put a +1/+1 counter on target creature, and does
+# not recheck total power on resolution. Under p1 with total power 5 attacking
+# does not trigger; under p2 with total power 8 (3/3 plus 5/1), attacking
+# triggers and still puts the +1/+1 counter even after p1 kills the 5/1 in
+# response so total power falls to 3.
+scenario real-std-attack-power-eight-no-recheck-counter-b572be16-a0
+cites 603.3 122.1a
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger attack total-power-8 no-intervening-if
+def "Stand-in Officer" oracle b572be16-ad13-4f9f-bcf6-085f81e5292c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Officer" as @off1
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Officer" as @off2
+card p2 battlefield "Stand-in Croc" as @croc
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @off1 p3
+p1 attack done
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @off2 p4
+p2 attack done
+
+[expect]
+decision p2 choose
+offered target @off2
+
+[actions]
+p2 choose target @off2
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r1
+p1 cast @bolt target @croc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @croc graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @off2 +1/+1 1
+power @off2 4
+toughness @off2 4

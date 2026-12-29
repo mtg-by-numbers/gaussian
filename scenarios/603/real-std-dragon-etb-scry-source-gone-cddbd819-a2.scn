@@ -1,0 +1,75 @@
+# Four seats. CR 603.3, 701.18a: a real 4/6 Dragon with ward {2} (Oracle id
+# cddbd819-4895-4712-b44b-d6b51f3d8646) triggers on entry to scry 2. In response
+# to the trigger, p2 targets the Dragon with removal, pays the ward {2} cost so
+# the removal resolves and destroys the Dragon; with its source gone, the scry
+# 2 trigger still resolves, bottoming one card and leaving the second on top.
+scenario real-std-dragon-etb-scry-source-gone-cddbd819-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters scry ward source-gone multiplayer
+def "Stand-in Dragon" oracle cddbd819-4895-4712-b44b-d6b51f3d8646
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Dragon" as @drag
+card p2 hand "Stand-in Murder" as @murd
+mana p1 {4}{U}{U}
+mana p2 {3}{B}{B}
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Bolt" as @c2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drag
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drag battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @murd
+p2 choose target @drag
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drag graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c1
+p1 choose done
+
+[expect]
+library p1 @c2
+count p1 stack 0

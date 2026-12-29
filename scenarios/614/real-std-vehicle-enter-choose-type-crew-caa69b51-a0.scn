@@ -1,0 +1,62 @@
+# Four seats. CR 614.1, 614.1c: a real 4/4 Vehicle (Oracle id
+# caa69b51-1efd-4d0e-803b-914a83ccb836) chooses a creature type as it enters
+# without using the stack, adds that type to controlled Vehicle creatures, and
+# gives other controlled creatures of that type +1/+1. Choosing Bear buffs a
+# controlled Bear to 3/3 (leaving an opponent's Bear 2/2), and crewing the
+# Vehicle with that Bear makes it a Bear while keeping it 4/4 rather than
+# buffing itself.
+scenario real-std-vehicle-enter-choose-type-crew-caa69b51-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle replacement choose-type vehicle crew multiplayer
+def "Stand-in Vehicle" oracle caa69b51-1efd-4d0e-803b-914a83ccb836
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Vehicle" as @veh
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veh
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Bear
+
+[expect]
+zone @veh battlefield
+chosen-type @veh Bear
+count p1 stack 0
+power @ally 3
+toughness @ally 3
+power @foe 2
+toughness @foe 2
+
+[actions]
+p1 activate @veh ability 0
+p1 choose @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @veh Bear
+power @veh 4
+toughness @veh 4

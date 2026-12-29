@@ -1,0 +1,83 @@
+# Four seats. CR 603.3, 122.1a: a real {1}{B}{G} 2/3 trample creature (Oracle
+# id b8ecddf7-ba89-40dd-9f63-5bad27dd850d) triggers whenever its controller
+# gains life to put a +1/+1 counter on itself. An opponent gaining life does
+# not trigger it; two separate lifegain spells by its controller on the same
+# turn trigger twice and put two +1/+1 counters on it (becoming 4/5).
+scenario real-std-ape-lifegain-twice-counters-b8ecddf7-a1
+cites 603.3 122.1a
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger lifegain multiple-triggers counters
+def "Stand-in Ape" oracle b8ecddf7-ba89-40dd-9f63-5bad27dd850d
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Ape" as @ape
+card p1 hand "Stand-in Balm" as @b1
+card p1 hand "Stand-in Balm" as @b2
+card p2 battlefield "Stand-in Plains" as @w1
+card p2 battlefield "Stand-in Plains" as @w2
+card p2 hand "Stand-in Balm" as @opp_balm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @w1
+p2 activate @w2
+p2 cast @opp_balm
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 45
+stack 0
+counter @ape +1/+1 0
+
+[actions]
+p1 cast @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ape +1/+1 1
+power @ape 3
+toughness @ape 4
+
+[actions]
+p1 cast @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 50
+counter @ape +1/+1 2
+power @ape 4
+toughness @ape 5

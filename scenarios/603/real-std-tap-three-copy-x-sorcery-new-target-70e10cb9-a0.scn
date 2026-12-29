@@ -1,0 +1,66 @@
+# Four seats. CR 603.3 (ruling 2026-03-20): a real {R}{W} 2/2 legendary Djinn
+# Sorcerer (Oracle id 70e10cb9-ae27-4dba-9a0d-34a78f924774) triggers whenever
+# its controller casts an instant or sorcery spell to optionally tap three
+# untapped creatures they control and copy that spell with optional new
+# targets. Casting an {X}{R} burn sorcery with X=2 targeting p2 and tapping
+# three creatures (including a summoning-sick one) copies the spell with the
+# same X=2 onto new target p3, dealing 2 damage to both p2 and p3.
+scenario real-std-tap-three-copy-x-sorcery-new-target-70e10cb9-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger cast copy x-cost tap-cost multiplayer
+def "Stand-in Djinn" oracle 70e10cb9-ae27-4dba-9a0d-34a78f924774
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blaze" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+
+[setup]
+card p1 battlefield "Stand-in Djinn" as @dj sick
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 hand "Stand-in Blaze" as @blaze
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @blaze x 2 target p2
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @dj
+p1 choose @b1
+p1 choose @b2
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @dj
+tapped @b1
+tapped @b2
+life p2 38
+life p3 38

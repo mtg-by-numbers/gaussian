@@ -1,0 +1,73 @@
+# Four seats. CR 603.3 (ruling 2025-04-04): a real 5/5 Snake Ranger (Oracle id
+# f780d6f6-540b-4773-8a48-e56e95c2d39e) triggers on entry to optionally mill
+# cards equal to the number of lands its controller controls. Controlling three
+# Forests (while p2 also controls two Forests), accepting on the first copy
+# mills exactly 3 cards; declining on a second copy leaves the library intact.
+scenario real-std-snake-etb-mill-by-lands-decline-f780d6f6-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters optional mill lands multiplayer
+def "Stand-in Snake" oracle f780d6f6-540b-4773-8a48-e56e95c2d39e
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Snake" as @s1
+card p1 hand "Stand-in Snake" as @s2
+card p1 battlefield "Stand-in Wood" as @w1 tapped
+card p1 battlefield "Stand-in Wood" as @w2 tapped
+card p1 battlefield "Stand-in Wood" as @w3 tapped
+card p2 battlefield "Stand-in Wood" as @p2w1
+card p2 battlefield "Stand-in Wood" as @p2w2
+mana p1 {4}{G}{G}{G}{G}
+card p1 library "Stand-in Wood" as @m1
+card p1 library "Stand-in Wood" as @m2
+card p1 library "Stand-in Wood" as @m3
+card p1 library "Stand-in Wood" as @m4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @m1 graveyard
+zone @m2 graveyard
+zone @m3 graveyard
+zone @m4 library
+count p1 graveyard 3
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+zone @m4 library
+count p1 graveyard 3

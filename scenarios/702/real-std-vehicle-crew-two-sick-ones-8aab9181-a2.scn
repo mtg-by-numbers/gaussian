@@ -1,0 +1,75 @@
+# Four seats. CR 702.122b, 602.2: a real {2}{U} 4/4 flying Vehicle (Oracle id
+# 8aab9181-c306-471a-8061-9a7a7654dab5) has Crew 2. With only one 1/1 creature
+# on p1's side, Crew 2 is not offered; after casting a second 1/1 creature
+# (which is summoning sick), tapping both 1/1 creatures pays Crew 2 and puts
+# the ability on the stack before animating the Vehicle into a 4/4 flying
+# artifact creature until end of turn, reverting on p2's turn.
+scenario real-std-vehicle-crew-two-sick-ones-8aab9181-a2
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag oracle standard multiplayer crew vehicle activated
+def "Stand-in Ship" oracle 8aab9181-c306-471a-8061-9a7a7654dab5
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Stand-in Ship" as @ship
+card p1 battlefield "Stand-in Elf" as @e1
+card p1 hand "Stand-in Elf" as @e2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[expect]
+not-type @ship creature
+not-offered activate @ship 0
+
+[actions]
+p1 cast @e2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @ship 0
+
+[actions]
+p1 activate @ship ability 0
+p1 choose @e1
+p1 choose @e2
+
+[expect]
+tapped @e1
+tapped @e2
+stack 1
+not-type @ship creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @ship creature
+power @ship 4
+toughness @ship 4
+has-keyword @ship flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-type @ship creature

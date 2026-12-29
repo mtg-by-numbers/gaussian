@@ -1,0 +1,82 @@
+# Four seats. CR 606.2, 606.4 (rulings 2023-11-10): a real {3}{R}{W} loyalty-4
+# planeswalker (Oracle id 91babc5f-ebeb-4894-8c35-b0f60249cb80) has a -3
+# loyalty ability that discovers 4. With a land and a mana-value-6 artifact on
+# top of library above a mana-value-3 creature, activating -3 drops loyalty to
+# 1 (making -3 no longer offered), exiles past the land and mana-value-6 card
+# to hit the mana-value-3 creature, and casts it from exile without paying its
+# mana cost (triggering the planeswalker's cast-from-exile drain for 2 to each
+# opponent and +2 life to p1).
+scenario real-std-loyalty-minus-three-discover-four-91babc5f-a2
+cites 606.2 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle standard multiplayer planeswalker loyalty discover exile
+def "Stand-in Walker" oracle 91babc5f-ebeb-4894-8c35-b0f60249cb80
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in BigArt" oracle 04ea21b3-084b-4746-9b49-99b6ef4f0885
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+tape pick 2 0
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 4
+card p1 library "Stand-in Wood" as @skip_land
+card p1 library "Stand-in BigArt" as @skip_mv6
+card p1 library "Stand-in Centaur" as @hit_mv3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @pw 1
+
+[actions]
+p1 activate @pw ability 1
+
+[expect]
+loyalty @pw 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @hit_mv3 stack
+zone @skip_land library
+zone @skip_mv6 library
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 38
+life p3 38
+life p4 38
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hit_mv3 battlefield
+not-offered activate @pw 1

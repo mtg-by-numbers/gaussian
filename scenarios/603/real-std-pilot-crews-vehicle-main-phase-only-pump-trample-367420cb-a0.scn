@@ -1,0 +1,69 @@
+# CR 603.3, 702.122a: a real {3}{R} 3/3 Minotaur Pilot (Oracle id
+# 367420cb-e77b-4d0c-9a83-0deee28f6d36) triggers whenever it saddles a Mount or
+# crews a Vehicle during p1's main phase to give that Mount or Vehicle +2/+0
+# and trample until end of turn. Crewing a 4/3 Vehicle on p2's main phase does
+# not trigger it; crewing on p1's main phase triggers it, making the Vehicle
+# 6/3 with trample. Four seats.
+scenario real-std-pilot-crews-vehicle-main-phase-only-pump-trample-367420cb-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger crew vehicle main-phase trample
+def "Stand-in Pilot" oracle 367420cb-e77b-4d0c-9a83-0deee28f6d36
+def "Stand-in Veh" oracle 3284010f-aeb2-493e-9252-3b953a192a94
+
+[setup]
+card p1 battlefield "Stand-in Pilot" as @pilot
+card p1 battlefield "Stand-in Veh" as @veh
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @veh ability 0
+p1 choose @pilot
+
+[expect]
+tapped @pilot
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @veh 4
+toughness @veh 3
+not-keyword @veh trample
+
+[actions]
+p2 pass-to p1 main1
+p1 activate @veh ability 0
+p1 choose @pilot
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @veh 6
+toughness @veh 3
+has-keyword @veh trample

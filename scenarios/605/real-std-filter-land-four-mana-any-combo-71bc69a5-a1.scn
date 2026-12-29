@@ -1,0 +1,60 @@
+# Four seats. CR 605.3b: a real colourless land (Oracle id
+# 71bc69a5-7cec-4abd-b97d-13f8e1f9afac) pays {4} and taps to add four mana in
+# any combination of colours without using the stack. Filtering {4} colourless
+# into {W}, {U}, {B}, {R} leaves the stack empty and enables casting a four-mana
+# {1}{R}{W}{B} Dragon while refusing activation when another seat has zero mana.
+scenario real-std-filter-land-four-mana-any-combo-71bc69a5-a1
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana filter-land any-combination multiplayer
+def "Stand-in Well" oracle 71bc69a5-7cec-4abd-b97d-13f8e1f9afac
+def "Stand-in Dragon" oracle 66290104-ac65-4eb5-bf00-89b944249e07
+
+[setup]
+card p1 battlefield "Stand-in Well" as @w1
+card p1 hand "Stand-in Dragon" as @drg
+card p2 battlefield "Stand-in Well" as @w2
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @w1 1
+castable @drg
+
+[actions]
+p1 activate @w1 ability 1
+p1 choose 0
+p1 choose 1
+p1 choose 2
+p1 choose 3
+
+[expect]
+tapped @w1
+stack 0
+pool p1 4
+castable @drg
+
+[actions]
+p1 cast @drg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drg battlefield
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+offered activate @w2 0
+not-offered activate @w2 1

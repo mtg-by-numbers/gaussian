@@ -1,0 +1,95 @@
+# Four seats. CR 603.4, 603.3 (ruling 2025-06-06): a real {4}{U} 5/3 flying
+# legendary Vehicle (Oracle id a09d9754-a321-4018-a237-e613e915b642) triggers
+# whenever its controller casts a noncreature spell if at least four mana was
+# spent to cast it, becoming an artifact creature until end of turn before the
+# spell resolves. A 4-mana creature spell does not trigger it; a 3-mana
+# noncreature artifact does not trigger it; a 4-mana noncreature artifact
+# triggers it above the spell, animating the Vehicle into a 5/3 flying creature
+# that reverts on p2's turn.
+scenario real-std-vehicle-noncreature-four-mana-animate-a09d9754-a1
+cites 603.4 603.3
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle standard multiplayer trigger intervening-if vehicle animate
+def "Stand-in Ship" oracle a09d9754-a321-4018-a237-e613e915b642
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+def "Stand-in Art3" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+def "Stand-in Art4" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+
+[setup]
+card p1 battlefield "Stand-in Ship" as @ship
+card p1 hand "Stand-in Croc" as @crea4
+card p1 hand "Stand-in Art3" as @art3
+card p1 hand "Stand-in Art4" as @art4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {10}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @crea4
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-type @ship creature
+
+[actions]
+p1 cast @art3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-type @ship creature
+
+[actions]
+p1 cast @art4
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @ship creature
+power @ship 5
+toughness @ship 3
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-type @ship creature

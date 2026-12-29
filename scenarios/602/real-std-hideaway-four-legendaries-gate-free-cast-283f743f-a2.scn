@@ -1,0 +1,95 @@
+# CR 602.1c, 702.75a: a real Hideaway 4 Town land (Oracle id
+# 283f743f-6e79-49de-b7ed-08e6ffb64cc6) activates for {2}, {T} to let p1 play
+# the exiled card without paying its mana cost if p1 controls four or more
+# legendary creatures. With only three legendary creatures, activating resolves
+# with the exiled Dragon still in exile; after a fourth legendary creature
+# enters, activating on p1's next turn casts the 8-mana Dragon for free. Four
+# seats.
+scenario real-std-hideaway-four-legendaries-gate-free-cast-283f743f-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated hideaway legendary free-cast
+def "Stand-in Town" oracle 283f743f-6e79-49de-b7ed-08e6ffb64cc6
+def "Stand-in Dragon" oracle 1c995c80-3301-409b-822b-9297aa260823
+def "Stand-in Knight" oracle 176f5ba8-6e7b-4234-a298-b6164f51656f
+def "Stand-in Detective" oracle 1c371003-e4f0-4d7c-b021-273176772f97
+def "Stand-in Turtle" oracle 1939679b-ea2e-4a75-b3ce-d7af68437484
+def "Stand-in Bard" oracle 0d420e41-43e9-41d6-832c-5a9f410c994e
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape pick 3 0
+tape pick 2 0
+card p1 hand "Stand-in Town" as @town
+card p1 battlefield "Stand-in Knight" as @l1 tapped
+card p1 battlefield "Stand-in Detective" as @l2 tapped
+card p1 battlefield "Stand-in Turtle" as @l3 tapped
+card p1 hand "Stand-in Bard" as @l4
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 library "Stand-in Dragon" as @drag
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {5}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @town
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @drag
+
+[expect]
+zone @drag exile
+offered activate @town 1
+
+[actions]
+p1 activate @town ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drag exile
+
+[actions]
+p1 cast @l4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @w1
+p1 activate @w2
+p1 activate @town ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @drag
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drag battlefield

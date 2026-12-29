@@ -1,0 +1,89 @@
+# Four seats. CR 603.3, 603.5: a real {1}{R} artifact (Oracle id
+# 86e0e718-82b5-4c99-9837-1b4d8729a27e) triggers on entering to optionally
+# discard a card and draw two cards if a card was discarded. When p1 casts a
+# first copy and chooses to discard a card, p1 draws two cards; when p1 casts a
+# second copy and declines to discard, no card is discarded and none is drawn.
+scenario real-std-etb-may-discard-draw-two-86e0e718-a0
+cites 603.3 603.5
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb optional discard draw
+def "Stand-in Core" oracle 86e0e718-82b5-4c99-9837-1b4d8729a27e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Core" as @c1
+card p1 hand "Stand-in Core" as @c2
+card p1 hand "Stand-in Bear" as @disc
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @disc
+offered choose done
+
+[actions]
+p1 choose @disc
+
+[expect]
+zone @disc graveyard
+zone @d1 hand
+zone @d2 hand
+zone @d3 library
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @d1 hand
+zone @d2 hand
+zone @d3 library
+count p1 graveyard 1

@@ -1,0 +1,113 @@
+# Four seats. CR 603.3: a real {4}{R} 4/5 reach trample red creature (Oracle id
+# bd4ab393-9538-4230-b2a1-bc77099481c9) triggers on entering to attach target
+# Equipment its controller controls to up to one target creature they control.
+# Under p1 it moves an attached +2/+2 Equipment off an ally onto itself
+# (excluding p2's Equipment and creature); under p2 choosing zero creatures
+# leaves p2's Equipment unattached.
+scenario real-std-dwarf-etb-attach-equipment-up-to-one-bd4ab393-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb attach-equipment up-to-one
+def "Stand-in Forger" oracle bd4ab393-9538-4230-b2a1-bc77099481c9
+def "Stand-in Blade" oracle b3a80545-9a8a-46b2-9d8c-b0d66fb68a5d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Forger" as @d1
+card p1 battlefield "Stand-in Blade" as @eq1
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 hand "Stand-in Forger" as @d2
+card p2 battlefield "Stand-in Blade" as @eq2
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 battlefield "Stand-in Peak" as @r2
+card p2 battlefield "Stand-in Peak" as @r3
+card p2 battlefield "Stand-in Peak" as @r4
+card p2 battlefield "Stand-in Peak" as @r5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @eq1 ability 0 target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq1 @ally
+power @ally 4
+
+[actions]
+p1 cast @d1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d1 battlefield
+decision p1 choose
+offered target @eq1
+not-offered target @eq2
+
+[actions]
+p1 choose target @eq1
+
+[expect]
+decision p1 choose
+offered target @d1
+offered target @ally
+not-offered target @foe
+
+[actions]
+p1 choose target @d1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq1 @d1
+power @ally 2
+power @d1 6
+toughness @d1 7
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @r1
+p2 activate @r2
+p2 activate @r3
+p2 activate @r4
+p2 activate @r5
+p2 cast @d2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose target @eq2
+p2 choose done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @d2 battlefield
+power @d2 4
+toughness @d2 5
+power @foe 2

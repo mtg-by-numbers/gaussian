@@ -1,0 +1,67 @@
+# Four seats. CR 603.3, 113.7a: a real {3}{B} 4/3 Vehicle (Oracle id
+# 6b2ffdb8-3681-4d64-ac03-8c860082e60e) triggers on entry so each opponent
+# discards a card. When p2 destroys the Vehicle in response to the trigger,
+# the trigger still resolves: p2 chooses one of two cards to discard, p3 with
+# an empty hand is skipped, p4 discards their lone card, and p1 keeps hand.
+scenario real-std-vehicle-etb-each-opponent-discards-6b2ffdb8-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb vehicle discard source-gone multiplayer
+def "Stand-in Hearse" oracle 6b2ffdb8-3681-4d64-ac03-8c860082e60e
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Hearse" as @veh
+card p1 hand "Stand-in Bear" as @p1keep
+card p2 hand "Stand-in Shatter" as @shat
+card p2 hand "Stand-in Bear" as @p2a
+card p2 hand "Stand-in Bear" as @p2b
+card p4 hand "Stand-in Bear" as @p4a
+mana p1 {3}{B}
+mana p2 {1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veh
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @shat target @veh
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @veh graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2a
+
+[expect]
+zone @p1keep hand
+zone @p2a graveyard
+zone @p2b hand
+zone @p4a graveyard
+count p3 hand 0
+count p4 hand 0

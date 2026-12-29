@@ -1,0 +1,57 @@
+# CR 614.12: a real land (Oracle id 27d5b2eb-94fe-45fb-806c-354044de7ba5) enters
+# tapped and chooses a color as it enters, then taps for mana of the chosen
+# color. Choosing blue enters tapped with blue recorded so it cannot tap that
+# turn; after untapping on p1's next turn, tapping it adds {U}, enabling a {U}
+# instant while leaving a {R} instant uncastable. Four seats.
+scenario real-std-land-enters-tapped-choose-color-mana-27d5b2eb-a0
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle multiplayer replacement land choose-color tapped
+def "Stand-in Land" oracle 27d5b2eb-94fe-45fb-806c-354044de7ba5
+def "Stand-in Opt" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Land" as @land
+card p1 hand "Stand-in Opt" as @opt
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose U
+
+[expect]
+zone @land battlefield
+tapped @land
+chosen-colour @land U
+not-offered activate @land 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+untapped @land
+offered activate @land 0
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+tapped @land
+pool p1 1
+castable @opt
+not-castable @bolt

@@ -1,0 +1,85 @@
+# CR 603.3, 700.4: a real {3}{G} 4/4 reach Sloth (Oracle id
+# 2970d09b-4bef-468e-8de5-f994c820ccc0) triggers when it dies to create two 1/1
+# Pest tokens that gain 1 life whenever they attack. On p2's turn, exiling copy
+# 1 does not trigger it while destroying copy 2 creates two Pests; on p1's next
+# combat both Pests attack p2, gaining 2 life and dealing 2 damage. Four seats.
+scenario real-std-dies-two-attack-lifegain-pests-not-exile-2970d09b-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger dies token lifegain
+def "Stand-in Sloth" oracle 2970d09b-4bef-468e-8de5-f994c820ccc0
+def "Stand-in Exile" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Sloth" as @s1
+card p1 battlefield "Stand-in Sloth" as @s2
+card p2 hand "Stand-in Exile" as @ex
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {W}{1}{B}{B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @ex target @s1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s1 exile
+count p1 stack 0
+life p1 44
+
+[actions]
+p2 cast @kill target @s2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s2 graveyard
+token @t1 "1/1 Pest"
+token @t2 "1/1 Pest"
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t2 p2
+p1 attack @t1 p2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 46
+life p2 38

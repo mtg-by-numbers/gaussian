@@ -1,0 +1,81 @@
+# Four seats. CR 603.3 (ruling 2017-09-29): a real {5}{R}{G}{W} 7/6 vigilance
+# trample haste Dinosaur Avatar (Oracle id a311daab-40dc-4433-9ed8-feab7c558bbf)
+# triggers on dealing combat damage to a player to reveal that many cards from
+# top of library, put any number of Dinosaur creature cards among them onto the
+# battlefield, and bottom the rest randomly. Trampling over a 2/2 blocker for 5
+# damage when p1 has only 4 cards in library reveals all 4 without losing,
+# offers only the two Dinosaurs (not a Bear or a land), puts one Dinosaur onto
+# the battlefield, and bottoms the rest.
+scenario real-std-dino-trample-combat-damage-reveal-dinos-a311daab-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger combat-damage trample dinosaur
+def "Stand-in Avatar" oracle a311daab-40dc-4433-9ed8-feab7c558bbf
+def "Stand-in Dino" oracle 20e65887-c68c-4dc0-b74b-9ce093f40b06
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape pick 3 0
+tape pick 2 0
+card p1 battlefield "Stand-in Avatar" as @boss
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 library "Stand-in Dino" as @d1
+card p1 library "Stand-in Bear" as @non_d
+card p1 library "Stand-in Dino" as @d2
+card p1 library "Stand-in Wood" as @land
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @boss p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blocker @boss
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+zone @blocker graveyard
+life p2 35
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @d1
+offered choose @d2
+not-offered choose @non_d
+not-offered choose @land
+offered choose done
+
+[actions]
+p1 choose @d1
+p1 choose done
+
+[expect]
+zone @d1 battlefield
+zone @d2 library
+zone @non_d library
+zone @land library
+count p1 library 3
+alive p1

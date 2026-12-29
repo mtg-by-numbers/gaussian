@@ -1,0 +1,104 @@
+# Four seats. CR 603.3: a real {U}{R} 1/1 legendary blue-red Ally creature
+# (Oracle id bdbec6d5-0f10-4114-b709-4402a44debdf) triggers on entering to
+# discard up to two cards then draw that many cards. Casting it under p1 with
+# three cards in hand and discarding two draws two cards (keeping hand size 3);
+# casting a second copy under p2 and choosing zero discards draws zero cards.
+scenario real-std-ally-etb-discard-up-to-two-draw-bdbec6d5-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb rummage up-to-two zero-choice
+def "Stand-in Ally" oracle bdbec6d5-0f10-4114-b709-4402a44debdf
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Ally" as @a1
+card p1 hand "Stand-in Bear" as @h1
+card p1 hand "Stand-in Bolt" as @h2
+card p1 hand "Stand-in Bear" as @h3
+card p1 library "Stand-in Bolt" as @d1
+card p1 library "Stand-in Bolt" as @d2
+card p1 library "Filler Card" x 6
+card p2 hand "Stand-in Ally" as @a2
+card p2 hand "Stand-in Bear" as @p2_keep
+card p2 battlefield "Stand-in Shore" as @u1
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @h1
+offered choose @h2
+offered choose @h3
+offered choose done
+
+[actions]
+p1 choose @h1
+p1 choose @h2
+
+[expect]
+zone @h1 graveyard
+zone @h2 graveyard
+zone @h3 hand
+zone @d1 hand
+zone @d2 hand
+count p1 hand 3
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @u1
+p2 activate @r1
+p2 cast @a2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a2 battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @p2_keep
+offered choose done
+
+[actions]
+p2 choose done
+
+[expect]
+zone @p2_keep hand
+count p2 graveyard 0
+count p2 hand 2

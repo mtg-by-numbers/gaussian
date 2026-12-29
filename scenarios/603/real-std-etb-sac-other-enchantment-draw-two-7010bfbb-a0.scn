@@ -1,0 +1,82 @@
+# Four seats. CR 603.3 (ruling 2024-09-20): a real {B}{R} enchantment (Oracle
+# id 7010bfbb-8aea-473b-a9a5-27488de13cc5) triggers on entry to optionally
+# sacrifice another enchantment or creature and draw two cards if its
+# controller does, and manifests dread when sacrificed. Declining on a first
+# copy keeps p1's Bear; casting a second copy and sacrificing the first copy
+# both draws two cards and triggers the sacrificed copy's manifest dread.
+scenario real-std-etb-sac-other-enchantment-draw-two-7010bfbb-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb sacrifice enchantment draw manifest-dread multiplayer
+def "Stand-in Mirth" oracle 7010bfbb-8aea-473b-a9a5-27488de13cc5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Mirth" as @e1
+card p1 hand "Stand-in Mirth" as @e2
+card p1 battlefield "Stand-in Bear" as @bear
+mana p1 {B}{B}{R}{R}
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bolt" as @m1
+card p1 library "Stand-in Bear" as @m2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+zone @bear battlefield
+zone @d1 library
+
+[actions]
+p1 cast @e2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e1
+
+[expect]
+zone @e1 graveyard
+zone @d1 hand
+zone @d2 hand
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @m2
+
+[expect]
+zone @m2 battlefield
+face-down @m2
+zone @m1 graveyard

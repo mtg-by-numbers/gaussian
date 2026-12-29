@@ -1,0 +1,106 @@
+# Four seats. CR 603.3 (rulings 2025-06-06): a real transforming Town land
+# (Oracle id 8b84fec5-617c-4088-8250-2ba1f1f9479a) transforms into a 5/4
+# flying legendary Vehicle whose back-face attack trigger draws a card. With
+# two other Towns reducing the transform cost to {3}{G}{U}, p1 transforms it,
+# crews it with a 1/1 creature on the next turn, and attacks p2; even when p2
+# destroys the Vehicle in response to the attack trigger, p1 still draws a card.
+scenario real-std-town-vehicle-transform-attack-draw-8b84fec5-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer transform vehicle trigger attack draw
+def "Stand-in Garden" oracle 8b84fec5-617c-4088-8250-2ba1f1f9479a
+def "Stand-in Town" oracle 13fbd525-c9ee-4bd6-b269-94fb264024b6
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Garden" as @garden
+card p1 battlefield "Stand-in Town" as @t1
+card p1 battlefield "Stand-in Town" as @t2
+card p1 battlefield "Stand-in Elf" as @pilot
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 battlefield "Stand-in Peak" as @r2
+card p2 hand "Stand-in Shatter" as @shatter
+card p1 library "Stand-in Elf" as @draw_turn
+card p1 library "Stand-in Elf" as @draw_atk
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{G}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @garden ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @garden artifact
+not-type @garden land
+tapped @garden
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @garden ability 0
+p1 choose @pilot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @garden creature
+power @garden 5
+toughness @garden 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @garden p2
+
+[expect]
+stack 1
+zone @draw_atk library
+
+[actions]
+p1 pass
+p2 activate @r1
+p2 activate @r2
+p2 cast @shatter target @garden
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @garden graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @draw_atk hand
+count p1 stack 0

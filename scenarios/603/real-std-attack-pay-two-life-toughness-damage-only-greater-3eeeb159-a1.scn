@@ -1,0 +1,60 @@
+# CR 603.3, 510.1a: a real {1}{W}{B} 1/5 Villain (Oracle id
+# 3eeeb159-aa45-4a9b-9618-8542604b9830) triggers whenever p1 attacks to
+# optionally pay 2 life so creatures p1 controls with toughness greater than
+# power assign combat damage equal to toughness until end of turn. Attacking
+# with the 1/5, a 2/2 Bear, and a 3/1 Gnome and paying 2 life deals 5 + 2 + 3 =
+# 10 damage (not reducing the 3/1 to 1) while dropping p1 to 38 life. Four
+# seats.
+scenario real-std-attack-pay-two-life-toughness-damage-only-greater-3eeeb159-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack pay-life toughness-damage
+def "Stand-in Vil" oracle 3eeeb159-aa45-4a9b-9618-8542604b9830
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Gnome" oracle 3efb64a4-04f6-4b78-be1c-5b6320c02a71
+
+[setup]
+card p1 battlefield "Stand-in Vil" as @vil
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Gnome" as @gnome
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @vil p2
+p1 attack @bear p2
+p1 attack @gnome p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 38
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 30

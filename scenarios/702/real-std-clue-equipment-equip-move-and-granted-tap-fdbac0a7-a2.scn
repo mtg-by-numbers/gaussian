@@ -1,0 +1,97 @@
+# Four seats. CR 702.6a: a real white Clue Equipment (Oracle id
+# fdbac0a7-18c0-48a5-a174-0d4d1473fd9c) has Equip {2} and grants the equipped
+# creature +1/+1, vigilance, and a {3}, {T} ability to tap target creature.
+# Equip is not offered in combat and cannot target p2's creature; equipping
+# Bear 1 buffs it to 3/3, then moving the Equipment to Bear 2 returns Bear 1
+# to 2/2 and lets Bear 2 use the granted ability to tap p2's Bear.
+scenario real-std-clue-equipment-equip-move-and-granted-tap-fdbac0a7-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle equip sorcery-speed move-equipment granted-ability multiplayer
+def "Stand-in ClueGear" oracle fdbac0a7-18c0-48a5-a174-0d4d1473fd9c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in ClueGear" as @eq
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Plains" as @p1l
+card p1 battlefield "Stand-in Plains" as @p2l
+card p1 battlefield "Stand-in Plains" as @p3l
+card p1 battlefield "Stand-in Plains" as @p4l
+card p1 battlefield "Stand-in Plains" as @p5l
+card p1 battlefield "Stand-in Plains" as @p6l
+card p1 battlefield "Stand-in Plains" as @p7l
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+not-offered activate @eq 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+offered activate @eq 1
+
+[actions]
+p1 activate @eq ability 1
+
+[expect]
+offered target @b1
+not-offered target @foe
+
+[actions]
+p1 choose target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b1 3
+toughness @b1 3
+has-keyword @b1 vigilance
+power @b2 2
+
+[actions]
+p1 activate @eq ability 1
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b1 2
+toughness @b1 2
+power @b2 3
+toughness @b2 3
+has-keyword @b2 vigilance
+offered activate @b2 0
+
+[actions]
+p1 activate @b2 ability 0
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @b2
+tapped @foe

@@ -1,0 +1,113 @@
+# Four seats. CR 603.3 (rulings 2025-11-17): a real {1}{U} 2/2 transforming
+# legendary Merfolk (Oracle id 9cc91ac5-6f2b-4fc0-b810-cdc92eebe6de) triggers
+# at the beginning of its controller's first main phase to optionally pay {W}
+# and transform into its back face, which grants protection from each color to
+# target creature they control until their next turn. On p1's first main phase,
+# paying {W} transforms it and gives an allied 2/2 protection from each color
+# so p2's red burn spell cannot target it. On p2's first main phase, declining
+# leaves p2's copy on its front face.
+scenario real-std-main1-pay-white-transform-merfolk-9cc91ac5-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger main-phase transform protection
+def "Stand-in Merfolk" oracle 9cc91ac5-6f2b-4fc0-b810-cdc92eebe6de
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Merfolk" as @m1
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Meadow" as @w1
+card p2 battlefield "Stand-in Merfolk" as @m2
+card p2 battlefield "Stand-in Meadow" as @w2
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 activate @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+subtype @m1 Rogue
+offered target @ally
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @r1
+p2 cast @bolt
+
+[expect]
+not-offered target @ally
+offered target @m1
+
+[actions]
+p2 choose target @m1
+p2 choose done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @m1 graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 draw
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 activate @w2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose no
+
+[expect]
+subtype @m2 Wizard
+not-subtype @m2 Rogue

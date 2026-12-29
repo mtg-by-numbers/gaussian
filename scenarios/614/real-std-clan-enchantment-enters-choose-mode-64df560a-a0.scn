@@ -1,0 +1,85 @@
+# Four seats. CR 614.12: a real {1}{R}{W} enchantment (Oracle id
+# 64df560a-905f-45d1-bc70-14d99e3112d3) chooses one of two modes as it enters:
+# doubling attack triggers or creating a 1/1 red Goblin token with lifelink and
+# haste at its controller's upkeep. Choosing the second option creates the 1/1
+# haste lifelink Goblin on p1's next upkeep (attacking immediately to drain 1),
+# whereas a copy choosing the first option doubles an attacking creature's
+# attack trigger instead.
+scenario real-std-clan-enchantment-enters-choose-mode-64df560a-a0
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle replacement choose-mode upkeep attack-trigger multiplayer
+def "Stand-in Banner" oracle 64df560a-905f-45d1-bc70-14d99e3112d3
+def "Stand-in Merc" oracle 49598fd5-2aad-4974-b499-38b60fc371b6
+
+[setup]
+card p1 hand "Stand-in Banner" as @b1
+card p1 hand "Stand-in Banner" as @b2
+card p1 battlefield "Stand-in Merc" as @merc
+card p1 hand "Stand-in Merc" as @h1
+mana p1 {2}{R}{R}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+p1 cast @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @merc p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 pass-to p2 main1
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @gob "1/1 Goblin"
+has-keyword @gob lifelink
+has-keyword @gob haste

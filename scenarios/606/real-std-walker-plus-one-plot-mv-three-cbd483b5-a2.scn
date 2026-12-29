@@ -1,0 +1,83 @@
+# Four seats. CR 606.2, 606.3 (rulings 2024-04-12, 2024-06-07): a real blue
+# planeswalker (Oracle id cbd483b5-5554-43ed-a729-535d01b0d5d3) has a +1
+# loyalty ability to optionally exile a nonland card with mana value 3 or less
+# from hand so it becomes plotted. A land and a mana value 4 card are not
+# offered; a plotted instant cannot be cast on the same turn or on an
+# opponent's turn, then casts free during its controller's next main phase.
+scenario real-std-walker-plus-one-plot-mv-three-cbd483b5-a2
+cites 606.2 606.3
+source cr-rule 606.2
+seats 4
+format commander
+tag oracle planeswalker loyalty plot timing multiplayer
+def "Stand-in Walker" oracle cbd483b5-5554-43ed-a729-535d01b0d5d3
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Flyer" oracle c1348afe-4dc7-41bb-9d3f-1e8751abd7db
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 3
+card p1 hand "Stand-in Wood" as @land
+card p1 hand "Stand-in Flyer" as @big
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 1
+
+[expect]
+counter @pw loyalty 4
+count p1 stack 1
+not-offered activate @pw 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bolt
+not-offered choose @land
+not-offered choose @big
+
+[actions]
+p1 choose @bolt
+
+[expect]
+zone @bolt exile
+not-offered activate @pw 0
+not-castable-as @bolt plotted
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-as @bolt plotted
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+castable-as @bolt plotted
+
+[actions]
+p1 cast @bolt as plotted
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt graveyard
+life p2 37

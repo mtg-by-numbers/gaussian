@@ -1,0 +1,56 @@
+# Four seats. CR 603.3 (rulings 2026-10-07): a real blue legendary Spacecraft
+# artifact (Oracle id eaa47a9b-79ad-4f42-a98b-dcf76138207c) triggers on entry
+# to optionally search its controller's library for a Whale card, reveal it,
+# put it into hand, and shuffle. A non-Whale creature is not offered while a
+# Whale card is; putting the Whale into hand shuffles the library.
+scenario real-std-spacecraft-etb-search-whale-eaa47a9b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters spacecraft search subtype multiplayer
+def "Stand-in Ship" oracle eaa47a9b-79ad-4f42-a98b-dcf76138207c
+def "Stand-in Whale" oracle 3552eea9-aee9-4555-b3cb-8e4fc5b728cc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Ship" as @ship
+mana p1 {4}{U}
+card p1 library "Stand-in Bear" as @bear
+card p1 library "Stand-in Whale" as @whale
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ship
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @whale
+not-offered choose @bear
+
+[actions]
+p1 choose @whale
+
+[expect]
+zone @whale hand
+events Shuffle 1

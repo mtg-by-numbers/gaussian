@@ -1,0 +1,76 @@
+# CR 606.4, 704.5i (ruling 2025-11-17): a real {1}{W}{W} planeswalker (Oracle
+# id 3ba809ce-3556-415c-9fcc-291cb10a43cd) has a -8 loyalty ability looking at
+# the top X cards (X = life total), putting any number of nonland permanent
+# cards with mana value 3 or less onto the battlefield, and shuffling. At 5
+# life and 8 loyalty, activating -8 sends the walker to graveyard via SBA
+# before resolution; looking at top 5 excludes a land, a 4-MV permanent, and
+# the 6th card, allowing p1 to put 2 of 3 eligible permanents onto battlefield
+# and stop with done. Four seats.
+scenario real-std-loyalty-minus-eight-look-life-mv-three-permanents-3ba809ce-a2
+cites 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle multiplayer planeswalker loyalty look mana-value permanents
+def "Stand-in Walker" oracle 3ba809ce-3556-415c-9fcc-291cb10a43cd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cent" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Mem" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Scout" oracle 393ff8c5-4da0-4290-b498-222cc0244026
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+life p1 5
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 8
+card p1 library "Stand-in Bear" as @mv2
+card p1 library "Stand-in Cent" as @mv3
+card p1 library "Stand-in Mem" as @mv0
+card p1 library "Stand-in Scout" as @mv4
+card p1 library "Stand-in Wood" as @land
+card p1 library "Stand-in Bear" as @six
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+loyalty @pw 8
+offered activate @pw 2
+
+[actions]
+p1 activate @pw ability 2
+
+[expect]
+zone @pw graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mv2
+offered choose @mv3
+offered choose @mv0
+not-offered choose @mv4
+not-offered choose @land
+not-offered choose @six
+offered choose done
+
+[actions]
+p1 choose @mv2
+p1 choose @mv3
+p1 choose done
+
+[expect]
+zone @mv2 battlefield
+zone @mv3 battlefield
+zone @mv0 library
+zone @mv4 library
+zone @land library

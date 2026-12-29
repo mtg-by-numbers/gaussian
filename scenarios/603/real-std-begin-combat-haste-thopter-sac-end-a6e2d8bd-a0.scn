@@ -1,0 +1,93 @@
+# Four seats. CR 603.3: a real {3}{R} 2/3 Human Artificer (Oracle id
+# a6e2d8bd-8fe7-4de0-af25-7ad3e9dcb81b) triggers at the beginning of combat on
+# its controller's turn to create a 1/1 flying Thopter artifact creature token
+# with haste until end of turn, sacrificed at the beginning of the next end
+# step. The token attacks p2 immediately for 1 damage and is sacrificed at p1's
+# end step; p2's beginning of combat does not trigger it.
+scenario real-std-begin-combat-haste-thopter-sac-end-a6e2d8bd-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger begin-combat token haste delayed-sac
+def "Stand-in Maker" oracle a6e2d8bd-8fe7-4de0-af25-7ad3e9dcb81b
+
+[setup]
+card p1 battlefield "Stand-in Maker" as @maker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+tokens p1 0 artifact
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @thop "1/1 Thopter"
+has-keyword @thop flying
+has-keyword @thop haste
+tokens p1 1 artifact
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thop p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+tokens p1 1 artifact
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 artifact
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+tokens p1 0 artifact

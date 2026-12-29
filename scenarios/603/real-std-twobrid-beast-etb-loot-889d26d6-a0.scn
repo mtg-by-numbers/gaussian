@@ -1,0 +1,89 @@
+# Four seats. CR 603.3: a real {2/G}{2/U}{2/R} 4/3 Beast (Oracle id
+# 889d26d6-9e6c-4cc0-8e8e-dd932f705a20) triggers on entering to draw a card,
+# then discard a card. When p1 casts a first copy with a card in hand, the ETB
+# trigger draws a card and lets p1 discard the newly drawn card while keeping
+# the original card. After p1 empties their hand and casts a second copy as the
+# last card in hand, the ETB trigger draws one card and forces p1 to discard
+# that exact card.
+scenario real-std-twobrid-beast-etb-loot-889d26d6-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb loot
+def "Stand-in Beast" oracle 889d26d6-9e6c-4cc0-8e8e-dd932f705a20
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 hand "Stand-in Beast" as @b1
+card p1 hand "Stand-in Beast" as @b2
+card p1 hand "Stand-in Elf" as @keep
+card p1 library "Stand-in Elf" as @p1_d1
+card p1 library "Stand-in Elf" as @p1_d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{G}{G}{U}{U}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 choose 0
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @p1_d1
+
+[expect]
+zone @keep hand
+zone @p1_d1 graveyard
+
+[actions]
+p1 cast @keep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b2
+p1 choose 0
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 battlefield
+count p1 hand 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p1_d2 graveyard
+count p1 hand 0

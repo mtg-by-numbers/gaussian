@@ -1,0 +1,80 @@
+# Four seats. CR 603.3, 603.4, 702.33a (ruling 2024-11-08): a real 2/1 creature
+# (Oracle id c1111228-ef88-4b64-91e0-66ee32a1f5e4) has kicker and an enters
+# trigger with an intervening-if clause returning a creature card from its
+# controller's graveyard only if it was kicked. Cast unkicked, the ability does
+# not trigger; cast kicked, it triggers targeting a graveyard creature, and even
+# if the entering creature is destroyed before resolution the trigger still
+# returns the target.
+scenario real-std-kicker-etb-reanimate-source-gone-c1111228-a3
+cites 603.3 603.4
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger kicker intervening-if graveyard multiplayer
+def "Stand-in Cleric" oracle c1111228-ef88-4b64-91e0-66ee32a1f5e4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Cleric" as @c1
+card p1 hand "Stand-in Cleric" as @c2
+card p1 graveyard "Stand-in Bear" as @bear
+card p2 hand "Stand-in Bolt" as @bolt
+mana p1 {5}{B}{B}{B}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+count p1 stack 0
+zone @bear graveyard
+
+[actions]
+p1 cast @c2
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @bear
+
+[expect]
+zone @c2 battlefield
+count p1 stack 1
+zone @bear graveyard
+
+[actions]
+p1 pass
+p2 cast @bolt
+p2 choose target @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c2 graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+count p1 stack 0

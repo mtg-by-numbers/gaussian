@@ -1,0 +1,120 @@
+# Four seats. CR 603.3: a real {2} 2/1 artifact Chimera (Oracle id
+# b5208c2c-b839-42f6-8717-ee4bbaf1385b) triggers on entering to search for a
+# basic land card and put it on top of its controller's library, or onto the
+# battlefield tapped instead if they control a Dragon. Without a Dragon under
+# p1 the found basic land goes on top of library (drawn by a cantrip), while
+# under p2 with a Dragon on the battlefield the found basic land enters the
+# battlefield tapped.
+scenario real-std-chimera-etb-basic-top-or-dragon-ramp-b5208c2c-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb search-basic dragon-condition
+def "Stand-in Chimera" oracle b5208c2c-b839-42f6-8717-ee4bbaf1385b
+def "Stand-in Dragon" oracle aee2cd1b-9bf9-4b91-83a4-2f1dbc82dcf4
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 hand "Stand-in Chimera" as @ch1
+card p1 hand "Stand-in Cantrip" as @cantrip
+card p1 library "Filler Card" x 6
+card p1 library "Stand-in Grove" as @p1_land
+card p2 hand "Stand-in Chimera" as @ch2
+card p2 battlefield "Stand-in Dragon" as @drg
+card p2 battlefield "Stand-in Grove" as @g2a
+card p2 battlefield "Stand-in Grove" as @g2b
+card p2 library "Filler Card" x 6
+card p2 library "Stand-in Grove" as @p2_land
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p2 1 2 3 4 5 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ch1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ch1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @p1_land
+
+[actions]
+p1 choose @p1_land
+
+[expect]
+zone @p1_land library
+
+[actions]
+p1 cast @cantrip
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p1_land hand
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @g2a
+p2 activate @g2b
+p2 cast @ch2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ch2 battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose yes
+offered choose no
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p2 choose
+offered choose @p2_land
+
+[actions]
+p2 choose @p2_land
+
+[expect]
+zone @p2_land battlefield
+tapped @p2_land

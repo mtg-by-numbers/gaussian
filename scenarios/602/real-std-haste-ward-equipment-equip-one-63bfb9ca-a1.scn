@@ -1,0 +1,59 @@
+# Four seats. CR 602.1c, 702.6a: a real {1} Equipment (Oracle id
+# 63bfb9ca-d9d5-4c17-be39-82eb115bc20c) has Equip {1} and grants equipped
+# creature +1/+0, haste, and ward {1}. Equipping onto a summoning-sick 2/2
+# raises it to 3/2 with haste and ward {1} so it attacks immediately, while on
+# p2's turn Equip {1} is not offered even with an untapped land available.
+scenario real-std-haste-ward-equipment-equip-one-63bfb9ca-a1
+cites 602.1c 702.6a
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated equip haste ward sorcery-only multiplayer
+def "Stand-in Boots" oracle 63bfb9ca-d9d5-4c17-be39-82eb115bc20c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Boots" as @eq
+card p1 battlefield "Stand-in Bear" as @bear sick
+card p1 battlefield "Stand-in Shore" as @u1
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @bear
+power @bear 3
+toughness @bear 2
+has-keyword @bear haste
+has-keyword @bear ward
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+not-offered activate @eq 0

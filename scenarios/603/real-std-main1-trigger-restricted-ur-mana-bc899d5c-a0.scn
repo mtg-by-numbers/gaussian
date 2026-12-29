@@ -1,0 +1,64 @@
+# Four seats. CR 603.3: a real {U}{U/R}{R} 2/2 blue-red creature (Oracle id
+# bc899d5c-0a91-4f19-a3e4-3078ae966110) triggers at the beginning of its
+# controller's first main phase to add {U}{R} spendable only to cast instant
+# and sorcery spells. Entering p1's first main phase puts the trigger on the
+# stack and adds {U}{R}, which leaves a {1}{U} creature uncastable while paying
+# for both a {U} instant and a {R} instant.
+scenario real-std-main1-trigger-restricted-ur-mana-bc899d5c-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger main1 restricted-mana instant-sorcery
+def "Stand-in Djinn" oracle bc899d5c-0a91-4f19-a3e4-3078ae966110
+def "Stand-in Merfolk" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Djinn" as @djinn
+card p1 hand "Stand-in Merfolk" as @merf
+card p1 hand "Stand-in Cantrip" as @cantrip
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+not-castable @merf
+castable @cantrip
+castable @bolt
+
+[actions]
+p1 cast @cantrip
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bolt target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+life p3 37
+zone @merf hand

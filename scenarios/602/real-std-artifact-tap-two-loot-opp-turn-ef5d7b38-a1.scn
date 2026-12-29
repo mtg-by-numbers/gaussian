@@ -1,0 +1,58 @@
+# Four seats. CR 602.1c: a real {2} artifact (Oracle id
+# ef5d7b38-b782-4fb0-b6cd-3da36995ab39) has a {2} tap activated ability that
+# draws a card then discards a card. Activated on an opponent's turn, it taps
+# immediately, uses the stack, and on resolution draws the top card and
+# discards an older card.
+scenario real-std-artifact-tap-two-loot-opp-turn-ef5d7b38-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated artifact loot instant-speed multiplayer
+def "Stand-in Stone" oracle ef5d7b38-b782-4fb0-b6cd-3da36995ab39
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Stone" as @stn
+card p1 hand "Stand-in Bear" as @old
+mana p1 {2}
+card p1 library "Stand-in Bear" as @top
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @stn 1
+
+[actions]
+p1 activate @stn ability 1
+
+[expect]
+tapped @stn
+pool p1 0
+count p1 stack 1
+zone @top library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @old
+
+[expect]
+zone @old graveyard
+zone @top hand

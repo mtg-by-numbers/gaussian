@@ -1,0 +1,83 @@
+# CR 603.3, 613.4b, 613.4c: a real GU manland (Oracle id
+# 0935faa2-fb90-48db-8a92-906ba0f374c7) animates into a 5/5 creature and
+# triggers on attack to set up to one other target creature's base P/T to 3/3
+# until end of turn. It cannot target itself; targeting a 2/2 carrying a +1/+1
+# counter sets base P/T to 3/3 in layer 7b before the counter in layer 7c,
+# yielding a 4/4 for combat, which reverts to 3/3 on the next turn. Four seats.
+scenario real-std-manland-attack-base-pt-with-counter-0935faa2-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack layers
+def "Stand-in Manland" oracle 0935faa2-fb90-48db-8a92-906ba0f374c7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Manland" as @land
+card p1 battlefield "Stand-in Bear" as @ally counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{G}{U}
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @land 5
+toughness @land 5
+power @ally 3
+toughness @ally 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @land p2
+p1 attack @ally p2
+
+[expect]
+decision p1 choose
+offered choose @ally
+not-offered choose @land
+offered choose done
+
+[actions]
+p1 choose @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @ally 4
+toughness @ally 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 31
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+power @ally 3
+toughness @ally 3

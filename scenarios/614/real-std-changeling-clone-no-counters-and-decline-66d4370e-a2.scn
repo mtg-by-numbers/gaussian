@@ -1,0 +1,60 @@
+# Four seats. CR 614.12 (ruling 2025-11-17): a real {3}{U}{U} 0/0 changeling
+# convoke creature (Oracle id 66d4370e-19b9-4680-9b1e-a192537bc002) may
+# enter as a copy of any creature on the battlefield except it has changeling.
+# Copying a tapped 2/2 Bear with a +1/+1 counter enters untapped as a 2/2 with
+# all creature types (no counters or tapped status copied), while a second copy
+# declining to copy enters as 0/0 and immediately dies to state-based actions.
+scenario real-std-changeling-clone-no-counters-and-decline-66d4370e-a2
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle replacement clone changeling counters sba multiplayer
+def "Stand-in Clone" oracle 66d4370e-19b9-4680-9b1e-a192537bc002
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @foe tapped counter +1/+1 1
+card p1 hand "Stand-in Clone" as @c1
+card p1 hand "Stand-in Clone" as @c2
+mana p1 {6}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @foe
+
+[expect]
+zone @c1 battlefield
+untapped @c1
+counter @c1 +1/+1 0
+power @c1 2
+toughness @c1 2
+subtype @c1 Bear
+subtype @c1 Elf
+subtype @c1 Dragon
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @c2 graveyard

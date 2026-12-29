@@ -1,0 +1,77 @@
+# CR 605.3a (ruling 2025-10-02): a real {3} artifact (Oracle id
+# 3bc46467-323f-4cbf-9d0a-f3d2ae3c3a34) untaps during each other player's untap
+# step and taps to add one mana of any color without using the stack. Starting
+# tapped on p1's turn, it untaps on p2's untap step, activates for {U} to help
+# cast Counterspell against p2's creature without using the stack, and untaps
+# again on p3's untap step. Four seats.
+scenario real-std-artifact-untaps-foe-turn-any-color-counterspell-3bc46467-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana-ability any-color untap-each-turn counterspell
+def "Stand-in Skin" oracle 3bc46467-323f-4cbf-9d0a-f3d2ae3c3a34
+def "Stand-in Isl" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Stand-in Skin" as @skin tapped
+card p1 battlefield "Stand-in Isl" as @i1
+card p1 hand "Stand-in Counter" as @cs
+card p2 battlefield "Stand-in Wood" as @w1
+card p2 battlefield "Stand-in Wood" as @w2
+card p2 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[expect]
+tapped @skin
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+untapped @skin
+
+[actions]
+p2 activate @w1
+p2 activate @w2
+p2 cast @bear
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+offered activate @skin 1
+
+[actions]
+p1 activate @skin ability 1
+
+[expect]
+tapped @skin
+pool p1 1
+count p1 stack 0
+
+[actions]
+p1 activate @i1
+p1 cast @cs target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+untapped @skin

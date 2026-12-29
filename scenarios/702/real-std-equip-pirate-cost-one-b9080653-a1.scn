@@ -1,0 +1,71 @@
+# Four seats. CR 702.6a: a real {1}{U} blue Equipment (Oracle id
+# b9080653-87cb-4443-a4a3-36637d5ad165) has Equip Pirate {1} (ability 0) beside
+# Equip {2} (ability 1). While a spell is on the stack it is not offered beside
+# an instant-speed ability; with {1} mana left after the stack clears, Equip
+# Pirate {1} is offered while Equip {2} is not, targets only p1's Pirate (not
+# p1's non-Pirate or p2's Pirate), and attaches to grant +1/+1.
+scenario real-std-equip-pirate-cost-one-b9080653-a1
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle standard multiplayer equip subtype-restricted sorcery-speed
+def "Stand-in Spyglass" oracle b9080653-87cb-4443-a4a3-36637d5ad165
+def "Stand-in Corsair" oracle 1e6f2997-a84b-4302-9d8b-ca4928961d24
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bell" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 battlefield "Stand-in Spyglass" as @eq
+card p1 battlefield "Stand-in Corsair" as @pirate
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Bell" as @bell
+card p2 battlefield "Stand-in Corsair" as @opp_pirate
+card p1 hand "Stand-in Cantrip" as @cantrip
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cantrip
+
+[expect]
+not-offered activate @eq 0
+offered activate @bell 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @eq 0
+not-offered activate @eq 1
+
+[actions]
+p1 activate @eq ability 0
+
+[expect]
+offered target @pirate
+not-offered target @bear
+not-offered target @opp_pirate
+
+[actions]
+p1 choose target @pirate
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @pirate
+power @pirate 3
+toughness @pirate 3
+pool p1 0
+not-offered activate @eq 0

@@ -1,0 +1,60 @@
+# CR 605.3a: a real land (Oracle id 382d18a2-438e-4ae7-a83f-1658ef1f9b07)
+# activates {1}, {T} as a mana ability to add one mana of any color without
+# using the stack. On p2's turn, filtering green mana from a Forest into {B}
+# supplies the second {B} needed alongside a Swamp and Forest to cast instant
+# removal killing p2's creature. Four seats.
+scenario real-std-land-mana-filter-enables-murder-382d18a2-a2
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana-ability filter removal opponent-turn
+def "Stand-in Land" oracle 382d18a2-438e-4ae7-a83f-1658ef1f9b07
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Swamp" as @sw
+card p1 hand "Stand-in Doom" as @kill
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w1
+
+[expect]
+pool p1 1
+offered activate @land 3
+
+[actions]
+p1 activate @land ability 3
+
+[expect]
+tapped @land
+pool p1 1
+count p1 stack 0
+
+[actions]
+p1 activate @sw
+p1 activate @w2
+p1 cast @kill target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard

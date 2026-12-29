@@ -1,0 +1,95 @@
+# Four seats. CR 603.3, 603.5: a real {3} 1/2 Changeling creature (Oracle id
+# 93409d98-93c8-4742-a635-2a4408e66c32) triggers on entering to optionally
+# search its controller's library for a basic land card, reveal it, put it into
+# hand, and shuffle. On the first copy, the search offers a basic Forest and
+# not a nonbasic Swamp Forest or a creature card, moving the basic land to hand.
+# On a second copy, declining leaves the library unchanged.
+scenario real-std-changeling-etb-search-basic-land-93409d98-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb search basic-land
+def "Stand-in Mimic" oracle 93409d98-93c8-4742-a635-2a4408e66c32
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Mire" oracle 840119bf-e60f-4ff7-9c9b-d420d09df545
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Mimic" as @m1
+card p1 hand "Stand-in Mimic" as @m2
+card p1 library "Stand-in Wood" as @basic
+card p1 library "Stand-in Mire" as @nonbasic
+card p1 library "Stand-in Bear" as @crea
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @nonbasic
+not-offered choose @crea
+offered choose done
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic hand
+zone @nonbasic library
+zone @crea library
+
+[actions]
+p1 cast @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m2 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 hand 1

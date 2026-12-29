@@ -1,0 +1,80 @@
+# CR 606.4, 114.4, 704.5i (ruling 2025-07-25): a real {3} planeswalker (Oracle
+# id 0eb11b2d-a397-48da-a0f3-9f0f83f42282) has a -7 loyalty ability creating an
+# emblem that at beginning of combat puts three +1/+1 counters on target
+# artifact you control and animates noncreatures into 0/0 Robot creatures.
+# Activating -7 at 7 loyalty sends the planeswalker to the graveyard before
+# resolution, yet the emblem still animates an artifact into a 3/3 Robot that
+# immediately attacks p2 because it was controlled since turn start. Four seats.
+scenario real-std-pw-minus-seven-emblem-animates-ring-attacks-0eb11b2d-a3
+cites 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle multiplayer planeswalker emblem animate counters
+def "Stand-in Walker" oracle 0eb11b2d-a397-48da-a0f3-9f0f83f42282
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 7
+card p1 battlefield "Stand-in Ring" as @ring
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @pw 2
+
+[actions]
+p1 activate @pw ability 2
+
+[expect]
+zone @pw graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ring
+
+[actions]
+p1 choose @ring
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ring +1/+1 3
+power @ring 3
+toughness @ring 3
+subtype @ring Robot
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ring p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37

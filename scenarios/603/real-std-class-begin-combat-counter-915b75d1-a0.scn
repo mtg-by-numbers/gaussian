@@ -1,0 +1,82 @@
+# Four seats. CR 603.3, 122.1a: a real {1}{G} Class enchantment (Oracle id
+# 915b75d1-b5e3-4aca-a54c-beaccef0a2e4) triggers at the beginning of combat on
+# its controller's turn to put a +1/+1 counter on target creature they control.
+# At p1's beginning of combat it offers only p1's creature (not p2's), putting
+# a +1/+1 counter on p1's 2/2 so it deals 3 combat damage to p2. At p2's
+# beginning of combat it does not trigger.
+scenario real-std-class-begin-combat-counter-915b75d1-a0
+cites 603.3 122.1a
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer class trigger begin-combat counter
+def "Stand-in Class" oracle 915b75d1-b5e3-4aca-a54c-beaccef0a2e4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Class" as @cls
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @ally
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+
+[expect]
+stack 1
+counter @ally +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ally +1/+1 1
+power @ally 3
+toughness @ally 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ally p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+counter @ally +1/+1 1
