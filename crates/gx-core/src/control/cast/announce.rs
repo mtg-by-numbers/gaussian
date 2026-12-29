@@ -846,9 +846,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let chosen = required_cost::pips(cx.g, cx.env.derive.prog, o.slot, addl);
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
-    // CR 609.4b: what other mana may pay for is not in the way of a higher X.
-    let any = super::origin::top_permit::on_stack(cx, o)?;
-    let flex_pay = flex::XPay::of(cx, seat, (o, any))?;
+    let flex_pay = flex::XPay::of(cx, seat, o)?;
     let units = cells.units().saturating_add(u32::from(gen_only));
     let more_adds = [kick_sum, more, chosen];
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
@@ -859,8 +857,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     let total = |b: crate::cost::WidePips, (inc, red, only): &by_x::Mods| {
         let addl = [spell.additional, kick_sum, more, chosen];
-        let t = crate::cost::total_wide(&b, &addl, inc, (only, red))?;
-        Some(super::origin::top_permit::generic_wide(t, any))
+        crate::cost::total_wide(&b, &addl, inc, (only, red))
     };
     let pays = |x: u16, m: &by_x::Mods| {
         let Some(b) = with(x) else {
@@ -874,11 +871,8 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 (&m.0, &m.1, &m.2),
             );
         }
-        let Some(mut t) = total(b, m) else {
-            return false;
-        };
-        t.generic = t.generic.saturating_sub(u16::from(gen_only));
-        mana::pays(&cells, &t, admit)
+        let t = total(b, m).map(|t| mana::any::helped(&t, gen_only, admit));
+        t.is_some_and(|t| mana::pays(&cells, &t, admit))
     };
     // Reductions let X pass the mana the seat can make: the generic one and
     // each coloured one (118.7c) can remove a unit each. The bound is the

@@ -354,11 +354,11 @@ fn unaffordable_targeted<
         let Ok(any) = origin::top_permit::listed(cx, memo, seat, (card, face)) else {
             return false;
         };
-        let t = origin::top_permit::generic(locked_total(spell, &[0; 8]), any);
+        let (t, admit) = (locked_total(spell, &[0; 8]), any.admit());
         // A walk for this payment alone may still pay (`Listing::pays_at`).
-        if !memo.pays(&t, 0)
+        if !memo.pays(&t, admit)
             && memo.met.as_ref().is_none_or(|m| !m.walks_again())
-            && !memo.worth(cx, &t)
+            && !memo.worth(cx, (&t, admit))
         {
             memo.note_paid(card, face, false);
             return true;
@@ -503,7 +503,7 @@ fn printed<
         let tax = commander::tax(cx.g, slot);
         let t = total::with_generic(locked_total(&spell, &red), tax);
         let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
-        let t = origin::top_permit::generic(t, any);
+        let admit = admit | any.admit();
         return list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), &spell, &red)

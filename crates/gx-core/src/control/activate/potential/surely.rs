@@ -39,6 +39,11 @@ impl Helps {
         to.map(|to| *to = (slot, pips)).is_some()
     }
 
+    /// Whether there is one.
+    pub(crate) const fn some(&self) -> bool {
+        self.n != 0
+    }
+
     /// Takes the pips the permanent in `slot` may pay.
     fn take(&mut self, slot: u16) -> u8 {
         let mut rows = self.rows.iter_mut().take(self.n);

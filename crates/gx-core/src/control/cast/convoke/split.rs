@@ -167,11 +167,7 @@ pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut s = mana::Supply::of([0; CELLS]);
     activate::try_potential_into_bar(cx, seat, &bar, &mut s)?;
     let only = super::frame_units(cx, f, seat, spend, &mut s)?;
-    let later = |d: &Pips| {
-        let mut t = less(plan, d);
-        t[GENERIC] = t[GENERIC].saturating_sub(only);
-        mana::pays(&s, &t, spend)
-    };
+    let later = |d: &Pips| mana::pays(&s, &mana::any::helped(&less(plan, d), only, spend), spend);
     let yes = |d: &Pips| judged(d) == Some(Answer::Yes);
     // Not known: a way that surely pays goes before one the supply only counts. Engine point
     // (wrong): the supply's count will do.

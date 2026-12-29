@@ -22,7 +22,6 @@ use super::super::question::packed::{Of, Price};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::origin::FLASHBACK;
 use super::origin::spend::Spend;
-use super::origin::top_permit::generic_wide;
 use super::{FLAGS, PLAN, flag, total};
 use crate::cost::{self, PipCost, WidePips};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -319,9 +318,6 @@ struct PayCx<'a> {
     red: &'a Pips,
     only: &'a Pips,
     admit: u128,
-    /// A rule lets mana of any type pay this spell (CR 609.4b): the symbols a
-    /// choice adds are paid with any mana, so each is generic in the total.
-    any: Spend,
 }
 
 impl PayCx<'_> {
@@ -340,13 +336,12 @@ impl PayCx<'_> {
                 *a = *m;
             }
             let n = 1 + self.more.len().min(3);
-            let Some(mut t) =
+            let Some(t) =
                 cost::total_wide(base, adds.get(..n).unwrap_or(&adds), self.inc, (only, red))
             else {
                 return false;
             };
-            t = generic_wide(t, self.any);
-            t.generic = t.generic.saturating_sub(u16::from(self.gen_only));
+            let t = mana::any::helped(&t, self.gen_only, self.admit);
             return mana::pays(self.cells, &t, self.admit);
         };
         for opt in 0..pip.options() {
@@ -365,12 +360,11 @@ impl PayCx<'_> {
 }
 
 /// Precomputed flex-pip context for `announce::x_max` (CR 107.4e, 107.4f,
-/// 601.2b, 601.2f): holds the slice, spare life (CR 118.3, 119.4, 119.8), and
-/// any-mana permit (CR 609.4b) once per binary search.
+/// 601.2b, 601.2f): holds the slice and spare life (CR 118.3, 119.4, 119.8)
+/// once per binary search.
 pub(super) struct XPay<'p> {
     flex: &'p [FlexPip],
     life: i32,
-    any: Spend,
 }
 
 impl<'p> XPay<'p> {
@@ -380,7 +374,7 @@ impl<'p> XPay<'p> {
     pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, 'p, J, L, G, C>,
         seat: u8,
-        (o, any): (ObjRef, Spend),
+        o: ObjRef,
     ) -> Result<Option<Self>, StepError> {
         if !cx.env.flex_pips {
             return Ok(None);
@@ -394,7 +388,7 @@ impl<'p> XPay<'p> {
         let flex = flex.get(..cap).unwrap_or(flex);
         let have = seat_life(cx.g, seat);
         let life = spare_life(cx, seat, have);
-        Ok(Some(Self { flex, life, any }))
+        Ok(Some(Self { flex, life }))
     }
 
     /// Whether `base` (with candidate `X` already in its generic lane) plus
@@ -416,7 +410,6 @@ impl<'p> XPay<'p> {
             red,
             only,
             admit,
-            any: self.any,
         };
         pay.search(base, self.flex, self.life)
     }
@@ -442,7 +435,6 @@ struct Judge<'p> {
     on: bool,
     /// Whether the count is sure ([`choice::counted`]).
     sure: bool,
-    any: Spend,
 }
 
 impl<'p> Judge<'p> {
@@ -494,7 +486,6 @@ impl<'p> Judge<'p> {
         let more = super::modes::surcharge(cx.g, prog, spell, o).unwrap_or([0; 8]);
         let have = seat_life(cx.g, seat);
         let life = spare_life(cx, seat, have) - i32::from(paid);
-        let any = super::origin::top_permit::on_stack(cx, o)?;
         Ok(Self {
             cells,
             gen_only,
@@ -509,7 +500,6 @@ impl<'p> Judge<'p> {
             pip,
             on,
             sure,
-            any,
         })
     }
 
@@ -524,7 +514,7 @@ impl<'p> Judge<'p> {
         (legal, later): (u8, u8),
         can: u8,
     ) -> u8 {
-        if !self.on || self.sure || self.any.any() {
+        if !self.on || self.sure {
             return can;
         }
         let mut out = 0;
@@ -566,7 +556,6 @@ impl<'p> Judge<'p> {
             only: &self.only,
             admit: self.admit,
             more: &self.more,
-            any: self.any,
         };
         pay.search(&next, self.rest, self.life - i32::from(paid))
     }
@@ -633,7 +622,7 @@ pub(super) fn listing_pays_granted<
         0
     };
     let base = total::with_generic(spell.cost, tax);
-    let admit = super::super::admit::listing_spell(cx, (card, face), None);
+    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
     let have = seat_life(cx.g, seat);
     let life = spare_life(cx, seat, have);
     let mut with_convoke;
@@ -661,7 +650,6 @@ pub(super) fn listing_pays_granted<
         red,
         only,
         admit,
-        any,
     };
     let cap = flex.len().min(MAX_FLEX);
     let (base, flex) = (base.wide(), flex.get(..cap).unwrap_or(flex));
@@ -694,8 +682,7 @@ pub(super) fn asked<
     for (n, r) in least.iter_mut().zip(red) {
         *n = n.saturating_sub(*r);
     }
-    let least = super::origin::top_permit::generic(least, any);
-    (first || memo.worth(cx, &least)) && memo.asks(cx, (seat, slot, face), None)
+    (first || memo.worth(cx, (&least, any.admit()))) && memo.asks(cx, (seat, slot, face), None)
 }
 
 /// Whether `cells`, with `gen_only` generic-only units, pays the printed cost
@@ -719,7 +706,6 @@ pub(super) fn pays_printed(
         red: &z,
         only: &z,
         admit,
-        any: Spend::No,
     };
     let cap = flex.len().min(MAX_FLEX);
     pay.search(

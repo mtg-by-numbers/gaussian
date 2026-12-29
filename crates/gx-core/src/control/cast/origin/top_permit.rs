@@ -51,7 +51,7 @@ use core::mem::offset_of;
 use core::ops::ControlFlow;
 
 use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
-use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::spell::Pips;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -66,7 +66,6 @@ use super::super::{Listing, SlotWalk, header_byte, operand};
 use super::spend::Spend;
 use super::{FREE_HAND, GRAVE_TYPE, TOP, printed_testable};
 use crate::control::{Ctx, GameStore, StepError, player_rules};
-use crate::cost::WidePips;
 use crate::legal::{Sink, class, code};
 use crate::marks::{link::PERMIT_TYPES as TYPES, used_rows};
 
@@ -403,29 +402,6 @@ fn passes_as<G: EmitStore + ?Sized>(
     gx_prog::filter::test(&rule.filter, &cand, &fx)
 }
 
-fn any_mana_off() -> bool {
-    gx_state::mutant::on("permit-any-mana-ignored")
-}
-
-/// `cost` with the pips `spend` reaches made generic (CR 609.4b); snow pips
-/// stay, they ask for a snow source.
-pub(in crate::control::cast) fn generic(cost: Pips, spend: Spend) -> Pips {
-    if any_mana_off() {
-        return cost;
-    }
-    let mut out = cost;
-    let mut sum = 0u8;
-    for (i, p) in out.iter_mut().enumerate() {
-        if spend.reaches(i) {
-            sum = sum.saturating_add(core::mem::take(p));
-        }
-    }
-    if let Some(g) = out.get_mut(GENERIC) {
-        *g = g.saturating_add(sum);
-    }
-    out
-}
-
 /// What is left of mana cost `cost` in a cast without paying it (CR 118.9): nothing; additional
 /// costs still apply.
 pub(super) fn unpaid(cost: Pips) -> Pips {
@@ -440,19 +416,8 @@ pub(super) fn unpaid(cost: Pips) -> Pips {
 pub(in crate::control::cast) fn unreduced(cost: Pips, spend: Spend) -> Pips {
     // Engine point (CR 601.2f, 609.4b): wrong, what pays the cost changes it before it is reduced.
     if gx_state::mutant::on("any-mana-changes-the-cost") {
-        return generic(cost, spend);
-    }
-    cost
-}
-
-/// [`generic`] over a 16-bit generic pip count (CR 609.4b, 107.3a).
-pub(in crate::control::cast) fn generic_wide(mut cost: WidePips, spend: Spend) -> WidePips {
-    if !any_mana_off() {
-        for (i, p) in cost.typed.iter_mut().enumerate() {
-            if spend.reaches(i) {
-                cost.generic = cost.generic.saturating_add(u16::from(core::mem::take(p)));
-            }
-        }
+        let (cost, _) = crate::mana::any::plain(&cost, spend.admit());
+        return cost.saturating_pips();
     }
     cost
 }
@@ -831,21 +796,6 @@ pub(in crate::control::cast) fn burn<
         .with_b(u32::from(TYPES) | (u32::from(value) << 16));
     cx.emit_with(&ev, &[])?;
     Ok(())
-}
-
-/// The total `t` of spell `o` as its caster may pay it (CR 609.4b, [`any_type::how`]): the pips that other
-/// mana may pay made generic.
-pub(in crate::control::cast) fn any_mana<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    o: ObjRef,
-    t: crate::cost::WidePips,
-) -> Result<crate::cost::WidePips, StepError> {
-    Ok(generic_wide(t, on_stack(cx, o)?))
 }
 
 mod down;

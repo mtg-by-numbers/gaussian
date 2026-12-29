@@ -111,6 +111,7 @@ pub(crate) use origin::inactive_alt_mask;
 pub(super) use required_cost::additional_leg;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
+pub(super) use total::spent_as;
 mod begin;
 mod resolving;
 mod until_cast;

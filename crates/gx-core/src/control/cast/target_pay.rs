@@ -113,10 +113,10 @@ fn framed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
     run(cx, f, who, (recs, spell), sink, |cx, more| {
-        let Some(mut t) = super::total::locked(cx, f, o, spell, more)? else {
+        let Some(t) = super::total::locked(cx, f, o, spell, more)? else {
             return Ok(false);
         };
-        t.generic = t.generic.saturating_sub(u16::from(gen_only));
+        let t = crate::mana::any::helped(&t, gen_only, admit);
         Ok(crate::mana::pays(&cells, &t, admit))
     })
 }

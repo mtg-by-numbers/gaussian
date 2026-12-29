@@ -1,0 +1,58 @@
+# Mana of any type may be spent on creature spells (CR 609.4b), but a creature tapped for convoke pays for a
+# symbol of its own colour or for generic mana (CR 702.51a). One green and six blue creatures pay for {5}{G} of
+# {5}{G}{G}; one red mana pays for the other {G}.
+scenario a-creature-of-another-colour-pays-no-coloured-symbol-though-any-mana-does
+cites 702.51a 609.4b
+source cr-rule 702.51a
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Convoke" oracle 8a802eae-abfb-47fd-8458-1689055531ef
+def "Stand-in Blue" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+
+[setup]
+card p1 battlefield "Stand-in Any" as @any
+card p1 hand "Stand-in Convoke" as @card
+card p1 battlefield "Stand-in Blue" as @b1
+card p1 battlefield "Stand-in Blue" as @b2
+card p1 battlefield "Stand-in Blue" as @b3
+card p1 battlefield "Stand-in Blue" as @b4
+card p1 battlefield "Stand-in Blue" as @b5
+card p1 battlefield "Stand-in Blue" as @b6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @card
+
+[actions]
+p1 op ADD_MANA p1 74496
+
+[expect]
+castable @card
+
+[actions]
+p1 cast @card
+p1 convoke
+p1 choose @any
+p1 choose @b1
+p1 choose @b2
+p1 choose @b3
+p1 choose @b4
+p1 choose @b5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+tapped @any
+tapped @b5
+untapped @b6
+pool p1 0

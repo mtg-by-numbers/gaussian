@@ -330,7 +330,9 @@ impl Asked {
         let fees = self.fees.iter().take(self.f);
         let costs = fees.map(|f| (f.pips, f.either));
         let mut idle = (1u8 << mana::TYPES) - 1;
-        for (pips, either) in costs.chain([(self.q.total, 0)]) {
+        // CR 609.4b: nor does a symbol that any mana pays for ask for one.
+        let (total, _) = crate::mana::any::plain(&self.q.total, self.q.admit);
+        for (pips, either) in costs.chain([(total.saturating_pips(), 0)]) {
             idle &= !either;
             for (k, &n) in pips.iter().enumerate().take(mana::TYPES) {
                 idle &= !(u8::from(n != 0) << k);

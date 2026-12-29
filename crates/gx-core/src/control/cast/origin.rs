@@ -767,8 +767,8 @@ fn testable_here<
     {
         return Ok(ok);
     }
-    let admit = super::super::admit::listing_spell(cx, (card, face), None);
-    let t = top_permit::generic(locked_total(spell, &red), any);
+    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
+    let t = locked_total(spell, &red);
     Ok(memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && super::convoke::pays_slow_skip(
@@ -780,7 +780,7 @@ fn testable_here<
                 admit,
             )?)
         || (memo.way.is_some()
-            && super::list_help::judged(cx, memo, seat, (slot, card, face, 0), (&t, false))))
+            && super::list_help::judged(cx, memo, seat, (slot, card, face, 0), (&t, admit, false))))
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,

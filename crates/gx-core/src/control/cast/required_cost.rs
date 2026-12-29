@@ -808,14 +808,13 @@ fn priced<
     {
         return Ok(ok);
     }
-    let admit = super::super::admit::listing_spell(cx, (card, face), None);
+    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
     let tax = if command {
         super::super::commander::tax(cx.g, slot)
     } else {
         0
     };
     let t = super::total::with_generic(super::locked_total(spell, &red), tax);
-    let t = super::origin::top_permit::generic(t, any);
     Ok(m.pays(&t, admit)
         || super::convoke::pays_slow_skip(
             cx,

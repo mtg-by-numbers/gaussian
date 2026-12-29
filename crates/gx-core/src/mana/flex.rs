@@ -136,6 +136,16 @@ impl Flex {
         true
     }
 
+    /// Puts a bucket of `n` units after those held, its key and mask as they are; no room adds none.
+    pub(super) fn put(&mut self, key: u16, mask: u8, n: u8) {
+        let i = usize::from(self.len);
+        let to = (self.keys.get_mut(i), self.masks.get_mut(i));
+        if let ((Some(k), Some(m)), Some(c)) = (to, self.counts.get_mut(i)) {
+            (*k, *m, *c) = (key, mask, n);
+            self.len += 1;
+        }
+    }
+
     /// Adds one counted unit of each `(key, mask)` in `buckets` (one source's
     /// distinct restriction keys), all or nothing: a source never lands
     /// half-counted, and a source with no room (past [`FLEX`] buckets, or a
@@ -242,8 +252,9 @@ use crate::cost::{PipCost, WidePips};
 /// Cold [`super::plan`] path for `generic > u8::MAX` (CR 107.3a).
 #[cold]
 pub(super) fn plan_wide(c: &[u32; 12], p: &impl PipCost, a: u128) -> Option<[u16; 12]> {
+    let (t, a) = super::any::plain(p, a);
     let mut m = super::Match::of(c, a);
-    m.fill_wide(&p.wide()).then(|| m.spent())
+    m.fill_wide(&t).then(|| m.spent())
 }
 
 impl<const N: usize> super::Match<N> {

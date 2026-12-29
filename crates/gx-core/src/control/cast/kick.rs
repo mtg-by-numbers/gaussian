@@ -339,8 +339,6 @@ pub(super) struct Pay {
     gen_only: u8,
     admit: u128,
     f: FrameRef,
-    /// How mana may be spent on the spell (CR 609.4b).
-    any: origin::spend::Spend,
     /// The modifiers of a spell with `{X}` where they differ with X (CR 601.2c), and its `{X}`.
     by_x: Option<(costmods::by_x::ByX, u8)>,
 }
@@ -395,30 +393,25 @@ impl Pay {
             gen_only,
             admit,
             f,
-            any: origin::top_permit::on_stack(cx, o)?,
             by_x,
         }))
     }
 
-    /// The total with `kicks`, the coloured-only reductions taken first, as other mana may pay it.
+    /// The total with `kicks`, the coloured-only reductions taken first.
     fn total(&self, kicks: Pips) -> Pips {
         let add = [self.additional, kicks];
-        let t = if self.only == [0; 8] {
+        if self.only == [0; 8] {
             cost::total(&self.base, &add, &self.inc, &self.red)
         } else {
             cost::total_with_only(&self.base, &add, &self.inc, (&self.only, &self.red))
-        };
-        origin::top_permit::generic(t, self.any)
+        }
     }
 
     pub(super) fn pays_extra(&self, extra: Pips) -> bool {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return false;
         };
-        let mut t = self.total(kicks);
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(self.gen_only);
-        }
+        let t = mana::any::helped(&self.total(kicks), self.gen_only, self.admit);
         mana::pays(&self.cells, &t, self.admit)
     }
 
@@ -472,10 +465,8 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return Ok(false);
         };
-        let mut t = self.total(kicks);
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(self.gen_only);
-        }
+        let t = mana::any::helped(&self.total(kicks), self.gen_only, self.admit);
+        let t = t.saturating_pips();
         let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
         let mut met = Met::new();
         try_potential_met(cx, seat, &mut s, &mut met, None)?;
@@ -546,10 +537,7 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &step, n) else {
             return false;
         };
-        let mut t = self.total(kicks);
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(self.gen_only);
-        }
+        let t = mana::any::helped(&self.total(kicks), self.gen_only, self.admit);
         mana::pays(&self.cells, &t, self.admit)
     }
 

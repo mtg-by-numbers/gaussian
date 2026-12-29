@@ -14,6 +14,8 @@ use super::{How, NO_LIMIT, OBJS, Question, Take, Use, fee_of};
 use gx_prog::spell::SNOW;
 use gx_state::event::mana;
 
+use crate::mana::any;
+
 /// Weights are in half units: two objects tapped for one unit weigh one half each.
 const UNIT: u32 = 2;
 
@@ -85,7 +87,8 @@ fn left(q: &Question<'_>, due: &Due) -> Option<u32> {
 /// What is due, and which mana can be of use for it.
 struct Due {
     n: u32,
-    /// Any mana can: a generic pip or one of several types is due, or an ability costs mana.
+    /// Any mana can: a generic pip or one of several types is due, or an ability costs mana. Or it is
+    /// spent as though it were of the type that is (CR 609.4b).
     any: bool,
     /// Else that of these types, a bit each, and snow mana where `snow`.
     types: u8,
@@ -98,6 +101,7 @@ impl Due {
         Self {
             n: q.total.iter().map(|&n| u32::from(n)).sum(),
             any: (SNOW + 1..q.total.len()).any(asked)
+                || any::any(q.admit)
                 || q.uses.iter().any(|u| fee_of(q, u).is_some()),
             types: (0..mana::TYPES).fold(0, |m, i| m | u8::from(asked(i)) << i),
             snow: asked(SNOW),

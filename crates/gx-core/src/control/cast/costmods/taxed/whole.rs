@@ -282,11 +282,6 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if more && !gx_state::mutant::on("target-tax-lone-target-eases") {
         return Ok(false);
     }
-    // CR 609.4b: with mana spent as though it were of another type, the symbols to announce are
-    // not read as that permission leaves them.
-    if origin::top_permit::how(cx, seat, (slot, face))?.any() {
-        return Ok(false);
-    }
     let x = least_x(cx, spell, (slot, seat), way, by_x)?;
     let Some(x) = x else {
         return Ok(false);
@@ -747,7 +742,8 @@ impl Search<'_> {
             None => {
                 let (seat, slot, card, face) = cast.who;
                 let tap = TapPay(card, face, cx.env.has_casting, cast.grants);
-                let admit = admit::listing_spell(cx, (card, face), None);
+                let any = origin::top_permit::how(cx, seat, (slot, face))?;
+                let admit = admit::listing_spell(cx, (card, face), None) | any.admit();
                 let asked = question::listed(cx, seat, (slot, tap), admit, !cast.again);
                 self.ask.insert(Asker::new(cast.of, asked))
             }

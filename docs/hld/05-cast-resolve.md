@@ -1153,8 +1153,15 @@ to divide it: a yes to one is a yes, and only a no to all is a no.
 listing and on the stack, for its X, its kicker and its modes, asks one function how the seat may spend
 mana on this card (`cast::origin::top_permit::any_type::how`; a listing asks `listed`, which keeps the
 rules it walked): a rule over the spell, asked of the face that is cast, or the permission it is cast by.
-The symbols that other mana may pay are then counted as generic in the total, after what raises and
-lowers it (CR 601.2f), so {G}{G} with {1} less is still two mana.
+The total stays as it was determined (CR 601.2f), so {G}{G} with {1} less is still two mana. How it may be
+paid goes with the mask that says which restricted mana may (`admit`), as one of two bits (`mana::any`): any
+mana pays as any colour, or as any type. So whoever is told a total and its mask is told this: the listing,
+the bound of X, both judges, automatic payment and the payment. In a `Cast` frame it is locked beside the
+total, in the byte behind it, for its source can leave to pay for it. Only mana is spent so. What helps
+to pay is spent as what it is: a card exiled with delve and an artifact tapped for improvise pay for generic
+mana, a creature tapped for convoke for that or for a symbol of its own colour (CR 702.51a, 702.66a,
+702.126a). So `mana::any::eased` lets the taps pay as many symbols as they can first, and any mana pays for
+what is left.
 
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a): it doesn't know that. Where a target could make the

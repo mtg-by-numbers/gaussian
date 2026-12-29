@@ -299,7 +299,7 @@ pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             let told = told.unwrap_or_else(|| {
                 // CR 106.6: mana that may not pay for it is none.
                 let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
-                mana::told(pot, &t, admit.unwrap_or(u128::MAX))
+                mana::told(pot, &t, admit.unwrap_or(mana::any::BARE))
             });
             // An own cost that takes nothing needs the judge only where the walk's search ended early,
             // or where the walk leaves out a source that its `{T}` taps and that pays all the same.

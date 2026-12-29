@@ -16,6 +16,7 @@ use gx_state::rng::ChanceSource;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::cost::PipCost;
 
+pub(crate) mod any;
 pub mod coupled;
 pub mod multi;
 pub use coupled::{COUPLED, COUPLED_WORDS, Coupled};
@@ -497,6 +498,9 @@ impl Match<NODES> {
 /// pips are matched first, so what stays owed leans generic. Read only; a
 /// session calls it once per mana window it writes, never per event.
 pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Pips {
+    if any::any(admit) {
+        return any::owed(cells, pips, admit);
+    }
     let mut m = Match::of(cells, admit);
     let mut out = [0u8; 8];
     for g in 0..GROUPS {
@@ -541,6 +545,8 @@ fn plan_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u1
     // spilling them one by one (#791).
     if admit == 0 {
         plan_with(cells, pips, 0)
+    } else if any::any(admit) {
+        flex::plan_wide(cells, pips, admit)
     } else {
         plan_with(cells, pips, admit)
     }
@@ -571,6 +577,11 @@ pub fn plan_flex<P: PipCost>(
     a: u128,
 ) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
     debug_assert!(s.multi.len == 0);
+    if any::any(a) {
+        // No tap pays here (autopay), so the buckets stay as they are.
+        let (t, a) = any::plain(p, a);
+        return plan_flex(s, &t, a);
+    }
     let mut m = Match::of_supply(s, a);
     if !m.fill_cost(p) {
         return None;
@@ -680,6 +691,9 @@ fn pays_cells_unrestricted(cells: &[u32; mana::CELLS], pips: &Pips) -> bool {
 }
 
 fn pays_cells_general(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
+    if any::any(admit) {
+        return flex::plan_wide(cells, pips, admit).is_some();
+    }
     let mut by_type = [0u32; mana::TYPES];
     let mut non_gen = [0u32; mana::TYPES];
     let mut gen_total = 0u32;
@@ -775,6 +789,9 @@ fn pays_base(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
         pays_cells(&s.cells, pips, admit)
     } else if pips.as_pips() == Some([0; 8]) {
         true
+    } else if any::any(admit) {
+        let (s, t, admit) = any::eased(s, pips, admit);
+        Match::of_supply(&s, admit).fill_cost(&t)
     } else {
         Match::of_supply(s, admit).fill_cost(pips)
     }

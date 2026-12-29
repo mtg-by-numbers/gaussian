@@ -4,7 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Who asks the judge".
 
 use super::*;
-use crate::control::activate::{Bar, Eats};
+use crate::control::activate::{Bar, Eats, Helps};
 use crate::control::cast::{self, costs};
 use crate::control::question::how;
 use crate::judge::How;
@@ -93,11 +93,14 @@ pub(in crate::control) fn plenty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if untold(own, eats, bar) {
         return Ok(false);
     }
-    let Some(helps) = cast::convoke::losing::helps(cx, f, seat)? else {
-        return Ok(false);
-    };
     let total = cx.read_plan(usize::from(f.at));
     let admit = crate::control::admit::admit(cx, f)?;
+    // CR 609.4b, 702.51a: what helps counts as mana there, and pays for less than any mana does.
+    let less = |h: &Helps| h.some() && mana::any::any(admit);
+    let helps = cast::convoke::losing::helps(cx, f, seat)?;
+    let Some(helps) = helps.filter(|h| !less(h)) else {
+        return Ok(false);
+    };
     activate::surely(cx, seat, bar, helps, (&total, admit), eats)
 }
 

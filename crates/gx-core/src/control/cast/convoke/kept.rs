@@ -345,11 +345,8 @@ fn better(
     b: (&mana::Supply, u8),
 ) -> bool {
     if let Some(t) = total {
-        let pays = |(s, n): (&mana::Supply, u8)| {
-            let mut t = *t;
-            t.generic = t.generic.saturating_sub(u16::from(n));
-            mana::pays(s, &t, admit)
-        };
+        let pays =
+            |(s, n): (&mana::Supply, u8)| mana::pays(s, &mana::any::helped(t, n, admit), admit);
         let (pa, pb) = (pays(a), pays(b));
         if pa != pb {
             return pa;

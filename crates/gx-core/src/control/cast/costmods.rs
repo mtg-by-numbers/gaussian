@@ -929,8 +929,7 @@ pub(super) fn pays_as<
     }
     let base = super::origin::top_permit::unreduced(base, any);
     let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
-    let total = super::origin::top_permit::generic(total, any);
-    let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
+    let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down) | any.admit();
     let at = (slot, card, face, grants);
     let ok = pays_total(
         cx,
@@ -980,5 +979,5 @@ fn pays_total<
             )?)
         || ((opt.printed_cost || memo.way.is_some())
             && opt.face_down.is_none()
-            && super::list_help::judged(cx, memo, seat, at, (total, told))))
+            && super::list_help::judged(cx, memo, seat, at, (total, admit, told))))
 }

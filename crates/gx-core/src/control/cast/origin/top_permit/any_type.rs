@@ -21,8 +21,8 @@ use crate::control::{Ctx, GameStore, StepError};
 
 /// How `seat` may spend mana on what lies in `slot`, cast as its face `face`, or on the spell there (CR
 /// 609.4b): as a rule over it says, and as the permission that it is held under, or was cast by, does.
-/// Every price of a cast asks here, or in [`listed`], and changes its total with [`generic`]: the
-/// cost and what lowers it stay as they are (CR 601.2f).
+/// Every price of a cast asks here, or in [`listed`], and says it with the total in `admit`
+/// ([`Spend::admit`]): the cost and what lowers it stay as they are (CR 601.2f).
 pub(in crate::control::cast) fn how<
     J: Journal,
     L: FullLog + ?Sized,

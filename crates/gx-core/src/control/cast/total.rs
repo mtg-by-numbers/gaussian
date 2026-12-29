@@ -11,6 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, stall};
+use super::origin::{spend::Spend, top_permit};
 use super::{ADDL_AT, FLAGS, PLAN, X_AT, announce, costmods, flag, kick, modes, stage};
 use crate::cost::{self, WidePips};
 
@@ -60,6 +61,49 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ctx<'_, '_,
     }
 }
 
+/// Where the frame says how mana may be spent on its total, behind the plan's pips ([`Spend`]).
+const HOW: usize = PLAN + 9;
+
+/// Locks `t` as the total of the cast of `o` in frame `f` (CR 601.2f), and with it how the mana that
+/// pays it may be spent (CR 609.4b): the source of that rule can leave to pay for it (CR 601.2g).
+pub(super) fn lock<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    t: WidePips,
+) -> Result<(), StepError> {
+    let at = usize::from(f.at);
+    cx.write_plan(at, t)?;
+    match top_permit::on_stack(cx, o)? {
+        Spend::No => Ok(()),
+        how => cx.set(at + HOW, 1, how as u64),
+    }
+}
+
+/// What the `admit` of the cast in frame `f` says of mana that is spent as though it were other mana
+/// (CR 609.4b): as it was locked, or before that as the rules are.
+pub(in crate::control) fn spent_as<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<u128, StepError> {
+    if f.pc >= stage::MANA {
+        return Ok(locked_as(cx.g.regions().frames, f));
+    }
+    let o = super::obj(cx, f);
+    Ok(top_permit::on_stack(cx, o)?.admit())
+}
+
+/// [`spent_as`] of a frame that has its total, for a reader outside the engine too.
+pub(super) fn locked_as(frames: &[u8], f: FrameRef) -> u128 {
+    let how = frames.get(usize::from(f.at) + HOW);
+    how.map_or(0, |&b| Spend::read(b).admit())
+}
+
 /// Stage `TOTAL` (CR 601.2f): the locked total with the commander tax and
 /// X as generic, into the frame's plan.
 pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -78,7 +122,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     super::flex::lock_life(cx, f, o)?;
     let t = as_reduction(cx, f, t)?;
-    cx.write_plan(at, t)?;
+    lock(cx, f, o, t)?;
     // 601.2g, 601.2h: mana abilities come before any part of the total is
     // paid; the parts that are no mana are paid at `COSTS`, after the mana
     // (`costs::after_pay`).
@@ -234,7 +278,7 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // 702.120a: a surcharge for each chosen mode past the first joins the
     // additional costs (a spell that is not modal pays one test).
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o);
-    let t = if addl == 0 && more.is_none() && per.is_none() && extra_addl == [0; 8] {
+    if addl == 0 && more.is_none() && per.is_none() && extra_addl == [0; 8] {
         cost::total_wide(&wide, &[spell.additional], &inc, (&only, &red))
     } else {
         let prog = cx.env.derive.prog;
@@ -250,9 +294,8 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             (&only, &red),
         )
     }
-    .ok_or_else(|| pool_stall(u64::from(u16::MAX) + 1))?;
-    // CR 609.4b: a cast from the library's top may spend mana of any type.
-    super::origin::top_permit::any_mana(cx, o, t).map(Some)
+    .map(Some)
+    .ok_or_else(|| pool_stall(u64::from(u16::MAX) + 1))
 }
 
 /// The base `b` of spell `o`, unchanged. The wrong engine (point

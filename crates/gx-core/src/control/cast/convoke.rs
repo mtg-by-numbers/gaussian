@@ -816,10 +816,7 @@ pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     );
     cx.env.forage_took = false;
     let gen_only = units_slow(cx, tp, who, (skip, None, &activate::Bar::NONE), &mut s)?;
-    let mut t = *total;
-    if let Some(g) = t.get_mut(GENERIC) {
-        *g = g.saturating_sub(gen_only);
-    }
+    let t = mana::any::helped(total, gen_only, admit);
     let took = core::mem::take(&mut cx.env.forage_took);
     Ok(mana::pays(&s, &t, admit)
         || (took && forage::pays_without(cx, (seat, skip), tp, total, admit)?))

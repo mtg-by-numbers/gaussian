@@ -1,7 +1,8 @@
 # @any lets its controller spend mana of any type to cast creature spells (CR 609.4b), and the Adventure of a
-# creature card is an instant spell, not a creature spell (CR 716.3a): two blue mana do not pay {1}{R}.
+# creature card is an instant spell, not a creature spell (CR 716.3a): two blue mana do not pay {1}{R}, and a
+# blue and a red one do.
 scenario mana-of-any-type-for-creature-spells-does-not-pay-for-an-adventure
-cites 609.4b 716.3a
+cites 609.4b
 source cr-rule 609.4b
 seats 4
 format commander
@@ -23,3 +24,9 @@ priority p1
 
 [expect]
 not-castable-face @card 1 inset
+
+[actions]
+p1 op ADD_MANA p1 74496
+
+[expect]
+castable-face @card 1 inset

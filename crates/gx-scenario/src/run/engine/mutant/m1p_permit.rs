@@ -40,6 +40,10 @@ group! {
     /// A rule for one kind of spell is asked of the front of the card, whatever face is cast (CR 609.4b,
     /// 716.3a). Engine point `any-mana-asks-the-front`.
     AnyManaAsksTheFront,
+    /// A card exiled with delve, an artifact tapped for improvise or a creature of another colour tapped for
+    /// convoke pays a coloured symbol that any mana pays (CR 609.4b, 702.51a, 702.66a, 702.126a). Engine
+    /// point `help-pays-a-coloured-symbol` in `gx-core::mana::any`.
+    HelpPaysAColouredSymbol,
     /// A permission to cast spells from the top also offers the land on top as
     /// a land play (CR 305.1, 305.9). Engine point
     /// `permit-top-land-ignores-cast-only` in
@@ -132,6 +136,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
     (M::AnyManaChangesTheCost, "any-mana-changes-the-cost"),
     (M::AnyManaAsksTheFront, "any-mana-asks-the-front"),
+    (M::HelpPaysAColouredSymbol, "help-pays-a-coloured-symbol"),
     (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
     (M::TopHasteIgnored, "top-haste-ignored"),
     (M::GrantingPermitSkipsThePrototype, "granting-permit-skips-the-prototype"),
@@ -236,8 +241,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AnyManaAsksTheFront,
-        &["716.3a"],
+        &["609.4b"],
         &["mana-of-any-type-for-creature-spells-does-not-pay-for-an-adventure"],
+    ),
+    (
+        M::HelpPaysAColouredSymbol,
+        &["702.51a", "702.66a", "702.126a"],
+        &[
+            "a-card-exiled-with-delve-pays-no-coloured-symbol-though-any-mana-does",
+            "a-creature-of-another-colour-pays-no-coloured-symbol-though-any-mana-does",
+            "an-artifact-tapped-for-improvise-pays-no-coloured-symbol-though-any-mana-does",
+            "creatures-of-another-colour-pay-for-x-and-one-mana-of-any-type-for-the-symbol",
+        ],
     ),
     (
         M::TopGrantIgnoresMode,

@@ -198,21 +198,39 @@ pub fn asked_plan<G: EmitStore>(g: &mut G, at: u16) -> Option<crate::cost::WideP
     crate::cost::WidePips::from_slice(r.frames.get(i..i + 9))
 }
 
-/// The restricted-mana `admit` mask for the `Cast` or `Activate` frame at
-/// byte `at` of the control stack (CR 106.6, 106.6a; read-only, for a
-/// session's `"owed"` readout). Returns `0` when `!prog.has_restricted_mana()`,
-/// when no `Cast` or `Activate` frame sits at `at`, and for a cost-only
-/// `Activate` frame (Ward, a `PAY_COST`, a turn-face-up): those pay a cost an
-/// instruction makes, which is no activated ability (CR 116.2b, 708.7, 118.12).
+/// The `admit` mask for the `Cast` or `Activate` frame at byte `at` of the control
+/// stack (read-only, for a session's `"owed"` readout): how a cast lets mana be
+/// spent (CR 609.4b), and the restricted mana it admits (CR 106.6, 106.6a). No
+/// restricted mana when `!prog.has_restricted_mana()`, when no `Cast` or `Activate`
+/// frame sits at `at`, and for a cost-only `Activate` frame (Ward, a `PAY_COST`, a
+/// turn-face-up): those pay a cost an instruction makes, which is no activated
+/// ability (CR 116.2b, 708.7, 118.12).
 pub fn asked_admit<G: EmitStore>(
     g: &mut G,
     ch: Option<&gx_view::derive::View<'_>>,
     prog: &dyn gx_view::derive::Program,
     at: u16,
 ) -> u128 {
+    let r = g.regions();
+    let how = match super::super::frame_at(r.frames, r.control.used, at) {
+        Some(f) if f.kind == FrameKind::Cast && f.pc >= super::stage::MANA => {
+            super::total::locked_as(r.frames, f)
+        }
+        _ => 0,
+    };
     if !prog.has_restricted_mana() {
-        return 0;
+        return how;
     }
+    how | restricted(g, ch, prog, at)
+}
+
+/// The restricted mana in [`asked_admit`].
+fn restricted<G: EmitStore>(
+    g: &mut G,
+    ch: Option<&gx_view::derive::View<'_>>,
+    prog: &dyn gx_view::derive::Program,
+    at: u16,
+) -> u128 {
     let (kind, slot, s, flags, on_bf) = {
         let r = g.regions();
         let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {

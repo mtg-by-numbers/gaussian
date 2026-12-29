@@ -12,7 +12,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
-use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::spell::Pips;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
@@ -62,9 +62,6 @@ fn test<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (skip, None, &activate::Bar::NONE),
         &mut s,
     )?;
-    let mut t = *total;
-    if let Some(g) = t.get_mut(GENERIC) {
-        *g = g.saturating_sub(gen_only);
-    }
+    let t = mana::any::helped(total, gen_only, admit);
     Ok(mana::pays(&s, &t, admit))
 }

@@ -135,7 +135,7 @@ fn plain<
         return Ok(ok);
     }
     if command {
-        let admit = super::super::admit::listing_spell(cx, (card, face), None);
+        let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
         // Wrong engine (scoped point `ModeListingNoTax`): the tax is left out.
         let tax = if gx_state::mutant::on("mode-listing-no-tax") {
             0
@@ -143,7 +143,6 @@ fn plain<
             super::super::commander::tax(cx.g, slot)
         };
         let t = super::total::with_generic(super::locked_total(with, red), tax);
-        let t = origin::top_permit::generic(t, any);
         return super::convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), with, red)
