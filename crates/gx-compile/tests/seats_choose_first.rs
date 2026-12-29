@@ -88,6 +88,7 @@ fn every_player_chooses_before_the_first_one_acts() {
     // The rooms of a dungeon are programs too (CR 309.4c).
     let dungeons = lower::dungeon::cards(&rel).expect("the dungeons lower");
     for l in cards.iter().chain(dungeons.cards.iter()) {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<ClassBar> = (l.levels.iter())
             .map(|lv| ClassBar { cost: lv.cost, first: lv.first })

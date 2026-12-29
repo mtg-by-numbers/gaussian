@@ -8,7 +8,8 @@
 //! cast's is: onto the ability's stack object as its `cast_x` (`StackWord`
 //! pool `stack_word::X`, which `resolve` reads into `ctx.x`), and onto the
 //! frame's cost plan `x`. Stage `TOTAL` adds `n` times X to the generic part
-//! (CR 601.2f). A mana ability never compiles with the leg (it has no
+//! (CR 601.2f), or, where only mana of one colour may be spent on X, to the part of that colour
+//! ([`pays_as`]). A mana ability never compiles with the leg (it has no
 //! announcement stage, CR 605.3b).
 //!
 //! A `-X` loyalty cost ([`spell_legs::LOYALTY_REMOVE_X`], CR 606.4, 107.3k)
@@ -27,7 +28,7 @@
 //! Cost: an ability without the leg pays one scan of its legs.
 
 use gx_prog::part::Takes;
-use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg};
+use gx_prog::spell::{self, Ability, GENERIC, Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
 use gx_state::event::EventKind as K;
 use gx_state::event::emit::stack_word;
@@ -54,7 +55,7 @@ pub(super) fn count(ab: &Ability<'_>) -> u8 {
     ab.costs
         .iter()
         .find(|l| l.kind == leg::X_MANA)
-        .map_or(0, |l| l.n as u8)
+        .map_or(0, |l| spell::x_symbols(l.n))
 }
 
 /// The least X the activator of `ab` may announce (CR 107.3a, 601.2b, 602.2b;
@@ -66,6 +67,22 @@ pub(super) fn least(ab: &Ability<'_>) -> u8 {
         return 0;
     }
     ab.costs.iter().map(spell_legs::least_x).max().unwrap_or(0)
+}
+
+/// The part of a cost that the X of `ab` is paid in: generic mana, or the one colour that may be spent on it
+/// (CR 107.3a, 107.4b, 118.3a). Nothing takes generic mana off such a cost: an ability says one change of its cost.
+fn pays_as(ab: &Ability<'_>) -> usize {
+    let place = |l: &Leg| spell::x_place(l.n);
+    let place = ab
+        .costs
+        .iter()
+        .find(|l| l.kind == leg::X_MANA)
+        .map_or(GENERIC, place);
+    // Engine point: wrong, any mana pays for X.
+    if place != GENERIC && gx_state::mutant::on("x-of-one-colour-is-any") {
+        return GENERIC;
+    }
+    place
 }
 
 /// Whether `ab` has a `-X` loyalty cost (CR 606.4, 107.3k).
@@ -193,7 +210,7 @@ pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             return Ok(false);
         }
         if flex::any(&one) {
-            flex::pays(cx, seat, slot, &one, af)
+            flex::pays(cx, seat, slot, (&one, false), af)
         } else {
             super::afford::pays(cx, seat, slot, &one, af)
         }
@@ -279,15 +296,15 @@ pub(crate) fn of_cost_paid<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
 /// `ab`'s cost with X as `x` (CR 107.3a).
 pub(super) fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
     let mut c = ab.cost;
-    if let Some(g) = c.get_mut(GENERIC) {
+    if let Some(g) = c.get_mut(pays_as(ab)) {
         *g = g.saturating_add(count(ab).saturating_mul(x));
     }
     c
 }
 
-/// `x` for each `{X}` of `ab` added to the generic part of `total` (CR 107.3a, 601.2f).
+/// `x` for each `{X}` of `ab` added to its part of `total` (CR 107.3a, 601.2f, [`pays_as`]).
 pub(super) fn add(ab: &Ability<'_>, x: u8, total: &mut Pips) {
-    if let Some(g) = total.get_mut(GENERIC) {
+    if let Some(g) = total.get_mut(pays_as(ab)) {
         *g = g.saturating_add(count(ab).saturating_mul(x));
     }
 }
@@ -328,7 +345,7 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(cap);
     }
     let mut af = Afford::new();
-    let fixed = ab.cost.get(GENERIC).copied().unwrap_or(0);
+    let fixed = ab.cost.get(pays_as(ab)).copied().unwrap_or(0);
     let by_mana = (u8::MAX - fixed).checked_div(count(ab)).unwrap_or(u8::MAX);
     let (mut lo, mut hi) = (0u8, by_mana);
     while lo < hi {
@@ -488,7 +505,7 @@ pub(super) fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(())
 }
 
-/// The announced X added to `cost`'s generic part, once per `{X}` (CR 601.2f).
+/// The announced X added to its part of `cost`, once per `{X}` (CR 601.2f, [`pays_as`]).
 pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -497,7 +514,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) {
     let x = cx.read(f.at as usize + X_AT, 2) as u16;
     let add = u16::from(count(ab)).saturating_mul(x);
-    if let Some(g) = cost.get_mut(GENERIC) {
+    if let Some(g) = cost.get_mut(pays_as(ab)) {
         *g = u8::try_from(u16::from(*g) + add).unwrap_or(u8::MAX);
     }
 }

@@ -1,0 +1,47 @@
+# A real creature (Oracle id fc76ec95-f001-44df-89b2-b0f1b10c8e11) becomes tapped by its attack:
+# its trigger taps a creature of another player and puts a stun counter on it. Up to one target may
+# be none.
+scenario a-real-merfolk-taps-and-stuns-again-as-its-attack-taps-it
+cites 508.1f
+source cr-rule 508.1f
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle fc76ec95-f001-44df-89b2-b0f1b10c8e11
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @fish
+card p2 battlefield "Ash Bear" as @bear
+card p3 battlefield "Ash Bear" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @fish p2
+
+[expect]
+tapped @fish
+decision p1 choose
+offered target @other
+offered choose done
+
+[actions]
+p1 choose target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @other
+untapped @bear
+counter @other stun 1

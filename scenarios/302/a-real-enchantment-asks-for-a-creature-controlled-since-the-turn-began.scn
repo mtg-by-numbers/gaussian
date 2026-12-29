@@ -1,0 +1,85 @@
+# At each player's end step, if no creatures attacked, that player sacrifices a creature they controlled since the turn began
+# (c886a076). A creature that came this turn is not one, even alone, and in a turn with an attack nobody sacrifices.
+scenario a-real-enchantment-asks-for-a-creature-controlled-since-the-turn-began
+cites 302.6
+source cr-rule 302.6
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Red Dusk" oracle c886a076-dbe2-4d80-8dab-537b84d0837a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Fast Goblin" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+
+[setup]
+autopay
+card p1 battlefield "Red Dusk" as @d
+card p2 hand "Small Elf" as @n
+card p3 battlefield "Moss Bear" as @o
+card p3 hand "Small Elf" as @m
+card p4 battlefield "Fast Goblin" as @g
+card p4 battlefield "Moss Bear" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 op MOVE @n battlefield
+p2 pass-to p2 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority end
+zone @n battlefield
+
+[actions]
+p2 pass-to p3 main1
+p3 op MOVE @m battlefield
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p3 end
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+not-offered choose @m
+offered choose @o
+
+[actions]
+p3 choose @o
+
+[expect]
+zone @o graveyard
+zone @m battlefield
+zone @n battlefield
+
+[actions]
+p3 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack @g p1
+p4 attack done
+p4 pass-to p1 upkeep
+
+[expect]
+zone @g battlefield
+zone @h battlefield

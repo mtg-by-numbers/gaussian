@@ -240,6 +240,11 @@ fn fill_pair<B: ?Sized>(
         c.worn |=
             gx_view::chars::last_attack::dealt((&*r.links, &*r.links_free), cand, f.has_dealt());
     }
+    // CR 509.1g.
+    if f.done_this_turn() != 0 {
+        let links = (&*r.links, &*r.links_free);
+        c.worn |= gx_view::chars::last_attack::done(links, cand, f.done_this_turn());
+    }
 }
 
 /// Fills the bit of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that says whether
@@ -269,8 +274,12 @@ fn fill_exiled_with<B: ?Sized>(
         origin,
     };
     let by_it = there && crate::exec::exiled_by(pair_cells(r), asks, slot);
+    // Engine point (CR 607.2c): wrong, every token was created with the source.
+    let any_token =
+        link == gx_prog::enter::CREATED_WITH_LINK && gx_state::mutant::on("created-with-any-token");
     // Engine point (CR 607.2a): wrong, every card in exile was exiled with the source.
     if by_it
+        || any_token
         || gx_state::mutant::on("exiled-with-any")
             && r.slots
                 .get(usize::from(slot))
@@ -747,7 +756,7 @@ fn devoured<G: EmitStore + ?Sized>(g: &mut G, of: u32) -> u32 {
 
 /// `GET` of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
 /// 601.2a): gift promised or given, alternative cost paid, renowned, monstrous and
-/// the zone cast from, and of what crewed it (CR 702.122b) or it devoured (CR 702.82b); `None` for any other property.
+/// the zone cast from, of what crewed it (CR 702.122b) or it devoured (CR 702.82b), and its unlocked doors (CR 709.5c); `None` for any other property.
 pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
@@ -760,6 +769,9 @@ pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     }
     if p == prop::DEVOURED {
         return Some(devoured(g, v));
+    }
+    if p == prop::DOORS {
+        return Some(gx_state::facts::open_doors(of(g, group, v)));
     }
     let flag = matches!(
         p,

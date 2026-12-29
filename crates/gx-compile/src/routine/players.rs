@@ -71,7 +71,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // The seat register and every temporary the body takes are dead once the
     // loop exits; any live binding or payment survives via `release`.
     let mark = t.next;
-    let collects_created = (0..x.body.len()).any(|i| super::created::collects(&x.body, i));
+    let collects_created = (0..x.body.len()).any(|i| super::created::read_later(&x.body, i));
     // Wrong compile (scenario mutant, CR 101.4): each player's act is an event of its own.
     let batch = !t.batched
         && !collects_created
@@ -313,7 +313,7 @@ fn turn(
         if !crate::toggle::on("loop-tokens-enter-unchanged") {
             super::entering::leave(&x.body, i, c, t)?;
         }
-        if collects_created && super::created::collects(&x.body, i) {
+        if collects_created && super::created::read_later(&x.body, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }
         let step = bind(&x.body[i], x.binding, s);
@@ -640,6 +640,7 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::ManaSymbols(m, s) => Expr::ManaSymbols(*m, super::bound_count::set(s, k, r)),
         Expr::Least(p, s) => Expr::Least(*p, super::bound_count::set(s, k, r)),
         Expr::CountersIn(n, s) => Expr::CountersIn(*n, super::bound_count::set(s, k, r)),
+        Expr::DoorsOf(s) => Expr::DoorsOf(super::bound_count::set(s, k, r)),
         Expr::LargestGroup(s, p) => Expr::LargestGroup(super::bound_count::set(s, k, r), *p),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),

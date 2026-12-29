@@ -286,8 +286,8 @@ impl super::Filter {
     /// [`needs::MARK`](super::needs::MARK).
     pub fn reads_seat_history(&self) -> bool {
         use super::atom::{
-            ATTACKED_LAST_TURN, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, EXILED_WITH, HAS_DEALT,
-            PAIRED,
+            ATTACKED_LAST_TURN, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, DONE_THIS_TURN, EXILED_WITH,
+            HAS_DEALT, PAIRED,
         };
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
@@ -299,6 +299,7 @@ impl super::Filter {
                         | EXILED_WITH
                         | ATTACKED_LAST_TURN
                         | HAS_DEALT
+                        | DONE_THIS_TURN
                 )
             })
     }
@@ -307,6 +308,15 @@ impl super::Filter {
     pub fn exiled_with(&self) -> Option<u16> {
         let mut atoms = self.atoms.iter().take(self.atoms_n.into());
         atoms.find_map(|a| (a.kind == super::atom::EXILED_WITH).then_some(a.value as u16))
+    }
+
+    /// How many links its [`atom::EXILED_WITH`](super::atom::EXILED_WITH) tests name: 2 for more than one.
+    pub fn links_asked(&self) -> u32 {
+        let Some(link) = self.exiled_with() else {
+            return 0;
+        };
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        1 + u32::from(atoms.any(|a| a.kind == super::atom::EXILED_WITH && a.value as u16 != link))
     }
 
     /// Whether it asks for what an ability of its source is linked to (CR 607.2a, 607.2d).
@@ -329,11 +339,22 @@ impl super::Filter {
     /// The [`has_dealt`](crate::enter::has_dealt) bits an [`atom::HAS_DEALT`](super::atom::HAS_DEALT)
     /// test asks for, of all such tests together (CR 120.2a); 0 for a filter without one.
     pub fn has_dealt(&self) -> u16 {
+        self.mark_bits(super::atom::HAS_DEALT)
+    }
+
+    /// The bits of [`crate::spell::DONE_THIS_TURN`] that its
+    /// [`atom::DONE_THIS_TURN`](super::atom::DONE_THIS_TURN) tests ask for together (CR 509.1g); 0 without one.
+    pub fn done_this_turn(&self) -> u16 {
+        self.mark_bits(super::atom::DONE_THIS_TURN)
+    }
+
+    /// The values of its atoms of `kind`, a kind of mark, together.
+    fn mark_bits(&self, kind: u8) -> u16 {
         if self.needs & super::needs::MARK == 0 {
             return 0;
         }
         (self.atoms.iter().take(self.atoms_n.into()))
-            .filter(|a| a.kind == super::atom::HAS_DEALT)
+            .filter(|a| a.kind == kind)
             .fold(0, |m, a| m | a.value as u16)
     }
 

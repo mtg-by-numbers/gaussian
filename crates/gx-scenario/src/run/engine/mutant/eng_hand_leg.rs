@@ -82,6 +82,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-hand-card-is-its-mana-or-the-discard-not-both",
             "the-last-hand-card-is-the-discard-or-the-mana-of-a-hybrid-spell-in-a-graveyard",
             "the-last-hand-card-is-the-discard-or-the-mana-of-a-hybrid-spell-on-the-library",
+            "a-real-warrior-is-not-paid-by-the-one-card-that-is-its-mana-too",
         ],
     ),
 ];

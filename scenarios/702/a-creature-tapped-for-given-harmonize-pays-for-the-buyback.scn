@@ -1,0 +1,57 @@
+# Buyback is announced like a kicker, and the power of the creature tapped for harmonize comes off its mana (CR
+# 702.27a, 702.180a, 601.2f). The spell was cast with harmonize, so it is exiled and not returned to the hand.
+scenario a-creature-tapped-for-given-harmonize-pays-for-the-buyback
+cites 702.180a 702.27a
+source cr-rule 702.180a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Last Singer" oracle 13f0863f-ae54-4bea-8f01-7f3891797577
+def "Long Return" oracle 77637eff-2963-4402-88f3-ca346f762fc8
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Last Singer" as @m
+mana p1 {G}{U}{R}
+card p1 battlefield "Tide Flat" x 3
+card p1 graveyard "Long Return" as @a
+card p2 battlefield "Moss Cub" as @o
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @a as given-harmonize
+
+[expect]
+offered amount 0..1
+
+[actions]
+p1 choose 1
+p1 choose target @o
+p1 choose @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o hand
+zone @a exile

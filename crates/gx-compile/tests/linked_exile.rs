@@ -22,6 +22,7 @@ use gx_ir::effect::{
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Library, PlayUntil};
 use gx_ir::pay::{Pay, PayBy};
+use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
 
 /// "Exile target card from a graveyard."
@@ -410,4 +411,67 @@ LINK r0, #2
 RET"
         )
     );
+}
+
+/// "Create `count` tokens."
+fn create(count: i32) -> Effect {
+    Effect::CreateTokens(Box::new(CreateTokens {
+        count: Value::Fixed(count),
+        who: PlayerRef::You,
+        face: TokenFace {
+            types: vec![CardType::Creature],
+            pt: Some((2, 2)),
+            ..TokenFace::default()
+        },
+    }))
+}
+
+/// "Destroy each token created with this", and `more` of it.
+fn destroy_created(more: Vec<Filter>) -> Effect {
+    let mut all = vec![Filter::CreatedWith, Filter::Token];
+    all.extend(more);
+    Effect::Destroy(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(all),
+    })
+}
+
+fn does(effects: Vec<Effect>) -> Ability {
+    activated(Body {
+        effects,
+        ..Body::default()
+    })
+}
+
+/// CR 607.2c: a face that asks for the tokens created with it links each one it creates, and no other face does.
+#[test]
+fn a_creation_links_each_token_only_where_an_ability_asks() {
+    let made = |row: &Row| {
+        let link = |o: &&gx_prog::op::d02_ir_program_filters::Op| o.is(gx_prog::op::Opcode::Link);
+        let of: Vec<u16> = row.abilities[0].ops.iter().filter(link).map(|o| o.b).collect();
+        of
+    };
+    let row = face(vec![does(vec![create(2)]), does(vec![destroy_created(vec![])])]).unwrap();
+    assert_eq!(made(&row), [gx_prog::enter::CREATED_WITH_LINK]);
+    let row = face(vec![does(vec![create(2)])]).unwrap();
+    assert_eq!(made(&row), []);
+}
+
+/// CR 607.2c: one bit of a candidate holds one mark, so a second one beside it refuses by name; so does a face that
+/// creates none, a creation inside a choice, and a trigger on such a token.
+#[test]
+fn what_no_link_can_answer_refuses_by_name() {
+    let beside = |f: Filter| {
+        let asks = does(vec![destroy_created(vec![f])]);
+        face(vec![does(vec![create(1)]), asks]).err()
+    };
+    let clash = Some("engine:filter two marks of one bit".to_string());
+    assert_eq!(beside(Filter::HasDealtDamage { combat: false }), clash);
+    assert_eq!(beside(Filter::AttackedLastTurn { yours: false }), clash);
+    assert_eq!(beside(Filter::ExiledWith { link: 0 }), clash);
+    assert_eq!(beside(Filter::Tapped), None);
+    let none = face(vec![does(vec![destroy_created(vec![])])]).err();
+    let want = "engine:exiled with the source by no instruction of its face";
+    assert_eq!(none.as_deref(), Some(want));
 }

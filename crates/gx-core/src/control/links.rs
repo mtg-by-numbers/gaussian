@@ -10,6 +10,9 @@
 //! The row that says which card a gained ability is of (`marks::link::LINK_ORIGIN`, CR 607.5) goes with the
 //! link it stands beside.
 //!
+//! That of a token to what created it ([`link::CREATED_WITH`], CR 607.2c) ends likewise, the battlefield in place
+//! of exile.
+//!
 //! It is looked at where the state-based actions are checked ([`end`]): never as something resolves, so
 //! a text that reads its own exile finds it. Limits: an ability that waits while its source changes zones
 //! sixteen times shares the tag with the object its source has become by then; and so do two objects with
@@ -29,6 +32,7 @@ use gx_state::event::{Event, EventKind as K, emit::Regions};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
+use gx_view::ce::linked::is_tie;
 
 /// Whether something that waits has an object of tag `by` as its source.
 #[cold]
@@ -58,9 +62,9 @@ fn is_there<B: ?Sized>(r: &Regions<'_, B>, raw: u32) -> bool {
     gx_state::store::resolve(r.slots, o).is_some()
 }
 
-/// Whether a row `id` is one that [`end`] frees: a link to an exiled card, or what says whose ability made it.
+/// Whether a row `id` is one that [`end`] frees: a link to an exiled card or a token, or what says whose ability made it.
 pub(super) fn is_ours(id: u16) -> bool {
-    id <= link::CARD.1 || matches!(id, link::LINK_ORIGIN | link::MADE_UNLINKED)
+    is_tie(id) || matches!(id, link::LINK_ORIGIN | link::MADE_UNLINKED)
 }
 
 /// The first row that nothing can read any more.
@@ -69,7 +73,7 @@ fn next<G: GameStore>(g: &mut G) -> Option<usize> {
     let cells = crate::facts::pair_cells(&r);
     used_rows(r.links_free, r.links.len()).find(|&i| {
         (r.links.get(i)).is_some_and(|l| {
-            l.link <= link::CARD.1 && is_over(cells, l, |by| named(&r, by))
+            is_tie(l.link) && is_over(cells, l, |by| named(&r, by))
                 || matches!(l.link, link::LINK_ORIGIN | link::MADE_UNLINKED)
                         && origin_is_over(cells, l)
                         // That of an object that left is for what triggered as it did: the turn sweep's.

@@ -130,6 +130,7 @@ impl Pool {
         gx_bench::real::faces::name_cards(cards.iter(), &st);
         let mut names = BTreeMap::new();
         for (i, l) in cards.iter().enumerate() {
+            st.next_judged();
             let refused = match compile(&l.card, &st) {
                 Ok(_) => Vec::new(),
                 Err(e) => vec![e],

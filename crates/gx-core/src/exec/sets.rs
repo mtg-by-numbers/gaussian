@@ -67,6 +67,10 @@ pub mod cast_flag {
     /// "You may cast": a `Choose` (`kind::FLOW`) first, after `begin_cast`
     /// verifies at least one face is legally and affordably castable (CR 608.2g).
     pub const MAY: u16 = 2;
+    /// "That player may cast it": operand `c` is the seat that casts and is asked, in the
+    /// controller's place (CR 608.2d, 608.2g), and there is no cap. Beside no other reader of `c`
+    /// and no `PLAY`, `TRANSFORMED`, `MADNESS` or `SUSPEND`, which are its controller's own.
+    pub const BY: u16 = 4;
     /// Any number of the candidates, one at a time, the caster's choice each
     /// time (CR 608.2g, 608.2d, 107.1c): one pick list (min 0, `DONE`) over
     /// the castable candidates, posed again after each cast until `DONE` or
@@ -874,7 +878,7 @@ impl Exec<'_> {
         Self::put_word::<J, L, G>(g, d, log, t.at, reset, pc)
     }
 
-    /// CR 205.4e: pulls `chars` and checks whether the routine's controller
+    /// CR 205.4e: pulls `chars` and checks whether `seat`
     /// controls a phased-in legendary creature or planeswalker.
     #[cold]
     #[inline(never)]
@@ -882,19 +886,12 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
+        seat: u8,
         pc: u16,
-        op: Opcode,
     ) -> Result<bool, ExecError>
     where
         G::Derived: Buffer,
     {
-        let ctl = self
-            .ctx
-            .slots
-            .get(gx_prog::op::Ctx::Controller as usize)
-            .copied()
-            .unwrap_or(0);
-        let seat = Self::seat(g, ctl, pc, op)?;
         self.work
             .derive
             .pull(&*g, d, gx_view::derive::ViewId::Chars)

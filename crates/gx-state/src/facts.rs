@@ -370,6 +370,17 @@ pub const TRIBUTE_PAID: Field = field(39, 1, false);
 pub const DOOR_0: Field = field(40, 1, false);
 /// Door 1 unlocked (bit 41).
 pub const DOOR_1: Field = field(41, 1, false);
+
+/// How many doors the word `w` says are unlocked: two of a Room with both (CR 709.5, 709.5c).
+pub fn open_doors(w: u64) -> u32 {
+    let open = u32::from(get(w, DOOR_0) != 0) + u32::from(get(w, DOOR_1) != 0);
+    // Engine point (CR 709.5, wrong): a Room with both doors unlocked has one.
+    if crate::mutant::on("doors-count-rooms") {
+        return open.min(1);
+    }
+    open
+}
+
 /// Phased out indirectly, with its host (bit 42; CR 702.26g).
 pub const PHASED_INDIRECT: Field = field(42, 1, false);
 /// Prepared (bit 43; CR 723.3a).

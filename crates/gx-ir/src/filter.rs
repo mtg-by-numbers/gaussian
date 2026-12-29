@@ -327,6 +327,17 @@ pub enum ChosenQuality {
     Parity,
 }
 
+/// A fact of an object in this turn ([`Filter::ThisTurn`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TurnFact {
+    /// The creature was declared as a blocker, whoever controls it now and whether or not it is still in
+    /// combat (CR 509.1g, 400.7). One put onto the battlefield blocking never blocked (CR 509.4).
+    Blocked,
+    /// Its controller has controlled the permanent since the turn began (CR 302.6). Lowered only where that
+    /// is the player whose turn it is: the engine knows it since a player's own last turn began.
+    ControlledSinceItBegan,
+}
+
 /// How a card came to its graveyard this turn ([`Filter::ArrivedThisTurn`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Arrival {
@@ -429,6 +440,11 @@ pub enum Filter {
         /// The link number (the index the linking ability gave it).
         link: u8,
     },
+    /// The token was created by an ability of the ability's source linked to this one (CR 607.2c), its
+    /// source there or gone (CR 113.7a).
+    CreatedWith,
+    /// What is true of the object in this turn (CR 500.1).
+    ThisTurn(TurnFact),
     // M1Z-11 (seam M1Z-3)
     /// The object attacked the ability's controller this combat, as declared:
     /// a reselect does not change it, a removal from combat does not erase it

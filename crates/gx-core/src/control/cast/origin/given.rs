@@ -38,6 +38,8 @@ use super::{
 use crate::control::{Ctx, FrameRef, GameStore, StepError, player_rules};
 use crate::legal::{Sink, class, code};
 
+pub(in crate::control::cast) mod costed;
+
 /// The first face nibble under [`YARD`] of such a cast: the face is added to it.
 pub(super) const FACE: u8 = 4;
 
@@ -96,7 +98,14 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    if !any(cx) || !has(cx.env.derive.prog, &cx.d.view(), slot, Casting::flashback) {
+    if !any(cx)
+        || !has(
+            cx.env.derive.prog,
+            &cx.d.view(),
+            slot,
+            Casting::flashback_keyword,
+        )
+    {
         return true;
     }
     let prog = cx.env.derive.prog;
@@ -371,6 +380,18 @@ fn castable<
     })
 }
 
+/// The object now in `slot`.
+fn here<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> ObjRef {
+    let s = cx.g.regions().slots.get(usize::from(slot));
+    ObjRef {
+        slot,
+        incarnation: s.map_or(0, |s| s.incarnation),
+    }
+}
+
 /// Whether `seat`'s hand has a card for the part `l` of a cast and others for `own`, the part that its face
 /// or the cost chosen for it asks for: one card pays for one of them (CR 118.3, 601.2h).
 fn both_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -379,12 +400,7 @@ fn both_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     own: Option<Leg>,
     l: &Leg,
 ) -> Result<bool, StepError> {
-    let o = ObjRef {
-        slot,
-        incarnation: (cx.g.regions().slots)
-            .get(usize::from(slot))
-            .map_or(0, |s| s.incarnation),
-    };
+    let o = here(cx, slot);
     let fits = costs::fitting(cx, (o, seat), l)?;
     if fits.iter().all(|w| *w == 0) {
         return Ok(false);
@@ -416,7 +432,7 @@ pub(in crate::control::cast) fn room<
     (o, seat): (ObjRef, u8),
     own: &Leg,
 ) -> Result<bool, StepError> {
-    match costs::way_leg(cx, f, o).filter(|_| costs::from_hand(own)) {
+    match costs::way_leg(cx, f, o).filter(|l| costs::from_hand(own) && costs::from_hand(l)) {
         Some(l) => both_paid(cx, (seat, o.slot), Some(*own), &l),
         None => Ok(true),
     }

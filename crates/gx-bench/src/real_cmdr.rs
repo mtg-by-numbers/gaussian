@@ -317,6 +317,7 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
         // CR 712.1, 701.42a: a melded card is no card of a deck.
         .filter(|l| !l.is_meld_result())
         .filter_map(|l| {
+            st.next_judged();
             let row = compile(&l.card, &st).ok()?;
             // CR 100.2a: a deck holds cards, and a face with no card type (a sticker sheet) is none.
             if row.types == 0 {

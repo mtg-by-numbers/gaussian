@@ -23,7 +23,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, Pips};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, Program};
@@ -93,20 +93,26 @@ const fn type_classes(spell: Option<u16>, ability: Option<u16>, on_bf: bool) -> 
     out & crate::mana::any::BARE as u64
 }
 
-/// The classes that pay a cost of no spell and no ability (CR 106.6): a cost-only frame's test, a turn-face-up
-/// (CR 116.2b) or a combat tax ([`combat_tax`]). 0 with no restricted mana.
+/// The classes that pay a cost of no spell and no ability (CR 106.6): `cost`, for what the key `key` says
+/// (`crate::marks::routine`, CR 116.2, 118.12) of the object in `slot`. 0 with no restricted mana.
 #[inline(always)]
 pub(crate) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, key): (u16, u16),
+    cost: &Pips,
 ) -> u128 {
     if !cx.env.restricted_mana {
         return 0;
     }
-    cost_mask(cx.env.derive.prog, gx_prog::mana_only::cost::OTHER)
+    let v = cx.d.view();
+    let of = cx.g.regions().slots.get(usize::from(slot));
+    let prog = cx.env.derive.prog;
+    let types = of.map_or(0, |s| masks::object(s, slot, Some(&v)).kinds(prog).0);
+    cost_mask(prog, masks::other_costs(key, types, cost))
 }
 
 /// The `admit` argument for a cost to attack or block (CR 508.1h, 509.1d),
-/// which is no spell and no ability: [`cost_only`].
+/// which is no spell and no ability ([`cost_mask`]).
 #[inline(always)]
 pub(super) fn combat_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
@@ -117,7 +123,10 @@ pub(super) fn combat_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if gx_state::mutant::on("mana-restriction-pays-a-tax") {
         return crate::mana::any::BARE;
     }
-    cost_only(cx)
+    if !cx.env.restricted_mana {
+        return 0;
+    }
+    cost_mask(cx.env.derive.prog, gx_prog::mana_only::cost::OTHER)
 }
 
 /// The mask bits of mana limited to creature spells of the type its source
@@ -174,11 +183,20 @@ pub fn typed_source(
     })
 }
 
-/// The mask the ability of the object in `slot` pays: its zone (CR 109.2), and what it is now, a changeling's
-/// every creature type included (CR 702.73a, 106.6). Propagates a `Chars` stall (D5).
+/// The classes that pay for an ability of the object in `slot`, whichever it is: [`listing`] of no one ability.
 pub(super) fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
+) -> Result<u128, StepError> {
+    ability_of(cx, slot, None)
+}
+
+/// The mask the ability of the object in `slot` pays: its zone (CR 109.2), and what it is now, a changeling's
+/// every creature type included (CR 702.73a, 106.6). Propagates a `Chars` stall (D5).
+fn ability_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: Option<&Ability<'_>>,
 ) -> Result<u128, StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let prog = cx.env.derive.prog;
@@ -190,6 +208,10 @@ pub(super) fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if of.entry.is_none() {
         return Ok(0);
     }
+    let costs = ab.map_or(0, |ab| {
+        masks::ability_costs(prog, ab.effect.routine, &ab.cost)
+    });
+    let of = masks::Of { costs, ..of };
     masks::source_mask(prog, &of, masks::on_battlefield(s, r.n))
 }
 
@@ -221,6 +243,11 @@ fn to_be_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (prog, x, given) = (cx.env.derive.prog, cx.x_value, cx.given_flashback);
     let r = cx.g.regions();
     let s = r.slots.get(usize::from(slot));
+    let from = s.and_then(|s| Some((crate::target::code_of(s.zone, r.n)?, s.owner())));
+    let costs = match down {
+        Some(_) => 0,
+        None => masks::spell_costs(prog, (card, face), from.map(|f| f.0), &[]),
+    };
     let of = masks::Of {
         at: (card, face),
         down,
@@ -229,9 +256,10 @@ fn to_be_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         spill: &[],
         flashback: given,
         by: seat,
-        from: s.and_then(|s| Some((crate::target::code_of(s.zone, r.n)?, s.owner()))),
+        from,
         commander: s.is_some_and(gx_view::chars::is_commander),
         x,
+        costs,
     };
     // More than five creature types admits none here, and the cast reports the stall.
     masks::mask_of(prog, &of).unwrap_or(0)
@@ -278,11 +306,11 @@ pub(super) fn listing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     slot: u16,
     ab: Option<&Ability<'_>>,
 ) -> Result<u128, StepError> {
-    let _ = (seat, ab);
+    let _ = seat;
     if !cx.env.restricted_mana {
         return Ok(0);
     }
-    listing_slow(cx, slot)
+    listing_slow(cx, slot, ab)
 }
 
 #[cold]
@@ -290,8 +318,9 @@ pub(super) fn listing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 fn listing_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
+    ab: Option<&Ability<'_>>,
 ) -> Result<u128, StepError> {
-    source_mask(cx, slot)
+    ability_of(cx, slot, ab)
 }
 
 #[cfg(test)]

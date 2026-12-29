@@ -330,6 +330,34 @@ fn read_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// How often, at most `n` times, a spell whose run word takes exactly a number read from the game may be
+/// kicked with the targets there are (CR 601.2b, 601.2c, 702.33c): each time asks for one target more.
+pub(super) fn kicks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, seat): (ObjRef, u8),
+    spell: &Spell<'_>,
+    n: u8,
+) -> Result<u8, StepError> {
+    let prog = cx.env.derive.prog;
+    let exact = cx.env.run_words && prog.trigger_count(spell.routine).is_some_and(|r| r.exact);
+    // Engine point (CR 601.2c, wrong): the kicks are offered whatever targets there are.
+    if n == 0 || !exact || gx_state::mutant::on("kicks-past-the-targets") {
+        return Ok(n);
+    }
+    let Some(run) = of_at(cx, spell.routine, None)? else {
+        return Ok(n);
+    };
+    let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
+    let least = read_cap(cx, (o, seat), (spell, false), run.place)?;
+    let most = least.saturating_add(usize::from(n));
+    let mut have = 0usize;
+    candidates::candidates(cx, spec, o.slot, (seat, 0), |c| {
+        have += usize::from(c != OBJECT + u32::from(o.slot));
+        have < most
+    })?;
+    Ok(n.min(have.saturating_sub(least) as u8))
+}
+
 /// The most targets the run word of `spell` allows as `seat` puts it on the stack, stack object `o`, in the
 /// frame at `at` that announces an X (`None`: a triggered ability; `ability`: any ability): the announced X or the number it reads from the game, whatever a run holds; 0
 /// when nothing bounds the word. It is the amount a [`gx_prog::spell::DIVIDE_WORD`] spell or ability divides
@@ -937,9 +965,14 @@ pub(in crate::control) fn pick_spec(
     i: usize,
 ) -> Option<Target> {
     let start = usize::from(prog.run_word(spell.routine)).checked_sub(1)?;
-    let place = place_of(prog.target_counts(spell.routine), start)?;
-    let word = spell.targets.get(place).copied();
+    let word = spell.targets.get(word_place(prog, spell)?).copied();
     word.filter(|_| i >= start)
+}
+
+/// The own place of `spell`'s run word, which holds no target: its picks do (CR 601.2c).
+pub(super) fn word_place(prog: &dyn Program, spell: &Spell<'_>) -> Option<usize> {
+    let start = usize::from(prog.run_word(spell.routine)).checked_sub(1)?;
+    place_of(prog.target_counts(spell.routine), start)
 }
 
 /// Rechecks the picks of `spell`'s run word on stack object `o` as it resolves (CR

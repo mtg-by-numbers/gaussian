@@ -301,6 +301,7 @@ fn no_compiled_card_is_cast_by_the_exiling_permission_unasked() {
     let mut all = vec![("a rule of the turn", rule)];
     let mut named = Vec::new();
     for l in cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let text = format!(
             "{:?}",

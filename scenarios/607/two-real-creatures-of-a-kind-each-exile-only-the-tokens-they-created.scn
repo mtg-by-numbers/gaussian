@@ -1,0 +1,92 @@
+# Two creatures of one kind (7dda40f2) each copy what an opponent has enter, then exile the other tokens they created
+# themselves: the token of the other one stays, and so does a copy that a spell (197582b9) made of a token (CR 607.2c).
+scenario two-real-creatures-of-a-kind-each-exile-only-the-tokens-they-created
+cites 607.2c
+source cr-rule 607.2c
+seats 4
+format commander
+tag oracle multiplayer
+def "Fay Tinker" oracle 7dda40f2-7b5f-479c-86b6-8bc11fff9f4a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Again" oracle 197582b9-4c86-41a3-ad0c-789a0db8e087
+
+[setup]
+autopay
+card p1 battlefield "Fay Tinker" as @f
+card p1 battlefield "Fay Tinker" as @g
+card p1 hand "Again" as @s
+card p2 hand "Moss Bear" as @b
+card p2 hand "Small Elf" as @e
+await-copy @b1 @b
+await-copy @b2 @b
+await-copy @b3 @b
+await-copy @e1 @e
+await-copy @e2 @e
+mana p1 {U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p2 op MOVE @b battlefield
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+zone @b1 battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+zone @b1 battlefield
+zone @b2 battlefield
+
+[actions]
+p1 cast @s target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+
+[actions]
+p2 op MOVE @e battlefield
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+zone @b3 battlefield
+zone @e1 battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+stale @b1
+stale @b2
+zone @b3 battlefield
+zone @e1 battlefield
+zone @e2 battlefield

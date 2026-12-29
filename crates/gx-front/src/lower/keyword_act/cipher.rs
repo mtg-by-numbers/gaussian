@@ -65,6 +65,7 @@ fn trigger() -> Ability {
         set: ObjSet::One(ObjRef::GrantingObject),
         // Wrong lowering (scenario mutant, CR 702.99a): the encoded card itself is cast.
         copies: (!on("cipher-casts-the-card")).then_some(Value::Fixed(1)),
+        by: PlayerRef::You,
         free: true,
         count: 1,
         into_exile: false,

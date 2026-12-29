@@ -152,6 +152,7 @@ fn apart(v: &Value, st: &Subtypes) -> Option<Value> {
             Expr::Most(p, s) => Expr::Most(*p, set_apart(s, st)?),
             Expr::Least(p, s) => Expr::Least(*p, set_apart(s, st)?),
             Expr::CountersIn(k, s) => Expr::CountersIn(*k, set_apart(s, st)?),
+            Expr::DoorsOf(s) => Expr::DoorsOf(set_apart(s, st)?),
             Expr::Distinct(s, p) => Expr::Distinct(set_apart(s, st)?, *p),
             Expr::LargestGroup(s, p) => Expr::LargestGroup(set_apart(s, st)?, *p),
             Expr::Add(a, b) => two(a, b).map(|(a, b)| Expr::Add(a, b))?,

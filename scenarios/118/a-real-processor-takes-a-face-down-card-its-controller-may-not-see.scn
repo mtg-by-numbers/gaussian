@@ -1,0 +1,85 @@
+# An artifact (Oracle id 1fd5e5e7-f23d-4891-86c4-268195ea09fc) exiles the hand of its controller
+# face down. The one who controls a real creature (Oracle id 060076e7-3705-4f8e-8fac-59402835902b)
+# may not look at those two cards, and each is a choice that names nothing: the pile of CR 406.4,
+# of which any card is one at random to that seat. The card chosen is shown in the graveyard, the
+# other stays hidden.
+scenario a-real-processor-takes-a-face-down-card-its-controller-may-not-see
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger exile oracle multiplayer
+def "Evidence Stand-in" oracle 060076e7-3705-4f8e-8fac-59402835902b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Clay Stand-in" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Plain Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Hand Vault" oracle 1fd5e5e7-f23d-4891-86c4-268195ea09fc
+
+[setup]
+card p1 hand "Evidence Stand-in" as @h
+card p1 battlefield "Plain Swamp" as @s1
+card p1 battlefield "Plain Swamp" as @s2
+card p1 battlefield "Plain Swamp" as @s3
+card p1 battlefield "Plain Swamp" as @s4
+card p2 battlefield "Hand Vault" as @vault
+card p2 hand "Ash Bear" as @a
+card p2 hand "Clay Stand-in" as @b
+card p3 exile "Grey Howler" as @up
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+hidden-from @a p1
+hidden-from @b p1
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @s1 ability 0
+p1 activate @s2 ability 0
+p1 activate @s3 ability 0
+p1 activate @s4 ability 0
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+offered choose @a
+offered choose @b
+offered choose @up
+hidden-from @a p1
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a graveyard
+known-to @a p1
+zone @b exile
+hidden-from @b p1
+count p2 graveyard 1

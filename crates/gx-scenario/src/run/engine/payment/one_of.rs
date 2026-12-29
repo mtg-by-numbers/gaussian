@@ -9,7 +9,7 @@ use crate::run::Refusal;
 use gx_core::control::{self as ctl, FrameKind};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::spell::{Ability, GENERIC, Pips, leg};
+use gx_prog::spell::{self, Ability, Pips, leg};
 use gx_state::event::push_ability::ACTIVATED;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
@@ -109,14 +109,12 @@ fn is_one_of_leg0(ops: &[Op], pc: usize) -> bool {
 fn leg_pips(ab: &Ability<'_>, x: u32) -> (Pips, bool) {
     let mut cost = ab.cost;
     let pure_mana = ab.costs.iter().all(|l| l.kind == leg::X_MANA);
-    if let Some(n) = ab
-        .costs
-        .iter()
-        .find(|l| l.kind == leg::X_MANA)
-        .map(|l| u32::from(l.n))
-    {
-        let add = n.saturating_mul(x);
-        cost[GENERIC] = u8::try_from(u32::from(cost[GENERIC]).saturating_add(add)).unwrap_or(255);
+    if let Some(n) = ab.costs.iter().find(|l| l.kind == leg::X_MANA).map(|l| l.n) {
+        let (add, at) = (
+            u32::from(spell::x_symbols(n)).saturating_mul(x),
+            spell::x_place(n),
+        );
+        cost[at] = u8::try_from(u32::from(cost[at]).saturating_add(add)).unwrap_or(255);
     }
     (cost, pure_mana)
 }

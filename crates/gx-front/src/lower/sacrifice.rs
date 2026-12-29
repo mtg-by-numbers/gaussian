@@ -168,7 +168,13 @@ fn is_whole_sac(a: &Value, players: PlayerSet, objects: &ObjSet) -> bool {
 /// of a battlefield set they control.
 fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
     let players = player_set(field(a, "players"))?;
-    let mut objects = set(field(a, "objects"))?;
+    // CR 701.21a: a player sacrifices only what they control.
+    let read = || set(field(a, "objects"));
+    let mut objects = match players {
+        PlayerSet::One(PlayerRef::You) => super::evsubj::active_players(true, read),
+        PlayerSet::One(PlayerRef::EventSubject) => super::evsubj::active_players(false, read),
+        _ => read(),
+    }?;
     // CR 603.2: on a self-only becomes-a-target trigger, `One(EventSubject)`
     // is the source itself (`filter::set` maps it to `EventGroup`).
     if objects == ObjSet::EventGroup && super::evsubj::subject_is_source() {

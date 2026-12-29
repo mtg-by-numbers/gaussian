@@ -1,0 +1,55 @@
+# The {R}{R} of e8025c63-80b4-4cce-bf2d-df294450070d pay for a power-up ability, of any permanent,
+# and for no other ability and no spell; its {R} pays for any (CR 106.6).
+scenario a-real-stones-second-mana-pays-power-up-abilities-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Stone" oracle e8025c63-80b4-4cce-bf2d-df294450070d
+def "Stand-in Specialist" oracle 556f127f-6131-4171-b1ed-11420c21d345
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+
+[setup]
+card p1 battlefield "Stand-in Stone" as @s
+card p1 battlefield "Stand-in Specialist" as @up
+card p1 battlefield "Stand-in Top" as @top
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Top" as @art
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @bolt
+offered activate @top 0
+not-offered activate @up 0
+
+[actions]
+p1 activate @s ability 1
+
+[expect]
+pool p1 2
+not-castable @bolt
+not-castable @art
+not-offered activate @top 0
+not-offered activate @up 0
+
+[actions]
+p1 op ADD_MANA p1 74752
+p1 op ADD_MANA p1 74752
+
+[expect]
+pool p1 4
+offered activate @up 0
+
+[actions]
+p1 activate @up ability 0
+
+[expect]
+pool p1 0
+count p1 stack 1

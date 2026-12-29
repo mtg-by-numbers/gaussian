@@ -13,6 +13,9 @@
 /// their hand; a chosen card in hand is revealed to every player, and
 /// nothing moves. The same object is never chosen twice for one leg.
 pub use crate::part::BEHOLD;
+/// "Behold a [quality] and exile it" (CR 701.4a, 406.2): each of the `n` objects is picked as for
+/// [`BEHOLD`], and then exiled.
+pub use crate::part::BEHOLD_EXILE;
 /// Exile `n` cards from the activator's own graveyard as a cost (CR 118.3,
 /// 602.2b, 406.2): one `Choose` decision per card, each a card of that
 /// graveyard that passes the filter, whoever controls nothing (a card in a
@@ -298,8 +301,12 @@ pub use crate::part::CRAFT_EXILE;
 /// reductions and increases apply after it (CR 601.2f); `{X}` in it is 0 (CR
 /// 107.3g), its hybrid and Phyrexian symbols are announced as the ability's
 /// own (CR 107.4e, 107.4f), and a source with no mana cost cannot pay it (CR
-/// 118.6). Not paid at the cost stage; `n` unused.
+/// 118.6). Not paid at the cost stage; `n` is 0, or [`OF_ITS_CARD`].
 pub use crate::part::MANA_COST_OF_SOURCE;
+
+/// `n` of a [`MANA_COST_OF_SOURCE`] leg: the mana cost printed on the source's card, though the permanent is face down
+/// (CR 701.40b, 701.58b). Only the engine's own turn-up ability has it.
+pub const OF_ITS_CARD: u16 = 1;
 
 /// Never paid: activate only if some opponent of the activator still in the
 /// game passes the [`crate::spell::leg::REQUIRES_CONTROL`] test of the same `n`

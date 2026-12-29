@@ -28,6 +28,7 @@ use crate::exec::{Exec, ExecError, Routine};
 /// The flags `CAST` knows.
 const FLAGS: u16 = cast_flag::FREE
     | cast_flag::MAY
+    | cast_flag::BY
     | cast_flag::TRANSFORMED
     | cast_flag::ONE
     | cast_flag::ANY
@@ -40,6 +41,14 @@ const FLAGS: u16 = cast_flag::FREE
     | cast_flag::FACE_FILTER
     | cast_flag::INTO_EXILE;
 
+/// The flags [`cast_flag::BY`] is never beside: another reader of `c`, and what only the
+/// controller of the text does.
+const NOT_BY: u16 = cast_flag::TRANSFORMED
+    | cast_flag::MADNESS
+    | cast_flag::SUSPEND
+    | cast_flag::PLAY
+    | cast_flag::FACE_FILTER;
+
 impl Exec<'_> {
     /// `CAST` (CR 608.2g, 118.9; 05 "Cast during resolution"): the first
     /// candidate, in slot order, whose mana value is at most the cap `c`
@@ -51,7 +60,30 @@ impl Exec<'_> {
     /// to the castable candidates and, when two or more are left, asks its
     /// controller which one ([`ExecError::Choose`] of kind `SET`), whose
     /// pick replaces the register so this op's re-run casts exactly it.
+    ///
+    /// With [`cast_flag::BY`] the seat `c` casts and is asked ([`Exec::caster`], which the frame
+    /// reads when the op stops); without it, and once the op is done, the controller does.
     pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let done = self.cast_from::<J, L, G>(g, d, log, routine, ins, pc);
+        if done.is_ok() {
+            self.caster = None;
+        }
+        done
+    }
+
+    /// [`Self::cast`] by the seat it finds.
+    fn cast_from<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -66,7 +98,8 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let flags = Self::imm(b);
-        if flags & !FLAGS != 0 {
+        let by = flags & cast_flag::BY != 0;
+        if flags & !FLAGS != 0 || by && flags & NOT_BY != 0 {
             return Err(ExecError::Unsupported(op));
         }
         let Some((cap, asked)) = self.cast_terms(g, d, routine, (flags, c), pc, op)? else {
@@ -156,7 +189,7 @@ impl Exec<'_> {
         let si = usize::from(ObjRef::from_u32(o).slot);
         let card = g.regions().slots.get(si).map_or(0, |s| s.card);
         if opts.plays(self.work.derive.prog, card, face) {
-            let seat = self.controller_seat(g, pc, op)?;
+            let seat = self.caster_seat(g, pc, op)?;
             return self.play_land(g, (o, face, seat), pc);
         }
         Err(ExecError::Cast {
@@ -289,7 +322,7 @@ impl Exec<'_> {
                 })
             }
             _ => {
-                let seat = self.controller_seat(g, pc, op)?;
+                let seat = self.caster_seat(g, pc, op)?;
                 self.aux |= cast_flag::SET_ASKED * u32::from(may);
                 Err(ExecError::Choose {
                     pc,
@@ -389,7 +422,7 @@ impl Exec<'_> {
             return Ok(());
         }
         Self::fill::<J, L, G>(g, d, log, (t, pick), Some(reg), pc)?;
-        let seat = self.controller_seat(g, pc, op)?;
+        let seat = self.caster_seat(g, pc, op)?;
         self.aux |= cast_flag::SET_ASKED;
         Err(ExecError::Choose {
             pc,
@@ -419,8 +452,8 @@ impl Exec<'_> {
     }
 
     /// What a `CAST` may cast: the most mana value, and the filter of [`cast_flag::FACE_FILTER`].
-    /// `None` for a cap that is not known, and when its controller has left while the text goes on (CR
-    /// 608.2m, 800.4a): they cast nothing.
+    /// `None` for a cap or a caster that is not known, and when who casts has left while the text goes
+    /// on (CR 608.2m, 800.4a): they cast nothing.
     #[inline]
     fn cast_terms<G: EmitStore + Source>(
         &mut self,
@@ -435,12 +468,26 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.need_flush(pc)?;
-        let ctl = self.controller_seat(g, pc, op)?;
+        let by = flags & cast_flag::BY != 0;
+        if by {
+            let Some(who) = self.val(routine, c, pc, op)? else {
+                self.aux = 0;
+                return Ok(None);
+            };
+            // Engine point (CR 608.2g): wrong, the controller of the text casts it.
+            if !gx_state::mutant::on("cast-by-the-texts-controller") {
+                self.caster = Some(Self::seat(g, who, pc, op)?);
+            }
+        }
+        let ctl = self.caster_seat(g, pc, op)?;
         if super::super::each::left(g, ctl) {
             self.aux = 0;
             return Ok(None);
         }
         self.aux &= !cast_flag::EXILES;
+        if by {
+            return Ok(Some((0xFFFF, None)));
+        }
         if flags & cast_flag::FACE_FILTER != 0 {
             let f = self.face_filter(g, d, routine, c, pc, op)?;
             return Ok(Some((0xFFFF, Some(f))));
@@ -448,13 +495,17 @@ impl Exec<'_> {
         Ok(self.val(routine, c, pc, op)?.map(|cap| (cap, None)))
     }
 
-    /// The seat that controls the resolving routine's controller slot.
-    fn controller_seat<G: EmitStore + ?Sized>(
+    /// The seat that casts and is asked: the one [`cast_flag::BY`] names, else the controller of
+    /// the resolving text.
+    fn caster_seat<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
         pc: u16,
         op: Opcode,
     ) -> Result<u8, ExecError> {
+        if let Some(by) = self.caster {
+            return Ok(by);
+        }
         let ctl = self
             .ctx
             .slots
@@ -550,7 +601,7 @@ impl Exec<'_> {
             return Ok(None);
         }
         let spell = gx_view::chars::Would::Spell {
-            by: self.controller_seat(g, pc, op)?,
+            by: self.caster_seat(g, pc, op)?,
             face,
             down: None,
         };
@@ -618,10 +669,9 @@ impl Exec<'_> {
         ) {
             return Ok(false);
         }
-        if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)
-            && !self.controls_legend(g, d, pc, op)?
-        {
-            return Ok(false);
+        if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes) {
+            let seat = self.caster_seat(g, pc, op)?;
+            return self.controls_legend(g, d, seat, pc);
         }
         Ok(true)
     }

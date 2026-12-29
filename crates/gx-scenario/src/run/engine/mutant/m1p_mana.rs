@@ -400,6 +400,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-red-mana-pays-only-a-creature-spell",
             "a-real-land-adds-two-different-colours-only-for-a-planeswalker-spell",
+            "a-real-augurs-mana-does-not-turn-a-creature-face-up",
+            "a-real-champions-mana-pays-abilities-and-no-spell-or-special-action",
+            "a-real-companions-mana-pays-noncreature-spells-only",
+            "a-real-conquerors-mana-counts-the-cards-drawn-this-turn",
+            "a-real-emperors-mana-pays-noncreature-spells-only",
+            "a-real-furnace-pays-artifact-spells-and-abilities-of-artifacts",
+            "a-real-leaders-frogs-make-mana-for-creature-spells-only",
+            "a-real-ritual-of-a-sacrificed-creature-pays-creature-spells-only",
+            "a-real-vehicles-four-mana-pay-abilities-only",
         ],
     ),
     (

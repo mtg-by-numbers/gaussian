@@ -306,6 +306,31 @@ pub(crate) fn mana_changes(
     changes.zip(numbers).map(leg).collect()
 }
 
+/// Notes in the `{X}` leg of `legs` the one colour of mana that `cost` lets be spent on it (CR 107.3a, 106.6).
+pub(crate) fn x_of(cost: &Cost, legs: &mut [spell::Leg]) -> Result<(), Refusal> {
+    let of = cost.parts.iter().find_map(|p| match p {
+        CostPart::XOf(m) => Some(*m),
+        _ => None,
+    });
+    let refused = || Refusal::from("engine:cost part x of a colour");
+    let x = legs.iter_mut().find(|l| l.kind == spell::leg::X_MANA);
+    // The leg counts at most fifteen symbols beside the colour.
+    if x.as_ref()
+        .is_some_and(|l| l.n != u16::from(spell::x_symbols(l.n)))
+    {
+        return Err(refused());
+    }
+    let Some(m) = of else {
+        return Ok(());
+    };
+    let colour = (m as u8 <= Mana::G as u8).then_some(m as u8);
+    let (Some(c), Some(l)) = (colour, x) else {
+        return Err(refused());
+    };
+    l.n = spell::x_leg(spell::x_symbols(l.n), c);
+    Ok(())
+}
+
 /// Collect evidence `n` (CR 701.59a): exile graveyard cards of total mana value `n` or more.
 fn evidence_leg(n: u8) -> spell::Leg {
     spell::Leg {
@@ -654,6 +679,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::ManaCounted { .. } => "engine:cost part counted mana",
         CostPart::Helped { .. } => "engine:mana with helpers",
         CostPart::ManaChange { .. } | CostPart::LeastX(_) => "engine:activation cost number",
+        CostPart::XOf(_) => "engine:cost part x of a colour",
         _ => "engine:cost part other",
     }
 }

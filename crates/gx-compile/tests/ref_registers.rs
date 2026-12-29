@@ -287,6 +287,7 @@ fn no_routine_reads_a_number_or_nothing_as_an_object_or_a_player() {
     st.set_card_names(cards.iter().enumerate().map(|(i, l)| (l.name.as_str(), i as u16 + 1)));
     let (mut walked, mut wrong) = (0usize, Vec::new());
     for l in cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<ClassBar> = (l.levels.iter())
             .map(|lv| ClassBar { cost: lv.cost, first: lv.first })

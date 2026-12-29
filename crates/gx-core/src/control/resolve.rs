@@ -188,6 +188,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
+    // CR 608.2g: the text's controller casts, or the player a `CAST` names.
+    let caster = ex.caster.unwrap_or(ctl);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     env.stalls = env.stalls.saturating_add(ex.unlinked);
     match r {
@@ -220,7 +222,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             begin_cast(
                 cx,
                 (f, kept),
-                (ctl, ObjRef::from_u32(card), flags),
+                (caster, ObjRef::from_u32(card), flags),
                 (face, mode),
             )
         }

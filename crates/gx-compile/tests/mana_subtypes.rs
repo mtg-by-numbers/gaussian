@@ -182,13 +182,35 @@ fn each_restriction_the_engine_tests_has_its_class() {
     }
 }
 
+/// A program holds 64 wordings, one class each: the one after them refuses by name, gets no class of another,
+/// and changes nothing for those before it. [`Subtypes::next_judged`] empties the wordings and nothing else.
+#[test]
+fn the_sixty_fifth_wording_of_a_program_refuses_by_name() {
+    let st = Subtypes::default();
+    let name = |k: usize| format!("Kind{k}");
+    let of = |k: usize| compile(&well(&name(k)), &st).map(|r| class(&r));
+    for k in 0..64 {
+        assert_eq!(of(k), Ok(64 + k as u8), "wording {k}");
+    }
+    let rows = st.mana_only();
+    for _ in 0..2 {
+        assert_eq!(of(64), Err("compile:mana subtypes".to_owned()));
+        assert_eq!((of(0), of(63)), (Ok(64), Ok(127)));
+        assert_eq!(st.mana_only(), rows, "the table is as it was");
+    }
+    let id = st.id(&name(64));
+    st.next_judged();
+    assert!(st.mana_only().is_empty());
+    assert_eq!((of(64), st.id(&name(64))), (Ok(64), id), "a program of its own");
+}
+
 /// CR 106.6a: what no class says is refused by one name, never a part of it dropped.
 #[test]
 fn a_restriction_the_engine_does_not_test_refuses() {
     use CardType::Creature;
     let st = Subtypes::default();
     let purpose = Only {
-        purpose: Some(Purpose::Equip),
+        purposes: vec![Purpose::XCost],
         ..cast(sub("Equipment"))
     };
     let not = |o: Only| Only { not: true, ..o };

@@ -127,7 +127,12 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let Some(cost) = (if ok { prog.plot_cost(card) } else { None }) else {
         return Ok(false);
     };
-    affordable_legs(cx, seat, (slot, cost, prog.plot_flex(card)), pot)
+    affordable_legs(
+        cx,
+        (seat, COST_KEY_PLOT),
+        (slot, cost, prog.plot_flex(card)),
+        pot,
+    )
 }
 
 /// Plots the card in `slot` for `seat`: pays its plot cost and exiles it

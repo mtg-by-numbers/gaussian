@@ -275,9 +275,10 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         _ => return Err(shape("play cards action")),
     }
     let actor = a.get("actor").unwrap_or(&Value::Null);
-    if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
-        return Err(shape("play cards actor"));
-    }
+    let by = (kind(actor) == Some("One"))
+        .then(|| super::filter::player_ref(args(actor)).ok())
+        .flatten()
+        .ok_or_else(|| shape("play cards actor"))?;
     let (free, into_exile) = priced(terms_beside(a, Some("cast_filter")))?;
     let count = a.get("count").unwrap_or(&Value::Null);
     let any = count.str() == Some("AnyNumber");
@@ -312,6 +313,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let eff = Effect::PlayCards(Box::new(PlayCards {
         set,
         copies,
+        by,
         free,
         count: if any { ANY } else { up_to.unwrap_or(1) as u8 },
         into_exile,

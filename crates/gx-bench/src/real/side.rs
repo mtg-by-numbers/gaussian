@@ -94,6 +94,10 @@ impl Side {
                 ),
                 (side::HAS_DEALT, !rows.iter().any(Row::reads_has_dealt)),
                 (
+                    side::DONE_THIS_TURN,
+                    !rows.iter().any(Row::reads_done_this_turn),
+                ),
+                (
                     side::ZONE_SCOPE,
                     !s.filters[usize::from(side::PART)]
                         .rows

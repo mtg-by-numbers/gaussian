@@ -17,6 +17,8 @@ use gx_state::rng::ChanceSource;
 use super::super::{Ctx, GameStore, StepError};
 use crate::control::FrameRef;
 use crate::control::step::{propose, stage};
+use crate::marks::done;
+use gx_prog::side;
 
 /// Every blocker is declared (CR 509.1): one `Act(BLOCKERS_DECLARED)` per
 /// live attacking row, in row order, as one batch. `a` is the attacker's
@@ -36,6 +38,9 @@ pub(super) fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.set_pc(f.at, super::pc::POP)?;
     super::super::pull(cx)?;
     spread_bands(cx)?;
+    if cx.env.derive.prog.side_flags() & side::flag(side::DONE_THIS_TURN) != 0 {
+        remember(cx)?;
+    }
     if !super::per_blocker_mutant() {
         observe_blockers(cx)?;
     }
@@ -68,6 +73,31 @@ pub(super) fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
     }
     propose(cx, f.at, k)?;
+    Ok(())
+}
+
+/// Notes on each creature declared as a blocker that it blocked this turn (CR 509.1g), for a program with a
+/// filter that asks. The mark stays when it leaves combat or changes controller, and ends with the turn or the
+/// object (CR 400.7). One put onto the battlefield blocking was never declared (CR 509.4).
+#[cold]
+#[inline(never)]
+fn remember<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    for i in 0..super::super::n_rows(cx.g) {
+        let Some(c) = super::super::row(cx.g, i) else {
+            continue;
+        };
+        if !super::super::is(cx.g, &c, combat_role::BLOCKER) || c.flags & combat_flag::ENTERED != 0
+        {
+            continue;
+        }
+        let Some(ev) = done::add(cx.g, c.obj, done::BLOCKED) else {
+            continue;
+        };
+        let batch = cx.batch()?;
+        cx.emit_with(&Event { batch, ..ev }, &[])?;
+    }
     Ok(())
 }
 

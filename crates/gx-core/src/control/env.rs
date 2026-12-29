@@ -206,6 +206,8 @@ pub trait CoreScratch {
 macro_rules! core_scratch {
     ($m:ident) => {
         impl CoreScratch for gx_state::scratch::$m::Scratch {
+            // Always inlined: as a call it costs 51 instructions each time, 150 a decision of a whole game.
+            #[inline(always)]
             fn env<'a, C>(&'a mut self, chance: &'a mut C, prog: &'a dyn Program) -> Env<'a, C> {
                 let restricted = prog.has_restricted_mana();
                 Env {

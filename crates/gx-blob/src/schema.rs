@@ -74,8 +74,9 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// a choice of costs is paid is its number; 18: a choice names where the votes before it are held, a land play
 /// says which permission it uses, and a permanent that has dealt damage has a link; 19: a
 /// unit of restricted mana names a row of the program, a cast says that it is made with retrace, and an effect may last
-/// until its player pays for its end).
-pub const HISTORY_REV: u16 = 19;
+/// until its player pays for its end; 20: a cast says which way of casting its card was given it uses, a token is
+/// linked to the ability that created it, and an object's marks of the turn say that it was declared as a blocker).
+pub const HISTORY_REV: u16 = 20;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

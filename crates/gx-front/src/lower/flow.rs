@@ -1147,7 +1147,7 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     }
     Ok(match obj_ref(o)? {
         ObjRef::EventSubject => Cond::EventSubjectIs(filter(f)?),
-        o => Cond::Is(o, filter(f)?),
+        o => Cond::Is(o, super::evsubj::of_object(o, || filter(f))?),
     })
 }
 

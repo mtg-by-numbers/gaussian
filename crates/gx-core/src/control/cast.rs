@@ -807,13 +807,16 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // carry mask when it resolves into a permanent. So does a spell that was
         // a foretold card, whatever it is cast for (CR 702.143c), or cast from a graveyard by its own
         // permission (CR 601.3).
-        if fl & flag::ALT != 0
-            || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
-            || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
-            || origin::foretell::was(cx.g, o)
-            || (cx.read(at + FACE, 2) >> 8) as u8 == origin::YARD
+        let given = origin::given::costed::mark(cx, at, o);
+        if given.is_some_and(|cost| cost != 0)
+            || given.is_none()
+                && (fl & flag::ALT != 0
+                    || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
+                    || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
+                    || origin::foretell::was(cx.g, o)
+                    || (cx.read(at + FACE, 2) >> 8) as u8 == origin::YARD)
         {
-            origin::designate_alt(cx, o)?;
+            origin::designate_alt(cx, o, given)?;
         }
         modes::several::as_cast(cx, spell, (o, seat))?;
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).

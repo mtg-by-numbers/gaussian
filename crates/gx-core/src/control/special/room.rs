@@ -168,7 +168,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if prog.face(card, door + 1).no_cost {
         return Ok(false);
     }
-    affordable_legs(cx, seat, (slot, half.cost, &[]), pot)
+    affordable_legs(cx, (seat, COST_KEY_DOOR.0), (slot, half.cost, &[]), pot)
 }
 
 /// Whether a permanent of status `status` has halves to unlock: a phased-out

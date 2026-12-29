@@ -183,7 +183,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::KickCountReadAsKicked,
         &["702.33e"],
-        &["multikicker-paid-three-times"],
+        &[
+            "multikicker-paid-three-times",
+            "a-real-multikicked-spell-has-one-more-target-than-its-kicks",
+            "a-real-multikicked-damage-spell-hits-players-and-a-creature",
+        ],
     ),
     (
         M::KickedWithAnyKick,

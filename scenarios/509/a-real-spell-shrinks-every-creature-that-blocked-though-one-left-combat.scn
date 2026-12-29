@@ -1,0 +1,80 @@
+# Each creature that blocked this turn gets -1/-1 (65d257c2, cast as an Adventure). One blocker regenerated and so was removed from
+# combat (CR 506.4); it blocked all the same. The creature that stayed home did not.
+scenario a-real-spell-shrinks-every-creature-that-blocked-though-one-left-combat
+cites 509.1g 506.4
+source cr-rule 509.1g
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Bog Reek" oracle 65d257c2-b3be-4244-a74c-bc4b5d7cedc3
+def "Fast Goblin" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Old Shell" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Slow Mending" oracle 0544b707-ec67-43e3-a25d-fd7005ab673d
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Black Land"
+card p1 hand "Bog Reek" as @v
+card p2 battlefield "Fast Goblin" as @g
+card p2 battlefield "Old Shell" as @w
+card p2 battlefield "Small Elf" as @e
+card p2 battlefield "White Land"
+card p2 hand "Slow Mending" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @g @a
+p2 block @w @b
+p2 block done
+p1 pass
+p2 cast @m target @g
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @g battlefield
+tapped @g
+out-of-combat @g
+blocking @w
+
+[actions]
+p1 cast @v face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g graveyard
+power @w -1
+toughness @w 7
+power @e 1
+zone @e battlefield

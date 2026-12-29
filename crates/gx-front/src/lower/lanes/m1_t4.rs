@@ -739,7 +739,7 @@ pub fn mark(ts: &mut [gx_ir::effect::Target], places: &[Option<u8>]) -> Result<(
         if let Some(p) = p {
             if !matches!(
                 t.kind,
-                TargetKind::Player | TargetKind::Object(_) | TargetKind::Any
+                TargetKind::Player | TargetKind::Object(_) | TargetKind::Any | TargetKind::Either(..)
             ) {
                 return Err(shape("up to target"));
             }
@@ -816,6 +816,14 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
 /// target marked with its place, optional opponent-seat controller filter, and
 /// pairwise distinctness exclusions.
 pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
+    if let Some(one) = super::m1p_implied::one_limit(a) {
+        let since = crate::fields::mark();
+        let lowered = ability(&one)?;
+        if lowered.is_ok() {
+            crate::fields::read_rewritten(since, a, &one);
+        }
+        return Some(lowered);
+    }
     let Some(s) = spread(a) else {
         if names_other(a) {
             return Some(Err(OTHER.into()));

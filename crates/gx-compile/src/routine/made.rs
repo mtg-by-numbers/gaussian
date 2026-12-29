@@ -13,12 +13,13 @@ use super::shield::{SHIELD_ALL, next_amount, to_each};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
-use gx_ir::ability::{Ability, DamageClass};
+use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Recipient, SeatAbility};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{
-    MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo, RedirectTo, RiderThen,
+    BodyAct, BodyOn, BodyStep, MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo,
+    RedirectTo, RiderThen,
 };
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
@@ -114,12 +115,43 @@ fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     }
 }
 
+/// Refuses an effect with one use for `all` the damage of one time. One prevention beside it may be used up by a
+/// part of that damage, and then the player who orders the two orders them for all of it (CR 615.7, 616.1): the
+/// batch keeps no such order.
+fn of_one_time(all: bool) -> Result<(), Refusal> {
+    match all {
+        true => Err("engine:next damage of one time replaced".into()),
+        false => Ok(()),
+    }
+}
+
+/// Whether `r` has only what its controller does in place of damage: once that player has left nothing of it can
+/// happen, and then the damage would have to be dealt (CR 614.6, 800.4b), which the row does not say.
+fn idle_without_maker(r: &Repl) -> bool {
+    let of_maker = |s: &BodyStep| match s.act {
+        BodyAct::Mill(on) | BodyAct::ExileTop(on) => on == BodyOn::You,
+        BodyAct::Put(..)
+        | BodyAct::Remove(..)
+        | BodyAct::Tokens(_)
+        | BodyAct::Draw
+        | BodyAct::GainLife
+        | BodyAct::Run(_) => true,
+        _ => false,
+    };
+    matches!(r, Repl::DamageBody(b) if !b.prevents && b.steps.iter().all(of_maker))
+}
+
 /// Compiles `x`: the rows a permanent with its words has, each a shield row until it ends. The code
 /// `YOU` in them is the player the shield row keeps, the one the effect names; a filter row reads the row's own controller, and
 /// everything else is looked at by a row that keeps no one, so that no departure ends it.
 pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    of_one_time(x.once && x.whole)?;
+    if idle_without_maker(&x.repl) {
+        return Err("engine:made replacement only its maker does".into());
+    }
     let mut rows = Vec::new();
     let mut pf = c.made_filters(t.st);
+    pf.keeps_one = x.it.is_some();
     // CR 614.11: the ability's effect table names the routine; `layout::granted` puts its number in the row.
     if crate::replace::drawn::run(&x.repl).is_some() {
         let part = crate::effects::next_part(t)? / crate::effects::SLOT;
@@ -135,6 +167,17 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Err("engine:made replacement of several rows once".into());
     }
     for mut def in rows {
+        // CR 611.2c: the one object the effect names is what the row keeps, and its own to the definition.
+        if let Some(o) = x.it {
+            let own = |c| c == filter::SELF;
+            if own(def.affected) == own(def.source) || x.on.is_some() {
+                return Err("engine:made replacement recipients".into());
+            }
+            let form = form | u16::from(c.push_shield(def)?);
+            let op = |o: &str| format!("SHIELD {o}, #{SHIELD_ALL}, #{form}");
+            to_each(&Recipient::Objects(ObjSet::One(o)), c, t, op)?;
+            continue;
+        }
         let seat = match (def.affected, &x.on) {
             (filter::YOU, None) => true,
             (filter::OPPONENT, Some(_)) => {
@@ -237,6 +280,7 @@ fn same(a: &Recipient, b: &Recipient) -> bool {
 
 /// The definition for the change `x` makes to damage of class `dk`, its codes still 0.
 fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
+    of_one_time(x.once && x.whole)?;
     let then = match x.change {
         MadeChange::Prevent(then) => then,
         MadeChange::Edit(how) => {
@@ -344,6 +388,9 @@ fn ends(until: &Duration) -> Result<u16, Refusal> {
     let code = match until {
         Duration::EndOfTurn => 0,
         Duration::UntilYourNextTurn => 1,
+        // Wrong compile (scenario mutant `CombatEffectLastsTheTurn`): "this combat" is this turn.
+        Duration::EndOfCombat if crate::toggle::on("next-time-outlasts-the-combat") => 0,
+        Duration::EndOfCombat => 3,
         _ => return Err("engine:replacement duration".into()),
     };
     gx_prog::op::with_body_ends(0, code).ok_or_else(|| "engine:replacement duration".into())

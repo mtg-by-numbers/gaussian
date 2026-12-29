@@ -63,6 +63,11 @@ std::thread_local! {
     /// Whether the event of the trigger being lowered is a player's attack on a
     /// player, whose event player is the attacker (CR 508.3e; [`naming_attacker`]).
     static ATTACKER_NAMED: Cell<bool> = const { Cell::new(false) };
+    /// Whose step the trigger being lowered waits for the beginning of: `Some(true)` its controller's,
+    /// `Some(false)` each player's (CR 603.2b; [`naming_attacker`]).
+    static STEP_OF: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Whether the filter being lowered is asked only of what the active player controls ([`active_players`]).
+    static ACTIVE: Cell<bool> = const { Cell::new(false) };
     /// Whether the trigger being lowered is a delayed one that holds one object
     /// its body names ([`holding`]).
     static HOLDS_ONE: Cell<bool> = const { Cell::new(false) };
@@ -372,10 +377,41 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     // CR 508.3d: "whenever a player attacks" names that player only.
     let declares = |p: &Value| p.get("event").and_then(Value::str) == Some("Attacks");
     let named = ev.get("Batch").is_some_and(by) || ev.get("Player").is_some_and(declares);
+    let turn = ev.get("Turn").and_then(|t| t.get("players"));
+    let step = turn.and_then(|p| match kind(p) {
+        Some("All") => Some(false),
+        Some("One") if kind(args(p)) == Some("AbilityController") => Some(true),
+        _ => None,
+    });
+    let step = STEP_OF.with(|c| c.replace(step));
     let before = ATTACKER_NAMED.with(|c| c.replace(named));
     let out = f();
     ATTACKER_NAMED.with(|c| c.set(before));
+    STEP_OF.with(|c| c.set(step));
     out
+}
+
+/// Runs `f`, the lowering of a filter asked of the source when `own`, else of what "that player" controls: of the
+/// active player alone, in a trigger on a step of its controller's or of each player's turn (CR 603.2b, 102.1).
+pub(super) fn active_players<T>(own: bool, f: impl FnOnce() -> T) -> T {
+    let before = ACTIVE.with(|c| c.replace(STEP_OF.with(Cell::get) == Some(own)));
+    let out = f();
+    ACTIVE.with(|c| c.set(before));
+    out
+}
+
+/// [`active_players`] for a filter asked of the object `o`: the source.
+pub(super) fn of_object<T>(o: ObjRef, f: impl FnOnce() -> T) -> T {
+    if o == ObjRef::Source {
+        active_players(true, f)
+    } else {
+        f()
+    }
+}
+
+/// Whether the filter being lowered is asked only of what the active player controls ([`active_players`]).
+pub(super) fn of_active_player() -> bool {
+    ACTIVE.with(Cell::get)
 }
 
 /// Whether "that player" of the body being lowered is the attacking player

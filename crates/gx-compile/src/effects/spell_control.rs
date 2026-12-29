@@ -97,7 +97,9 @@ fn may_be_a_spell(t: &Target) -> bool {
         | TargetKind::UpTo(TargetBase::Object(z), _)
         | TargetKind::UnpaidAltOnly(TargetBase::Object(z))
         | TargetKind::PaidAltOnly(TargetBase::Object(z)) => z == Zone::Stack,
-        TargetKind::Either(x, y) => x == Zone::Stack || y == Zone::Stack,
+        TargetKind::Either(x, y) | TargetKind::UpTo(TargetBase::Either(x, y), _) => {
+            x == Zone::Stack || y == Zone::Stack
+        }
         TargetKind::Among(zones) => zones.contains(&Zone::Stack),
         _ => false,
     }

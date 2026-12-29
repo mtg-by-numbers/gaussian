@@ -26,6 +26,8 @@ const FREE_HAND: u8 = 14;
 /// `gx_state` `cast_as::FACE_DOWN`: a face-down cast (morph, disguise; CR
 /// 702.37c, 702.168a), the card's one alternative cost, ordinal 1.
 const FACE_DOWN: u8 = 6;
+/// `cast::origin::FLASHBACK`: a cast with flashback, or with a way the card was given.
+const FLASHBACK: u8 = 8;
 /// `gx_core::control::cast::origin::YARD`, `TURN` and `TOP` (crate-private).
 const YARD: u8 = 9;
 const TURN: u8 = 10;
@@ -42,7 +44,8 @@ const TOP: u8 = 13;
 /// (CR 702.81a, 702.133a, 702.138a, cast from a graveyard like flashback);
 /// 4 to 6 there are a given flashback of the whole card or of a split card's left
 /// or right half (CR 702.34a, 709.3a), so the half stays, as do faces 1 and 2 with retrace, 7 and 8,
-/// and with jump-start, 9 and 10;
+/// and with jump-start, 9 and 10; an escape, harmonize or mayhem the card was given is 1 to 12 under
+/// `FLASHBACK`, three faces for each way (CR 702.138a, 702.180a, 702.187b);
 /// the granting top cast 1 under `TOP`; a face-down cast from a graveyard, 7 to
 /// 13 for the rule it uses and 14 with retrace, under `FACE_DOWN` (CR 708.4). FREE_HAND 14 and MADNESS 16 are
 /// alternative costs; GRAVE_TYPE 15 keeps its mode, its face nibble is a
@@ -59,6 +62,7 @@ const fn cast_x(face: u8, mode: u8) -> u16 {
             | (FACE_DOWN, 7..=14)
     );
     let eff_face = match (mode, face) {
+        (FLASHBACK, 1..=12) => (face - 1) % 3,
         (YARD, 4..=6) => face - 4,
         (YARD, 7 | 8) => face - 6,
         (YARD, 9 | 10) => face - 8,
@@ -283,6 +287,15 @@ mod cast_x_tests {
             assert_eq!(cast_x(6 + face, 9), u16::from(face), "retrace {face}");
             assert_eq!(cast_x(8 + face, 9), u16::from(face), "jump-start {face}");
         }
+        for way in 0..4 {
+            for face in 0..3 {
+                assert_eq!(
+                    cast_x(1 + 3 * way + face, 8),
+                    u16::from(face),
+                    "given {way} {face}"
+                );
+            }
+        }
         for by in 7..=14 {
             assert_eq!(
                 cast_x(by, FACE_DOWN),
@@ -296,7 +309,6 @@ mod cast_x_tests {
         assert_eq!(cast_x(super::AIRBENT_FACE, 12), 0, "airbent cast for {{2}}");
         assert_eq!(cast_x(1, 13), 0, "granting top cast");
         assert_eq!(cast_x(0, 9), 0);
-        assert_eq!(cast_x(1, 8), 1, "flashback back face");
         assert_eq!(cast_x(0, 14), 1, "free cast from hand");
         assert_eq!(cast_x(1, 6), (1 << 4) | 1, "face-down back face");
         for rule in [7, 8] {

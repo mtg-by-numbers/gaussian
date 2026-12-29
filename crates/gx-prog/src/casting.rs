@@ -364,6 +364,10 @@ impl Default for Casting {
     }
 }
 
+/// The most cards that an escape a card was given may exile: the cast keeps the number in three bits beside
+/// two other ways.
+pub const GIVEN_ESCAPE_MOST: u16 = 5;
+
 impl Casting {
     /// A record that changes nothing.
     pub const NONE: Casting = Casting {

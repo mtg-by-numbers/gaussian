@@ -414,6 +414,7 @@ fn every_read_of_every_routine_has_its_write() {
     let mut n = 0;
     let (mut unwritten, mut armed, mut lost) = (Vec::new(), Vec::new(), Vec::new());
     for l in lowered.iter() {
+        st.next_judged();
         let id = &l.oracle_id;
         let rows = match rows_of(l, &st) {
             Ok(rows) => rows,

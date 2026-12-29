@@ -149,6 +149,7 @@ pub(super) fn codes<
     if recorded
         && matches!(lay, layout::SPLIT | layout::ROOM)
         && !(given::own_others(cx, seat, (slot, card), (&mut *sink, &mut *memo))
+            && given::costed::push(cx, seat, (slot, card), sink, memo)
             && given::push(cx, seat, (slot, card), sink, memo)
             && given::ways(cx, seat, (slot, card), true, (&mut *sink, &mut *memo)))
     {

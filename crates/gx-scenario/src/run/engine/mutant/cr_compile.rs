@@ -365,6 +365,7 @@ impl super::Mutation {
             Self::EngStanding(m) => super::eng_standing::toggle(m),
             Self::EngNumber(m) => super::eng_number::toggle(m),
             Self::EngCardConditions(m) => super::eng_card_conditions::toggle(m),
+            Self::ManaNamedCost(m) => Some(super::mana_named_cost::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -375,6 +376,7 @@ impl super::Mutation {
             Self::ActsHeard(m) => super::acts_heard::toggle(m),
             Self::PlaysHeard(m) => super::plays_heard::toggle(m),
             Self::CausedRules(m) => super::caused_rules::toggle(m),
+            Self::ManaXColour(m) => super::mana_x_colour::toggle(m),
             Self::EventFacts(m) => super::event_facts::toggle(m),
             Self::SmallLimits(m) => super::small_limits::toggle(m),
             _ => None,
@@ -438,7 +440,7 @@ impl super::Mutation {
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::TokensAsMade(m) => super::tokens_as_made::toggle(m),
-            Self::SmallLimits(_) | Self::EventFacts(_) => self.act_toggle(),
+            Self::SmallLimits(_) | Self::EventFacts(_) | Self::ManaXColour(_) => self.act_toggle(),
             Self::ActsHeard(_) | Self::PlaysHeard(_) | Self::CausedRules(_) => self.act_toggle(),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),

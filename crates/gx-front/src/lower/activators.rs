@@ -13,6 +13,7 @@
 //! | `modifiers`: only as an instant | [`ActCond::AsInstant`] | 602.5e |
 //! | `modifiers`: X can't be 0 | [`CostPart::LeastX`] | 107.3a |
 //! | `modifiers`: mana less, or generic mana more, by a number, under a condition | [`CostPart::ManaChange`] | 601.2f, 118.7 |
+//! | `modifiers`: only mana of one colour on {X} | [`CostPart::XOf`] | 107.3a, 106.6 |
 //!
 //! There is one modifier at most, and a turn limit takes the condition's one place. Every other
 //! node refuses `shape:activation limits`, `shape:activation cost modifier` or
@@ -172,6 +173,9 @@ fn change(mods: &Value) -> Result<Vec<CostPart>, Refusal> {
         Some([m]) if kind(m) == Some("ActivationRule") => m,
         Some(_) => return Err(bad()),
     };
+    if let Some(r) = args(m).get("RestrictMana") {
+        return x_of(r).ok_or_else(bad).map(|part| vec![part]);
+    }
     let cost = field(args(m), "Cost");
     let modifier = field(cost, "modifier");
     let (more, by) = match (modifier.get("Reduce"), modifier.get("Increase")) {
@@ -194,6 +198,12 @@ fn change(mods: &Value) -> Result<Vec<CostPart>, Refusal> {
         },
     };
     Ok(by.into_iter().map(part).collect())
+}
+
+/// "Spend only mana of a colour on X", the rule `r` (CR 107.3a, 106.6); `None` for any other limit on the mana.
+fn x_of(r: &Value) -> Option<CostPart> {
+    let of = super::casting::amount::mana_of(super::filter::colour(field(r, "color").str()?)?);
+    (field(r, "portion").str() == Some("X")).then_some(CostPart::XOf(of))
 }
 
 /// The amounts of the reductions of `r`, each of generic mana or of a colour that spills into generic mana

@@ -19,7 +19,7 @@ use gx_ir::filter::{
 };
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
-use gx_prog::spell::leg;
+use gx_prog::spell::{self, leg};
 
 fn body() -> Body {
     Body {
@@ -102,6 +102,28 @@ fn a_changed_cost_is_counted_behind_the_end_of_the_routine() {
         assert!(number.contains(&Opcode::ForEachObj), "{number:?}");
         assert_eq!(ab.cost[gx_prog::spell::GENERIC], 5);
         assert_eq!(ab.cost[Colour::U as usize], 1);
+    }
+}
+
+/// CR 107.3a, 106.6: the colour that pays for X is in the number of the `{X}` leg, beside its count of symbols; a
+/// cost with no `{X}`, or a type of mana that is no colour, refuses by name.
+#[test]
+fn the_colour_of_an_x_is_in_its_leg() {
+    let with = |x: u8, of: Mana| Cost {
+        parts: vec![
+            CostPart::Mana(ManaCost { x, ..ManaCost::default() }),
+            CostPart::XOf(of),
+        ],
+    };
+    let row = compile(&card(with(2, Mana::B)), &Subtypes::default()).expect("compiles");
+    let [x] = &row.abilities[0].legs[..] else {
+        panic!("one leg");
+    };
+    assert_eq!((x.kind, spell::x_symbols(x.n), spell::x_place(x.n)), (leg::X_MANA, 2, Colour::B as usize));
+    assert_eq!(spell::x_place(2), spell::GENERIC, "any mana pays for a plain X");
+    for cost in [with(0, Mana::B), with(1, Mana::C)] {
+        let why = compile(&card(cost), &Subtypes::default()).err();
+        assert_eq!(why.as_deref(), Some("engine:cost part x of a colour"));
     }
 }
 

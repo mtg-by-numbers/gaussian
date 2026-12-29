@@ -1,0 +1,69 @@
+# Kicker is an additional cost and no alternative one, so a spell cast with escape may be kicked (CR 118.8, 118.9d).
+# A card of two rooms has escape at the cost of each (CR 709.3a, 702.138a).
+scenario an-enchantment-card-given-escape-is-kicked-or-cast-as-either-room
+cites 702.138a
+source cr-rule 702.138a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Lock Warden" oracle 37dc566e-a91a-448c-9967-b178a93ffb62
+def "Wing Loft" oracle 05e73886-8311-4a0d-9c8d-4a03c7f20ea2
+def "Two Doors" oracle 2b46394e-d337-4b1a-88e6-7fdac2ee4ac4
+
+[setup]
+autopay
+card p1 battlefield "Lock Warden"
+card p1 graveyard "Wing Loft" as @a
+card p1 graveyard "Two Doors" as @r
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 graveyard "Filler Card" as @y3
+card p1 graveyard "Filler Card" as @y4
+card p1 graveyard "Filler Card" as @y5
+card p1 graveyard "Filler Card" as @y6
+mana p1 {U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @r given-escape-left
+castable-as @r given-escape-right
+not-castable-as @r given-escape
+
+[actions]
+p1 cast @a as given-escape
+p1 choose 1
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+tokens p1 1 creature
+pool p1 1
+
+[actions]
+p1 cast @r as given-escape-left
+p1 choose @y4
+p1 choose @y5
+p1 choose @y6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r battlefield
+zone @y6 exile

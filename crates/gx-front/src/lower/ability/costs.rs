@@ -371,6 +371,7 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         "Move" => moved(a)?,
         "Behold" => behold(a)?,
+        "BeholdAndExile" => behold_and_exile(a)?,
         // CR 701.67a: an untapped artifact or creature for each generic mana.
         "Waterbend" => CostPart::Helped {
             mana: mana_cost(a)?,
@@ -507,16 +508,37 @@ fn moved_to(d: &Value) -> Result<Destination, Refusal> {
     }
 }
 
-/// `Behold { count 1, what }` to `CostPart::Behold` (CR 701.4a, 205.3m): `what` is a `Filter`, or the
-/// `Term CardsInHand/IsCreatureType [CreatureType T]` of a creature type T.
+/// `Behold { count 1, what }` to `CostPart::Behold` (CR 701.4a, 205.3m).
 fn behold(a: &Value) -> Result<CostPart, Refusal> {
     let count = a.get("count").unwrap_or(&Value::Null);
     if kind(count) != Some("Constant") || args(count).int() != Some(1) {
         return Err(shape("behold count"));
     }
-    let what = a.get("what").unwrap_or(&Value::Null);
+    Ok(CostPart::Behold(beheld(
+        a.get("what").unwrap_or(&Value::Null),
+    )?))
+}
+
+/// "Behold a [quality] and exile it" (CR 701.4a, 406.2): one permanent the payer controls or one card of
+/// their hand, exiled.
+fn behold_and_exile(a: &Value) -> Result<CostPart, Refusal> {
+    let f = beheld(a)?;
+    let of = |zone| ObjSet::Zone {
+        zone,
+        players: Some(PlayerSet::One(gx_ir::filter::PlayerRef::You)),
+        filter: f.clone(),
+    };
+    Ok(CostPart::Move {
+        set: ObjSet::Union(vec![of(Zone::Battlefield), of(Zone::Hand)]),
+        count: 1,
+        to: Destination::Exile,
+    })
+}
+
+/// The quality `what` of what is beheld: a `Filter`, or a term for the cards in hand of one creature type.
+fn beheld(what: &Value) -> Result<Filter, Refusal> {
     if kind(what) == Some("Filter") {
-        return Ok(CostPart::Behold(filter(args(what))?));
+        return filter(args(what));
     }
     let t = args(what);
     let term = kind(what) == Some("Term")
@@ -532,7 +554,7 @@ fn behold(a: &Value) -> Result<CostPart, Refusal> {
     .then(|| o.get("form").and_then(Value::str))
     .flatten()
     .ok_or_else(|| shape("behold quality"))?;
-    Ok(CostPart::Behold(Filter::Subtype(subtype(name).to_owned())))
+    Ok(Filter::Subtype(subtype(name).to_owned()))
 }
 
 /// A `Cost`.

@@ -143,6 +143,11 @@ pub mod link {
     /// by `gx_view::chars::last_attack::dealt`. No row in a game that does not ask. A full pool takes the row
     /// of a permanent that is gone and never one of a permanent that is there (`emit::link`).
     pub const HAS_DEALT: u16 = gx_prog::enter::HAS_DEALT_LINK;
+    /// Id on a token created by an ability of a permanent that another ability of it refers to ("created with
+    /// this", CR 607.2c): that permanent's tag, there or gone. Written by `LINK` after the creation, read as a
+    /// card link is (`gx_view::ce::linked`), freed with the token, or by `control::links` once nothing can ask.
+    /// A full pool stalls the game; it gives up no row of a token that is there.
+    pub const CREATED_WITH: u16 = gx_prog::enter::CREATED_WITH_LINK;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -712,6 +717,7 @@ pub mod link {
         (PAIRED, "PAIRED"),
         (LAST_ATTACKS, "LAST_ATTACKS"),
         (HAS_DEALT, "HAS_DEALT"),
+        (CREATED_WITH, "CREATED_WITH"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),
@@ -782,6 +788,7 @@ pub mod link {
         (TAP_PAID, TAP_PAID),
         (PAID_OBJECT, PAID_OBJECT),
         (PAIRED, PAIRED),
+        (CREATED_WITH, CREATED_WITH),
         (PILE_FIRST, PILE_FIRST),
         (LINK_ORIGIN, LINK_ORIGIN),
         (RESOLVED_ORIGIN, RESOLVED_ORIGIN),

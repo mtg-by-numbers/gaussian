@@ -11,7 +11,7 @@
 //! chosen), the spell itself never counting as a card to discard. The answer
 //! is not memoised in the listing: a copy's own hand differs. The listing then
 //! keeps what a required tap or sacrifice leg takes out of the mana it counts
-//! ([`tap_ok`]): the permanents the leg taps, or for a sacrifice the mana
+//! ([`tap_ok`]): the permanents the leg taps, or for one that needs them there still the mana
 //! abilities that would sacrifice them first (CR 601.2g, 601.2h, 118.3).
 //!
 //! **A choice** ([`flag::CHOICE`], "sacrifice a creature or pay {3}{B}") is one
@@ -146,11 +146,19 @@ pub(super) fn of_slot<G: EmitStore>(
     })
 }
 
-/// Whether the required additional cost of the spell in `slot` sacrifices or taps something, which
-/// then makes no mana for it (CR 118.3).
+/// Whether the required additional cost of the spell in `slot` taps something or needs a permanent to stay, which
+/// then makes no mana for it, or none by leaving (CR 118.3).
 pub(super) fn takes<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl: u16) -> bool {
-    of_slot(g, prog, slot, addl)
-        .is_some_and(|l| matches!(l.kind, leg::SACRIFICE | leg::TAP_UNTAPPED))
+    of_slot(g, prog, slot, addl).is_some_and(|l| l.kind == leg::TAP_UNTAPPED || uses_up(&l))
+}
+
+/// Whether the caster picks permanents for the part `l` that have to be there still once the mana is made: to
+/// be sacrificed, returned, exiled, shown or given counters (CR 118.3, 601.2h). A part that takes a graveyard
+/// card as well is not counted here.
+fn uses_up(l: &Leg) -> bool {
+    use gx_prog::part::from::{FIELD, YARD};
+    let p = l.part();
+    p.chosen() && p.draws(FIELD) && !p.draws(YARD)
 }
 
 /// The leg of the required additional cost of face `face` of the card in
@@ -365,7 +373,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// The listing's required additional cost for `(card, face)` in `slot`, a cost choice paid the `way`-th way
 /// (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; sets `*tap` to `way`
-/// when a [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg still needs [`tap_ok`]'s check against the mana it
+/// when a [`leg::TAP_UNTAPPED`] leg or one that [`uses_up`] permanents still needs [`tap_ok`]'s check against the mana it
 /// leaves; where that way of a choice costs mana, `own` takes `spell` with it added. Where only cards of the
 /// graveyard are wanting and a mana ability can
 /// put one there, the search says whether the leg can be paid ([`refilled`]).
@@ -430,8 +438,7 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let keeps = match l.kind {
         leg::TAP_UNTAPPED => !recs.iter().any(Casting::tap_pay),
         // The wrong engine counts what is sacrificed as mana too.
-        leg::SACRIFICE => !gx_state::mutant::on("cast-sacrifice-leg-unreserved"),
-        _ => false,
+        _ => uses_up(&l) && !gx_state::mutant::on("cast-sacrifice-leg-unreserved"),
     };
     *tap = keeps.then_some(way);
     Ok(true)
@@ -638,7 +645,7 @@ fn judged<
 
 /// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`
 /// leaves `spell`'s mana cost payable once `l.n` untapped candidates are tapped
-/// together (CR 601.2b, 601.2g, 601.2h); for a [`leg::SACRIFICE`] leg, once
+/// together (CR 601.2b, 601.2g, 601.2h); for one that [`uses_up`] permanents, once
 /// `l.n` candidates are kept for it ([`kept`]). A cost choice is paid the
 /// `way`-th way (CR 601.2b, 118.10: one creature is the sacrifice or the mana,
 /// not both).
@@ -659,7 +666,7 @@ fn tap_ok<
     flags: (bool, bool),
 ) -> Result<bool, StepError> {
     match of_face(cx.env.derive.prog, id.1, id.2, way) {
-        Some(l) if matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE) => {
+        Some(l) if l.kind == leg::TAP_UNTAPPED || uses_up(&l) => {
             leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l))
         }
         _ => Ok(true),
@@ -683,7 +690,7 @@ fn leg_leaves_mana<
 ) -> Result<bool, StepError> {
     let (slot, card, face) = id;
     let prog = cx.env.derive.prog;
-    let sac = l.kind == leg::SACRIFICE;
+    let sac = uses_up(&l);
     if !sac && prog.casting(card, face).iter().any(Casting::tap_pay) {
         return Ok(true);
     }

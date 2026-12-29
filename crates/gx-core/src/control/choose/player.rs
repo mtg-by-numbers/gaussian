@@ -39,7 +39,7 @@
 //! entry asks for a player.
 
 use gx_prog::chosen::kind as table;
-use gx_prog::op::Opcode;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -207,9 +207,15 @@ fn pass_on_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // How much to pay, or which card its controller casts (or as which face), when they have left: a
     // departed player pays and casts nothing.
     let pays = k == kind::OPTION && op_at(cx, d, d.pc.wrapping_sub(1)) == Some(Opcode::PayCost);
-    let casts = matches!(k, kind::OPTION | kind::SET) && op_at(cx, d, d.pc) == Some(Opcode::Cast);
+    let cast = matches!(k, kind::OPTION | kind::SET)
+        .then(|| instr_at(cx, d, d.pc))
+        .flatten()
+        .filter(|i| i.op == Opcode::Cast);
+    // The cast of a player the text names is no one else's (CR 608.2g, 800.4f).
+    let theirs = cast
+        .is_some_and(|i| matches!(i.args[1], Arg::Imm(f) if f & crate::exec::cast_flag::BY != 0));
     let ctl = cx.read(usize::from(dest) + CTRL, 1) as u8;
-    if !wrong && (pays || (casts && !has(cx.live_mask(), ctl))) {
+    if !wrong && (pays || theirs || (cast.is_some() && !has(cx.live_mask(), ctl))) {
         return Ok(None);
     }
     Ok(Some(ctl))
@@ -222,8 +228,17 @@ fn op_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     d: FrameRef,
     pc: u16,
 ) -> Option<Opcode> {
+    instr_at(cx, d, pc).map(|i| i.op)
+}
+
+/// [`op_at`] with its operands.
+fn instr_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    d: FrameRef,
+    pc: u16,
+) -> Option<Instr> {
     let (prog, r) = (cx.env.derive.prog, cx.g.regions());
-    fused::instr_in(prog, r.slots, r.frames, usize::from(d.at), pc).map(|i| i.op)
+    fused::instr_in(prog, r.slots, r.frames, usize::from(d.at), pc)
 }
 
 /// The `Resolve` frame's controller byte (04-frame-resolve.toml).

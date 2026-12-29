@@ -1,0 +1,92 @@
+# A real instant (Oracle id 132401fb-6754-4190-9c85-1e57e7f63ed6) has one target and another for
+# each time it was kicked. Kicked twice with X = 1, it asks for three different creatures; one of
+# them is destroyed in response, and the other two get a counter each.
+scenario a-real-multikicked-spell-has-one-more-target-than-its-kicks
+cites 702.33e 115.1a
+source cr-rule 702.33e
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 132401fb-6754-4190-9c85-1e57e7f63ed6
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Clay Stand-in" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 battlefield "Small Elf" as @elf
+card p2 battlefield "Ash Bear" as @bear
+card p3 battlefield "Grey Howler" as @howler
+card p4 battlefield "Clay Stand-in" as @golem
+card p2 hand "Dark Removal" as @kill
+mana p1 {G}{G}{G}{G}{G}
+mana p2 {B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell kick 2 x 1
+
+[expect]
+offered choose @elf
+offered choose @bear
+offered choose @howler
+offered choose @golem
+not-offered choose done
+
+[actions]
+p1 choose target @elf
+
+[expect]
+not-offered choose @elf
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+
+[expect]
+not-offered choose @bear
+not-offered choose done
+
+[actions]
+p1 choose target @howler
+
+[expect]
+zone @spell stack
+not-offered choose @golem
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+pool p1 0
+
+[actions]
+p1 pass
+p2 cast @kill target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+counter @elf +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @elf +1/+1 1
+counter @howler +1/+1 1
+counter @golem +1/+1 0

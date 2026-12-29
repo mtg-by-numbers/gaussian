@@ -42,6 +42,7 @@ fn every_reference_of_a_compiled_body_has_an_as_of_tag() {
     let st = Subtypes::default();
     let mut all = Vec::new();
     for c in cards.iter() {
+        st.next_judged();
         bodies(&c.card, &st, &mut all);
     }
     let mut times = std::collections::BTreeMap::<AsOf, usize>::new();

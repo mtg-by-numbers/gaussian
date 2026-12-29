@@ -381,6 +381,9 @@ fn haste_rider(a: &Value, r: &Value) -> Result<Effect, Refusal> {
     }
     let spells = super::filter::filter(field(r, "spells"))?;
     let mana = mana_of(field(a, "mana"))?;
+    if mana.iter().any(|(m, _)| *m == Mana::Chosen) {
+        return Err(shape("mana rider colour"));
+    }
     Ok(Effect::AddManaRider(Box::new(ManaRider {
         mana,
         spells,
@@ -406,6 +409,9 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return Some(haste_rider(a, x));
     }
     Some(only::read(r)?.and_then(|only| {
+        if let Some(e) = only::wrapped(a, &only) {
+            return e;
+        }
         let x = ManaMore {
             mana: restricted_units(field(a, "mana"))?,
             only: Some(only),
@@ -516,20 +522,15 @@ fn made(a: &Value) -> Result<Effect, Refusal> {
 
 /// The units a restricted production adds. A choice of one of the five
 /// colours is `Mana::Any`, which the compile splits into one ability per
-/// colour (CR 106.1, 605.1a); any other choice is refused. A colour is
-/// refused; a fixed colour lowers with any restriction (CR 106.6): it is a
-/// printed symbol its card's colour identity reads (CR 903.4), which
-/// `gx-compile` `layout::produced` reads from `AddManaMore`; "any colour"
-/// prints none. The colour its source chose is refused.
+/// colour (CR 106.1, 605.1a); a fixed colour is a printed symbol its card's
+/// colour identity reads (CR 903.4) and "any colour" prints none. Any other
+/// choice and a count are no list of units ([`only::wrapped`]).
 pub(super) fn mana_of(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
     match prod(m, 1)? {
         Prod::Choice(colours, n) if colours == FIVE => Ok(vec![(Mana::Any, n)]),
         Prod::Choice(..) => Err(shape("mana restricted choice")),
         Prod::EachUnit(n) => Ok(vec![(Mana::Any, 1); usize::from(n)]),
         Prod::Counted(..) | Prod::CountedEach(..) => Err(shape("mana counted restriction")),
-        Prod::Fixed(v) if v.iter().any(|(c, _)| *c == Mana::Chosen) => {
-            Err(shape("mana restricted colour"))
-        }
         Prod::Fixed(v) => Ok(v),
     }
 }

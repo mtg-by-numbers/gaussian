@@ -167,7 +167,7 @@ fn read(damage: &Value, x: &Value, limited: bool) -> Option<DamageBody> {
         .collect::<Option<Vec<_>>>()
         .filter(|s| s.len() <= STEPS);
     let Some(steps) = steps else {
-        return followed(damage, x);
+        return followed(damage, x, false);
     };
     // A fixed number is for one hit, and so is "the source's controller"; one for all the damage of one time has
     // no reading here.
@@ -182,8 +182,8 @@ fn read(damage: &Value, x: &Value, limited: bool) -> Option<DamageBody> {
 }
 
 /// All of `damage` prevented by the body `x`, whose other instructions are one text
-/// ([`text`]).
-pub(super) fn followed(damage: &Value, x: &Value) -> Option<DamageBody> {
+/// ([`text`]). `once`: the next damage of one source, whoever it is dealt to, so the text is followed once.
+pub(super) fn followed(damage: &Value, x: &Value, once: bool) -> Option<DamageBody> {
     let (first, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
     // What is done instead of damage is done in that event, not after it (CR 614.6).
     if rest.is_empty() || !replace::prevents_all(replace::change(first)?) {
@@ -198,6 +198,9 @@ pub(super) fn followed(damage: &Value, x: &Value) -> Option<DamageBody> {
         (Some(Filter::SameObject(ObjRef::Source)), None)
             | (None, Some(PlayerSet::One(PlayerRef::You)))
     );
+    if once && b.sources == Filter::SameObject(ObjRef::Source) {
+        return Some(b);
+    }
     let whole = by_hit(damage, true) && field(damage, "subject").str() == Some("Recipient");
     (one && whole && !by_hit(damage, false)).then_some(b)
 }
@@ -424,6 +427,7 @@ pub(super) fn step(i: &Value, result: Option<i64>) -> Option<BodyStep> {
             (BodyAct::Remove(counters(p)?, on(p)?), you.then_some(n)?)
         }
         "Mill" => (BodyAct::Mill(who(field(a, "players"))?), field(a, "amount")),
+        "Destroy" if destroys_it(a) => return Some(one(BodyAct::Destroy)),
         "Move" if shuffled_in(a) => return Some(one(BodyAct::ShuffleIn)),
         "Move" => {
             let (of, n) = top_exiled(a)?;
@@ -449,6 +453,14 @@ pub(super) fn step(i: &Value, result: Option<i64>) -> Option<BodyStep> {
         fixed,
         prevented,
     })
+}
+
+/// Whether `a`, the arguments of a `Destroy`, destroy what the damage would be dealt to, which may regenerate.
+fn destroys_it(a: &Value) -> bool {
+    let it = field(a, "objects");
+    kind(it) == Some("One")
+        && kind(args(it)) == Some("EventSubject")
+        && matches!(field(a, "regeneration"), Value::Bool(true))
 }
 
 /// One instruction behind a move that goes to exile instead (CR 614.6); `moved` is the number the move's

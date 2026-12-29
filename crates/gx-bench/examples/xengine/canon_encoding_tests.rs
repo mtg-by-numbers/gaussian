@@ -617,10 +617,13 @@ fn flashback_cast_encodes_face_as_x_and_face_down_as_alt_ordinal_1() {
     assert_eq!(u0.act, act::CAST);
     assert_eq!(u0.x, 0, "flashback front face must encode x == 0");
 
-    let fb1 = code(class::CAST, cast::operand(slot, 1, 8));
+    let fb1 = code(class::CAST, cast::operand(slot, 2, 8));
     let u1 = unpack(sess.encode_priority_code(fb1).expect("ok").expect("some"));
     assert_eq!(u1.act, act::CAST);
-    assert_eq!(u1.x, 1, "flashback back face must encode x == 1");
+    assert_eq!(
+        u1.x, 1,
+        "face 1 with an escape it was given must encode x == 1"
+    );
 
     let yard0 = code(class::CAST, cast::operand(slot, 0, 9));
     let uy0 = unpack(sess.encode_priority_code(yard0).expect("ok").expect("some"));

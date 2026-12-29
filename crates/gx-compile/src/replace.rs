@@ -93,6 +93,8 @@ pub struct ProgFilters<'a> {
     bodies: Option<&'a mut Vec<gx_prog::repl::body::Body>>,
     /// The rows are for an effect a routine makes ([`Self::made_affected`]).
     made: bool,
+    /// The effect names one object, which each row keeps: "this object" is it ([`filter::SELF`]).
+    pub(crate) keeps_one: bool,
     /// The place, among the abilities a face gives, of the row whose routine is run in place of a draw.
     pub(crate) run: Option<u8>,
 }
@@ -106,6 +108,7 @@ impl<'a> ProgFilters<'a> {
             conds: None,
             bodies: None,
             made: false,
+            keeps_one: false,
             run: None,
         }
     }
@@ -129,7 +132,8 @@ impl<'a> ProgFilters<'a> {
     /// is compiled onto a new row (`crate::filter::compile`), refused by its
     /// own name when the compiler refuses it.
     pub fn code(&mut self, f: &Filter) -> Result<u16, Refusal> {
-        if self.made && *f != Filter::Any {
+        let kept = self.keeps_one && *f == Filter::SameObject(ObjRef::Source);
+        if self.made && *f != Filter::Any && !kept {
             return self.made_affected(f);
         }
         self.build(f, crate::filter::fills::REPLACEMENT)

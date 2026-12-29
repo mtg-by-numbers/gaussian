@@ -18,6 +18,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
+use super::origin::given::costed::How;
 use super::{H, OBJ};
 use crate::control::kind::FrameKind;
 use crate::control::{Ctx, GameStore, StepError, frame_at};
@@ -40,8 +41,16 @@ const ENTERS: u16 = 9;
 /// Beside the price: the spell is cast with retrace, so a land card is discarded for it (CR 702.81a). The
 /// face cast keeps its own cast-as mode, which the spell has on the stack.
 pub(super) const RETRACED: u16 = 0x8000;
+/// Beside the price, three bits from here up: what the spell is cast for by an ability its card was given and
+/// has no more (`given::costed::How`).
+pub(super) const HOW: u16 = 12;
+/// The bits of [`HOW`].
+const HOWS: u16 = 7;
 /// The bits of the price itself.
 const PRICE: u16 = 0xFF;
+// No two of them share a bit, and each way has a number that fits in its own.
+const _: () = assert!((HOWS << HOW) & (RETRACED | GAINS_HASTE | PRICE | 3 << ENTERS) == 0);
+const _: () = assert!(enters::TAPPED | enters::FINALITY == 3 && How::LAST <= HOWS);
 
 const AT: usize = offset_of!(CastFrame, ability);
 
@@ -100,6 +109,11 @@ pub(super) fn of<G: GameStore>(g: &mut G, slot: u16) -> u16 {
     if gx_state::mutant::on("cast-price-forgotten") {
         return OWN;
     }
+    word(g, slot).map_or(OWN, |w| w & PRICE)
+}
+
+/// The word of the open cast frame of the spell in `slot`.
+fn word<G: GameStore>(g: &mut G, slot: u16) -> Option<u16> {
     let r = g.regions();
     let mut at = r.control.top;
     while let Some(f) = frame_at(r.frames, r.control.used, at) {
@@ -110,11 +124,11 @@ pub(super) fn of<G: GameStore>(g: &mut G, slot: u16) -> u16 {
         // Only a spell's frame: an ability's word is its routine.
         if f.kind == FrameKind::Cast && word(OBJ).is_some_and(|o| ObjRef::from_u32(o).slot == slot)
         {
-            return word(AT).map_or(OWN, |w| w as u16 & PRICE);
+            return word(AT).map(|w| w as u16);
         }
         at = f.below;
     }
-    OWN
+    None
 }
 
 /// Whether the spell of the frame at `at` is cast with retrace.
@@ -123,6 +137,19 @@ pub(super) fn retraced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     at: usize,
 ) -> bool {
     cx.read(at + AT, 2) as u16 & RETRACED != 0
+}
+
+/// What the spell of the frame at `at` is cast for by an escape, harmonize or mayhem its card was given.
+pub(super) fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<How> {
+    How::of(cx.read(at + AT, 2) as u16 >> HOW & HOWS)
+}
+
+/// [`how`] of the spell being cast in `slot`, if a frame is open for it.
+pub(super) fn how_in<G: GameStore>(g: &mut G, slot: u16) -> Option<How> {
+    How::of(word(g, slot)? >> HOW & HOWS)
 }
 
 /// Whether the permission the spell of the frame at `at` is cast by gives it haste.

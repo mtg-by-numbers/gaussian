@@ -1,0 +1,54 @@
+# For 2 life 8ceb1acf-5ff3-4f1a-af04-9f07ad454526 makes two mana of any one color, once each turn,
+# for Equipment spells and equip abilities alone (CR 106.6, 602.5b, 702.6a).
+scenario a-real-ronins-life-pays-equipment-spells-and-equip-abilities-once-a-turn
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Ronin" oracle 8ceb1acf-5ff3-4f1a-af04-9f07ad454526
+def "Stand-in Gear" oracle 17042684-7af4-43a6-88c7-885032cfb27c
+def "Stand-in Helm" oracle 4f5f0988-0b1f-4f4b-bcee-cc76fa484d9e
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+def "Stand-in Raider" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 battlefield "Stand-in Ronin" as @r
+card p1 battlefield "Stand-in Gear" as @gear
+card p1 battlefield "Stand-in Top" as @top
+card p1 hand "Stand-in Helm" as @helm
+card p1 hand "Stand-in Top" as @art
+card p1 hand "Stand-in Raider" as @red
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @helm
+offered activate @gear 0
+not-castable @art
+not-castable @red
+not-offered activate @top 0
+
+[actions]
+p1 activate @r ability 3
+
+[expect]
+life p1 18
+pool p1 2
+castable @helm
+offered activate @gear 0
+not-castable @art
+not-castable @red
+not-offered activate @top 0
+not-offered activate @r 3
+
+[actions]
+p1 activate @gear ability 0 target @r
+
+[expect]
+pool p1 1
+count p1 stack 1

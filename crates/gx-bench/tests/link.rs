@@ -625,6 +625,7 @@ fn census_verdict(l: &gx_front::lower::Lowered, st: &gx_compile::filter::Subtype
         to_solve: m.to_solve,
         solved_first: m.solved_first,
     });
+    st.next_judged();
     gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, st)
         .err()
         .into_iter()
@@ -767,4 +768,80 @@ fn reasons_agree_with_the_census_on_every_pool_card() {
         println!("link: differs {id} reasons={ours:?} census={census:?}");
     }
     assert!(bad.is_empty(), "{} pool cards differ from the census", bad.len());
+}
+
+/// CR 106.6, 903.5a: four Commander decks that hold as many of the wordings of restricted mana as there are, one
+/// game. Each wording is a row of the program's table, so a game of the first 64 links with 64 rows, and the game
+/// of them all refuses by name if there are more: never a class shared by two wordings.
+#[test]
+fn four_decks_of_every_mana_wording_link_or_refuse_by_name() {
+    use gx_prog::mana_only::ROWS;
+    let Some(p) = pool() else { return skip() };
+    let dir = gx_front::ogram::default_dir().expect("the pool has loaded");
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = gx_front::lower::cached_shared(&rel).expect("the faces decode");
+    let legal = gx_bench::real::legalities(&rel).expect("the statuses read");
+    let st = gx_compile::filter::Subtypes::default();
+    gx_bench::real::faces::name_cards(cards.iter(), &st);
+    let legal_in = |id: &str| gx_bench::real::legality::is_commander_legal(legal.get(id));
+    // Every distinct row, with the first card that has it.
+    let (mut rows, mut picked) = (Vec::new(), Vec::new());
+    let (mut every, mut chief) = (Vec::new(), None);
+    for l in cards.iter().filter(|l| !l.is_meld_result()) {
+        if !census_verdict(l, &st).is_empty() {
+            continue;
+        }
+        let own = st.mana_only();
+        for r in own.iter().filter(|r| !every.contains(*r)).collect::<Vec<_>>() {
+            every.push(*r);
+        }
+        if !legal_in(&l.oracle_id) {
+            continue;
+        }
+        let new: Vec<_> = own.into_iter().filter(|r| !rows.contains(r)).collect();
+        if !new.is_empty() {
+            rows.extend(new);
+            picked.push((l.oracle_id.clone(), rows.len()));
+        }
+        // CR 903.4: a commander of five colours, so any card may be beside it.
+        let is = |t| l.card.types.contains(&t);
+        if chief.is_none()
+            && is(gx_front::ir::filter::CardType::Creature)
+            && l.card.supertypes.contains(&gx_front::ir::filter::Supertype::Legendary)
+            && gx_compile::layout::identity_of(&[&l.card]) & 0x1f == 0x1f
+        {
+            chief = Some(l.oracle_id.clone());
+        }
+    }
+    let chief = chief.expect("a commander of five colours");
+    println!(
+        "link: mana wordings pool {} commander {} cards {}",
+        every.len(),
+        rows.len(),
+        picked.len()
+    );
+    let decks = |cards: &[(String, usize)]| -> Vec<link::List> {
+        (0..4)
+            .map(|k| link::List {
+                main: (cards.iter().skip(k).step_by(4))
+                    .map(|(id, _)| (id.clone(), 1))
+                    .collect(),
+                commanders: vec![chief.clone()],
+            })
+            .collect()
+    };
+    let most = picked.iter().take_while(|(_, n)| *n <= ROWS).count();
+    let l = link::link(p, &decks(&picked[..most])).expect("64 wordings are one game");
+    assert_eq!(l.book.mana_only().len(), picked[most - 1].1);
+    let all = decks(&picked);
+    assert!(all.iter().all(|d| d.size() <= 100), "CR 903.5a");
+    match link::link(p, &all) {
+        Ok(l) => assert_eq!(l.book.mana_only().len(), rows.len()),
+        Err(r) => {
+            assert!(rows.len() > ROWS);
+            assert_eq!(r.by_reason.keys().collect::<Vec<_>>(), [link::PROGRAM]);
+            let why = &r.cards[0].1[0];
+            assert!(why.contains("compile:mana subtypes"), "{why}");
+        }
+    }
 }

@@ -9,6 +9,7 @@
 //! | a `Library::Put` of a zone set onto the battlefield the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its put loop: the objects that arrived | 400.7, 608.2c |
 //! | a `Library::PutAttacking` of any set the next instruction reads as `Created(_)` | the same, the attack of what arrived after it | 508.4, 608.2c |
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
+//! | tokens a face makes that another ability of it asks for as "created with this" | `COLLECT_NEXT s0`, the creation, `FOR_EACH_IN r, s0`: `LINK r, CREATED_WITH_LINK` | 607.2c |
 //! | `If` on the count of `Created(_)` ("if you can't") | `COUNT_SET r, s0` | 608.2c |
 //! | an act on `Without(set, Created(_))` | `SET_OP sR, sR, #0`; `FOR_EACH_OBJ` of the set: `SET_ADD sR`; `SET_OP sR, s0, #3`; the loop over `sR` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
@@ -150,6 +151,11 @@ fn is_creation(e: &Effect) -> bool {
             ) || super::results::read(s).is_some_and(|r| r.filter.is_some())
         );
     }
+    makes_tokens(e)
+}
+
+/// Whether `e` is one creation of tokens (CR 111.1).
+fn makes_tokens(e: &Effect) -> bool {
     matches!(
         e,
         Effect::CreateTokens(_)
@@ -173,8 +179,52 @@ fn loop_makes(e: &Effect) -> bool {
         && (1..body.len()).all(|i| super::entering::follows(body, i))
 }
 
-/// Whether effect `i` of `list` is a token creation read before any second creation (CR 111.1).
+/// Whether the tokens effect `i` of `list` makes are linked to the ability's source, which another ability of the
+/// face asks for (CR 607.2c).
+fn links(list: &[Effect], i: usize) -> bool {
+    let makes = |e: &Effect| match e {
+        Effect::ForEachPlayer(x) => loop_makes(e) && makes_tokens(&x.body[0]),
+        Effect::ForEachObject(x) => loop_makes(e) && makes_tokens(&x.body[0]),
+        e => makes_tokens(e),
+    };
+    super::linked::links_created() && list.get(i).is_some_and(makes)
+}
+
+/// Links what effect `i` of `list` just collected ([`links`]).
+pub(super) fn link(list: &[Effect], i: usize, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if links(list, i) {
+        super::linked::created(0, t)?;
+    }
+    Ok(())
+}
+
+/// Refuses a creation of a face whose tokens are linked that no line links (CR 607.2c): the ability that asks for
+/// them would find too few.
+pub(super) fn all_linked(lines: &[String]) -> Result<(), Refusal> {
+    let row = format!(", #{}", gx_prog::enter::CREATED_WITH_LINK);
+    let mut open = false;
+    for l in lines.iter().filter(|_| super::linked::links_created()) {
+        if l.starts_with("LINK ") && l.ends_with(&row) {
+            open = false;
+        } else if open && l == COLLECT {
+            break;
+        } else {
+            open |= l.starts_with("CREATE_TOKEN");
+        }
+    }
+    if open {
+        return Err("engine:a token created with the source by another way".into());
+    }
+    Ok(())
+}
+
+/// Whether what effect `i` of `list` makes is collected: it is read later in the list, or linked to the source.
 pub(super) fn collects(list: &[Effect], i: usize) -> bool {
+    links(list, i) || read_later(list, i)
+}
+
+/// Whether effect `i` of `list` is a token creation read before any second creation (CR 111.1).
+pub(super) fn read_later(list: &[Effect], i: usize) -> bool {
     if list.get(i).is_some_and(loop_makes) {
         let made = |e: &&Effect| is_creation(e) || loop_makes(e);
         return list.iter().filter(made).count() == 1 && any_reads(&list[i + 1..]);
@@ -291,6 +341,7 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
         }
         super::affected::gather(kept.as_ref(), i, c, t)?;
         step(list, i, indexed, measured, c, t)?;
+        link(list, i, t)?;
         t.release(mark, c);
         if indexed {
             super::look_back::keep(list, i, c, t)?;

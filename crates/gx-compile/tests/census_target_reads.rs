@@ -308,6 +308,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Paired { .. }
         | Filter::AttackedLastTurn { .. }
         | Filter::HasDealtDamage { .. }
+        | Filter::CreatedWith
+        | Filter::ThisTurn(_)
         | Filter::CastFrom(_)
         | Filter::EnteredFrom(_)
         | Filter::ManaWasSpent
@@ -343,6 +345,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Distinct(s, _)
             | Expr::ManaSymbols(_, s)
             | Expr::CountersIn(_, s)
+            | Expr::DoorsOf(s)
             | Expr::LargestGroup(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p)
@@ -872,7 +875,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_set(players, seen);
             obj_set(set, seen);
         }
-        Effect::PlayCards(p) => obj_set(&p.set, seen),
+        Effect::PlayCards(p) => {
+            obj_set(&p.set, seen);
+            player_ref(p.by, seen);
+        }
         Effect::MayPlayThisTurn(set, _) | Effect::ExiledGains(set, _) => obj_set(set, seen),
         Effect::PlayGrant(x) => {
             obj_set(&x.cards, seen);
@@ -968,6 +974,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             if let Some(p) = &x.on {
                 player_ref(*p, seen);
             }
+            if let Some(o) = &x.it {
+                obj_ref(*o, seen);
+            }
         }
         Effect::MakeReplacement(x) => {
             use gx_ir::shield::{MadeChange, MadeEvent, MadeTo, RedirectTo};
@@ -1056,7 +1065,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
         }
-        Effect::AddManaPersists(inner, _) => effect(inner, seen),
+        Effect::AddManaPersists(inner, _) | Effect::AddManaOnly(inner, _) => effect(inner, seen),
         Effect::AddManaFor(p, inner) => {
             player_ref(*p, seen);
             effect(inner, seen);
@@ -1097,6 +1106,7 @@ fn target_reads_census() {
     let st = Subtypes::default();
     let mut all = Vec::new();
     for c in cards.iter() {
+        st.next_judged();
         bodies(&c.card, &st, &mut all);
     }
     let (mut of, mut controller, mut owner, mut total) = (0, 0, 0, 0);

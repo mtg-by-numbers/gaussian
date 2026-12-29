@@ -199,6 +199,23 @@ fn a_modifier_of_one_word_is_read_or_refused() {
     assert!(word("CantBeCopied").expect("a release").is_err());
 }
 
+/// "Spend only mana of a colour on X" is one part, pushed last (CR 107.3a, 106.6); a limit on the whole cost, or on
+/// no named colour, refuses.
+#[test]
+fn the_colour_that_pays_for_x_is_a_part() {
+    let limit = |color: &str, portion: &str| {
+        judged(&format!(
+            r#"[{{"kind":"ActivationRule","args":{{"RestrictMana":{{"color":{color},"portion":"{portion}"}}}}}}]"#
+        ))
+    };
+    let Some(got) = limit("\"Red\"", "X") else { return };
+    assert_eq!(got.expect("lowers").last(), Some(&CostPart::XOf(Mana::R)));
+    for (color, portion) in [("\"Red\"", "All"), ("null", "X")] {
+        let why = limit(color, portion).expect("a release").expect_err("refuses");
+        assert!(why.contains(&"shape:activation cost modifier".to_owned()), "{why:?}");
+    }
+}
+
 /// Any number is read by the one reader of numbers (CR 601.2f): another player's permanents, twice a
 /// count, and "{1} more for each".
 #[test]

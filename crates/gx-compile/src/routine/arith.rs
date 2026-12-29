@@ -137,6 +137,12 @@ fn counters_in(
     fold_over(("ADD", "#0"), &read, s, c, t)
 }
 
+/// The unlocked doors of the objects of `s` together (CR 709.5, 709.5c).
+fn doors_of(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let read = |v: u8, o: u8| format!("GET r{v}, r{o}, #{}", prop::DOORS);
+    fold_over(("ADD", "#0"), &read, s, c, t)
+}
+
 /// How many different values of `p` the set `s` has (CR 107.3, 205.2a).
 fn different(
     p: DistinctProp,
@@ -194,8 +200,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         | Expr::Sum(_, ObjSet::Moved(super::reflexive::CARRIED))
         | Expr::Distinct(ObjSet::Moved(super::reflexive::CARRIED), _) => Ok("ctx.event_n".into()),
         // CR 608.2c, 400.7j, 608.2h: total or greatest characteristic of moved cards.
-        Expr::Most(p, s) => moved_fold(false, *p, s, c, t),
-        Expr::Sum(p, s) => moved_fold(true, *p, s, c, t),
+        Expr::Most(p, s) | Expr::Sum(p, s) => moved_fold(matches!(x, Expr::Sum(..)), *p, s, c, t),
         Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::PlayersLost => Err("engine:players who lost outside a static".into()),
@@ -259,6 +264,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::SubjectCountersLki(k) => Err(format!("engine:counters as it last existed {k:?}")),
         Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
         Expr::CountersIn(k, s) => counters_in(*k, s, c, t),
+        Expr::DoorsOf(s) => doors_of(s, c, t),
         Expr::CrewedBy(o) => crewed_by(*o, c, t),
         Expr::Devoured(o) => devoured(*o, c, t),
         Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),

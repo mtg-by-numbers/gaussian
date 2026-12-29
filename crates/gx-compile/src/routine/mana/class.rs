@@ -8,16 +8,16 @@
 //! | any other | `64 + k`, for row `k` of the program's table ([`row`], `Subtypes::mana_row`) |
 //!
 //! A row is a filter of the spells and one of the sources, so the engine tests whatever a filter can ask of a
-//! spell as it is cast (`Site::SpellCost`). What it can't ask refuses under the filter's name, and a cost that is
-//! of no spell and no ability under `engine:mana restriction`.
+//! spell as it is cast (`Site::SpellCost`). What it can't ask refuses under the filter's name. A cost it
+//! names besides is a bit of the row ([`cost_of`]); one the engine does not tell refuses `engine:mana restriction`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use crate::filter::{Refusal, Site, Subtypes, compile_with, fills};
 use gx_ir::filter::{CardType, Filter};
-use gx_ir::mana::{Only, Sources};
+use gx_ir::mana::{Only, Purpose, Sources};
 use gx_prog::filter as pf;
-use gx_prog::mana_only::Row;
+use gx_prog::mana_only::{Row, cost};
 
 use super::{OF_TYPE, OF_TYPE_ABILITY};
 
@@ -65,7 +65,7 @@ pub(super) fn creature_and(f: &Filter) -> Option<&Filter> {
 /// and for abilities of such creatures too; `None` for any other restriction.
 pub(super) fn chosen(o: &Only) -> Option<u16> {
     let of_type = |f: &Filter| creature_and(f) == Some(&Filter::ChosenType);
-    if o.not || o.purpose.is_some() || !o.spells.as_ref().is_some_and(of_type) {
+    if o.not || !o.purposes.is_empty() || !o.spells.as_ref().is_some_and(of_type) {
         return None;
     }
     // An ability in any zone is `OF_TYPE_ABILITY` alone; on the battlefield it goes with `OF_TYPE`.
@@ -95,7 +95,7 @@ pub(super) fn of(only: Option<&Only>, st: &Subtypes) -> Result<u8, Refusal> {
 
 /// The pair of the codes of the spells and of the sources of `o`, for one that they say.
 fn pair(o: &Only) -> Option<u8> {
-    if o.not || o.purpose.is_some() {
+    if o.not || !o.purposes.is_empty() {
         return None;
     }
     let spell = o.spells.as_ref().map_or(Some(0), code)?;
@@ -110,7 +110,12 @@ fn pair(o: &Only) -> Option<u8> {
 
 /// The row of the program's table that says `o`.
 fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
-    if o.purpose.is_some() || (&o.spells, &o.abilities) == (&None, &None) {
+    let costs = o
+        .purposes
+        .iter()
+        .try_fold(0, |m, p| cost_of(p).map(|c| m | c));
+    let costs = costs.ok_or_else(refused)?;
+    if costs == 0 && (&o.spells, &o.abilities) == (&None, &None) || costs != 0 && o.not {
         return Err(refused());
     }
     let compiled = |f: &Filter| {
@@ -138,6 +143,27 @@ fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
         spells: o.spells.as_ref().map(compiled).transpose()?,
         abilities: (o.abilities.as_ref().map(|Sources { of, .. }| compiled(of))).transpose()?,
         any_zone: o.abilities.as_ref().is_some_and(|s| s.any_zone),
-        costs: 0,
+        // Wrong compile (scenario mutant): the costs it names besides are lost.
+        costs: if crate::toggle::on("mana-named-cost-lost") {
+            0
+        } else {
+            costs
+        },
+    })
+}
+
+/// The cost bit of a purpose (CR 106.6); `None` for one the engine does not tell.
+fn cost_of(p: &Purpose) -> Option<u16> {
+    Some(match p {
+        Purpose::Foretell => cost::FORETELL,
+        Purpose::Disturb => cost::DISTURB,
+        Purpose::ClassLevel => cost::CLASS_LEVEL,
+        Purpose::UnlockDoor => cost::DOOR,
+        Purpose::TurnFaceUp(Filter::Any) => cost::TURN_UP,
+        Purpose::TurnFaceUp(Filter::Type(CardType::Creature)) => cost::TURN_CREATURE_UP,
+        Purpose::Equip => cost::EQUIP,
+        Purpose::PowerUp => cost::POWER_UP,
+        Purpose::CostWithColourless => cost::COLOURLESS,
+        Purpose::XCost | Purpose::CumulativeUpkeep | Purpose::TurnFaceUp(_) => return None,
     })
 }

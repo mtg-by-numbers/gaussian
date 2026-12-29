@@ -1,7 +1,8 @@
 // group: FlashbackX + SCOPED + POINTS + HOMES
 //! `gx-scenario::run::engine::mutant::flashback_x`: wrong engines for a spell cast from a graveyard and for
-//! a cost paid in place of the mana cost: its X and its hybrid symbols (CR 107.3a, 107.3b, 107.4e, 118.9), and
-//! what retrace and jump-start ask for beside the card's own cost (CR 118.8, 702.81a, 702.133a). The points are
+//! a cost paid in place of the mana cost: its X and its hybrid symbols (CR 107.3a, 107.3b, 107.4e, 118.9), what
+//! retrace and jump-start ask for beside the card's own cost (CR 118.8, 702.81a, 702.133a), and escape, harmonize
+//! and mayhem that a card was given (CR 702.138a, 702.180a, 702.187b). The points are
 //! cold `gx_state::mutant::on` points in `gx-core`. Debug builds only.
 
 group! {
@@ -28,6 +29,22 @@ group! {
     OtherCostSymbolsUnread,
     /// Which cost a spell is cast for is asked before its hybrid symbols are looked at (wrong, CR 601.2b).
     SymbolsToComeUnread,
+    /// A spell cast with an escape its card was given exiles nothing (wrong, CR 702.138a).
+    GivenEscapeExilesNone,
+    /// The cards for escape are exiled before the spell's own cost is paid (wrong, CR 601.2h).
+    GivenEscapeExilesFirst,
+    /// What the spell's own cost puts into the graveyard or takes from there is not counted (wrong, CR 118.3).
+    EscapeCountsNoCostBeside,
+    /// A card given up for the spell's own cost counts for escape though something exiles it (wrong, CR 614.6).
+    EscapeCountsCardsSentElsewhere,
+    /// The creature tapped for harmonize is not counted as a kicker or buyback is announced (wrong, CR 702.180a).
+    HarmonizeKickerIgnoresTap,
+    /// A creature that escaped with an escape it was given did not escape (wrong, CR 702.138b).
+    GivenEscapeNotMarked,
+    /// A card given mayhem is cast though it was not discarded this turn (wrong, CR 702.187b).
+    GivenMayhemOfAnyCard,
+    /// A spell cast for the cost of a given ability may pay another alternative cost (wrong, CR 118.9a).
+    GivenCostAndAnother,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -43,6 +60,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::YardCostXUnread, "yard-cost-x-unread"),
     (M::OtherCostSymbolsUnread, "other-cost-symbols-unread"),
     (M::SymbolsToComeUnread, "symbols-to-come-unread"),
+    (M::GivenEscapeExilesNone, "given-escape-exiles-none"),
+    (M::GivenEscapeExilesFirst, "given-escape-exiles-first"),
+    (M::EscapeCountsNoCostBeside, "escape-counts-no-cost-beside"),
+    (M::EscapeCountsCardsSentElsewhere, "escape-counts-cards-sent-elsewhere"),
+    (M::HarmonizeKickerIgnoresTap, "harmonize-kicker-ignores-tap"),
+    (M::GivenEscapeNotMarked, "given-escape-not-marked"),
+    (M::GivenMayhemOfAnyCard, "given-mayhem-of-any-card"),
+    (M::GivenCostAndAnother, "given-cost-and-another"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -147,6 +172,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-whose-hybrid-symbols-leave-its-mana-cost-short-is-evoked-e5e8fce4",
         ],
     ),
+    (M::GivenEscapeExilesNone, &["702.138a"], &["a-spell-with-given-escape-has-no-other-alternative-cost", "a-real-land-gives-dinosaur-cards-escape"]),
+    (M::GivenEscapeExilesFirst, &["601.2h"], &["a-spell-with-given-escape-sacrifices-first-and-exiles-that-card"]),
+    (M::EscapeCountsNoCostBeside, &["118.3"], &["a-spell-with-given-escape-and-its-own-exile-needs-four-other-cards"]),
+    (M::EscapeCountsCardsSentElsewhere, &["614.6"], &["a-creature-that-one-real-enchantment-exiles-does-not-pay-for-given-escape", "a-creature-that-another-real-enchantment-exiles-does-not-pay-for-given-escape"]),
+    (M::HarmonizeKickerIgnoresTap, &["702.180a"], &["a-creature-tapped-for-given-harmonize-pays-for-the-kicker", "a-creature-tapped-for-given-harmonize-pays-for-the-buyback"]),
+    (M::GivenEscapeNotMarked, &["702.138b"], &["a-real-creature-that-prints-escape-has-escaped-with-the-one-it-was-given-too"]),
+    (M::GivenMayhemOfAnyCard, &["702.187b"], &["a-real-creature-gives-nonland-cards-mayhem-the-turn-they-are-discarded"]),
+    (M::GivenCostAndAnother, &["702.138a"], &["a-spell-with-given-escape-has-no-other-alternative-cost"]),
 ];
 
 /// The module each wrong engine breaks.
@@ -162,4 +195,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::YardCostXUnread, "gx-core::control::cast::origin"),
     (M::OtherCostSymbolsUnread, "gx-core::control::cast::flex"),
     (M::SymbolsToComeUnread, "gx-core::control::cast::kick"),
+    (M::GivenEscapeExilesNone, "gx-core::control::cast::costs"),
+    (M::GivenEscapeExilesFirst, "gx-core::control::cast::costs"),
+    (M::EscapeCountsNoCostBeside, "gx-core::control::cast::origin"),
+    (M::EscapeCountsCardsSentElsewhere, "gx-core::control::cast::origin"),
+    (M::HarmonizeKickerIgnoresTap, "gx-core::control::cast"),
+    (M::GivenEscapeNotMarked, "gx-core::control::cast::origin"),
+    (M::GivenMayhemOfAnyCard, "gx-core::control::cast::origin"),
+    (M::GivenCostAndAnother, "gx-core::control::cast::origin"),
 ];

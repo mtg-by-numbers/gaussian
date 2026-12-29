@@ -15,6 +15,8 @@ pub const GOT_COUNTER: u16 = gx_prog::spell::GOT_COUNTER;
 pub const GOT_PLUS_ONE: u16 = gx_prog::spell::GOT_PLUS_ONE;
 /// As [`GOT_COUNTER`]: a charge counter.
 pub const GOT_CHARGE: u16 = gx_prog::spell::GOT_CHARGE;
+/// It was declared as a blocker (CR 509.1g), which a filter asks (`gx_view::chars::last_attack::done`).
+pub const BLOCKED: u16 = gx_prog::spell::BLOCKED;
 
 /// Whether one of `bit` was noted on `obj` this turn.
 pub fn has<G: EmitStore + ?Sized>(g: &mut G, obj: u32, bit: u16) -> bool {

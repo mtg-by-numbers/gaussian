@@ -1,0 +1,75 @@
+# A real creature (Oracle id f4ce6078-8c7b-4f68-b324-13130c63a983) targets a creature on the
+# battlefield and a creature card in a graveyard, and stops at two. The creature dies before that
+# resolves: it is another object in its graveyard and stays there, and only the card is exiled.
+scenario a-real-angel-does-not-exile-a-target-that-died
+cites 115.1d 115.1a
+source cr-rule 115.1d
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle f4ce6078-8c7b-4f68-b324-13130c63a983
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Clay Stand-in" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 hand "Evidence Stand-in" as @angel
+card p1 battlefield "Small Elf" as @elf
+card p2 battlefield "Ash Bear" as @bear
+card p3 graveyard "Grey Howler" as @howler
+card p4 graveyard "Clay Stand-in" as @golem
+card p4 graveyard "Plain Forest" as @forest
+card p2 hand "Dark Removal" as @kill
+mana p1 {W}{W}{W}{W}{W}{W}{W}
+mana p2 {B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @angel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @howler
+
+[actions]
+p1 choose @bear
+p1 choose @howler
+p1 choose done
+
+[expect]
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @bear graveyard
+zone @howler exile
+zone @golem graveyard

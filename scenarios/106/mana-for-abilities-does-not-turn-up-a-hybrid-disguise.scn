@@ -1,0 +1,59 @@
+# The {R}{R} of two d1edb950-a118-4b4d-a0ef-9a6683d74c9f is for artifact spells and abilities.
+# Turning a permanent face up is neither, so it is not offered for a disguise cost of {U/R}{U/R};
+# two free mana pay it (CR 106.6, 107.4e, 116.2b).
+scenario mana-for-abilities-does-not-turn-up-a-hybrid-disguise
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana face-down oracle
+def "Stand-in Punks" oracle d1edb950-a118-4b4d-a0ef-9a6683d74c9f
+def "Stand-in Technician" oracle d7f777ae-6122-4af9-b962-7574bc8e2691
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Technician" as @down face-down
+card p1 battlefield "Stand-in Punks" as @a
+card p1 battlefield "Stand-in Punks" as @b
+card p1 battlefield "Stand-in Island" as @i
+card p1 battlefield "Stand-in Island" as @j
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @down up
+
+[actions]
+p1 activate @a ability 0
+p1 activate @b ability 0
+
+[expect]
+pool p1 2
+playable @down up
+
+[actions]
+p1 activate @i
+p1 activate @j
+
+[expect]
+pool p1 4
+playable @down up
+
+[actions]
+p1 play @down up
+
+[expect]
+offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 0
+p1 choose 0
+
+[expect]
+face-up @down
+pool p1 2

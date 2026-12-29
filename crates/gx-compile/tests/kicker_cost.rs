@@ -95,6 +95,7 @@ fn every_release_kicker_with_one_such_part_compiles() {
     let st = Subtypes::default();
     let (mut found, mut compiled) = (0usize, 0usize);
     for l in cards.iter() {
+        st.next_judged();
         let has = l
             .card
             .abilities

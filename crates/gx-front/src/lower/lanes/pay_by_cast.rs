@@ -27,6 +27,7 @@ use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerRef;
 use gx_ir::play::PlayCards;
 
 /// This lane's hooks: none; [`pair`] is called from `ability::instructions`.
@@ -140,6 +141,7 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
         copies: crate::lower::play::times(a)?,
+        by: PlayerRef::You,
         free,
         count: 1,
         into_exile,
@@ -165,7 +167,10 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     let res = cast(p.cast, ins, at).and_then(|first| {
         let mut done = vec![first];
         done.extend(instructions(p.then)?);
-        Ok(vec![Effect::MayCast(Box::new([done, instructions(p.declined)?]))])
+        Ok(vec![Effect::MayCast(Box::new([
+            done,
+            instructions(p.declined)?,
+        ]))])
     });
     Some((2, res))
 }

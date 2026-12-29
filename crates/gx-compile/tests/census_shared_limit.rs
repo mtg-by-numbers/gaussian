@@ -64,6 +64,7 @@ fn every_limit_is_on_its_rows_and_a_split_ability_shares_it() {
     let (mut split, mut broken) = (0, Vec::new());
     let (mut cards, mut lost) = (0, Vec::new());
     for l in run.cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

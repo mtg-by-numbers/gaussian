@@ -72,6 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.6", "615.5"],
         &[
             "a-real-creature-gets-counters-instead-of-damage",
+            "a-real-knight-makes-tokens-of-the-damage-her-creature-would-deal-a-player",
             "two-real-attackers-mill-instead-of-dealing-combat-damage",
             "a-real-artifact-exiles-a-players-library-instead-of-damage",
             "a-real-creature-trades-counters-for-tokens-as-its-damage-is-prevented",

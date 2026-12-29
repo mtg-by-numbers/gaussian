@@ -1,0 +1,45 @@
+# A land gives each card of one creature type in its controller's graveyard escape (CR 702.138a, 113.10).
+scenario a-real-land-gives-dinosaur-cards-escape
+cites 702.138a
+source cr-rule 702.138a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Long Walk" oracle a4b37d16-95b3-4143-a0b2-ad9f2aba91f8
+def "Great Lizard" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Long Walk" as @l back-face
+card p1 graveyard "Great Lizard" as @a
+card p1 graveyard "Plain Cub" as @no
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 graveyard "Filler Card" as @y3
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a given-escape
+not-castable-as @no given-escape
+
+[actions]
+p1 cast @a as given-escape
+p1 choose @y1
+p1 choose @y2
+p1 choose @no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @y3 graveyard
+zone @no exile

@@ -110,6 +110,8 @@ pub(super) struct Seen {
     attached: Vec<Filter>,
     /// The first link a set or a test of the body reads (`Filter::ExiledWith`, CR 607.2a).
     linked: Option<u8>,
+    /// A set or a test of the body reads `Filter::CreatedWith` (CR 607.2c).
+    created: bool,
     /// The body's own object was moved so far, and a test of its cast came after that
     /// ([`asks_cast_after_move`]).
     source_moved: bool,
@@ -119,6 +121,13 @@ pub(super) struct Seen {
 /// The first link a set or a test anywhere in `b`, its targets among them, reads (CR 607.2a).
 pub(super) fn linked(b: &Body) -> Option<u8> {
     outside(b).linked
+}
+
+/// Whether a set or a test anywhere in `b`, the delayed triggers it makes among them, asks for the tokens created
+/// with its source (CR 607.2c, 603.7d).
+pub(super) fn asks_created(b: &Body) -> bool {
+    let delayed = |e: &&Effect| matches!(e, Effect::DelayedTrigger(d) if asks_created(&d.body));
+    outside(b).created || crate::walk::all(&b.effects).iter().any(delayed)
 }
 
 /// The link of the exiled cards that `f` asks about.
@@ -636,6 +645,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::SharesWithSet(_, s) | Filter::SharesWithOther(_, s) => obj_set(s, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
+        Filter::CreatedWith => seen.created = true,
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
@@ -692,6 +702,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Paired { .. }
         | Filter::AttackedLastTurn { .. }
         | Filter::HasDealtDamage { .. }
+        | Filter::ThisTurn(_)
         | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
@@ -777,6 +788,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Least(_, s)
             | Expr::ManaSymbols(_, s)
             | Expr::CountersIn(_, s)
+            | Expr::DoorsOf(s)
             | Expr::LargestGroup(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
@@ -1015,7 +1027,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::RedirectNext { shield, dest } => redirect_next(shield, *dest, seen),
         Effect::NextTimeFrom(x) => next_time(x, seen),
         Effect::MakeReplacement(x) => made(x, seen),
-        Effect::MakePrinted(x) => x.on.iter().for_each(|p| player_ref(*p, seen)),
+        Effect::MakePrinted(x) => {
+            x.on.iter().for_each(|p| player_ref(*p, seen));
+            x.it.iter().for_each(|o| obj_ref(*o, seen));
+        }
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             to.iter().for_each(|to| recipient(to, seen));
@@ -1225,6 +1240,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::KeywordAct(a) => keyword_act(a, seen),
         Effect::PlayCards(p) => {
             obj_set(&p.set, seen);
+            player_ref(p.by, seen);
             p.copies.iter().for_each(|n| value(n, seen));
         }
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`

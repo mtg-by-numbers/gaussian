@@ -7,12 +7,14 @@
 //! controller answers for its new controller's last turn. [`bit`] is the mark's one reader.
 //! The damage is another row ([`HAS_DEALT_LINK`]), written with the damage
 //! (`gx-core::replace::has_dealt`) and kept whoever controls the permanent; [`dealt`] reads it.
+//! What happened to it this turn, that it blocked (CR 509.1g), is a third ([`DONE_THIS_TURN`]): [`done`].
 //!
 //! Cost: nothing but to a filter that asks; then one pass over the live link rows.
 
 use crate::repl_index::unearth::live_links;
 use gx_prog::enter::{HAS_DEALT_LINK, LAST_ATTACKS_LINK, has_dealt};
 use gx_prog::filter::atom::{last_turn, worn};
+use gx_prog::spell::DONE_THIS_TURN;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 
 /// The [`worn`] bit of the object `obj` for a test of [`last_turn`] `of`, where seat `controller`
@@ -42,6 +44,16 @@ pub fn dealt(cells: (&[LinkedAbilityRecord], &[u32]), obj: u32, of: u16) -> u8 {
     let any = has & has_dealt::ANY != 0 && gx_state::mutant::on("any-damage-dealt-is-combat");
     if has & of != 0 || any {
         worn::HAS_DEALT
+    } else {
+        0
+    }
+}
+
+/// The [`worn`] bit of the object `obj` for a test of the bits `of` of what happened to it this turn
+/// ([`DONE_THIS_TURN`]; CR 509.1g).
+pub fn done(cells: (&[LinkedAbilityRecord], &[u32]), obj: u32, of: u16) -> u8 {
+    if mark(cells, obj, DONE_THIS_TURN) & of != 0 {
+        worn::DONE_THIS_TURN
     } else {
         0
     }

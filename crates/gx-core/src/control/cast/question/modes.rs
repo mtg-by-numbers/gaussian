@@ -23,6 +23,10 @@ use super::listed::priced;
 
 /// The face and the mode the spell has for those a cast code names.
 pub(in crate::control) const fn named(face: u8, mode: u8) -> (u8, u8) {
+    // An escape, harmonize or mayhem the card was given costs that face's mana cost (CR 113.10).
+    if let Some((_, face)) = origin::given::costed::split(face, mode) {
+        return (face, origin::given::CAST_AS);
+    }
     let (face, mode) = origin::escape::begin(face, mode);
     let (face, mode) = origin::given::begin(face, mode);
     let (face, mode) = origin::retrace::named(face, mode);
@@ -72,6 +76,51 @@ fn by(
     })
 }
 
+/// What [`other`] reads of the way a cast code names.
+struct How {
+    /// Its record, where the card prints it.
+    rec: Option<Casting>,
+    /// The face the spell has.
+    face: u8,
+    /// Whether that face's mana cost is paid.
+    printed: bool,
+    /// The part of the cost that the way adds and no record has.
+    beside: Option<Leg>,
+    /// Whether a creature may be tapped for harmonize (CR 702.180a).
+    harmonize: bool,
+}
+
+/// How the card `(slot, card)`, in its player's hand or graveyard, is cast as the code `from` says: by a way it
+/// prints or by one it was given (CR 113.10).
+fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, card): (u16, u16),
+    from: (u8, u8),
+    (hand, yard): (bool, bool),
+) -> Result<How, Skip> {
+    use origin::given::costed;
+    // An escape, harmonize or mayhem it was given, at its own mana cost.
+    if let Some((way, face)) = costed::split(from.0, from.1).filter(|_| yard) {
+        let how = costed::how(cx, slot, way).ok_or(Skip::NoPlay)?;
+        return Ok(How {
+            rec: None,
+            face,
+            printed: true,
+            beside: how.leg(),
+            harmonize: how == costed::How::Harmonize,
+        });
+    }
+    let beside = beside(cx, (slot, card), named(from.0, from.1).1)?;
+    let (rec, face, printed) = by(cx.env.derive.prog, card, from, (hand, yard))?;
+    Ok(How {
+        rec,
+        face,
+        printed,
+        beside,
+        harmonize: rec.is_some_and(|c| c.harmonize()),
+    })
+}
+
 /// The cast of the card in `slot` as `mode`, with the `face` its action names (`faces::arg`);
 /// [`Skip::Special`] for a mode not read here.
 pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -85,9 +134,13 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let s = s.ok_or(Skip::NoPlay)?;
     let (card, (hand, yard, _)) = (s.card, super::cast_from(cx.g, seat, slot, a));
     let from = (face, mode);
-    let as_ = named(face, mode).1;
-    let beside = beside(cx, (slot, card), as_)?;
-    let (rec, face, printed) = by(prog, card, from, (hand, yard))?;
+    let How {
+        rec,
+        face,
+        printed,
+        beside,
+        harmonize,
+    } = how(cx, (slot, card), from, (hand, yard))?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     let special = record::FLASH_FOR | record::PER_TARGET;
     let more = prog.casting(card, face);
@@ -97,7 +150,7 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     {
         return Err(Skip::Special);
     }
-    if rec.is_some_and(|c| c.harmonize()) {
+    if harmonize {
         a.spent = origin::harmonize::given_up(cx, slot);
     }
     let mut own = required_cost::additional_leg(prog, cx.g, slot, face);

@@ -460,7 +460,7 @@ fn mana_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<bool, StepError> {
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
     if flex::any(ab) {
-        return Ok(if flex::pays(cx, seat, slot, ab, af)? {
+        return Ok(if flex::pays(cx, seat, slot, (ab, false), af)? {
             !afford::counted_twice(cx, (seat, slot, at), ab, af)
         } else {
             at != 0 && afford::judged(cx, (seat, slot, at - 1), ab, af)

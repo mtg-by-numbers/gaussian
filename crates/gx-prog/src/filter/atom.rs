@@ -378,7 +378,8 @@ pub const BASE_TOUGHNESS: u8 = 75;
 pub const POWER_OVER_BASE: u8 = 76;
 /// The candidate is a card in exile that the ability's source exiled under link `value` (CR
 /// 607.2a), read against [`Candidate::worn`](super::Candidate::worn) bit [`worn::EXILED_WITH`];
-/// `EQ` it is, `NE` it is not. One filter names one link.
+/// `EQ` it is, `NE` it is not. One filter names one link. Under [`CREATED_WITH_LINK`](crate::enter::CREATED_WITH_LINK)
+/// the candidate is a token on the battlefield that the source created (CR 607.2c).
 pub const EXILED_WITH: u8 = 77;
 /// The candidate has the quality the filter's source chose as it entered (CR 607.2d): `value` is a
 /// [`quality`]. With none chosen it matches nothing.
@@ -394,6 +395,11 @@ pub const ATTACKED_LAST_TURN: u8 = 79;
 /// [`Candidate::worn`](super::Candidate::worn) bit [`worn::HAS_DEALT`]; the compiler gives a filter
 /// one such bit at most, and no [`ATTACKED_LAST_TURN`] beside it.
 pub const HAS_DEALT: u8 = 80;
+
+/// Something happened to the candidate this turn (CR 400.7): `EQ` it did, `NE` it didn't. `value` is the bits
+/// of [`crate::spell::DONE_THIS_TURN`] asked for. Read against [`Candidate::worn`](super::Candidate::worn) bit
+/// [`worn::DONE_THIS_TURN`], under the terms of [`HAS_DEALT`].
+pub const DONE_THIS_TURN: u8 = 81;
 
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
@@ -611,6 +617,8 @@ pub const ROWS: &[Row] = &[
     row!(ATTACKED_LAST_TURN, needs: n::MARK, parts: p::DAMAGE, chars: cf::CHARS_CONTROLLER, own: f::LINK),
     // CR 120.2a: the candidate's mark of the damage it has dealt.
     row!(HAS_DEALT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    // CR 509.1g: the candidate's mark of what happened to it this turn.
+    row!(DONE_THIS_TURN, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -869,6 +877,8 @@ pub mod worn {
     pub const ATTACKED_LAST_TURN: u8 = 128;
     /// It has dealt the damage the filter names (CR 120.2a), the same bit.
     pub const HAS_DEALT: u8 = 128;
+    /// What the filter names happened to it this turn (CR 509.1g), the same bit.
+    pub const DONE_THIS_TURN: u8 = 128;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

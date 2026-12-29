@@ -53,12 +53,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-behold-pays-a-spells-additional-cost",
             "a-real-counterspell-beholds-a-planeswalker-card-in-hand",
+            "a-real-warrior-beholds-one-elf-and-is-paid-with-the-other",
+            "a-real-knight-exiles-the-permanent-it-beheld-until-it-leaves",
+            "a-real-knight-that-is-countered-leaves-the-beheld-card-in-exile",
+            "a-real-merfolk-that-beheld-taps-and-stuns-as-it-enters",
+            "a-real-sorcerer-deals-the-power-of-each-elemental-that-enters",
         ],
     ),
     (
         M::BeholdCountsItself,
         &["701.4a"],
-        &["a-real-behold-never-beholds-the-spell-itself"],
+        &["a-real-behold-never-beholds-the-spell-itself",
+            "a-real-sorcerer-is-not-paid-by-the-one-creature-that-is-its-mana-too",
+            "a-real-warrior-is-not-castable-without-an-elf-of-its-player",
+        ],
     ),
     (
         M::BeholdAskedFirst,

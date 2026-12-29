@@ -142,6 +142,7 @@ fn every_row_carries_its_own_ability_tables() {
         cards.iter().filter(named).map(|h| &h.card).collect()
     };
     for l in cards.iter() {
+        st.next_judged();
         let mut bare = l.card.clone();
         bare.abilities
             .retain(|a| {

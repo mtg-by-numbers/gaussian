@@ -1,0 +1,46 @@
+# 81c515b7-9174-4b34-ad07-4144e3dbaaac makes {U} for each counter on it, of any kind, for
+# noncreature spells alone (CR 106.6, 122.1).
+scenario a-real-companions-mana-pays-noncreature-spells-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Companion" oracle 81c515b7-9174-4b34-ad07-4144e3dbaaac
+def "Stand-in Trick" oracle 081764b4-ef96-44aa-836c-05353efd215c
+def "Stand-in Merfolk" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+
+[setup]
+card p1 battlefield "Stand-in Companion" as @n counter +1/+1 1 counter charge 1
+card p1 battlefield "Stand-in Top" as @top
+card p1 hand "Stand-in Trick" as @trick
+card p1 hand "Stand-in Top" as @art
+card p1 hand "Stand-in Merfolk" as @blue
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @trick
+not-castable @blue
+
+[actions]
+p1 activate @n
+
+[expect]
+pool p1 2
+castable @trick
+castable @art
+not-castable @blue
+not-offered activate @top 0
+
+[actions]
+p1 cast @trick target @n
+
+[expect]
+pool p1 1
+zone @trick stack

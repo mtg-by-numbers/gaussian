@@ -78,6 +78,7 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
     let st = Subtypes::default();
     let mut compiled = 0;
     for l in &pool {
+        st.next_judged();
         if compile_row(l, &st).is_err() { continue }
         compiled += 1;
         for c in faces(l) {

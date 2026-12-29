@@ -1,0 +1,36 @@
+# The {R}{G} of 19dc29a7-8ccc-4e54-829b-86cc102b082d is spent on a morph cost of {1}{G} (CR 106.6,
+# 702.37e).
+scenario a-real-gossips-mana-turns-a-creature-face-up
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Gossip" oracle 19dc29a7-8ccc-4e54-829b-86cc102b082d
+def "Stand-in Forcemage" oracle 245934d9-c7b7-4a97-9c56-7760d934ef27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Gossip" as @g
+card p1 battlefield "Stand-in Forcemage" as @down face-down
+card p1 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+
+[expect]
+playable @down up
+not-castable @bear
+
+[actions]
+p1 play @down up
+
+[expect]
+face-up @down
+pool p1 0

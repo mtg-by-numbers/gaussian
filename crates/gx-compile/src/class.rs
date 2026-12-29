@@ -234,6 +234,7 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
             ops: ret.clone(),
             regs: 1,
             sorcery: true,
+            sort: gx_prog::spell::ability_sort::CLASS_LEVEL,
             ..AbilityRow::default()
         };
         // CR 717.2a: a level ability is the Class's own, whatever it gives others.

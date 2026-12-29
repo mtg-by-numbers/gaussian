@@ -1,0 +1,50 @@
+# A card with evoke is cast with escape for its mana cost, and no evoke cost is asked for or paid: it is an
+# alternative cost, as escape's is (CR 118.9a). So it is not sacrificed as it enters.
+# The giver gives it to cards of one creature type, and another effect gives creature cards each type (CR 205.3m).
+scenario a-spell-with-given-escape-has-no-other-alternative-cost
+cites 702.138a
+source cr-rule 702.138a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Long Walk" oracle a4b37d16-95b3-4143-a0b2-ad9f2aba91f8
+def "All Shapes" oracle 9b2cdbed-c733-409b-b0e4-2c8960c25111
+def "Grove Shade" oracle 02d69413-e040-46b1-8f58-69bde666329d
+
+[setup]
+card p1 battlefield "Long Walk" back-face
+card p1 battlefield "All Shapes"
+card p1 graveyard "Grove Shade" as @a
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 graveyard "Filler Card" as @y3
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a given-escape
+
+[actions]
+p1 cast @a as given-escape
+
+[expect]
+offered choose @y1
+
+[actions]
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+stack 0
+pool p1 0

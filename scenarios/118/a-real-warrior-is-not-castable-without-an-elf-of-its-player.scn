@@ -1,0 +1,28 @@
+# A real creature (Oracle id 9cb7f23f-322d-4a87-b6c6-15b9d446aef3) can't be cast by a player with
+# no Elf to behold: the card itself, an Elf of an opponent and one in the graveyard are none.
+scenario a-real-warrior-is-not-castable-without-an-elf-of-its-player
+cites 118.3 701.4a
+source cr-rule 118.3
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 9cb7f23f-322d-4a87-b6c6-15b9d446aef3
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Ash Bear" as @bear
+card p1 graveyard "Small Elf" as @old
+card p2 battlefield "Small Elf" as @foe
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+not-castable @spell

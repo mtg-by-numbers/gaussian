@@ -75,7 +75,8 @@ fn a_mana_value_is_read_from_the_card() {
 
 fn cast(set: ObjSet) -> Effect {
     Effect::PlayCards(Box::new(PlayCards {
-copies: None,
+        copies: None,
+        by: gx_ir::filter::PlayerRef::You,
         set,
         free: true,
         count: 1,
@@ -88,7 +89,10 @@ fn draw_if_on_top() -> Effect {
     let top = ObjSet::MovedWhere(0, Box::new(Filter::Zone(gx_ir::filter::Zone::Library)));
     Effect::If {
         cond: Cond::Compare(Value::Count(Box::new(top)), Cmp::Ge, Value::Fixed(1)),
-        then: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        then: vec![Effect::Draw(
+            PlayerSet::One(PlayerRef::You),
+            Value::Fixed(1),
+        )],
         otherwise: vec![],
     }
 }
@@ -111,7 +115,11 @@ fn a_capped_cast_is_of_a_copy_of_the_set() {
     assert!(c.contains(&code("SET_OP s1, s0, #1")), "{c:?}");
     assert!(c.contains(&code("CAST s1, #3, r1")), "{c:?}");
     let plain = compile(vec![reveal(), cast(ObjSet::Moved(0))]).expect("compiles");
-    assert!(codes(&plain).contains(&code("CAST s1, #65, #65535")), "{:?}", codes(&plain));
+    assert!(
+        codes(&plain).contains(&code("CAST s1, #65, #65535")),
+        "{:?}",
+        codes(&plain)
+    );
 }
 
 /// A cap that is no mana value test refuses.

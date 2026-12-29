@@ -911,6 +911,9 @@ pub enum Effect {
     /// The mana the inner effect adds goes to this player, who also makes its choices (CR 106.4): "that
     /// player adds {G}".
     AddManaFor(PlayerRef, Box<Effect>),
+    // SIGN: gx-7c3e (appended)
+    /// The mana the inner effect adds, a choice of types or a counted amount, is spent only as this says (CR 106.1, 106.4, 106.6).
+    AddManaOnly(Box<Effect>, Box<crate::mana::Only>),
 }
 
 /// Dice that one player rolls in one instruction ([`Effect::RollDice`]).

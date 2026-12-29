@@ -79,13 +79,12 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 702.95b: the program scope reads the pair (`program_scope`).
         Filter::Paired { .. } => return Err(atom("paired")),
         // CR 508.1: the program scope reads the mark of the last turns (`program_scope`).
-        Filter::AttackedLastTurn { .. } => return Err(atom("attacked last turn")),
-        // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
+        Filter::AttackedLastTurn { .. } | Filter::ThisTurn(_) => return Err(atom("turn fact")),
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());
         }
         // CR 607.2a: the walk reads no link rows.
-        Filter::ExiledWith { .. } => return Err(atom("exiled with")),
+        Filter::ExiledWith { .. } | Filter::CreatedWith => return Err(atom("exiled with")),
         // CR 712.6: the walk tests no status atom; refused by name.
         Filter::Transformed => return Err(atom("transformed")),
         // CR 708.2: face-down status is tested by the program scope (`program_scope`).

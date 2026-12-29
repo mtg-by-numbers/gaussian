@@ -230,6 +230,7 @@ fn census_ratchet() {
             .map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
     );
     for l in cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

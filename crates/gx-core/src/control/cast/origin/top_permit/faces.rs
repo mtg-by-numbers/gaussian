@@ -57,7 +57,7 @@ pub(super) const fn limited(i: u8, free: bool) -> u8 {
 }
 
 /// Whether `card` is cast as one of its halves, never as the card its row 0 is (CR 709.3).
-pub(super) fn only_halves(prog: &dyn Program, card: u16) -> bool {
+pub(in crate::control::cast::origin) fn only_halves(prog: &dyn Program, card: u16) -> bool {
     matches!(prog.layout(card), layout::SPLIT | layout::ROOM)
 }
 

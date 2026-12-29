@@ -21,7 +21,9 @@ use crate::statics::Op;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::change::Change;
+use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
+use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::spell::MAX_TRIGGERS;
 
 /// Maximum granted static abilities compiled onto one face.
@@ -183,7 +185,63 @@ fn way(c: &Casting) -> Option<Result<gx_prog::casting::Casting, Refusal>> {
                 ..Default::default()
             })
         }
+        Casting::Escape(c) => own_escape(c),
+        Casting::Harmonize(c) if own_mana(&c.parts) => Ok(gx_prog::casting::Casting {
+            subtype: gx_prog::casting::Casting::HARMONIZE,
+            ..by(flag::FLASHBACK | flag::PRINTED)
+        }),
+        Casting::Mayhem(c) if own_mana(&c.parts) => Ok(gx_prog::casting::Casting {
+            subtype: gx_prog::casting::Casting::MAYHEM,
+            ..by(flag::YARD_COST | flag::PRINTED)
+        }),
+        Casting::Harmonize(_) => Err("engine:granted harmonize cost".into()),
+        Casting::Mayhem(_) => Err("engine:granted mayhem cost".into()),
         _ => return None,
+    })
+}
+
+/// Whether `parts` is the card's own mana cost alone.
+fn own_mana(parts: &[CostPart]) -> bool {
+    matches!(parts, [CostPart::ManaCostOf(ObjRef::Source)])
+}
+
+/// Escape for the card's own mana cost and other cards of the graveyard, any of them (CR 702.138a).
+fn own_escape(c: &gx_ir::cost::Cost) -> Result<gx_prog::casting::Casting, Refusal> {
+    use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
+    let bad = || "engine:granted escape cost".to_owned();
+    let [mana, CostPart::Move { set, count, to }] = c.parts.as_slice() else {
+        return Err(bad());
+    };
+    let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::AllOf(all),
+    } = set
+    else {
+        return Err(bad());
+    };
+    let n = u16::from(*count);
+    // A card, and not the one that is cast: nothing more is asked of it.
+    let any = all.iter().all(|f| match f {
+        Filter::Card => true,
+        Filter::Not(o) => matches!(**o, Filter::SameObject(ObjRef::Source)),
+        _ => false,
+    });
+    if !own_mana(core::slice::from_ref(mana))
+        || !any
+        || *to != gx_ir::effect::Destination::Exile
+        || !(1..=gx_prog::casting::GIVEN_ESCAPE_MOST).contains(&n)
+    {
+        return Err(bad());
+    }
+    Ok(gx_prog::casting::Casting {
+        flags: gx_prog::casting::flag::ESCAPE | gx_prog::casting::flag::PRINTED,
+        alt: gx_prog::spell::Leg {
+            kind: gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+            n,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        ..Default::default()
     })
 }
 

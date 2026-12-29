@@ -245,6 +245,10 @@ pub const LAST_ATTACKS_LINK: u16 = 0x7FC0;
 /// (`gx-core::marks::link::HAS_DEALT`; CR 120.2a, 400.7): the [`has_dealt`] bits.
 pub const HAS_DEALT_LINK: u16 = 0x7FC3;
 
+/// The link id of the mark on a token that says which object's ability created it
+/// (`gx-core::marks::link::CREATED_WITH`; CR 607.2c): that object's tag.
+pub const CREATED_WITH_LINK: u16 = 0x7FC4;
+
 /// The bits of a [`HAS_DEALT_LINK`] row.
 pub mod has_dealt {
     /// It has dealt damage.

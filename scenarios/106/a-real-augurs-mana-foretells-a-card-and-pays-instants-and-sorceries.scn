@@ -1,0 +1,54 @@
+# The {U} of 0507a9d2-cbad-4a7b-b888-fbd5ac1ed02f pays to foretell a card from the hand and for an
+# instant or sorcery spell, and for no creature spell and no ability (CR 106.6, 702.143a; ruling
+# of 2021-02-05).
+scenario a-real-augurs-mana-foretells-a-card-and-pays-instants-and-sorceries
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Augur" oracle 0507a9d2-cbad-4a7b-b888-fbd5ac1ed02f
+def "Stand-in Effigy" oracle 9ef2a604-4053-4ce0-bc08-43d9cc0b15cc
+def "Stand-in Surge" oracle 4d720849-56cd-4b78-b9a7-7b9484702f0f
+def "Stand-in Biochemist" oracle 45ddfa35-7b3c-4916-b231-dc721b7b56d9
+def "Stand-in Skulkin" oracle 1cbcc073-1645-4d7f-98f4-7309d7b35692
+def "Stand-in Raider" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 battlefield "Stand-in Augur" as @a
+card p1 battlefield "Stand-in Skulkin" as @skulkin
+card p1 battlefield "Stand-in Raider" as @red
+card p1 hand "Stand-in Effigy" as @effigy
+card p1 hand "Stand-in Surge" as @surge
+card p1 hand "Stand-in Biochemist" as @creature
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @effigy foretell
+castable @surge
+not-castable @creature
+not-offered activate @skulkin 0
+
+[actions]
+p1 activate @a
+
+[expect]
+pool p1 2
+playable @effigy foretell
+castable @surge
+not-castable @creature
+not-offered activate @skulkin 0
+
+[actions]
+p1 play @effigy foretell
+
+[expect]
+zone @effigy exile
+face-down @effigy
+pool p1 0

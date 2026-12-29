@@ -40,7 +40,10 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                 obj_set(set, seen);
             }
             CostPart::ManaChange { by, .. } => value(by, seen),
-            CostPart::Loyalty(_) | CostPart::LoyaltyX | CostPart::LeastX(_) => {}
+            CostPart::Loyalty(_)
+            | CostPart::LoyaltyX
+            | CostPart::LeastX(_)
+            | CostPart::XOf(_) => {}
             CostPart::OneOf(v) => {
                 for x in v {
                     cost(x, seen);

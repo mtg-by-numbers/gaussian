@@ -1,0 +1,30 @@
+# The {U} of 0507a9d2-cbad-4a7b-b888-fbd5ac1ed02f is for foretelling and not for another special
+# action: a face-down creature with morph {U} stays down (CR 106.6, 116.2b).
+scenario a-real-augurs-mana-does-not-turn-a-creature-face-up
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+engine-only "the mana comes by an op and only what is offered afterwards matters: no cast takes part"
+def "Stand-in Augur" oracle 0507a9d2-cbad-4a7b-b888-fbd5ac1ed02f
+def "Stand-in Egotist" oracle 455cbf35-f340-4f1f-a331-5b082c9034ec
+
+[setup]
+card p1 battlefield "Stand-in Augur" as @a
+card p1 battlefield "Stand-in Egotist" as @down face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @down up
+
+[actions]
+p1 op ADD_MANA p1 73984
+
+[expect]
+playable @down up

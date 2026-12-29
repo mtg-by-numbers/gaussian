@@ -27,6 +27,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-countered-spell-links-the-card-that-paid-to-nothing",
             "cards-delved-to-pay-are-all-found-by-the-permanent",
             "two-permanents-each-find-only-their-own-paid-cards",
+            "a-real-knight-exiles-the-permanent-it-beheld-until-it-leaves",
+            "a-real-sorcerer-is-paid-with-one-elemental-and-exiles-the-other",
+            "a-real-warrior-gives-back-the-card-of-the-hand-it-beheld",
         ],
     ),
 ];

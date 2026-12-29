@@ -1,0 +1,57 @@
+# With twice as many tokens created (84dc94b2), a creature (7dda40f2) that exiles all other tokens created with it
+# exiles both of the pair it made before (CR 607.2c).
+scenario a-real-creature-exiles-both-tokens-it-created-where-one-is-doubled
+cites 607.2c
+source cr-rule 607.2c
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the creatures enter by an op: a cast would add nothing to what their entering triggers"
+def "Fay Tinker" oracle 7dda40f2-7b5f-479c-86b6-8bc11fff9f4a
+def "Double Up" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+autopay
+card p1 battlefield "Fay Tinker" as @f
+card p1 battlefield "Double Up" as @d
+card p2 hand "Moss Bear" as @b
+card p2 hand "Small Elf" as @e
+await-copy @b1 @b
+await-copy @b2 @b
+await-copy @e1 @e
+await-copy @e2 @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p2 op MOVE @b battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+zone @b1 battlefield
+zone @b2 battlefield
+
+[actions]
+p2 op MOVE @e battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+stale @b1
+stale @b2
+zone @e1 battlefield
+zone @e2 battlefield
+zone @b battlefield

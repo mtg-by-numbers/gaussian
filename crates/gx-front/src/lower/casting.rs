@@ -357,6 +357,10 @@ fn move_additional(set: &ObjSet, count: u8, to: Destination) -> bool {
             },
             Destination::Exile | Destination::Hand,
         ) => *players == you,
+        // CR 701.4a: a permanent or a card of the hand, beheld and exiled.
+        (ObjSet::Union(v), Destination::Exile) => v.iter().all(|s| {
+            matches!(s, ObjSet::Zone { zone: Zone::Battlefield | Zone::Hand, players, .. } if *players == you)
+        }),
         _ => false,
     }
 }
@@ -492,6 +496,10 @@ pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
     for p in parts {
         match only(p) {
             Some(("Mana", syms)) => out.push(CostPart::Mana(super::ability::mana_cost(syms)?)),
+            // CR 113.10: the mana cost of the card that is given the ability.
+            Some(("ManaCostOf", of)) if kind(of) == Some("Source") => {
+                out.push(CostPart::ManaCostOf(gx_ir::filter::ObjRef::Source));
+            }
             Some(("ChangeTapState", a)) => {
                 non_mana = non_mana.saturating_add(1);
                 if non_mana > 1 {

@@ -56,6 +56,12 @@ impl Row {
         self.any_filter_at_all(|f| f.has_dealt() != 0)
     }
 
+    /// Whether any filter of this face asks what happened to an object this turn
+    /// (`gx_prog::side::DONE_THIS_TURN`, CR 509.1g).
+    pub fn reads_done_this_turn(&self) -> bool {
+        self.any_filter_at_all(|f| f.done_this_turn() != 0)
+    }
+
     /// Refuses a filter for the cards exiled with the source (CR 607.2a) where the face holds no
     /// `LINK` of its own, so that another face or a cost exiles them (craft, CR 702.167c), or where
     /// one of its costs exiles cards beside it (CR 607.2q): the engine writes no link for either, and
@@ -116,12 +122,14 @@ impl Row {
     }
 
     /// Whether any filter of this face, or of a permission it gives, reads the graveyard arrival code
-    /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4), or the face has mayhem, whose
+    /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4), or the face has mayhem or gives it, whose
     /// discard is recorded beside it (CR 702.187b).
     pub fn reads_arrivals(&self) -> bool {
         self.any_filter(Filter::reads_arrived)
             || self.player_rules.iter().any(|r| r.filter.reads_arrived())
-            || self.casting.records.iter().any(|c| c.mayhem())
+            || (self.casting.records.iter())
+                .chain(self.statics.iter().filter_map(|s| s.casting.as_ref()))
+                .any(gx_prog::casting::Casting::mayhem)
     }
 
     /// Whether a trigger of this face, its own or one it gives, compares the per-turn count under

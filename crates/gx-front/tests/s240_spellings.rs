@@ -118,7 +118,7 @@ fn exile_library_until_lowers_with_the_cast_of_the_found_card_or_alone() {
     let shown = format!("{:?}", body.effects);
     assert_eq!(body.effects[0], until(Some(KEPT)), "{shown}");
     assert!(
-        shown.contains("PlayCards { set: Moved(128), copies: None, free: true, count: 1"),
+        shown.contains("PlayCards { set: Moved(128), copies: None, free: true, by: You, count: 1"),
         "{shown}"
     );
     let Ability::Spell(body) = &lower::lower(&face(&spell(head))).expect("alone").abilities[0]

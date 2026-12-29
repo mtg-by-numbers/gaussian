@@ -65,10 +65,27 @@ fn mode_castable<G: Layout>(g: &mut Game<G>, h: &str, mode: u8, want: bool) -> O
     }
 }
 
+/// The nibble under `FLASHBACK` of a cast with an escape, harmonize or mayhem the card was given, as its printed
+/// face, its face 1 (`-left`, `-other`) or its face 2 (`-right`)
+/// (`gx_core::control::cast::origin::given::costed`, CR 113.10).
+fn costed(w: &str) -> Option<(u8, u8)> {
+    let (way, face) = [("-left", 1), ("-other", 1), ("-right", 2)]
+        .into_iter()
+        .find_map(|(end, f)| w.strip_suffix(end).map(|w| (w, f)))
+        .unwrap_or((w, 0));
+    let ways = ["escape", "escape-more", "harmonize", "mayhem"];
+    let way = way.strip_prefix("given-")?;
+    let i = ways.iter().position(|x| *x == way)?;
+    Some((FLASHBACK, 1 + 3 * i as u8 + face))
+}
+
 /// The cast-as mode and face nibble of a static play permission's name
 /// (`gx_core::control::cast::origin::{TOP, FREE_HAND, GRAVE_TYPE}`, CR 601.3,
 /// 118.9, 205.2a): `top`, `free` or `grave-` and a permanent type.
 fn permit_mode(w: &str) -> Option<(u8, u8)> {
+    if let Some(at) = costed(w) {
+        return Some(at);
+    }
     match w {
         // CR 611.2c, 712.8b: the back face by a permission that grants a keyword.
         "top-granted-other" => return Some((TOP, 2)),
