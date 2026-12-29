@@ -77,10 +77,9 @@ pub const CAST_PARTS: usize = 3;
 /// [`Casting`](crate::casting::Casting) (CR 601.2b, 601.2f).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CastExtra {
-    /// The record counts only while this holds; [`Cond::NONE`] for always.
-    pub cond: Cond,
-    /// Its amount, when it is read from the game.
-    pub amount: Option<CountRead>,
+    /// Its number, when the spell's routine counts it: how often a reduction counts, and any other
+    /// record counts only while it is not 0.
+    pub number: Option<CountRead>,
     /// Its parts beside the record's own, in printed order.
     pub parts: [Option<Leg>; CAST_PARTS],
 }

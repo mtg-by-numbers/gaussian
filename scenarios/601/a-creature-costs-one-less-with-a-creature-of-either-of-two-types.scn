@@ -1,0 +1,107 @@
+# A real {4}{U} creature (Oracle id 6bdb251b-51fe-46cc-8b40-540d081c9419) costs {1} less to cast if its caster
+# controls a Giant or a Wizard, read as its total cost is determined (CR 601.2f): {1}, not {2}, with one of each.
+# As it enters its controller searches for an instant or sorcery card with the name of a card in their graveyard,
+# and need not find it (CR 701.23b).
+scenario a-creature-costs-one-less-with-a-creature-of-either-of-two-types
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 6bdb251b-51fe-46cc-8b40-540d081c9419
+def "Giant" oracle 041cc2d0-eb67-484e-8da1-e91ddb2b3f70
+def "Wizard" oracle 23f93411-f83c-4ed2-abed-99cf905f7d7f
+def "Life A" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Kill A" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card A" as @spell2
+card p1 hand "Giant" as @giant
+card p1 hand "Wizard" as @wizard
+card p2 battlefield "Giant"
+card p1 graveyard "Life A"
+card p1 graveyard "Bear"
+card p1 library "Kill A" as @other
+card p1 library "Life A" as @same
+card p1 library "Bear" as @bear
+card p1 library "Life A" as @same2
+card p1 library "Filler Card" x 5
+tape shuffle p1 1 2 3 4 5 6 7 8
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 206080
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op MOVE @wizard battlefield
+
+[expect]
+castable @spell
+
+[actions]
+p1 op MOVE @wizard hand
+p1 op MOVE @giant battlefield
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+offered choose @same
+offered choose @same2
+not-offered choose @other
+not-offered choose @bear
+offered choose done
+
+[actions]
+p1 choose @same
+
+[expect]
+zone @same hand
+
+[actions]
+p1 op MOVE @wizard battlefield
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 140544
+
+[expect]
+not-castable @spell2
+
+[actions]
+p1 op ADD_MANA p1 75008
+p1 cast @spell2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @same2 library
+zone @spell2 battlefield

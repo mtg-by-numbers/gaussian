@@ -1,0 +1,102 @@
+# Three real cards cost {X} less to cast, where X is the total power (Oracle id
+# 9c2fd3a3-96f2-4e84-85a9-77698c2f83aa), the greatest power (8e5ea773-a60b-4502-9db5-ce93fa61cc89) or the total
+# toughness (bbd7b756-bbee-451e-9446-06019791cb36) of the creatures of their caster. The only creature is as large
+# as that player's hand (2876e74f-a242-4995-9702-0b737a1ab67a). The spell is on the stack before its total cost is
+# determined (CR 601.2a, 601.2f), so its card is in the hand no more: with six cards in it five are taken off, not
+# six, and with one card more each can be cast.
+scenario a-size-that-counts-the-hand-is-read-once-the-spell-has-left-it
+cites 601.2a 601.2f
+source cr-rule 601.2a
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 9c2fd3a3-96f2-4e84-85a9-77698c2f83aa
+def "Card B" oracle 8e5ea773-a60b-4502-9db5-ce93fa61cc89
+def "Card C" oracle bbd7b756-bbee-451e-9446-06019791cb36
+def "Crawler" oracle 2876e74f-a242-4995-9702-0b737a1ab67a
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Card B" as @b
+card p1 hand "Card C" as @c
+card p1 hand "Wurm" x 3
+card p2 hand "Wurm" as @no
+card p1 battlefield "Crawler" as @crawler
+card p1 library "Wurm" as @more
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 140032
+p1 op ADD_MANA p1 271616
+
+[expect]
+stats @crawler 6 6
+not-castable @a
+
+[actions]
+p1 op MOVE @more hand
+
+[expect]
+castable @a
+
+[actions]
+p1 cast @a
+p1 choose done
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 74752
+p1 op ADD_MANA p1 140544
+
+[expect]
+stats @crawler 6 6
+not-castable @b
+
+[actions]
+p1 op MOVE @a hand
+
+[expect]
+castable @b
+
+[actions]
+p1 cast @b
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @b exile
+p1 op ADD_MANA p1 74752
+p1 op ADD_MANA p1 271616
+
+[expect]
+stats @crawler 6 6
+not-castable @c
+
+[actions]
+p1 op MOVE @b hand
+
+[expect]
+castable @c
+
+[actions]
+p1 cast @c
+
+[expect]
+pool p1 0

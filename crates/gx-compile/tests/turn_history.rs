@@ -718,7 +718,7 @@ fn left_graveyard_history_compiles_with_gated_read_bit() {
         ..Default::default()
     };
     let compiled = gx_compile::layout::compile(&card, &st).expect("cost reduction compiles");
-    assert_eq!(compiled.casting.records[0].subtype, tally::LEFT_GRAVEYARD);
+    assert_eq!(compiled.casting.numbers.len(), 1);
     assert_ne!(
         compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD),
         0
@@ -756,61 +756,4 @@ fn event_subject_watched_and_turn_history_compile_with_event_seat() {
         trigger_cond(&intervening(lost_cond), &st).expect("life-lost trigger row"),
         spell::turn_history(tally::LIFE_LOST | tally::EVENT_SEAT, gxcmp::GE, 1)
     );
-}
-
-/// CR 601.2f, 118.7a: `Cond::OpponentCount(f, Ge, 1)` on the battlefield compiles
-/// to an `AT_LEAST` casting-cost reduction with `Controller(Opponent)`, while
-/// `n == 2`, `Zone::Graveyard`, and `Owner(You)` refuse.
-#[test]
-fn opponent_count_at_least_one_compiles_for_casting_cost() {
-    use gx_compile::casting::{Rows, row};
-    use gx_ir::casting::Casting;
-    use gx_ir::filter::Colour;
-    let st = Subtypes::default();
-    let rule = Casting::ReduceSelf(vec![(None, 2)]);
-    let bf = |extra: Vec<Filter>| {
-        let mut xs = vec![
-            Filter::Zone(Zone::Battlefield),
-            Filter::Controller(Relation::You),
-        ];
-        xs.extend(extra);
-        Cond::OpponentCount(Filter::AllOf(xs), Cmp::Ge, Value::Fixed(1))
-    };
-    let mut rows = Rows::default();
-    row(
-        &Casting::If(
-            Box::new(bf(vec![Filter::Colour(Colour::G)])),
-            Box::new(rule.clone()),
-        ),
-        &st,
-        &mut rows,
-    )
-    .expect("opponent controls >= 1 green permanent compiles");
-    assert_eq!(rows.records.len(), 1);
-    assert_eq!(rows.records[0].at_least, 1);
-    // Two or more, and a zone or an owner no counted record reads: the
-    // condition stands beside a plain reduction instead.
-    let n2 = bf(vec![Filter::Colour(Colour::G)]);
-    let Cond::OpponentCount(of, cmp, _) = n2 else {
-        unreachable!()
-    };
-    let yard = Filter::AllOf(vec![
-        Filter::Zone(Zone::Graveyard),
-        Filter::Owner(Relation::You),
-    ]);
-    for k in [
-        Cond::OpponentCount(of, cmp, Value::Fixed(2)),
-        Cond::OpponentCount(yard, Cmp::Ge, Value::Fixed(1)),
-        bf(vec![Filter::Owner(Relation::You)]),
-    ] {
-        let mut rows = Rows::default();
-        row(
-            &Casting::If(Box::new(k), Box::new(rule.clone())),
-            &st,
-            &mut rows,
-        )
-        .expect("compiles beside the record");
-        assert_eq!(rows.records[0].at_least, 0);
-        assert_eq!(rows.conds.len(), 1);
-    }
 }

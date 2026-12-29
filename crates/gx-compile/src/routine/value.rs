@@ -279,10 +279,23 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok(format!("r{d}"))
         }
         Value::Share(i) => damage::share(*i, t),
-        // Only an entry's counter amount reads a conditional number
-        // (`crate::enter`).
-        Value::When(..) => Err("engine:conditional amount".into()),
+        Value::When(k, v) => when(k, v, c, t),
     }
+}
+
+/// CR 608.2c: the number `v` while `k` holds, else 0; none for a condition that cannot be asked (608.2b).
+fn when(
+    k: &gx_ir::flow::Cond,
+    v: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let yes = super::flow::test(k, c, t)?;
+    if *v != Value::Fixed(1) {
+        let n = amount(v, c, t)?;
+        t.lines.push(format!("MUL {yes}, {yes}, {n}"));
+    }
+    Ok(yes)
 }
 
 /// The operand of "defending player" of `o` (CR 506.2, 508.5). The source's
@@ -375,5 +388,26 @@ fn count_prefix(
         exact: b.counts.iter().any(|c| c.start == r.start && c.min_x),
     });
     t.next = base;
+    Ok(())
+}
+
+/// The ops that count each of `vs`, the numbers the cost of a spell asks for (CR 601.2f), behind the
+/// routine's end: the engine runs each alone (`Compiled::numbers`), with every register free.
+pub(super) fn numbers(vs: &[Value], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let size = |n: usize| u16::try_from(n).map_err(|_| "compile:cost number size".to_owned());
+    for v in vs {
+        t.next = 0;
+        let from = size(t.lines.len())?;
+        let n = amount(v, c, t)?;
+        let reg = t.reg()?;
+        t.lines.push(format!("LOAD r{reg}, {n}"));
+        c.numbers.push(gx_prog::spell::CountRead {
+            start: 0,
+            from,
+            to: size(t.lines.len())?,
+            reg,
+            exact: false,
+        });
+    }
     Ok(())
 }

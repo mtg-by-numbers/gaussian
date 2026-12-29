@@ -2,8 +2,6 @@
 
 gx_alloc::install!();
 
-use gx_compile::casting::{self, Rows as CastRows};
-use gx_compile::filter::Subtypes;
 use gx_compile::layout::types::{CREATURE, LAND, SORCERY};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, cast, step, turn};
 use gx_core::legal::{self, Sink, class, code};
@@ -13,8 +11,8 @@ use gx_ir::filter::{CardType, Filter as F, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::Casting;
-use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Spell, Timing};
+use gx_prog::side::CastExtra;
+use gx_prog::spell::Spell;
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
@@ -22,6 +20,9 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Program};
+
+mod casting_support;
+use casting_support::{FLAGS, Priced};
 
 const STUB_LAND: u16 = 2;
 const STUB_BEAR: u16 = 3;
@@ -51,13 +52,10 @@ impl FullLog for RevealLog {
     }
 }
 
-struct Book([Op; 2], [Casting; 1], [Casting; 1]);
+struct Book(Priced, Priced);
 
 impl Book {
     fn new() -> Self {
-        let mut ret = [Op::ZERO; 2];
-        gx_prog::op::assemble("RET", &mut ret).unwrap();
-        let st = Subtypes::default();
         let no_lands = Cond::Compare(
             Value::Count(Box::new(ObjSet::Zone {
                 zone: Zone::Hand,
@@ -70,14 +68,12 @@ impl Book {
         let rh = Cost {
             parts: vec![CostPart::RevealHand],
         };
-        let (mut r0, mut r1) = (CastRows::default(), CastRows::default());
         let alt = IrCasting::If(
             Box::new(no_lands),
             Box::new(IrCasting::AlternativeCost(Box::new(rh.clone()))),
         );
-        casting::row(&alt, &st, &mut r0).unwrap();
-        casting::row(&IrCasting::AdditionalCost(Box::new(rh)), &st, &mut r1).unwrap();
-        Self(ret, [r0.records[0]], [r1.records[0]])
+        let add = IrCasting::AdditionalCost(Box::new(rh));
+        Self(Priced::new(alt), Priced::new(add))
     }
 }
 
@@ -95,19 +91,11 @@ impl Program for Book {
         }
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
-        let (cost, routine) = match c {
-            STUB_SCOUT => ([0, 0, 0, 0, 1, 0, 0, 1], 201),
-            STUB_OPEN => ([0, 0, 0, 0, 1, 0, 0, 0], 202),
-            _ => return None,
-        };
-        Some(Spell {
-            cost,
-            timing: Timing::Sorcery,
-            ops: &self.0,
-            regs: 1,
-            routine,
-            ..Spell::EMPTY
-        })
+        match c {
+            STUB_SCOUT => Some(self.0.spell([0, 0, 0, 0, 1, 0, 0, 1], 201)),
+            STUB_OPEN => Some(self.1.spell([0, 0, 0, 0, 1, 0, 0, 0], 202)),
+            _ => None,
+        }
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         self.spell(if r == 201 { STUB_SCOUT } else { STUB_OPEN }, 0)
@@ -116,13 +104,17 @@ impl Program for Book {
         true
     }
     fn casting(&self, c: u16, _: u8) -> &[Casting] {
-        if c == STUB_SCOUT {
-            &self.1
-        } else if c == STUB_OPEN {
-            &self.2
-        } else {
-            &[]
+        match c {
+            STUB_SCOUT => self.0.records(),
+            STUB_OPEN => self.1.records(),
+            _ => &[],
         }
+    }
+    fn side_flags(&self) -> u32 {
+        FLAGS
+    }
+    fn cast_extra(&self, c: u16, _: u8, record: u8) -> Option<&CastExtra> {
+        (c == STUB_SCOUT).then(|| self.0.extra(record)).flatten()
     }
 }
 

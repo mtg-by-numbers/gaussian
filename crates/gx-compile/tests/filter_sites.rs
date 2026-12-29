@@ -18,11 +18,11 @@ fn computed() -> Value {
     Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)))
 }
 
-/// `f` at `row`: a routine site reads a computed value from the register its
+/// `f` at `row`: an op of a routine reads a computed value from the register its
 /// routine filled first (CR 608.2h), so it compiles through `compile_regs`.
 fn at(row: &gx_compile::filter::sites::Row, f: &Filter) -> Result<gx_prog::filter::Filter, String> {
     let st = Subtypes::default();
-    if row.site == Site::Routine {
+    if row.fills == fills::ROUTINE {
         return compile_regs(f, &st, &[(computed(), 0)], None);
     }
     compile_with(f, row.site, &st, row.fills)

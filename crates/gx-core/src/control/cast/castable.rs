@@ -194,7 +194,7 @@ fn one_moved<
     if !memo.met.as_ref().is_some_and(|m| m.cond) {
         return Ok(ok);
     }
-    let wide = memo.moved_differs(cx);
+    let wide = memo.moved_differs(cx, seat);
     let again = match memo.hold_moved(cx, seat, slot, wide) {
         Ok(true) => {
             memo.clear_paid();
@@ -234,7 +234,10 @@ fn refused_on_stack<
     (card, face): (u16, u8),
     spell: &gx_prog::spell::Spell<'_>,
 ) -> Result<bool, StepError> {
-    if spell.targets.is_empty() || !on_stack::board_reads(cx)? || !on_stack::differs(cx, spell) {
+    if spell.targets.is_empty()
+        || !on_stack::board_reads(cx)?
+        || !on_stack::differs(cx, seat, spell)
+    {
         return Ok(false);
     }
     judged_on_stack::<_, _, _, _, CASTING>(cx, (seat, slot), (card, face), spell).map(|ok| !ok)

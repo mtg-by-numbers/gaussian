@@ -8,7 +8,7 @@
 //! record's cost in place of the mana cost ([`super::printed_testable`]):
 //! timing, targets and the total under the battlefield's cost modifiers, the
 //! spell's additional costs kept (CR 118.9d), the record's condition holding
-//! ([`affinity::holds`]), and its tap leg payable. A tap leg is payable when
+//! ([`affinity::holds_there`]), and its tap leg payable. A tap leg is payable when
 //! `n` of its candidates each leave the total payable once tapped (a permanent
 //! tapped as a cost makes no mana, CR 601.2g, 601.2h), the guard stage
 //! `COSTS` applies to each pick (`cast::costs`).
@@ -17,9 +17,8 @@
 //! only while the printed cost can be paid; when it cannot, the cast takes
 //! the alternative with no question (05 "no dead end": a listed cast is never
 //! led to a cost it cannot pay). **The condition** ([`offered`]): an
-//! alternative cost whose record has [`gx_prog::casting::flag::AT_LEAST`] is
-//! offered only while its count holds ("if there are thirteen or more
-//! creatures on the battlefield").
+//! alternative cost whose record has a condition beside it is offered only
+//! while that holds ("if there are thirteen or more creatures on the battlefield").
 //!
 //! Cost: a program with no casting record pays nothing (its listing never
 //! reaches this test, `cast::castable`); a face with no alternative record
@@ -111,7 +110,7 @@ pub(in crate::control::cast) fn alt_castable<
     // whatever cost is paid.
     if prog.face(card, face).types & UNCASTABLE != 0
         || !turn_bound::allows(cx, (seat, slot), (card, face))?
-        || !affinity::holds(cx, seat, slot, (card, face), &rec)?
+        || !allowed(cx, (seat, slot), (card, face), &rec)?
     {
         return Ok(false);
     }
@@ -371,7 +370,19 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     {
         return false;
     }
-    affinity::holds(cx, seat, o.slot, (card, face), &rec).unwrap_or(false)
+    allowed(cx, (seat, o.slot), (card, face), &rec).unwrap_or(false)
+}
+
+/// Whether the condition beside the alternative cost `rec` holds, asked with the card on the stack as
+/// the cost is chosen there (CR 118.9, 601.2a, 601.2b).
+fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    card_face: (u16, u8),
+    rec: &gx_prog::casting::Casting,
+) -> Result<bool, StepError> {
+    Ok(affinity::holds_there(cx, (seat, slot), card_face, rec)?
+        || gx_state::mutant::on("alt-cost-condition-ignored"))
 }
 
 /// The announce stage's alternative-cost question for spell `o` (CR 601.2b,

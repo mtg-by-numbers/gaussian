@@ -6,7 +6,10 @@ use crate::ce::part::{COUNT_HAND, COUNT_YARDS, Op, static_cond, zone_bit};
 use crate::ce::{self, flag, head};
 use crate::chars::{entry_at, field, sig, sig_of};
 use crate::derive::{self, Facts, Parts, Program, dynamic};
-use gx_prog::count::{amount, amount_of};
+use gx_prog::count::{
+    AGG_MAX_POWER, COUNT_CMDR_MV, COUNT_DISTINCT_SHIFT, COUNT_HAND_ALL, COUNT_HAND_HOST, amount,
+    amount_linked, amount_of, of_chosen_player,
+};
 use gx_state::event::chars_field as cf;
 use gx_state::event::emit::{ce_scope, commander};
 use gx_state::zone;
@@ -72,7 +75,7 @@ fn reads_pt(prog: &dyn Program, e: &super::CeEntry, cond: u8) -> bool {
             && ce::scope_filter(prog, e).is_some_and(|f| f.chars_reads & cf::CHARS_PT != 0))
 }
 
-/// The characteristics fields a card's move from a hand to the stack can
+/// The characteristics fields a card's move from the hand of `seat` to the stack can
 /// change on the committed board (CR 601.2a, 604.3, 611.3a): none when the board
 /// reads neither zone, [`cf::CHARS_PT`] when every entry that reads them is a
 /// counted power or toughness of a hand and no entry's condition or filter reads
@@ -89,6 +92,7 @@ pub fn hand_stack_writes(
     f: &Facts<'_>,
     prog: &dyn Program,
     v: &derive::View<'_>,
+    seat: u8,
     each: &mut dyn FnMut(u16),
 ) -> cf::FieldMask {
     const ALL: cf::FieldMask = cf::FieldMask::MAX;
@@ -96,38 +100,90 @@ pub fn hand_stack_writes(
     if !board_reads_hand_or_stack(v) {
         return 0;
     }
-    if dynamic::zones(f, prog, orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
+    if dynamic::zones(f, prog, orders, ents) & MOVED != 0 {
         return ALL;
     }
-    let mut reads = false;
+    // The counts first: where they count another player's hand no filter is read.
+    let (mut reads, mut others) = (false, false);
     for i in 0..ce::count_raw(orders) {
-        let e = ce::entry_from_bytes(ents.get(super::CeEntry::SIZE * i..).unwrap_or(&[]));
-        let cond = ce::cond_at(ents, i);
-        let Some(p) = ce::part_of(prog, e.routine, e.part) else {
-            return ALL;
-        };
-        if reads_pt(prog, &e, cond) {
-            return ALL;
-        }
         if ce::scope_flags_at(ents, i).1 & flag::FULL_WALK == 0 {
             continue;
         }
-        match p.op {
-            Op::SetPtCount | Op::ModPtCount => {
-                if count_zones(p.arg) & (zone_bit::HAND | zone_bit::STACK) != 0 {
-                    reads = true;
-                    let own = e.record == ce::NO_RECORD
-                        && e.scope == ce_scope::NONE
-                        && !p.filter.attached
-                        && (p.filter.self_only || p.cda);
-                    each(if own { e.src as u16 } else { WIDE });
-                }
-            }
-            _ if cond == 0 => return ALL,
-            _ => {}
-        }
+        let Some((ours, theirs)) = counts_a_hand(f, prog, v, seat, i, each) else {
+            return ALL;
+        };
+        reads |= ours;
+        others |= theirs;
     }
-    if reads { cf::CHARS_PT } else { ALL }
+    if !reads {
+        return if others { 0 } else { ALL };
+    }
+    if (0..ce::count_raw(orders)).any(|i| reads_pt(prog, &entry(ents, i), ce::cond_at(ents, i))) {
+        return ALL;
+    }
+    cf::CHARS_PT
+}
+
+/// The zones that a card leaves and enters as its cast begins (CR 601.2a).
+const MOVED: u8 = zone_bit::HAND | zone_bit::STACK;
+
+/// Entry `i` of the committed effects.
+fn entry(ents: &[u8], i: usize) -> super::CeEntry {
+    ce::entry_from_bytes(ents.get(super::CeEntry::SIZE * i..).unwrap_or(&[]))
+}
+
+/// Of the full-walk entry `i` for [`hand_stack_writes`]: whether it is a counted size that a card leaving the
+/// hand of `seat` can change, and whether one that counts another player's hand alone; `None` when the
+/// move can change more than a size. `each` is given what a size that the move can change sets.
+fn counts_a_hand(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    v: &derive::View<'_>,
+    seat: u8,
+    i: usize,
+    each: &mut dyn FnMut(u16),
+) -> Option<(bool, bool)> {
+    let e = entry(v.ce_entries, i);
+    let p = ce::part_of(prog, e.routine, e.part)?;
+    let hand = count_zones(p.arg) & MOVED != 0;
+    match p.op {
+        Op::SetPtCount | Op::ModPtCount => {}
+        Op::GrantActivatedOf if hand => return None,
+        _ => return (ce::cond_at(v.ce_entries, i) != 0).then_some((false, false)),
+    }
+    let theirs = hand && counts_own_hand(p.arg, p.ext) && controller(f, v, &e) != Some(seat);
+    let ours = hand && !theirs;
+    if ours || of_sizes(p.arg) {
+        let own = e.record == ce::NO_RECORD
+            && e.scope == ce_scope::NONE
+            && !p.filter.attached
+            && (p.filter.self_only || p.cda);
+        each(if own { e.src as u16 } else { WIDE });
+    }
+    Some((ours, theirs))
+}
+
+/// Whether the count `(arg, ext)` is of the hand of the player who controls the effect (CR 109.5).
+const fn counts_own_hand(arg: u64, ext: u16) -> bool {
+    arg & (COUNT_HAND | COUNT_HAND_HOST | COUNT_HAND_ALL | COUNT_CMDR_MV) == COUNT_HAND
+        && !of_chosen_player(arg, ext)
+}
+
+/// Who controls the effect `e` on the committed board, if that is known.
+fn controller(f: &Facts<'_>, v: &derive::View<'_>, e: &super::CeEntry) -> Option<u8> {
+    if e.record != ce::NO_RECORD {
+        return f.ce.get(e.record as usize).map(|r| r.controller());
+    }
+    crate::chars::get(v, usize::from(e.src as u16)).map(|x| x.controller())
+}
+
+/// Whether the count word `arg` is a number made of the sizes of objects (CR 208.1), one of which
+/// can count a hand itself.
+const fn of_sizes(arg: u64) -> bool {
+    match amount_of(arg) {
+        0 => arg >> COUNT_DISTINCT_SHIFT & 0x3F == AGG_MAX_POWER,
+        n => amount_linked(n),
+    }
 }
 
 /// The slot [`hand_stack_writes`] reports for a part that reaches objects

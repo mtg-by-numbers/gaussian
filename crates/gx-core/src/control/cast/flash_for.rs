@@ -71,7 +71,7 @@ pub(super) fn timely<
 
 /// The listing outside the sorcery-timing window (CR 601.3c): `true` when
 /// face `face` of `card` has a flash-for record whose condition, if it has one
-/// (`affinity::extra_holds`), holds for `seat`, with `own` taking `spell`
+/// (`affinity::holds`), holds for `seat`, with `own` taking `spell`
 /// with the surcharge added to its additional cost, so the pay test reads
 /// the total the cast will lock.
 fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -87,7 +87,7 @@ fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(rec) = record(cx.env.derive.prog, card_face) else {
         return Ok(false);
     };
-    if !super::affinity::extra_holds(cx, (seat, slot), card_face, rec)? {
+    if !super::affinity::holds(cx, (seat, slot), card_face, rec)? {
         return Ok(false);
     }
     let mut s = *spell;

@@ -11,9 +11,6 @@ use super::hooks::Hooks;
 
 group! {
     M1pCostred;
-    /// A graveyard-counting reduction listed from that graveyard counts the
-    /// card being cast (CR 601.2a). Engine point `yard-count-counts-itself`.
-    YardCountCountsItself,
     /// A conditional reduction ("costs {1} less if you control a Wizard")
     /// applies whether its condition holds or not (CR 601.2f). Engine point
     /// `cost-condition-ignored`.
@@ -74,8 +71,8 @@ group! {
     /// sorcery-timing window, never a flash permission (CR 601.3e, 702.8a).
     /// Engine point `flashback-ignores-flash-permission`.
     FlashbackIgnoresFlashPermission,
-    /// A reduction counting the permanents that pass a filter ("if an
-    /// opponent controls three or more creatures") counts every permanent
+    /// A reduction counting the permanents that pass a filter ("for each
+    /// attacking creature") counts every permanent
     /// (CR 601.2f, 118.7a). Engine point `filtered-count-ignores-filter`.
     FilteredCountIgnoresFilter,
     /// A spell whose every mode has a cost of its own is listed with the
@@ -93,11 +90,13 @@ group! {
     /// Undaunted counts an opponent who has left the game (CR 702.125b).
     /// Engine point `undaunted-counts-departed`.
     UndauntedCountsDeparted,
-    /// A reduction that waits on a this-turn tally ("if a creature died this
-    /// turn", "if an opponent cast two or more spells") reads the caster's own
-    /// seat alone (CR 601.2f, 700.4). Engine point
+    /// A reduction for each thing of this turn ("for each other spell cast this
+    /// turn") counts the caster's own alone (CR 601.2f). Engine point
     /// `reduction-tally-reads-caster`.
     ReductionTallyReadsCaster,
+    /// What a spell's own cost counts is counted with its card still in the hand or the graveyard it is
+    /// cast from (CR 601.2a, 601.2f). Engine point `cost-counts-the-card-where-it-lies`.
+    CostCountsTheCardWhereItLies,
     /// A static reduction counting the permanents that pass a filter ("for each
     /// Ally you control") counts every permanent (CR 601.2f, 118.7a). Engine
     /// point `filtered-cost-count-ignores-filter`.
@@ -106,7 +105,6 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (M::YardCountCountsItself, "yard-count-counts-itself"),
     (M::CostConditionIgnored, "cost-condition-ignored"),
     (M::AltCostNotListed, "alt-cost-not-listed"),
     (M::AltPrintedOfferedUnpayable, "alt-printed-offered-unpayable"),
@@ -140,6 +138,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UndauntedCountsDeparted, "undaunted-counts-departed"),
     (M::ReductionTallyReadsCaster, "reduction-tally-reads-caster"),
     (
+        M::CostCountsTheCardWhereItLies,
+        "cost-counts-the-card-where-it-lies",
+    ),
+    (
         M::FilteredCostCountIgnoresFilter,
         "filtered-cost-count-ignores-filter",
     ),
@@ -152,11 +154,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::YardCountCountsItself,
-        &["601.2f"],
-        &["a-graveyard-count-reduction-cast-from-the-graveyard-skips-itself"],
-    ),
     (
         M::CostConditionIgnored,
         &["601.2f"],
@@ -273,10 +270,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::FilteredCountIgnoresFilter,
         &["601.2f"],
         &[
-            "a-spell-costs-less-while-an-opponent-controls-creatures",
             "a-real-spell-costs-less-for-each-attacking-creature",
-            "a-real-alternative-cost-counts-the-attacking-creatures",
-            "a-real-free-alternative-cost-needs-your-own-commander",
         ],
     ),
     (
@@ -307,9 +301,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReductionTallyReadsCaster,
         &["601.2f"],
+        &["a-cost-that-counts-the-spells-of-a-turn-counts-those-of-every-player"],
+    ),
+    (
+        M::CostCountsTheCardWhereItLies,
+        &["601.2f"],
         &[
-            "a-real-spell-costs-less-if-a-creature-died-this-turn",
-            "a-real-spell-costs-less-once-an-opponent-cast-two-spells",
+            "a-graveyard-count-reduction-cast-from-the-graveyard-skips-itself",
+            "a-borrowed-creature-counts-the-hand-of-the-player-its-owner-chose-once-the-spell-has-left-it",
+            "a-size-counts-the-cards-in-exile-once-the-spell-cast-from-there-has-left-it",
+            "a-size-made-of-an-exiled-cards-size-is-read-once-the-spell-has-left-the-hand",
+            "a-count-of-creatures-by-power-is-read-once-the-spell-has-left-the-hand",
+            "a-size-that-counts-the-hand-is-read-once-the-spell-has-left-it",
+            "a-total-of-toughness-that-counts-the-cards-in-hand-is-read-once-the-card-is-on-the-stack",
         ],
     ),
     (
@@ -321,7 +325,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::YardCountCountsItself, "gx-core::control::cast::affinity"),
     (M::CostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltCostNotListed, "gx-core::control::cast::origin"),
     (M::AltPrintedOfferedUnpayable, "gx-core::control::cast::origin"),
@@ -361,8 +364,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SpreeListedUnpayable, "gx-core::control::cast::mode_cost"),
     (M::ModeListingNoTax, "gx-core::control::cast::mode_cost"),
     (M::OriginModeCostUnchecked, "gx-core::control::cast::origin"),
-    (M::UndauntedCountsDeparted, "gx-core::control::cast::affinity"),
+    (M::UndauntedCountsDeparted, "gx-core::exec::each::seat_from"),
     (M::ReductionTallyReadsCaster, "gx-core::control::cast::affinity"),
+    (
+        M::CostCountsTheCardWhereItLies,
+        "gx-core::control::cast::affinity",
+    ),
     (
         M::FilteredCostCountIgnoresFilter,
         "gx-core::control::cast::costmods",

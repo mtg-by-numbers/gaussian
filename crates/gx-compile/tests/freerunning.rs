@@ -1,5 +1,5 @@
 //! Compilation of Freerunning (CR 702.173) into a tally-gated alternative
-//! cost record (`flag::ALTERNATIVE | flag::AT_LEAST | flag::TALLY`) and its
+//! cost record (`flag::ALTERNATIVE`) with its condition beside it, and its
 //! loop fingerprint clamp.
 
 gx_alloc::install!();
@@ -68,9 +68,8 @@ fn freerunning_compiles_to_tally_gated_alternative_cost() {
         .iter()
         .find(|r| r.alternative())
         .expect("alternative record");
-    assert_eq!(rec.flags, flag::ALTERNATIVE | flag::AT_LEAST | flag::TALLY);
-    assert_eq!(rec.subtype, tally::FREERUNNING_DAMAGE);
-    assert_eq!(rec.at_least, 1);
+    assert_eq!(rec.flags, flag::ALTERNATIVE);
+    assert_eq!((row.casting.numbers.len(), row.casting.reads.len()), (1, 1));
     assert_eq!(rec.pips, [0, 0, 1, 0, 0, 0, 0, 3]);
     assert_eq!(
         row.tally_clamp().of(usize::from(tally::FREERUNNING_DAMAGE)),
@@ -122,10 +121,9 @@ fn real_freerunning_faces_compile() {
             .casting
             .records
             .iter()
-            .find(|r| r.alternative() && r.tally())
-            .expect("tally-gated alternative record");
-        assert_eq!(rec.subtype, tally::FREERUNNING_DAMAGE);
-        assert_eq!(rec.at_least, 1);
+            .find(|r| r.alternative())
+            .expect("alternative record");
+        assert_eq!((row.casting.numbers.len(), row.casting.reads.len()), (1, 1));
         assert_eq!(rec.pips, want_pips);
     }
 }

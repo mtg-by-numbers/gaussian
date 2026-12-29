@@ -16,8 +16,10 @@ use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::filter::{Filter, Zone};
-use gx_prog::filter::atom;
-use gx_prog::spell::{cond, leg};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::{Filter as PFilter, atom};
+use gx_prog::spell::leg;
 
 /// The subtype the permission names: invented, never a card's own.
 const SUB: &str = "Snark";
@@ -83,10 +85,10 @@ fn face() -> FaceRec {
     }
 }
 
-/// CR 601.3, 113.6: the lowered card compiles to one record and one condition, which names the
-/// subtype.
+/// CR 601.3, 113.6: the lowered card compiles to one record and one number, whose filter in the
+/// routine's pool names the subtype.
 #[test]
-fn the_graveyard_permission_is_one_record_with_its_condition_beside_it() {
+fn the_graveyard_permission_is_one_record_with_its_number_beside_it() {
     let card = lower::lower(&face()).expect("the permission lowers");
     let st = Subtypes::default();
     let row = compile(&card, &st).expect("the permission compiles");
@@ -98,12 +100,16 @@ fn the_graveyard_permission_is_one_record_with_its_condition_beside_it() {
         !record.flashback(),
         "it is not exiled when it leaves: {record:?}"
     );
-    let [(0, cond)] = row.casting.conds[..] else {
-        panic!("not one condition: {:?}", row.casting.conds);
+    let [(0, ref number)] = row.casting.numbers[..] else {
+        panic!("not one number: {:?}", row.casting.numbers);
     };
+    let holds = matches!(number, Value::When(k, one)
+        if matches!(**k, Cond::Compare(Value::Count(_), Cmp::Ge, Value::Fixed(1)))
+            && **one == Value::Fixed(1));
+    assert!(holds, "not 1 while a permanent is there: {number:?}");
+    assert_eq!(row.casting.reads.len(), 1, "no op counts it");
     let id = st.id(SUB).expect("the subtype has an id");
-    let f = cond.filter;
-    assert_eq!((cond.kind, cond.value), (cond::COUNT, 1));
+    let f = PFilter::decode(&row.words).expect("the pool holds the filter");
     assert!(
         f.atoms.iter().any(|a| a.kind == atom::SUBTYPE && a.value == id as i16)
             || f.subs.contains(&id),

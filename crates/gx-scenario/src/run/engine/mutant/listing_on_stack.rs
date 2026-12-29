@@ -16,7 +16,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ListingJudgesTargetsInHand,
     &["601.2c"],
-    &["a-spell-is-listed-for-the-targets-it-has-on-the-stack"],
+    &[
+        "a-spell-is-listed-for-the-targets-it-has-on-the-stack",
+        "a-spell-is-not-listed-for-a-size-that-an-exiled-card-takes-from-the-hand-it-leaves",
+    ],
 )];
 pub const HOMES: &[(M, &str)] = &[(
     M::ListingJudgesTargetsInHand,

@@ -555,15 +555,29 @@ fn excludes(v: &Value, t: i64) -> bool {
 
 /// The copy of `v` with each outermost node that `new` answers for changed; `None` for no change.
 fn swap(v: &Value, new: &dyn Fn(&Value) -> Option<Value>) -> Option<Value> {
-    if let Some(n) = new(v) {
+    let n = new(v);
+    if n.is_some() {
         crate::fields::read(v);
-        return Some(n);
+        return n;
     }
+    swap_in(v, new)
+}
+
+/// [`swap`] in what `v` holds. A member that is replaced was read, on a copy by its name.
+fn swap_in(v: &Value, new: &dyn Fn(&Value) -> Option<Value>) -> Option<Value> {
+    let member = |k: &str, x: &Value| {
+        let n = new(x);
+        if n.is_some() {
+            crate::fields::on_get(k, x);
+            return n;
+        }
+        swap_in(x, new)
+    };
     match v {
         Value::Obj(m) => {
             let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(n) = swap(x, new) {
+            for (i, (k, x)) in m.iter().enumerate() {
+                if let Some(n) = member(k, x) {
                     out.get_or_insert_with(|| m.clone())[i].1 = n;
                 }
             }

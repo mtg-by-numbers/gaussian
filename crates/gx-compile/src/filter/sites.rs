@@ -306,6 +306,13 @@ pub const SITES: &[Row] = &[
             Chosen,
         ],
     },
+    // The objects a number of a spell's cost counts, before the cast (`routine::m1p::castcond`).
+    Row {
+        name: "cost number",
+        site: Site::Routine,
+        fills: fills::NUMBER,
+        facts: &[Counters, Printed, Defender],
+    },
     // A trigger subject's candidate (`fill_subject`) holds the combat read
     // (`defender_code`: whom it attacks, had to attack).
     Row {

@@ -363,7 +363,7 @@ pub(super) fn retry(
     first: Result<Compiled, Refusal>,
     b: &Body,
     st: &crate::filter::Subtypes,
-    at: (bool, gx_ir::filter::Zone, super::Kind),
+    at: (bool, gx_ir::filter::Zone, super::Kind<'_>),
 ) -> Result<Compiled, Refusal> {
     let Err(e) = &first else { return first };
     if !wants(e) {

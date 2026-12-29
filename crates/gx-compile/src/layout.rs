@@ -530,14 +530,8 @@ impl Row {
         let mut all = self.tally;
         self.abilities.iter().for_each(|a| all.merge(&a.tally));
         self.triggers.iter().for_each(|t| all.merge(&t.tally));
-        for c in &self.casting.records {
-            if c.tally() {
-                if c.at_least() {
-                    all.compares(c.subtype, i32::from(c.at_least));
-                } else {
-                    all.unbounded(c.subtype);
-                }
-            }
+        for c in self.casting.records.iter().filter(|c| c.tally()) {
+            all.unbounded(c.subtype);
         }
         // CR 700.10: a target that must have been activated this turn needs the
         // permanent marked as an ability goes on the stack.
@@ -570,7 +564,6 @@ impl Row {
         for m in self.cost_mods.mods.iter().filter(|m| m.nth != 0) {
             all.compares(m.tally, i32::from(m.nth));
         }
-        self.casting.conds.iter().for_each(|(_, c)| all.row(c));
         self.mode_conds().for_each(|c| all.row(c));
         all
     }
@@ -702,30 +695,6 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
     compile_with(c, st, &mut |_, _, _, _, _| {})
 }
 
-/// The spell's routine with the ops of a counted cost amount at its head
-/// (`Rows::read`), the way a target count read from the game is kept
-/// (`Body::read`); a spell with such a count of its own refuses.
-fn cast_amount(row: &mut Row, b: Option<&Body>, st: &Subtypes) -> Result<(), Refusal> {
-    let mut b = b.cloned().unwrap_or_default();
-    let Some((_, max)) = &row.casting.amount else {
-        return Ok(());
-    };
-    if b.read.is_some() {
-        return Err("engine:cast amount beside a target count".into());
-    }
-    b.read = Some(gx_ir::effect::TargetRead {
-        start: 0,
-        places: 0,
-        max: max.clone(),
-    });
-    spell_routine(row, &b, st)?;
-    row.casting.read = row.count_read.take();
-    if row.casting.read.is_none() || !row.watches.is_empty() {
-        return Err("engine:cast amount not counted".into());
-    }
-    Ok(())
-}
-
 /// The activated-ability rows each of `c.abilities` compiles to: entry
 /// `idx` is the range of `row.abilities` that `c.abilities[idx]` added
 /// (empty for an ability that adds none: a static, a trigger, a keyword
@@ -848,14 +817,12 @@ fn compile_rows(
     }
     crate::pay::row(c, st, &mut row.cost_rows)?;
     chapter::finish(c, &mut row)?;
-    if row.casting.amount.is_some() {
-        cast_amount(&mut row, spell_body, st)?;
-    } else if let Some(b) = spell_body {
+    if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
         // A permanent spell has no effect of its own: the `Resolve` frame
         // puts it onto the battlefield (CR 608.3).
-        row.ops = routine::assemble_text("RET")?;
+        parts::own_routine(&mut row, &Body::default(), st)?;
     }
     routine::m1p::costred::one_target(&row)?;
     crate::casting::finish(&row)?;

@@ -221,6 +221,8 @@ pub struct Compiled {
     /// An ability's read target count: its word's first target, the ops that
     /// compute it (the routine's first) and the register they leave it in.
     pub count_read: Option<gx_prog::spell::CountRead>,
+    /// The ops behind the routine's end that count each number a spell's cost asks for (CR 601.2f).
+    pub numbers: Vec<gx_prog::spell::CountRead>,
 }
 
 impl Compiled {
@@ -706,7 +708,7 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 
 /// What a body is, beside a triggered ability's or not ([`new_text`]).
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Kind {
+pub(crate) struct Kind<'a> {
     /// A delayed trigger's that holds an object set (`ObjSet::Held`, CR 603.7c).
     held: bool,
     /// The face index of its ability's once-each-turn action ([`flow::once`]).
@@ -723,12 +725,20 @@ pub(crate) struct Kind {
     wide: bool,
     /// The copy of a routine for a permanent that left as two cards ([`follow::for_both`]).
     both: bool,
+    /// The numbers the cost of the spell asks for ([`value::numbers`]).
+    numbers: &'a [gx_ir::value::Value],
 }
 
-/// [`compile`] for the body of a spell: its source is the spell that resolves (CR 608.2).
-pub(crate) fn compile_spell(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
+/// [`compile`] for the body of a spell: its source is the spell that resolves (CR 608.2). `numbers`
+/// are what its cost asks for (CR 601.2f).
+pub(crate) fn compile_spell(
+    b: &Body,
+    numbers: &[gx_ir::value::Value],
+    st: &Subtypes,
+) -> Result<Compiled, Refusal> {
     let kind = Kind {
         spell: true,
+        numbers,
         ..Kind::default()
     };
     compile_tried(b, st, false, Zone::Graveyard, kind)
@@ -800,14 +810,14 @@ fn compile_tried(
     st: &Subtypes,
     trigger: bool,
     became: Zone,
-    kind: Kind,
+    kind: Kind<'_>,
 ) -> Result<Compiled, Refusal> {
     // #6522: a fixed word's `WordPlace` compiles as `SameObject(Target(_))` (CR 115.3).
     let unmarked = crate::filter::unmarked_body(b);
     let b = unmarked.as_ref().unwrap_or(b);
     attach::picked::past_eight(b)?;
     targets::refuse_lost_controller(b)?;
-    let run = |kind: Kind| {
+    let run = |kind: Kind<'_>| {
         let first = compile_at(b, st, (trigger, became, kind), None);
         match word::retry(first, b, st, (trigger, became, kind)) {
             // CR 608.2c: a result that a later instruction wrote over, or that a put did not leave.
@@ -835,7 +845,7 @@ fn new_text<'s>(
     b: &'s Body,
     st: &'s Subtypes,
     base: u8,
-    (trigger, became, kind): (bool, Zone, Kind),
+    (trigger, became, kind): (bool, Zone, Kind<'_>),
     plan: Option<&word::Plan>,
 ) -> Text<'s> {
     Text {
@@ -913,7 +923,7 @@ fn new_text<'s>(
 fn compile_at(
     b: &Body,
     st: &Subtypes,
-    (trigger, became, kind): (bool, Zone, Kind),
+    (trigger, became, kind): (bool, Zone, Kind<'_>),
     plan: Option<&word::Plan>,
 ) -> Result<Compiled, Refusal> {
     let first = compile_pass(b, st, (trigger, became, kind), (plan, 0))?;
@@ -944,7 +954,7 @@ fn filter_at_base(l: String, base: usize) -> Result<String, Refusal> {
 fn compile_pass(
     b: &Body,
     st: &Subtypes,
-    (trigger, became, kind): (bool, Zone, Kind),
+    (trigger, became, kind): (bool, Zone, Kind<'_>),
     (plan, regs): (Option<&word::Plan>, u8),
 ) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
@@ -993,6 +1003,7 @@ fn compile_pass(
     players::check(&t.lines)?;
     word::place(&mut t.lines)?;
     word_library::place(&mut t.lines);
+    value::numbers(kind.numbers, &mut c, &mut t)?;
     let eg = t
         .lines
         .iter()
@@ -1009,7 +1020,7 @@ fn compile_pass(
     }
     c.regs = c.regs.max(t.peak).max(t.next).max(1);
     if c.regs > gx_prog::op::REGS as u8 {
-        if c.asks.is_some() || c.count_read.is_some() {
+        if c.asks.is_some() || c.count_read.is_some() || !c.numbers.is_empty() {
             return Err(regs::FULL.into());
         }
         // The engine loads every announced target, read or not.

@@ -1,0 +1,77 @@
+# A real {6}{R}{R} instant (Oracle id a9cdfb6c-6087-4b0d-b8a5-175f3546b23a) may be cast for {3}{R}{R} in place of
+# its mana cost if an opponent had two or more lands enter under their control this turn (CR 118.9): one land each
+# for two of them does not do, nor do the caster's own. It destroys two target lands and deals 4 damage to each
+# creature.
+scenario a-trap-costs-less-once-two-lands-entered-under-one-opponents-control
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle a9cdfb6c-6087-4b0d-b8a5-175f3546b23a
+def "Robot" oracle 1bd584d5-4e11-428c-b51e-462e4292b07f
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Forest A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Swamp A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Mountain A" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Mountain A" as @o1
+card p1 hand "Mountain A" as @o2
+card p2 hand "Forest A" as @f1
+card p2 hand "Forest A" as @f2
+card p3 hand "Swamp A" as @s1
+card p1 battlefield "Robot" as @robot
+card p4 battlefield "Wurm" as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 140032
+p1 op ADD_MANA p1 206080
+p1 op MOVE @o1 battlefield
+p1 op MOVE @o2 battlefield
+p1 op TAP @o1
+p1 op TAP @o2
+p1 op MOVE @f1 battlefield
+p1 op MOVE @s1 battlefield
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op MOVE @f2 battlefield
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered target @s1
+offered target @o1
+not-offered target @wurm
+
+[actions]
+p1 choose target @s1
+p1 choose target @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @s1 graveyard
+zone @f1 graveyard
+zone @f2 battlefield
+zone @o1 battlefield
+zone @wurm graveyard
+zone @robot battlefield
+damage @robot 4

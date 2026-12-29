@@ -13,9 +13,9 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
-use gx_prog::filter::cmp;
+use gx_prog::filter::MAX_WORDS;
 use gx_prog::side::{self, CAST_PARTS, CastExtra};
-use gx_prog::spell::{Cond, GENERIC, Leg, ModePick, Pips, cond, leg};
+use gx_prog::spell::{Cond, CountRead, GENERIC, Leg, ModePick, Pips, cond, leg};
 use gx_view::ce::part::zone_bit;
 
 /// The `costs` lane's `triggered` event words.
@@ -231,19 +231,10 @@ fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row, mutation: Mutation) -> Re
             });
             continue;
         }
-        let mut alt = Casting::NONE.alt;
-        if let Some(fw) = &r.counted {
-            // CR 601.2f: as the compile path emits it, the counted filter in
-            // `alt.filter` with no type mask and no subtype.
-            alt.filter = words::words_filter(fw, 0, ids, mutation)?;
-        }
         row.casting.push(Casting {
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE | r.flags,
-            alt,
             pips: pips(&r.mana, false)?,
             per_types: r.types,
-            subtype: r.subtype.as_deref().map_or(0, |s| ids.id(s)),
-            at_least: r.at_least,
             ..Default::default()
         });
     }
@@ -294,7 +285,7 @@ pub(super) fn link(
         if let Some(name) = &w.yard_cast_while {
             // CR 601.3, 113.6: a permission at the card's own cost, held while
             // its controller controls a permanent with subtype `id`, the
-            // condition beside the record.
+            // number beside the record.
             let named = Where::Subtype(name.clone());
             let mut who = vec![&Where::YouControl];
             // CR 601.3 broken: a permanent of any subtype satisfies the condition.
@@ -312,17 +303,22 @@ pub(super) fn link(
                 yard_own: true,
                 ..Default::default()
             });
-            let cond = Cond {
-                kind: cond::COUNT,
-                filter,
-                cmp: cmp::GE,
-                value: 1,
+            // Its number is how many such permanents there are, counted behind the routine's end.
+            row.consts = vec![0; MAX_WORDS];
+            filter.encode(&mut row.consts);
+            row.ops = super::routine(Some("RET; COUNT r1, #0; RET")).map_err(|e| (i, e))?;
+            row.regs = 2;
+            row.spell = true;
+            let number = CountRead {
+                from: 1,
+                to: 2,
+                reg: 1,
+                ..Default::default()
             };
             p.cast_extra.insert(
                 key,
                 CastExtra {
-                    cond,
-                    amount: None,
+                    number: Some(number),
                     parts: [None; CAST_PARTS],
                 },
             );
