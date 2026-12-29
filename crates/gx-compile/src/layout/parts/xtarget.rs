@@ -90,7 +90,7 @@ pub(in crate::layout) fn ability_targets(
     (legs, in_modal): (&[spell::Leg], bool),
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
-    let (out, extra) = targets(ts, Site::Other, in_modal, st)?;
+    let (out, extra) = targets(ts, Site::AbilityTarget, in_modal, st)?;
     if reads(&out) && !legs.iter().any(announces_x) {
         return Err(NUMBER.into());
     }

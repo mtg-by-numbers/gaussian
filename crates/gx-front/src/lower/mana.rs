@@ -15,21 +15,15 @@
 //! is a choice among the sets (`Effect::ChooseAmong`, CR 106.1). Two or three
 //! with a spending restriction [`restriction`] lowers is `Effect::AddManaDifferentMore`.
 //!
-//! [`restriction`] lowers a fixed production of mana that may be spent only
-//! to cast spells of a card type, to cast spells of one creature subtype, or
-//! to activate abilities of sources of one (CR 106.6, 106.6a) to
-//! `AddManaMore`. The card-type restriction is the closed set of
-//! `gx_ir::mana::Use`, the corpus's most printed kinds; a lone `Subtype`
-//! filter is the subtype its units carry, and `AllOf[CardType Creature,
-//! Subtype S]` is a creature spell of that subtype (`spell` `Creature`, both
-//! conditions: CR 106.6, 205.3). One mana of any colour is `Mana::Any`,
-//! which the compile splits into one ability per colour (CR 106.1, 605.1a).
-//! A card-type restriction outside that set, riders on spending (`shape:mana when spent`), mana that
-//! lasts past its step (`shape:mana persists`) and a choice of other than the five colours are each
-//! refused by their own name; the creature type its source chose is `ManaMore::of_chosen`
-//! (`chosen`); the colour its source chose is one member of a choice beside fixed types (CR 607.2:
-//! "add {B} or one mana of the chosen colour"), once; a fixed colour lowers with any restriction,
-//! since the colour identity reads the production (`gx-compile` `layout::produced`).
+//! [`restriction`] lowers a production of mana with a restriction on how it is
+//! spent (CR 106.6, 106.6a) to `AddManaMore`: the units and one
+//! `gx_ir::mana::Only` ([`only`]), which the compile codes or refuses. One mana
+//! of any colour is `Mana::Any`, split there into one ability per colour (CR
+//! 106.1, 605.1a). Riders on spending (`shape:mana when spent`), mana that
+//! lasts past its step (`shape:mana persists`) and a choice of other than the
+//! five colours are each refused by their own name; the colour its source chose
+//! is one member of a choice beside fixed types (CR 607.2: "add {B} or one mana
+//! of the chosen colour"), once.
 //!
 //! [`could::could_produce`] lowers "one mana of any colour (or type) that a permanent could produce"
 //! (CR 106.7) to a choice of types whose activated ability is gated by `ActCond::CouldProduce` of
@@ -42,18 +36,16 @@ use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use commander::shares_commander_type;
 use gx_ir::effect::{Effect, Mana};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
-use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
+use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn};
 use gx_ir::value::Value as Num;
 
-mod chosen;
 mod commander;
 mod could;
 mod different;
+mod only;
 mod persist;
-mod prohibit;
-mod prop;
 
 pub use could::{CouldGuard, could_scope};
 
@@ -262,142 +254,11 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
         },
         Prod::EachUnit(n) => Effect::AddManaMore(Box::new(ManaMore {
             mana: vec![(Mana::Any, 1); usize::from(n)],
-            spell: Use::Any,
-            ability: Use::Any,
-            spell_subtype: None,
-            ability_subtype: None,
-            ability_any_zone: false,
-            prohibition: false,
-            of_chosen: None,
-            spell_prop: None,
+            only: None,
         })),
         Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
         Prod::CountedEach(colours, count) => Effect::AddManaCountedEach { colours, count },
     }))
-}
-
-/// A `CardType` name as the use it names, when the set has one.
-pub(super) fn card_type(name: &str) -> Option<Use> {
-    Some(match name {
-        "Creature" => Use::Creature,
-        "Artifact" => Use::Artifact,
-        "Planeswalker" => Use::Planeswalker,
-        "Land" => Use::Land,
-        _ => return None,
-    })
-}
-
-/// A filter of spells or sources as a use of the closed set.
-fn filter_use(f: &Value) -> Result<Use, Refusal> {
-    let out = match kind(f) {
-        Some("Any") => Some(Use::Any),
-        Some("CardType") => args(f).str().and_then(card_type),
-        Some("Not") if kind(args(f)) == Some("CardType") => {
-            (args(args(f)).str() == Some("Creature")).then_some(Use::NonCreature)
-        }
-        // CR 106.6: the set has one union, of exactly these two. Every
-        // alternative is matched, so one that cannot be read is not dropped.
-        Some("AnyOf") => {
-            let is = |x: &Value, t| kind(x) == Some("CardType") && args(x).str() == Some(t);
-            let both = matches!(
-                args(f).arr(),
-                Some([a, b]) if (is(a, "Instant") && is(b, "Sorcery"))
-                    || (is(a, "Sorcery") && is(b, "Instant"))
-            );
-            both.then_some(Use::InstantOrSorcery)
-        }
-        _ => None,
-    };
-    out.ok_or_else(|| shape("mana restriction filter"))
-}
-
-/// The subtype of a creature spell of one subtype, `AllOf[CardType Creature,
-/// Subtype S]` in either order (CR 106.6, 205.3); the creature type its
-/// source chose is refused by name, any other `AllOf` is not one.
-fn creature_of(f: &Value) -> Result<Option<&str>, Refusal> {
-    let Some([a, b]) = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten() else {
-        return Ok(None);
-    };
-    let creature = |x: &Value| kind(x) == Some("CardType") && args(x).str() == Some("Creature");
-    let other = match (creature(a), creature(b)) {
-        (true, false) => b,
-        (false, true) => a,
-        _ => return Ok(None),
-    };
-    match kind(other) {
-        Some("Subtype") => Ok(args(other).str()),
-        Some("Chosen") => Err(shape("mana restriction chosen type")),
-        _ => Ok(None),
-    }
-}
-
-/// The (spell, ability, subtype) uses one restriction clause allows. A lone
-/// `Subtype` filter on `CastSpell` is the subtype the units may pay (CR
-/// 205.3, 106.6): any spell of it, so `spell` becomes `Use::Any`; a creature
-/// spell of one subtype ([`creature_of`]) keeps `Use::Creature` beside it.
-fn clause(
-    c: &Value,
-    spell: &mut Use,
-    ability: &mut Use,
-    subtype: &mut Option<String>,
-    ability_sub: &mut Option<String>,
-    any_zone: &mut Option<bool>,
-) -> Result<(), Refusal> {
-    let Some([(k, a)]) = c.obj() else {
-        return Err(shape("mana restriction"));
-    };
-    // "an ability of an artifact" reads `permanents_only`: true is the
-    // battlefield's permanents, false a source in any zone (CR 109.2c, 113.7,
-    // 602.2b), which `Use::Any` of an `Any` source is. Clauses that disagree refuse.
-    if k.as_str() == "ActivateAbility" {
-        let here = matches!(field(a, "permanents_only"), Value::Bool(false));
-        let any = kind(field(a, "sources")) == Some("Any");
-        if (any && !here) || (!any && any_zone.is_some_and(|z| z != here)) {
-            return Err(shape("mana restriction"));
-        }
-        *any_zone = if any { *any_zone } else { Some(here) };
-    }
-    let (slot, u) = match k.as_str() {
-        "CastSpell" if kind(a) == Some("Subtype") => {
-            let Some(name) = args(a).str() else {
-                return Err(shape("mana restriction filter"));
-            };
-            *subtype = Some(super::filter::subtype(name).to_owned());
-            (&mut *spell, Use::Any)
-        }
-        "CastSpell" => match creature_of(a)? {
-            Some(name) => {
-                *subtype = Some(super::filter::subtype(name).to_owned());
-                (&mut *spell, Use::Creature)
-            }
-            None => (&mut *spell, filter_use(a)?),
-        },
-        // "activate an ability of an Angel" (CR 205.3, 106.6): the source's
-        // subtype, valid only beside the same subtype's spells (`restriction`).
-        "ActivateAbility" if kind(field(a, "sources")) == Some("Subtype") => {
-            let Some(name) = args(field(a, "sources")).str() else {
-                return Err(shape("mana restriction filter"));
-            };
-            if ability_sub.is_some() {
-                return Err(shape("mana restriction"));
-            }
-            *ability_sub = Some(super::filter::subtype(name).to_owned());
-            return Ok(());
-        }
-        "ActivateAbility" => (&mut *ability, filter_use(field(a, "sources"))?),
-        "Persists" => return Err(shape("mana persists")),
-        "WhenSpent" | "SpentOn" | "SpentGives" => return Err(shape("mana when spent")),
-        "SpendAs" => return Err(shape("spend as")),
-        "Purpose" => return Err(shape("mana purpose")),
-        "Not" => return Err(shape("mana restriction not")),
-        _ => return Err(shape("mana restriction")),
-    };
-    // Two clauses of one kind are a union the set has no member for.
-    if *slot != Use::None {
-        return Err(shape("mana restriction"));
-    }
-    *slot = u;
-    Ok(())
 }
 
 /// The spells a rider's trigger is made for (CR 106.6, 205.3): a creature spell
@@ -415,11 +276,15 @@ fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
     if let Some(n) = mana_value_at_least(f) {
         return Ok(SpentOn::ManaValueAtLeast(n));
     }
-    match creature_of(f)? {
-        Some(name) => Ok(SpentOn::CreatureSubtype(
-            super::filter::subtype(name).to_owned(),
-        )),
-        None => Err(shape("mana rider filter")),
+    let creature = Filter::Type(CardType::Creature);
+    match super::filter::filter(f)? {
+        Filter::AllOf(v) => match v.as_slice() {
+            [t, Filter::Subtype(name)] | [Filter::Subtype(name), t] if *t == creature => {
+                Ok(SpentOn::CreatureSubtype(name.clone()))
+            }
+            _ => Err(shape("mana rider filter")),
+        },
+        _ => Err(shape("mana rider filter")),
     }
 }
 
@@ -514,17 +379,11 @@ fn haste_rider(a: &Value, r: &Value) -> Result<Effect, Refusal> {
     if !haste {
         return Err(shape("mana when spent"));
     }
-    let spells = field(r, "spells");
-    let spell_subtype = match creature_of(spells)? {
-        Some(name) => Some(super::filter::subtype(name).to_owned()),
-        None if kind(spells) == Some("CardType") && args(spells).str() == Some("Creature") => None,
-        None => return Err(shape("mana rider filter")),
-    };
+    let spells = super::filter::filter(field(r, "spells"))?;
     let mana = mana_of(field(a, "mana"))?;
     Ok(Effect::AddManaRider(Box::new(ManaRider {
         mana,
-        spell: Use::Creature,
-        spell_subtype,
+        spells,
         keyword: Keyword::Haste,
         until,
     })))
@@ -540,94 +399,19 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     }
     let r = field(a, "restriction");
-    if r.get("Not").is_some() {
-        return Some(prohibit::lower(a, r));
-    }
-    if let Some(e) = chosen::lower(a, r).or_else(|| prop::lower(a, r)) {
-        return Some(e);
-    }
     if let Some(w) = r.get("WhenSpent") {
         return Some(when_spent(a, w));
     }
     if let Some(x) = r.get("SpentOn") {
         return Some(haste_rider(a, x));
     }
-    // A restriction of no kind this family knows keeps today's refusal.
-    let known = [
-        "CastSpell",
-        "ActivateAbility",
-        "Either",
-        "Persists",
-        "WhenSpent",
-        "SpentOn",
-        "SpentGives",
-        "SpendAs",
-        "Purpose",
-    ];
-    if r.obj()
-        .and_then(<[_]>::first)
-        .is_none_or(|(k, _)| !known.contains(&k.as_str()))
-    {
-        return None;
-    }
-    let (mut spell, mut ability) = (Use::None, Use::None);
-    let (mut subtype, mut ability_sub, mut any_zone) = (None, None, None);
-    let clauses = match r.get("Either").and_then(Value::arr) {
-        Some(cs) => cs,
-        None => std::slice::from_ref(r),
-    };
-    let lowered = clauses
-        .iter()
-        .try_for_each(|c| {
-            clause(
-                c,
-                &mut spell,
-                &mut ability,
-                &mut subtype,
-                &mut ability_sub,
-                &mut any_zone,
-            )
-        })
-        .and_then(|()| restricted_units(field(a, "mana")))
-        .and_then(|mana| {
-            uses_ok(spell, ability, &subtype, &ability_sub)?;
-            let x = ManaMore {
-                mana,
-                spell,
-                ability,
-                spell_subtype: subtype,
-                ability_subtype: ability_sub,
-                ability_any_zone: any_zone == Some(true),
-                prohibition: false,
-                of_chosen: None,
-                spell_prop: None,
-            };
-            Ok(different::wrap(a, x))
-        });
-    Some(lowered)
-}
-
-/// Whether the uses one restricted unit's class carries are a set it can
-/// code, else `shape:mana restriction`.
-fn uses_ok(
-    spell: Use,
-    ability: Use,
-    subtype: &Option<String>,
-    ability_sub: &Option<String>,
-) -> Result<(), Refusal> {
-    // A subtype class and an ability class are two restrictions: the
-    // compiled unit's one class word cannot carry both (CR 106.6a).
-    let both = subtype.is_some() && ability != Use::None;
-    // An ability of a subtype's sources goes with the spells of that
-    // same subtype alone: any spell of it, no other use (CR 106.6).
-    let sources = ability_sub.is_some()
-        && (ability_sub != subtype || spell != Use::Any || ability != Use::None);
-    // Nothing allowed is mana no spell or ability could use.
-    let none = spell == Use::None && ability == Use::None;
-    if both || sources || none {
-        return Err(shape("mana restriction"));
-    }
-    Ok(())
+    Some(only::read(r)?.and_then(|only| {
+        let x = ManaMore {
+            mana: restricted_units(field(a, "mana"))?,
+            only: Some(only),
+        };
+        Ok(different::wrap(a, x))
+    }))
 }
 
 /// The units of a production `m` under a spending restriction: 2 or 3 of any

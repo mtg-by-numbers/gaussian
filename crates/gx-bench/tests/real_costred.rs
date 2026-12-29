@@ -180,6 +180,7 @@ fn a_modifier_of_the_spell_itself_is_refused() {
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         }))],
         paragraphs: Vec::new(),
     };

@@ -41,7 +41,7 @@
 use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
-use crate::lower::lanes::m1_t4_read::{in_event, names};
+use crate::lower::lanes::m1_t4_read::{self, in_event, names};
 use crate::lower::total_word::{Shared, Var, total_of, variable, variable_with};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{
@@ -628,14 +628,18 @@ fn own_place(
     read: bool,
     triggered: bool,
 ) -> Option<(Value, (bool, bool), Option<Total>)> {
-    if read {
-        return Some((t.clone(), read_word(t, p)?, None));
-    }
-    let (mut spec, total) = (t.clone(), summed(t, triggered));
+    let total = match read {
+        true => total_of(t, triggered).filter(|(prop, _)| *prop != TotalProp::Controller),
+        false => summed(t, triggered),
+    };
+    let mut spec = t.clone();
     if total.is_some() {
         *field_mut(&mut spec, "constraints")? = Value::Null;
     }
-    let count = word(&spec, p)?;
+    let count = match read {
+        true => read_word(&spec, p)?,
+        false => word(&spec, p)?,
+    };
     Some((spec, count, total))
 }
 
@@ -659,7 +663,8 @@ pub(in crate::lower) fn row(body: &mut Body, total: Option<Total>, place: u8) {
 
 /// The lane's `ability` hook: the run word's shape, else the spread of `m1_t4`.
 pub(in crate::lower) fn hook(a: &Value) -> Answer<Ability> {
-    ability(a).map(Ok).or_else(|| m1_t4::ability(a))
+    let run = ability(a).or_else(|| m1_t4_read::totaled(a));
+    run.map(Ok).or_else(|| m1_t4::ability(a))
 }
 
 /// The lane's `set` hook: the run word's mark, else the union of `m1_t4`.

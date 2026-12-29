@@ -32,3 +32,25 @@ fn a_word_of_any_targets_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// New targets that go over a total until a later one brings it back (CR 115.7d, 115.7e, 707.10c).
+#[test]
+fn new_targets_under_a_total_are_undone_saved_and_loaded() {
+    for name in [
+        "707/a-real-copy-goes-over-its-total-until-a-target-of-negative-power-brings-it-back",
+        "707/a-real-copy-of-three-targets-keeps-to-their-total",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// The one target of a spell or ability, a pick of a run, changed to another (CR 115.7a).
+#[test]
+fn a_changed_run_pick_is_undone_saved_and_loaded() {
+    for name in [
+        "115/a-real-change-of-the-one-target-of-an-x-word-goes-from-a-player-to-another",
+        "115/a-real-change-of-the-one-target-of-a-divided-trigger-keeps-its-share",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

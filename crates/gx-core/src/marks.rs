@@ -138,6 +138,11 @@ pub mod link {
     /// 508.1): a bit for each such seat. Written by `control::last_attacks` as a turn ends, read by
     /// `gx_view::chars::last_attack`; freed with its object. No row in a game that does not ask.
     pub const LAST_ATTACKS: u16 = gx_prog::enter::LAST_ATTACKS_LINK;
+    /// Id on a permanent that has dealt damage since it became the object it is (CR 120.2a, 400.7): the
+    /// `gx_prog::enter::has_dealt` bits. Written by `replace::has_dealt` in the batch of the damage, read
+    /// by `gx_view::chars::last_attack::dealt`. No row in a game that does not ask. A full pool takes the row
+    /// of a permanent that is gone and never one of a permanent that is there (`emit::link`).
+    pub const HAS_DEALT: u16 = gx_prog::enter::HAS_DEALT_LINK;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -706,6 +711,7 @@ pub mod link {
         (COUNTERS_PUT, "COUNTERS_PUT"),
         (PAIRED, "PAIRED"),
         (LAST_ATTACKS, "LAST_ATTACKS"),
+        (HAS_DEALT, "HAS_DEALT"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),

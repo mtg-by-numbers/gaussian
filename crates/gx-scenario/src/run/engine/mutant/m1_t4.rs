@@ -14,7 +14,8 @@ group! {
     /// A later target of an "up to N target" word may repeat an object an
     /// earlier target of the word chose (CR 601.2c): the word's taken
     /// targets are not read. Engine point `up-to-target-may-repeat` in
-    /// `gx-core::control::cast::candidates::upto::taken`.
+    /// `gx-core::control::cast::candidates::upto::taken`, and in `gx-core::control::cast::run::taken` for a
+    /// word of X or any number of targets.
     UpToTargetMayRepeat,
     /// An "up to" target never lists `DONE`: every pick must be made (CR
     /// 601.2c). Engine point `up-to-done-not-offered` in
@@ -81,6 +82,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-modal-two-target-mode-needs-two-distinct-creatures",
             "a-real-two-damage-recipient-spell-enforces-distinct-targets",
             "a-real-trigger-of-up-to-seven-targets-takes-each-chosen-and-no-more",
+            "a-real-x-target-damage-spell-hits-creatures-and-players",
         ],
     ),
     (

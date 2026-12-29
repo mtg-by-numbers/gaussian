@@ -8,25 +8,33 @@
 
 use super::count::{self, Whose};
 use super::{ChEntry, Facts, ch_flag, creature_types_of, sig_of, subtypes};
-use crate::ce::part::Program;
+use crate::ce::{linked, part::Program};
 use crate::derive::View;
+use gx_prog::count::set_link;
 use gx_prog::filter::host_ref::{share, share_type};
 use gx_prog::filter::operand::kind;
 use gx_prog::filter::{Operand, atom, sig};
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::zone;
 
 /// The land bit of a card-type mask (02-signature bit order).
 const LAND: u16 = 1 << 8;
 
 /// Whether `e`, the object in slot `own` or one that is gone, has the property `o.prop` ([`share`]) in
 /// common with an object of the set `o` names for `who`, itself left out when `o` says "another"
-/// ([`kind::OTHERS`]).
+/// ([`kind::OTHERS`]). The cards exiled with the source are
+/// read by their link ([`kind::LINKED`]): `asker` is that source and the origin of its ability
+/// ([`linked::Asker`]).
 pub fn with_set(
     prog: &dyn Program,
     f: &Facts<'_>,
     v: &View<'_>,
     (own, e): (Option<usize>, &ChEntry),
-    (o, who): (&Operand, Whose),
+    (o, who, asker): (&Operand, Whose, (u32, u32)),
 ) -> bool {
+    if o.reg == kind::LINKED {
+        return with_linked(prog, f, v, e, (o, asker));
+    }
     let left_out = own.filter(|_| o.reg == kind::OTHERS);
     let mut any = false;
     count::each(prog, f, v, (o.arg, o.ext), who, |si, m| {
@@ -35,8 +43,31 @@ pub fn with_set(
     any
 }
 
+/// [`with_set`] of the cards exiled with `source` by an ability of `origin` (CR 607.2a, 607.5).
+fn with_linked(
+    prog: &dyn Program,
+    f: &Facts<'_>,
+    v: &View<'_>,
+    e: &ChEntry,
+    (o, (source, origin)): (&Operand, (u32, u32)),
+) -> bool {
+    let shares = |si: usize| super::get(v, si).is_some_and(|m| in_common(prog, o.prop, e, &m));
+    // Engine point (CR 607.2a): wrong, every card in exile is one of them.
+    if gx_state::mutant::on("linked-set-is-all-exile") {
+        let exiled = |s: &Slot| s.zone == zone::exile(f.n);
+        let mut all = f.slots.iter().enumerate();
+        return all.any(|(si, s)| exiled(s) && shares(si));
+    }
+    let by = linked::Asker {
+        source,
+        link: set_link(o.arg).into(),
+        origin,
+    };
+    linked::cards((f.slots, f.links, f.links_free, f.n), by).any(|c| shares(usize::from(c.slot)))
+}
+
 /// Whether `a` and `b` have `property` in common.
-fn in_common(prog: &dyn Program, property: u8, a: &ChEntry, b: &ChEntry) -> bool {
+pub(super) fn in_common(prog: &dyn Program, property: u8, a: &ChEntry, b: &ChEntry) -> bool {
     let bits = |at: u32, bits: u32| {
         let of = |e: &ChEntry| (sig_of(e) >> at) as u32 & bits;
         of(a) & of(b) != 0

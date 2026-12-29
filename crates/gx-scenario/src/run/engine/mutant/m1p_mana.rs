@@ -414,6 +414,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "mana-spent-on-a-creature-spell-gives-it-haste",
             "mana-spent-on-a-dragon-creature-spell-gives-it-haste",
+            "a-real-land-hears-its-mana-spent-on-a-face-down-spell-of-every-creature-type",
         ],
     ),
     (

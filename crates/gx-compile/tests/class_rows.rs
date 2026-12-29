@@ -556,6 +556,7 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         })),
         Ability::Static(StaticAbility {
             scope: Scope::This,
@@ -629,6 +630,7 @@ fn a_cost_change_has_its_level() {
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         }))
     };
     let (card, bars) = class_with_level2(

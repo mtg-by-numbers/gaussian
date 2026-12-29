@@ -1,0 +1,55 @@
+# A real artifact (Oracle id bb039957-9e88-48cf-b41c-38d42eb87251) enters: its controller looks at
+# four cards, takes two into hand and puts the rest into the graveyard, then loses 2 life. What it
+# put there, a card of mana value 2 and one of 1, is just the evidence 3 that its other ability
+# asks; before, that ability had nothing to exile.
+scenario a-real-artifact-takes-two-of-four-cards-and-asks-for-evidence-it-can-count
+cites 701.59b 701.59a
+source cr-rule 701.59b
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle bb039957-9e88-48cf-b41c-38d42eb87251
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Evidence Stand-in" as @orb
+card p1 library "Ash Bear" as @l1
+card p1 library "Small Elf" as @l2
+card p1 library "Grey Howler" as @l3
+card p1 library "Plain Forest" as @l4
+mana p1 {B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @orb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @l3
+p1 choose @l4
+
+[expect]
+zone @l3 hand
+zone @l4 hand
+zone @l1 graveyard
+zone @l2 graveyard
+life p1 38
+offered activate @orb 0

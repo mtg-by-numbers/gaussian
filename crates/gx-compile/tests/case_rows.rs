@@ -153,6 +153,7 @@ fn a_solved_keyword_spell_or_cost_change_refuses() {
             increase: false,
             scale: gx_ir::costred::Scale::Fixed,
             coloured_only: false,
+            cond: None,
         })),
     ] {
         let card = case_card(vec![to_solve(), bad]);

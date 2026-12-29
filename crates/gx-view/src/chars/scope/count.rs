@@ -489,18 +489,18 @@ impl Walk<'_, '_> {
         Self::pt_scaled(p, self.pt_number(p, ctl, e))
     }
 
-    /// [`Self::pt_count_delta`] for the changed object `it`, `shared` the one for them all: its own
+    /// [`Self::pt_count_delta`] for the changed object `it` and the effect's controller `ctl`, `shared` the one for them all: its own
     /// where the part's amount is one for each object ([`amount_each`], CR 613.4c).
     pub(in crate::chars) fn pt_count_delta_of(
         &self,
         p: &Part,
-        it: usize,
+        (ctl, it): (u8, usize),
         shared: Option<(i16, i16)>,
     ) -> Option<(i16, i16)> {
         if shared.is_some() && amount_each(p.arg) {
             // Engine point (wrong): each object's own number is not worked out.
             if !gx_state::mutant::on("size-of-each-read-once") {
-                return Some(Self::pt_scaled(p, self.amount_of_it(p.arg, it)));
+                return Some(Self::pt_scaled(p, self.amount_of_it(p.arg, ctl, it)));
             }
         }
         shared
@@ -570,7 +570,7 @@ impl Walk<'_, '_> {
         for o in derive::members(mem) {
             // No later object reads the size an earlier one got here (CR 613.4c).
             let (dp, dt) = if each {
-                self.pt_count_delta_of(p, o, Some((dp, dt)))
+                self.pt_count_delta_of(p, (ctl, o), Some((dp, dt)))
                     .unwrap_or((dp, dt))
             } else {
                 (dp, dt)

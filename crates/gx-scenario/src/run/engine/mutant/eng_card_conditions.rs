@@ -17,6 +17,12 @@ group! {
     OneIsPrime,
     /// A player who attacks anyone attacks you (wrong, CR 508.6).
     AttackingAnyone,
+    /// "No cards in your library" is asked of every player's (wrong, CR 109.5).
+    LibraryOfAnyPlayer,
+    /// Every card in exile counts, whatever it is and whoever owns it (wrong, CR 611.3a).
+    ExileFilterIgnored,
+    /// Every card in exile was exiled with the source (wrong, CR 607.2a).
+    LinkedCountOfAllExile,
 }
 
 /// The `crate::toggle::on` name of a variant that breaks the front end or the compiler.
@@ -34,6 +40,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExileGateNotWoken, "exile-gate-is-not-woken"),
     (M::LinkedTypesCountCards, "linked-types-counts-cards"),
     (M::TypeSetsByOneType, "type-sets-compared-by-one-type"),
+    (M::LibraryOfAnyPlayer, "static-library-of-any-player"),
+    (M::ExileFilterIgnored, "static-exile-filter-ignored"),
+    (M::LinkedCountOfAllExile, "linked-count-of-all-exile"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -47,6 +56,10 @@ const MILLED: &str =
     "a-real-enchantment-is-sacrificed-when-both-milled-cards-have-the-same-card-types";
 const PRIME: &str = "a-real-end-step-ability-asks-for-a-prime-number-of-lands";
 const ATTACKED: &str = "a-real-ability-asks-if-the-attacking-player-attacks-you-too";
+const EMPTY: &str = "a-real-creature-is-ten-ten-as-its-players-last-card-is-drawn";
+const ADVENTURE: &str =
+    "a-real-creature-has-haste-while-its-player-owns-an-exiled-card-with-an-adventure";
+const THREE: &str = "a-real-creature-grows-as-the-third-card-is-exiled-with-it";
 
 /// Claim-scoped engine points: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -56,6 +69,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TypeSetsByOneType, &["205.2a"], &[MILLED]),
     (M::OneIsPrime, &["603.4"], &[PRIME]),
     (M::AttackingAnyone, &["508.6"], &[ATTACKED]),
+    (M::LibraryOfAnyPlayer, &["611.3a"], &[EMPTY]),
+    (M::ExileFilterIgnored, &["611.3a"], &[ADVENTURE]),
+    (M::LinkedCountOfAllExile, &["607.2a"], &[THREE]),
 ];
 
 /// The module each engine point breaks.
@@ -66,4 +82,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TypeSetsByOneType, "gx-view::chars::values"),
     (M::OneIsPrime, "gx-compile::routine::flow::prime"),
     (M::AttackingAnyone, "gx-front::lower::flow"),
+    (M::LibraryOfAnyPlayer, "gx-view::chars::scope::board"),
+    (M::ExileFilterIgnored, "gx-view::chars::scope::board"),
+    (M::LinkedCountOfAllExile, "gx-view::chars::scope::board"),
 ];

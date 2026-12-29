@@ -538,6 +538,11 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
             );
             return Err(atom("moved objects"));
         }
+        // CR 109.2a, 611.3a: a card, so no copy of a spell; the filter names the zones.
+        IrScope::Elsewhere(f) => {
+            let all = Filter::AllOf(vec![Filter::Card, f.clone()]);
+            program_scope(&all, st, rules_only)?
+        }
         // A seat subject is not a layer scope: it compiles to a player rule
         // (`crate::player_rule`) or, under this path, refuses.
         IrScope::Players(_) => return Err("engine:player rule scope".to_owned()),
@@ -757,18 +762,6 @@ fn cond_arg(
         Some(StaticCond::YardAtLeast { filter, n }) => gate::yard_cond(filter, *n, st)?,
         // CR 611.3a, 205.2a, 404.1, 709.4: the types are counted in the walk.
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
-        // CR 611.3a, 406.1: every card in exile is counted in the walk.
-        Some(&StaticCond::ExileAtLeast(n)) => (cond::EXILE_AT_LEAST, (0, n)),
-        // CR 607.2a, 205.2a: the types stand where a creature card has none.
-        Some(&StaticCond::LinkedTypes { link, n: n @ 1.. }) => {
-            (cond::LINKED_CREATURE_CARD, (n.into(), link))
-        }
-        // CR 611.3a, 402.1: the controller's hand is counted in the walk.
-        Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
-        // CR 611.3a, 402.3: every player's hand is counted in the walk.
-        Some(StaticCond::MostCardsInHand) => {
-            (cond::HAND_AT_LEAST, (cond::MORE_THAN_EACH_OPPONENT, 0))
-        }
         // CR 611.3a, 309.7: a number the seat keeps.
         Some(&StaticCond::DungeonsCompleted(n)) => (cond::DUNGEONS_DONE, (0, n)),
         // CR 611.3a, 700.5: the symbols are counted in the walk.
@@ -777,6 +770,14 @@ fn cond_arg(
             let any = 0b1_1111 * u8::from(crate::toggle::on("devotion-gate-any-colour"));
             (cond::DEVOTION_AT_LEAST, (u16::from(mask | any), n))
         }
+        Some(
+            c @ (StaticCond::ExileAtLeast { .. }
+            | StaticCond::LinkedAtLeast { .. }
+            | StaticCond::LinkedTypes { n: 1.., .. }
+            | StaticCond::LibraryAtLeast(_)
+            | StaticCond::HandAtLeast(_)
+            | StaticCond::MostCardsInHand),
+        ) => gate::cards_cond(c)?,
         Some(c) if of_this_turn(c) => (cond::TURN_HISTORY, turn_count(c)?),
         // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
         Some(StaticCond::MaxSpeed) if crate::toggle::on("max-speed-static-gate-dropped") => FREE,
@@ -899,6 +900,9 @@ fn cond_gate(
             | StaticCond::CountersAmong { filter, .. }
             | StaticCond::DoorsAmong { filter, .. },
         ) => Some(gate::filter(filter, parts, st, "controls where")?),
+        Some(StaticCond::ExileAtLeast { filter, .. }) if **filter != Filter::Any => {
+            Some(gate::filter(filter, parts, st, "exile where")?)
+        }
         Some(StaticCond::HostMatches(filter)) => {
             Some(gate::filter(filter, parts, st, "host matches")?)
         }

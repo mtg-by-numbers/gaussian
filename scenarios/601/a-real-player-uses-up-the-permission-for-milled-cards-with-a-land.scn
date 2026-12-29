@@ -1,0 +1,49 @@
+# Two real permanents: one (Oracle id f78db9ad) lets its controller play one milled card this turn, the other (Oracle id
+# e4625704) a land and one permanent spell of each type from their graveyard. A milled land can be played by either, an
+# older one by the second alone. With another land play they use up the first one, and then the other still lets an older land be played
+# (CR 404.1, 601.3, 305.2).
+scenario a-real-player-uses-up-the-permission-for-milled-cards-with-a-land
+cites 601.1a
+source cr-rule 601.1a
+seats 4
+format commander
+tag cast graveyard limit land oracle multiplayer
+def "Stand-in Druid" oracle f78db9ad-d4a3-4e49-a76e-bd31124b7837
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Copse" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Avatar" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Land Giver" oracle c6bb3a58-131a-4d7b-8c07-173a7de23b06
+
+[setup]
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 battlefield "Stand-in Avatar" as @avatar
+card p1 battlefield "Land Giver" as @giver
+card p1 graveyard "Green Copse" as @old
+card p1 library "Green Copse" as @land
+card p1 library "Small Bear" as @bear
+mana p1 {G}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MILL p1 2
+
+[expect]
+playable @land
+playable @land use 1
+not-playable @land use 2
+playable @old
+not-playable @old use 1
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+playable @old
+not-castable-as @bear grave-limited

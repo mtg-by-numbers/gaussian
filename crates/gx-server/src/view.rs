@@ -772,6 +772,13 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
             if class_of(code) == class::CAST {
                 cost(o, f.g, prog, slot);
             }
+            // The same land with another of the permissions that cover it (CR 601.3).
+            if let Action::PlayLand {
+                permit: n @ 1.., ..
+            } = act
+            {
+                o.int("permit", i64::from(n));
+            }
         }
         Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
             src(o, f, slot);

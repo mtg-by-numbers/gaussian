@@ -13,7 +13,7 @@ use super::dmgtrig::by_hit;
 use super::replace_then::{Much, field, much, times};
 use super::{args, counter, filter, kind, replace};
 use crate::json::Value;
-use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::ability::{Ability, Repl};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody};
@@ -169,11 +169,13 @@ fn read(damage: &Value, x: &Value, limited: bool) -> Option<DamageBody> {
     let Some(steps) = steps else {
         return followed(damage, x);
     };
-    // A fixed number is for one hit; one for all the damage of one time has no reading here.
+    // A fixed number is for one hit, and so is "the source's controller"; one for all the damage of one time has
+    // no reading here.
     let one = !by_hit(damage, false);
     // No card read here draws or gains life for damage.
     let drawn = |s: &BodyStep| matches!(s.act, BodyAct::Draw | BodyAct::GainLife);
-    if steps.iter().any(|s| drawn(s) || (one && s.fixed != 0)) {
+    let by_one = |s: &BodyStep| s.fixed != 0 || s.act == BodyAct::DealerDraws;
+    if steps.iter().any(|s| drawn(s) || (one && by_one(s))) {
         return None;
     }
     body(damage, prevents, steps)
@@ -190,13 +192,12 @@ pub(super) fn followed(damage: &Value, x: &Value) -> Option<DamageBody> {
     let result = field(args(first), "result").int();
     let b = body(damage, true, vec![text(damage, rest, result)?])?;
     // One text for all the damage of one time needs one thing it is dealt to, and that is no target: the text
-    // is followed when the spell that has it is gone, and its row keeps none. No text can be followed yet in
-    // the middle of a payment, where a mana ability can deal damage: only combat damage is never dealt there.
+    // is followed when the spell that has it is gone, and its row keeps none.
     let one = matches!(
         (&b.objects, &b.players),
         (Some(Filter::SameObject(ObjRef::Source)), None)
             | (None, Some(PlayerSet::One(PlayerRef::You)))
-    ) && b.kind == DamageClass::Combat;
+    );
     let whole = by_hit(damage, true) && field(damage, "subject").str() == Some("Recipient");
     (one && whole && !by_hit(damage, false)).then_some(b)
 }
@@ -300,6 +301,8 @@ fn by_amount(v: &Value, (r, gone): (Option<i64>, Option<i64>), seen: &mut Seen) 
             let out = Value::Obj(all.iter().map(|(k, v)| (k.clone(), each(v))).collect());
             seen.there |= k == Some("EventAmount");
             seen.prevented |= when;
+            // One that names no result isn't about this damage.
+            seen.other |= k == Some("ReflexiveTrigger") && after.is_none();
             seen.other |= matches!(k, Some("EventSubject" | "Affected"))
                 || (k == Some("Damage") && args(v).str().is_some());
             match after.filter(|_| when || after == gone) {

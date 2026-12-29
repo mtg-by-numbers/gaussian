@@ -250,7 +250,11 @@ pub fn key(g: &St, dec: &Decision, searching: u8, code: u32, edge_state: bool) -
         Action::Pass | Action::Keep | Action::Mulligan | Action::Done | Action::Abandon => {
             at(OBJ_NONE, arg_of(code), 0, 0)
         }
-        Action::PlayLand { slot: s, face } => slot(s, face),
+        Action::PlayLand {
+            slot: s,
+            face,
+            permit,
+        } => slot(s, (face & 1) | permit << 1),
         Action::TurnFaceUp { slot: s } => slot(s, arg_of(code) as u8),
         Action::Mana { slot: s, ability } | Action::Activate { slot: s, ability } => {
             slot(s, ability)

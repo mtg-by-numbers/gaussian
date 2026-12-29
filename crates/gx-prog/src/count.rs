@@ -14,6 +14,8 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::host_ref::share;
+
 /// Bits 16..18 of a count `arg`: the counted objects are the effect
 /// controller's (CR 109.5).
 pub const REL_YOU: u64 = 1 << 16;
@@ -123,7 +125,7 @@ pub mod amount {
     pub const OF_IT: u8 = 15;
 }
 
-/// The amounts of [`amount::OF_IT`]; 5 and up are free. [`FILTERED`](of_it::FILTERED) is no amount of
+/// The amounts of [`amount::OF_IT`]; 6 and up are free. [`FILTERED`](of_it::FILTERED) is no amount of
 /// the object, but one number for them all.
 pub mod of_it {
     /// Its creature types, ten at most (CR 205.3m, 702.73a).
@@ -139,6 +141,10 @@ pub mod of_it {
     /// 604.3, 611.3a). Program data; the word names no filter of its own. Bits 32..40 of the word say
     /// what each of them adds ([`EACH_ONE`]).
     pub const FILTERED: u8 = 4;
+    /// The other creatures that have a property in common with it (CR 109.3, 201.2a): bits 32..40 of
+    /// the word are the property ([`share`](crate::filter::host_ref::share)), bit 40 says "you control".
+    /// [`SHARING_TYPE`] is the creature types of everybody's.
+    pub const SHARING: u8 = 5;
     /// Bits 32..40 of a [`FILTERED`] word: each permanent adds 1.
     pub const EACH_ONE: u8 = 0;
     /// Each adds its mana value (CR 202.3).
@@ -152,6 +158,25 @@ pub mod of_it {
 #[must_use]
 pub const fn filtered_word(each: u8, kind: u8) -> u64 {
     amount_word(amount::OF_IT, of_it::FILTERED) | (each as u64) << 32 | (kind as u64) << 40
+}
+
+/// The word of the other creatures that share `property` with the object the part changes
+/// ([`of_it::SHARING`]), `yours` those its controller controls.
+#[must_use]
+pub const fn sharing_word(property: u8, yours: bool) -> u64 {
+    if property == share::CREATURE_TYPE && !yours {
+        return amount_word(amount::OF_IT, of_it::SHARING_TYPE);
+    }
+    amount_word(amount::OF_IT, of_it::SHARING) | (property as u64) << 32 | (yours as u64) << 40
+}
+
+/// The property and "you control" of a [`sharing_word`].
+#[must_use]
+pub const fn sharing_of(arg: u64) -> (u8, bool) {
+    if arg as u8 == of_it::SHARING_TYPE {
+        return (share::CREATURE_TYPE, false);
+    }
+    ((arg >> 32) as u8, arg >> 40 & 1 != 0)
 }
 
 /// Whether the word `arg` names one number for each object the part changes, not one for them all.

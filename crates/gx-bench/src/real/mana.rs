@@ -5,7 +5,7 @@
 //! One flag, built once with the program from each row's routines (an
 //! ability's, a trigger's, and the spell's): some `ADD_MANA` whose constant word carries a
 //! restriction class (the key's low byte, `gx_state::event::mana::class`). The
-//! card-type classes themselves are structural (`gx_ir::mana::ManaMore::class`,
+//! card-type classes themselves are structural (`gx-compile::routine::mana::class`,
 //! decoded by `gx-core` `control/admit.rs`), so the program holds no table of
 //! them; a subtype class (`64 + k`) needs the list the compile numbered
 //! (`gx_compile::filter::Subtypes::mana_subtypes`), passed in here.

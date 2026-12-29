@@ -359,7 +359,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DoorsCountRooms, &["709.5"], &["a-real-static-counts-both-doors-of-one-room"]),
     (
         M::WouldBeSpellReadsPrinted,
-        &["601.2f", "601.3e", "708.4"],
+        &[
+            "601.2f", "601.3e", "708.4", "106.6", "702.37c", "205.1", "109.3",
+        ],
         &[
             "a-real-spell-to-be-is-an-enchantment-for-what-it-costs",
             "a-real-spell-to-be-that-is-taxed-is-not-offered-for-its-printed-cost",
@@ -369,6 +371,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-to-be-has-flash-as-the-enchantment-it-will-be",
             "a-real-graveyard-spell-to-be-has-the-type-an-effect-adds",
             "a-real-face-down-graveyard-spell-to-be-has-the-type-an-effect-adds",
+            "a-real-next-spell-permission-takes-a-spell-to-be-of-every-creature-type",
+            "a-real-bear-made-a-goblin-is-cast-for-the-cost-of-one",
+            "a-real-hybrid-creature-made-a-goblin-is-offered-for-goblin-mana",
+            "a-real-phyrexian-creature-made-a-goblin-is-offered-for-goblin-mana",
+            "a-real-commander-made-a-goblin-is-cast-from-the-command-zone-for-goblin-mana",
+            "a-real-commander-is-no-goblin-once-the-enchantment-is-gone",
+            "a-real-creature-card-made-an-artifact-is-cast-as-though-it-had-flash",
+            "a-real-face-down-spell-of-every-creature-type-takes-the-mana-for-elves",
+            "a-real-permanent-spell-made-an-artifact-costs-one-less",
+            "a-real-creature-card-in-a-graveyard-is-cast-as-the-artifact-of-the-turn",
         ],
     ),
 ];

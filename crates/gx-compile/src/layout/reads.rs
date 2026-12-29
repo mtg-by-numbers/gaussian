@@ -50,6 +50,12 @@ impl Row {
         self.any_filter_at_all(|f| f.last_attack().is_some())
     }
 
+    /// Whether any filter of this face asks whether a permanent has dealt damage
+    /// (`gx_prog::side::HAS_DEALT`, CR 120.2a).
+    pub fn reads_has_dealt(&self) -> bool {
+        self.any_filter_at_all(|f| f.has_dealt() != 0)
+    }
+
     /// Refuses a filter for the cards exiled with the source (CR 607.2a) where the face holds no
     /// `LINK` of its own, so that another face or a cost exiles them (craft, CR 702.167c), or where
     /// one of its costs exiles cards beside it (CR 607.2q): the engine writes no link for either, and
@@ -109,11 +115,13 @@ impl Row {
             || self.triggers.iter().any(|t| ts(&t.targets))
     }
 
-    /// Whether any filter of this face reads the graveyard arrival code
+    /// Whether any filter of this face, or of a permission it gives, reads the graveyard arrival code
     /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4), or the face has mayhem, whose
     /// discard is recorded beside it (CR 702.187b).
     pub fn reads_arrivals(&self) -> bool {
-        self.any_filter(Filter::reads_arrived) || self.casting.records.iter().any(|c| c.mayhem())
+        self.any_filter(Filter::reads_arrived)
+            || self.player_rules.iter().any(|r| r.filter.reads_arrived())
+            || self.casting.records.iter().any(|c| c.mayhem())
     }
 
     /// Whether a trigger of this face, its own or one it gives, compares the per-turn count under

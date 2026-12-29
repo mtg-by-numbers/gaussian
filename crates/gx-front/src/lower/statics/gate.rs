@@ -134,12 +134,12 @@ fn tally(h: History, n: u8) -> StaticCond {
     }
 }
 
-/// The zone and filter of a set of cards in the controller's own graveyard or hand (CR 404.1,
-/// 402.1).
+/// The zone and filter of a set of cards in the controller's own graveyard, hand or library (CR 404.1,
+/// 402.1, 401.1).
 fn own_cards(set: &ObjSet) -> Option<(Zone, Filter)> {
     match set {
         ObjSet::Zone {
-            zone: zone @ (Zone::Graveyard | Zone::Hand),
+            zone: zone @ (Zone::Graveyard | Zone::Hand | Zone::Library),
             players: Some(PlayerSet::One(PlayerRef::You)),
             filter,
         } => Some((*zone, cards(filter.clone()))),
@@ -180,15 +180,26 @@ pub(super) fn most_in_hand(left: &Num, most: &Expr) -> Option<StaticCond> {
         .then_some(StaticCond::MostCardsInHand)
 }
 
-/// At least `n` objects in `set`: cards of the controller's own graveyard or hand, or permanents.
+/// At least `n` objects in `set`: cards of the controller's own graveyard, hand or library, cards in exile
+/// or permanents.
 pub(super) fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
     match own_cards(set) {
         Some((Zone::Graveyard, filter)) => {
             let filter = Box::new(filter);
             return Ok(StaticCond::YardAtLeast { filter, n });
         }
-        Some((_, Filter::Any)) => return Ok(StaticCond::HandAtLeast(n)),
+        Some((Zone::Library, Filter::Any)) => return Ok(StaticCond::LibraryAtLeast(n)),
+        Some((Zone::Hand, Filter::Any)) => return Ok(StaticCond::HandAtLeast(n)),
         _ => {}
+    }
+    // CR 607.2a: "three or more cards exiled with this creature".
+    if let Some(link) = linked(set) {
+        return Ok(StaticCond::LinkedAtLeast { link, n });
+    }
+    // CR 406.1: a number of cards in exile, of any kind or of one that a filter names.
+    if let Some(filter) = in_exile(set) {
+        let filter = Box::new(filter);
+        return Ok(StaticCond::ExileAtLeast { filter, n });
     }
     match set {
         ObjSet::Zone {
@@ -196,8 +207,6 @@ pub(super) fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
             players: None,
             filter,
         } => permanents(filter, n),
-        // CR 406.1: "seven or more cards in exile".
-        _ if in_exile(set) == Some(Filter::Any) => Ok(StaticCond::ExileAtLeast(n)),
         _ => Err(shape("static count")),
     }
 }

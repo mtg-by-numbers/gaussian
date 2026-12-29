@@ -106,6 +106,13 @@ pub mod choose_hand {
     pub const fn after(mode: u8, all: u8) -> u8 {
         mode | (all + 1) << 4
     }
+    /// `mode` for a vote for an object (CR 701.38a): the set registers from `first` on hold how many votes each
+    /// object has, lowest binary digit first, and the later voters are told (CR 101.4b).
+    pub const fn counted(mode: u8, first: u8) -> u8 {
+        after(mode, first) | DIGITS << 4
+    }
+    /// The bit of [`earlier`] that says that the register is the first of [`counted`]'s.
+    pub const DIGITS: u8 = 8;
     /// The seat, the least and the most to pick, and the mode without [`after`]'s register.
     pub const fn unpack(s: u32) -> (u8, u8, u8, u8) {
         (
@@ -115,7 +122,7 @@ pub mod choose_hand {
             (s >> 24) as u8 & 0x0f,
         )
     }
-    /// 1 + the register [`after`] names, 0 for none.
+    /// 1 + the register [`after`] names, 0 for none, with [`DIGITS`] for the first of [`counted`]'s.
     pub const fn earlier(s: u32) -> u8 {
         (s >> 28) as u8
     }

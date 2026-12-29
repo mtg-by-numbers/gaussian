@@ -55,6 +55,12 @@ pub const SHOWN_MOVE: u16 = 1 << 10;
 /// and took some unseen, so they alone know one that goes there alone (CR 701.20e, 401.2).
 pub const OWNER_SAW_MOVE: u16 = 1 << 11;
 
+/// Bit of the cause operand of `MOVE_SET`: a member the move put into another public zone than the one it names
+/// stays in the set (CR 400.7j, 614.6): the card exiled instead of being put into a graveyard is the "it" of the
+/// next sentence.
+pub const FOUND_IN_PUBLIC: u16 = 1 << 12;
+const _: () = assert!(FOUND_IN_PUBLIC & (0x3FF | SHOWN_MOVE | OWNER_SAW_MOVE) == 0);
+
 /// The choice-slot immediate of `CHOOSE_VALUE` that offers `n` options is
 /// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);
 /// immediate 0 chooses a card name.
@@ -137,6 +143,13 @@ pub const OPTION_LIVE: u16 = 0x200;
 /// option `i` is to draw `i` cards, so one that the chooser may not draw is not offered (CR 121.2b,
 /// 121.3).
 pub const OPTION_DRAWS: u16 = 0x800;
+/// Where the immediate of a one-pick option choice says that it is a vote for a word (in a multi-pick these bits are
+/// its `max`): 1 + the register that holds the votes for option 0 so far, those for option `i` `i` registers on, and 0
+/// for no vote (CR 701.38b). Who votes is told of them (CR 101.4b).
+pub const OPTION_VOTES: u16 = 12;
+
+const _: () =
+    assert!((OPTION_DRAWS | OPTION_LIVE | choose_option::MULTI | OPTION_BASE) >> OPTION_VOTES == 0);
 // No bit of a one-pick choice, nor the mark of a multi-pick, whose `max` the bit would be part of.
 const _: () = assert!(OPTION_DRAWS & (OPTION_BASE | OPTION_LIVE | choose_option::MULTI | 0xF) == 0);
 /// Where the chooser operand of a one-pick option choice holds the options that can't be done (CR

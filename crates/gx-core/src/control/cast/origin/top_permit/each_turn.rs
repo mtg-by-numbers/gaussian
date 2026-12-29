@@ -31,7 +31,7 @@ use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::{
     FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk,
-    entry_as, faces, header_byte, passes_face, spent_of,
+    entry_as, faces, header_byte, passes_at, spent_of,
 };
 use crate::control::cast::{Listing, OBJ, PART, SEAT, flag, operand, price};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
@@ -46,7 +46,7 @@ pub(super) const FREE_FACE: u8 = 9;
 pub(super) const BURN: u8 = 0x80;
 
 /// The use bit of rule `idx` of a face in its source's row.
-fn bit(idx: u8) -> u16 {
+pub(super) fn bit(idx: u8) -> u16 {
     1 << (8 + u32::from(idx.min(7)))
 }
 
@@ -96,7 +96,7 @@ fn any_turn() -> bool {
 
 fn want_limited(r: &PlayerRule, zbits: u8, free: bool, mine: bool, any_turn: bool) -> bool {
     r.kind == kind::PLAY_LIMITED
-        && r.n & limited::ZONE == zbits
+        && limited::zone(r.n) == zbits
         && (r.n & limited::FREE != 0) == free
         && (mine || any_turn || r.n & limited::YOUR_TURN == 0)
 }
@@ -104,7 +104,7 @@ fn want_limited(r: &PlayerRule, zbits: u8, free: bool, mine: bool, any_turn: boo
 fn usable<G: EmitStore + ?Sized>(
     (prog, g): (&dyn Program, &mut G),
     seat: u8,
-    (at, entry): ((u16, u8), Option<ChEntry>),
+    (at, entry): ((u16, u16, u8), Option<ChEntry>),
     face_down: bool,
     s: &Src,
 ) -> Option<Option<u16>> {
@@ -120,9 +120,9 @@ fn usable<G: EmitStore + ?Sized>(
         None
     };
     let ok = if face_down {
-        down::covers(prog, g, seat, (at.0, entry), s)
+        down::covers(prog, g, seat, (at.0, at.1, entry), s)
     } else {
-        passes_face(prog, g, seat, at, entry, s)
+        passes_at(prog, g, seat, at, entry, s)
     };
     ok.then_some(row)
 }
@@ -156,7 +156,7 @@ pub(super) fn covers_down_listed<
         seat,
         |r| want_limited(r, limited::GRAVE, false, mine, any),
         |g, s| {
-            if usable((prog, g), seat, ((card, 0), entry), true, s).is_some() {
+            if usable((prog, g), seat, ((slot, card, 0), entry), true, s).is_some() {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -267,7 +267,7 @@ fn face<
             seat,
             |r| want_limited(r, zbits, free, mine, any),
             |g, s| {
-                if usable((prog, g), seat, ((card, f), entry), false, s).is_some() {
+                if usable((prog, g), seat, ((slot, card, f), entry), false, s).is_some() {
                     ControlFlow::Break(())
                 } else {
                     ControlFlow::Continue(())
@@ -371,7 +371,7 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         seat,
         |r| want_limited(r, zbits, free, mine, any),
         |g, s| {
-            if let Some(row) = usable((prog, g), seat, ((card, f), entry), face_down, s) {
+            if let Some(row) = usable((prog, g), seat, ((obj.slot, card, f), entry), face_down, s) {
                 let enters = enters_of(prog, s);
                 let held = list.get(..n).unwrap_or_default();
                 let nth = held.iter().filter(|u| u.src == s.obj).count() as u8;

@@ -338,15 +338,16 @@ pub(crate) fn listed_capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 /// The candidates of pick `i` of `run` of stack object `o` that the word's row leaves out (CR 601.2c); `None` for a word
 /// with no row, after one bool test in a program with no such word. Of a cast each must stand beside the picks before it.
 /// With new targets only the final set counts (CR 115.7e): one is left out when no answer of the picks after it brings
-/// the set within the row ([`completes`]).
+/// the set within the row ([`completes`]). And whether the pick may keep a target that is no longer legal, for nothing:
+/// the picks after it can still bring the set within the row.
 pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (o, run, i): (ObjRef, &Run, usize),
     spec: &Target,
     by_source: (u8, u32),
-) -> Result<Option<Set>, StepError> {
+) -> Result<(Option<Set>, bool), StepError> {
     let Some(row) = run_row(cx, o.slot, run.place) else {
-        return Ok(None);
+        return Ok((None, true));
     };
     let mut bars = Some([0u32; SLOT_WORDS]);
     super::candidates(cx, spec, o.slot, by_source, |c| {
@@ -356,15 +357,18 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let (mut ts, n) = cast::targets_run(cx.g, o);
     let those = ts.get(run.start..i).unwrap_or(&[]);
     let later = ts.get(i + 1..run.total.min(n)).filter(|_| run.keep);
-    // Of the picks to come these must end on a candidate; one whose target is no longer legal may keep it, for nothing.
-    let mut need = 0usize;
+    // Of the picks to come `need` must end on a candidate; one whose target is no longer legal may keep it, for nothing,
+    // or change too (`free`).
+    let (mut need, mut free) = (0usize, 0usize);
     for &t in later
         .unwrap_or(&[])
         .iter()
         .filter(|&&t| t != crate::exec::UNCHOSEN)
     {
         let legal = cast::code_of(cx.g, t).is_some_and(|c| holds(&bars, c));
-        need += usize::from(legal || those.contains(&t));
+        let must = legal || those.contains(&t);
+        need += usize::from(must);
+        free += usize::from(!must);
     }
     // CR 608.2b, 115.7d: of the picks before it one kept that is no legal target counts for nothing.
     // Those that stand move to the front of the run.
@@ -386,7 +390,11 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let those = ts.get(run.start..stood).unwrap_or(&[]);
     // Engine point (CR 115.7e): wrong, a new target is asked beside the earlier ones alone.
     if gx_state::mutant::on("new-target-breaks-the-rest") {
-        need = 0;
+        (need, free) = (0, 0);
+    }
+    // Engine point (CR 115.7d, 115.7e): wrong, a later pick whose target is no longer legal is never changed for the total.
+    if gx_state::mutant::on("freed-pick-lowers-no-total") {
+        free = 0;
     }
     cx.pull(ViewId::Chars)?;
     let mut had = Some([0u32; SLOT_WORDS]);
@@ -406,10 +414,11 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     let value = |c: u32| prop_at(&v, (c - OBJECT_BASE) as usize, row.prop);
     let pool = || (OBJECT_BASE..OBJECT_BASE + slots).filter(|&c| holds(&open, c));
-    for c in pool().filter(|&c| completes(row.cap, pool().map(value), value(c), (need, rem))) {
+    let rest = |x: Option<i32>| completes(row.cap, pool().map(value), x, (need, free, rem));
+    for c in pool().filter(|&c| rest(Some(value(c)))) {
         put(&mut bars, c, false);
     }
-    Ok(bars)
+    Ok((bars, rest(None)))
 }
 
 /// Puts the candidate `c` into `set`, or takes it out.
@@ -421,32 +430,40 @@ fn put(set: &mut Option<Set>, c: u32, on: bool) {
 }
 
 /// Whether a pick with the value `x` leaves `need` more picks an answer that keeps to `cap`, out of the values `pool` of
-/// the candidates (its own is one), with `rem` left of the total: the least that so many of them can come to (CR 115.7e).
+/// the candidates (its own is one), with `rem` left of the total: the least that so many of them can come to (CR 115.7e),
+/// with up to `free` more of them where a value below 0 lowers it. `None`: the pick adds nothing to a total.
 fn completes(
     cap: TotalCap,
     pool: impl Iterator<Item = i32> + Clone,
-    x: i32,
-    (need, rem): (usize, i32),
+    x: Option<i32>,
+    (need, free, rem): (usize, usize, i32),
 ) -> bool {
-    let (mut more, mut sum, mut last) = (need, x, None);
-    while more > 0 {
+    let compared = matches!(cap, TotalCap::Apart | TotalCap::Alike);
+    if compared && x.is_none() {
+        return true;
+    }
+    let (mut more, mut free, mut sum, mut last) = (need, free, x.unwrap_or(0), None);
+    while more > 0 || !compared && free > 0 {
         let above = pool.clone().filter(|&y| last.is_none_or(|l| y > l));
-        let Some(y) = (match cap {
-            TotalCap::Alike => above.filter(|&y| y == x).min(),
+        let next = match cap {
+            TotalCap::Alike => above.filter(|&y| Some(y) == x).min(),
             _ => above.min(),
-        }) else {
-            return false;
         };
-        let many = pool.clone().filter(|&z| z == y).count() - usize::from(y == x);
+        let Some(y) = next.filter(|&y| more > 0 || y < 0) else {
+            break;
+        };
+        let many = pool.clone().filter(|&z| z == y).count() - usize::from(Some(y) == x);
         let take = match cap {
-            TotalCap::Apart => usize::from(y != x),
+            TotalCap::Apart => usize::from(Some(y) != x),
+            _ if y < 0 => many.min(more + free),
             _ => many.min(more),
         };
         sum = sum.saturating_add(y.saturating_mul(take as i32));
-        more -= take;
+        free -= take.saturating_sub(more);
+        more = more.saturating_sub(take);
         last = Some(y);
     }
-    matches!(cap, TotalCap::Apart | TotalCap::Alike) || sum <= rem
+    more == 0 && (compared || sum <= rem)
 }
 
 /// Whether the object `add` may be pick `i` of `run` of `o`, as it is cast, beside the picks before it (CR 601.2c).

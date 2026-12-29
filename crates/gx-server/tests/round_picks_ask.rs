@@ -210,3 +210,47 @@ fn the_picks_of_a_loop_are_listed() {
     seen.sort_unstable();
     assert_eq!(seen, vec![(4, Some(204)), (5, Some(205)), (told, None)]);
 }
+
+/// CR 101.4b, 701.38a: who votes for an object is told how many votes each has, held in binary by the registers.
+#[test]
+fn the_votes_for_an_object_are_counted() {
+    let (mut g, _d) = table();
+    let p = pose_loop(&mut g, &[PUBLIC_A, PUBLIC_B], &[]);
+    let r = g.regions();
+    let f = r.frames.get_mut(..).expect("frames");
+    // Both have the second digit, and one of them the first.
+    f[FrameResolve::SIZE + set_tail::SETS + PUBLIC_A as usize / 8] |= 1 << (PUBLIC_A % 8);
+    let top = usize::from(r.control.top);
+    f[top + offset_of!(FrameChoose, earlier)] = 1 | gx_prog::op::choose_hand::DIGITS;
+    let v = ask(&mut g, &p, 2);
+    let mut seen: Vec<_> = (v.get("picked").and_then(Value::arr).expect("picks").iter())
+        .map(|o| (wire::int(o, "card"), wire::int(o, "votes")))
+        .collect();
+    seen.sort_unstable();
+    assert_eq!(seen, vec![(Some(204), Some(3)), (Some(205), Some(2))]);
+    assert!(v.get("votes").is_none());
+}
+
+/// CR 101.4b, 701.38b: who votes for a word is told how many votes each option has.
+#[test]
+fn the_votes_for_a_word_are_counted() {
+    let (mut g, _d) = table();
+    let mut p = pose_loop(&mut g, &[], &[]);
+    p.codes = (0..2)
+        .map(|i| gx_core::legal::code(gx_core::legal::class::CHOOSE, i))
+        .collect();
+    let r = g.regions();
+    let top = usize::from(r.control.top);
+    r.frames[top + offset_of!(FrameChoose, ckind)] = choose::kind::OPTION;
+    for (k, n) in [(1, 2u32), (2, 1)] {
+        let at = offset_of!(FrameResolve, regs) + 4 * k;
+        r.frames[at..at + 4].copy_from_slice(&n.to_le_bytes());
+    }
+    let v = ask(&mut g, &p, 2);
+    let votes = v.get("votes").and_then(Value::arr).expect("votes");
+    assert_eq!(
+        votes.iter().map(Value::int).collect::<Vec<_>>(),
+        [Some(2), Some(1)]
+    );
+    assert!(v.get("picked").is_none());
+}

@@ -160,6 +160,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::COUNTERS_PUT => "counters put this turn",
             atom::PAIRED => "paired creatures",
             atom::ATTACKED_LAST_TURN => "attackers of a last turn",
+            atom::HAS_DEALT => "what has dealt damage",
             atom::EXILED_WITH => "cards exiled with the source",
             atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {

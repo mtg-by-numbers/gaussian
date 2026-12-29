@@ -160,6 +160,7 @@ fn every_condition_follows_a_card_through_every_zone() {
         static_cond::YARD_SUBTYPE_AT_LEAST,
         static_cond::HAND_AT_LEAST,
         static_cond::EXILE_AT_LEAST,
+        static_cond::LIBRARY_AT_LEAST,
         static_cond::TURN_HISTORY,
     ] {
         for n in [1, 1 | NOT] {

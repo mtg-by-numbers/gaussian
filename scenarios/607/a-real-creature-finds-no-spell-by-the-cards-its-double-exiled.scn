@@ -1,0 +1,51 @@
+# Two such creatures are there and one of them exiled a spark. The other has exiled nothing, so its ability has no spell to
+# counter.
+scenario a-real-creature-finds-no-spell-by-the-cards-its-double-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle multiplayer name exile linked counter target
+def "Mind Reader" oracle f606ab91-1f20-4351-acd3-6366b1895f72
+def "Tall Order" oracle 042cc9d9-ad13-401f-b2f5-c2f1558d7e44
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+card p1 battlefield "Mind Reader" as @m
+card p1 battlefield "Mind Reader" as @o
+card p1 hand "Tall Order" as @g
+card p2 library "Hot Spark" as @l1
+card p2 library "Plain Cat" as @l2
+card p2 library "Plain Cat" as @l3
+card p2 hand "Hot Spark" as @a
+mana p1 {G}{U}{U}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target @m
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @a target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+offered activate @m
+not-offered activate @o

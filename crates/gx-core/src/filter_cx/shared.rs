@@ -29,13 +29,15 @@ pub(crate) fn fill_departed<G: Source + ?Sized>(
     view: (&View<'_>, &dyn Program),
     (e, fx): (&ChEntry, &FilterCx),
 ) {
-    c.worn |= f
-        .shared_set()
-        .map_or(0, |o| ask(o, g, view, (None, Some(*e), fx)));
+    let mut sets = f.shared_sets();
+    if sets.any(|o| ask(o, g, view, (None, Some(*e), fx))) {
+        c.worn |= atom::worn::SHARES_SET;
+    }
 }
 
 /// [`atom::worn::SHARES_SET`] when `f` compares the object in slot `si` with a set
-/// ([`Filter::shared_set`]) and they have it in common, else 0: one test for a filter that does not.
+/// ([`Filter::shared_sets`]), or with several, and it has something in common with one, else 0: one
+/// test for a filter that does not.
 #[inline]
 pub(crate) fn bit<G: Source + ?Sized>(
     f: &Filter,
@@ -43,9 +45,12 @@ pub(crate) fn bit<G: Source + ?Sized>(
     view: (&View<'_>, &dyn Program),
     (si, fx): (usize, &FilterCx),
 ) -> u8 {
-    f.shared_set().map_or(0, |o| {
-        ask(o, g, view, (Some(si), chars::get(view.0, si), fx))
-    })
+    let mut sets = f.shared_sets();
+    if sets.any(|o| ask(o, g, view, (Some(si), chars::get(view.0, si), fx))) {
+        atom::worn::SHARES_SET
+    } else {
+        0
+    }
 }
 
 #[cold]
@@ -55,21 +60,17 @@ fn ask<G: Source + ?Sized>(
     g: &G,
     (v, prog): (&View<'_>, &dyn Program),
     (own, e, fx): (Option<usize>, Option<ChEntry>, &FilterCx),
-) -> u8 {
+) -> bool {
     // Engine point (CR 109.3): wrong, the set is not read.
     if gx_state::mutant::on("shared-set-unread") {
-        return 0;
+        return false;
     }
     let Some(e) = e else {
-        return 0;
+        return false;
     };
     let facts = g.facts();
     // Engine point (CR 201.2a): wrong, "another" of the set is the object itself too.
     let own = own.filter(|_| !gx_state::mutant::on("shared-set-counts-itself"));
     let who = super::read::whose(facts.slots, fx);
-    if shared::with_set(prog, &facts, v, (own, &e), (o, who)) {
-        atom::worn::SHARES_SET
-    } else {
-        0
-    }
+    shared::with_set(prog, &facts, v, (own, &e), (o, who, (fx.source, fx.origin)))
 }

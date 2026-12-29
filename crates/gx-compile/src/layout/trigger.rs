@@ -913,6 +913,11 @@ fn subject_state(
     if (filter.reads_abilities_now() || filter.reads_base_size()) && !stays {
         return Err("engine:given abilities or base size of a trigger subject".into());
     }
+    // CR 201.2a, 205.3m: read where the event's object still is one of the game, and is seen.
+    let compares = filter.reads_source_ref() || filter.shared_sets().next().is_some();
+    if compares && !matches!(on, On::Enter | On::Cast) {
+        return Err("engine:trigger subject shares with".into());
+    }
     // CR 508.4: a creature joins the attack one row after it entered; any other way to ask it is refused.
     if on == On::Enter && library::asks_attacking(filter) {
         return Err("engine:attacking as it enters".into());

@@ -106,6 +106,24 @@ fn the_rounds_earlier_picks_are_shown() {
     );
 }
 
+/// CR 101.4b, 701.38: how many votes an object or a word has is shown to the next voter.
+#[test]
+fn the_votes_so_far_are_shown() {
+    let prompt = |fields: &str| {
+        let v = shown(&format!(
+            r#"{{"kind": "choose", "answerer": 1, "tag": 1, {fields}, "options": []}}"#
+        ));
+        let text = v.get("prompt").and_then(Value::str);
+        text.unwrap_or("").to_owned()
+    };
+    let object = prompt(
+        r#""topic": "permanent", "picked": [{"o": 4, "card": 142, "own": 0, "ctl": 0, "votes": 2}]"#,
+    );
+    assert!(object.contains("Stub Pick Bear, 2 votes"), "{object:?}");
+    let word = prompt(r#""topic": "option", "votes": [2, 0]"#);
+    assert!(word.ends_with("option by option: 2, 0)"), "{word:?}");
+}
+
 /// CR 510.1c: an amount of combat damage is asked for with the creature it goes to, its place in the division and what
 /// was given before it. A division that starts anew asks for the first creature again and shows nothing given.
 #[test]

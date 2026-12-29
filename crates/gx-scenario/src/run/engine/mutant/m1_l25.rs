@@ -28,6 +28,12 @@ group! {
     /// A walk that widens leaves out the graveyards and the stack: what a static gives there stays
     /// when its source loses its abilities or its condition ends (CR 611.3a, 613.8a).
     ZoneScopeNotWalkedAgain,
+    /// A static whose scope names every zone but the battlefield leaves out the cards of libraries and
+    /// hands (CR 109.2a, 400.2).
+    ZoneScopeSkipsHiddenCards,
+    /// A card that moves between zones off the battlefield is walked alone, so a static that names its zone
+    /// is gone once its source has lost its abilities, though it applies in an earlier layer (CR 613.6).
+    ZoneScopeForgetsTheLostSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -38,6 +44,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaticChosenTypeAllTypesUnseen, "static-chosen-type-all-types-unseen"),
     (M::StaticZoneScopeBattlefieldOnly, "static-zone-scope-battlefield-only"),
     (M::ZoneScopeNotWalkedAgain, "zone-scope-not-walked-again"),
+    (M::ZoneScopeSkipsHiddenCards, "zone-scope-skips-hidden-cards"),
+    (M::ZoneScopeForgetsTheLostSource, "zone-scope-forgets-the-lost-source"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -87,6 +95,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-given-flashback-for-your-turn-begins-with-that-turn",
         ],
     ),
+    (
+        M::ZoneScopeSkipsHiddenCards,
+        &["205.3b", "109.3"],
+        &[
+            "a-real-search-for-a-goblin-finds-a-creature-card-made-one-in-the-library",
+            "a-real-dye-makes-every-card-and-spell-blue-in-every-zone",
+        ],
+    ),
+    (
+        M::ZoneScopeForgetsTheLostSource,
+        &["205.3b"],
+        &[
+            "a-real-giver-of-a-type-that-lost-its-abilities-still-gives-it-to-a-card-as-it-is-cast",
+            "a-real-giver-of-a-type-that-lost-its-abilities-still-lets-a-land-pay-for-that-type",
+            "a-real-giver-of-a-type-to-a-graveyard-that-lost-its-abilities-still-gives-it-to-a-card-put-there",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -97,6 +122,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaticChosenTypeAllTypesUnseen, "gx-view::chars::scope"),
     (M::StaticZoneScopeBattlefieldOnly, "gx-view::chars::scope"),
     (M::ZoneScopeNotWalkedAgain, "gx-view::chars::seed"),
+    (M::ZoneScopeSkipsHiddenCards, "gx-view::chars::scope"),
+    (M::ZoneScopeForgetsTheLostSource, "gx-view::chars::seed"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

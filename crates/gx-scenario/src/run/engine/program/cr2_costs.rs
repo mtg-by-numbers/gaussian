@@ -59,6 +59,7 @@ pub(super) fn row(
             counted: gx_prog::filter::Filter::ANY,
             nth: 0,
             tally: 0,
+            when: 0,
         });
     }
     row.gift = w.gift;

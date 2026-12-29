@@ -10,6 +10,7 @@
 //! | `PlayPermission` `Either` of cards in the graveyard, `limit` `OnePerCardType` `Permanent`, `during` the controller's turns | `Change::PlayFromGraveyardPerType` | 305.2, 601.3, 205.2a |
 //! | `PlayPermission` `PlayLand` of cards in the graveyard | `Change::PlayLandsFromGraveyard(filter)` | 305.1, 305.2, 601.3 |
 //! | `PlayPermission` `CastSpell` of cards in the graveyard, the hand (`cost` `Free`) or the top card of the library, `limit` `EachTurn` 1 | `Change::PlayLimited { .. }` | 118.9, 601.3, 514.2 |
+//! | the same `Either` of cards in the graveyard: one use, for a land or a spell | the same with `lands` | 305.1, 601.1a |
 //! | the same of cards in the graveyard, with no limit | the same with `any_number` | 601.3 |
 //! | `PlayPermission` of cards in exile: those exiled with this, or those a filter names by owner or counter | `Change::PlayFromExile { .. }`, one for lands and spells ([`exiled`]) | 305.1, 601.3, 607.2a |
 //! | `Visibility` of the top card to the affected player | `look` of the static's first top permission | 401.5 |
@@ -469,24 +470,28 @@ fn yard_spells(p: &Value) -> Result<Change, Refusal> {
         free: false,
         your_turn: false,
         any_number: true,
+        lands: false,
     })
 }
 
 /// `PlayLimited` from a `CastSpell` permission limited to one use each
-/// turn, over the affected player's graveyard, hand (for free) or the top
-/// card of their library (CR 118.9, 601.3, 514.2); "during each of your
+/// turn, or an `Either` one over the graveyard, over the affected player's graveyard, hand (for free) or
+/// the top card of their library (CR 118.9, 601.3, 514.2); "during each of your
 /// turns" or no `during`. Any other term refuses by shape.
 fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     let cards = p.get("cards").unwrap_or(&Value::Null);
     let from = match origin(p) {
-        Some("Graveyard") if zone_cards(cards, "Graveyard") => Zone::Graveyard,
+        Some("Graveyard") => Zone::Graveyard,
         Some("Hand") if zone_cards(cards, "Hand") => Zone::Hand,
         Some("Library") if top_card(cards) => Zone::Library,
         _ => return Err(shape("play permission")),
     };
-    if p.get("action").and_then(Value::str) != Some("CastSpell") {
-        return Err(shape("play permission"));
-    }
+    let lands = match plays_and_casts(p)? {
+        (false, true) => false,
+        // CR 601.1a: to play a card is to play it as a land or to cast it, one use for either.
+        (true, true) if from == Zone::Graveyard => true,
+        _ => return Err(shape("play permission")),
+    };
     plain_terms(t, &["cost", "during", "limit", "effects"])?;
     let once = t
         .get("limit")
@@ -509,10 +514,14 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     }
     Ok(Change::PlayLimited {
         from,
-        filter: Box::new(spells(p)?),
+        filter: Box::new(match from {
+            Zone::Graveyard => joined(p)?,
+            _ => spells(p)?,
+        }),
         free,
         your_turn,
         any_number: false,
+        lands,
     })
 }
 

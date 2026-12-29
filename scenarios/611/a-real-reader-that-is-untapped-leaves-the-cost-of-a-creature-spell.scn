@@ -1,0 +1,43 @@
+# CR 611.1, 110.5: four mana pay for a spell of {4}{G}{G} only while the source is tapped.
+scenario a-real-reader-that-is-untapped-leaves-the-cost-of-a-creature-spell
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag static continuous cast cost condition oracle multiplayer
+def "Snow Reader" oracle 76b65b2a-9905-4857-806a-6dbcf195fc81
+def "Big Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Snow Reader" as @cent
+card p1 hand "Big Wurm" as @wurm
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @wurm
+
+[actions]
+p1 op TAP @cent
+
+[expect]
+castable @wurm
+
+[actions]
+p1 op UNTAP @cent
+
+[expect]
+not-castable @wurm
+
+[actions]
+p1 op TAP @cent
+p1 cast @wurm
+
+[expect]
+stack 1
+zone @wurm stack

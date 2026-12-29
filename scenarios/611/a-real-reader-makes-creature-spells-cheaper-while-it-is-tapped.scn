@@ -1,0 +1,41 @@
+# CR 611.1, 110.5: while the source is tapped the creature spells of p1 cost {2} less, so {U} pays for a creature spell of {2}{U}. Untapped it changes
+# nothing, and it never changes a sorcery of the same cost.
+scenario a-real-reader-makes-creature-spells-cheaper-while-it-is-tapped
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag static continuous cast cost condition oracle multiplayer
+def "Snow Reader" oracle 76b65b2a-9905-4857-806a-6dbcf195fc81
+def "Wind Wing" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Deep Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Snow Reader" as @cent
+card p1 hand "Wind Wing" as @wind
+card p1 hand "Deep Study" as @div
+mana p1 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @div
+not-castable @wind
+
+[actions]
+p1 op TAP @cent
+
+[expect]
+castable @wind
+not-castable @div
+
+[actions]
+p1 cast @wind
+
+[expect]
+zone @wind stack
+pool p1 0

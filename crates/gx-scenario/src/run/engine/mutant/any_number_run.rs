@@ -36,6 +36,12 @@ group! {
     DoneBreaksTheNewTotal,
     /// The total or the comparison of a run word reads the first 32 of the targets chosen before (CR 601.2c).
     RunTotalReadsThirtyTwo,
+    /// A later pick of a copy whose target is no longer legal is never changed to bring the total down (CR 115.7d, 115.7e).
+    FreedPickLowersNoTotal,
+    /// A change of the one target of a spell does nothing when it is a pick of a run word (CR 115.7a).
+    RunPickNeverChanged,
+    /// A change of a target takes what came back for the target that left (CR 115.7a, 400.7).
+    ChangeReadsTheSlot,
     /// Among the targets of a run word a player is read as the object in the slot of their number (CR 115.4).
     RunReadsAPlayerAsASlot,
     /// The players among the targets of a run word are left out as it resolves (CR 115.4, 120.3a).
@@ -59,6 +65,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::IllegalKeptTargetCounts, "illegal-kept-target-counts"),
     (M::DoneBreaksTheNewTotal, "done-breaks-the-new-total"),
     (M::RunTotalReadsThirtyTwo, "run-total-reads-thirty-two"),
+    (M::FreedPickLowersNoTotal, "freed-pick-lowers-no-total"),
+    (M::RunPickNeverChanged, "run-pick-never-changed"),
+    (M::ChangeReadsTheSlot, "change-reads-the-slot"),
     (M::RunReadsAPlayerAsASlot, "run-reads-a-player-as-a-slot"),
     (M::RunWordDropsPlayers, "run-word-drops-players"),
 ];
@@ -155,6 +164,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::FreedPickLowersNoTotal,
+        &["707.10c"],
+        &["a-real-copy-goes-over-its-total-until-a-target-of-negative-power-brings-it-back"],
+    ),
+    (
+        M::RunPickNeverChanged,
+        &["115.7a"],
+        &["a-real-change-of-the-one-target-of-an-x-word-has-to-name-another"],
+    ),
+    (
+        M::ChangeReadsTheSlot,
+        &["115.7a"],
+        &["a-real-damaged-creature-that-left-and-came-back-is-another-target-to-change-to"],
+    ),
+    (
         M::RunReadsAPlayerAsASlot,
         &["601.2c"],
         &["a-real-word-of-any-targets-names-three-players-after-nine-creatures"],
@@ -197,6 +221,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::IllegalKeptTargetCounts, "gx-core::control::cast::candidates::total"),
     (M::DoneBreaksTheNewTotal, "gx-core::control::cast::run"),
     (M::RunTotalReadsThirtyTwo, "gx-core::control::cast::candidates::total"),
+    (M::FreedPickLowersNoTotal, "gx-core::control::cast::candidates::total"),
+    (M::RunPickNeverChanged, "gx-core::control::cast::run"),
+    (M::ChangeReadsTheSlot, "gx-core::control::cast::must"),
     (M::RunReadsAPlayerAsASlot, "gx-core::control::cast::targets"),
     (M::RunWordDropsPlayers, "gx-core::exec::route"),
 ];

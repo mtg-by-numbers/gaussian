@@ -1,0 +1,55 @@
+# The land deals 2 damage to p1 for its mana, and c85fc672 prevents it. p1 chooses two cards of their graveyard to
+# exile, before the spell is paid for (CR 615.5).
+scenario a-real-text-after-prevented-damage-exiles-cards-while-a-spell-is-paid-for
+cites 605.3b 615.5
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana cast damage replacement oracle multiplayer
+def "Card A" oracle 23467047-6dba-4498-b783-1ebc4f74b8c2
+def "Card D" oracle c85fc672-12d8-4ab0-b18d-ccd590ac063c
+def "Card X" oracle acf4d685-a718-42f7-9a7a-dee069ae8db2
+def "Card Y" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @l
+card p1 hand "Card X" as @x
+card p1 battlefield "Card D" as @h
+card p1 graveyard "Card Y" as @g1
+card p1 graveyard "Card Y" as @g2
+card p1 graveyard "Card Y" as @g3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+mana p1 {W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 activate @l ability 0
+
+[expect]
+decision p1 choose
+offered choose @g1
+offered choose @g3
+
+[actions]
+p1 choose @g1
+
+[expect]
+offered choose @g2
+
+[actions]
+p1 choose @g2
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 graveyard
+zone @x stack
+tapped @l
+damage @h 0
+life p1 40
+decision p1 priority main1

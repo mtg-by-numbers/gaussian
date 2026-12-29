@@ -568,18 +568,28 @@ impl<G: Layout> Game<G> {
     /// knows must be the card its handle named; one 101.4a leaves face down
     /// must be `hidden` (shown as a card, never by its name). Compared as a
     /// multiset: 101.4b is about what the seat knows, not the slot order.
+    /// In a vote each object has the number of its votes too, and for a vote
+    /// for a word `picked N...` is the votes for each (CR 701.38).
     pub(super) fn picked(&mut self, want: &[crate::dsl::Pick]) -> Observed {
         use crate::dsl::Pick;
-        let mut want_cards: Vec<u16> = Vec::with_capacity(want.len());
+        let mut want_cards: Vec<(u16, u32)> = Vec::with_capacity(want.len());
+        let mut words: Vec<u32> = Vec::new();
         for p in want {
-            let Pick::Card(h) = p else {
-                want_cards.push(gx_view::seat_view::UNKNOWN_CARD);
-                continue;
+            let (h, votes) = match p {
+                Pick::Card(h, votes) => (h, *votes),
+                Pick::Hidden => {
+                    want_cards.push((gx_view::seat_view::UNKNOWN_CARD, 0));
+                    continue;
+                }
+                Pick::Word(n) => {
+                    words.push(*n);
+                    continue;
+                }
             };
             let Some(b) = self.bound(h) else {
                 return Observed::Differs(format!("@{h} is not named in [setup]"));
             };
-            want_cards.push(b.card);
+            want_cards.push((b.card, votes));
         }
         let d = match self.pending() {
             Ok(Some(d)) => d,
@@ -587,18 +597,28 @@ impl<G: Layout> Game<G> {
             Err(e) => return broken("picked", e),
         };
         let n = self.n();
-        let mut got: Vec<u16> = Vec::new();
+        let mut got: Vec<(u16, u32)> = Vec::new();
         {
             let r = self.g.regions();
             let Some(f) = gx_core::control::frame_at(r.frames, r.control.used, d.frame) else {
                 return Observed::Differs("the decision's frame is gone".into());
             };
             let at = usize::from(f.at);
-            let Some(count) =
-                gx_view::seat_view::round_picks(r.frames, at, r.slots, d.answerer, n, |_, card| {
-                    got.push(card)
-                })
-            else {
+            if !words.is_empty() {
+                let told = gx_view::seat_view::word_votes(r.frames, at, words.len());
+                let told: Option<Vec<u32>> = told.map(Iterator::collect);
+                let ok = told.as_ref() == Some(&words) && want_cards.is_empty();
+                return check(ok, format!("votes {told:?}"));
+            }
+            let seat = d.answerer;
+            let Some(count) = gx_view::seat_view::round_picks(
+                r.frames,
+                at,
+                r.slots,
+                seat,
+                n,
+                |_, card, votes| got.push((card, votes)),
+            ) else {
                 return Observed::Differs("the decision is no APNAP round over objects".into());
             };
             if count != got.len() {
@@ -608,7 +628,13 @@ impl<G: Layout> Game<G> {
         want_cards.sort_unstable();
         got.sort_unstable();
         let ok = want_cards == got;
-        let shown: Vec<String> = got.iter().map(|&c| self.card_word(c)).collect();
+        let shown: Vec<String> = got
+            .iter()
+            .map(|&(c, votes)| match votes {
+                0 => self.card_word(c),
+                n => format!("{} {n}", self.card_word(c)),
+            })
+            .collect();
         check(ok, format!("picked {}: {}", got.len(), shown.join(", ")))
     }
 

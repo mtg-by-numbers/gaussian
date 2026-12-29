@@ -281,12 +281,13 @@ impl super::Filter {
 
     /// Whether an atom tests a fact of the candidate that the link rows hold, its
     /// [`Candidate::seat_history`](super::Candidate::seat_history) (CR 120.3a, 122.6) or its pair
-    /// (CR 702.95b), whether the source exiled it (CR 607.2a) or whether it attacked in a last turn
-    /// (CR 508.1): shares
+    /// (CR 702.95b), whether the source exiled it (CR 607.2a), whether it attacked in a last turn
+    /// (CR 508.1) or has dealt damage (CR 120.2a): shares
     /// [`needs::MARK`](super::needs::MARK).
     pub fn reads_seat_history(&self) -> bool {
         use super::atom::{
-            ATTACKED_LAST_TURN, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, EXILED_WITH, PAIRED,
+            ATTACKED_LAST_TURN, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, EXILED_WITH, HAS_DEALT,
+            PAIRED,
         };
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
@@ -297,6 +298,7 @@ impl super::Filter {
                         | PAIRED
                         | EXILED_WITH
                         | ATTACKED_LAST_TURN
+                        | HAS_DEALT
                 )
             })
     }
@@ -309,7 +311,9 @@ impl super::Filter {
 
     /// Whether it asks for what an ability of its source is linked to (CR 607.2a, 607.2d).
     pub fn reads_linked(&self) -> bool {
-        self.reads_chosen() || self.reads_seat_history() && self.exiled_with().is_some()
+        self.reads_chosen()
+            || self.reads_seat_history() && self.exiled_with().is_some()
+            || self.shares_with_linked()
     }
 
     /// The [`atom::last_turn`](super::atom::last_turn) of an
@@ -320,6 +324,17 @@ impl super::Filter {
         }
         let mut atoms = self.atoms.iter().take(self.atoms_n.into());
         atoms.find_map(|a| (a.kind == super::atom::ATTACKED_LAST_TURN).then_some(a.value))
+    }
+
+    /// The [`has_dealt`](crate::enter::has_dealt) bits an [`atom::HAS_DEALT`](super::atom::HAS_DEALT)
+    /// test asks for, of all such tests together (CR 120.2a); 0 for a filter without one.
+    pub fn has_dealt(&self) -> u16 {
+        if self.needs & super::needs::MARK == 0 {
+            return 0;
+        }
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .filter(|a| a.kind == super::atom::HAS_DEALT)
+            .fold(0, |m, a| m | a.value as u16)
     }
 
     /// Whether some such test is of the last turn `of`.

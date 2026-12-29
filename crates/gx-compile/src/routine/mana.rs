@@ -1,13 +1,9 @@
 //! `gx-compile::routine::mana`: mana with a restriction on how it is spent (CR 106.6) as routine ops.
 //!
 //! A restricted unit is an `ADD_MANA` whose constant word carries the
-//! unit's restriction class (`gx_ir::mana::ManaMore::class`, the key's low
-//! byte, `gx_state::event::mana::key`). A card-type restriction codes itself
-//! (`class`, 1 to 63); a lone spell subtype (`ManaMore::spell_subtype`) is
-//! numbered by the program's subtype table (`Subtypes::mana_class`), class
-//! `64 + k` for its place in the program's `mana_subtypes` list (a creature
-//! spell of the subtype, `spell` `Use::Creature`, is its own place; so is one
-//! that also pays the abilities of the subtype's sources, `ability_subtype`). The
+//! unit's restriction class (the key's low byte, `gx_state::event::mana::key`):
+//! [`class`] codes a `gx_ir::mana::Only`, by card type in the byte itself (1 to
+//! 63) or as a place in the program's `mana_subtypes` list (`64 + k`). The
 //! routine's constants are the `adds` pairs (type and amount, always class
 //! 0, as `gx-bench` `real.rs` words them) and then the raw `words`, whose
 //! first index is the final count of `adds`, known only when
@@ -19,6 +15,7 @@
 //! and `mana_subtypes` (`real.rs`, `Subtypes::mana_subtypes`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
+mod class;
 mod different;
 mod each;
 mod persist;
@@ -26,6 +23,7 @@ mod persist;
 use super::{Compiled, Text};
 use crate::filter::{Refusal, RiderKey};
 use gx_ir::effect::{Effect, Mana};
+use gx_ir::filter::{CardType, Filter};
 use gx_ir::mana::ManaMore;
 use gx_ir::value::Value;
 
@@ -44,37 +42,17 @@ pub(crate) fn of_chosen_type(word: u32) -> bool {
 }
 
 /// Compiles mana limited to creature spells of the type its source chose (CR 106.6,
-/// 205.3m), and with `ChosenUse::SpellOrAbility` to abilities of creatures of it: one
+/// 205.3m), and maybe to abilities of creatures of it (`attr`, [`class::chosen`]): one
 /// `ADD_MANA` per type whose word has the class byte 1 `ADD_MANA` replaces with the rank
-/// of the chosen type. Anything else beside the limit is refused by name.
-fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    use gx_ir::mana::{ChosenUse, Use};
-    let of = x.of_chosen.ok_or("compile:mana chosen type")?;
-    let ability = match of {
-        ChosenUse::Spell => Use::None,
-        ChosenUse::SpellOrAbility => Use::Creature,
-    };
-    if x.spell != Use::Creature
-        || x.ability != ability
-        || x.spell_subtype.is_some()
-        || x.ability_subtype.is_some()
-        || (x.ability_any_zone && of != ChosenUse::SpellOrAbility)
-        || x.prohibition
-        || x.spell_prop.is_some()
-        || x.mana
-            .iter()
-            .any(|&(m, n)| n == 0 || matches!(m, Mana::Any | Mana::Chosen))
+/// of the chosen type.
+fn chosen_line(x: &ManaMore, attr: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if x.mana
+        .iter()
+        .any(|&(m, n)| n == 0 || matches!(m, Mana::Any | Mana::Chosen))
     {
         return Err("compile:mana chosen type".into());
     }
-    // An ability in any zone is `OF_TYPE_ABILITY` alone; on the battlefield it
-    // goes with `OF_TYPE`.
-    let attr = GENERIC
-        | match (of, x.ability_any_zone) {
-            (ChosenUse::Spell, _) => OF_TYPE,
-            (ChosenUse::SpellOrAbility, false) => OF_TYPE | OF_TYPE_ABILITY,
-            (ChosenUse::SpellOrAbility, true) => OF_TYPE_ABILITY,
-        };
+    let attr = GENERIC | attr;
     for &(m, n) in &x.mana {
         let ty = m as u8;
         let off = c.words.len();
@@ -90,10 +68,9 @@ fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
 /// Compiles a restricted production `x` into `t`: one `ADD_MANA` per type,
 /// each naming a raw word of the production's class (CR 106.6).
 pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if x.of_chosen.is_some() {
-        return chosen_line(x, c, t);
+    if let Some(attr) = x.only.as_ref().and_then(class::chosen) {
+        return chosen_line(x, attr, c, t);
     }
-    uses_ok(x)?;
     let any_units = x.mana.iter().filter(|(m, _)| *m == Mana::Any).count();
     // One mana of any colour is split into one ability per colour first
     // (`routine::mana_choices`, CR 605.1a): left here, it is no mana ability.
@@ -104,7 +81,7 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     {
         return Err("compile:mana any colour outside a mana ability".into());
     }
-    let class = class_of(x, t)?;
+    let class = class::of(x.only.as_ref(), t.st)?;
     if any_units > 1 {
         return each_unit(any_units, class, c, t);
     }
@@ -126,100 +103,12 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
 /// colour each, is refused by name.
 fn different_more(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let n = u8::try_from(x.mana.len()).unwrap_or(0);
-    if x.of_chosen.is_some() || !(2..=3).contains(&n) || x.mana.iter().any(|&u| u != (Mana::Any, 1))
-    {
+    let chosen = x.only.as_ref().and_then(class::chosen).is_some();
+    if chosen || !(2..=3).contains(&n) || x.mana.iter().any(|&u| u != (Mana::Any, 1)) {
         return Err("compile:mana different colours restricted".into());
     }
-    uses_ok(x)?;
-    let class = class_of(x, t)?;
+    let class = class::of(x.only.as_ref(), t.st)?;
     different::line(n, class, c, t)
-}
-
-/// The uses of `x` one unit's class can carry (CR 106.6a): a hand-built
-/// `ManaMore` naming a spell subtype beside an ability or card-type spell
-/// restriction cannot express both, so it is refused instead of silently
-/// dropping either; `None`/`None` with no subtype cannot compile to
-/// unrestricted class 0.
-fn uses_ok(x: &ManaMore) -> Result<(), Refusal> {
-    use gx_ir::mana::Use;
-    if x.ability_subtype.is_some() && x.ability_subtype != x.spell_subtype {
-        return Err("compile:mana ability subtype".into());
-    }
-    if x.spell_subtype.is_some() {
-        if x.ability != Use::None {
-            return Err("compile:mana subtype with ability".into());
-        }
-        // Any spell of the subtype, or a creature spell of it (CR 205.3).
-        if !matches!(x.spell, Use::Any | Use::Creature)
-            || (x.ability_subtype.is_some() && x.spell != Use::Any)
-        {
-            return Err("compile:mana subtype with spell type".into());
-        }
-    } else if x.spell == Use::None && x.ability == Use::None {
-        return Err("compile:mana no use".into());
-    }
-    zone_ok(x)
-}
-
-/// The zone of the sources is a flag of a card-type or subtype ability use;
-/// `Any` and `None` have none to name (CR 109.2c).
-fn zone_ok(x: &ManaMore) -> Result<(), Refusal> {
-    use gx_ir::mana::Use;
-    if x.ability_any_zone
-        && x.ability_subtype.is_none()
-        && matches!(x.ability, Use::None | Use::Any)
-    {
-        return Err("compile:mana any zone with no ability use".into());
-    }
-    Ok(())
-}
-
-/// The restriction class of the production `x` (CR 106.6): the coded pair, or a
-/// place in the program's list (a subtype, or a pair of sources in any zone).
-fn class_of(x: &ManaMore, t: &mut Text<'_>) -> Result<u8, Refusal> {
-    use gx_ir::mana::Use;
-    if x.prohibition {
-        let bad = x.ability != Use::Any
-            || x.spell == Use::Any
-            || x.spell == Use::None
-            || x.spell_subtype.is_some()
-            || x.ability_subtype.is_some()
-            || x.ability_any_zone
-            || x.spell_prop.is_some();
-        if bad {
-            return Err("compile:mana prohibition".into());
-        }
-        if crate::toggle::on("mana-restriction-ignored") {
-            return Ok(0);
-        }
-        return t.st.mana_prohibit_class(x.spell.code());
-    }
-    if let Some(p) = x.spell_prop {
-        if x.spell != Use::Any
-            || x.ability != Use::None
-            || x.spell_subtype.is_some()
-            || x.ability_subtype.is_some()
-            || x.ability_any_zone
-        {
-            return Err("compile:mana spell property".into());
-        }
-        if crate::toggle::on("mana-restriction-ignored") {
-            return Ok(0);
-        }
-        return t.st.mana_prop_class(p.code());
-    }
-    Ok(match &x.spell_subtype {
-        _ if crate::toggle::on("mana-restriction-ignored") => 0,
-        Some(name) => t.st.mana_class(
-            name,
-            x.spell == Use::Creature,
-            x.ability_subtype.is_some(),
-            x.ability_any_zone,
-        )?,
-        None if x.spell == Use::Any && x.ability == Use::Any => 0,
-        None if x.ability_any_zone => t.st.mana_pair_class(x.class())?,
-        None => x.class(),
-    })
 }
 
 /// Compiles mana that makes a trigger when spent (CR 106.6, 603.7a): one `ADD_MANA`
@@ -240,10 +129,17 @@ pub(super) fn haste(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if x.keyword != gx_ir::keyword::Keyword::Haste || x.spell != gx_ir::mana::Use::Creature {
+    if x.keyword != gx_ir::keyword::Keyword::Haste {
         return Err("compile:mana rider keyword".into());
     }
-    let key = RiderKey::haste(x);
+    let subtype = match &x.spells {
+        Filter::Type(CardType::Creature) => None,
+        f => match class::creature_and(f) {
+            Some(Filter::Subtype(name)) => Some(name.clone()),
+            _ => return Err("engine:mana rider spells".into()),
+        },
+    };
+    let key = RiderKey::Haste(subtype, x.until);
     rider_units(&x.mana, &key, c, t)?;
     t.st.rider_note(key, None);
     Ok(())

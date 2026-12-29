@@ -25,8 +25,10 @@
 use super::flow::{can, can_be_impossible};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, MAX_LISTS};
 use gx_ir::filter::PlayerRef;
+use gx_ir::value::Value;
 
 /// The choice `e` (`ChooseAmong` or `ChooseSubset`) with `f` applied to each step of each list.
 pub(super) fn map(e: &Effect, f: impl Fn(&Effect) -> Effect) -> Effect {
@@ -131,11 +133,38 @@ fn line(
     };
     pick(
         lists,
-        (gx_prog::op::OPTION_BASE + n, 0),
+        ((gx_prog::op::OPTION_BASE + n) | told(lists, who, t), 0),
         (&seat, mark),
         c,
         t,
     )
+}
+
+/// Where a choice among `lists` by `who` is a vote for a word, the registers that count the votes, as bits of its
+/// immediate (`gx_prog::op::OPTION_VOTES`): option `i` adds one to the number in register `r + i`. 0 for any other
+/// choice, and for numbers that aren't side by side.
+fn told(lists: &[Vec<Effect>], who: Option<PlayerRef>, t: &Text<'_>) -> u16 {
+    let counts = |l: &Vec<Effect>| match l.as_slice() {
+        [Effect::BindValue(id, Value::Expr(x))]
+            if **x == Expr::Add(Value::Bound(*id), Value::Fixed(1)) =>
+        {
+            t.bound_values
+                .iter()
+                .rev()
+                .find(|b| b.0 == *id)
+                .map(|b| b.1)
+        }
+        _ => None,
+    };
+    let Some(first) = who.and_then(|_| counts(lists.first()?)) else {
+        return 0;
+    };
+    let apart = (first..).zip(lists).any(|(r, l)| counts(l) != Some(r));
+    if apart {
+        0
+    } else {
+        u16::from(first + 1) << gx_prog::op::OPTION_VOTES
+    }
 }
 
 /// The chooser operand of a choice among `lists`: `seat`, with a bit for each list that begins with

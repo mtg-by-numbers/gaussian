@@ -247,7 +247,7 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         Some(seats) => by_each(x, seats, c, t)?,
         None => {
             let set = empty(t)?;
-            let rest = offered(x, &x.from, (set, None), c, t)?;
+            let rest = offered(x, &x.from, (set, &|mode| mode), c, t)?;
             (set, rest)
         }
     };
@@ -303,9 +303,11 @@ fn by_each(
         mill_this_way::collect_into(&from, r, c, t)?;
         c.regs = c.regs.max(t.next);
     }
-    // Votes are counted apart, and `all` is then this player's own.
-    let before = votes.is_none().then_some(all);
-    let done = offered(&one, &from, (set, before), c, t);
+    let told = |mode| match &votes {
+        Some(votes) => votes.told(mode),
+        None => choose_hand::after(mode, all),
+    };
+    let done = offered(&one, &from, (set, &told), c, t);
     t.bound.pop();
     done?;
     if let Some(votes) = &votes {
@@ -329,12 +331,12 @@ fn by_each(
 }
 
 /// The objects of `from` in the empty register `set`, replaced by the picks of `x` among them; the
-/// register of what was not picked, when `x` keeps it. `before` is the register with the picks of the
-/// players before, who a later one knows of (CR 101.4b).
+/// register of what was not picked, when `x` keeps it. `told` adds to the mode of the question where the
+/// picks or votes of the players before are, which a later one knows of (CR 101.4b).
 fn offered(
     x: &Pick,
     from: &ObjSet,
-    (set, before): (u8, Option<u8>),
+    (set, told): (u8, &dyn Fn(u8) -> u8),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<u8>, Refusal> {
@@ -351,7 +353,7 @@ fn offered(
         None => None,
     };
     let rule = rule_of(x, c, t)?;
-    let k = word(x, before, c, t)?;
+    let k = word(x, told, c, t)?;
     let word = t.next;
     let op = if x.at_random {
         "CHOOSE_RANDOM"
@@ -443,8 +445,12 @@ fn rule_of(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal>
 }
 
 /// The register of the pick's seat word.
-fn word(x: &Pick, before: Option<u8>, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
-    let told = |mode| before.map_or(mode, |all| choose_hand::after(mode, all));
+fn word(
+    x: &Pick,
+    told: &dyn Fn(u8) -> u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
     // Test-only wrong compile (CR 608.2d): fewer may be picked, or may not.
     let forced = on("split-found-choice-skipped");
     let up_to = !forced && x.up_to != on("pick-up-to-swapped");

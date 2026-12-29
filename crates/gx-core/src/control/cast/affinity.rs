@@ -75,7 +75,7 @@ const fn reads(c: &Casting) -> FieldMask {
 /// What `read` counts, which reads `fields` of objects, for the spell that `seat` casts with face `face` of
 /// the card in `slot`: with the card on the stack, as it is when its cost is determined (CR 601.2a,
 /// 601.2f). Before that, a graveyard, exile or a size on the board can still count it where it lies.
-fn on_the_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+pub(super) fn on_the_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, seat, face): (u16, u8, u8),
     fields: FieldMask,

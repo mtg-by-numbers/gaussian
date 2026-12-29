@@ -1,0 +1,47 @@
+# The host has every creature type, so each creature with a type counts, whoever controls it; a face-down one has none. The size
+# falls as one of them dies; the host's own counter stays apart.
+scenario a-real-aura-counts-twice-every-other-creature-of-a-type-of-its-host
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag oracle multiplayer type count layers aura
+def "Every Shape" oracle 03a3f54e-9289-4d99-beab-bfa0988a050e
+def "Kin Mantle" oracle 839fb071-6585-4f3e-a13e-1c14779b401a
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Hidden Guest" oracle 0aae277e-e58e-4115-b5fd-0459451e17ec
+def "Short End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Every Shape" as @h counter +1/+1 1
+card p1 battlefield "Kin Mantle" as @e attached @h
+card p1 battlefield "Ash Bear" as @u
+card p2 battlefield "Plain Bear" as @o
+card p3 battlefield "Plain Cat" as @k
+card p4 battlefield "Hidden Guest" as @f face-down
+card p1 hand "Short End" as @s
+mana p1 {1}{B}{B}
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+stats @h 8 8
+stats @o 2 2
+
+[actions]
+p1 cast @s target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o graveyard
+stats @h 6 6

@@ -269,6 +269,8 @@ pub enum Expect {
     /// `picked @h...|hidden...`: the objects an open APNAP round has picked
     /// so far, as the pending decision's seat sees them (CR 101.4b): a
     /// handle for a card it knows, `hidden` for one it does not (CR 101.4a).
+    /// `picked @h N` where the picks are votes, `picked N...` the votes for
+    /// each word (CR 701.38).
     Picked(Vec<Pick>),
 }
 
@@ -276,8 +278,11 @@ pub enum Expect {
 /// 101.4a leaves face down (shown as a card, never by its name).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
-    Card(String),
+    /// The card, and how many votes it has: 0 where the picks are no votes.
+    Card(String, u32),
     Hidden,
+    /// How many votes the next word has.
+    Word(u32),
 }
 
 /// A combat fact a scenario checks (10-combat).

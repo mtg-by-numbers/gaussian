@@ -1,11 +1,12 @@
-//! A spending restriction "A or B or C" lowers whole or is refused: no
-//! alternative is dropped (CR 106.6).
+//! A spending restriction "A or B or C" lowers whole: no alternative is
+//! dropped (CR 106.6). What the engine has no class for the compile refuses.
 
 gx_alloc::install!();
 
 use gx_front::json::parse;
 use gx_front::lower::ability;
 use gx_ir::effect::Effect;
+use gx_ir::filter::Filter;
 
 fn lower(alternatives: &[(&str, &str)]) -> Result<Effect, String> {
     let alts: Vec<String> = alternatives
@@ -22,12 +23,15 @@ fn lower(alternatives: &[(&str, &str)]) -> Result<Effect, String> {
 const INSTANT: (&str, &str) = ("CardType", "Instant");
 const SORCERY: (&str, &str) = ("CardType", "Sorcery");
 
-fn refused(alternatives: &[(&str, &str)]) {
-    assert_eq!(
-        lower(alternatives),
-        Err("shape:mana restriction filter".into()),
-        "{alternatives:?}"
-    );
+/// The alternatives of the spells the mana casts.
+fn kept(alternatives: &[(&str, &str)]) -> usize {
+    let Ok(Effect::AddManaMore(m)) = lower(alternatives) else {
+        panic!("{alternatives:?} does not lower")
+    };
+    match m.only.and_then(|o| o.spells) {
+        Some(Filter::AnyOf(v)) => v.len(),
+        other => panic!("{alternatives:?} lowers to {other:?}"),
+    }
 }
 
 #[test]
@@ -37,12 +41,12 @@ fn instant_or_sorcery_lowers_in_either_order() {
 }
 
 #[test]
-fn a_state_beside_instant_or_sorcery_is_refused() {
-    refused(&[INSTANT, ("State", "Kicked"), SORCERY]);
+fn a_state_beside_instant_or_sorcery_is_kept() {
+    assert_eq!(kept(&[INSTANT, ("State", "Kicked"), SORCERY]), 3);
 }
 
 #[test]
-fn subtypes_beside_instant_or_sorcery_are_refused() {
+fn subtypes_beside_instant_or_sorcery_are_kept() {
     let (demon, spirit) = (("Subtype", "Demon"), ("Subtype", "Spirit"));
-    refused(&[demon, INSTANT, SORCERY, spirit]);
+    assert_eq!(kept(&[demon, INSTANT, SORCERY, spirit]), 4);
 }

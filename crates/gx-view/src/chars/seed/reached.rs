@@ -8,7 +8,7 @@ use crate::derive::Facts;
 use gx_prog::side;
 
 /// Adds every slot a live entry can reach to R ([`super::Reach::Reached`]): the
-/// battlefield segment, and the graveyards and the stack once a static's filter names one of them: a
+/// battlefield segment, and the other zones that a static's filter names: a
 /// filtered scope passes no other object (CR 611.3a, `scope::Cx::scope_ok`); every entry's source, whose
 /// self-only and characteristic-defining parts reach it in any zone (CR
 /// 604.3, 113.6) and whose walked abilities decide whether its statics are
@@ -40,7 +40,7 @@ pub(super) fn reached(
     }
     // No entry widens the walk in a program with no static that names such a zone.
     let zones = prog.side_flags() & side::flag(side::ZONE_SCOPE) != 0;
-    let mut off = false;
+    let mut off = 0;
     for i in 0..ce::count_raw(orders) {
         let (scope, _) = ce::scope_flags_at(ents, i);
         let src = ce::src_at(ents, i) as u16 as usize;
@@ -59,10 +59,14 @@ pub(super) fn reached(
         {
             put(set, o);
         } else {
-            off = off || zones && widens_off_field(prog, ents, i);
+            off |= if zones {
+                widens_off_field(prog, ents, i)
+            } else {
+                0
+            };
         }
     }
-    if off {
-        off_field(facts).for_each(|o| put(set, o));
+    if off != 0 {
+        off_field(facts, off).for_each(|o| put(set, o));
     }
 }

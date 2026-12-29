@@ -1,0 +1,45 @@
+# CR 611.1, 601.2f: noncreature spells of p1 cost {1} less while three Lesson cards are in the graveyard of p1. With two there, and three in that of p2,
+# they cost what is printed; the third makes the sorcery cost {1}{U}. A creature spell costs as before.
+scenario a-real-elder-makes-spells-cheaper-while-three-lessons-are-in-the-graveyard
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag static continuous cast cost condition oracle multiplayer
+def "Wise Elder" oracle 0259a9ed-0558-4183-b737-871ed5573c32
+def "Deep Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Wind Wing" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Field Lesson" oracle 2f889671-a1d6-4034-881b-58c93897d707
+
+[setup]
+card p1 battlefield "Wise Elder"
+card p1 hand "Deep Study" as @div
+card p1 hand "Wind Wing" as @wind
+card p1 graveyard "Field Lesson" x 2
+card p1 battlefield "Field Lesson" as @third
+card p2 graveyard "Field Lesson" x 3
+mana p1 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @div
+not-castable @wind
+
+[actions]
+p1 op MOVE @third graveyard
+
+[expect]
+castable @div
+not-castable @wind
+
+[actions]
+p1 cast @div
+
+[expect]
+zone @div stack
+pool p1 0

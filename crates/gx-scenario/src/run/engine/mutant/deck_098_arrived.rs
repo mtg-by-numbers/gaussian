@@ -38,6 +38,8 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 const STEM: &str = "a-real-count-of-cards-put-into-a-graveyard-from-the-battlefield-this-turn";
 
+const MILLED_ONE_USE: &str =
+    "a-real-permission-to-cast-one-milled-spell-is-not-for-a-card-surveil-put-there";
 const MILLED: &str = "a-real-creature-card-comes-back-only-if-it-was-milled-this-turn";
 const DISCARDED: &str = "a-real-instant-returns-the-cards-discarded-this-turn-and-no-others";
 const MADNESS: &str = "a-real-card-with-madness-that-was-not-cast-was-discarded-this-turn";
@@ -50,7 +52,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["514.2", "702.187b"],
         &[STEM, "a-real-mayhem-card-is-not-cast-on-a-later-turn"],
     ),
-    (M::MilledIsFromLibrary, &["701.17a"], &[MILLED]),
+    (M::MilledIsFromLibrary, &["701.17a"], &[MILLED, MILLED_ONE_USE]),
     (M::DiscardedIsFromAnywhere, &["701.9a"], &[DISCARDED]),
     (M::MadnessForgetsDiscard, &["702.35a"], &[MADNESS]),
     (

@@ -97,3 +97,18 @@ fn a_permission_that_a_turn_or_a_play_ends_is_undone_and_forked() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// The one use each turn of a graveyard permission, spent by a land or by a spell, and which of two is
+/// spent (CR 601.1a, 601.3, 611.3d).
+#[test]
+fn the_one_use_of_a_graveyard_permission_is_undone_and_forked() {
+    for name in [
+        "611/a-real-permission-for-creature-cards-put-into-the-graveyard-this-turn-but-not-from-the-battlefield",
+        "601/a-real-permission-for-a-milled-card-is-one-use-for-a-land-or-a-spell",
+        "601/a-real-permission-for-a-milled-card-spent-on-a-spell-plays-no-land",
+        "601/a-real-player-uses-up-the-land-of-the-other-permission-and-keeps-that-for-milled-cards",
+        "601/a-real-permission-to-cast-one-milled-spell-is-not-for-a-card-surveil-put-there",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

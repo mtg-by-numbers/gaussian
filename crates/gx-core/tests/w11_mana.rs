@@ -64,7 +64,7 @@ const SPELLS: u16 = 60;
 /// Card type bits (02-signature order).
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, INSTANT, SORCERY};
 
-/// Restriction classes, as `gx_ir::mana::ManaMore::class` codes them: the
+/// Restriction classes, as `gx-compile::routine::mana::class` codes them: the
 /// spell use in bits 3 to 5, the ability use in bits 0 to 2 (creature 2,
 /// artifact 3).
 const WELL_KIND: u8 = 2 << 3;

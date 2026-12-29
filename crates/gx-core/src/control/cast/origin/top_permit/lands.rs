@@ -4,7 +4,8 @@
 //! The library's top card, when a [`kind::PLAY_FROM_TOP`] rule's filter passes
 //! it, and the graveyard: every land card of it under a
 //! [`kind::PLAY_FROM_GRAVE_PER_TYPE`] rule, and each land card a
-//! [`kind::PLAY_LANDS_FROM_GRAVE`] rule's filter passes. The play is the
+//! [`kind::PLAY_LANDS_FROM_GRAVE`] rule's filter passes, or a [`kind::PLAY_LIMITED`] rule's whose one use
+//! is for a land or a spell. The play is the
 //! turn's land play: `control::land` asks [`lands`] and [`land_ok`] after its
 //! own checks (main phase, empty stack, priority, the turn's count), so a
 //! second permission gives no second play.
@@ -13,7 +14,7 @@
 
 use core::ops::ControlFlow;
 
-use gx_prog::player_rule::{PlayerRule, kind, permit};
+use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -22,7 +23,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, View, ViewId};
 
-use super::{LAND_BIT, Src, TYPES, each_walk, passes_face, spent_of};
+use super::{LAND_BIT, Src, TYPES, each_turn, each_walk, passes_at, spent_of};
 use crate::control::cast::SlotWalk;
 use crate::control::land::{back_kept, land_faces};
 use crate::control::{Ctx, GameStore, StepError};
@@ -46,7 +47,22 @@ fn is_land_permit(r: &PlayerRule, top_cast_ok: bool) -> bool {
     matches!(
         r.kind,
         kind::PLAY_FROM_GRAVE_PER_TYPE | kind::PLAY_LANDS_FROM_GRAVE
-    ) || (r.kind == kind::PLAY_FROM_TOP && (r.n & permit::LANDS != 0 || top_cast_ok))
+    ) || limited_lands(r)
+        || (r.kind == kind::PLAY_FROM_TOP && (r.n & permit::LANDS != 0 || top_cast_ok))
+}
+
+/// Whether `r` lets a land be played with its one use each turn: [`each_turn`]'s other half (CR 601.1a).
+fn limited_lands(r: &PlayerRule) -> bool {
+    r.kind == kind::PLAY_LIMITED && limited::lands(r.n)
+}
+
+/// Whether the use `src` gives a land this turn is left: always, but for a limited one. A land is played in
+/// its player's own turn only (CR 305.1), so "during each of your turns" holds.
+fn unspent<G: EmitStore + ?Sized>(g: &mut G, src: &Src) -> bool {
+    // Engine point (CR 601.3): wrong, a land may be played after its one use is spent.
+    src.kind != kind::PLAY_LIMITED
+        || spent_of(g, src.obj) & each_turn::bit(src.idx) == 0
+        || gx_state::mutant::on("limited-land-after-its-use")
 }
 
 /// [`lands`] with one of the faces `mask` up: a modal two-faced card is judged by the face it
@@ -98,7 +114,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 kind::PLAY_FROM_TOP
                     if !top_hit
                         && let Some((s, card, faces)) = top_land
-                        && passes_any(prog, g, seat, (card, faces), top_entry, src) =>
+                        && passes_any(prog, g, seat, (s, card, faces), top_entry, src) =>
                 {
                     walk.insert(s);
                     top_hit = true;
@@ -108,7 +124,9 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 {
                     grave_all = true;
                 }
-                kind::PLAY_LANDS_FROM_GRAVE if has_grave && !grave_all => {
+                kind::PLAY_LANDS_FROM_GRAVE | kind::PLAY_LIMITED
+                    if has_grave && !grave_all && unspent(g, src) =>
+                {
                     if yard_any {
                         grave_all = true;
                     } else {
@@ -164,7 +182,7 @@ fn add_grave_lands<G: EmitStore + ?Sized>(
                 prog,
                 g,
                 seat,
-                (card, faces),
+                (s, card, faces),
                 chars::get(v, usize::from(s)),
                 src,
             )
@@ -180,13 +198,13 @@ fn passes_any<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     seat: u8,
-    (card, faces): (u16, u8),
+    (slot, card, faces): (u16, u16, u8),
     entry: Option<ChEntry>,
     src: &Src,
 ) -> bool {
     (0..2).any(|f| {
         let entry = entry.filter(|_| f == 0);
-        faces & 1 << f != 0 && passes_face(prog, g, seat, (card, f), entry, src)
+        faces & 1 << f != 0 && passes_at(prog, g, seat, (slot, card, f), entry, src)
     })
 }
 
@@ -216,10 +234,87 @@ pub(in crate::control) fn land_ok<
     Ok(false)
 }
 
-/// Spends the per-type permission's land for the land play of the card in
-/// `slot`, its face `face` up, just begun (CR 305.2, 601.3): a graveyard land no filter rule
-/// admits takes the land bit of the first source with it unspent. Turn end
-/// frees the row (CR 514.2).
+/// The most uses one land is offered with.
+const MOST: usize = 8;
+
+/// The uses that differ for the land play of one card, each the source and its row once spent: the land
+/// of a per-type permission, or the one use of a limited one. None when a permission without a limit
+/// covers it. A use is another when its rule or what is left of its source is: the player says which one
+/// is taken (CR 601.3, 305.2).
+#[derive(Clone, Copy)]
+pub(in crate::control) struct Uses([(Src, u16); MOST], usize);
+
+impl Uses {
+    /// How many there are to choose from.
+    pub(in crate::control) const fn len(&self) -> usize {
+        self.1
+    }
+}
+
+/// [`Uses`] of the land in `slot` with face `face` up.
+pub(in crate::control) fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Result<Uses, StepError> {
+    let mut out = Uses([(Src::NONE, 0); MOST], 0);
+    let prog = cx.env.derive.prog;
+    if !prog.has_play_permits() || gx_state::mutant::on("permit-grave-land-unspent") {
+        return Ok(out);
+    }
+    let yard = zone::graveyard(usize::from(seat));
+    let Some(card) = (cx.g.regions().slots.get(usize::from(slot)))
+        .filter(|x| x.zone == yard)
+        .map(|x| x.card)
+    else {
+        return Ok(out);
+    };
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    let entry = chars::get(&v, usize::from(slot));
+    let free = each_walk(
+        prog,
+        cx.g,
+        &v,
+        seat,
+        |r| r.kind != kind::PLAY_FROM_TOP && is_land_permit(r, false),
+        |g, src| {
+            let bit = match src.kind {
+                kind::PLAY_FROM_GRAVE_PER_TYPE => LAND_BIT,
+                _ if !passes_any(prog, g, seat, (slot, card, 1 << face), entry, src) => {
+                    return ControlFlow::Continue(());
+                }
+                kind::PLAY_LIMITED => each_turn::bit(src.idx),
+                _ => return ControlFlow::Break(()),
+            };
+            let row = spent_of(g, src.obj);
+            let Uses(list, n) = &mut out;
+            let same = |(s, u): &(Src, u16)| {
+                (s.card, s.face, s.idx, *u) == (src.card, src.face, src.idx, row | bit)
+            };
+            if row & bit == 0
+                && !list.iter().take(*n).any(same)
+                && let Some(to) = list.get_mut(*n)
+            {
+                *to = (*src, row | bit);
+                *n += 1;
+            }
+            ControlFlow::Continue(())
+        },
+    )
+    .is_break();
+    if free {
+        out.1 = 0;
+    }
+    // Engine point (CR 601.3): wrong, the first permission is used and the player is not asked.
+    if gx_state::mutant::on("land-permission-not-asked") {
+        out.1 = out.1.min(1);
+    }
+    Ok(out)
+}
+
+/// Spends the use `k` of [`uses`] for the land play of the card in `slot`, its face `face` up, just begun
+/// (CR 305.2, 601.3). Turn end frees the row (CR 514.2). `false` when there is no such use to choose.
 pub(in crate::control) fn spend_land<
     J: Journal,
     L: FullLog + ?Sized,
@@ -228,59 +323,17 @@ pub(in crate::control) fn spend_land<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, face): (u16, u8),
-) -> Result<(), StepError> {
-    let prog = cx.env.derive.prog;
-    if !prog.has_play_permits() || gx_state::mutant::on("permit-grave-land-unspent") {
-        return Ok(());
-    }
-    let n = usize::from(seat);
-    let Some(card) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .filter(|x| x.zone == zone::graveyard(n))
-            .map(|x| x.card)
-    else {
-        return Ok(());
-    };
-    cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
-    let entry = chars::get(&v, usize::from(slot));
-    let mut first = None;
-    let free = each_walk(
-        prog,
-        cx.g,
-        &v,
-        seat,
-        |r| {
-            matches!(
-                r.kind,
-                kind::PLAY_LANDS_FROM_GRAVE | kind::PLAY_FROM_GRAVE_PER_TYPE
-            )
-        },
-        |g, src| {
-            if src.kind == kind::PLAY_LANDS_FROM_GRAVE {
-                if passes_any(prog, g, seat, (card, 1 << face), entry, src) {
-                    return ControlFlow::Break(());
-                }
-            } else if first.is_none() {
-                let u = spent_of(g, src.obj);
-                if u & LAND_BIT == 0 {
-                    first = Some((src.obj, u | LAND_BIT));
-                }
-            }
-            ControlFlow::Continue(())
-        },
-    )
-    .is_break();
-    let Some((obj, value)) = (!free).then_some(first).flatten() else {
-        return Ok(());
+    at: (u16, u8),
+    k: usize,
+) -> Result<bool, StepError> {
+    let Uses(list, n) = uses(cx, seat, at)?;
+    let Some(&(src, row)) = list.iter().take(n).nth(k) else {
+        return Ok(k == 0);
     };
     let b = cx.batch()?;
     let ev = Event::new(K::LinkSet, b)
-        .with_a(obj.to_u32())
-        .with_b(u32::from(TYPES) | (u32::from(value) << 16));
+        .with_a(src.obj.to_u32())
+        .with_b(u32::from(TYPES) | (u32::from(row) << 16));
     cx.emit_with(&ev, &[])?;
-    Ok(())
+    Ok(true)
 }

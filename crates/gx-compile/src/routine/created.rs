@@ -140,6 +140,7 @@ fn is_creation(e: &Effect) -> bool {
                     | ObjSet::Held
                     | ObjSet::One(ObjRef::Target(_))
                     | ObjSet::Union(_)
+                    | ObjSet::RunWord
             ) || super::results::read(s).is_some_and(|r| r.filter.is_some())
         );
     }

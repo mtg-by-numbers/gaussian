@@ -51,14 +51,15 @@ fn write_known(o: &mut Out, f: &mut For<'_>, k: &str, x: ObjRef) -> bool {
 /// the deciding seat sees them (CR 101.4b: a player knows the choices made
 /// by the previous players when making their choice). Each is an object
 /// reference, with its `"card"` only where the seat may know it (CR 101.4a:
-/// a pick left face down stays face down). Absent when the decision is no
+/// a pick left face down stays face down), and `"votes"`, how many it has, where
+/// the picks are votes (CR 701.38a). Absent when the decision is no
 /// APNAP round over objects; present, and empty, for the first seat of one.
 /// Cost: one frame read, and one byte test per slot of the pick set.
 fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
     if super::is_viewer(f.seat) {
         return;
     }
-    let mut slots: Vec<u16> = Vec::new();
+    let (mut slots, mut votes): (Vec<u16>, Vec<(u16, u32)>) = (Vec::new(), Vec::new());
     {
         let r = EmitStore::regions(f.g);
         let Some(fr) = gx_core::control::frame_at(r.frames, r.control.used, p.decision.frame)
@@ -66,8 +67,11 @@ fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
             return;
         };
         let at = usize::from(fr.at);
-        let seen = seat_view::round_picks(r.frames, at, r.slots, f.seat, N, |slot, _| {
-            slots.push(slot as u16)
+        let seen = seat_view::round_picks(r.frames, at, r.slots, f.seat, N, |slot, _, n| {
+            slots.push(slot as u16);
+            if n > 0 {
+                votes.push((slot as u16, n));
+            }
         });
         if seen.is_none() {
             return;
@@ -79,9 +83,25 @@ fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
     for slot in slots {
         o.obj();
         object(o, f, usize::from(slot));
+        if let Some((_, n)) = votes.iter().find(|v| v.0 == slot) {
+            o.int("votes", i64::from(*n));
+        }
         o.end_obj();
     }
     o.end_arr();
+}
+
+/// Writes `"votes"`, how many votes each option has so far, in the order of their `"n"`, where the decision is a vote
+/// for a word (CR 701.38b, 101.4b). Absent for every other decision. Cost: one frame read.
+fn write_votes(o: &mut Out, f: &mut For<'_>, p: &Posed) {
+    let r = EmitStore::regions(f.g);
+    let Some(fr) = gx_core::control::frame_at(r.frames, r.control.used, p.decision.frame) else {
+        return;
+    };
+    let at = usize::from(fr.at);
+    if let Some(votes) = seat_view::word_votes(r.frames, at, p.codes.len()) {
+        o.ints("votes", votes.map(i64::from));
+    }
 }
 
 /// Writes `"operand"`, what a non-object `Choose` option's `"n"` means, so a
@@ -214,6 +234,7 @@ pub fn write_ask(
     }
     write_source(o, f, p);
     write_picked(o, f, p);
+    write_votes(o, f, p);
     write_operand(o, f, p);
     write_about(o, f, prog, p);
     write_bounds(o, f, p);

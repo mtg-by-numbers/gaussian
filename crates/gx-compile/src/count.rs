@@ -17,6 +17,7 @@
 //! | 17 (with 16, 21) | `COUNT_TURN_TALLY`: under `COUNT_CMDR_CASTS`, the controller's this-turn tally whose id is in bits 0..8 (CR 500.4) |
 //! | 9..13 (with 16, 21, not 17) | `COUNT_AMOUNT_SHIFT`: which other amount it is, of players, of the cards exiled with the source, of what is attached to its host, or of the object the part changes ([`amount`]), bits 0..8 its number |
 //! | 9..13 = 15, 0..8 = 4 (with 16, 21) | `of_it::FILTERED`: the permanents that pass the filter beside the static ([`size_filter`]), for a battlefield set no other bit says |
+//! | 9..13 = 15, 0..8 = 5 (with 16, 21) | `of_it::SHARING`: the other creatures with a property in common with the object the part changes; 32..40 the property, 40 "you control" ([`gx_prog::count::sharing_word`]) |
 //! | 23 | `COUNT_UNTAPPED`: the counted objects are untapped (CR 110.5) |
 //! | 24 | `COUNT_OTHER_SOURCE`: the count excludes the effect's source (CR 611.3a) |
 //! | 25 | `COUNT_OTHER_ATTACHED`: the count excludes the object the source is attached to (CR 301.5f, 303.4m) |

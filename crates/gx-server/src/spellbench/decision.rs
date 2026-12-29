@@ -122,6 +122,10 @@ pub(crate) fn write(o: &mut Out, v: Vh<'_, '_>, p: &dyn Program, d: Decision, cs
         if matches!(a.class, class::ACTIVATE | class::MANA) {
             o.uint("ability", a.ability as u64);
         }
+        // The same land with another of the permissions that cover it (CR 601.3).
+        if a.class == class::SPECIAL && a.mode != 0 && act_type(d, m.0, c) == "play_land" {
+            o.uint("permit", a.mode as u64);
+        }
         if a.value >= 0 && !matches!(a.class, class::DONE | class::BLOCK) {
             o.int("value", a.value as i64);
         }

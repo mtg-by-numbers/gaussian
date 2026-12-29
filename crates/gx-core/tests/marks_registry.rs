@@ -321,6 +321,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-prog/src/enter.rs",
+        "0x7FC3",
+        "the link id of the damage a permanent has dealt, which marks::link::HAS_DEALT reads (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/enter.rs",
         "0x7FC0",
         "the link id of the last turns' attackers, which marks::link::LAST_ATTACKS reads (gx-view has no gx-core edge)",
     ),

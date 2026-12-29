@@ -482,7 +482,7 @@ fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::
         Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision | Expect::Winner(None) => {}
         Expect::Picked(ps) => {
             for p in ps {
-                if let dsl::Pick::Card(h) = p {
+                if let dsl::Pick::Card(h, _) = p {
                     used.push(h);
                 }
             }

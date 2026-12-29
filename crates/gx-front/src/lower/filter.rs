@@ -587,6 +587,15 @@ pub fn scope(v: &Value) -> Result<(Zone, Option<PlayerSet>), Refusal> {
     Err("ZoneScope::?".into())
 }
 
+/// Whether `f` asks that the object is not on the battlefield.
+pub(super) fn off_field(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(all) => all.iter().any(off_field),
+        Filter::Not(z) => **z == Filter::Zone(Zone::Battlefield),
+        _ => false,
+    }
+}
+
 /// The filter that matches nothing (`Not(Any)`).
 fn nothing() -> Filter {
     Filter::Not(Box::new(Filter::Any))

@@ -8,12 +8,9 @@ use super::super::Walk;
 use crate::ce::linked;
 use crate::chars::scope::board::Board;
 use crate::chars::values::Values;
-use crate::chars::{
-    ChEntry, ch_flag, creature_types_of, field, has_subtype, party, sig, sig_of, subtypes,
-};
+use crate::chars::{ChEntry, field, has_subtype, party, shared, sig, sig_of};
 use crate::derive;
 use gx_prog::count::{COUNT_OPPONENTS, amount, amount_each, amount_of, counts_filter, of_it};
-use gx_prog::filter::host_ref::share_type;
 use gx_prog::filter::values;
 use gx_prog::subtype_kinds::ty::CREATURE;
 use gx_state::store::d06_layers::CeEntry;
@@ -52,10 +49,11 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// The amount the word `arg` names for the object `it` the part changes ([`amount_each`]).
+    /// The amount the word `arg` names for the object `it` the part changes ([`amount_each`]), `ctl` the
+    /// controller of the part's effect.
     #[cold]
     #[inline(never)]
-    pub(super) fn amount_of_it(&self, arg: u64, it: usize) -> i32 {
+    pub(super) fn amount_of_it(&self, arg: u64, ctl: u8, it: usize) -> i32 {
         let id = arg as u8;
         if amount_of(arg) == amount::COUNTERS_ON_IT {
             return self.counters_on(id, it);
@@ -69,23 +67,25 @@ impl Walk<'_, '_> {
                 v.add(self.prog, &own, false)
                     .map_or(0, |()| v.number().min(10) as i32)
             }
-            of_it::SHARING_TYPE => {
-                let types = |e: &ChEntry| {
-                    let all = e.flags & ch_flag::ALL_CREATURE_TYPES != 0;
-                    creature_types_of(self.prog, subtypes(self.prog, e), all)
-                };
-                let its = types(&own);
-                self.count_if(CREATURE, 0, 0, |w, si| {
-                    let itself = si == it && !gx_state::mutant::on("sharing-size-counts-itself");
-                    !itself && share_type(&types(w), &its)
-                })
-            }
+            of_it::SHARING_TYPE | of_it::SHARING => self.sharing(arg, ctl, (it, &own)),
             of_it::MANA_VALUE => i32::from(own.mana_value),
             of_it::COLOURS => {
                 (field(sig_of(&own), sig::COLOURS, 8) as u8 & 0x1F).count_ones() as i32
             }
             _ => 0,
         }
+    }
+
+    /// The creatures that share a property with `own`, the object in slot `it`, itself left out (CR
+    /// 109.3, 201.2a, 205.3m): `arg` says which property and whose ([`gx_prog::count::sharing_word`]).
+    fn sharing(&self, arg: u64, ctl: u8, (it, own): (usize, &ChEntry)) -> i32 {
+        let (property, yours) = gx_prog::count::sharing_of(arg);
+        // Engine point (CR 109.4): wrong, everybody's creatures count.
+        let yours = yours && !gx_state::mutant::on("sharing-size-any-controller");
+        self.count_if(CREATURE, yours.into(), ctl, |w, si| {
+            let itself = si == it && !gx_state::mutant::on("sharing-size-counts-itself");
+            !itself && shared::in_common(self.prog, property, own, w)
+        })
     }
 
     /// The permanents that pass the filter beside `e`'s static, or what they add together, counted as a condition counts them

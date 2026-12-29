@@ -139,6 +139,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
 fn plain_refusal(f: &Filter) -> &'static str {
     match f {
         Filter::Subtype(_) => "subtype",
+        // CR 120.2a: the program scope reads the mark of the damage it dealt (`program_scope`).
+        Filter::HasDealtDamage { .. } => "has dealt damage",
         Filter::Supertype(_) => "supertype",
         Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => "colour",
         Filter::Owner(_) => "owner",

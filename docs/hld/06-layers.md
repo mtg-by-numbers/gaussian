@@ -696,6 +696,11 @@ lookup per walk and each slot in R one filter test (at most four clause compares
 a subtype atom adds one program lookup). `ce/delta.rs` needs nothing: a static
 that is not self-scoped already reaches the whole battlefield.
 
+A filter that names zones off the battlefield ("creature cards you own that aren't on the battlefield",
+`gx-ir`'s `Scope::Elsewhere`) also reaches the cards there, hidden ones included (CR 109.2a, 611.3a): when such an
+entry comes or goes the seed takes the zones its filter lets through (`chars::scope::off_zones`), and one that stays
+costs nothing for them.
+
 #### Timestamps (613.7)
 
 The store header holds a u32 stamp counter. `emit`
@@ -899,9 +904,12 @@ which that bit already pulls. The types are folded by `chars::sig::type_bits`, a
 `COUNT_DISTINCT` folds them: a card with two types counts both, a split card the types of both halves. "At
 most `n`" of the hand or life is the negation of "at least `n + 1`"; "drawn two or more cards this turn" is
 `TurnHistory(Draws, 2)`. "Seven or more cards in exile" (`ExileAtLeast`, `EXILE_AT_LEAST`, CR 406.1) is the same
-gate over the cards of every player in exile, face-down ones too, and wakes with the same bit. "Four or more card
+gate over the cards of every player in exile, face-down ones too, and wakes with the same bit; a filter beside the
+row counts only the cards it accepts ("a card you own in exile that has an Adventure"). "No cards in your library" is
+the negation of `LibraryAtLeast(1)` (`LIBRARY_AT_LEAST`, CR 401.3), of the same bit. "Four or more card
 types among cards exiled with this creature" (`LinkedTypes`, CR 607.2a) is `LINKED_CREATURE_CARD` with the number
-of card types in its argument: it folds the types of the source's linked cards.
+of card types in its argument: it folds the types of the source's linked cards. "Three or more cards exiled with this creature"
+(`LinkedAtLeast`) is the same row with the flag `CARDS_THEMSELVES`, which counts the cards.
 
 The first four read a designation, which the `ce` stamp already covers. The codes from
 `static_cond::DYNAMIC` on read board state. A program whose statics use one sets

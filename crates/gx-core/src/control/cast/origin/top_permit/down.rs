@@ -178,6 +178,22 @@ pub(super) fn entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     costmods::as_spell(cx, seat, (slot, 0), Some(profile))
 }
 
+/// The spell that `card` cast face down by `seat` would be, for the rule `src`: its derived entry `entry` when an
+/// effect reaches it, else the face-down profile (CR 708.4).
+fn down_spell(
+    prog: &dyn Program,
+    seat: u8,
+    (card, entry): (u16, Option<ChEntry>),
+    src: &Src,
+) -> gx_prog::filter::Candidate {
+    if entry.is_some() {
+        let filter = &src.rule(prog).filter;
+        return costmods::filter_candidate(prog, seat, (card, 0), entry, filter);
+    }
+    let profile = Some(prog.face_down_profile(card));
+    costmods::face_candidate(prog, seat, (card, 0), profile, None, false, false)
+}
+
 /// Whether the face-down spell of `card`, with its entry if it has one ([`entry`]), passes the
 /// filter of `src`.
 fn passes_down<G: EmitStore + ?Sized>(
@@ -187,11 +203,7 @@ fn passes_down<G: EmitStore + ?Sized>(
     (card, entry): (u16, Option<ChEntry>),
     src: &Src,
 ) -> bool {
-    if entry.is_some() {
-        return passes(prog, g, seat, card, entry, src);
-    }
-    let profile = Some(prog.face_down_profile(card));
-    let spell = costmods::face_candidate(prog, seat, (card, 0), profile, None, false, false);
+    let spell = down_spell(prog, seat, (card, entry), src);
     passes_as(prog, g, seat, spell, src)
 }
 
@@ -201,13 +213,16 @@ pub(super) fn covers<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     seat: u8,
-    (card, entry): (u16, Option<ChEntry>),
+    (slot, card, entry): (u16, u16, Option<ChEntry>),
     src: &Src,
 ) -> bool {
     if reads_printed() {
         return passes(prog, g, seat, card, None, src);
     }
-    passes_down(prog, g, seat, (card, entry), src)
+    let mut spell = down_spell(prog, seat, (card, entry), src);
+    let filter = &src.rule(prog).filter;
+    crate::facts::fill_turn_history(&mut spell, filter, &g.regions(), usize::from(slot));
+    passes_as(prog, g, seat, spell, src)
 }
 
 /// Pushes the face-down casts of the card `(slot, card)` of `seat`'s graveyard,

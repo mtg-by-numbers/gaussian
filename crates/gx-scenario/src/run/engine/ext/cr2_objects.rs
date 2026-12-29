@@ -8,6 +8,7 @@ use super::super::{Bound, Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, Expect, ExtFact, Verb};
 use crate::run::Refusal;
 use gx_core::control::land;
+use gx_core::legal::operand::{self, decode};
 use gx_core::legal::{class, code};
 use gx_prog::op::Opcode;
 use gx_state::store::ObjRef;
@@ -116,6 +117,17 @@ fn observe_playable<G: Layout>(g: &mut Game<G>, want: bool, args: &[Arg]) -> Obs
             Ok(face) => g.playable(h, face, want),
             Err(_) => Observed::Differs(format!("face {n}")),
         },
+        // CR 601.3: with use N of the permissions that cover it, counted from 0.
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(n @ 1..=31)] if w == "use" => {
+            // An encoded action, a search edge and the wire read the use from the decoded action.
+            let act = land::with_use(0, *n as u8);
+            match decode(code(class::SPECIAL, land::operand(0, act))) {
+                operand::Action::PlayLand { permit, .. } if i64::from(permit) == *n => {
+                    g.playable(h, act, want)
+                }
+                a => Observed::Differs(format!("told as {a:?}")),
+            }
+        }
         [Arg::Handle(h), Arg::Word(w)] if w == "up" => {
             g.playable(h, land::action::TURN_FACE_UP as u8, want)
         }
@@ -306,13 +318,13 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
             return turn_up(g, h, unlock(w).unwrap_or(0));
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
-        [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {
-            (h, land::action::PLAY_LAND as u8)
+        // The front is `PLAY_LAND`, the back `PLAY_BACK`.
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(n @ (0 | 1))] if w == "face" => (h, *n as u8),
+        // CR 601.3: the player says which permission the play uses up.
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(n @ 1..=31)] if w == "use" => {
+            (h, land::with_use(0, *n as u8))
         }
-        [Arg::Handle(h), Arg::Word(w), Arg::Int(1)] if w == "face" => {
-            (h, land::action::PLAY_BACK as u8)
-        }
-        _ => return Err(refused("play @h [face 0|1]")),
+        _ => return Err(refused("play @h [face 0|1] or play @h use N")),
     };
     // A land on an adventure in exile is played from there (CR 716.3d), a
     // milled one from its graveyard (CR 305.1).

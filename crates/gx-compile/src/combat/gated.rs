@@ -191,6 +191,12 @@ fn state(c: &StaticCond) -> Option<IrCond> {
             let powers = Value::Expr(Box::new(powers));
             IrCond::Compare(powers, Cmp::Ge, Value::Fixed((*n).into()))
         }
+        // CR 102.1: "during turns other than yours".
+        StaticCond::Not(x) if **x == StaticCond::DuringYourTurn => {
+            IrCond::Not(Box::new(IrCond::ActivePlayerIs(PlayerRef::You)))
+        }
+        // CR 702.178a, 702.179e: "max speed".
+        StaticCond::MaxSpeed => IrCond::MaxSpeed(PlayerRef::You),
         StaticCond::YouAreMonarch => IrCond::Holds(SeatDesignation::Monarch, PlayerRef::You),
         StaticCond::TurnHistory(h, n) => {
             let yours = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), *h);

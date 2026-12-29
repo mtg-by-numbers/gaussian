@@ -1,0 +1,62 @@
+# Whether evidence can be collected is asked as the trigger resolves. A real creature (Oracle id
+# 8074afbf-190b-4a24-b939-cc559bdffe38) enters with a graveyard of exactly 4; with the trigger on
+# the stack an opponent exiles a card of it. Nobody is asked and no token is made.
+scenario a-real-trigger-offers-no-evidence-after-an-opponent-exiled-a-card
+cites 701.59b 118.12
+source cr-rule 701.59b
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 8074afbf-190b-4a24-b939-cc559bdffe38
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grave Censer" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+
+[setup]
+card p1 hand "Evidence Stand-in" as @hero
+card p2 battlefield "Grave Censer" as @censer
+card p1 graveyard "Ash Bear" as @two
+card p1 graveyard "Small Elf" as @other
+card p1 graveyard "Small Elf" as @e2
+mana p1 {B}{B}{G}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hero battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @censer
+p2 choose target @e2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @e2 exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @two graveyard
+zone @other graveyard
+tokens p1 0

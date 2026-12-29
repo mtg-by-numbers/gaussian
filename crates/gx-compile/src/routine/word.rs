@@ -755,21 +755,28 @@ fn each_of_word(
 }
 
 /// The loop over the players that word `k` names, `arm` performed on each, when it is a run word of "any target" (CR
-/// 115.4): it stands in the batch of the loop over the objects (CR 608.2f).
+/// 115.4): it stands in the batch of the loop over the objects (CR 608.2f). Any other word that may name a player is refused.
 fn players(
     arm: &Effect,
     (first, k): (u8, usize),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let Some((place, at)) = t.word.as_ref().and_then(|p| p.run) else {
-        return Ok(());
-    };
-    let kind = t.targets.get(usize::from(place)).map(|x| &x.kind);
-    let any = matches!(kind, Some(TargetKind::UpTo(TargetBase::Any, _)));
-    if !any || t.words().get(k).is_none_or(|w| *w != [place]) {
+    let word = t.words().get(k).map_or(&[][..], |w| w);
+    if !word
+        .iter()
+        .any(|&i| super::value::target_may_be_player(i, t.targets))
+    {
         return Ok(());
     }
+    let run = t.word.as_ref().and_then(|p| p.run);
+    let any = |i: u8| {
+        let kind = t.targets.get(usize::from(i)).map(|x| &x.kind);
+        matches!(kind, Some(TargetKind::UpTo(TargetBase::Any, _)))
+    };
+    let Some((_, at)) = run.filter(|&(place, _)| *word == [place] && any(place)) else {
+        return Err("compile:players among the targets of a word".into());
+    };
     let mark = t.next;
     let head = t.pc();
     t.lines.push(String::new());

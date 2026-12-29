@@ -28,8 +28,10 @@
 use super::{Op, PartRow};
 use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::filter::{Filter, Relation};
+use gx_ir::statics::StaticCond;
 use gx_prog::op::spec::chars_field::{self as cf, FieldMask};
 use gx_prog::op::spec::facet as f;
+use gx_prog::static_cond as cond;
 
 /// The characteristics a gate filter may read: final after layer 5.
 const CHARS: FieldMask =
@@ -124,9 +126,13 @@ fn history_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
 
 /// [`f::LINK`] of a filter that asks for a link row of the object it tests which the walk reads and
 /// which wakes it as it is written (`gx-view::derive::dynamic`): the counters put on it this turn (CR
-/// 122.6), its pair (CR 702.95b) and the last turns it attacked in (CR 508.1). Else `0`.
+/// 122.6), its pair (CR 702.95b) the last turns it attacked in (CR 508.1) and the damage it has dealt (CR 120.2a). Else `0`.
 fn link_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
-    if pf.reads_counters_put() || pf.reads_pair() || pf.last_attack().is_some() {
+    if pf.reads_counters_put()
+        || pf.reads_pair()
+        || pf.last_attack().is_some()
+        || pf.has_dealt() != 0
+    {
         f::LINK
     } else {
         0
@@ -159,11 +165,35 @@ fn counted_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     f::TAPPED | f::COUNTERS | worn | mark
 }
 
+/// The condition code and argument of a number of cards in exile, in the controller's library or hand, or
+/// linked to the source; any other condition refuses.
+pub(super) fn cards_cond(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
+    Ok(match *c {
+        // CR 611.3a, 406.1: counted in the walk, by the filter beside the row ([`filter`]).
+        StaticCond::ExileAtLeast { n, .. } => (cond::EXILE_AT_LEAST, (0, n)),
+        // CR 607.2a, 205.2a: the types stand where a creature card has none.
+        StaticCond::LinkedTypes { link, n: n @ 1.. } => {
+            (cond::LINKED_CREATURE_CARD, (n.into(), link))
+        }
+        // CR 607.2a: the same row counts the cards themselves.
+        StaticCond::LinkedAtLeast { link, n } => {
+            let least = cond::CARDS_THEMSELVES | u16::from(n);
+            (cond::LINKED_CREATURE_CARD, (least, link))
+        }
+        // CR 611.3a, 401.3: the number of cards in a library is known to all.
+        StaticCond::LibraryAtLeast(n) => (cond::LIBRARY_AT_LEAST, (0, n)),
+        // CR 611.3a, 402.1: the controller's hand is counted in the walk.
+        StaticCond::HandAtLeast(n) => (cond::HAND_AT_LEAST, (0, n)),
+        // CR 611.3a, 402.3: every player's hand is counted in the walk.
+        StaticCond::MostCardsInHand => (cond::HAND_AT_LEAST, (cond::MORE_THAN_EACH_OPPONENT, 0)),
+        _ => return Err("engine:static cards".into()),
+    })
+}
+
 /// The compiled gate filter of a `ControlsWhere` static (`what` is
-/// "controls where") or a `HostMatches` one ("host matches", the filter the
-/// host passes, CR 611.3a, 303.4) whose parts are `parts`, or its refusal
-/// `engine:static <what> layer` or `engine:static <what> reads` (CR 109.4,
-/// 613.8).
+/// "controls where"), an `ExileAtLeast` one ("exile where", the cards there) or a `HostMatches` one
+/// ("host matches", the filter the host passes, CR 611.3a, 303.4) whose parts are `parts`, or its
+/// refusal `engine:static <what> layer` or `engine:static <what> reads` (CR 109.4, 613.8).
 pub(super) fn filter(
     filter: &Filter,
     parts: &[PartRow],
@@ -183,11 +213,17 @@ pub(super) fn filter(
         filter
     };
     no_common_colour(filter, what)?;
-    let counted = what == "controls where";
-    let fills = [gx_prog::filter::needs::MARK, crate::filter::fills::GATE][usize::from(counted)];
+    let counted = matches!(what, "controls where" | "exile where");
+    let fills = match what {
+        "controls where" => crate::filter::fills::GATE,
+        "exile where" => crate::filter::fills::EXILE_GATE,
+        _ => gx_prog::filter::needs::MARK,
+    };
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
     let moves = match what {
         "controls where" => counted_reads(&pf),
+        // CR 108.3: who owns a card never changes.
+        "exile where" => f::OWNER,
         // CR 110.5, 506.4: the host's own status, which the walk reads again as it moves (`gx-view`
         // `ce::cond::reads_status`).
         "host matches" => history_reads(&pf) | link_reads(&pf) | f::TAPPED | f::COMBAT,
@@ -199,7 +235,8 @@ pub(super) fn filter(
     } else {
         0
     };
-    let reads_ok = pf.chars_reads & !(CHARS | pt) == 0
+    let reads_ok = !pf.reads_abilities_printed()
+        && pf.chars_reads & !(CHARS | pt) == 0
         && pf.self_reads & !(f::ZONE | f::CHARS_BASE | moves) == 0
         && !(counted && pf.reads_turn_history())
         && !pf.reads_combat_defender()

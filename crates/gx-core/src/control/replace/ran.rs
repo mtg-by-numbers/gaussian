@@ -198,14 +198,6 @@ pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
-    // A draw inside a cost or a mana ability: the routine can't run in the middle of a payment yet.
-    let mut under = cx.frame(f.below);
-    while let Some(b) = under {
-        if matches!(b.kind, FrameKind::Cast | FrameKind::Activate) {
-            return Err(StepError::Unbuilt(b.kind));
-        }
-        under = cx.frame(b.below);
-    }
     let ev = super::cursor_event(cx.g, f)
         .filter(|e| drawn::runs(core::slice::from_ref(e), 0))
         .ok_or(StepError::BadFrame(f.at))?;

@@ -74,4 +74,6 @@ pub struct CostMod {
     /// A reduction that lowers coloured mana only (CR 601.2f, 118.7): what
     /// is past the coloured mana of the cost is lost, not taken from generic.
     pub coloured_only: bool,
+    /// It changes the cost only while this holds (CR 611.3a, 601.2f): "during your turn".
+    pub cond: Option<crate::statics::StaticCond>,
 }

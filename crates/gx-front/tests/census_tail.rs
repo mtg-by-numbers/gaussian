@@ -275,12 +275,12 @@ fn ability_mana(permanents_only: bool) -> FaceRec {
 }
 
 /// CR 106.6 (#6229): mana for the abilities of any source is spent on an
-/// ability from any zone; the restriction says so, and one only for
-/// permanents' abilities is not that use and refuses.
+/// ability from any zone; the restriction says so, and says one only for
+/// permanents' abilities apart.
 #[test]
 fn a_mana_restriction_of_any_source_reads_its_zone() {
     assert_eq!(census_unread(&ability_mana(false)), Vec::<String>::new());
-    assert!(!lowers(&ability_mana(true)));
+    assert_eq!(census_unread(&ability_mana(true)), Vec::<String>::new());
 }
 
 /// An invented creature: as it enters, choose sun or moon, on `event`.

@@ -122,6 +122,7 @@ fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
     if kind(objs) != Some("One") {
         return match kind(objs) {
             Some("Zone") => Ok(Scope::Objects(set(objs)?)),
+            Some("AnyZone") => elsewhere(args(objs)),
             other => Err(format!("ObjectSet::{}", other.unwrap_or("?"))),
         };
     }
@@ -131,6 +132,15 @@ fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
         Some("AttachedTo") if kind(args(r)) == Some("Source") => Ok(Scope::Attached),
         Some("AttachedTo") => Err(shape("attached to another object")),
         other => Err(format!("ObjectRef::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// The cards of every zone but the battlefield that pass `f`, which says so ("that aren't on the
+/// battlefield"); any other set of all zones is refused.
+fn elsewhere(f: &Value) -> Result<Scope, Refusal> {
+    match super::filter::filter(f)? {
+        f if super::filter::off_field(&f) => Ok(Scope::Elsewhere(f)),
+        _ => Err("ObjectSet::AnyZone".into()),
     }
 }
 
@@ -520,11 +530,27 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     if kind(one) != Some("Static") {
         return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
     }
-    let Ability::Static(mut s) = super::ability::ability(one)? else {
-        return Err(shape("conditional then"));
-    };
-    s.cond = Some(cond(c, &s)?);
-    Ok(Ability::Static(s))
+    match super::ability::ability(one)? {
+        Ability::Static(mut s) => {
+            s.cond = Some(cond(c, &s)?);
+            Ok(Ability::Static(s))
+        }
+        // CR 601.2f, 611.3a: "during your turn, spells you cast cost {1} less to cast".
+        Ability::CostMod(mut m) => {
+            m.cond = Some(cond(c, &no_change())?);
+            Ok(Ability::CostMod(m))
+        }
+        _ => Err(shape("conditional then")),
+    }
+}
+
+/// A static that changes nothing: what a condition is read beside when it is no layer's.
+fn no_change() -> StaticAbility {
+    StaticAbility {
+        scope: Scope::This,
+        changes: Vec::new(),
+        cond: None,
+    }
 }
 
 /// Flash that a card itself has while `c` holds (CR 702.8a, 611.3a).
@@ -543,12 +569,7 @@ fn again_when(c: &Value, one: &Value) -> Result<Ability, Refusal> {
     let Ability::TriggersAgain(mut t) = super::again::ability(args(one))? else {
         return Err(shape("conditional then"));
     };
-    let none = StaticAbility {
-        scope: Scope::This,
-        changes: Vec::new(),
-        cond: None,
-    };
-    t.condition = Some(cond(c, &none)?);
+    t.condition = Some(cond(c, &no_change())?);
     Ok(Ability::TriggersAgain(t))
 }
 

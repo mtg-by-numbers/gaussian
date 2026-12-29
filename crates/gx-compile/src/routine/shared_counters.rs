@@ -104,9 +104,23 @@ impl Numbers {
 
 /// The votes for objects, one number each (CR 701.38a): a player votes in every pass of a loop over the seats.
 impl Numbers {
-    /// No votes yet; at most eight players vote once each, and a number has room for 31.
+    /// No votes yet; at most eight players vote once each, and a number has room for 31. The registers are
+    /// side by side up to the last, for [`Self::told`].
     pub(in crate::routine) fn votes(t: &mut Text<'_>) -> Result<Self, Refusal> {
-        Self::new(t)
+        let all = Self::new(t)?;
+        if all
+            .0
+            .first()
+            .is_none_or(|&first| !(first..MAX_SET).eq(all.0.iter().copied()))
+        {
+            return Err("engine:votes beside a set register".into());
+        }
+        Ok(all)
+    }
+
+    /// `mode` of the pick that is a vote: its player is told the votes so far (CR 101.4b).
+    pub(in crate::routine) fn told(&self, mode: u8) -> u8 {
+        choose_hand::counted(mode, self.0.first().copied().unwrap_or(0))
     }
 
     /// One more vote for each object of set register `s`.

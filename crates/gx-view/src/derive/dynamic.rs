@@ -28,6 +28,7 @@ use super::{
     Work, closure, dependents, refresh_closure, sealed, set_view_generation, stamp, takeable_fresh,
 };
 use crate::ce::head::dyn_code;
+use gx_prog::side;
 use gx_prog::static_cond::{Reads, TALLIES};
 use gx_state::event::DerivedRegions;
 use gx_state::event::facet::{self, FacetSet};
@@ -252,13 +253,16 @@ fn link_moved(dr: &DerivedRegions<'_>, f: &Facts<'_>, prog: &dyn Program, codes:
 /// Whether a condition or a scope recorded in `codes` may read a link row of slot `si`: the rows
 /// of a card in exile (CR 607.2a), or the mark of the counters put on a permanent this turn (CR
 /// 122.6), which goes after the turn's tallies do (`gx-core::control::turn`), or a pair of creatures
-/// (CR 702.95b).
+/// (CR 702.95b), or the damage a permanent has dealt (CR 120.2a): the first combat damage of one that dealt other
+/// damage before in the turn moves no tally.
 fn link_read(f: &Facts<'_>, prog: &dyn Program, codes: u16, si: usize) -> bool {
     codes & dyn_code::LINKED_CREATURE_CARD != 0 && crate::ce::link_owner(f, prog, si)
         || codes & dyn_code::TURN_HISTORY != 0
             && (prog.reads_counters_put()
                 && !gx_state::mutant::on("static-counters-put-not-rewalked")
-                || prog.reads_pairs() && !gx_state::mutant::on("static-pair-not-rewalked"))
+                || prog.reads_pairs() && !gx_state::mutant::on("static-pair-not-rewalked")
+                || prog.side_flags() & side::flag(side::HAS_DEALT) != 0
+                    && !gx_state::mutant::on("has-dealt-not-rewalked"))
             && (f.slots.get(si)).is_none_or(|s| s.zone == gx_state::zone::battlefield(f.n))
 }
 

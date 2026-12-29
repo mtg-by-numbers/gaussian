@@ -455,7 +455,7 @@ pub(super) fn abilities<'a>(
             Ability::Static(s) => layer_static(s, st, row, granted)?,
             Ability::Enter(x) => entry(x, st, row, granted)?,
             Ability::Anchored { word, ability } => anchored(*word, ability, st, row, &mut trig)?,
-            Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
+            Ability::CostMod(x) => crate::costred::of_face(x, st, row)?,
             Ability::Casting(x) => crate::casting::of_face(x, c.cost.as_ref(), st, row)?,
             // CR 113.6b, 604.2, 903.6: a static of a graveyard, or a cost change of the command zone.
             Ability::Scoped(x) if matches!(x.ability, Ability::Static(_) | Ability::CostMod(_)) => {

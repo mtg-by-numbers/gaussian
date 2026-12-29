@@ -223,6 +223,7 @@ fn a_cost_modifier_over_spells_cast_from_a_zone_reads_the_cast_zone() {
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         }))],
         ..Card::default()
     };

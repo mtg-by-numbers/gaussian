@@ -104,6 +104,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     OWN_ENTRY,
     COUNTERS_PUT,
     LAST_ATTACKS,
+    HAS_DEALT,
     READ_AHEAD,
     PLAY_PERMIT,
     PERMIT_TYPES,

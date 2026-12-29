@@ -235,6 +235,11 @@ fn fill_pair<B: ?Sized>(
         let seats = (hot.trailing_zeros() as u8, you);
         c.worn |= gx_view::chars::last_attack::bit(links, cand, of, seats);
     }
+    // CR 120.2a.
+    if f.has_dealt() != 0 {
+        c.worn |=
+            gx_view::chars::last_attack::dealt((&*r.links, &*r.links_free), cand, f.has_dealt());
+    }
 }
 
 /// Fills the bit of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that says whether

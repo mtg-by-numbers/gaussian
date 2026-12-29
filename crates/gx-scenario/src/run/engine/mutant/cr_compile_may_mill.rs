@@ -51,6 +51,8 @@ group! {
     ExileWhileYouMayUnasked,
     /// "Each player who owns a spell cast this way" is nobody (wrong, CR 608.2c).
     SpellsCastThisWayForgotten,
+    /// Every spell on the stack counts as cast this way (wrong, CR 608.2c).
+    SpellsCastThisWayAreTheStack,
     /// "Mill four cards. When you do" makes its trigger for a mill of fewer (wrong, CR 603.12,
     /// 701.17b).
     ReflexiveAfterAPart,
@@ -237,6 +239,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[OF_EACH, OF_ONE],
     ),
     (
+        M::SpellsCastThisWayAreTheStack,
+        &["406.1"],
+        &["a-real-ruler-counts-no-spell-that-was-on-the-stack-before"],
+    ),
+    (
         M::ReflexiveAfterAPart,
         &["603.3d"],
         &[SHORT_MILL, SHORT_DRAW],
@@ -280,6 +287,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::play_shown",
     ),
     (
+        M::SpellsCastThisWayAreTheStack,
+        "gx-compile::routine::play_shown",
+    ),
+    (
         M::ReflexiveAfterAPart,
         "gx-compile::routine::reflexive_counter",
     ),
@@ -305,6 +316,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExileWhileYouMayOnce => "exile-while-you-may-once",
         M::ExileWhileYouMayUnasked => "exile-while-you-may-unasked",
         M::SpellsCastThisWayForgotten => "spells-cast-this-way-forgotten",
+        M::SpellsCastThisWayAreTheStack => "spells-cast-this-way-are-the-stack",
         M::ReflexiveAfterAPart => "reflexive-after-a-part",
     }
 }

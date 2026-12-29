@@ -702,6 +702,19 @@ pub fn fill_family(
         return;
     }
     super::abilities::fill(c, f, prog, e, super::abilities::Given::Pool(spill));
+    fill_families(c, f, spill, prog, e);
+}
+
+/// Fills `c.family` alone: [`fill_family`] in the layer walk, which fills the abilities by its own
+/// records. A scope asks for no family (`gx-compile::filter::family`), a count of cards in exile may.
+#[inline]
+pub(super) fn fill_families(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    spill: &[u8],
+    prog: &dyn Program,
+    e: &ChEntry,
+) {
     if f.reads_family() && !gx_state::mutant::on("family-filter-reads-nothing") {
         let face = copy_val::face(e.copy);
         // CR 113.10, 613.1f: a keyword it has now, whether printed or given.

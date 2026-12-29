@@ -69,6 +69,19 @@ group! {
     /// `limited-permit-never-burned` in
     /// `gx-core::control::cast::origin::top_permit::each_turn`.
     LimitedNeverBurned,
+    /// A once-each-turn permission does not know how a card came to the graveyard (CR 404.1). Engine point
+    /// `limited-permit-forgets-the-arrival` in `gx-core::control::cast::origin::top_permit`.
+    LimitedForgetsTheArrival,
+    /// Its one use is spent on a spell and a land may still be played (CR 601.3). Engine point
+    /// `limited-land-after-its-use` in `gx-core::control::cast::origin::top_permit::lands`.
+    LimitedLandAfterItsUse,
+    /// A land that two permissions cover uses up the first, and the player is not asked (CR 601.3). Engine
+    /// point `land-permission-not-asked` in `gx-core::control::cast::origin::top_permit::lands`.
+    LandPermissionNotAsked,
+    /// The plays of a land that two permissions cover are told as one: an encoded action, a search edge and
+    /// the wire have the same for both (CR 601.3). Engine point `land-permissions-told-as-one` in
+    /// `gx-core::legal::operand`.
+    LandPermissionsToldAsOne,
     /// Where permissions that differ cover one card the first is used and the
     /// player is not asked (CR 601.2a). Engine point `permission-not-asked` in
     /// `gx-core::control::cast::origin::top_permit::each_turn`.
@@ -110,6 +123,9 @@ group! {
     /// An effect that permits a cast from a graveyard offers the aftermath half alone (CR 709.3,
     /// 702.127a). Engine point `aftermath-hides-the-first-half`.
     AftermathHidesTheFirstHalf,
+    /// A land card with an Adventure is never cast by a permission over cards in exile or a graveyard (CR
+    /// 716.3 broken). Engine point `land-hides-its-adventure`.
+    LandHidesItsAdventure,
     /// "You may play cards exiled with this" lets its player play every card in exile (CR 607.2a broken).
     ExileRuleIgnoresLink,
     /// A permission over the cards in exile with a counter covers those without one (CR 611.3a broken).
@@ -146,6 +162,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaRiderFirstRow, "mana-rider-first-row"),
     (M::TopSkipsFlex, "permit-top-skips-flex"),
     (M::LimitedNeverBurned, "limited-permit-never-burned"),
+    (M::LimitedForgetsTheArrival, "limited-permit-forgets-the-arrival"),
+    (M::LimitedLandAfterItsUse, "limited-land-after-its-use"),
+    (M::LandPermissionNotAsked, "land-permission-not-asked"),
+    (M::LandPermissionsToldAsOne, "land-permissions-told-as-one"),
     (M::LimitedAnyTurn, "limited-permit-any-turn"),
     (M::PermissionNotAsked, "permission-not-asked"),
     (M::UnlimitedBurned, "unlimited-permit-burned"),
@@ -157,6 +177,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FreeCastTakesASecondCost, "free-cast-takes-a-second-cost"),
     (M::GraveTypeListsPrintedFace, "grave-type-lists-the-printed-face"),
     (M::AftermathHidesTheFirstHalf, "aftermath-hides-the-first-half"),
+    (M::LandHidesItsAdventure, "land-hides-its-adventure"),
     (M::ExileRuleIgnoresLink, "exile-rule-ignores-link"),
     (M::ExileRuleIgnoresFilter, "exile-rule-ignores-filter"),
     (M::ExileRuleAnyTurn, "exile-rule-any-turn"),
@@ -293,6 +314,35 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-hybrid-symbol-is-still-paid-with-mana-of-any-type-from-the-top"],
     ),
     (
+        M::LimitedForgetsTheArrival,
+        &["611.3d", "601.1a"],
+        &[
+            "a-real-permission-for-creature-cards-put-into-the-graveyard-this-turn-but-not-from-the-battlefield",
+            "a-real-permission-for-a-milled-card-is-one-use-for-a-land-or-a-spell",
+        ],
+    ),
+    (
+        M::LimitedLandAfterItsUse,
+        &["601.1a"],
+        &["a-real-permission-for-a-milled-card-spent-on-a-spell-plays-no-land"],
+    ),
+    (
+        M::LandPermissionsToldAsOne,
+        &["601.1a"],
+        &[
+            "a-real-player-uses-up-the-permission-for-milled-cards-with-a-land",
+            "a-real-player-uses-up-the-land-of-the-other-permission-and-keeps-that-for-milled-cards",
+        ],
+    ),
+    (
+        M::LandPermissionNotAsked,
+        &["601.1a"],
+        &[
+            "a-real-player-uses-up-the-permission-for-milled-cards-with-a-land",
+            "a-real-player-uses-up-the-land-of-the-other-permission-and-keeps-that-for-milled-cards",
+        ],
+    ),
+    (
         M::LimitedNeverBurned,
         &["601.3"],
         &[
@@ -403,6 +453,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::LandHidesItsAdventure,
+        &["601.3e"],
+        &["a-real-land-is-cast-as-its-adventure-by-an-effect-that-lets-spells-be-cast"],
+    ),
+    (
         M::AftermathHidesTheFirstHalf,
         &["601.3e", "702.127a"],
         &[
@@ -431,6 +486,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ManaRiderFirstRow, "gx-core::mana::rider"),
     (M::TopSkipsFlex, "gx-core::control::cast::origin"),
     (M::LimitedNeverBurned, "gx-core::control::cast::origin"),
+    (M::LimitedForgetsTheArrival, "gx-core::control::cast::origin::top_permit"),
+    (M::LimitedLandAfterItsUse, "gx-core::control::cast::origin::top_permit::lands"),
+    (M::LandPermissionNotAsked, "gx-core::control::cast::origin::top_permit::lands"),
+    (M::LandPermissionsToldAsOne, "gx-core::legal::operand"),
     (M::LimitedAnyTurn, "gx-core::control::cast::origin"),
     (M::PermissionNotAsked, "gx-core::control::cast::origin"),
     (M::AnyColourPaysColourless, "gx-core::control::cast::origin"),
@@ -441,6 +500,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FreeCastTakesASecondCost, "gx-core::control::cast::origin"),
     (M::GraveTypeListsPrintedFace, "gx-core::control::cast::origin"),
     (M::AftermathHidesTheFirstHalf, "gx-core::control::cast::faces"),
+    (M::LandHidesItsAdventure, "gx-core::control::cast::origin::faced"),
     (M::ExileRuleIgnoresLink, "gx-core::control::cast::origin::exile_rule"),
     (M::ExileRuleIgnoresFilter, "gx-core::control::cast::origin::exile_rule"),
     (M::ExileRuleAnyTurn, "gx-core::control::cast::origin::exile_rule"),

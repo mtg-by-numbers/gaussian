@@ -176,6 +176,7 @@ impl Cx<'_, '_> {
             let links = (facts.links, facts.links_free);
             c.worn |= super::last_attack::bit(links, obj, of, (w.controller(), you));
         }
+        c.worn |= self.dealt(f, obj);
         let mut cx = FilterCx {
             controller: you,
             source: e.src,
@@ -236,6 +237,15 @@ impl Cx<'_, '_> {
         pf::test(f, &c, &cx)
     }
 
+    /// The [`pf::atom::worn`] bit of the damage the object `obj` has dealt, where `f` asks (CR 120.2a, 611.3a).
+    #[inline]
+    fn dealt(&self, f: &pf::Filter, obj: u32) -> u8 {
+        match f.has_dealt() {
+            0 => 0,
+            of => super::last_attack::dealt((self.f.links, self.f.links_free), obj, of),
+        }
+    }
+
     /// The [`gx_prog::filter::atom::seat_history`] bits of the counters put on the object `obj`
     /// this turn, said of `you` (CR 122.6, 611.3a). The mark moves the walk by
     /// `derive::dynamic`'s `link_moved`.
@@ -268,29 +278,44 @@ pub(super) fn reaches_zones(pf: Option<&pf::Filter>) -> bool {
         && !gx_state::mutant::on("static-zone-scope-battlefield-only")
 }
 
-/// The slots of the graveyards and the stack: what a scope that names one of those zones
-/// ([`reaches_zones`]) can reach beside the battlefield (CR 611.3a; the compiler refuses a static
-/// scope in any other zone).
-pub(crate) fn off_field<'a>(f: &Facts<'a>) -> impl Iterator<Item = usize> + use<'a> {
+/// The slots of the zones `of` ([`zone_bit`]) off the battlefield: what a scope that names them
+/// ([`off_zones`]) can reach beside it (CR 611.3a).
+pub(crate) fn off_field<'a>(f: &Facts<'a>, of: u8) -> impl Iterator<Item = usize> + use<'a> {
     let (order, zones, index, n) = (f.order, f.zones, f.index, f.n);
-    (0..n)
-        .map(zone::graveyard)
-        .chain([zone::stack(n)])
+    (0..=zone::command(n))
+        .filter(move |&z| ce::zone_bit_of(z, n) & of & !zone_bit::BATTLEFIELD != 0)
         .flat_map(move |z| zone::segment(order, zones, index, z))
         .map(|&si| usize::from(si))
 }
 
-/// Whether a walk that widens takes the [`off_field`] slots for the scope of entry `i` too: a static's
-/// filter names one of those zones. Engine point (wrong): such a slot keeps the entry it had while the
+/// The zones off the battlefield that a part's program filter lets through, 0 for one that names no
+/// zone ([`reaches_zones`]).
+pub(crate) fn off_zones(pf: Option<&pf::Filter>) -> u8 {
+    use zone_bit::{COMMAND, EXILE, GRAVEYARD, HAND, LIBRARY, STACK};
+    let Some(f) = pf.filter(|_| reaches_zones(pf)) else {
+        return 0;
+    };
+    // Engine point (CR 109.2a): wrong, a card in a library or a hand keeps the entry it had.
+    let hidden = !gx_state::mutant::on("zone-scope-skips-hidden-cards");
+    [LIBRARY, HAND, GRAVEYARD, STACK, EXILE, COMMAND]
+        .into_iter()
+        .filter(|&z| f.admits_zone(z) && (hidden || z & (LIBRARY | HAND) == 0))
+        .fold(0, |w, z| w | z)
+}
+
+/// The zones whose [`off_field`] slots a walk that widens takes for the scope of entry `i` too: those that
+/// a static's filter names. Engine point (wrong): such a slot keeps the entry it had while the
 /// battlefield is walked again.
-pub(super) fn widens_off_field(prog: &dyn Program, ents: &[u8], i: usize) -> bool {
+pub(super) fn widens_off_field(prog: &dyn Program, ents: &[u8], i: usize) -> u8 {
     use gx_prog::side::{ZONE_SCOPE, flag};
     if prog.side_flags() & flag(ZONE_SCOPE) == 0 || ce::record_at(ents, i) != NO_RECORD {
-        return false;
+        return 0;
     }
     let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-    reaches_zones(prog.part_filter(e.routine, e.part))
-        && !gx_state::mutant::on("zone-scope-not-walked-again")
+    if gx_state::mutant::on("zone-scope-not-walked-again") {
+        return 0;
+    }
+    off_zones(prog.part_filter(e.routine, e.part))
 }
 
 impl Walk<'_, '_> {

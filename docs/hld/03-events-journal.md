@@ -923,6 +923,11 @@ The cost of the links choice is a linear scan of used rows on read, which is why
 <li><b>Store</b><span>the seat's history row, u16 x 64; the draw's move event adds 1</span></li>
 </ol><figcaption>"The first time you draw this turn" compiles to a read of one counter in the seat's history row.</figcaption></figure>
 
+Whether a permanent has dealt damage at all, or combat damage, since it became the object it is (CR 120.2a, 510.2, 400.7) is
+one link row on it (`HAS_DEALT`, 0x7FC3), staged behind the damage row in the same batch by `gx-core::replace::has_dealt` and only
+for a program that asks (side flag 16); the filter atom `HAS_DEALT` reads it. It goes when the permanent does, not at a turn's
+end, and a full link pool never takes the row of a permanent that is there.
+
 What happened in an earlier turn ("if you lost life last turn", "if you haven't been dealt combat damage since your last turn",
 CR 500.1, 603.4) is one row a program keeps for each seat, `gx-prog::spell::tally::Kept`: over a count of one turn, a
 fixed tally or a watch, either the count of the turn just before (`span::LAST_TURN`) or whether there was any since the seat's own turn

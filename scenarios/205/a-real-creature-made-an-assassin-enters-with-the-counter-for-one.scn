@@ -1,0 +1,59 @@
+# CR 614.12, 611.3a: the creature that enters would be an Assassin on the battlefield, so the effect that puts a counter on
+# an Assassin as it enters applies. The mana for Assassin spells pays for it. A creature card of p2 is none.
+scenario a-real-creature-made-an-assassin-enters-with-the-counter-for-one
+cites 205.3b
+source cr-rule 205.3b
+seats 4
+format commander
+tag enter counter subtype oracle multiplayer
+def "Hidden Teacher" oracle f60b21c1-d192-4a02-9b1f-a08e9e08a84a
+def "Metal Mimic" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+def "Empty Claim" oracle 584b15f2-6ae9-413a-8b8d-9244dbea4878
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Hidden Teacher" as @teacher
+card p1 hand "Metal Mimic" as @mimic
+mana p1 {2}
+card p1 hand "Empty Claim" as @claim
+card p1 battlefield "Green Wood" as @wood
+card p1 hand "Plain Bear" as @bear
+card p1 graveyard "Plain Bear" as @dead
+card p2 graveyard "Plain Bear" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @claim
+p1 choose Assassin
+
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Assassin
+
+[expect]
+offered cast @bear
+subtype @dead Assassin
+not-subtype @theirs Assassin
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+subtype @bear Assassin
+power @bear 3

@@ -66,7 +66,6 @@ files! {
     cda_power_count = "cda_power_count.rs",
     census = "census.rs",
     census_cost_order = "census_cost_order.rs",
-    census_draw_in_payment = "census_draw_in_payment.rs",
     census_exile_batch = "census_exile_batch.rs",
     census_mana_ability_flex = "census_mana_ability_flex.rs",
     census_mech = "census_mech.rs",
