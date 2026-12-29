@@ -41,7 +41,6 @@ events TriggerPend 0
 decision p4 choose
 
 [actions]
-p4 choose yes
 p4 choose target p1
 [expect]
 events TriggerPend 1

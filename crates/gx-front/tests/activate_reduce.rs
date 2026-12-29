@@ -8,10 +8,12 @@ gx_alloc::install!();
 
 use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
-use gx_front::ir::cost::{CostPart, ManaCost};
-use gx_front::ir::effect::{Counter, Effect};
 use gx_front::ir::arith::Expr;
-use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Supertype, Zone};
+use gx_front::ir::cost::{CostPart, ManaCost};
+use gx_front::ir::effect::{Counter, Effect, Mana};
+use gx_front::ir::filter::{
+    CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Supertype, Zone,
+};
 use gx_front::ir::flow::Cond;
 use gx_front::ir::keyword::Keyword;
 use gx_front::ir::value::{Cmp, Value as Num};
@@ -40,6 +42,7 @@ fn you() -> Filter {
 fn less_for_each(of: Vec<Filter>) -> CostPart {
     CostPart::ManaChange {
         more: false,
+        colour: None,
         by: Num::Count(Box::new(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
@@ -50,9 +53,13 @@ fn less_for_each(of: Vec<Filter>) -> CostPart {
 
 /// `n` less while an opponent controls `k` or more permanents that are what `of` says.
 fn less_while(n: i32, k: i32, of: Vec<Filter>) -> CostPart {
-    let all = Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), Filter::AllOf(vec![Filter::Permanent, Filter::AllOf(of)])]);
+    let all = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::AllOf(vec![Filter::Permanent, Filter::AllOf(of)]),
+    ]);
     CostPart::ManaChange {
         more: false,
+        colour: None,
         by: Num::When(
             Box::new(Cond::OpponentCount(all, Cmp::Ge, Num::Fixed(k))),
             Box::new(Num::Fixed(n)),
@@ -138,7 +145,11 @@ fn a_reduction_modifier_lowers_to_a_mana_change() {
         return;
     };
     let got = got.expect("lowers");
-    let want = less_for_each(vec![Filter::Type(CardType::Artifact), you(), Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))]);
+    let want = less_for_each(vec![
+        Filter::Type(CardType::Artifact),
+        you(),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
     assert_eq!(got.len(), 3, "mana, tap, and the reduction last");
     assert!(matches!(&got[0], CostPart::Mana(m) if *m == ManaCost {
         pips: [0, 1, 0, 0, 0, 0],
@@ -149,20 +160,43 @@ fn a_reduction_modifier_lowers_to_a_mana_change() {
     assert_eq!(got[2], want);
 }
 
-/// A colour and two reductions refuse `shape:activation cost modifier`.
+/// CR 118.7c: a colour is kept beside its number, and each reduction is a part of its own; one that does not
+/// spill into generic mana refuses `shape:activation cost modifier`.
 #[test]
-fn an_unsupported_modifier_refuses() {
-    for m in [
-        modifiers(ARTIFACT, "\"Blue\"", "null", false),
-        modifiers(ARTIFACT, "null", "null", true),
-    ] {
-        let Some(got) = judged(&m) else { return };
-        let got = got.expect_err("refuses");
-        assert!(
-            got.contains(&"shape:activation cost modifier".to_owned()),
-            "{got:?}"
-        );
-    }
+fn a_colour_and_two_reductions_lower_to_a_part_each() {
+    let count = |mods: &str| {
+        judged(mods).map(|got| {
+            let parts = got.expect("lowers").into_iter();
+            let of = parts.filter_map(|p| match p {
+                CostPart::ManaChange { colour, .. } => Some(colour),
+                _ => None,
+            });
+            of.collect::<Vec<_>>()
+        })
+    };
+    let blue = modifiers(ARTIFACT, "\"Blue\"", "null", false);
+    let Some(one) = count(&blue) else { return };
+    assert_eq!(one, [Some(Mana::U)]);
+    let two = count(&modifiers(ARTIFACT, "null", "null", true));
+    assert_eq!(two, Some(vec![None, None]));
+    let stays = blue.replace("generic\":true", "generic\":false");
+    let got = judged(&stays).expect("a release").expect_err("refuses");
+    let why = "shape:activation cost modifier".to_owned();
+    assert!(got.contains(&why), "{got:?}");
+}
+
+/// CR 107.3a, 602.5e: "X can't be 0" is a part beside the printed ones, "only as an instant" is a limit and no
+/// part, and a word the reader does not know refuses.
+#[test]
+fn a_modifier_of_one_word_is_read_or_refused() {
+    let word = |w: &str| judged(&format!(r#"[{{"kind":"ActivationRule","args":"{w}"}}]"#));
+    let Some(least) = word("XNotZero") else {
+        return;
+    };
+    assert_eq!(least.expect("lowers").last(), Some(&CostPart::LeastX(1)));
+    let instant = word("AnyTimeOfInstant").expect("a release");
+    assert_eq!(instant.expect("lowers").len(), 2, "mana and tap");
+    assert!(word("CantBeCopied").expect("a release").is_err());
 }
 
 /// Any number is read by the one reader of numbers (CR 601.2f): another player's permanents, twice a
@@ -187,6 +221,7 @@ fn any_number_is_read() {
         twice.expect("lowers")[2],
         CostPart::ManaChange {
             more: false,
+            colour: None,
             by: Num::Expr(Box::new(Expr::Mul(Num::Fixed(2), artifacts))),
         }
     );
@@ -199,6 +234,7 @@ fn any_number_is_read() {
         judged(&up).expect("a release").expect("lowers")[2],
         CostPart::ManaChange {
             more: true,
+            colour: None,
             by: mine(vec![Filter::Type(CardType::Artifact), you(), other]),
         }
     );
@@ -289,11 +325,15 @@ fn a_nonbasic_land_count_lowers_to_a_mana_change_under_a_condition() {
     let got = got.expect("lowers");
     assert_eq!(
         got[2],
-        less_while(4, 4, vec![
-            Filter::Type(CardType::Land),
-            Filter::Not(Box::new(Filter::Supertype(Supertype::Basic))),
-            you(),
-        ])
+        less_while(
+            4,
+            4,
+            vec![
+                Filter::Type(CardType::Land),
+                Filter::Not(Box::new(Filter::Supertype(Supertype::Basic))),
+                you(),
+            ]
+        )
     );
 }
 
@@ -365,7 +405,7 @@ fn a_graveyard_return_with_a_counter_lowers() {
         };
         assert!(matches!(
             &cost.parts[1],
-            CostPart::ManaChange { more: false, by: Num::When(_, n) } if **n == Num::Fixed(4)
+            CostPart::ManaChange { more: false, colour: None, by: Num::When(_, n) } if **n == Num::Fixed(4)
         ));
         assert_eq!(body.effects, [want]);
     }
@@ -466,6 +506,10 @@ fn a_presented_equip_reduction_lowers_to_equip_where_with_reduce_each() {
     assert_eq!(cost.parts.len(), 2, "mana and the reduction");
     assert_eq!(
         cost.parts[1],
-        less_for_each(vec![Filter::Subtype("Equipment".to_owned()), you(), Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))])
+        less_for_each(vec![
+            Filter::Subtype("Equipment".to_owned()),
+            you(),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))
+        ])
     );
 }

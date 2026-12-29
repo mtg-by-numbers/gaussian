@@ -10,12 +10,8 @@ use super::hooks::Hooks;
 
 group! {
     M1pMana;
-    /// Mana for a creature spell of one subtype pays any spell of the
-    /// subtype: a Kindred spell of it too (wrong, CR 106.6). Engine point
-    /// `mana-subtype-creature-ignored` in `gx-core::control::admit`.
-    DragonManaPaysAnyDragonSpell,
     /// Mana for a subtype's spells or its sources' abilities pays no ability
-    /// (wrong, CR 106.6, 602.2b). Engine point `mana-ability-subtype-ignored`
+    /// (wrong, CR 106.6, 602.2b). Engine point `mana-row-pays-no-ability`
     /// in `gx-core::control::admit`.
     SubtypeManaPaysNoAbility,
     /// One mana of any colour, restricted, compiles to its first colour's
@@ -225,11 +221,7 @@ group! {
 
 /// The `gx_state::mutant::on` name each engine point turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (
-        M::DragonManaPaysAnyDragonSpell,
-        "mana-subtype-creature-ignored",
-    ),
-    (M::SubtypeManaPaysNoAbility, "mana-ability-subtype-ignored"),
+    (M::SubtypeManaPaysNoAbility, "mana-row-pays-no-ability"),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
     (
         M::PotentialEachUnitCountsOne,
@@ -341,14 +333,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::DragonManaPaysAnyDragonSpell,
-        &["106.6"],
-        &["a-real-dragon-creature-mana-pays-no-kindred-spell"],
-    ),
-    (
         M::SubtypeManaPaysNoAbility,
         &["106.6"],
-        &["mana-spent-on-a-subtype-spell-or-its-sources-ability"],
+        &[
+            "a-real-camps-mana-pays-party-spells-and-abilities-of-party-permanents",
+            "a-real-chambers-mana-pays-alien-spells-and-abilities-only",
+            "a-real-retreats-mana-pays-outlaw-spells-and-outlaw-cards-of-any-zone",
+            "a-real-sages-mana-pays-a-colourless-spell-and-any-ability",
+            "a-real-temples-mana-pays-colourless-eldrazi-spells-and-permanents-only",
+            "mana-spent-on-a-subtype-spell-or-its-sources-ability",
+        ],
     ),
     (
         M::AnyColourManaWhiteOnly,
@@ -433,12 +427,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AbilityRestrictionIgnoresZone,
         &["106.6"],
-        &["artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand"],
+        &[
+            "a-real-camps-mana-pays-party-spells-and-abilities-of-party-permanents",
+            "a-real-temples-mana-pays-colourless-eldrazi-spells-and-permanents-only",
+            "artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand",
+        ],
     ),
     (
         M::AnyZoneFlagIgnored,
         &["106.6"],
-        &["artifact-ability-mana-of-any-source-pays-cycling-an-artifact-card-in-hand"],
+        &[
+            "a-real-retreats-mana-pays-outlaw-spells-and-outlaw-cards-of-any-zone",
+            "a-real-sages-mana-pays-a-colourless-spell-and-any-ability",
+            "artifact-ability-mana-of-any-source-pays-cycling-an-artifact-card-in-hand",
+        ],
     ),
     (
         M::CoupledFilterTapOnly,
@@ -647,7 +649,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::DragonManaPaysAnyDragonSpell, "gx-core::control::admit"),
     (M::SubtypeManaPaysNoAbility, "gx-core::control::admit"),
     (
         M::AnyColourManaWhiteOnly,
@@ -810,7 +811,7 @@ pub const HOMES: &[(M, &str)] = &[
 /// `gx_compile::toggle`; `None` for an engine point.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
-        M::DragonManaPaysAnyDragonSpell | M::SubtypeManaPaysNoAbility => None,
+        M::SubtypeManaPaysNoAbility => None,
         M::AnyColourManaWhiteOnly => Some("mana-any-colour-first-only"),
         M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
         M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),

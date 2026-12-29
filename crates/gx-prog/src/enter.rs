@@ -190,6 +190,8 @@ pub mod acts {
     pub const GAVE_GIFT: u8 = 29;
     /// The player chose their Ring-bearer (CR 701.54a).
     pub const CHOSE_BEARER: u8 = 30;
+    /// The player collected evidence (CR 701.59a): the engine's own row, as [`SEARCHED`].
+    pub const COLLECTED_EVIDENCE: u8 = 37;
 }
 /// `DESIGNATE seat, DESIGNATE_UNTAP_SKIP, v`: permanents don't untap during `seat`'s next untap step
 /// (CR 502.3, 611.2a): `v` is the mask of their card types, with bit 15 for those of every player.

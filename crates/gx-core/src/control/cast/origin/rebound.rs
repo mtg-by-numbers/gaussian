@@ -143,7 +143,12 @@ fn bought_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Writes the flag fact `id` of the spell `o`.
-fn designate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn designate<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     id: u8,

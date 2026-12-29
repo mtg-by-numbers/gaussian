@@ -1,0 +1,35 @@
+# A real instant (Oracle id 48390b8d-db41-48a5-9bac-316660ab7252) costs {2} less for a blue spell,
+# not for a blue permanent: with a blue creature on the battlefield and a red spell on the stack
+# one mana does not pay for it.
+scenario a-real-denial-does-not-count-a-blue-permanent
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag casting oracle multiplayer
+def "Evidence Stand-in" oracle 48390b8d-db41-48a5-9bac-316660ab7252
+def "Plain Fish" oracle 84122d1e-7657-42fa-8724-c4a3a19729a6
+def "Plain Spark" oracle 1a6e8369-241f-4ddc-b4cd-a974d6b689a7
+
+[setup]
+card p2 battlefield "Plain Fish" as @blue
+card p2 hand "Plain Spark" as @red
+card p1 hand "Evidence Stand-in" as @spell
+mana p2 {R}{R}{R}{R}{R}
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @red
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @red stack
+not-castable @spell

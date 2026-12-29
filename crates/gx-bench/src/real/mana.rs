@@ -1,5 +1,5 @@
 //! `gx-bench::real::mana`: the real-card program's mana with a restriction on how it is spent (CR 106.6)
-//! as `Program::has_restricted_mana` and `Program::mana_subtypes` of
+//! as `Program::has_restricted_mana` and `Program::mana_only` of
 //! [`super::RealBook`] read them.
 //!
 //! One flag, built once with the program from each row's routines (an
@@ -7,8 +7,8 @@
 //! restriction class (the key's low byte, `gx_state::event::mana::class`). The
 //! card-type classes themselves are structural (`gx-compile::routine::mana::class`,
 //! decoded by `gx-core` `control/admit.rs`), so the program holds no table of
-//! them; a subtype class (`64 + k`) needs the list the compile numbered
-//! (`gx_compile::filter::Subtypes::mana_subtypes`), passed in here.
+//! them; any other (`64 + k`) is a row of the table the compile numbered
+//! (`gx_compile::filter::Subtypes::mana_only`), passed in here.
 //!
 //! Cost: built once with the program; a read is one flag.
 
@@ -17,12 +17,13 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::mana;
 
-/// Whether the program has any mana fact, and its subtype classes.
+/// Whether the program has any mana fact, and what its restricted mana may be spent on.
 pub struct RestrictedMana {
     any: bool,
-    /// The program's restricted-mana subtype ids in class order
-    /// (`Program::mana_subtypes`): class `64 + k` is `subtypes[k]`.
-    subtypes: Vec<u16>,
+    /// The rows of what restricted mana may be spent on (`Program::mana_only`): class `64 + k` is `only[k]`.
+    only: Vec<gx_prog::mana_only::Row>,
+    /// Whether one of them may pay for one copy of a card and not for another.
+    apart: bool,
     /// The program's mana riders (`Program::mana_riders`, CR 106.6, 603.7a).
     riders: Vec<gx_prog::mana_rider::Row>,
     /// The rank, from 1, of each creature subtype id, empty when no card adds mana of the
@@ -48,8 +49,8 @@ fn restricted(ops: &[Op], adds: usize, words: &[u32]) -> bool {
 
 impl RestrictedMana {
     /// The mana facts of `rows`: whether any routine adds a restricted unit,
-    /// and the program's subtype classes (`subtypes`).
-    pub fn of(rows: &[Row], subtypes: Vec<u16>) -> Self {
+    /// and what it may be spent on (`only`).
+    pub fn of(rows: &[Row], only: Vec<gx_prog::mana_only::Row>) -> Self {
         let any = rows.iter().any(|r| {
             restricted(&r.ops, r.adds.len(), &r.words)
                 || r.abilities
@@ -88,7 +89,8 @@ impl RestrictedMana {
         }
         Self {
             any,
-            subtypes,
+            apart: only.iter().any(gx_prog::mana_only::Row::tells_copies_apart),
+            only,
             riders,
             ranks: Vec::new(),
         }
@@ -99,7 +101,7 @@ impl RestrictedMana {
     /// names share the last rank ([`mana::MAX_RANK`]): a player may choose one, and then only an
     /// object of every creature type is of it (CR 702.73a). A program of more than 126 named types
     /// (the whole pool, no game's program) leaves the rest unranked, and their mana is a capacity
-    /// stall. At most 26 restricted-mana subtypes beside them, else
+    /// stall. At most 26 rows of restricted mana beside them, else
     /// `compile:chosen mana types`. `mech` names each subtype id's card types and the basic lands.
     pub fn typed(mut self, rows: &[Row], mech: &super::mech::Facts) -> Result<Self, String> {
         let typed = |ops: &[Op], adds: usize, words: &[u32]| {
@@ -122,8 +124,8 @@ impl RestrictedMana {
         if !on {
             return Ok(self);
         }
-        if self.subtypes.len() > gx_core::mana::typed::FIXED_MAX {
-            return Err("compile:chosen mana types: more than 26 restricted subtypes".into());
+        if self.only.len() > gx_core::mana::typed::FIXED_MAX {
+            return Err("compile:chosen mana types: more than 26 restrictions".into());
         }
         self.ranks = vec![0; usize::from(mech.subtype_id_end())];
         let basics = mech.basics();
@@ -172,10 +174,14 @@ impl RestrictedMana {
         &self.riders
     }
 
-    /// The program's restricted-mana subtype ids, class order
-    /// (`Program::mana_subtypes`).
-    pub fn subtypes(&self) -> &[u16] {
-        &self.subtypes
+    /// What the program's restricted mana may be spent on (`Program::mana_only`).
+    pub fn only(&self) -> &[gx_prog::mana_only::Row] {
+        &self.only
+    }
+
+    /// Whether some row may pay for one copy of a card and not for another (`Program::mana_tells_copies_apart`).
+    pub fn tells_copies_apart(&self) -> bool {
+        self.apart
     }
 }
 

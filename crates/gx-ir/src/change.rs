@@ -193,6 +193,8 @@ pub enum Change {
         tapped: bool,
         /// With a finality counter.
         finality: bool,
+        /// None of this, but the spell itself is exiled where it would be put into a graveyard (CR 614.1a).
+        exiled: bool,
     },
     /// Layer 6: has each keyword of a list that an object of a set has (CR 113.10, 613.1f), read anew by
     /// a static ability (CR 611.3a) and once, as it is made, by an effect (CR 611.2c). Appended under

@@ -78,6 +78,9 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::DecidesBlocks
         | Rule::HandSizeBy(_)
         | Rule::HandSizeIs(_)
+        | Rule::ManaBecomes(_)
+        | Rule::RadiationGainsLife
+        | Rule::SurveilMore(_)
         | Rule::KeepsAtZeroLife => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,

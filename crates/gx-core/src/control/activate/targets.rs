@@ -29,10 +29,12 @@ use super::super::cast::candidates::feasible::{joint, x};
 use super::super::cast::candidates::{self, listed, upto};
 use super::super::cast::{chooser, count};
 use super::super::{Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
+use super::costs;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
 
 mod picks;
+pub(super) mod priced;
 
 const OBJ: usize = offset_of!(CastFrame, obj);
 const CURSOR: usize = offset_of!(CastFrame, cursor);
@@ -145,21 +147,28 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::xcost::pays_at(cx, (seat, slot), ab, least, &mut af).unwrap_or(false)
 }
 
-/// The least X that leaves every target of `ab` that reads X a candidate (CR 107.3a, 601.2c), 0 where none
-/// does; `None` where no X does.
+/// The least X its text allows ([`super::xcost::least`]) that leaves every target of `ab` that reads X a
+/// candidate (CR 107.3a, 601.2c); `None` where no X does.
 fn least_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, src): (u8, u32),
     ab: &Ability<'_>,
 ) -> Result<Option<u8>, StepError> {
+    let from = super::xcost::least(ab);
     let spell = Spell {
         x: u8::from(super::xcost::announces(ab)),
         ..ab.effect
     };
     if !x::reads(cx.env.derive.prog, &spell) {
-        return Ok(Some(0));
+        return Ok(Some(from));
     }
-    x::first(cx, &spell, (u16::MAX, seat, src), (false, false))
+    let at = (u16::MAX, seat, src);
+    let first = x::first(cx, &spell, at, (false, false))?;
+    if first.is_none_or(|x| x >= from) {
+        return Ok(first);
+    }
+    let all = x::allowed(cx, &spell, at, u8::MAX)?;
+    Ok((from..=u8::MAX).find(|&x| all.has(x.into())))
 }
 
 /// [`least_of`] ability `ab` of the object in `slot`, which is not begun.
@@ -338,6 +347,9 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if bound == count::Bound::Capped || count::read_capped(cx, &ab.effect, (o, seat, true), i)? {
         return Ok(());
     }
+    if costs::reduce::by_target(&ab) && i == 0 {
+        return priced::offer(cx, f, (seat, src), &ab, sink);
+    }
     listed(cx, ts, (me, true), by_source, |c| {
         sink.push(code(class::CHOOSE, c));
         true
@@ -407,6 +419,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             ab.effect.routine,
             Some((usize::from(i), v)),
         )?
+        || (i == 0 && costs::reduce::by_target(&ab) && !priced::takes(cx, f, (seat, src), &ab, v)?)
     {
         return Err(StepError::OutOfRange);
     }

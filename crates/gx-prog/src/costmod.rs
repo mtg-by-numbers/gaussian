@@ -49,6 +49,15 @@ pub mod flag {
     /// [`super::CostMod::per_counter`] is a kind of counter the caster has, not one on
     /// the source (CR 122.1, 601.2f).
     pub const PER_SEAT_COUNTER: u16 = 1024;
+    /// The pips are multiplied by the tally [`super::CostMod::tally`] of this turn
+    /// (`gx_prog::spell::tally`) of the modifier's controller, of every seat with `EVERY_SEAT`, or
+    /// summed over the other seats with `ANY_OPPONENT` (CR 601.2f, 500.4). Never with
+    /// [`super::CostMod::nth`].
+    pub const PER_TALLY: u16 = 2048;
+    /// The pips are multiplied by the number of the modifier's source: the power of a permanent
+    /// (CR 208.1), or what the effect that gives a player the modifier kept as it was made
+    /// (`gx_prog::player_rule::kept::NUMBER`, CR 608.2h). Less than 0 is 0 (CR 107.1b).
+    pub const PER_NUMBER: u16 = 4096;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
@@ -91,7 +100,7 @@ pub struct CostMod {
     /// [`Self::tally`] counts (CR 601.2f, 601.2i).
     pub nth: u8,
     /// With [`Self::nth`], the tally of the casts (`gx_prog::spell::tally`): a fixed one or a
-    /// watch of edge `CAST`.
+    /// watch of edge `CAST`. With [`flag::PER_TALLY`], the tally that is counted.
     pub tally: u16,
     /// The condition it holds under (CR 611.3a), as the rules about players name theirs
     /// ([`crate::player_rule::gate`]): 0 for none.

@@ -56,6 +56,9 @@ pub const DIED_WATCH: u16 = counters::AT_TRIGGER;
 /// The spells a player can't cast (CR 601.3), asked as each would be on the stack: its face, and what
 /// was chosen for the permanent with the ban (CR 607.2).
 pub const CAST_BAN: u16 = family::AT_TRIGGER | needs::CHOSEN;
+/// The spells and the sources that restricted mana may be spent on (CR 106.6): the face and the abilities of
+/// each as it is paid for.
+pub const MANA_ONLY: u16 = family::AT_TRIGGER;
 /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
 /// each object's counters are read ("modified", CR 700.9), and whom it attacks (CR 508.1b).
 pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER | needs::DEFENDER;

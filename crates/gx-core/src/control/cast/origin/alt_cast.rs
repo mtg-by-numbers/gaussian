@@ -520,6 +520,9 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if rec.alt.kind == 0 {
         return Ok(true);
     }
+    if !super::given::room(cx, f, (o, seat), &rec.alt)? {
+        return Ok(false);
+    }
     let Some(base) = super::base(cx, f, o, spell) else {
         return Ok(false);
     };

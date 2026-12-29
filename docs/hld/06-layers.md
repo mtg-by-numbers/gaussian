@@ -361,6 +361,9 @@ the battlefield (`WHILE_ON_BATTLEFIELD`, 611.2a) or that and its phasing out
 already gone makes no record. "Until this card is cast from exile" (`UNTIL_CAST`, 611.2a) names
 the card its ability's cost exiled; `gx-core::control::cast::until_cast` ends it as that spell
 becomes cast (601.2i), and no check does: a card that leaves exile another way was not cast.
+"You may pay to end this effect" (`UNTIL_PAID`, 116.2c, 611.2a) ends by the special action of
+`gx-core::control::special::end_effect` alone, taken by the record's controller for the cost `Program::end_cost`
+gives, or as its one object leaves; for as long as it lasts that object has lost the ability that made it.
 "For as long as this card is encoded on that creature" (`WHILE_IN_EXILE`, 702.99c) names the card the
 resolving spell became in exile. The `Check` watch ends it as the card is there no more or its one creature has
 left the battlefield, whoever controls either; a card that did not get to exile makes no record.

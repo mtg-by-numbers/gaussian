@@ -12,6 +12,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::spell::{Ability, Leg};
+use gx_state::event::emit::act_kind;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer;
@@ -42,11 +43,44 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     w: Who,
 ) -> bool {
     let set = fit_set(cx, l, w);
-    total(cx, &set) >= i64::from(l.n)
+    enough(cx, &set, l)
+}
+
+/// Whether the cards in `set` total `l.n` or more (CR 701.59a, 701.59b), for an ability and for a
+/// spell. Expects `chars` pulled.
+pub(in crate::control) fn enough<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    set: &SlotSet,
+    l: &Leg,
+) -> bool {
+    total(cx, set) >= i64::from(l.n)
+}
+
+/// Stages after the `n` exile rows of a finished evidence payment that `seat` collected evidence (CR 701.59a), and
+/// returns how many rows there are then: one more where some trigger hears it. Every payment ends here, an
+/// ability's or a spell's cost and an instruction alike, so the act is of the batch that exiles the cards.
+pub(in crate::control) fn collected<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+    seat: u8,
+) -> Result<usize, StepError> {
+    let heard = crate::act::acts_on::heard(cx.env.derive.prog);
+    // Engine point (CR 701.59a): wrong, no trigger hears that a player collected evidence.
+    if !heard || gx_state::mutant::on("evidence-collected-unheard") {
+        return Ok(n);
+    }
+    let act = crate::act::acts_on::event(act_kind::COLLECTED_EVIDENCE, seat, (0, 0));
+    super::super::super::step::stage(cx, n, act)?;
+    Ok(n + 1)
 }
 
 /// The total mana value of the cards in `set`. Expects `chars` pulled.
-pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     set: &SlotSet,
 ) -> i64 {

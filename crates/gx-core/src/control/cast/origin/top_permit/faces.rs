@@ -77,7 +77,10 @@ pub(in crate::control::cast::origin) fn option(
 }
 
 /// The options of `card` beside its printed cast, each with its place, face and mode.
-pub(super) fn others(prog: &dyn Program, card: (u16, bool)) -> impl Iterator<Item = (u8, u8, u8)> {
+pub(in crate::control::cast::origin) fn others(
+    prog: &dyn Program,
+    card: (u16, bool),
+) -> impl Iterator<Item = (u8, u8, u8)> {
     // Engine point (CR 709.3, 716.3, 712.8b): a play permission lists the printed face alone.
     let none = gx_state::mutant::on("play-permit-lists-the-printed-face");
     let all = (0..3).filter_map(move |i| option(prog, card, i).map(|(f, m)| (i, f, m)));

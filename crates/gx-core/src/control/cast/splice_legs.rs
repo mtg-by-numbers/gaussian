@@ -28,6 +28,9 @@ use super::{CURSOR, PART, stage};
 /// `part` bit: the legs of a cast with spliced cards are being paid.
 const PAYING: u8 = 0x80;
 const IDX: u8 = 0x0F;
+/// In [`IDX`]'s place: the first of the cast's own two parts is being paid (`costs::own_legs`), after the
+/// spliced cards' and before the other.
+const OWN: u8 = IDX;
 
 /// Spliced card `i`'s non-mana leg (CR 702.47a).
 pub(super) fn leg_of<G: EmitStore + ?Sized>(
@@ -58,20 +61,26 @@ pub(super) fn any<G: EmitStore + ?Sized>(g: &mut G, p: &dyn Program, o: ObjRef) 
 }
 
 /// Starts paying the legs of a cast with spliced cards, at the first card with
-/// one; a cast with no spliced card is untouched.
+/// one, or with `two` parts of its own; any other cast is untouched.
 pub(super) fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
+    two: bool,
 ) -> Result<(), StepError> {
-    if count(cx.g, o) == 0 {
+    if !two && count(cx.g, o) == 0 {
         return Ok(());
     }
-    let first = next_idx(cx.g, cx.env.derive.prog, o, 0);
+    let first = or_own(next_idx(cx.g, cx.env.derive.prog, o, 0), two);
     cx.set(f.at as usize + PART, 1, u64::from(PAYING | first))
 }
 
-/// The spliced card whose leg is being paid (`i + 1`), 0 for the cast's own.
+/// Behind the last spliced card's leg, the first of the cast's own `two`.
+const fn or_own(next: u8, two: bool) -> u8 {
+    if next == 0 && two { OWN } else { next }
+}
+
+/// The spliced card whose leg is being paid (`i + 1`), 0 for the cast's own, [`OWN`] for the first of two.
 fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -81,20 +90,25 @@ fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The leg stage `COSTS` pays now (CR 601.2h): the current spliced card's, else
-/// the cast's own `main` leg.
+/// the cast's own, one after the other (`costs::own_first`).
 pub(super) fn current<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
-    main: Option<Leg>,
+    (main, beside): (Option<Leg>, Option<Leg>),
 ) -> Option<Leg> {
     match part(cx, f) {
+        // Until its parts are paid, the cast's own cost is what its face asks for.
+        0 if beside.is_none() || cx.read(f.at as usize + PART, 1) as u8 & PAYING == 0 => main,
+        0 if super::costs::own_first(main.as_ref()) => beside,
         0 => main,
+        OWN if super::costs::own_first(main.as_ref()) => main,
+        OWN => beside,
         i => leg_of(cx.g, cx.env.derive.prog, o, usize::from(i) - 1),
     }
 }
 
-/// Whether the leg being paid is a spliced card's.
+/// Whether another leg is paid after the one being paid.
 pub(super) fn is_part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -108,12 +122,16 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
+    two: bool,
 ) -> Result<Flow, StepError> {
     let i = part(cx, f);
     if i == 0 {
         return Err(StepError::BadFrame(f.at));
     }
-    let next = next_idx(cx.g, cx.env.derive.prog, o, usize::from(i));
+    let next = match i {
+        OWN => 0,
+        _ => or_own(next_idx(cx.g, cx.env.derive.prog, o, usize::from(i)), two),
+    };
     cx.set(f.at as usize + PART, 1, u64::from(PAYING | next))?;
     cx.set(f.at as usize + CURSOR, 1, 0)?;
     cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue)

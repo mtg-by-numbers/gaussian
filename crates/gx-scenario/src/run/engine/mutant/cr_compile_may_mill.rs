@@ -98,6 +98,7 @@ const NO_WINGS: &str = "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-
 const UNTAP_GONE: &str = "a-real-may-untap-is-not-asked-once-the-permanent-has-left";
 const PHASED: &str = "a-real-may-untap-is-not-asked-of-a-phased-out-creature";
 const NO_TRANSFORM: &str = "a-real-optional-transform-is-not-asked-when-the-source-has-left";
+const NO_TRANSFORM_NO_HOST: &str = "a-real-transform-and-attach-is-not-asked-when-the-source-has-left";
 const NO_FLIP: &str = "a-real-flip-is-not-asked-when-the-creature-has-left";
 const NO_EXCHANGE: &str = "a-real-exchange-of-control-is-not-asked-when-the-enchantment-has-left";
 const NO_SUSPICION: &str = "a-real-suspicion-is-not-asked-of-an-attacker-that-has-left";
@@ -171,6 +172,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::ImpossibleOptionOffered, &["701.26b"], &[UNTAP_GONE]),
+    (M::ImpossibleOptionOffered, &["608.2d"], &[NO_TRANSFORM_NO_HOST]),
     (
         M::ImpossibleOptionOffered,
         &["608.2d"],

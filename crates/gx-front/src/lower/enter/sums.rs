@@ -105,7 +105,7 @@ fn counts_cards(n: &Num) -> bool {
 
 /// `n`, with every seat's tally of this turn less your own, which is how a history of the opponents
 /// is lowered, as the one tally of the opponents an entry reads (CR 102.3, 614.1c).
-pub(super) fn opponents(n: Num) -> Num {
+pub(in crate::lower) fn opponents(n: Num) -> Num {
     if let Num::Expr(e) = &n
         && let Expr::Sub(Num::Expr(all), Num::Expr(own)) = &**e
         && let Expr::TurnHistory(PlayerSet::All, h) = **all

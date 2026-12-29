@@ -7,6 +7,7 @@
 //! |---|---|---|
 //! | a `CreateTokens` the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its creation ops | 111.1 |
 //! | a `Library::Put` of a zone set onto the battlefield the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its put loop: the objects that arrived | 400.7, 608.2c |
+//! | a `Library::PutAttacking` of any set the next instruction reads as `Created(_)` | the same, the attack of what arrived after it | 508.4, 608.2c |
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
 //! | `If` on the count of `Created(_)` ("if you can't") | `COUNT_SET r, s0` | 608.2c |
 //! | an act on `Without(set, Created(_))` | `SET_OP sR, sR, #0`; `FOR_EACH_OBJ` of the set: `SET_ADD sR`; `SET_OP sR, s0, #3`; the loop over `sR` | 608.2c |
@@ -124,6 +125,11 @@ fn is_creation(e: &Effect) -> bool {
     // make new objects.
     if let Effect::ChooseCards(c) = e {
         return c.to.is_none();
+    }
+    // CR 508.4: so does whatever is put onto the battlefield attacking, a kept pick too.
+    if matches!(e, Effect::Library(l) if matches!(**l, Library::PutAttacking { from: Chosen::Set(_), .. }))
+    {
+        return true;
     }
     // CR 400.7, 608.2c: a zone set (or the cards an exile left in exile) put
     // onto the battlefield makes new objects.

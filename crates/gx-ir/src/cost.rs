@@ -205,13 +205,16 @@ pub enum CostPart {
         /// Which keyword's cost it is.
         of: PowerTap,
     },
-    /// Not paid: the generic mana of this ability's cost is `by` less, or `more` (CR 601.2f, 602.2b,
-    /// 118.7), a number counted as the total is determined. A change under a condition is
+    /// Not paid: this ability costs `by` mana less, or `more` (CR 601.2f, 602.2b, 118.7), a number
+    /// counted as the total is determined: generic mana, or mana of `colour`, of which what the cost has
+    /// no more of comes off its generic mana (CR 118.7c). A change under a condition is
     /// [`Value::When`](crate::value::Value::When): the amount while the condition holds, else 0.
     ManaChange {
         /// Whether the cost goes up.
         more: bool,
-        /// The generic mana it changes by.
+        /// The colour of a mana that comes off; `None` for generic mana.
+        colour: Option<crate::effect::Mana>,
+        /// How much mana it changes by.
         by: crate::value::Value,
     },
     // M1S-1 (seam M1-IR2)
@@ -380,6 +383,8 @@ pub enum CostPart {
         /// Where they go.
         to: crate::effect::Destination,
     },
+    /// The X the rest of the cost announces is this at least: "X can't be 0" (CR 107.3a, 601.2b, 602.2b).
+    LeastX(u8),
 }
 
 /// The number of a [`CostPart::Announced`].

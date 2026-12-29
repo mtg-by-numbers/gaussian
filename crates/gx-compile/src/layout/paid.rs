@@ -410,7 +410,11 @@ pub(super) fn mark_spell(
     let pay_kind = rec.alt.kind;
     if !matches!(
         pay_kind,
-        leg::SACRIFICE | leg::DISCARD | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+        leg::SACRIFICE
+            | leg::DISCARD
+            | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+            // CR 608.2h: the card as it was shown.
+            | gx_prog::part::REVEAL
     ) || rec.alt.n != 1
     {
         return Err("compile:paid object leg kind".into());
@@ -428,6 +432,13 @@ pub(super) fn mark_spell(
             (code_of(p)?, gx_prog::filter::Filter::ANY)
         }
     };
+    // CR 608.2h: a card that was shown and is still in its hand is read as it is then, or as it last was
+    // there. Its mana value stays as it was; its power can change with what defines it (CR 604.3).
+    if pay_kind == gx_prog::part::REVEAL
+        && (code != gx_prog::filter::prop::MANA_VALUE || second.is_some())
+    {
+        return Err("compile:a number of a shown card that can change".into());
+    }
     let mut record = |code: u8, filter| -> Result<(), Refusal> {
         if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
             return Err("engine:casting records".into());

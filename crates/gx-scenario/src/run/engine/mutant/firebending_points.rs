@@ -1,6 +1,6 @@
 // group: FirebendingPoints + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::firebending_points`: the engine points of mana that lasts until
-//! end of combat (CR 702.189a, 500.5).
+//! end of combat (CR 702.189a, 500.5) and of mana a permanent keeps.
 
 group! {
     FirebendingPoints;
@@ -12,6 +12,8 @@ group! {
     SpentLast,
     /// A permanent that keeps red mana does not keep it past combat (wrong, CR 500.5).
     KeptTypeIgnored,
+    /// A permanent that keeps red mana does not keep red mana with a restriction or a rider (wrong, CR 500.5).
+    RestrictedKeptTypeIgnored,
     /// Kept past combat, it stays without the permanent that kept it (wrong, CR 511.3).
     NeverWorn,
 }
@@ -22,6 +24,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaysPastCombat, "mana-combat-persist-past-combat"),
     (M::SpentLast, "mana-combat-persist-spent-last"),
     (M::KeptTypeIgnored, "mana-combat-persist-kept-type-ignored"),
+    (M::RestrictedKeptTypeIgnored, "mana-restricted-kept-type-ignored"),
     (M::NeverWorn, "mana-combat-persist-never-worn"),
 ];
 
@@ -34,6 +37,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::StaysPastCombat, &["702.189a"], &["a-real-firebending-creatures-mana-lasts-until-end-of-combat"]),
     (M::SpentLast, &["702.189a"], &["a-real-mana-that-stays-the-turn-is-spent-after-mana-that-stays-the-combat"]),
     (M::KeptTypeIgnored, &["500.5"], &["a-real-firebending-creatures-mana-is-kept-past-combat-by-a-permanent-that-keeps-red-mana"]),
+    (
+        M::RestrictedKeptTypeIgnored,
+        &["500.5"],
+        &["a-real-dragon-keeps-red-mana-with-a-rider", "a-real-dragon-keeps-restricted-red-mana-restricted"],
+    ),
     (M::NeverWorn, &["500.5"], &["a-real-firebending-creatures-mana-is-kept-past-combat-by-a-permanent-that-keeps-red-mana"]),
 ];
 
@@ -43,5 +51,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaysPastCombat, "gx-core::control::step::pool"),
     (M::SpentLast, "gx-core::mana"),
     (M::KeptTypeIgnored, "gx-core::control::step::pool"),
+    (M::RestrictedKeptTypeIgnored, "gx-core::control::step::pool"),
     (M::NeverWorn, "gx-core::control::step::pool"),
 ];

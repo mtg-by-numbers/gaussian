@@ -176,6 +176,12 @@ pub mod operand {
             /// The card.
             slot: u16,
         },
+        /// Pay for the end of an effect on the object in `slot` (a special action;
+        /// CR 116.2c, 611.2a).
+        EndEffect {
+            /// The object.
+            slot: u16,
+        },
         /// Activate mana ability `ability` of `slot`.
         Mana {
             /// The source.
@@ -268,6 +274,7 @@ pub mod operand {
                     crate::control::land::action::SUSPEND => Action::Suspend { slot },
                     crate::control::land::action::FORETELL => Action::Foretell { slot },
                     crate::control::land::action::PLOT => Action::Plot { slot },
+                    crate::control::land::action::END_EFFECT => Action::EndEffect { slot },
                     _ => Action::Other,
                 }
             }

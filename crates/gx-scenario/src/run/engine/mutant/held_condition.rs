@@ -113,6 +113,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-caller-counts-no-creature-that-shrinks-as-the-spell-leaves-the-hand",
             "a-real-caller-counts-no-creature-that-shrinks-as-the-spell-leaves-the-graveyard",
+            "a-real-sage-loses-the-power-of-the-card-that-is-cast",
         ],
     ),
 ];

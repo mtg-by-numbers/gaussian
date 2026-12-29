@@ -72,8 +72,10 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// may hold a player past the eighth target, a card's word says that a spell was cast by its own card's permission,
 /// and an exile of cards one by one may wait for its player's word before each; 17: the way
 /// a choice of costs is paid is its number; 18: a choice names where the votes before it are held, a land play
-/// says which permission it uses, and a permanent that has dealt damage has a link).
-pub const HISTORY_REV: u16 = 18;
+/// says which permission it uses, and a permanent that has dealt damage has a link; 19: a
+/// unit of restricted mana names a row of the program, a cast says that it is made with retrace, and an effect may last
+/// until its player pays for its end).
+pub const HISTORY_REV: u16 = 19;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

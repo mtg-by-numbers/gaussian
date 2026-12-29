@@ -1,0 +1,58 @@
+# Three cards are milled for three rad counters: for each of the two that are no land the player gains 1 life and loses a counter. Another
+# player with rad counters loses life as ever (ruling of 2024-03-08).
+scenario a-real-giant-gains-life-from-its-players-radiation
+cites 122.1i
+source cr-rule 122.1i
+seats 4
+format commander
+tag oracle multiplayer rad life static
+def "Green Giant" oracle f0ef48e1-c3d7-4ce2-8f7c-653342778cae
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+rad p1 3
+rad p2 2
+card p1 battlefield "Green Giant" as @g
+card p1 library "Hot Spark" as @a1
+card p1 library "Card Wood" as @a2
+card p1 library "Hot Spark" as @a3
+card p2 library "Hot Spark" as @e1
+card p2 library "Card Wood" as @e2
+mana p3 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a3 graveyard
+life p1 42
+rad p1 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @e2 graveyard
+life p2 39
+rad p2 1

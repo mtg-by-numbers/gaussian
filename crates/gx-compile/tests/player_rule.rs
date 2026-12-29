@@ -212,7 +212,9 @@ fn a_life_floor_holds_its_amount_beside_its_condition() {
         let n = row.player_rules[0].n;
         assert_eq!((gate::plain(n), gate::index(n), row.repl_conds.len()), (7, Some(0), 1));
     }
-    assert!(of(0, None).is_err() && of(32, None).is_err());
+    // CR 120.3a: a floor of 0 is damage that takes no life at all.
+    assert_eq!(of(0, None).expect("compiles").player_rules[0].n, 0);
+    assert!(of(32, None).is_err());
     assert!(of(1, Some(StaticCond::SourceAttackingAlone)).is_err());
 }
 

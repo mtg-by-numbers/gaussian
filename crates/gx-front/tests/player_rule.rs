@@ -165,6 +165,25 @@ fn a_life_floor_is_a_constant() {
     assert_eq!(refused(&of(r#"{"kind":"Constant","args":300}"#)), "shape:life floor");
 }
 
+/// What the rules change for a player: unspent mana (CR 106.4), damage (CR 120.3a), radiation (CR 122.1i), a
+/// surveil (CR 701.25b). A surveil bonus of 0 is none.
+#[test]
+fn what_a_rule_changes_for_its_player_is_one_rule_each() {
+    use gx_front::ir::filter::Colour;
+    let of = |rule: &str| statics(YOU, &[&player_rule_change(rule)]);
+    let bonus = |n: u32| of(&format!(r#"{{"SurveilBonus":{{"kind":"Constant","args":{n}}}}}"#));
+    for (v, rule) in [
+        (of(r#"{"UnspentManaBecomes":null}"#), Rule::ManaBecomes(None)),
+        (of(r#"{"UnspentManaBecomes":"Black"}"#), Rule::ManaBecomes(Some(Colour::B))),
+        (of(r#""DamageDoesNotCauseLifeLoss""#), Rule::DamageFloor(0)),
+        (of(r#"{"Unique":"RadiationGainsLife"}"#), Rule::RadiationGainsLife),
+        (bonus(2), Rule::SurveilMore(2)),
+    ] {
+        assert_eq!(changes(&v), vec![seat_rule(rule)]);
+    }
+    assert_eq!(refused(&bonus(0)), "shape:surveil bonus");
+}
+
 /// CR 502.3: "can't untap more than one land" is a number and what it counts.
 #[test]
 fn an_untap_limit_is_a_constant_of_some_permanents() {

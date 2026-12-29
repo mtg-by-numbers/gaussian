@@ -3,7 +3,7 @@
 //! A restricted unit is an `ADD_MANA` whose constant word carries the
 //! unit's restriction class (the key's low byte, `gx_state::event::mana::key`):
 //! [`class`] codes a `gx_ir::mana::Only`, by card type in the byte itself (1 to
-//! 63) or as a place in the program's `mana_subtypes` list (`64 + k`). The
+//! 63) or as a row of the program's `mana_only` table (`64 + k`). The
 //! routine's constants are the `adds` pairs (type and amount, always class
 //! 0, as `gx-bench` `real.rs` words them) and then the raw `words`, whose
 //! first index is the final count of `adds`, known only when
@@ -12,7 +12,7 @@
 //! names its own constant. One dummy `(type, 0)` pair goes into `adds` per
 //! word so the ability is a mana ability (`layout.rs`: a mana ability has
 //! `adds`). The program's `has_restricted_mana` (`gx-bench` `real/mana.rs`)
-//! and `mana_subtypes` (`real.rs`, `Subtypes::mana_subtypes`) and the
+//! and `mana_only` (`real.rs`, `Subtypes::mana_only`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
 mod class;

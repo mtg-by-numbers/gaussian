@@ -68,9 +68,6 @@ p1 pass
 [expect]
 decision p2 choose
 
-[actions]
-p2 choose yes
-
 [expect]
 decision p2 choose
 offered choose @mine

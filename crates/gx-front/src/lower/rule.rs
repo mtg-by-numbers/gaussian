@@ -161,6 +161,9 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantBeRegenerated
         | Rule::CantHappen(_)
         | Rule::DecidesBlocks
+        | Rule::ManaBecomes(_)
+        | Rule::RadiationGainsLife
+        | Rule::SurveilMore(_)
         | Rule::MayEnlist => false,
     }
 }

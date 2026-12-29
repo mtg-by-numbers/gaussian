@@ -80,6 +80,10 @@ pub enum Duration {
     /// 611.2a, 511.3): not the combat phase it is made in. The record ends with that phase, or, for a player
     /// who left the game, as their next turn would have begun (CR 800.4m).
     EndOfItsNextCombat,
+    /// Until the controller of the ability that made it pays this cost, a special action (CR 116.2c, 611.2a).
+    /// It is an effect of its own source, and for as long as it lasts that object has lost the ability
+    /// that made it (CR 613.1f).
+    UntilPaid(crate::cost::ManaCost),
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

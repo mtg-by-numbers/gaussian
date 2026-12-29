@@ -158,9 +158,8 @@ pub struct ScenarioProgram {
     flex: bool,
     /// Whether any row adds restricted mana (`Program::has_restricted_mana`).
     restricted: bool,
-    /// The program's restricted-mana spell subtypes in class order
-    /// (`Program::mana_subtypes`): class `64 + k` is `mana_subtypes[k]`.
-    mana_subtypes: Vec<u16>,
+    /// What the restricted mana of class `64 + k` may be spent on, row `k` (`Program::mana_only`).
+    mana_only: Vec<gx_prog::mana_only::Row>,
     typed: mana::Typed, // `Program::chosen_type_mana`
     /// Whether any row has a triggered ability (`Features::triggers`).
     triggers: bool,
@@ -270,9 +269,9 @@ impl ScenarioProgram {
         p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
-        p.mana_subtypes = mana_subs
+        p.mana_only = mana_subs
             .iter()
-            .map(|(n, a)| mana::entry_word(n, *a, &mut ids))
+            .map(|(n, a)| mana::only_row(n, *a, &mut ids))
             .collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
@@ -458,8 +457,8 @@ impl Program for ScenarioProgram {
     }
     #[rustfmt::skip]
     fn has_restricted_mana(&self) -> bool { self.restricted }
-    fn mana_subtypes(&self) -> &[u16] {
-        &self.mana_subtypes
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        &self.mana_only
     }
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         mana::riders()

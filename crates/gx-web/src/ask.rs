@@ -442,6 +442,7 @@ fn label_of(
         "suspend" => ("suspend", format!("Suspend {name}")),
         "foretell" => ("foretell", format!("Foretell {name}")),
         "plot" => ("plot", format!("Plot {name}")),
+        "end_effect" => ("end_effect", format!("Pay to end the effect on {name}")),
         "cast" if from_command(o) => ("cast", command_label(o, name)),
         "cast" => ("cast", format!("Cast {name}")),
         "activate" => ("ability", format!("Activate {name}")),

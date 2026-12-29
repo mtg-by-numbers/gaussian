@@ -1,0 +1,33 @@
+# A real creature f92aaa00-6ece-4033-b3df-b2fc2c4718d9 keeps the unspent red mana of its player. The red
+# mana that 651c967c-8f71-4eb5-b22f-545e55ea050e makes, which does something more when it is spent, is red
+# mana as well: it is still there, and {G} is not, in the beginning of combat step and pays for an instant (CR 500.5,
+# 106.6; ruling of 2020-09-25).
+scenario a-real-dragon-keeps-red-mana-with-a-rider
+cites 500.5
+source cr-rule 500.5
+seats 4
+format commander
+tag mana oracle turn
+def "Stand-in Dragon" oracle f92aaa00-6ece-4033-b3df-b2fc2c4718d9
+def "Stand-in Maker" oracle 651c967c-8f71-4eb5-b22f-545e55ea050e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @dragon
+card p1 battlefield "Stand-in Maker" as @maker
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @maker
+p1 pass-to p1 begin-combat
+
+[expect]
+pool p1 1
+castable @bolt

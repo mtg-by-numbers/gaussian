@@ -1,0 +1,61 @@
+# A real artifact 456dbec4-1b0e-48c4-abae-5c8205651872 exiles two cards that its player may play,
+# and taps for two mana in any combination of colours spent only on spells from exile. The {U}{U}
+# pays the {1}{U} creature it exiled, and a {1}{U} creature of the hand stays out of reach (CR
+# 106.6, 601.3).
+scenario a-real-watchs-mana-pays-spells-from-exile-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Watch" oracle 456dbec4-1b0e-48c4-abae-5c8205651872
+def "Stand-in Guard" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Stand-in Warden" oracle 1ea9517a-c2ed-4aec-8fd3-e603b0e7dec9
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @warrior
+card p1 hand "Stand-in Watch" as @watch
+card p1 hand "Stand-in Guard" as @hand
+card p1 library "Stand-in Guard" as @exiled
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @watch
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @exiled exile
+castable-impulse @exiled
+not-castable @hand
+not-offered activate @warrior
+
+[actions]
+p1 activate @watch
+p1 choose 1
+p1 choose 1
+
+[expect]
+pool p1 2
+castable-impulse @exiled
+not-castable @hand
+not-offered activate @warrior
+
+[actions]
+p1 cast @exiled as impulse
+
+[expect]
+zone @exiled stack
+pool p1 0

@@ -1,0 +1,53 @@
+# The spell would go to the graveyard as it is countered (CR 701.6a): it is exiled in place of that, and the one cast of the turn is used.
+# The same card cast from the hand goes to the graveyard.
+scenario a-real-countered-spell-that-a-mage-cast-from-the-graveyard-is-exiled
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag oracle multiplayer cast graveyard counter exile static
+def "Yard Mage" oracle f5092c14-eec4-472c-999c-ba96c36b2fbb
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Flat Denial" oracle c4851768-e210-4aaf-935e-715942e198f9
+
+[setup]
+card p1 battlefield "Yard Mage" as @m
+card p1 graveyard "Hot Spark" as @b
+card p1 graveyard "Hot Spark" as @x
+card p1 hand "Hot Spark" as @c
+card p2 hand "Flat Denial" as @n
+mana p1 {R}{R}{R}
+mana p2 {G}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b as grave-limited target p2
+p1 pass
+p2 cast @n target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b exile
+life p2 40
+not-offered cast @x face 8 cast-as 15
+
+[actions]
+p1 cast @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+life p2 37
+not-offered cast @x face 8 cast-as 15
+not-offered cast @c

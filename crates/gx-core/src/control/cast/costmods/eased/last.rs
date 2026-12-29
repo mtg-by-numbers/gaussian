@@ -17,14 +17,12 @@ use gx_state::store::ObjRef;
 use super::super::super::announce::{active_targets, mode_of};
 use super::super::super::candidates::{listed, upto};
 use super::super::super::modes::target_range;
-use super::super::super::origin::target_match::{Records, records};
-use super::super::super::target_pay::reduction;
+use super::super::super::origin::target_match::{Records, made, records};
 use super::super::super::{FLAGS, SLOT_BASE, controller, flag, targets_of, total};
 use super::super::Active;
 use super::super::targeting::Hits;
 use super::super::taxed::{self, Asker, Set};
-use super::{Out, add};
-use crate::control::activate::bits;
+use super::{Out, add, own_less};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::Sink;
 
@@ -169,11 +167,9 @@ fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ask = Asker::begun(cx, seat, f);
     let mut left = false;
     // The players and a target chosen before take nothing off; then the objects that may.
-    let own = (i == 0).then_some(&recs);
     let mut last: Option<(Pips, bool)> = None;
-    let players = (0..32u32).filter(|p| all.seats >> p & 1 != 0);
-    for c in players.chain(bits(&all.objects).map(|s| SLOT_BASE + u32::from(s))) {
-        let Some(less) = less_of(cx, active, c, (chosen, &before), (seat, own))? else {
+    for c in all.each() {
+        let Some(less) = less_of(cx, active, c, (chosen, &before), (seat, &recs))? else {
             // One that adds a cost is asked about where that is.
             left |= !taxed::holds(taxed, c);
             continue;
@@ -203,7 +199,7 @@ fn less_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     active: &Active,
     c: u32,
     (chosen, before): (&[u32], &Hits),
-    (seat, own): (u8, Option<&Records>),
+    (seat, recs): (u8, &Records),
 ) -> Result<Option<Pips>, StepError> {
     let mut less = [0; 8];
     let slot = c.checked_sub(SLOT_BASE).map(|s| s as u16);
@@ -222,8 +218,8 @@ fn less_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         add(&mut less, &by.less);
         add(&mut less, &by.only);
     }
-    if let Some(recs) = own {
-        add(&mut less, &reduction(cx, seat, v.to_u32(), recs));
-    }
+    // What a target before it makes is in the total already (CR 601.2f).
+    let own = made(cx, seat, &[v.to_u32()], recs) & !made(cx, seat, chosen, recs);
+    add(&mut less, &own_less(recs, own));
     Ok(Some(less))
 }

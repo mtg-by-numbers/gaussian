@@ -29,6 +29,7 @@ use gx_state::journal::FullLog;
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::Buffer;
 
 use super::{Ctx, GameStore, StepError};
 use crate::replace::{ReplError, Rows, milled};
@@ -100,7 +101,11 @@ pub fn rows<J: gx_state::journal::Journal, L: FullLog + ?Sized, G: GameStore, C:
         i += 1;
     }
     if nonlands != 0 {
-        for ev in payoff(0, seat, (nonlands, nonlands)) {
+        let gains = cx.env.derive.prog.has_player_rules() && {
+            cx.pull(gx_view::derive::ViewId::Chars)?;
+            gains(cx.env.derive.prog, cx.g, &cx.d.view(), seat)
+        };
+        for ev in payoff((0, gains), seat, (nonlands, nonlands)) {
             step::stage(cx, k, ev)?;
             k += 1;
         }
@@ -117,10 +122,27 @@ fn is_land(
         && !gx_state::mutant::on("rad-pays-for-every-milled-card")
 }
 
-/// CR 122.1i: 1 life and one rad counter per nonland card milled that way, as one life-loss row and
-/// one counter-removal row.
-fn payoff(batch: u16, seat: u8, (life, rads): (u16, u16)) -> [Event; 2] {
-    let lose = Event::new(K::LoseLife, batch).with_seat(seat);
+/// Whether `seat` gains the life that the ability would take (`kind::RADIATION_GAINS`).
+#[cold]
+#[inline(never)]
+fn gains<G: gx_state::event::EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn gx_view::ce::part::Program,
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    seat: u8,
+) -> bool {
+    let mut any = false;
+    let kind = gx_prog::player_rule::kind::RADIATION_GAINS;
+    super::player_rules::each_of(prog, g, v, (seat, kind), |_| any = true);
+    // Engine point (CR 122.1i): wrong, the life is lost all the same.
+    any && !gx_state::mutant::on("radiation-always-takes-life")
+}
+
+/// CR 122.1i: 1 life and one rad counter per nonland card milled that way, as one row that takes life, or
+/// gives it when `gains`, and one counter-removal row.
+fn payoff((batch, gains): (u16, bool), seat: u8, (life, rads): (u16, u16)) -> [Event; 2] {
+    let what = if gains { K::GainLife } else { K::LoseLife };
+    let lose = Event::new(what, batch).with_seat(seat);
     let take = Event::new(K::RemoveCounters, batch).with_seat(seat);
     [
         lose.with_b(u32::from(life)),
@@ -132,9 +154,12 @@ fn payoff(batch: u16, seat: u8, (life, rads): (u16, u16)) -> [Event; 2] {
 /// which is resolving then, the ability pays off for every nonland card of it (CR 122.1i).
 #[cold]
 #[inline(never)]
-pub(crate) fn recount<G: gx_state::event::EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::ce::part::Program,
+pub(crate) fn recount<G: gx_state::event::EmitStore + gx_view::derive::Source + ?Sized>(
+    (g, prog, v): (
+        &mut G,
+        &dyn gx_view::ce::part::Program,
+        &gx_view::derive::View<'_>,
+    ),
     rows: &mut Rows<'_>,
     at: usize,
 ) -> Result<(), ReplError> {
@@ -164,7 +189,8 @@ pub(crate) fn recount<G: gx_state::event::EmitStore + ?Sized>(
         rows.remove(rows.rows().len() - 1);
     }
     if nonlands != 0 {
-        for ev in payoff(batch, seat, (nonlands, nonlands.min(rads))) {
+        let gains = prog.has_player_rules() && gains(prog, g, v, seat);
+        for ev in payoff((batch, gains), seat, (nonlands, nonlands.min(rads))) {
             rows.push(ev)?;
         }
     }

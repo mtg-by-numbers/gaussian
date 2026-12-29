@@ -704,6 +704,8 @@ pub enum PlayerDeed {
     ChoosesRingBearer,
     /// They become the monarch, who they were not (CR 726.1).
     BecomesMonarch,
+    /// They collect evidence (CR 701.59a), as an instruction or as a cost.
+    CollectsEvidence,
 }
 
 /// Where a [`TriggerEvent::PlaysLand`] takes the land from (CR 305.1).

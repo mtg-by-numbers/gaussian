@@ -43,7 +43,7 @@ use typed::{chars_pt, is_commander, slot_obj, source_ctl, source_face};
 pub(super) const MAX_ACTIVE: usize = 16;
 
 /// The face of a [`Row`] whose `card` is the routine of a static ability an effect gives a player
-/// (`player_rules::seat_statics`).
+/// (`player_rules::seat_records`).
 const SEAT_FACE: u8 = 15;
 
 /// The signature `status` bits of a spell on the stack (`chars` layer 0):
@@ -124,7 +124,7 @@ fn scale_of(
     typed: &mut bool,
     counters: impl FnOnce(u8) -> u32,
 ) -> Option<u8> {
-    if m.per_type != 0 || m.flags & flag::PER_FILTER != 0 {
+    if typed::counted_later(m) {
         *typed = true;
         return Some(0);
     }
@@ -167,6 +167,11 @@ fn chosen_of(
 }
 
 impl Row {
+    /// Whether the power of its source counts `m`, its modifier: that of an effect kept its number.
+    fn of_power(&self, m: &gx_prog::costmod::CostMod) -> bool {
+        m.flags & flag::PER_NUMBER != 0 && self.meta & 15 != SEAT_FACE
+    }
+
     /// The modifier the row names, whichever kind of source it has.
     #[inline]
     fn of<'p>(&self, prog: &'p dyn Program) -> Option<&'p gx_prog::costmod::CostMod> {
@@ -380,7 +385,8 @@ impl Active {
             return Ok(());
         }
         for ctl in 0..r.n as u8 {
-            for (slot, card, g) in player_rules::seat_statics(prog, (r.ce, r.ce_free), ctl) {
+            for (c, card, g) in player_rules::seat_records(prog, (r.ce, r.ce_free), ctl) {
+                let slot = ObjRef::from_u32(c.src).slot;
                 let mods = (0u8..).zip(g.cost_mods);
                 for (at, m) in mods.filter(|(_, m)| m.flags & side(ctl == caster) != 0) {
                     let row = Row {
@@ -388,7 +394,11 @@ impl Active {
                         card,
                         meta: SEAT_FACE | at << 4,
                         ctl,
-                        scale: 1,
+                        // CR 608.2h: the number that was found as the effect was made.
+                        scale: match m.flags & flag::PER_NUMBER {
+                            0 => 1,
+                            _ => typed::times(c.regs[0].into()),
+                        },
                         chosen: Marks::EMPTY,
                     };
                     self.keep(row, m)?;
@@ -414,7 +424,8 @@ impl Active {
         self.cast_from |= m.filter.reads_cast_from();
         self.others |= m.flags & flag::OTHER != 0;
         self.counts |= m.flags & flag::PER_FILTER != 0
-            && m.counted.chars_reads & gx_state::event::chars_field::CHARS_PT != 0;
+            && m.counted.chars_reads & gx_state::event::chars_field::CHARS_PT != 0
+            || row.of_power(m);
         self.by_target |= taxed::kind(m);
         Ok(())
     }
@@ -585,7 +596,7 @@ pub(super) fn entry_candidate(prog: &dyn Program, e: &ChEntry, subtypes: bool) -
 /// optional derived all-zone CDA power/toughness `chars_pt` (CR 604.3, 613.4a),
 /// commander marker `commander` (CR 903.3), and printed subtypes when `subtypes`
 /// is true.
-pub(super) fn face_candidate(
+pub(in crate::control) fn face_candidate(
     prog: &dyn Program,
     caster: u8,
     (card, face): (u16, u8),

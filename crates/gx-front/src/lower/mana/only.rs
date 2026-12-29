@@ -7,6 +7,7 @@ use super::super::filter::filter;
 use super::super::{Refusal, kind, shape};
 use super::field;
 use crate::json::Value;
+use gx_ir::filter::{Filter, Relation};
 use gx_ir::mana::{Only, Purpose, Sources};
 
 /// The restriction `r` says, or `None` when it is of no kind this reader knows.
@@ -43,7 +44,7 @@ fn clause(c: &Value, only: &mut Only) -> Result<(), Refusal> {
         return Err(bad());
     };
     let twice = match k.as_str() {
-        "CastSpell" => only.spells.replace(filter(v)?).is_some(),
+        "CastSpell" => only.spells.replace(spell(v)?).is_some(),
         "ActivateAbility" => {
             super::super::statics::check_keys(v, &["permanents_only", "sources"])?;
             let Value::Bool(here) = field(v, "permanents_only") else {
@@ -62,6 +63,15 @@ fn clause(c: &Value, only: &mut Only) -> Result<(), Refusal> {
         _ => return Err(bad()),
     };
     if twice { Err(bad()) } else { Ok(()) }
+}
+
+/// The spells `v` that a restriction names. The release writes "your commander" as the state alone, without
+/// whose it is, and no card says "a commander" there: it is the one its player owns (CR 903.3).
+fn spell(v: &Value) -> Result<Filter, Refusal> {
+    Ok(match filter(v)? {
+        Filter::Commander => Filter::AllOf(vec![Filter::Commander, Filter::Owner(Relation::You)]),
+        f => f,
+    })
 }
 
 /// The other cost that `v` names.

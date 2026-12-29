@@ -1,0 +1,28 @@
+# A real sorcery (Oracle id afe8fd01-f0c7-46a5-9e9c-e8b9599cd19a) costs {5} for a creature card
+# with mana value 6, and it can't be cast for less when no small one is there: a small creature on
+# the battlefield is no creature card.
+scenario a-real-rite-pays-in-full-for-a-large-creature-card
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag casting oracle multiplayer
+def "Evidence Stand-in" oracle afe8fd01-f0c7-46a5-9e9c-e8b9599cd19a
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 graveyard "Plain Wurm" as @large
+card p1 battlefield "Ash Bear" as @bear
+card p2 graveyard "Ash Bear" as @theirs
+mana p1 {B}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell

@@ -7,12 +7,16 @@
 //! | `PlayerRule::HandSize` `"Unlimited"` | `Rule::NoMaxHandSize` | 402.2 |
 //! | `PlayerRule::UntapLimit`, a constant amount | `Rule::UntapLimit(n, f)` | 502.3 |
 //! | `PlayerRule::DamageLifeFloor` a constant | `Rule::DamageFloor(n)` | 614.1, 120.3a |
+//! | `PlayerRule::DamageDoesNotCauseLifeLoss` | `Rule::DamageFloor(0)` | 120.3a |
+//! | `PlayerRule::Unique` `"RadiationGainsLife"` | `Rule::RadiationGainsLife` | 122.1i |
+//! | `PlayerRule::SurveilBonus` a constant | `Rule::SurveilMore(n)` | 701.25b |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
 //! | `PlayerRule::HandSize` `Set` a number | `Rule::HandSizeIs(v)` | 402.2, 613.11 |
 //! | `PlayerRule::Decides` how creatures block | `Rule::DecidesBlocks` | 509.1a |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::ActivationGrant` of loyalty abilities ([`loyalty`]) | `Rule::LoyaltyMay` | 606.3 |
 //! | `PlayerRule::Prohibit` `LoseGame` for `NonpositiveLife` | `Rule::KeepsAtZeroLife` | 704.5a, 101.2 |
+//! | `PlayerRule::ActivationGrant` of exhaust abilities as though not activated ([`loyalty`]) | `Rule::LoyaltyMay` | 702.177a |
 //! | `PlayerRule::ActivationGrant` of equip abilities at instant speed ([`loyalty`]) | `Rule::LoyaltyMay` | 702.6a |
 //! | `PlayerRule::CantBeCaused` of a sacrifice, a discard or an exile ([`caused`]) | `Rule::CantBeCaused` | 101.2, 614.17 |
 //! | `PlayerRule::Prohibit` `Activate` ([`ban::activated`]) | `Rule::CantActivateSome` | 602.5, 605.1a, 606.1 |
@@ -24,6 +28,8 @@
 //! | `PlayerRule::PlayPermission` over a zone, with `Visibility` and `SpendManaAs` | the play permissions ([`permit`]) | 601.3, 305.1, 401.5 |
 //! | `PlayerRule::Visibility` for `"Everyone"` of a hand or the top card of a library | `Change::PlayRevealed { hand, alone: false }` | 401.5, 402.3, 701.20 |
 //! | `PlayerRule::RetainMana { colors }` | one `Change::RetainMana(colour)` per colour | 500.5, 106.4 |
+//! | `PlayerRule::UnspentManaBecomes` of a colour, or of none | `Rule::ManaBecomes(colour)` | 500.5, 106.4, 614.1a |
+//! | `PlayerRule::SpellsHaveAbilities` of "can't be countered" ([`shield`]) | `Rule::CantBeCountered` over the spells they cast | 101.2, 701.6a |
 //!
 //! The subject is this static's controller ("you"), its opponents or every player ([`subject`]); any
 //! other refuses `shape:player rule players`. A play permission and a boast discount are the
@@ -64,7 +70,7 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 11] = [
+const OWNED: [&str; 13] = [
     "ActivationGrant",
     "CantBeCaused",
     "Decides",
@@ -76,7 +82,12 @@ const OWNED: [&str; 11] = [
     "GrantKeyword",
     "RetainMana",
     "KeywordCost",
+    "UnspentManaBecomes",
+    "SurveilBonus",
 ];
+
+/// "Damage doesn't cause you to lose life" (CR 120.3a).
+const UNHURT: &str = "DamageDoesNotCauseLifeLoss";
 
 /// The arguments of a change that is one player rule this family lowers.
 fn owned(c: &Value) -> Option<&Value> {
@@ -84,10 +95,13 @@ fn owned(c: &Value) -> Option<&Value> {
         return None;
     }
     let a = args(c);
-    if a.str() == Some("LifeTotalLocked") {
+    if matches!(a.str(), Some("LifeTotalLocked" | UNHURT)) {
         return Some(a);
     }
     let (k, v) = only(a)?;
+    if k == "Unique" {
+        return (v.str() == Some("RadiationGainsLife")).then_some(a);
+    }
     let banned =
         |v| zero_life(v) || only(v).is_some_and(|x| matches!(x.0, "PlayLand" | "Activate"));
     (OWNED.contains(&k) || k == "Prohibit" && banned(v)).then_some(a)
@@ -143,23 +157,14 @@ fn untap_limit(v: &Value) -> Result<Rule, Refusal> {
 }
 
 /// More freedom with the loyalty abilities of some permanents (CR 606.3): in time, or a second one each turn
-/// with each permanent; with every equip ability, in time (CR 702.6a); or one more use of power-up abilities (CR
-/// 702.193a). Any other ability or freedom refuses.
+/// with each permanent; with every equip ability, in time (CR 702.6a); the use of every exhaust ability, as though
+/// it were still there (CR 702.177a); or one more use of power-up abilities (CR 702.193a). Any other ability or freedom refuses.
 fn loyalty(v: &Value) -> Result<Rule, Refusal> {
     let bad = || shape("activation grant");
     super::statics::check_keys(v, &["abilities", "grant"]).map_err(|_| bad())?;
     let grant = v.get("grant").ok_or_else(bad)?;
-    let of_keyword = |a: &Value, word| {
-        kind(a) == Some("OnStack")
-            && matches!(only(args(a)), Some(("Keyword", k)) if k.str() == Some(word))
-    };
-    if v.get("abilities").is_some_and(|a| of_keyword(a, "Equip"))
-        && grant.str() == Some("InstantSpeed")
-    {
-        return Ok(Rule::LoyaltyMay(
-            Loyalty::EquipAnyTime,
-            gx_ir::filter::Filter::Any,
-        ));
+    if let Some(may) = of_every(v) {
+        return Ok(Rule::LoyaltyMay(may, gx_ir::filter::Filter::Any));
     }
     let all = v.get("abilities").filter(|a| kind(a) == Some("AllOf"));
     let [sort, of] = all.and_then(|a| args(a).arr()).ok_or_else(bad)? else {
@@ -183,6 +188,23 @@ fn loyalty(v: &Value) -> Result<Rule, Refusal> {
         _ => return Err(bad()),
     };
     filter(args(of)).map(|f| Rule::LoyaltyMay(may, f))
+}
+
+/// Whether `a` names the abilities of the keyword `word`.
+fn of_keyword(a: &Value, word: &str) -> bool {
+    kind(a) == Some("OnStack")
+        && matches!(only(args(a)), Some(("Keyword", k)) if k.str() == Some(word))
+}
+
+/// The freedom that grant `v` gives with every ability of a keyword, whichever permanent has it: the rule is of the
+/// player who activates.
+fn of_every(v: &Value) -> Option<Loyalty> {
+    let every = |word| v.get("abilities").is_some_and(|a| of_keyword(a, word));
+    match v.get("grant")?.str() {
+        Some("InstantSpeed") if every("Equip") => Some(Loyalty::EquipAnyTime),
+        Some("AsThoughNotActivated") if every("Exhaust") => Some(Loyalty::ExhaustUnused),
+        _ => None,
+    }
 }
 
 /// The controller of the rule.
@@ -326,6 +348,9 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
     if rule.str() == Some("LifeTotalLocked") {
         return Ok(vec![Change::NoLifeGain, Change::NoLifeLoss]);
     }
+    if rule.str() == Some(UNHURT) {
+        return Ok(vec![Change::Rule(Box::new(Rule::DamageFloor(0)))]);
+    }
     if let Some(("KeywordCost", v)) = only(rule) {
         return Ok(vec![boast_cost(v)?]);
     }
@@ -351,8 +376,13 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         // CR 614.1: "damage that would reduce your life total to less than N reduces it to N instead".
         Some(("ActivationGrant", v)) => Change::Rule(Box::new(loyalty(v)?)),
         Some(("DamageLifeFloor", n)) => Change::Rule(Box::new(Rule::DamageFloor(
-            small(n).ok_or_else(|| shape("life floor"))?,
+            small(n)
+                .filter(|n| *n > 0)
+                .ok_or_else(|| shape("life floor"))?,
         ))),
+        Some(("UnspentManaBecomes" | "Unique" | "SurveilBonus", _)) => {
+            Change::Rule(Box::new(changed(rule)?))
+        }
         Some(("Decides", v)) => Change::Rule(Box::new(decides(v)?)),
         Some(("UntapLimit", v)) => Change::Rule(Box::new(untap_limit(v)?)),
         Some(("AdditionalLandPlays", v)) => {
@@ -370,6 +400,23 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         Some(("GrantKeyword", k)) => Change::Rule(Box::new(keyword(k)?)),
         _ => return Err(shape("player rule change")),
     }])
+}
+
+/// The rule `rule` that changes what happens to a player: what their unspent mana becomes, a colour or for
+/// none colourless (CR 106.4), what radiation does (CR 122.1i), how much they see as they surveil (CR 701.25b).
+fn changed(rule: &Value) -> Result<Rule, Refusal> {
+    Ok(match only(rule) {
+        Some(("UnspentManaBecomes", Value::Null)) => Rule::ManaBecomes(None),
+        Some(("UnspentManaBecomes", c)) => {
+            let c = c.str().and_then(super::filter::colour);
+            Rule::ManaBecomes(Some(c.ok_or_else(|| shape("unspent mana"))?))
+        }
+        Some(("SurveilBonus", n)) => {
+            let n = small(n).filter(|n| (1..32).contains(n));
+            Rule::SurveilMore(n.ok_or_else(|| shape("surveil bonus"))?)
+        }
+        _ => Rule::RadiationGainsLife,
+    })
 }
 
 /// The rule of a keyword `k` that a player has beside hexproof: shroud (CR 702.18a), or protection from
@@ -447,9 +494,54 @@ pub fn replacement(a: &Value) -> Option<Result<Ability, Refusal>> {
         .map(|r| Ok(Ability::Replacement(r)))
 }
 
+/// The spells of a change `c` that gives them "can't be countered" and nothing else, whatever turn it is.
+fn shield(c: &Value) -> Option<&Value> {
+    let ("SpellsHaveAbilities", x) = only(args(c)).filter(|_| kind(c) == Some("PlayerRule"))?
+    else {
+        return None;
+    };
+    let list = x.get("abilities").filter(|l| kind(l) == Some("List"))?;
+    let [one] = args(list).arr()? else {
+        return None;
+    };
+    let t = args(one);
+    let shield = kind(one) == Some("Term")
+        && t.get("family").and_then(Value::str) == Some("SpellEffect")
+        && t.get("form").and_then(Value::str) == Some("CantBeCountered")
+        && super::null(t.get("operands").filter(|o| o.arr() != Some(&[])))
+        && super::null(x.get("nth_each_turn"))
+        && super::null(x.get("from"));
+    x.get("spells").filter(|_| shield)
+}
+
+/// "[Spells you cast] can't be countered" (CR 101.2, 701.6a): the rule over the spells on the stack that
+/// their controller cast. A copy was not cast (CR 707.10).
+fn shielded(x: &Value, spells: &Value) -> Result<Ability, Refusal> {
+    use gx_ir::filter::{ObjSet, Zone};
+    super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+    if who(x.get("affected").unwrap_or(&Value::Null))? != YOU {
+        return Err(shape("player rule players"));
+    }
+    let mut all = vec![Filter::Controller(Relation::You), Filter::WasCast];
+    match filter(spells)? {
+        Filter::Any => {}
+        Filter::AllOf(more) => all.extend(more),
+        f => all.push(f),
+    }
+    Ok(Ability::Static(StaticAbility {
+        scope: Scope::Objects(ObjSet::Zone {
+            zone: Zone::Stack,
+            players: None,
+            filter: Filter::AllOf(all),
+        }),
+        changes: vec![Change::Rule(Box::new(Rule::CantBeCountered))],
+        cond: None,
+    }))
+}
+
 /// Whether [`ability`] lowers the change `c`.
 fn ours(c: &Value) -> bool {
-    owned(c).is_some() || permit::owned(c) || permit::revealed(c).is_some()
+    shield(c).is_some() || owned(c).is_some() || permit::owned(c) || permit::revealed(c).is_some()
 }
 
 /// A static that says of players something this family lowers and something it does not ("players can't
@@ -502,6 +594,11 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     // other static keeps today's refusal.
     if !changes.iter().any(ours) {
         return None;
+    }
+    if let [one] = changes
+        && let Some(spells) = shield(one)
+    {
+        return Some(shielded(x, spells));
     }
     Some((|| {
         // A key this family does not read refuses, never drops (TC1-I363).

@@ -1,0 +1,65 @@
+# The additional cost of a real sorcery (Oracle id 3322c865-bb2a-4201-9115-979883cd7894) is to show
+# a creature card of the caster's hand: a card that is none, or the sorcery itself, isn't offered.
+# With a card of mana value 2 it deals 2 damage to each creature the opponents control. The card
+# stays in the hand, seen by all.
+scenario a-real-sorcery-deals-the-mana-value-of-the-creature-card-its-cost-showed
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 3322c865-bb2a-4201-9115-979883cd7894
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Ash Bear" as @two
+card p1 hand "Grey Howler" as @five
+card p1 hand "Dark Removal" as @kill
+card p1 battlefield "Grey Howler" as @mine
+card p2 battlefield "Grey Howler" as @their
+card p3 battlefield "Ash Bear" as @small
+mana p1 {R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @two
+offered choose @five
+not-offered choose @kill
+not-offered choose @spell
+
+[actions]
+p1 choose @two
+
+[expect]
+decision p1 priority
+zone @two hand
+known @two p2
+known @two p3
+not-known @five p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @their 2
+zone @small graveyard
+damage @mine 0
+zone @two hand

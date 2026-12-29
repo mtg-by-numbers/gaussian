@@ -178,7 +178,7 @@ pub mod link {
     /// 611.2a). The value is 1. It goes with the object (CR 400.7) and no copy has it (CR 707.10).
     pub const SPELL_UNCOUNTERABLE: u16 = 0x7FBA;
     /// Retired, never written: a rule that lasts the rest of the game (CR 611.2a, 402.2) is an ability
-    /// the player has (`control::player_rules::seat_statics`).
+    /// the player has (`control::player_rules::seat_records`).
     pub const GAME_RULE: u16 = 0x7C00;
     /// Id on the spell or ability that resolved and said that permanents of some types don't untap during
     /// a seat's next untap step (CR 502.3, 611.2a, 611.2c). The value is the seat in bits 0 to 2, the mask
@@ -908,6 +908,8 @@ pub mod routine {
     /// Synthetic cost-ability keys of unlocking a Room's left and right door
     /// (CR 116.2m, 709.5e).
     pub const COST_KEY_DOOR: (u16, u16) = (0x7F65, 0x7F66);
+    /// Synthetic cost-ability key of paying for the end of an effect (CR 116.2c).
+    pub const COST_KEY_END_EFFECT: u16 = 0x7F67;
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -952,6 +954,11 @@ pub mod routine {
         (COST_KEY_FORETELL, COST_KEY_FORETELL, "COST_KEY_FORETELL"),
         (COST_KEY_PLOT, COST_KEY_PLOT, "COST_KEY_PLOT"),
         (COST_KEY_DOOR.0, COST_KEY_DOOR.1, "COST_KEY_DOOR"),
+        (
+            COST_KEY_END_EFFECT,
+            COST_KEY_END_EFFECT,
+            "COST_KEY_END_EFFECT",
+        ),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];
 

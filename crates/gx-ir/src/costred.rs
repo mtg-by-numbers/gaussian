@@ -55,6 +55,10 @@ pub enum Scale {
     /// ability's controller as "you" (CR 601.2f, 118.7a: "spells you cast cost
     /// {1} less for each creature you control"). Reductions of `Who::You` only.
     PerCounted(Box<crate::filter::ObjSet>),
+    /// Multiplied by this number, with the ability's controller as "you" (CR 601.2f): found each
+    /// time a cost is set for a static ability of a permanent, and once, as the effect is made, for
+    /// an ability that an effect gives a player (CR 608.2h). Reductions of `Who::You` only.
+    Number(crate::value::Value),
 }
 
 /// A static ability's change to the cost of spells (CR 601.2f, 118.7).

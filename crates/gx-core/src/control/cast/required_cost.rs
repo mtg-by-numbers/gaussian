@@ -450,7 +450,7 @@ pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let fits = costs::fitting(cx, (o, seat), l)?;
         return Ok(power::reach(cx, &fits, (o.slot, l.kind)) >= i64::from(l.n));
     }
-    Ok(costs::count(cx, o, seat, l)? >= blight_leg::owed(l))
+    costs::enough(cx, (o, seat), l, blight_leg::owed(l))
 }
 
 /// Whether `seat` cannot pay the part `l` of the required additional cost of the card in `slot`:

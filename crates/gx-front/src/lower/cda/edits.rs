@@ -86,7 +86,9 @@ pub(super) fn subtypes(e: &Value) -> Option<Result<CdaChange, Refusal>> {
     if let Some(v) = e.get("Remove") {
         return Some(names(v).map(CdaChange::RemoveSubtypes));
     }
-    if let Some(v) = e.get("Replace").and_then(|r| r.get("Artifact")) {
+    // CR 205.1a: the subtypes it had go with the card types they were of.
+    let of = |kind| e.get("Replace").and_then(|r| r.get(kind));
+    if let Some(v) = of("Artifact").or_else(|| of("Enchantment")) {
         return Some(names(v).map(|types| CdaChange::OtherTypes {
             mode: Mode::Set,
             types,

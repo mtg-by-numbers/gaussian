@@ -236,6 +236,13 @@ pub enum Rule {
     /// filter; the first such spell uses the rule up, at whatever time it is cast (CR 601.3e, 611.2a).
     /// Given by `Effect::TurnRule`.
     NextSpellFlash(Filter),
+    /// Unspent mana the player would lose becomes mana of this colour instead, colourless for none
+    /// (CR 106.4, 500.5, 614.1a).
+    ManaBecomes(Option<crate::filter::Colour>),
+    /// The player gains the life that the ability of rad counters would have them lose (CR 122.1i, 729.1).
+    RadiationGainsLife,
+    /// The player looks at that many more cards each time they surveil (CR 701.25b).
+    SurveilMore(u8),
     /// The spells and abilities that a player controls, those of the filter if there is one, can't cause
     /// the player to do this (CR 101.2, 614.17). What the player pays is caused by what it is paid for.
     CantBeCaused(Act, crate::flow::CausedBy, Option<Filter>),
@@ -252,6 +259,8 @@ pub enum Loyalty {
     EquipAnyTime,
     /// The one use there is of each power-up ability: one more (CR 702.193a, 602.5b).
     PowerUpAgain,
+    /// The one use there is of each exhaust ability, as though it had not been activated (CR 702.177a, 602.5b).
+    ExhaustUnused,
 }
 
 /// What some spells and abilities can't make the player do ([`Rule::CantBeCaused`]).
@@ -404,6 +413,9 @@ impl Rule {
             Self::SaddlesByToughness => (51, 0),
             Self::KeepsAtZeroLife => (52, 0),
             Self::NextSpellFlash(f) => (53, hash_of(f)),
+            Self::ManaBecomes(c) => (54, hash_of(c)),
+            Self::RadiationGainsLife => (55, 0),
+            Self::SurveilMore(n) => (56, i32::from(*n)),
         };
         (4, a, b, None)
     }

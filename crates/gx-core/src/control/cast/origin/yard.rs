@@ -111,6 +111,10 @@ pub(super) fn yard_castable<
             break;
         }
     }
+    // CR 113.10: a permission the card was given has no condition of its own.
+    if !held && !exiled {
+        held = super::given::was_given(cx, slot, Casting::yard);
+    }
     if !held {
         return Ok(false);
     }

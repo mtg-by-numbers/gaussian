@@ -375,11 +375,14 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
         Some(Ok(ab @ (Ability::Activated { .. } | Ability::Keyword(_)))) => {
             unit_or_activated(mechanic_name(inner), ab)
         }
-        // CR 702.81a, 702.138a, 702.89a, 613.1f: granted retrace, escape and
+        // CR 702.81a, 702.133a, 702.138a, 702.89a, 613.1f: granted retrace, jump-start, escape and
         // umbra armor lower to the granted casting or replacement ability
         // (leaving convoke/improvise on their costred refusal).
         Some(Ok(ab @ Ability::Casting(_)))
-            if matches!(mechanic_name(inner), Some("Retrace" | "Escape")) =>
+            if matches!(
+                mechanic_name(inner),
+                Some("Retrace" | "JumpStart" | "Escape")
+            ) =>
         {
             Ok(Change::GrantAbility(Box::new(ab)))
         }

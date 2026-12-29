@@ -53,7 +53,9 @@ pub(super) fn castable_card<
     // Another copy in hand of a face that cannot be paid for is no more castable:
     // nothing is asked for it. Once a leg looked at the hand, or in a program with
     // other ways to cast a face, each copy is asked about.
-    if !CASTING && at.1 && !memo.legs_looked() && memo.get_paid(at.0, face) == Some(false) {
+    // The same where restricted mana may pay for one copy alone (CR 106.6).
+    let alike = !CASTING && at.1 && !cx.env.mana_by_copy;
+    if alike && !memo.legs_looked() && memo.get_paid(at.0, face) == Some(false) {
         return Ok(false);
     }
     let was = memo.ask_for(cx, seat, slot, face)?;
@@ -107,7 +109,7 @@ fn card_test<
     // `lean`: the casting-record tests do not apply, for a program without
     // casting records or a face without any (one program read, #2523).
     let mut lean = !CASTING;
-    let ok = if !command && let Some(ok) = memo.get_paid(card, face) {
+    let ok = if let Some(ok) = memo.answered(command || cx.env.mana_by_copy, (card, face)) {
         list_help::copy_again::<_, _, _, _, MODS, FLEX, CASTING>(
             cx,
             memo,

@@ -598,7 +598,8 @@ impl Program for OracleBook {
         fn alt_rider(&self, card: u16, face: u8) -> u8;
         fn casting(&self, card: u16, face: u8) -> &[Casting];
         fn has_restricted_mana(&self) -> bool;
-        fn mana_subtypes(&self) -> &[u16];
+        fn mana_only(&self) -> &[gx_prog::mana_only::Row];
+        fn mana_tells_copies_apart(&self) -> bool;
         fn mana_riders(&self) -> &[gx_prog::mana_rider::Row];
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
@@ -665,6 +666,7 @@ impl Program for OracleBook {
         fn read_ahead(&self, card: u16, face: u8) -> bool;
         fn has_rooms(&self) -> bool;
         fn trigger_door(&self, card: u16, face: u8, i: u8) -> u8;
+        fn end_cost(&self, routine: u16, part: u8) -> Option<Pips>;
         fn has_bands(&self) -> bool;
         fn trigger_band(&self, card: u16, face: u8, i: u8) -> u32;
         fn ability_band(&self, routine: u16) -> u32;

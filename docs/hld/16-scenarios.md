@@ -398,11 +398,10 @@ ability per colour in W U B R G order, each `{T}`: add one mana of that colour,
 so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
 "Mana potential"). `spend-only-subtype "S"` adds one mana ability after them,
 `{T}`: add `{W}`, spend it only to cast a spell of subtype `S` (106.6, 205.3):
-its unit carries the subtype's class, `64 + k` for the subtype's place among
-the scenario's `spend-only-subtype` names, which the engine reads through
-`Program::mana_subtypes`, so it pays a spell of that subtype and never an
-ability; `spend-only-subtype-ability "S"` is the same with the entry flagged
-`MANA_SUB_ABILITY`, so it also pays an ability whose source has subtype `S`. The setup
+its unit carries the class `64 + k` of its row in the program's table
+(`Program::mana_only`, one row for each `spend-only-subtype` name), so it pays a
+spell of that subtype and never an ability; the row of `spend-only-subtype-ability "S"`
+also pays an ability whose source, on the battlefield, has subtype `S`. The setup
 flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to

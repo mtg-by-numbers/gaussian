@@ -1,0 +1,48 @@
+# A real creature (Oracle id 9e0461e7-ccc4-413b-be80-83311be46861) makes Equipment spells of its
+# controller cost {X} less, X its power. A blade gives it +1/+1 for each card in hand: with two
+# cards left there the {2} Equipment costs nothing. Another artifact and a creature spell cost what
+# they cost.
+scenario a-real-fox-makes-equipment-cheaper-by-its-power
+cites 601.2f 208.1
+source cr-rule 601.2f
+seats 4
+format commander
+tag static oracle multiplayer
+def "Evidence Stand-in" oracle 9e0461e7-ccc4-413b-be80-83311be46861
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hand Blade" oracle e95e100e-4886-4bde-825c-017e878ac825
+def "Bone Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @fox
+card p1 battlefield "Hand Blade" attached @fox as @worn
+card p1 hand "Hand Blade" as @blade
+card p1 hand "Bone Altar" as @altar
+card p1 hand "Ash Bear" as @bear
+mana p1 {C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @blade
+not-castable @altar
+
+[actions]
+p1 cast @blade
+
+[expect]
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blade battlefield
+stats @fox 3 5

@@ -174,16 +174,17 @@ fn free_flash(rule: &Value) -> bool {
 }
 
 /// "If it targets a tapped creature" (CR 601.2c, 601.2f): the spell's own
-/// target 0 passes the filter. Only the spell itself as the subject and a
-/// permanent target lower; a spell target ("if it targets a blue spell") and
-/// another subject keep their refusal.
+/// target passes the filter, a permanent, a spell ("if it targets a blue spell") or a card. Only the
+/// spell itself as the subject lowers; another subject keeps its refusal.
 fn targets_match(a: &Value) -> Result<gx_ir::flow::Cond, Refusal> {
     use gx_ir::filter::ObjRef;
-    if kind(a.get("object").ok_or_else(|| shape("targets match"))?) != Some("Source")
-        || kind(a) != Some("Permanent")
-    {
-        return Err("Condition::TargetsMatch".into());
-    }
+    let own = kind(a.get("object").ok_or_else(|| shape("targets match"))?) == Some("Source");
     let f = filter::filter(a.get("filter").ok_or_else(|| shape("targets match"))?)?;
+    let f = match kind(a) {
+        Some("Permanent" | "Card" | "Any") if own => f,
+        // CR 112.1: "a blue spell", not a blue permanent.
+        Some("Spell") if own => filter::and(gx_ir::filter::Filter::Spell, f),
+        _ => return Err("Condition::TargetsMatch".into()),
+    };
     Ok(gx_ir::flow::Cond::Is(ObjRef::Target(0), f))
 }

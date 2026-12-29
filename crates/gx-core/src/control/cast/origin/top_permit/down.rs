@@ -107,6 +107,8 @@ pub(super) const TYPE_FACE: u8 = 7;
 /// another permanent type (CR 205.2a, 611.3a); the other types follow.
 const TYPE_FACES: u8 = 9;
 const TYPE_LAST: u8 = TYPE_FACES + TYPES_OF.len() as u8 - 1;
+// The face-down cast with retrace has a nibble of its own past them.
+const _: () = assert!(TYPE_LAST < super::super::retrace::DOWN && super::super::retrace::DOWN < 16);
 /// The same of a cast that uses a once-each-turn rule ([`each_turn::FACE`]).
 pub(super) const TURN_FACE: u8 = each_turn::FACE;
 /// In the mark [`begin`] leaves for `burn`: the spell is cast face down.
@@ -229,7 +231,7 @@ pub(super) fn covers<G: EmitStore + ?Sized>(
 /// one for each kind of rule with an unspent use that covers the face-down
 /// spell, when its cost is payable now; `false` when the sink is full. They sort
 /// before the casts of the printed face.
-pub(super) fn yard<
+pub(in crate::control::cast::origin) fn yard<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,

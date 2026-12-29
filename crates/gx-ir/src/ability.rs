@@ -291,6 +291,9 @@ pub enum ActCond {
     },
     /// The activator has completed a dungeon in this game (CR 602.5, 309.7).
     DungeonCompleted,
+    /// Only as an instant: when the activator has priority, which nobody has who pays a cost (CR 602.5e,
+    /// 605.3a).
+    AsInstant,
 }
 
 /// Timing limits of an activated ability (CR 602.5).

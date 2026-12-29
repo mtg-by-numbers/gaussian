@@ -48,7 +48,7 @@ pub(in crate::control) mod counters;
 mod discard_hand;
 mod energy;
 pub(in crate::control) mod event;
-mod evidence;
+pub(in crate::control) mod evidence;
 mod exert;
 mod taphost;
 pub(super) use energy::{held as energy, most as energy_most};

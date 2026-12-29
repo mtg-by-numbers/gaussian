@@ -185,7 +185,7 @@ pub(super) fn of_player<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> 
 /// This turn's tally `id` of the opponents of seat `ctl`, added up (CR 702.54b: the total over
 /// all of them), at most `most` of each, 0 for none. What was done to one who left since still counts
 /// (CR 800.4i).
-fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u16, most: u32) -> u16 {
+pub(crate) fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u16, most: u32) -> u16 {
     let seats = crate::exec::seats(g).min(8) as u8;
     let mut total = 0u32;
     for s in 0..seats {

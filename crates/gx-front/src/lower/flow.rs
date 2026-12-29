@@ -183,6 +183,9 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
     if let Some(one) = super::picks::up_to(who, &mut steps) {
         return Ok(one);
     }
+    if who.is_none() && super::lanes::copy_spell::only_new_targets(&steps) {
+        return Ok(steps.remove(0));
+    }
     // CR 107.1, 608.2d: "you may move any number" is one choice, and 0 is the number of who does not.
     if who.is_none() && matches!(&steps[..], [Effect::PickedCounters(x)] if x.most.is_none()) {
         return Ok(steps.remove(0));

@@ -122,6 +122,10 @@ pub struct Env<'a, C> {
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
+    /// Whether restricted mana may pay for one copy of a card and not for another
+    /// (`Program::mana_tells_copies_apart`, or an effect that reaches cards in some zones, CR 611.3a): a
+    /// listing then asks about each copy (`cast::castable`).
+    pub mana_by_copy: bool,
     /// `Program::has_hand_stack_reads`, read once with it: a cast's listing puts a
     /// card on the stack to judge its targets (CR 601.2c) only when this is true.
     pub reads_hand_stack: bool,
@@ -245,6 +249,12 @@ macro_rules! core_scratch {
                     planned: false,
                     made_cost: false,
                     restricted_mana: prog.has_restricted_mana(),
+                    mana_by_copy: prog.has_restricted_mana()
+                        && (prog.mana_tells_copies_apart()
+                            || prog.side_flags() & gx_prog::side::flag(gx_prog::side::ZONE_SCOPE)
+                                != 0)
+                        // Engine point: one copy answers for the others.
+                        && !gx_state::mutant::on("mana-answer-of-another-copy"),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),
                     // Engine point: the side-list is read as absent (CR 107.4e broken).

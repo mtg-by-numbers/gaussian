@@ -429,8 +429,17 @@ pub(super) fn uses_ever<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant:
         .count() as u16
 }
 
+/// Whether an "activate only once" ability of the sort `sort` has more uses where a rule gives them: a power-up
+/// (CR 702.193a) or an exhaust ability (CR 702.177a).
+fn has_more(sort: u8) -> bool {
+    matches!(
+        sort,
+        spell::ability_sort::POWER_UP | spell::ability_sort::EXHAUST
+    )
+}
+
 /// How many more uses than one the rules give `seat` of the "activate only once" ability `routine` of `slot`: only
-/// a power-up ability has any (CR 702.193a).
+/// some sorts of ability have any ([`has_more`]).
 #[cold]
 #[inline(never)]
 fn uses_more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -440,10 +449,15 @@ fn uses_more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> u16 {
     use super::super::super::player_rules::loyalty_times;
     let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let sort = prog.ability_sort(routine);
+    if sort == spell::ability_sort::EXHAUST {
+        // CR 702.177a, 101.1: as though none of its uses were. Engine point: wrong, no rule says so.
+        let unused = loyalty_times(prog, cx.g, &v, at, loyalty::EXHAUST_UNUSED) > 0
+            && !gx_state::mutant::on("exhaust-unused-unread");
+        return if unused { u16::MAX } else { 0 };
+    }
     // Engine point (CR 702.193a): wrong, no rule gives another use.
-    if prog.ability_sort(routine) != spell::ability_sort::POWER_UP
-        || gx_state::mutant::on("power-up-again-unread")
-    {
+    if !has_more(sort) || gx_state::mutant::on("power-up-again-unread") {
         return 0;
     }
     let more = loyalty_times(prog, cx.g, &v, at, loyalty::POWER_UP_AGAIN);
@@ -565,10 +579,9 @@ pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         _ => {
             let key = super::once_ever_key(l.n, routine);
-            // CR 602.5b: how often a power-up ability may be activated was read as it was begun.
+            // CR 602.5b, 702.177b: how often it may be activated was read as it was begun.
             let prog = cx.env.derive.prog;
-            let again = prog.has_loyalty_grants()
-                && prog.ability_sort(routine) == spell::ability_sort::POWER_UP;
+            let again = prog.has_loyalty_grants() && has_more(prog.ability_sort(routine));
             pay_once_ever(cx, f, src, (key, grant, again), next)
         }
     }

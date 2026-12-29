@@ -115,21 +115,72 @@ pub(in crate::control) fn cost_leg<
     f: FrameRef,
     o: ObjRef,
 ) -> Option<Leg> {
+    let legs = own_legs(cx, f, o);
+    super::splice_legs::current(cx, f, o, legs)
+}
+
+/// The parts of the cost of the cast in frame `f` that are no mana, without those of cards spliced onto it:
+/// the one its face, its kicker or its alternative cost asks for, and beside it the card discarded for
+/// retrace or jump-start (CR 118.8, 702.81a, 702.133a). One part is the first of the two.
+pub(in crate::control) fn own_legs<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> (Option<Leg>, Option<Leg>) {
     let prog = cx.env.derive.prog;
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    // CR 601.2b, 601.2h, 118.8, 702.81a: else a required cost or retrace's leg.
+    // CR 601.2b, 601.2h, 118.8: else a required cost.
     let main = if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
         super::kick::leg(cx.g, prog, o.slot, addl)
             .or_else(|| flashback_leg(cx.g, prog, o.slot))
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
             .map(|l| super::x_leg::resolve(cx, f, l))
-            .or_else(|| super::origin::retrace::leg(cx.g, o.slot))
-            .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
             .or_else(|| super::origin::escape::leg(cx.g, prog, o.slot))
     } else {
         alt_leg(cx.g, prog, o.slot)
     };
-    super::splice_legs::current(cx, f, o, main)
+    let way = way_leg(cx, f, o);
+    match main {
+        // Engine point (CR 118.8, 601.2h): wrong, the cast pays one part that is no mana.
+        Some(_) if gx_state::mutant::on("way-to-cast-asks-for-one-part") => (main, None),
+        Some(_) => (main, way),
+        None => (way, None),
+    }
+}
+
+/// The card that retrace or jump-start asks for beside the cost of the cast in frame `f` (CR 702.81a,
+/// 702.133a).
+pub(super) fn way_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Option<Leg> {
+    super::origin::retrace::leg(cx, f.at as usize)
+        .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
+}
+
+/// Whether what the part `l` takes leaves the payer's hand.
+pub(super) fn from_hand(l: &Leg) -> bool {
+    let p = l.part();
+    p.does == Does::Give && p.draws(gx_prog::part::from::HAND)
+}
+
+/// Whether [`own_legs`] pays its first part before the other: a part of the hand that fewer cards can
+/// pay goes first, so the wider one does not take the card it needs (CR 601.2h).
+pub(super) fn own_first(main: Option<&Leg>) -> bool {
+    // Engine point (CR 601.2h): wrong, a card is discarded before the one that is exiled for its colour.
+    let kept =
+        |l: &Leg| l.kind == leg::DISCARD || !gx_state::mutant::on("wide-discard-before-exile");
+    main.is_some_and(|l| {
+        from_hand(l) && l.part().picked() && l.filter != pf::Filter::ANY && kept(l)
+    })
+        // Engine point (CR 601.2h): wrong, the wide part takes the land the other one asks for.
+        || gx_state::mutant::on("wide-discard-paid-first")
 }
 
 /// Whether `is` holds of every part of the cost of the cast in frame `f` that is paid after its mana: its
@@ -147,10 +198,11 @@ pub(in crate::control) fn each_leg<
     mut is: impl FnMut(&mut Ctx<'a, 'e, J, L, G, C>, &Leg) -> Result<bool, StepError>,
 ) -> Result<bool, StepError> {
     let (o, prog) = (obj(cx, f), cx.env.derive.prog);
-    if let Some(l) = cost_leg(cx, f, o)
-        && !is(cx, &l)?
-    {
-        return Ok(false);
+    let legs = own_legs(cx, f, o);
+    for l in [legs.0, legs.1].into_iter().flatten() {
+        if !is(cx, &l)? {
+            return Ok(false);
+        }
     }
     for i in 0..super::super::resolve::splice::count(cx.g, o) {
         if let Some(l) = super::splice_legs::leg_of(cx.g, prog, o, i)
@@ -418,7 +470,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return by_power(cx, f, (o, seat), &l);
     }
     let l = super::forage_leg::narrow(l, picked);
-    if count(cx, o, seat, &l)? < owes - picked {
+    if !enough(cx, (o, seat), &l, owes - picked)? {
         return abandon(cx, f);
     }
     // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
@@ -469,7 +521,8 @@ fn part_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     next: u16,
 ) -> Result<Flow, StepError> {
     if super::splice_legs::is_part(cx, f) {
-        return super::splice_legs::advance(cx, f, o);
+        let beside = own_legs(cx, f, o).1.is_some();
+        return super::splice_legs::advance(cx, f, o, beside);
     }
     cx.set_pc(f.at, next).map(|()| Flow::Continue)
 }
@@ -598,8 +651,14 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
     let ev = match event::paying(cx, (l.kind, l.n), obj, super::several::by(o, seat)) {
         Some(ev) if l.part().does != Does::Show => ev,
-        // CR 701.4a: what is shown stays where it is.
-        shown => return super::behold_leg::behold(cx, f, shown),
+        // CR 701.4a: what is shown stays where it is. CR 608.2h: the spell reads it as it was shown.
+        shown => {
+            // Engine point (CR 608.2h): wrong, the spell knows nothing of the card.
+            if !gx_state::mutant::on("shown-card-unread") {
+                super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
+            }
+            return super::behold_leg::behold(cx, f, shown);
+        }
     };
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
     let food = super::forage_leg::is_food(cx, &full, obj);
@@ -672,6 +731,21 @@ pub(super) fn fitting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(fits)
 }
 
+/// Whether what fits part `l` of the cost of `o` pays the `owes` that are left of it (CR 118.3): so many
+/// objects, or cards with so much mana value together (CR 701.59b).
+pub(super) fn enough<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, seat): (ObjRef, u8),
+    l: &Leg,
+    owes: u16,
+) -> Result<bool, StepError> {
+    if costs::several::by_total(l) {
+        let set = fitting(cx, (o, seat), l)?;
+        return Ok(costs::evidence::enough(cx, &set, l));
+    }
+    Ok(count(cx, o, seat, l)? >= owes)
+}
+
 /// How many permanents `seat` controls that may pay the sacrifice leg `l` for
 /// the spell `o` (CR 702.33a, 118.3): the spell is on the stack, so it is
 /// never one of them. Pulls `Chars`.
@@ -733,25 +807,29 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let prog = cx.env.derive.prog;
-    let owed = if super::flex::owed_life(cx, f) != 0 || super::splice_legs::any(cx.g, prog, o) {
-        true
-    } else if alt {
-        cx.env.has_casting && alt_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))
-    } else {
-        (addl != 0 && super::kick::leg(cx.g, prog, o.slot, addl).is_some_and(|l| !taps_first(&l)))
-            || (cx.env.has_casting
-                && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
-                    .is_some_and(|l| !taps_first(&l))
-                    || super::origin::retrace::leg(cx.g, o.slot).is_some()
-                    || super::origin::jumpstart::leg(cx.g, o.slot).is_some()
-                    || super::origin::escape::leg(cx.g, prog, o.slot).is_some()
-                    || flashback_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))))
-    };
+    let (own, beside) = own_legs(cx, f, o);
+    let beside = beside.is_some();
+    let owed =
+        if beside || super::flex::owed_life(cx, f) != 0 || super::splice_legs::any(cx.g, prog, o) {
+            true
+        } else if alt {
+            cx.env.has_casting && own.is_some_and(|l| !taps_first(&l))
+        } else {
+            (addl != 0
+                && super::kick::leg(cx.g, prog, o.slot, addl).is_some_and(|l| !taps_first(&l)))
+                || (cx.env.has_casting
+                    && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
+                        .is_some_and(|l| !taps_first(&l))
+                        || super::origin::retrace::leg(cx, f.at as usize).is_some()
+                        || super::origin::jumpstart::leg(cx.g, o.slot).is_some()
+                        || super::origin::escape::leg(cx.g, prog, o.slot).is_some()
+                        || flashback_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))))
+        };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
     // without paying the leg.
     if owed && !gx_state::mutant::on("cost-leg-skipped-after-mana") {
         cx.set(f.at as usize + CURSOR, 1, 0)?;
-        super::splice_legs::enter(cx, f, o)?;
+        super::splice_legs::enter(cx, f, o, beside)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)

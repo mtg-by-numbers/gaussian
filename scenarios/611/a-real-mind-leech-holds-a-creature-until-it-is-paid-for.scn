@@ -1,0 +1,42 @@
+# CR 611.1, 613.1b, 116.2c: p1 controls the bear of p2 while the Aura is on it. As p1 pays, the bear is p2's again.
+scenario a-real-mind-leech-holds-a-creature-until-it-is-paid-for
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag continuous effect aura special-action control oracle multiplayer
+def "Mind Leech" oracle ae2804c6-fb38-4845-ae21-7f41a766cbba
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Mind Leech" as @l
+card p2 battlefield "Plain Bear" as @bear
+card p1 battlefield "Blue Isle"
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @bear p1
+attached @l @bear
+
+[actions]
+p1 play @l end-effect
+
+[expect]
+controller @bear p2
+has-type @l creature
+unattached @l

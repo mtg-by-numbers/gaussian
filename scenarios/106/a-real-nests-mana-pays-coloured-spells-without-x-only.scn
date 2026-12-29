@@ -1,0 +1,58 @@
+# A real enchantment 04505544-8341-4bd9-afa7-b31d6b415c47 exiles a card from its player's
+# graveyard to add {C}, spent only on a spell of one or more colours without {X} in its mana cost.
+# With {U} of any use it pays a {1}{U} creature. Three of them do not pay an {X}{2}{U} instant, a
+# {2} Myr, which has no colour, or the {2} ability of a creature (CR 106.6, 107.3).
+scenario a-real-nests-mana-pays-coloured-spells-without-x-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Nest" oracle 04505544-8341-4bd9-afa7-b31d6b415c47
+def "Stand-in Guard" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Stand-in Stroke" oracle 0cc6d683-366f-4ae4-be60-20ad9621fdaf
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Warden" oracle 1ea9517a-c2ed-4aec-8fd3-e603b0e7dec9
+
+[setup]
+card p1 battlefield "Stand-in Nest" as @nest
+card p1 battlefield "Stand-in Warden" as @warrior
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 hand "Stand-in Guard" as @blue
+card p1 hand "Stand-in Stroke" as @stroke
+card p1 hand "Stand-in Myr" as @myr
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[expect]
+castable @blue
+not-castable @stroke
+not-castable @myr
+not-offered activate @warrior
+
+[actions]
+p1 activate @nest exile @g1
+p1 activate @nest exile @g2
+p1 activate @nest exile @g3
+
+[expect]
+count p1 exile 3
+pool p1 4
+castable @blue
+not-castable @stroke
+not-castable @myr
+not-offered activate @warrior
+
+[actions]
+p1 cast @blue
+
+[expect]
+zone @blue stack
+pool p1 2

@@ -294,7 +294,7 @@ const SAMPLE_STATICS: [Static; 1] = [Static {
     zones: 0,
 }];
 
-const SAMPLE_MANA_SUBTYPES: [u16; 2] = [5, 6];
+const SAMPLE_MANA_ONLY: [gx_prog::mana_only::Row; 1] = [gx_prog::mana_only::Row::all_but(None)];
 
 const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
     kind: gx_prog::spell::leg::FLEX_PIP,
@@ -518,9 +518,11 @@ impl Program for NonDefault {
     fn has_restricted_mana(&self) -> bool {
         true
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &SAMPLE_MANA_SUBTYPES
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        &SAMPLE_MANA_ONLY
     }
+    #[rustfmt::skip]
+    fn mana_tells_copies_apart(&self) -> bool { true }
     fn has_rules(&self) -> bool {
         true
     }
@@ -644,6 +646,9 @@ impl Program for NonDefault {
     fn trigger_door(&self, _: u16, _: u8, _: u8) -> u8 {
         2
     }
+    fn end_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> {
+        Some([1, 0, 0, 0, 0, 0, 0, 0])
+    }
     #[rustfmt::skip]
     fn has_bands(&self) -> bool { true }
     fn trigger_band(&self, _: u16, _: u8, _: u8) -> u32 {
@@ -737,8 +742,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(!p.gives_split_second());
     assert!(p.has_first_tap() && p.has_first_counter() && p.has_activated_trigger());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
-    assert!(p.has_restricted_mana());
-    assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
+    assert!(p.has_restricted_mana() && p.mana_tells_copies_apart());
+    assert_eq!(p.mana_only(), &SAMPLE_MANA_ONLY);
     assert!(p.has_rules());
     assert!(p.has_unless_rules());
     assert!(p.has_combat_checks() && !p.has_as_unblocked());

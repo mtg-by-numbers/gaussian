@@ -153,6 +153,11 @@ pub fn block(rows: &[Row], routine: u16, part: u8) -> Option<&gx_prog::combat::C
         .as_deref()
 }
 
+/// What its controller pays to end the effect of routine `routine` that begins at part `part` (CR 116.2c).
+pub fn end_cost(rows: &[Row], routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
+    Rows::part_ref(table(rows, routine)?, part)?.end_cost
+}
+
 /// The card whose routine `routine` is: the spell's id, or an ability's or
 /// trigger's (`super::windows`).
 fn card_of(routine: u16) -> u16 {

@@ -1734,6 +1734,8 @@ Hollow dots are the design-time plan (127 ops); filled dots are the op table, 16
   over the same players: the first flips and keeps the players of the flips won, the second acts for
   them and the third for the others (`Cond::Not(Kept)`), so no flip has its effect before the last
   coin is flipped (608.2c, 705.2) and the damage is one event (101.4).
+- A "you may choose new targets" asks no yes or no: each target can be left as it is (CR 115.7d), and a spell
+  without a target leaves nothing to ask (CR 608.2d).
 - `CHANGE_TARGETS` is built for one mode, change the targets (115.7a), as 0x5B of the
   catalogue. The full design has more modes: change the targets (115.7a), change a target (115.7b),
   change any targets (115.7c), choose new targets (115.7d, 707.10c), and a fixed

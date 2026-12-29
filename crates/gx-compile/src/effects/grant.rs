@@ -11,7 +11,7 @@ use crate::layout::types;
 use crate::statics::Op;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::cda::{CdaChange, Mode};
+use gx_ir::cda::CdaChange;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
@@ -53,7 +53,7 @@ pub(super) fn is_self_enchant(x: &Continuous, c: &Change) -> bool {
     };
     h.types == types::CREATURE
         && h.controller.is_none()
-        && x.duration == Duration::Indefinite
+        && matches!(x.duration, Duration::Indefinite | Duration::UntilPaid(_))
         && x.on == Recipient::Objects(ObjSet::One(ObjRef::Source))
         && x.changes.iter().any(adds_aura)
 }
@@ -63,7 +63,7 @@ fn adds_aura(c: &Change) -> bool {
     let Change::Cda(x) = c else {
         return false;
     };
-    matches!(&x.change, CdaChange::OtherTypes { mode: Mode::Add, types } if types.iter().eq(["Aura"]))
+    matches!(&x.change, CdaChange::OtherTypes { types, .. } if types.iter().eq(["Aura"]))
 }
 
 /// Whether an effect of the face makes it an Aura that enchants creatures.
@@ -71,11 +71,29 @@ pub(crate) fn self_aura(c: &Card) -> bool {
     c.abilities
         .iter()
         .filter_map(|a| match a {
-            Ability::Triggered { body, .. } => Some(body),
+            Ability::Triggered { body, .. } | Ability::Activated { body, .. } => Some(body),
             _ => None,
         })
         .flat_map(|b| crate::walk::all(&b.effects))
         .any(|e| matches!(e, Effect::Continuous(x) if x.changes.iter().any(|c| is_self_enchant(x, c))))
+}
+
+/// CR 116.2c, 611.2a: the cost that ends the effect `x`, on its first part. The engine asks for it by the
+/// object in the effect's scope, and has that object lose the ability that made it.
+pub(super) fn ends_when_paid(
+    x: &Continuous,
+    m: &gx_ir::cost::ManaCost,
+    out: &mut [EffectPart],
+) -> Result<(), Refusal> {
+    if x.on != Recipient::Objects(ObjSet::One(ObjRef::Source)) {
+        return Err("engine:effect on another object until paid".into());
+    }
+    if m.x != 0 || m.snow != 0 || !m.flex.is_empty() {
+        return Err("engine:cost to end an effect".into());
+    }
+    let first = out.first_mut().ok_or("engine:effect parts")?;
+    first.end_cost = Some(crate::layout::pips(m));
+    Ok(())
 }
 
 /// `out` and then `more`, within one effect's [`SLOT`] parts.

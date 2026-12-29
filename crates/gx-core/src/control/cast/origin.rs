@@ -289,7 +289,8 @@ fn others<
             Some(false) => break,
             None => {}
         }
-        if recorded && !record_codes(cx, seat, (slot, card), sink, memo) {
+        let ways = (recorded, permitted, granted.when(offered));
+        if !first_codes(cx, seat, (slot, card), ways, (&mut *sink, &mut *memo)) {
             break;
         }
         // CR 601.3e: a rule may cover another face of the card alone.
@@ -362,6 +363,63 @@ fn permitted_codes<
         && exile_permit::push(cx, seat, (slot, card), sink, memo)
 }
 
+/// The first cast codes of the card `(slot, card)`: face down, then those of its casting records.
+fn first_codes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16),
+    ways: (bool, bool, top_permit::Kinds),
+    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
+) -> bool {
+    let down = cx.env.derive.prog.has_face_down_cast(at.1);
+    (!down || face_down_codes(cx, seat, at, ways, (&mut *sink, &mut *memo)))
+        && (!ways.0 || record_codes(cx, seat, at, sink, memo))
+}
+
+/// The face-down casts of the card `(slot, card)`, which has morph or disguise: from wherever it may be
+/// cast (CR 702.37c, 702.168a), so by what the card was given, by a permission that names it, and by the
+/// static permissions. They are first of its codes; `false` when the sink is full.
+#[cold]
+#[inline(never)]
+fn face_down_codes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    (recorded, permitted, kinds): (bool, bool, top_permit::Kinds),
+    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
+) -> bool {
+    use gx_state::event::emit::cast_as::FACE_DOWN;
+    let own = permitted && exile_permit::face_down(cx, seat, slot)
+        || recorded && given::given_down(cx, (slot, card), gx_prog::casting::Casting::yard);
+    if own
+        && super::facedown::castable(cx, seat, (slot, card), memo)
+        && !sink.push(code(class::CAST, operand(slot, 0, FACE_DOWN)))
+    {
+        return false;
+    }
+    if !kinds.is_empty()
+        && !top_permit::face_down(cx, seat, (slot, card), &mut *sink, &mut *memo, kinds)
+    {
+        return false;
+    }
+    !(recorded && given::face_down(cx, seat, (slot, card), memo))
+        || sink.push(code(class::CAST, operand(slot, retrace::DOWN, FACE_DOWN)))
+}
+
 /// The next slot of four ascending walks (casting records, this turn's marks,
 /// impulse permits and the static permissions' offers), taken from each that
 /// holds it.
@@ -392,6 +450,11 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     top_permit::offers(cx, seat, &mut Listing::<false, false>::new(), walk);
 }
 
+/// Whether a card is cast from its owner's graveyard by the way `c` that it has itself, printed or given.
+fn by_card(c: &gx_prog::casting::Casting) -> bool {
+    c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged()
+}
+
 /// Adds `seat`'s graveyard slots with a casting record or aftermath to `walk`, and its cards in exile
 /// with a permission of their own.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -404,6 +467,7 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         yard::exiled(cx, seat, walk);
     }
     let given = given::any(cx);
+    let gives = crate::control::player_rules::can_give(cx.env.derive.prog);
     let r = cx.g.regions();
     let yard = zone::segment(
         r.order,
@@ -419,15 +483,15 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let after = prog.has_aftermath();
     for &s in yard {
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
-            if given && given::has(prog, &cx.d.view(), s) {
+            // What a card is given may be for the face-down card alone (CR 601.3e): it is asked there.
+            if given && given::has(prog, &cx.d.view(), s, by_card)
+                || gives && prog.has_face_down_cast(x.card)
+            {
                 return x.status & (status::TOKEN | status::COPY) == 0;
             }
             x.status & (status::TOKEN | status::COPY) == 0
                 && !mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, x.card))
-                && ((casting
-                    && chars::casting_active(prog, x.card, 0).any(|c| {
-                        c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged()
-                    }))
+                && ((casting && chars::casting_active(prog, x.card, 0).any(by_card))
                     || (after && aftermath::has(prog, x.card)))
         });
         if record {
@@ -461,6 +525,9 @@ fn record_codes<
     if yard::in_exile(cx, slot) {
         return own(cx, memo, sink);
     }
+    if !given::own_others(cx, seat, (slot, card), (&mut *sink, &mut *memo)) {
+        return false;
+    }
     // CR 702.146a: transformed, for the disturb cost.
     let dist = disturb::castable(cx, seat, (slot, card), memo).unwrap_or(false);
     if dist && !sink.push(code(class::CAST, operand(slot, disturb::FACE, TRANSFORMED))) {
@@ -476,14 +543,8 @@ fn record_codes<
     if !own(cx, memo, sink) {
         return false;
     }
-    // CR 702.81a: retrace from the owner's graveyard (face nibble 1 under YARD).
-    let retr = retrace::castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    if retr && !sink.push(code(class::CAST, operand(slot, retrace::FACE, YARD))) {
-        return false;
-    }
-    // CR 702.133a: jump-start from the owner's graveyard (face nibble 2).
-    let jump = jumpstart::castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    if jump && !sink.push(code(class::CAST, operand(slot, jumpstart::FACE, YARD))) {
+    // CR 702.81a, 702.133a: retrace and jump-start from the owner's graveyard (face nibbles 1 and 2).
+    if !given::ways(cx, seat, (slot, card), false, (&mut *sink, &mut *memo)) {
         return false;
     }
     // CR 702.138a: escape from the owner's graveyard (face nibble 3).
@@ -493,6 +554,7 @@ fn record_codes<
     }
     // CR 702.34a, 113.10: a flashback the card was given (face nibbles 4 to 6).
     given::push(cx, seat, (slot, card), sink, memo)
+        && given::ways(cx, seat, (slot, card), true, (sink, memo))
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
@@ -627,12 +689,32 @@ fn own_ways<
     spell: &Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    if printed_testable(cx, seat, (slot, card), spell, memo, true, face).unwrap_or(false) {
+    own_ways_of(cx, seat, (slot, card, face), spell, memo, (true, true))
+}
+
+/// [`own_ways`] of those the caller leaves: the mana cost, and an alternative cost of the card's own.
+fn own_ways_of<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    (printed, alt): (bool, bool),
+) -> bool {
+    if printed && printed_testable(cx, seat, (slot, card), spell, memo, true, face).unwrap_or(false)
+    {
         return true;
     }
     let instant = spell.timing == Timing::Instant;
     // Engine point (CR 118.9, wrong): a permission lets the card be cast for its mana cost alone.
-    cx.env.derive.prog.has_casting()
+    alt && cx.env.derive.prog.has_casting()
         && !gx_state::mutant::on("permit-leaves-the-mana-cost-alone")
         && alt_cast::alt_castable(cx, seat, slot, (card, true), face, memo, instant)
             .unwrap_or(false)

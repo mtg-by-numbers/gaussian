@@ -370,6 +370,9 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     /// legal values of X are looked for (CR 202.3e, 601.2b; `cast::candidates::feasible::x`);
     /// 0 elsewhere.
     pub(crate) x_value: u8,
+    /// While a listing asks about a cast with a flashback the card was given (`cast::origin::given`): the spell
+    /// has it (CR 702.34a).
+    pub(crate) given_flashback: bool,
     /// The cast a listing or a test asks about, whose X a "can't cast" rule bounds
     /// (CR 601.3a; `cast::ban`); `None` elsewhere, where a spell on the stack says it.
     ban_for: Option<cast::ban::Asked>,
@@ -397,6 +400,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             asked: None,
             cost_x: gx_prog::filter::X_UNANNOUNCED,
             x_value: 0,
+            given_flashback: false,
             ban_for: None,
             j: PhantomData,
         }

@@ -1,0 +1,96 @@
+# The spell with flash costs one less, and the counterspell aimed at it does nothing, though the rule came while the spell was on
+# the stack. The rule's own card is countered while it is a spell, and so is a spell without flash (CR 701.6a).
+scenario a-real-flash-spell-of-its-controller-costs-less-and-cant-be-countered
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer static counter flash cost
+def "Quiet Hand" oracle 7351317d-62a1-4894-9811-aa950c49eece
+def "Night Bird" oracle 1a36d2a8-6117-4828-bbe2-bc63212d29d8
+def "Tin Watcher" oracle 10916f33-aaa6-43a1-9835-b60fd061161f
+def "Flat Denial" oracle c4851768-e210-4aaf-935e-715942e198f9
+
+[setup]
+card p1 hand "Quiet Hand" as @a
+card p1 hand "Quiet Hand" as @r
+card p1 hand "Night Bird" as @f
+card p1 hand "Night Bird" as @g
+card p1 hand "Tin Watcher" as @s
+card p2 hand "Flat Denial" as @n1
+card p2 hand "Flat Denial" as @n2
+card p2 hand "Flat Denial" as @n3
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+autopay
+mana p2 {G}{G}{G}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 choose no
+p1 choose no
+p1 pass
+p2 cast @n1 target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+pool p1 9
+
+[actions]
+p1 cast @f
+p1 cast @r
+p1 choose no
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r battlefield
+stack 1
+pool p1 4
+
+[actions]
+p1 pass
+p2 cast @n2 target @f
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @n2 graveyard
+zone @f stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f battlefield
+
+[actions]
+p1 cast @s
+p1 pass
+p2 cast @n3 target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s graveyard
+pool p1 2
+offered cast @g

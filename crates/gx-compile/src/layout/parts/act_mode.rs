@@ -74,6 +74,14 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
             ..first
         });
     }
+    // CR 602.5e, 605.3a: no count and no turn; a leg of its own says who pays has no time for it.
+    if *c == ActCond::AsInstant {
+        return Ok(spell::Leg {
+            kind: leg::INSTANT_ONLY,
+            n: 0,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     let n = match *c {
         ActCond::YourTurn => leg::YOUR_TURN,
         ActCond::ByAnOpponent => leg::YOUR_TURN | gx_prog::spell_legs::NOT_CONTROLLER,
@@ -346,6 +354,7 @@ fn of_players(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::Leg, R
 pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
     let compile = |f: &Filter| crate::filter::compile(f, crate::filter::Site::Other, st);
     let (kind, n, filter) = match c {
+        ActCond::AsInstant => return leg(c),
         ActCond::DifferentAmong { prop, n, filter } => {
             let bit = match prop {
                 DistinctProp::Names => spell_legs::DIFF_NAMES,

@@ -112,7 +112,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 68] = [
+    let table: [Row; 71] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -196,6 +196,9 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             pr,
         ),
         rr(DamageFloor(1), "player rule", pr),
+        rr(ManaBecomes(None), "player rule", pr),
+        rr(RadiationGainsLife, "player rule", pr),
+        rr(SurveilMore(2), "player rule", pr),
         rr(KeepsAtZeroLife, "player rule", pr),
         rr(UntapLimit(1, Filter::Any), "player rule", pr),
         rr(
@@ -267,6 +270,9 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | HandSizeBy(_)
             | HandSizeIs(_)
             | KeepsAtZeroLife
+            | ManaBecomes(_)
+            | RadiationGainsLife
+            | SurveilMore(_)
             | CantBeRegenerated
             | CantHappen(_)
             | DecidesBlocks

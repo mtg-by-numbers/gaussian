@@ -223,10 +223,26 @@ pub(in crate::control) fn stands<G: EmitStore + gx_view::derive::Source + ?Sized
         return true;
     }
     gate::index(n).is_none_or(|k| {
-        let source = object(g, slot);
-        prog.repl_cond(card, face, k).is_some_and(|(c, _)| {
-            crate::trigger::cond::holds_view(g, v, prog, c, seat, source.to_u32())
-        })
+        use gx_prog::spell::cond::ALL_OF;
+        let source = object(g, slot).to_u32();
+        let mut row = |k| {
+            let c = prog.repl_cond(card, face, k).map(|(c, _)| *c)?;
+            // How many rows after this one hold together, or whether it holds itself.
+            Some(match c.kind {
+                ALL_OF => Err(c.value as u16),
+                _ => Ok(crate::trigger::cond::holds_view(
+                    g, v, prog, &c, seat, source,
+                )),
+            })
+        };
+        match row(k) {
+            Some(Err(all)) => {
+                // Engine point (CR 611.3a): wrong, a rule with several conditions asks the first alone.
+                let first = gx_state::mutant::on("rule-asks-its-first-condition-alone");
+                (1..=if first { 1 } else { all }).all(|i| row(k + i) == Some(Ok(true)))
+            }
+            one => one == Some(Ok(true)),
+        }
     })
 }
 
@@ -261,7 +277,7 @@ pub(crate) fn walk<G: EmitStore + ?Sized>(
     });
 }
 
-/// Calls `each` for every effect that gives `seat` a rule ([`seat_statics`]), then for every
+/// Calls `each` for every effect that gives `seat` a rule ([`seat_records`]), then for every
 /// permanent and then every emblem (CR 114.4) that `seat` controls, or that anyone does when `wide`, in zone order,
 /// with where it was found and its list (never empty): phased in, the seat the layer-2 controller, its
 /// abilities not all lost (CR 613.1f, 702.26b).
@@ -359,18 +375,9 @@ fn own_list<'p>(
     (!list.is_empty() && !lapsed).then_some((at, list))
 }
 
-/// The static abilities about players that effects give `seat` now (CR 611.2a, 611.2c): the slot of
-/// the source, the routine and what it says. An effect is the player's, not its source's: it stands
+/// The static abilities about players that effects give `seat` now (CR 611.2a, 611.2c): the record of
+/// the effect, the routine and what it says. An effect is the player's, not its source's: it stands
 /// until its duration ends, whatever becomes of the object that made it.
-pub(in crate::control) fn seat_statics<'p, 'c>(
-    prog: &'p dyn Program,
-    ce: (&'c [CeRecord], &'c [u32]),
-    seat: u8,
-) -> impl Iterator<Item = (u16, u16, GrantedStatic<'p>)> + use<'p, 'c> {
-    seat_records(prog, ce, seat).map(|(c, routine, x)| (ObjRef::from_u32(c.src).slot, routine, x))
-}
-
-/// [`seat_statics`] with the record of the effect each comes from.
 pub(in crate::control) fn seat_records<'p, 'c>(
     prog: &'p dyn Program,
     (ce, free): (&'c [CeRecord], &'c [u32]),
@@ -395,7 +402,7 @@ pub(in crate::control) fn seat_records<'p, 'c>(
     })
 }
 
-/// Whether an effect gives some seat a static ability now ([`seat_statics`]).
+/// Whether an effect gives some seat a static ability now ([`seat_records`]).
 pub(in crate::control) fn seats_have(
     prog: &dyn Program,
     (ce, free): (&[CeRecord], &[u32]),
@@ -1039,6 +1046,7 @@ fn names_walk<G: EmitStore + ?Sized>(
         slot: si as u16,
         incarnation: slot.incarnation,
     };
+    let cast = g.regions_ref().facts.get(si).copied().unwrap_or(0);
     let mut hit = false;
     let mut judge = |r: &PlayerRule, at, you, source| {
         // Engine point (CR 109.5): wrong, "you" is the object's own controller.
@@ -1048,7 +1056,11 @@ fn names_walk<G: EmitStore + ?Sized>(
             you
         };
         let cx = names_cx(g, r, you, source);
-        let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
+        let mut c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
+        // CR 601.2a, 707.10: a spell its controller cast, no copy. Engine point: wrong, a copy counts.
+        c.was_cast = r.filter.reads_was_cast()
+            && (gx_state::mutant::on("copied-spell-counts-as-cast")
+                || gx_state::facts::get(cast, gx_state::facts::ZONE) != 0);
         hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
     };
     // No seat's own rules: the walk is of every permanent.

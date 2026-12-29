@@ -78,7 +78,7 @@ pub(super) fn bits(
     // The face its copiable values name (CR 707.2, 613.2a; a face-down
     // profile has no attachment kind, 708.2a): the entry in hand.
     let mut face = chars::face_of(prog, e.copy);
-    face.attach = effective_attach(prog, e, &face);
+    (face.attach, face.enchant) = effective_attach(prog, e, &face);
     let kind = face.attach;
     if unattached {
         return lone_aura(prog, e, kind);
@@ -355,28 +355,33 @@ fn host_filter_fits(
 
 /// Effective attachment kind of `e` with face `face`: the printed one; else,
 /// when layer 4 added the subtype, `attach::EQUIPMENT` (CR 301.5, 205.3g,
-/// 704.5n, 704.5p) or, for a face that says what it enchants once it is one,
-/// `attach::AURA` (CR 303.4, 702.5a).
+/// 704.5n, 704.5p) or `attach::AURA` (CR 303.4, 702.5a); and what it enchants. An
+/// effect that makes an Aura of an object gives it "enchant creature", also where the
+/// ability that does so is not of its own face (CR 113.10).
 fn effective_attach(
     prog: &dyn Program,
     e: &gx_state::store::d06_layers::ChEntry,
     face: &Face,
-) -> u8 {
+) -> (u8, u16) {
     if face.attach == attach::NONE && e.flags & ch_flag::SUBTYPES != 0 {
         let [equip, aura] = prog.attachment_subtypes();
         if equip != 0 && chars::has_subtype(prog, e, equip) {
-            return attach::EQUIPMENT;
+            return (attach::EQUIPMENT, face.enchant);
         }
         // Engine point (CR 303.4): wrong, only a printed Aura is one.
-        if face.enchant != 0
-            && aura != 0
+        if aura != 0
             && chars::has_subtype(prog, e, aura)
             && !gx_state::mutant::on("made-aura-is-no-aura")
         {
-            return attach::AURA;
+            let hosts = if face.enchant == 0 {
+                ty::CREATURE
+            } else {
+                face.enchant
+            };
+            return (attach::AURA, hosts);
         }
     }
-    face.attach
+    (face.attach, face.enchant)
 }
 
 /// Whether the attachment with `chars` entry `e` (its face is the one its
@@ -395,7 +400,7 @@ pub fn host_fits(
     chosen: chars::chosen::Marks,
 ) -> bool {
     let mut face = chars::face_of(prog, e.copy);
-    face.attach = effective_attach(prog, e, &face);
+    (face.attach, face.enchant) = effective_attach(prog, e, &face);
     host_fits_face((prog, v.chars_spill), &face, e, he, chosen, None)
         && !kept_off(prog, (slots, v), (si, h), face.attach)
 }

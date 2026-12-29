@@ -18,7 +18,8 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::activate::costs::event::{self, By};
-use super::super::activate::costs::several::takes_several;
+use super::super::activate::costs::evidence;
+use super::super::activate::costs::several::{by_total, stop_at_total, takes_several};
 use super::super::choose::several as list;
 use super::super::combat::members;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
@@ -33,7 +34,12 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     l: &Leg,
 ) -> Result<bool, StepError> {
     if !takes_several(l) {
-        return Ok(false);
+        if !by_total(l) {
+            return Ok(false);
+        }
+        // CR 701.59a: any number of cards, until their total pays the part.
+        let cands = costs::fitting(cx, (o, seat), l)?;
+        return list::open(cx, (f.at, seat), &cands, None).map(|()| true);
     }
     // CR 701.61a: a graveyard short of the cards leaves the Food, one pick.
     let l = super::forage_leg::offer(cx, (o, seat), *l, 0)?;
@@ -55,6 +61,7 @@ pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         Some(l) if l.kind == spell_legs::FORAGE => {
             list::forage(cx, at, si, super::forage_leg::mixes())
         }
+        Some(l) if by_total(&l) => stop_at_total(cx, at, &l),
         _ => Ok(()),
     }
 }
@@ -85,7 +92,12 @@ pub(in crate::control) fn deliver<
     }
     cx.set(usize::from(f.at) + CURSOR, 1, u64::from(l.n))?;
     cx.pop()?;
-    let done = list::move_all(cx, f.at, n)?;
+    // CR 701.59a: evidence collected for a spell is collected as any is.
+    let rows = match l.kind {
+        spell_legs::COLLECT_EVIDENCE => evidence::collected(cx, n, seat)?,
+        _ => n,
+    };
+    let done = list::move_all(cx, f.at, rows)?;
     super::cost_link::delve(cx, f.at, n, done)
 }
 

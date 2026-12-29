@@ -38,7 +38,7 @@ use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::change::Change;
 use gx_ir::costred::{CostMod, Scale, Who};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
 
@@ -89,7 +89,7 @@ fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
 
 /// What scales a reduction counted by `n` (CR 601.2f, 118.7a): the counters of
 /// one kind on the source (CR 122.1), the controller's commander casts (CR
-/// 903.8) or the objects of a set.
+/// 903.8), the objects of a set, the power of the source, or a count of this turn.
 fn scale(n: Num) -> Result<Scale, Refusal> {
     match n {
         Num::Count(set) if matches!(*set, ObjSet::Zone { .. }) => Ok(Scale::PerCounted(set)),
@@ -99,6 +99,12 @@ fn scale(n: Num) -> Result<Scale, Refusal> {
                 Ok(Scale::PerPlayerCounter(k))
             }
             Expr::CommanderCasts(PlayerRef::You) => Ok(Scale::PerCommanderCast),
+            // CR 208.1, 500.4: the power of the source, or a count of this turn.
+            e @ (Expr::Of(Prop::Power, ObjRef::Source) | Expr::TurnHistory(..) | Expr::Sub(..)) => {
+                Ok(Scale::Number(super::enter::sums::opponents(Num::Expr(
+                    Box::new(e),
+                ))))
+            }
             _ => Err(shape("cost amount")),
         },
         _ => Err(shape("cost amount")),
@@ -174,7 +180,10 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
     // The count is the controller's: "you" is the one caster it reads.
     let yours = matches!(
         scale,
-        Scale::PerCommanderCast | Scale::PerCounted(_) | Scale::PerPlayerCounter(_)
+        Scale::PerCommanderCast
+            | Scale::PerCounted(_)
+            | Scale::PerPlayerCounter(_)
+            | Scale::Number(_)
     );
     if yours && who != Who::You {
         return Err(shape("cost players"));

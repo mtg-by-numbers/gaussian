@@ -37,6 +37,9 @@ pub(super) const GAINS_HASTE: u16 = 0x100;
 /// Beside the price: what the permission has the permanent enter with, the bits of
 /// `gx_prog::player_rule::enters` from here up (CR 614.1c, 614.1d).
 const ENTERS: u16 = 9;
+/// Beside the price: the spell is cast with retrace, so a land card is discarded for it (CR 702.81a). The
+/// face cast keeps its own cast-as mode, which the spell has on the stack.
+pub(super) const RETRACED: u16 = 0x8000;
 /// The bits of the price itself.
 const PRICE: u16 = 0xFF;
 
@@ -69,6 +72,10 @@ pub(super) fn mark_enters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let w = (cx.read(at + AT, 2) as u16 >> ENTERS) as u8;
     if w == 0 {
         return Ok(());
+    }
+    // Engine point (CR 614.1a): wrong, the spell goes to the graveyard.
+    if w & enters::INTO_EXILE != 0 && !gx_state::mutant::on("limited-permit-exiles-nothing") {
+        super::origin::rebound::designate(cx, spell, gx_state::facts::id::INTO_EXILE)?;
     }
     for (bit, id) in [
         (enters::TAPPED, link::ENTERS_TAPPED),
@@ -108,6 +115,14 @@ pub(super) fn of<G: GameStore>(g: &mut G, slot: u16) -> u16 {
         at = f.below;
     }
     OWN
+}
+
+/// Whether the spell of the frame at `at` is cast with retrace.
+pub(super) fn retraced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> bool {
+    cx.read(at + AT, 2) as u16 & RETRACED != 0
 }
 
 /// Whether the permission the spell of the frame at `at` is cast by gives it haste.

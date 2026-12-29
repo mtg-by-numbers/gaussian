@@ -55,7 +55,12 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if !gx_state::mutant::on("judge-symbol-life-forgotten") {
         a.owes_life(flex::owed_life(cx, f));
     }
-    if let Some(l) = costs::cost_leg(cx, f, o) {
+    let (l, beside) = costs::own_legs(cx, f, o);
+    // One part is read into the question.
+    if beside.is_some() {
+        return Err(Skip::Special);
+    }
+    if let Some(l) = l {
         own(cx, seat, o, &l, a)?;
     }
     match convoke::tap_pay_face(cx, f)? {

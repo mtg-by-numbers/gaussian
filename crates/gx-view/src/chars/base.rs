@@ -64,7 +64,7 @@ pub(super) fn write_base(
     write_base_slot(f, prog, si, slot, sizes, e);
 }
 
-/// [`write_base`] of `si` as it would stand [`Would`]: face up, or as a spell.
+/// [`write_base`] of `si` as it would stand [`Would`]: face up, as a spell, or turned face down.
 #[cold]
 #[inline(never)]
 pub(super) fn write_base_would(
@@ -80,10 +80,30 @@ pub(super) fn write_base_would(
     };
     let mut slot = raw;
     match would {
-        Would::FaceUp => slot.status &= !zone::status::FACE_DOWN,
+        Would::FaceUp | Would::FaceDown(_) => slot.status &= !zone::status::FACE_DOWN,
         Would::Spell { by, face, down } => as_spell(&mut slot, f.n, (by, face, down)),
     }
     write_base_slot(f, prog, si, &slot, sizes, e);
+    if let Would::FaceDown(profile) = would {
+        turn_down(prog, profile, e);
+    }
+}
+
+/// Gives the entry `e` of a card where it is the characteristics of the face-down profile `profile`, and
+/// none of its own (CR 702.37c, 708.2a). Its zone, owner and controller stay.
+fn turn_down(prog: &dyn Program, profile: u8, e: &mut ChEntry) {
+    let face = prog.face_down(profile);
+    let mut s = u128::from_le_bytes(e.signature);
+    set_field(&mut s, sig::TYPES, 16, face.types.into());
+    set_field(&mut s, sig::SUPER, 8, face.supertypes.into());
+    set_field(&mut s, sig::COLOURS, 8, colour_byte(face.colours.into()));
+    set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
+    e.signature = s.to_le_bytes();
+    (e.name, e.mana_value) = (face.name, face.mana_value);
+    (e.power, e.toughness) = (face.power, face.toughness);
+    e.protection = face.protection;
+    e.flags &= !ch_flag::ALL_CREATURE_TYPES;
+    e.copy = copy_val::pack(0, copy_val::PROFILE | profile, 0);
 }
 
 /// Makes `slot` the spell its card would be with its face `face` up, or the face-down profile

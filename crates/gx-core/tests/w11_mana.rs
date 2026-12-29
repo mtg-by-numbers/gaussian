@@ -70,7 +70,7 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, INSTANT, SORCER
 const WELL_KIND: u8 = 2 << 3;
 const GEAR_KIND: u8 = 3 << 3 | 3;
 /// The first subtype class (CR 106.6, 205.3): the subtype at index 0 of the
-/// program's `mana_subtypes` list, the Angel id below.
+/// program's `mana_only` list, the Angel id below.
 const ANGEL_KIND: u8 = 64;
 /// The second subtype class: a non-creature enchantment subtype at index 1.
 const SHRINE_KIND: u8 = 65;
@@ -304,8 +304,9 @@ impl Program for Book {
             _ => 0,
         }
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &[ANGEL_SUB, SHRINE_SUB]
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        use gx_prog::mana_only::{Row, of_subtype};
+        const { &[Row::spells(of_subtype(ANGEL_SUB)), Row::spells(of_subtype(SHRINE_SUB))] }
     }
 }
 

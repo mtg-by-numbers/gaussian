@@ -36,7 +36,7 @@ pub const SPELL: u32 = 125;
 pub const ABILITY: u32 = 126;
 /// The mask bit of "every creature type".
 pub const ALL: u32 = 127;
-/// The most entries `Program::mana_subtypes` may have beside such mana.
+/// The most rows `Program::mana_only` may have beside such mana.
 pub const FIXED_MAX: usize = 26;
 
 /// Whether a unit of `key` (attribute [`mana::OF_TYPE`] set) is admitted by

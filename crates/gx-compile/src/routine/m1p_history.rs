@@ -178,6 +178,7 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::DealtBySource { combat: true } => watch_tally::edge::COMBAT_DEALT_BY,
         WatchEdge::ExcessDealt => watch_tally::edge::EXCESS_DEALT,
         WatchEdge::LoyaltyActivated => watch_tally::edge::LOYALTY_ACTIVATED,
+        WatchEdge::ExhaustBegun => watch_tally::edge::EXHAUST_BEGUN,
         WatchEdge::ExtraTurnBegan => watch_tally::edge::EXTRA_TURN_BEGAN,
         WatchEdge::CastOf(Together::TotalValue) => watch_tally::edge::CAST_VALUES,
         WatchEdge::CastOf(Together::GreatestValue) => watch_tally::edge::CAST_GREATEST,

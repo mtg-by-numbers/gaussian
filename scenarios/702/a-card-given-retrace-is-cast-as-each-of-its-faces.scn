@@ -1,0 +1,80 @@
+# A card with two faces that is given retrace is cast as any face it is cast as from a hand, for that face's cost and
+# a land card (CR 702.81a, 118.8, 709.3a). A Room's right half enters with that door unlocked, an inset goes on an
+# adventure as it resolves, and a prototyped card enters with its other size: how it was cast does not change that.
+scenario a-card-given-retrace-is-cast-as-each-of-its-faces
+cites 702.81a
+source cr-rule 702.81a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Rootwalker" oracle dbcbdf37-c40f-4068-b4a7-a849cab1056c
+def "Kiln Hall" oracle 4122720b-cad9-4ebb-b458-be71411c21e3
+def "Glade Aunt" oracle 04fbb7aa-0dd4-4ac6-837d-822227fb6356
+def "Rush Frame" oracle 19f344ee-031d-4346-9553-c5d32b02df43
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Old Rootwalker" as @giver
+card p1 graveyard "Kiln Hall" as @room
+card p1 graveyard "Glade Aunt" as @adv
+card p1 graveyard "Rush Frame" as @proto
+card p1 hand "Tide Flat" as @l1
+card p1 hand "Tide Flat" as @l2
+card p1 hand "Tide Flat" as @l3
+card p1 hand "Tide Flat" as @l4
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @room retrace-left
+castable-as @room retrace-right
+not-castable-as @room retrace
+castable-as @adv retrace
+castable-as @adv retrace-other
+castable-as @proto retrace
+castable-as @proto retrace-other
+
+[actions]
+p1 cast @room as retrace-right
+p1 choose @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+zone @l1 graveyard
+mana-value @room 5
+playable @room unlock-left
+
+[actions]
+p1 cast @adv as retrace-other target @giver
+p1 choose @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @adv exile
+stats @giver 4 5
+offered cast @adv
+
+[actions]
+p1 cast @proto as retrace-other
+p1 choose @l3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @proto battlefield
+stats @proto 3 2
+pool p1 7

@@ -26,6 +26,7 @@ mod deferred;
 #[cfg(test)]
 mod deferred_tests;
 mod divide;
+mod full;
 mod held;
 mod lines;
 mod native;
@@ -117,6 +118,9 @@ pub enum Refusal {
     },
     /// Several ids for a decision that is not a declaration.
     NotMulti,
+    /// What the choice does is more at once than the engine has room for: it is taken back, and the
+    /// question stands ([`full`]). It names the table that is full.
+    Full(String),
     /// The engine refused the transition (a bug, reported, state restored).
     Engine(String),
     /// The seat has left the game (a concession is made once).
@@ -139,6 +143,10 @@ impl Refusal {
             Refusal::Empty => "no option id".into(),
             Refusal::NotListed { id } => format!("option {id} is not listed"),
             Refusal::NotMulti => "several ids are allowed only for declarations".into(),
+            Refusal::Full(e) => format!(
+                "there is no room in the game for all that this choice does at once: choose something else, \
+                 or concede ({e})"
+            ),
             Refusal::Engine(e) => format!("engine: {e}"),
             Refusal::Left { seat } => format!("seat {seat} has left the game"),
             Refusal::Record(e) => format!("record: {e}"),
@@ -214,6 +222,8 @@ pub struct Session<P: Program> {
     /// declaration's first decision from a later one (a search seat reads it,
     /// `session::search`).
     prev: Option<Decision>,
+    /// How often a bot of this game chose what it had no room for (`session::full`).
+    bot_refusals: u32,
     /// The fixed deal's source, when the table has one (else the store's).
     dealt: Option<Dealt>,
     /// Seats whose concession waits for another seat's open cast or
@@ -292,6 +302,7 @@ impl<P: Program> Session<P> {
             shares: Vec::new(),
             ordinals: [0; N],
             prev: None,
+            bot_refusals: 0,
             dealt,
             deferred: 0,
             muted: 0,
@@ -667,7 +678,7 @@ impl<P: Program> Session<P> {
             Ok(LeaveStep::Stepped(_)) => Err(Refusal::Engine(
                 "a decision is posed to a seat that has left".into(),
             )),
-            Err(e) => Err(Refusal::Engine(format!("{e:?}"))),
+            Err(e) => Err(full::refused(e)),
         }
     }
 
@@ -778,9 +789,7 @@ impl<P: Program> Session<P> {
             State::Posed(_) => return Err(Refusal::NotYours { seat }),
             _ => return Err(Refusal::Over),
         };
-        let o = self
-            .engine(Some((tag, index)))
-            .map_err(|e| Refusal::Engine(format!("{e:?}")))?;
+        let o = self.engine(Some((tag, index))).map_err(full::refused)?;
         self.answers.push(id);
         self.decisions += 1;
         self.prev = Some(answered);
