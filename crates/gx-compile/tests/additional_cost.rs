@@ -158,10 +158,12 @@ fn life_tap_and_move_compile_to_additional_records() {
 
 #[test]
 fn other_shapes_are_refused_by_name() {
+    // CR 107.5, 602.1b: no cost of a spell has the {T} of a permanent.
+    let tap = compiled(vec![CostPart::Tap]);
+    assert_eq!(tap.err().as_deref(), Some("engine:cost part tap"));
     for parts in [
         vec![discard(1, true)],
         vec![discard(1, false), sacrifice(1)],
-        vec![CostPart::Tap],
         vec![CostPart::PayLife(Value::Fixed(0))],
         vec![tap_untapped(0)],
         vec![CostPart::Move {

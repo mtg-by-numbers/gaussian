@@ -42,6 +42,7 @@ p1 choose @h3
 p1 choose @h4
 
 [expect]
+decision p1 priority
 untapped @h5
 
 [actions]

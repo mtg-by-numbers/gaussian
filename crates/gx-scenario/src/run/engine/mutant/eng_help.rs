@@ -1,3 +1,4 @@
+// group: EngHelp + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_help`: engine points for a part of a cost whose generic mana
 //! permanents may be tapped for (CR 701.67a, 701.67b). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for each engine call
@@ -57,7 +58,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
 ];
 
-/// A board for each card whose waterbend cost is paid by permanents.
+/// Boards where something is offered only because permanents pay for a waterbend cost.
 const HELPED: &[&str] = &[
     "waterbend-100771fd-is-paid-by-artifacts-and-creatures",
     "waterbend-201b8936-is-one-short-with-nineteen",
@@ -67,16 +68,13 @@ const HELPED: &[&str] = &[
     "waterbend-55adde23-is-paid-by-artifacts-and-creatures",
     "waterbend-646f9ad8-is-paid-by-artifacts-and-creatures",
     "waterbend-64acb083-is-paid-by-artifacts-and-creatures",
-    "waterbend-82fefb82-beside-a-creature-given-up-for-mana",
     "waterbend-82fefb82-is-paid-by-artifacts-and-creatures",
     "waterbend-8cf88fa8-is-paid-by-artifacts-and-creatures",
     "waterbend-961f1883-is-paid-by-artifacts-and-creatures",
     "waterbend-97369152-is-paid-by-artifacts-and-creatures",
-    "waterbend-a1230e78-is-paid-by-artifacts-and-creatures",
     "waterbend-aeddfdc2-is-one-short-without-the-tapped-creature",
     "waterbend-aeddfdc2-is-paid-by-creatures-and-mana",
     "waterbend-c93bb65a-is-one-short-with-a-source-of-mana",
-    "waterbend-c93bb65a-is-paid-by-artifacts-and-creatures",
     "waterbend-c93bb65a-taps-a-source-of-mana-once",
     "waterbend-dfdcb451-is-paid-by-artifacts-and-creatures",
     "waterbend-of-12d91743-helpers-pay-no-coloured-symbol",
@@ -84,10 +82,6 @@ const HELPED: &[&str] = &[
     "waterbend-of-2015f455-with-no-target",
     "waterbend-of-2015f455-with-one-target",
     "waterbend-of-2015f455-with-two-targets",
-    "waterbend-of-68979160-is-paid-by-creatures",
-    "waterbend-of-7d3a0216-beside-improvise-leaves-five-creatures-one-short",
-    "waterbend-of-7d3a0216-beside-improvise-lets-an-artifact-pay-the-other-generic-mana",
-    "waterbend-of-7d3a0216-is-paid-by-four-of-five-creatures",
 ];
 
 /// The module each engine point breaks.

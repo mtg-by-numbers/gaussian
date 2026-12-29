@@ -42,6 +42,12 @@ p1 choose @h1
 p1 choose @h2
 p1 choose @h3
 p1 choose @h4
+
+[expect]
+decision p1 priority
+untapped @h5
+
+[actions]
 p1 pass
 p2 pass
 p3 pass

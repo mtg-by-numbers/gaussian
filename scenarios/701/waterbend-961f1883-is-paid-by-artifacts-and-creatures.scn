@@ -1,7 +1,7 @@
 # 5 untapped artifacts and creatures pay for the {5} of a waterbend cost, one that came this turn too; a tapped
-# one and another player's do not (CR 701.67a). 
+# one, another player's and the one whose own {T} is in the cost do not (CR 701.67a, 602.2b).
 scenario waterbend-961f1883-is-paid-by-artifacts-and-creatures
-cites 701.67 701.67a
+cites 701.67 701.67a 602.2b
 source cr-rule 701.67a
 seats 4
 format commander
