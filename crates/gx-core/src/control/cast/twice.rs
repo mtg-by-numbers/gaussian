@@ -12,7 +12,7 @@ use super::super::activate::Met;
 use super::super::question::offered;
 use super::super::question::twice::{self, Takes};
 use super::super::{Ctx, GameStore, commander};
-use super::{Listing, convoke, costmods, list_help, origin};
+use super::{Listing, convoke, costmods, list_help};
 use crate::legal::{class, code};
 
 /// What marks a face in the answers that a listing keeps (`Asker`) as asked about here: for this
@@ -74,7 +74,7 @@ fn refused<
         return offered::cast(cx, seat, (slot, face, 0)) != Some(true);
     }
     let mut takes = legs.and_symbols(symbols);
-    let helped = recs.iter().any(Casting::tap_pay)
+    let helped = recs.iter().any(convoke::helps)
         || (MODS && memo.active.as_ref().is_some_and(|a| a.grants(prog)));
     takes.objects |= helped || recs.iter().any(Casting::delve);
     // CR 106.6: mana a mana ability costs may be mana only a creature tapped to help could make.
@@ -83,13 +83,6 @@ fn refused<
         return false;
     }
     if symbols.is_empty() && surely(cx, memo, (seat, slot, card, face), &takes) {
-        return false;
-    }
-    // CR 609.4b: neither the search nor the judge knows of mana spent as though it were another.
-    // Engine points (wrong): it is asked all the same.
-    if origin::top_permit::spends(cx, seat, card).map_or(true, |how| how.any())
-        && !gx_state::mutant::on("listing-asks-beside-mana-of-any-type")
-    {
         return false;
     }
     // CR 601.2f: the search is asked at the printed price, and its no holds where there is no other.
@@ -127,10 +120,10 @@ fn surely<
     if alone && memo.pays(&most, 0) {
         return true;
     }
-    let others = if recs.iter().any(Casting::tap_pay) {
+    let others = if recs.iter().any(convoke::helps) {
         let mut set: twice::Slots = [0; _];
-        let tp = convoke::TapPay(card, face, true, 0);
-        let all = convoke::each_help(cx, tp, seat, |s, pips| {
+        let tp = convoke::TapPay::of(cx.env.derive.prog, (card, face), true, 0);
+        let all = convoke::each_help(cx, tp, seat, |s, pips, _| {
             if let Some(w) = set.get_mut(usize::from(s / 32)) {
                 *w |= u32::from(pips >> 7) << (s % 32);
             }

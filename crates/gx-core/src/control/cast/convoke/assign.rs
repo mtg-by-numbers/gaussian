@@ -66,20 +66,43 @@ fn picked<G: GameStore>(g: &mut G, at: usize, i: usize) -> bool {
         .is_some_and(|&b| b & (1 << (i % 8)) != 0)
 }
 
-type Loaded = ([Casting; MAX_PER_FACE], usize, Pips, [u8; MAX + 1], usize);
+/// The picks of a list so far.
+struct Loaded {
+    tp: TapPay,
+    recs: ([Casting; MAX_PER_FACE], usize),
+    plan: Pips,
+    /// The pips each of the first `n` may pay.
+    able: [u8; MAX + 1],
+    n: usize,
+    /// How many of them only a waterbend cost lets help ([`grant::limited`]).
+    limited: u8,
+}
 
-fn add_ok(l: &mut Loaded, v: &gx_view::derive::View<'_>, i: usize) -> bool {
-    chars::get(v, i).is_some_and(|e| {
-        let rs = l.0.get(..l.1).unwrap_or(&[]);
-        let al = allowed_pips(rs, chars::types(&e), chars::colours(&e));
-        if let Some(d) = l.3.get_mut(l.4) {
+impl Loaded {
+    fn recs(&self) -> &[Casting] {
+        self.recs.0.get(..self.recs.1).unwrap_or(&[])
+    }
+
+    /// Whether the permanent `e` may be picked beside them.
+    fn takes(&mut self, e: &ChEntry) -> bool {
+        let (al, one) = (allowed(self.recs(), e), self.limits(e));
+        if let Some(d) = self.able.get_mut(self.n) {
             *d = al;
         }
+        let able = self.able.get(..=self.n);
         al != 0
-            && l.3
-                .get(..=l.4)
-                .is_some_and(|a| assign_pips(&l.2, a).is_some())
-    })
+            && self.limited.saturating_add(one) <= grant::room(self.recs())
+            && able.is_some_and(|a| assign_pips(&self.plan, a).is_some())
+    }
+
+    /// 1 for a permanent that counts towards the cap, else 0.
+    fn limits(&self, e: &ChEntry) -> u8 {
+        u8::from(grant::limited(self.recs(), chars::types(e)))
+    }
+}
+
+fn add_ok(l: &mut Loaded, v: &gx_view::derive::View<'_>, i: usize) -> bool {
+    !l.tp.keeps(i) && chars::get(v, i).is_some_and(|e| l.takes(&e))
 }
 
 /// CR 702.51c: records each creature among the first `n` staged taps as a
@@ -89,7 +112,7 @@ fn add_ok(l: &mut Loaded, v: &gx_view::derive::View<'_>, i: usize) -> bool {
 fn record_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cf: FrameRef,
-    n: usize,
+    (n, recs): (usize, &[Casting]),
 ) -> Result<(), StepError> {
     let mut tags = [(0u16, 0u16); MAX];
     let mut made = 0usize;
@@ -97,7 +120,11 @@ fn record_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let v = cx.d.view();
         for e in cx.env.staged.get(..n).unwrap_or(&[]) {
             let slot = usize::from(ObjRef::from_u32(e.a).slot);
-            let link = if chars::get(&v, slot).is_some_and(|c| chars::types(&c) & CREATURE != 0) {
+            // CR 702.51c: what helped only by a waterbend cost convoked nothing.
+            let convoked = |c: ChEntry| {
+                chars::types(&c) & CREATURE != 0 && !grant::limited(recs, chars::types(&c))
+            };
+            let link = if chars::get(&v, slot).is_some_and(convoked) {
                 crate::marks::link::CONVOKED
             } else {
                 crate::marks::link::TAP_PAID
@@ -111,7 +138,7 @@ fn record_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if made == 0 {
         return Ok(());
     }
-    let spell = super::super::obj(cx, cf).to_u32();
+    let spell = spent::payer(cx, cf);
     let b = cx.batch()?;
     for &(link, t) in tags.get(..made).unwrap_or(&[]) {
         let w = u32::from(link) | u32::from(t) << 16;
@@ -182,28 +209,39 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         let d = self.0.read(at + offset_of!(FrameChoose, dest), 2) as u16;
         (k == choose::kind::OBJECT)
             .then(|| self.0.frame(d))?
-            .filter(|f| f.kind == FrameKind::Cast && f.pc != super::super::stage::COSTS)
+            .filter(|f| match f.kind {
+                FrameKind::Cast => f.pc != super::super::stage::COSTS,
+                kind => kind == FrameKind::Activate && f.pc == activate::stage::MANA,
+            })
     }
 
     fn load(&mut self, cf: FrameRef, at: usize, stage: bool) -> Option<Loaded> {
         let tp = grant::frame_info(self.0, cf, false).ok()??;
-        let (recs, nr) = grant::collect(self.0.env.derive.prog, tp);
-        let rs = recs.get(..nr).filter(|r| !r.is_empty())?;
-        let plan = self.0.read_plan(cf.at as usize).saturating_pips();
-        let (mut al, mut n) = ([0u8; MAX + 1], 0usize);
+        let mut l = Loaded {
+            tp,
+            recs: grant::collect(self.0.env.derive.prog, tp),
+            plan: self.0.read_plan(cf.at as usize).saturating_pips(),
+            able: [0; MAX + 1],
+            n: 0,
+            limited: 0,
+        };
+        if l.recs().is_empty() {
+            return None;
+        }
         for i in 0..self.0.g.regions().slots.len() {
             if picked(self.0.g, at, i) {
                 let e = chars::get(&self.0.d.view(), i)?;
                 if stage {
                     let inc = self.0.g.regions().slots.get(i)?.incarnation;
-                    *self.0.env.staged.get_mut(n)? =
+                    *self.0.env.staged.get_mut(l.n)? =
                         Event::tap(0, (u32::from(inc) << 16) | i as u32);
                 }
-                *al.get_mut(n)? = allowed_pips(rs, chars::types(&e), chars::colours(&e));
-                n += 1;
+                *l.able.get_mut(l.n)? = allowed(l.recs(), &e);
+                l.limited = l.limited.saturating_add(l.limits(&e));
+                l.n += 1;
             }
         }
-        Some((recs, nr, plan, al, n))
+        Some(l)
     }
 
     pub(crate) fn can_add(&mut self, cf: FrameRef, at: usize, slot: usize) -> bool {
@@ -267,14 +305,20 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
 
     pub(crate) fn deliver(&mut self, f: FrameRef, cf: FrameRef) -> Result<(), StepError> {
         let l = self.load(cf, f.at as usize, true).ok_or(OOR)?;
-        if l.4 == 0 {
+        if l.n == 0 {
             return self.0.pop().map(|_| ());
         }
-        let able = l.3.get(..l.4).ok_or(OOR)?;
-        let first = assign_pips(&l.2, able).ok_or(OOR)?;
+        let able = l.able.get(..l.n).ok_or(OOR)?;
+        let first = assign_pips(&l.plan, able).ok_or(OOR)?;
+        if l.limited > grant::room(l.recs()) {
+            return Err(OOR);
+        }
         self.0.pop()?;
         let c = &mut *self.0;
-        let b = c.env.staged.get(..l.4).ok_or(OOR)?;
+        // CR 701.67b: what tapped permanents paid of a waterbend cost, no other can pay again.
+        let left = total::help(c.g.regions().frames, cf).saturating_sub(l.limited);
+        total::set_help(c, cf, left)?;
+        let b = c.env.staged.get(..l.n).ok_or(OOR)?;
         let res = act::<J, L, G>(c.g, c.d, c.log, &mut c.env.derive, b, &[], &[])
             .map_err(|e| replace::step_error(e, cf))?;
         match res {
@@ -282,13 +326,13 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
                 emitted: 0, result, ..
             } if result & SKIPPED == 0 => Err(OOR),
             Acted::Done { .. } => {
-                record_convoked(c, cf, l.4)?;
+                record_convoked(c, cf, (l.n, l.recs()))?;
                 super::super::reserve::set_tap_paid(c, cf)?;
-                let delta = split::choose(c, cf, (&l.2, able), first)?;
+                let delta = split::choose(c, cf, (&l.plan, able), first)?;
                 sub_plan_pips(c, cf, &delta)
             }
             Acted::Suspended { .. } => {
-                let delta = split::choose(c, cf, (&l.2, able), first)?;
+                let delta = split::choose(c, cf, (&l.plan, able), first)?;
                 c.set(cf.at as usize + PENDING_PIPS, 8, u64::from_le_bytes(delta))?;
                 super::super::reserve::set_tap_pending(c, cf, true)
             }

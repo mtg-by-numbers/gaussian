@@ -33,7 +33,10 @@ pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             cx.set(f.at as usize + STEP, 1, u64::from(stage::DROPPED))
         }
-        Some(f) if f.kind == FrameKind::Cast && f.pc == super::super::cast::stage::MANA => {
+        Some(f)
+            if f.kind == FrameKind::Cast && f.pc == super::super::cast::stage::MANA
+                || f.kind == FrameKind::Activate && f.pc == super::super::activate::stage::MANA =>
+        {
             super::super::cast::convoke::resumed(cx, f, acted)
         }
         Some(f) if f.kind == FrameKind::Cast && f.pc == super::super::cast::stage::COSTS => {

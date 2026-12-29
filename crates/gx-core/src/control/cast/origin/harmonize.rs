@@ -220,7 +220,7 @@ fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(t) = total::locked(cx, f, o, &spell, &[0; 8])? else {
             return Ok(false);
         };
-        cx.write_plan(f.at as usize, t)?;
+        total::lock(cx, f, o, t)?;
         cx.set_pc(f.at, stage::MANA)?;
         pay(cx, f)?;
         let f = cx.frame(f.at).ok_or(StepError::OutOfRange)?;

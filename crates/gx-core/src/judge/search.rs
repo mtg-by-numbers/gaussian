@@ -9,7 +9,7 @@ mod spare;
 
 use super::{Answer, BUDGET, How, OBJS, OWN, Plan, Question, Step, TAKES, USES, Use, Why, Yield};
 use super::{endless, fee_of, fees, flow};
-use crate::mana::{Supply, admits, pays as supply_pays};
+use crate::mana::{Flex, Supply, admits, any, pays as supply_pays, type_mask};
 
 /// What an object is tapped for, or leaves for: ability `u` with its own source (`u * 4 + SELF`)
 /// or for part `k` of its cost (`u * 4 + k`), part `k` of the play's own cost (`PLAY + k`), or
@@ -63,6 +63,10 @@ impl Gain {
             self.bound += n;
             return;
         }
+        if any::any(admit) {
+            self.unit(k, any::types(admit, k, type_mask(k)), n);
+            return;
+        }
         let t = usize::from(mana::ty(k));
         if t < mana::TYPES
             && let Some(x) = self.of.get_mut(t)
@@ -76,8 +80,10 @@ impl Gain {
         }
         self.all += n;
     }
+    /// What `y` adds, `late` for what a tap helps with: that is spent as what it is (CR 702.51a).
     #[inline(always)]
-    fn read(y: &Yield, admit: u128) -> Self {
+    fn read(y: &Yield, admit: u128, late: bool) -> Self {
+        let admit = if late { admit & any::BARE } else { admit };
         let mut g = Self::default();
         for w in y.words {
             g.add_word(w, admit);
@@ -86,7 +92,7 @@ impl Gain {
             let n = u32::from(y.n);
             g.raw += n;
             if admits(admit, y.key) {
-                g.unit(y.key, y.mask, n);
+                g.unit(y.key, any::types(admit, y.key, y.mask), n);
             } else {
                 g.bound += n;
             }
@@ -291,7 +297,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, work: u32, plan: &mut Plan) -> 
         stop: None,
     };
     for (i, (g, u)) in s.gain.iter_mut().zip(q.uses).enumerate() {
-        *g = Gain::read(&u.add, q.admit);
+        *g = Gain::read(&u.add, q.admit, u.late);
         s.yards |= u.takes.iter().any(yards);
         if let Some(f) = fee_of(q, u) {
             g.all = g.all.saturating_sub(f.units());
@@ -1094,7 +1100,7 @@ impl Search<'_> {
         let (mut s, mut generic) = (Supply::of(self.q.pool), self.dug());
         for (u, &r) in self.q.uses.iter().zip(&self.reps) {
             generic += u32::from(u.add.generic) * u32::from(r);
-            if !fill(&mut s, &u.add, r) {
+            if !fill(&mut s, &u.add, r, u.late) {
                 self.stop = Some(Why::Room);
                 return false;
             }
@@ -1130,8 +1136,8 @@ impl Search<'_> {
     }
 }
 
-/// Adds `times` activations of `y` to `s`; whether it had room.
-fn fill(s: &mut Supply, y: &Yield, times: u8) -> bool {
+/// Adds `times` activations of `y` to `s`, or taps that help with it if `late`; whether it had room.
+fn fill(s: &mut Supply, y: &Yield, times: u8, late: bool) -> bool {
     for _ in 0..times {
         for w in y.words {
             if mana::count(w) == 0 {
@@ -1144,7 +1150,12 @@ fn fill(s: &mut Supply, y: &Yield, times: u8) -> bool {
             }
             crate::mana::merge(&mut s.cells, w);
         }
-        if !(0..y.n).all(|_| s.flex.push_counted(y.key, y.mask)) {
+        let push = if late {
+            Flex::push_tap
+        } else {
+            Flex::push_counted
+        };
+        if !(0..y.n).all(|_| push(&mut s.flex, y.key, y.mask)) {
             return false;
         }
     }
@@ -1169,7 +1180,7 @@ pub(super) fn pays(q: &Question<'_>, steps: &[Step], own: &[u32]) -> bool {
         let u = super::use_of(q, t.by);
         generic += u32::from(u.add.generic) * u32::from(t.times);
         fee |= u.fee != 0;
-        if !fill(&mut s, &u.add, t.times) {
+        if !fill(&mut s, &u.add, t.times, u.late) {
             return false;
         }
         there |= u32::from(u.leaves) << (u.obj & 31);

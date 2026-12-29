@@ -1,8 +1,8 @@
 # A real card (Oracle id f3e213a4-ba5a-468a-93b3-c0a34e1bd725) counters a spell
 # and, at its caster's next upkeep, says to pay {3}{U}{U} and lose the game if
-# that is not done. The payment is a cost paid as the ability resolves and a
-# player is never forced to pay it (CR 118.12, 118.3c): with enough lands the
-# player is asked, declining loses the game, and paying keeps it. Four seats.
+# that is not done. The payment is a cost paid as the ability resolves, and no
+# player has to activate a mana ability for it (CR 118.12, 118.3c): with a land
+# left untapped that the cost needs, the player may decline and lose the game.
 scenario pay-or-lose-the-game-may-be-declined
 cites 118.12a
 source cr-rule 118.12a
@@ -52,14 +52,15 @@ alive p1
 [actions]
 # Mana abilities may be activated, or not, before answering (CR 118.3c): the
 # mana waits in the pool, and nothing is paid until the question is answered.
+# Four of the five mana are no payment.
 p1 activate @l1
 p1 activate @l2
 p1 activate @l3
 p1 activate @l4
-p1 activate @l5
 
 [expect]
-pool p1 5
+pool p1 4
+offered mode 0
 
 [actions]
 p1 choose 0

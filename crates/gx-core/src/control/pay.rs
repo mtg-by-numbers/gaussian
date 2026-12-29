@@ -311,7 +311,7 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     bar: &activate::Bar,
 ) -> Result<bool, StepError> {
-    let mut t = cx.read_plan(f.at as usize);
+    let t = cx.read_plan(f.at as usize);
     let admit = super::admit::admit(cx, f)?;
     // Most payments need no more than sources that nothing else wants.
     if activate::plain_covers(cx, seat, bar, (&t, admit))? {
@@ -320,10 +320,8 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into_bar(cx, seat, bar, &mut s)?;
     let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s)?;
-    let all = t;
-    t.generic = t.generic.saturating_sub(u16::from(gen_only));
-    if !mana::pays(&s, &t, admit) {
-        return Ok(!activate::judged_pays(cx, f, (seat, &all, admit)));
+    if !mana::pays(&s, &mana::any::helped(&t, gen_only, admit), admit) {
+        return Ok(!activate::judged_pays(cx, f, (seat, &t, admit)));
     }
     Ok(bar.given().is_some() && super::question::ask::cannot(cx, f))
 }

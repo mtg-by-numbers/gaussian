@@ -4,16 +4,18 @@
 //! What taps is one count ([`There`]): an untapped object serves a pip as a helper (CR 702.51a) or a
 //! part that taps it. What leaves is another ([`Parts`]): an object can be tapped and then given up,
 //! but it leaves once. The cards of the graveyard that no part takes pay generic pips (CR 702.66a).
+//! A part that asks for a total power is no count: it is settled first ([`End::strong`]), and the
+//! counts are made of what it leaves.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
 use gx_prog::spell::GENERIC;
 
 use super::Ask;
-use super::fit::{Parts, There, WANTS, Want, wants};
+use super::fit::{HELPED, Parts, There, WANTS, Want, capped, serves, wants};
 use super::unit::{at, bits};
 use crate::payment::step::bit;
-use crate::payment::table::{Goes, OWN, Play, Row, Seat, Set, State, Zone, how};
+use crate::payment::table::{Goes, OWN, Play, Power, Row, Seat, Set, State, Zone, how};
 
 /// The last payment of a question.
 #[derive(Clone, Copy, Debug)]
@@ -32,7 +34,7 @@ impl<'a> End<'a> {
     /// `gone`: what was there when it began and has left since.
     pub fn new(ask: &Ask<'a>, help: u64, gone: Set) -> Self {
         let (seat, play) = (ask.seat, ask.play);
-        let mut want = wants(&play.total);
+        let mut want = wants(play);
         for (w, p) in want.iter_mut().skip(8).zip(play.own) {
             if matches!(p.goes, Goes::Stays) {
                 *w = p.n.into();
@@ -71,9 +73,13 @@ impl<'a> End<'a> {
 
     /// What row `r` helps with: the wants its unit serves.
     pub fn helps(&self, r: &Row) -> u16 {
-        let types = self.seat.adds(r).map_or(0, |y| y.mask & !how::BITS);
-        let all = 1 << GENERIC | u16::from(types);
-        (0..=GENERIC)
+        let y = self.seat.adds(r).copied().unwrap_or_default();
+        let all = if y.key == how::CAPPED && capped(self.play).is_some() {
+            1 << HELPED
+        } else {
+            serves(1 << GENERIC | u16::from(y.mask & !how::BITS))
+        };
+        (0..WANTS)
             .filter(|&g| all >> g & 1 != 0 && at(&self.want, g) != 0)
             .fold(0, |w, g| w | 1 << g)
     }
@@ -108,7 +114,7 @@ impl<'a> End<'a> {
     /// The cards that pay for generic pips beside its own parts.
     pub fn delve(&self, s: &State) -> u16 {
         let cards = self.play.delve & s.yard;
-        if cards == 0 || at(&self.want, GENERIC) == 0 {
+        if cards == 0 || self.play.total[GENERIC] == 0 {
             return 0;
         }
         let yard = self.leaving(s, true);
@@ -117,24 +123,67 @@ impl<'a> End<'a> {
     }
 
     /// Whether everything is paid in `s` with the mana `there`.
-    pub fn paid(&self, s: &State, mut there: There) -> bool {
-        if !self.owed(s, s.life) || !self.leave(s).met() {
-            return false;
-        }
-        there.add(1 << GENERIC, self.delve(s));
-        for (_, w) in self.tappers(s) {
+    pub fn paid(&self, s: &State, there: There) -> bool {
+        self.owed(s, s.life) && self.leave(s).met() && self.strong(s, there).is_some()
+    }
+
+    /// Whether the mana `there` and what taps and is not in `took` pay all that is counted.
+    fn counted(&self, s: &State, mut there: There, took: Set) -> bool {
+        there.add(serves(1 << GENERIC), self.delve(s));
+        for (_, w) in self.tappers(s).filter(|t| took >> t.0 & 1 == 0) {
             there.add(w, 1);
         }
         debug_assert!(!there.full);
         there.covers(&self.want, u16::MAX, |_| 0)
     }
 
-    /// Whether the life, of `there`, and the energy of its own cost are there (CR 119.4), and what it
-    /// keeps.
+    /// The objects that are tapped for its part by power where the rest is paid with the mana `there`;
+    /// `None` where not all of it can be paid.
+    pub fn strong(&self, s: &State, there: There) -> Option<Set> {
+        match self.play.power {
+            None => self.counted(s, there, 0).then_some(0),
+            Some(p) => self.stronger(s, &there, p, (p.set & s.field & !s.tapped, 0)),
+        }
+    }
+
+    /// [`Self::strong`] with `took` tapped for it already, and more of `fits` alone. The strongest goes next.
+    /// Where it is left for something else, so is each that serves the same: the two could change places.
+    fn stronger(
+        &self,
+        s: &State,
+        there: &There,
+        p: &Power,
+        (fits, took): (Set, Set),
+    ) -> Option<Set> {
+        if p.pays(took) {
+            return self.counted(s, *there, took).then_some(took);
+        }
+        if !p.pays(fits | took) {
+            return None;
+        }
+        let x = bits(fits.into()).max_by_key(|&x| at(&p.of, x))?;
+        let serves = |x: usize| self.tappers(s).find(|t| t.0 == x).map_or(0, |t| t.1);
+        let mine = serves(x);
+        let with = self.stronger(s, there, p, (fits & !(1 << x), took | 1 << x));
+        if with.is_some() || mine == 0 {
+            return with;
+        }
+        let others = bits(fits.into()).filter(|&y| serves(y) != mine);
+        let others = others.fold(0, |m, y| m | 1 << y);
+        self.stronger(s, there, p, (others, took))
+    }
+
+    /// Whether the life, of `there`, and the energy of its own cost are there (CR 119.4), what it keeps, and
+    /// what it needs near, or untapped for its power.
     pub fn owed(&self, s: &State, there: i32) -> bool {
         let life = i32::from(self.play.life);
         let kept = self.play.keep & !s.field == 0;
-        (life == 0 || there >= life) && s.energy >= self.play.energy && kept
+        let near = |(set, n): (Set, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();
+        (life == 0 || there >= life)
+            && s.energy >= self.play.energy
+            && kept
+            && self.play.near.is_none_or(near)
+            && (self.play.power).is_none_or(|p| p.pays(p.set & s.field & !s.tapped))
     }
 }
 

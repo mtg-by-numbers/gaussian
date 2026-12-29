@@ -751,6 +751,8 @@ fn testable_here<
         memo.fill_pot(cx, seat)?;
     }
     let red = listed_reduction(cx, seat, slot, (card, face))?;
+    // CR 609.4b: other mana may pay for some of the total, wherever the card is cast from.
+    let any = top_permit::listed(cx, memo, seat, (card, face))?;
     if FLEX
         && printed_cost
         && let Some(ok) = super::flex::listing_pays(
@@ -759,13 +761,13 @@ fn testable_here<
             (slot, card, face),
             spell,
             memo.supply(),
-            (&[0; 8], &red, &[0; 8]),
+            (&[0; 8], &red, &[0; 8], any),
             false,
         )
     {
         return Ok(ok);
     }
-    let admit = super::super::admit::listing_spell(cx, (card, face), None);
+    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
     let t = locked_total(spell, &red);
     Ok(memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
@@ -778,7 +780,7 @@ fn testable_here<
                 admit,
             )?)
         || (memo.way.is_some()
-            && super::list_help::judged(cx, memo, seat, (slot, card, face, 0), (&t, false))))
+            && super::list_help::judged(cx, memo, seat, (slot, card, face, 0), (&t, admit, false))))
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,

@@ -621,15 +621,6 @@ fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     })
 }
 
-/// The refusal of the part `p` of a cost that takes only some kinds, `why` for all but the mana others help
-/// to pay, which the engine asks of no cost yet (CR 701.67a).
-pub(crate) fn no_leg(p: &CostPart, why: &str) -> Refusal {
-    match p {
-        CostPart::Helped { .. } => part_reason(p).into(),
-        _ => why.into(),
-    }
-}
-
 /// The census reason of a cost part no leg is built for, named by its variant.
 pub(crate) fn part_reason(part: &CostPart) -> &'static str {
     match part {
@@ -777,6 +768,43 @@ pub(crate) fn random_discard(count: u8, f: &Filter, st: &Subtypes) -> Result<spe
         n: u16::from(count),
         filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
     })
+}
+
+/// The leg that lets the payer of the mana part `part` tap permanents to help, where it says so (CR 701.67a): for
+/// each generic mana one untapped artifact or creature they control. Other helpers, or symbols that are settled
+/// only as the cost is paid, are refused.
+pub(crate) fn helpers(part: &CostPart) -> Result<Option<spell::Leg>, Refusal> {
+    let CostPart::Helped { mana, by } = part else {
+        return Ok(None);
+    };
+    let kind = |t| Filter::Type(t);
+    let who = Filter::AllOf(vec![
+        Filter::AnyOf(vec![
+            kind(gx_ir::filter::CardType::Artifact),
+            kind(gx_ir::filter::CardType::Creature),
+        ]),
+        Filter::Controller(Relation::You),
+    ]);
+    let n = super::super::pips(mana)[spell::GENERIC];
+    if *by != who || mana.x != 0 || !mana.flex.is_empty() || n == 0 {
+        return Err(part_reason(part).into());
+    }
+    Ok(Some(spell::Leg {
+        kind: gx_prog::spell_legs::HELPED,
+        n: n.into(),
+        filter: gx_prog::filter::Filter::ANY,
+    }))
+}
+
+/// [`helpers`] of `part` beside the other leg `leg` of the cost, which has room for one.
+pub(crate) fn with_helpers(
+    leg: Option<spell::Leg>,
+    part: &CostPart,
+) -> Result<Option<spell::Leg>, Refusal> {
+    match (leg, helpers(part)?) {
+        (Some(_), Some(_)) => Err(part_reason(part).into()),
+        (one, other) => Ok(one.or(other)),
+    }
 }
 
 /// `{Q}` (CR 107.6): untap the source as a cost, no decision.

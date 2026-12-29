@@ -1,6 +1,6 @@
 //! `gx-core::control::cast::costs`: stage `COSTS`, the life of symbols announced
 //! as life (CR 107.4f), the alternative cost's non-mana parts (CR 601.2b,
-//! 601.2h), a paid kicker's sacrifice (CR 702.33a, 118.3, `kick_cost`) and a
+//! 601.2h), the part of a paid kicker (CR 702.33a, 118.3, `kick::leg`) and a
 //! spliced card's leg (`splice_legs`).
 //!
 //! A [`gx_prog::casting::flag::ALTERNATIVE`] record whose `alt` is a
@@ -31,7 +31,9 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::super::activate::costs::{self, event};
+use super::super::activate::SLOT_WORDS;
+use super::super::activate::costs::{self, event, power};
+use super::super::combat::SlotSet;
 use super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
@@ -117,7 +119,7 @@ pub(in crate::control) fn cost_leg<
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     // CR 601.2b, 601.2h, 118.8, 702.81a: else a required cost or retrace's leg.
     let main = if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
-        super::kick_cost::leg(cx.g, prog, o.slot, addl)
+        super::kick::leg(cx.g, prog, o.slot, addl)
             .or_else(|| flashback_leg(cx.g, prog, o.slot))
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
             .map(|l| super::x_leg::resolve(cx, f, l))
@@ -317,7 +319,7 @@ fn cant_happen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     // A forage gives a graveyard card to exile, a Food to sacrifice (CR 701.61a).
     let gives = match l.kind {
-        leg::TAP_UNTAPPED => return super::convoke::tap_prohibited(cx, si as u16),
+        _ if l.part().taps() => return super::convoke::tap_prohibited(cx, si as u16),
         spell_legs::FORAGE if off => spell_legs::EXILE_FROM_GRAVEYARD,
         spell_legs::FORAGE => leg::SACRIFICE,
         k => k,
@@ -332,7 +334,7 @@ fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l: &Leg,
 ) -> Result<bool, StepError> {
     match l.kind {
-        leg::TAP_UNTAPPED => super::convoke::pull_tap_repl(cx),
+        _ if l.part().taps() => super::convoke::pull_tap_repl(cx),
         spell_legs::FORAGE => Ok(costs::gives_watched(cx, leg::SACRIFICE)),
         k => Ok(costs::gives_watched(cx, k)),
     }
@@ -403,10 +405,17 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if l.kind == spell_legs::REVEAL_HAND {
         return super::behold_leg::reveal_hand(cx, f, seat, next);
     }
+    // CR 701.67a: what was tapped to help paid the mana.
+    if l.part().does == Does::Nothing {
+        return part_paid(cx, f, o, next);
+    }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     let owes = super::blight_leg::owed(&l);
     if picked >= owes {
         return part_paid(cx, f, o, next);
+    }
+    if spell_legs::taps_power(l.kind) {
+        return by_power(cx, f, (o, seat), &l);
     }
     let l = super::forage_leg::narrow(l, picked);
     if count(cx, o, seat, &l)? < owes - picked {
@@ -417,6 +426,23 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(Flow::Continue);
     }
     Ok(ask(seat))
+}
+
+/// Opens the list for a part that taps any number of creatures with enough power together (CR 702.194a). It
+/// pays the whole part, which is counted here, or the cast is taken back.
+fn by_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+    l: &Leg,
+) -> Result<Flow, StepError> {
+    let fits = fitting(cx, (o, seat), l)?;
+    if power::reach(cx, &fits, l.kind) < i64::from(l.n) {
+        return abandon(cx, f);
+    }
+    power::open_list(cx, (f, seat), l, &fits)?;
+    cx.set(f.at as usize + CURSOR, 1, l.n.min(255).into())
+        .map(|()| Flow::Continue)
 }
 
 /// Pays `n` life for the cast in frame `f` (CR 119.4, 601.2h), which has moved on already, or takes the cast
@@ -630,6 +656,22 @@ fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Every object that fits part `l` of the cost of `o`, as a set ([`each`]).
+pub(super) fn fitting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, seat): (ObjRef, u8),
+    l: &Leg,
+) -> Result<SlotSet, StepError> {
+    let mut fits: SlotSet = [0; SLOT_WORDS];
+    each(cx, o, seat, l, |c| {
+        if let Some(w) = fits.get_mut(usize::from(c.slot) / 32) {
+            *w |= 1 << (c.slot % 32);
+        }
+        true
+    })?;
+    Ok(fits)
+}
+
 /// How many permanents `seat` controls that may pay the sacrifice leg `l` for
 /// the spell `o` (CR 702.33a, 118.3): the spell is on the stack, so it is
 /// never one of them. Pulls `Chars`.
@@ -696,8 +738,7 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     } else if alt {
         cx.env.has_casting && alt_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))
     } else {
-        (addl != 0
-            && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some_and(|l| !taps_first(&l)))
+        (addl != 0 && super::kick::leg(cx.g, prog, o.slot, addl).is_some_and(|l| !taps_first(&l)))
             || (cx.env.has_casting
                 && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
                     .is_some_and(|l| !taps_first(&l))

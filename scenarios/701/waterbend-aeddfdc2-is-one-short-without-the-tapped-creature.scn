@@ -1,0 +1,49 @@
+# Three helpers, a tapped creature and a land are one short of a waterbend cost of {4}; with one mana they pay it (CR 701.67a).
+scenario waterbend-aeddfdc2-is-one-short-without-the-tapped-creature
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle aeddfdc2-149b-4703-ba57-8d844b25ef08
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Bear" as @h1
+card p1 battlefield "Stand-in Bear" as @h2
+card p1 battlefield "Stand-in Bear" as @h3
+card p1 battlefield "Stand-in Bear" as @t tapped
+card p2 battlefield "Stand-in Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c target @o
+p1 convoke
+p1 choose @h1
+p1 choose @h2
+p1 choose @h3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @h3
+untapped @o

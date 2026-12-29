@@ -1,8 +1,8 @@
 //! `gx-core::control::activate::costs::power`: the pick list of a leg that taps
-//! creatures for their total power (CR 702.122a crew, 702.171a saddle).
+//! creatures for their total power (CR 702.122a crew, 702.171a saddle, 702.194a teamwork).
 //!
-//! The cost stage answers a [`leg::TAP_POWER`] leg with one pick list, as delve
-//! does (`cast::delve`): an `OBJECT` `Choose` frame over the `Activate` frame,
+//! The cost stage of an ability or a cast answers such a leg with one pick list, as delve
+//! does (`cast::delve`): an `OBJECT` `Choose` frame over the frame that pays,
 //! its candidates marked once when it opens ([`run`]). A pick taps nothing: it
 //! changes the frame's pick set and its running total, a signed word (CR 107.1b)
 //! in the frame's `filter` field. `DONE` is listed once the total reaches `n`,
@@ -32,7 +32,7 @@ use gx_view::derive::Buffer;
 
 use super::super::super::choose::{self, kind};
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
+use super::super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, cast, pay};
 use super::super::{SLOT_WORDS, frame_ability, stage};
 use super::{PART, Paid, SLOT_BASE, Who, chosen_leg, fit_set, tap, who};
 use crate::act::acts_on;
@@ -43,16 +43,15 @@ use crate::marks::link::{CREWED, SADDLED, tag};
 /// word, which an `OBJECT` frame never reads otherwise.
 pub(crate) const TOTAL: usize = offset_of!(FrameChoose, filter);
 
-/// The pick list a `Choose` frame is: the leg it pays, the payer, and the
-/// `Activate` frame it belongs to.
+/// The pick list a `Choose` frame is: the leg it pays, and the payer.
 pub(crate) struct List {
     leg: Leg,
-    who: Who,
+    seat: u8,
 }
 
 /// Whether the `Choose` frame at `at` is the pick list of a power-sum leg
-/// (module docs): an `OBJECT` choice whose destination is an `Activate` frame
-/// in its cost stage, paying a [`spell_legs::taps_power`] leg.
+/// (module docs): an `OBJECT` choice whose destination is an `Activate` or `Cast`
+/// frame in its cost stage, paying a [`spell_legs::taps_power`] leg.
 pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -61,15 +60,42 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return None;
     }
     let dest = cx.read(at + offset_of!(FrameChoose, dest), 2) as u16;
-    let a = cx
-        .frame(dest)
-        .filter(|a| a.kind == FrameKind::Activate && a.pc == stage::COSTS)?;
-    let ab = frame_ability(cx, a)?;
-    let (leg, _) = chosen_leg(cx, a, &ab).filter(|(l, _)| spell_legs::taps_power(l.kind))?;
-    Some(List {
-        leg,
-        who: who(cx, a, &ab),
-    })
+    let a = cx.frame(dest)?;
+    let (leg, seat) = match a.kind {
+        FrameKind::Activate if a.pc == stage::COSTS => {
+            let ab = frame_ability(cx, a)?;
+            (chosen_leg(cx, a, &ab)?.0, who(cx, a, &ab).0)
+        }
+        FrameKind::Cast if a.pc == cast::stage::COSTS => {
+            let o = cast::obj(cx, a);
+            (cast::costs::cost_leg(cx, a, o)?, pay::payer(cx, a))
+        }
+        _ => return None,
+    };
+    spell_legs::taps_power(leg.kind).then_some(List { leg, seat })
+}
+
+/// The slots of the creatures of `set` that add to the power a leg of `kind` asks for: one with a power of
+/// 0 or below adds nothing (CR 107.1b). `chars` must be pulled.
+pub(in crate::control) fn adding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    set: &SlotSet,
+    kind: u8,
+) -> impl Iterator<Item = usize> {
+    // Engine point (wrong): each takes a place where it adds nothing.
+    let all = gx_state::mutant::on("a-creature-without-power-takes-room");
+    members(set, 0).filter(move |&si| all || tap::power(cx, si, kind) > 0)
+}
+
+/// The most power that the creatures `set` have together for a leg of `kind`: the payer leaves out each
+/// with a power below 0 (CR 107.1b). `chars` must be pulled.
+pub(in crate::control) fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    set: &SlotSet,
+    kind: u8,
+) -> i64 {
+    let each = members(set, 0).map(|si| tap::power(cx, si, kind).max(0));
+    each.sum()
 }
 
 /// The pick list's total so far, signed (CR 107.1b).
@@ -109,7 +135,7 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     {
         let v = cx.d.view();
         for i in 0..cx.g.regions().slots.len() {
-            if choose::object::member(cx.g, &v, at, p.who.0, i)
+            if choose::object::member(cx.g, &v, at, p.seat, i)
                 && !choose::picked_slot(cx.g, at, i)
                 && let Some(w) = all.get_mut(i / 32)
             {
@@ -117,11 +143,7 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
         }
     }
-    let mut reach = total(cx, at);
-    for si in members(&all, 0) {
-        reach += tap::power(cx, si, kind).max(0);
-    }
-    let spare = reach - i64::from(p.leg.n);
+    let spare = total(cx, at) + reach(cx, &all, p.leg.kind) - i64::from(p.leg.n);
     let mut set = all;
     for si in members(&all, 0) {
         if spare + tap::power(cx, si, kind).min(0) < 0
@@ -321,7 +343,7 @@ fn acts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let acting = if once { n.min(1) } else { n };
     for i in 0..acting {
         let by = cx.env.staged.get(i).map_or(0, |ev| ev.a);
-        let ev = acts_on::event(kind, list.who.0, (by, to));
+        let ev = acts_on::event(kind, list.seat, (by, to));
         super::super::super::step::stage(cx, n + i, ev)?;
     }
     Ok(n + acting)
@@ -347,12 +369,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     // The frame's body is zeroed at push, so the nibble names the leg's first
     // entry; it goes to 1 while the list is open.
     cx.set(at + PART, 1, u64::from((part & 15) | 0x10))?;
-    let kind = l.kind;
     let cands = fit_set(cx, l, w);
-    let reach: i64 = members(&cands, 0)
-        .map(|si| tap::power(cx, si, kind).max(0))
-        .sum();
-    if reach < i64::from(l.n) {
+    if reach(cx, &cands, l.kind) < i64::from(l.n) {
         return Ok(Paid::Fail);
     }
     if members(&cands, 0).next().is_none() {
@@ -360,11 +378,27 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         cx.set(at + PART, 1, u64::from(nx))?;
         return Ok(Paid::On(Flow::Continue));
     }
+    open_list(cx, (f, w.0), l, &cands)?;
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Opens the list of `seat` for the leg `l` of frame `f` over the creatures `cands`, which can pay it.
+pub(in crate::control) fn open_list<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    l: &Leg,
+    cands: &SlotSet,
+) -> Result<(), StepError> {
     let list = choose::push(
         cx,
         &choose::Spec {
             kind: kind::OBJECT,
-            seat: w.0,
+            seat,
             // The floor is the leg's power, not a count: [`list`] decides
             // `DONE`. `min` is only what `choose::bounds` reports: one more
             // pick while the total is short ([`answer`] keeps it so).
@@ -375,8 +409,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             reg: 0,
         },
     )?;
-    for si in members(&cands, 0) {
+    for si in members(cands, 0) {
         choose::object::mark(cx, list, si as u16)?;
     }
-    Ok(Paid::On(Flow::Continue))
+    Ok(())
 }

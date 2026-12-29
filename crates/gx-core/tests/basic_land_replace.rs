@@ -98,8 +98,8 @@ fn replaced_land_activates_mountain_mana_and_tri_potential_and_enters_untapped()
     apply::<J, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut Env::new(&mut src, &book, &mut *x), dec.tag, idx).unwrap();
     assert_ne!(g.slots[usize::from(land)].status & status::TAPPED, 0);
     let pool = mana::pool(&mut *g, 0);
-    assert!(mana::plan(&pool, &[0, 0, 0, 1, 0, 0, 0, 0], u128::MAX).is_some());
-    assert!(mana::plan(&pool, &[0, 0, 0, 0, 1, 0, 0, 0], u128::MAX).is_none());
+    assert!(mana::plan(&pool, &[0, 0, 0, 1, 0, 0, 0, 0], 0).is_some());
+    assert!(mana::plan(&pool, &[0, 0, 0, 0, 1, 0, 0, 0], 0).is_none());
 
     // Entering tapped land enters untapped under Mountain replacement (CR 614.12 + 305.7).
     let slot = spawn(&mut g, &mut d, 2, zone::hand(0));
@@ -117,7 +117,7 @@ fn replaced_land_activates_mountain_mana_and_tri_potential_and_enters_untapped()
     let (mut log, mut env) = ((), Env::new(&mut src, &book2, &mut *x2));
     let sup = activate::potential(&mut Ctx::<J, (), St, StoreRng>::new(&mut *g2, &mut *d2, &mut log, &mut env), 0);
     for pips in [[1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 0]] {
-        assert!(mana::pays(&sup, &pips, u128::MAX));
+        assert!(mana::pays(&sup, &pips, 0));
     }
-    assert!(!mana::pays(&sup, &[0, 1, 0, 0, 0, 0, 0, 0], u128::MAX));
+    assert!(!mana::pays(&sup, &[0, 1, 0, 0, 0, 0, 0, 0], 0));
 }

@@ -151,7 +151,9 @@ fn counts_a_hand(
         Op::GrantActivatedOf if hand => return None,
         _ => return (ce::cond_at(v.ce_entries, i) != 0).then_some((false, false)),
     }
-    let theirs = hand && counts_own_hand(p.arg, p.ext) && controller(f, v, &e) != Some(seat);
+    let of = |s: usize| crate::chars::get(v, s).map_or(0, |x| x.controller());
+    let theirs =
+        hand && counts_own_hand(p.arg, p.ext) && crate::chars::controller_of(f, &e, of) != seat;
     let ours = hand && !theirs;
     if ours || of_sizes(p.arg) {
         let own = e.record == ce::NO_RECORD
@@ -167,14 +169,6 @@ fn counts_a_hand(
 const fn counts_own_hand(arg: u64, ext: u16) -> bool {
     arg & (COUNT_HAND | COUNT_HAND_HOST | COUNT_HAND_ALL | COUNT_CMDR_MV) == COUNT_HAND
         && !of_chosen_player(arg, ext)
-}
-
-/// Who controls the effect `e` on the committed board, if that is known.
-fn controller(f: &Facts<'_>, v: &derive::View<'_>, e: &super::CeEntry) -> Option<u8> {
-    if e.record != ce::NO_RECORD {
-        return f.ce.get(e.record as usize).map(|r| r.controller());
-    }
-    crate::chars::get(v, usize::from(e.src as u16)).map(|x| x.controller())
 }
 
 /// Whether the count word `arg` is a number made of the sizes of objects (CR 208.1), one of which

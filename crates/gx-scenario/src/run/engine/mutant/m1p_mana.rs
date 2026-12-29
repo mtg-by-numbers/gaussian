@@ -44,6 +44,10 @@ group! {
     /// (wrong, CR 107.3a, 118.12). Engine point `pay-x-ignored` in
     /// `gx-core::exec::pay`.
     PayXIgnored,
+    /// "Pay {cost}. If you don't, ..." is declined though the mana for it is in the pool (wrong,
+    /// CR 118.12: only the mana abilities are the player's choice, 118.3c). Engine point
+    /// `must-payment-keeps-the-pool` in `gx-core::exec::pay`.
+    MustPaymentKeepsThePool,
     /// A payment of any amount of 0 counts as paid, so its reflexive trigger
     /// is put (wrong, CR 107.1c). Toggle `pay-any-zero-triggers` in
     /// `gx-compile::routine::pay_any`.
@@ -234,6 +238,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RetainManaIgnored, "retain-mana-ignored"),
     (M::PayAnyOffersNone, "pay-any-offers-none"),
     (M::PayXIgnored, "pay-x-ignored"),
+    (M::MustPaymentKeepsThePool, "must-payment-keeps-the-pool"),
     (M::RiderIgnored, "mana-rider-ignored"),
     (M::RiderAnySpell, "mana-rider-any-spell"),
     (
@@ -381,6 +386,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PayXIgnored,
         &["118.12a"],
         &["a-real-counterspell-asks-for-the-announced-x"],
+    ),
+    (
+        M::MustPaymentKeepsThePool,
+        &["118.12"],
+        &[
+            "what-must-be-paid-is-not-declined-while-the-pool-pays-it",
+            "a-rule-that-lets-any-mana-pay-for-creature-spells-pays-no-other-debt",
+        ],
     ),
     (
         M::PayAnyZeroTriggers,
@@ -650,6 +663,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
     (M::PayAnyOffersNone, "gx-core::exec::pay"),
     (M::PayXIgnored, "gx-core::exec::pay"),
+    (M::MustPaymentKeepsThePool, "gx-core::exec::pay"),
     (M::PayAnyZeroTriggers, "gx-compile::routine::pay_any"),
     (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
     (M::RiderIgnored, "gx-core::mana::rider"),
@@ -804,6 +818,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::RetainManaIgnored
         | M::PayAnyOffersNone
         | M::PayXIgnored
+        | M::MustPaymentKeepsThePool
         | M::RiderIgnored
         | M::RiderAnySpell
         | M::SplitManaOncePerTurnNotShared

@@ -8,6 +8,7 @@ use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::super::cast::{convoke::TapPay, question::help};
 use super::super::question::{Asked, Skip};
 use super::costs;
 use super::question::own;
@@ -54,7 +55,11 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if spent && costs::could_tap_own(ab) {
         (a.beside, spent) = (!a.beside, !a.beside);
     }
-    own(cx, (seat, slot, spent, None, None), ab, a)
+    own(cx, (seat, slot, spent, None, None), ab, a)?;
+    match super::stages::helps(ab) {
+        Some(n) => help(cx, seat, (slot, TapPay::ability(n, (slot, ab.tap))), a),
+        None => Ok(()),
+    }
 }
 
 /// The X of the mana cost of `ab` that is asked about: it is announced once the ability is begun, so an

@@ -1,7 +1,7 @@
-//! `gx-core::control::cast::origin::spend`: how mana spent "as though it were
-//! mana of any type" or "of any colour" prices a cast (CR 609.4b): any type
-//! makes the coloured pips and {C} generic, any colour the coloured pips only
-//! ({C} is no colour, CR 107.4c). Snow pips stay.
+//! `gx-core::control::cast::origin::spend`: how mana is spent on a cast, "as though it were mana of any
+//! type" or "of any colour" (CR 609.4b). The payment is told by its `admit` ([`any`]); the cost stays.
+
+use crate::mana::any;
 
 /// How mana may be spent on a cast; the larger covers the smaller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -12,6 +12,15 @@ pub(crate) enum Spend {
 }
 
 impl Spend {
+    /// What a frame's byte says ([`super::super::total::lock`]); a later one is no way.
+    pub(crate) const fn read(byte: u8) -> Self {
+        match byte {
+            1 => Self::Colour,
+            2 => Self::Type,
+            _ => Self::No,
+        }
+    }
+
     pub(crate) const fn of(any_type: bool, any_colour: bool) -> Self {
         match (any_type, any_colour) {
             (true, _) => Self::Type,
@@ -24,13 +33,16 @@ impl Spend {
         self != Self::No
     }
 
-    /// Whether pip `i` (W U B R G C, snow, generic) is made generic; the wrong
-    /// engine `any-colour-pays-colourless` treats both kinds alike.
-    pub(crate) fn reaches(self, i: usize) -> bool {
+    /// What the `admit` of a payment says of mana that is spent so ([`crate::mana::any`]).
+    pub(crate) fn admit(self) -> u128 {
+        // Engine points (CR 609.4b, 107.4c): wrong, mana is spent as what it is; any colour is any type.
+        if gx_state::mutant::on("permit-any-mana-ignored") {
+            return 0;
+        }
         match self {
-            Self::No => false,
-            Self::Colour if !gx_state::mutant::on("any-colour-pays-colourless") => i < 5,
-            _ => i < gx_prog::spell::SNOW,
+            Self::No => 0,
+            Self::Colour if !gx_state::mutant::on("any-colour-pays-colourless") => any::COLOUR,
+            _ => any::TYPE,
         }
     }
 }

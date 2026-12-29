@@ -246,6 +246,11 @@ pub use crate::part::DISCARD_X;
 /// stage as an [`EXILE_FROM_GRAVEYARD`] of that many; `n` unused.
 pub use crate::part::EXILE_GY_X;
 
+/// Waterbend (CR 701.67a, 701.67b): nothing to pay of its own. For each of at most `n` generic mana of
+/// the whole cost, which its mana is part of, the payer may tap an untapped artifact or creature they
+/// control rather than pay that mana. The filter is unused.
+pub use crate::part::HELPED;
+
 /// Reveals every card in the caster's hand at once as a casting cost, asking
 /// nothing; an empty hand pays it (CR 118.3, 118.9, 601.2b, 701.16a).
 pub use crate::part::REVEAL_HAND;

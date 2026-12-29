@@ -8,6 +8,7 @@ AbilityImageHoldsNoRows AbilityImageWithoutPaidObject AbilityImageHoldsNoRows: t
 ActivationTimeTriggersAreLost CastTimeTriggersAreLost ActivationTimeTriggersAreLost: triggers put on stack by an activation are popped; CastTimeTriggersAreLost: triggers put on stack by a cast are popped
 AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainTypes: compile gives the inset the main face types; InsetSpellKeepsCardFace: inset spell on the stack reads face 0
 AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles the permanent and gives no permission; AirbentPaysManaCost: the engine lists the cast at the card's own mana cost
+AlternativeCostXBannedAsZero EscapePricedAsPlainCast AlternativeCostXBannedAsZero: the X of an alternative cost counts as 0 for the ban; EscapePricedAsPlainCast: the ban asks whether the X that escapes it is payable as a plain cast from the hand
 ArtifactSpellDies PermanentSpellsFizzle ArtifactSpellDies: a resolving noncreature artifact spell goes to the graveyard; PermanentSpellsFizzle: the card table reads artifact and enchantment cards as instants
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AscendBlessingDropsAtNine BlessingOneSeat AscendBlessingDropsAtNine: blessing removed once the permanent count falls below ten; BlessingOneSeat: the blessing has one holder, a new holder takes it from the last

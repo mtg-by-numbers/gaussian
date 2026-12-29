@@ -18,7 +18,7 @@
 
 use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig, status as is};
 use gx_prog::op::spec::chars_field as cf;
-use gx_prog::spell::{Ability, Leg, Pips, leg};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, leg};
 use gx_prog::spell_legs;
 use gx_prog::static_cond::zone_bit;
 use gx_prog::touch::Touch;
@@ -162,6 +162,17 @@ pub struct Asked {
     n: usize,
     own: [Take; OWN],
     m: usize,
+    /// The packed search asks, which holds the two parts below; the judge holds neither.
+    pub(super) packed: bool,
+    /// A part of the play's own cost that taps objects with a total power: what fits, and the total (CR
+    /// 702.194a).
+    pub(super) power: Option<(u32, u16)>,
+    /// One that does something to objects which stay where they are: what fits, and how many (CR 701.4a,
+    /// 701.68a).
+    pub(super) near: Option<(u32, u8)>,
+    /// The objects that help to pay by a waterbend cost alone, and how many generic pips they may pay
+    /// together (CR 701.67b).
+    pub(super) capped: (u32, u8),
     /// The parts of the play's own cost that take its own source and no other card, a bit each.
     itself: u8,
     /// The part of it that can be paid from two zones, if one is ([`mixed`]).
@@ -329,32 +340,38 @@ pub struct Facts<'a> {
     pub delve: u32,
 }
 
+/// The question of a play that takes nothing and has no mana.
+const NOTHING: Question<'static> = Question {
+    pool: [0; gx_state::event::mana::CELLS],
+    life: 0,
+    total: [0; 8],
+    admit: 0,
+    uses: &[],
+    fees: &[],
+    own: &[],
+    tapped: 0,
+    gone: 0,
+    yard: 0,
+    delve: 0,
+    delves: false,
+    given: false,
+    fed: false,
+    more: false,
+};
+
 impl Asked {
     /// Nothing asked yet.
     pub(super) fn new() -> Self {
-        let q = Question {
-            pool: [0; gx_state::event::mana::CELLS],
-            life: 0,
-            total: [0; 8],
-            admit: 0,
-            uses: &[],
-            fees: &[],
-            own: &[],
-            tapped: 0,
-            gone: 0,
-            yard: 0,
-            delve: 0,
-            delves: false,
-            given: false,
-            fed: false,
-            more: false,
-        };
         Self {
-            q,
+            q: NOTHING,
             uses: [Use::default(); USES],
             n: 0,
             own: [Take::default(); OWN],
             m: 0,
+            packed: false,
+            power: None,
+            near: None,
+            capped: (0, u8::MAX),
             itself: 0,
             mixed: None,
             fees: [Fee::default(); FEES],
@@ -412,6 +429,11 @@ impl Asked {
             lists: false,
             symbols: None,
         }
+    }
+
+    /// The generic mana of the total.
+    pub(super) fn generic(&self) -> u16 {
+        self.q.total[GENERIC].into()
     }
 
     /// This question where the caller knows of a cost or a limit that it does not hold.
@@ -571,7 +593,7 @@ impl Asked {
             let help = u.late && (u.add.words, u.add.n) == ([0; 2], 0);
             // Engine point (wrong): it is weighed all the same, and the judge runs out of steps.
             let help = help && !gx_state::mutant::on("judge-idle-help-weighed");
-            let spare = help && paid.is_some_and(|p| p[gx_prog::spell::GENERIC] == 0);
+            let spare = help && paid.is_some_and(|p| p[GENERIC] == 0);
             if at & t == 0 || idle || spare {
                 continue;
             }
@@ -863,6 +885,8 @@ pub(in crate::control) const fn passive(l: &Leg) -> bool {
             | spell_legs::EXERT_SELF
             // CR 107.3b: X of the mana part, 0 in a listing and in the locked total later.
             | leg::X_MANA
+            // CR 701.67a: what helps to pay mana, which the caller has read.
+            | spell_legs::HELPED
     ) || condition(l.kind)
 }
 
@@ -1020,7 +1044,8 @@ pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     begin(cx, seat, &mut a)?;
     (a.q.admit, a.in_hand) = (admit, in_hand);
     a.begun = from_yard(cx, slot);
-    let recs = cx.env.derive.prog.casting(tap.0, tap.1);
+    let (card, face) = tap.face();
+    let recs = cx.env.derive.prog.casting(card, face);
     let costs = recs
         .iter()
         .any(|c| c.choice() || how(c.alt.kind) == Some(How::Leave));

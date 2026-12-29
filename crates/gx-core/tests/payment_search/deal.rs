@@ -6,7 +6,7 @@ use gx_core::mana::typed;
 use gx_core::payment::board::Board;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{
-    FEES, Fee, Goes, Own, Plain, Play, Row, Seat, State, Yield, Zone, flag, how,
+    FEES, Fee, Goes, OBJS, Own, Plain, Play, Power, Row, Seat, State, Yield, Zone, flag, how,
 };
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
@@ -25,8 +25,11 @@ pub struct Table {
     pub life: u16,
     pub energy: u16,
     pub own: Vec<Own>,
+    pub power: Option<Power>,
+    pub near: Option<(u32, u8)>,
     pub delve: u32,
     help: u64,
+    most: u8,
     pub keep: u32,
     pub taps_only: bool,
 }
@@ -117,9 +120,12 @@ impl Table {
             life: self.life,
             energy: self.energy,
             own: &self.own,
+            power: self.power.as_ref(),
+            near: self.near,
             split: None,
             delve: self.delve,
             help: self.help,
+            most: self.most,
             keep: self.keep,
         }
     }
@@ -141,8 +147,11 @@ impl Table {
             life: self.life,
             energy: self.energy,
             owns: self.own.len() as u8,
+            power: self.power,
+            near: self.near,
             delve: self.delve,
             help: self.help,
+            most: self.most,
             keep: self.keep,
             ..Board::NONE
         };
@@ -175,6 +184,11 @@ impl Table {
         }
         a.pick.iter_mut().for_each(|p| *p = set(*p));
         t.own.iter_mut().for_each(|p| p.set = set(p.set));
+        if let Some(p) = &mut t.power {
+            p.set = set(p.set);
+            p.of[..n as usize].reverse();
+        }
+        t.near = t.near.map(|(of, k)| (set(of), k));
         a.slots[..n as usize].reverse();
         let rows = usize::from(a.rows);
         a.row[..rows]
@@ -219,8 +233,11 @@ impl Table {
             life: 0,
             energy: 0,
             own: Vec::new(),
+            power: None,
+            near: None,
             delve: 0,
             help: if d.often(90) { !0 } else { !1 },
+            most: u8::MAX,
             keep: 0,
             taps_only: d.often(15),
         };
@@ -232,7 +249,28 @@ impl Table {
         if dig {
             t.dig(d);
         }
+        t.cap(d);
         t
+    }
+
+    /// Some of what helps pays a generic pip of so many alone (CR 701.67a, 701.67b).
+    fn cap(&mut self, d: &mut Deck) {
+        let seat = &mut self.seat;
+        if seat.add[3].mask & how::BITS != how::HELP || d.often(50) {
+            return;
+        }
+        seat.add[4] = Yield {
+            key: how::CAPPED,
+            n: 1,
+            mask: how::HELP,
+            ..Yield::default()
+        };
+        seat.yields = 5;
+        for r in seat.row.iter_mut().filter(|r| r.add == 4) {
+            r.add += d.below(3).min(1);
+        }
+        self.most = d.below(4);
+        self.total[7] += d.below(4);
     }
 
     /// Cards in the graveyard that pay generic pips, and two parts that take from there too.
@@ -582,6 +620,16 @@ impl Table {
         if d.often(10) {
             self.keep = self.seat.field & 1 << d.below(self.seat.objs.into());
         }
+        if d.often(8) {
+            self.power = Some(Power {
+                set: d.some(self.seat.objs) | d.some(self.seat.objs),
+                need: 1 + u16::from(d.below(5)),
+                of: [(); OBJS].map(|()| d.below(4)),
+            });
+        }
+        if d.often(6) {
+            self.near = Some((d.some(self.seat.objs), 1 + d.below(2)));
+        }
     }
 
     /// Uses rows at will and then asks for exactly what is there: it can be paid. `None` where a
@@ -632,6 +680,9 @@ impl Table {
             *(if stays { &mut taps } else { &mut gone }) |= take;
             p.n != 0
         });
+        self.power = self.power.filter(|p| p.pays(p.set & s.field & !s.tapped & !taps));
+        let near = |n: &(u32, u8)| (n.0 & (s.field | s.hand)).count_ones() >= n.1.into();
+        self.near = self.near.filter(near);
         self.state = at;
         (self.total != [0; 8]).then_some(self)
     }
@@ -690,6 +741,9 @@ impl Table {
         with(&|t| (t.life, t.energy) = (0, 0));
         with(&|t| t.delve = 0);
         with(&|t| t.keep = 0);
+        with(&|t| t.most = u8::MAX);
+        with(&|t| t.power = None);
+        with(&|t| t.near = None);
         with(&|t| (t.seat.tap_open, t.seat.go_open) = (0, 0));
         with(&|t| t.state.tapped = 0);
         with(&|t| (t.admit, t.fees) = (0, [0; FEES]));
@@ -741,7 +795,7 @@ impl fmt::Display for Table {
         writeln!(f, "{:x?}", self.state)?;
         writeln!(
             f,
-            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} delve {:b} help {:x} keep {:b} taps only {}",
+            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} power {:?} near {:?} delve {:b} help {:x} most {} keep {:b} taps only {}",
             self.total,
             self.admit,
             self.fees,
@@ -749,8 +803,11 @@ impl fmt::Display for Table {
             self.life,
             self.energy,
             self.own,
+            self.power,
+            self.near,
             self.delve,
             self.help,
+            self.most,
             self.keep,
             self.taps_only
         )

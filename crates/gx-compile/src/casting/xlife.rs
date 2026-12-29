@@ -15,10 +15,9 @@
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Destination;
 use gx_prog::casting::flag;
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::Leg;
 use gx_prog::spell_legs::{
-    DISCARD_X, EXILE_FROM_GRAVEYARD, EXILE_FROM_HAND, EXILE_GY_X, LIFE_X, RETURN_FROM_GRAVEYARD,
-    REVEAL_HAND, pays_x,
+    DISCARD_X, EXILE_FROM_GRAVEYARD, EXILE_GY_X, LIFE_X, REVEAL_HAND, pays_x,
 };
 
 use crate::filter::{Refusal, Subtypes};
@@ -46,21 +45,16 @@ pub(super) fn cast_leg_x(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal>
     crate::layout::parts::leg_x(part, st)
 }
 
-/// Whether `kind` is a non-X required additional casting cost leg the engine pays.
-pub(super) fn is_addl_leg(kind: u8) -> bool {
-    matches!(
-        kind,
-        leg::DISCARD
-            | leg::SACRIFICE
-            | leg::LIFE
-            | leg::TAP_UNTAPPED
-            | leg::MOVE
-            | leg::MOVE_EXILE
-            | EXILE_FROM_HAND
-            | EXILE_FROM_GRAVEYARD
-            | RETURN_FROM_GRAVEYARD
-            | REVEAL_HAND
-    )
+/// The leg of the part `part` of an additional cost, whose number is no X, if a cast pays one of its kind
+/// (`gx-prog::part`); else a refusal, `why` where the part has no name for it. A leg that compares with X is
+/// read at the announcement (CR 107.3a, 601.2b).
+pub(super) fn at_cast(part: &CostPart, st: &Subtypes, why: &str) -> Result<Leg, Refusal> {
+    let l = cast_leg_x(part, st)?;
+    if l.part().has(gx_prog::part::flag::CAST) && l.n != 0 {
+        Ok(l)
+    } else {
+        Err(why.into())
+    }
 }
 
 /// The leg of an additional cost part that pays the announced X: "pay X

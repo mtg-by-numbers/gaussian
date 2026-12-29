@@ -41,6 +41,7 @@ use gx_view::ce::part::zone_bit;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
+use super::super::word::pays_you;
 use super::is_flow_op;
 use super::own_tap::OwnTap;
 use crate::control::activate::{Ctx, GameStore, SLOT_WORDS};
@@ -104,7 +105,8 @@ pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     at: usize,
 ) -> Option<u32> {
     let ins = Instr::decode(*ops.get(at)?).ok()?;
-    let (Opcode::AddMana, Some(&Arg::Reg(r))) = (ins.op, ins.args.get(1)) else {
+    let (Opcode::AddMana, Some(&Arg::Reg(r)), true) = (ins.op, ins.args.get(1), pays_you(&ins))
+    else {
         return None;
     };
     // As in `taken_arm`: the amount may count any zone or characteristic.

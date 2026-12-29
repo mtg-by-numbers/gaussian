@@ -122,7 +122,12 @@ fn lower(
         ]);
     }
     let max = super::lanes::m1_t4::MAX_TARGETS;
-    let (paid_targets, paid) = branch(field(x, "paid"), true, max, (0, 0))?;
+    let if_paid = |room, at| {
+        let (v, other) = (field(x, "paid"), field(x, "unpaid"));
+        let _payments = super::pay::number::enter_paid(other, v);
+        branch(v, true, room, at)
+    };
+    let (paid_targets, paid) = if_paid(max, (0, 0))?;
     let (unpaid_targets, unpaid) = branch(field(x, "unpaid"), false, max, (0, 0))?;
     let continued = unpaid_targets.len() <= paid_targets.len()
         && paid_targets
@@ -153,7 +158,7 @@ fn lower(
             if shift >= max {
                 return Err(shape("kicker branch targets"));
             }
-            let (pt, pb) = branch(field(x, "paid"), true, max - shift, (prefix, shift))?;
+            let (pt, pb) = if_paid(max - shift, (prefix, shift))?;
             (targets(&pt, &unpaid_targets, prefix, KICKED)?, pb)
         };
     // Wrong lowering: the spell does what it does unpaid (CR 118.8b, 608.2c).

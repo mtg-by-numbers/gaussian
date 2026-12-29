@@ -69,7 +69,6 @@ mod forage_leg;
 mod fused_cost;
 mod gift;
 mod kick;
-mod kick_cost;
 pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
@@ -95,7 +94,7 @@ pub(super) mod tap_leg;
 mod target_pay;
 mod targets;
 mod timing;
-mod total;
+pub(super) mod total;
 pub(crate) mod turn_bound;
 mod twice;
 mod walk;
@@ -111,6 +110,7 @@ pub(crate) use origin::inactive_alt_mask;
 pub(super) use required_cost::additional_leg;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
+pub(super) use total::spent_as;
 mod begin;
 mod resolving;
 mod until_cast;
@@ -344,6 +344,9 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     /// The way being tested, where it is not the printed cast: what the judge is asked about
     /// (`Listing::asks`).
     way: Option<Way>,
+    /// How the permission of the cast being tested lets mana be spent on it (CR 609.4b): one that is held on
+    /// a card in exile; the rules over the seat's casts are asked beside it (`top_permit::listed`).
+    held: origin::spend::Spend,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -368,6 +371,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             shared: None,
             helped: false,
             way: None,
+            held: origin::spend::Spend::No,
         }
     }
 

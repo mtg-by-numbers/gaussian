@@ -23,6 +23,7 @@ use gx_view::ce;
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
+use super::super::cast::{convoke, question::help};
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{self, conditional, reads_counters};
 use super::super::question::{
@@ -68,10 +69,15 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         (a.beside, who.2) = (!a.beside, !a.beside);
     }
     if all {
-        return own(cx, who, &ab, a);
+        own(cx, who, &ab, a)?;
+    } else {
+        // CR 107.3a: X is announced.
+        super::xcost::at_costs(cx, f, &ab, |cx, ab| own(cx, who, ab, a))?;
     }
-    // CR 107.3a: X is announced.
-    super::xcost::at_costs(cx, f, &ab, move |cx, ab| own(cx, who, ab, a))
+    match convoke::tap_pay_face(cx, f)? {
+        Some(tp) => help(cx, who.0, (who.1, tp), a),
+        None => Ok(()),
+    }
 }
 
 /// The payment of `ab` before it is begun, `who` its source and who activates it: its own cost, and

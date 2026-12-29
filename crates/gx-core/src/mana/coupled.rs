@@ -31,7 +31,7 @@ use crate::cost::{PipCost, WidePips};
 mod cost;
 pub use cost::COST_ADMIT;
 use cost::use_classes;
-pub(crate) use cost::{pays_cost, tap_forfeit, tap_pay_key};
+pub(crate) use cost::{is_tap_pay, pays_cost, tap_forfeit, tap_pay_key};
 mod half;
 pub(crate) use half::half_word;
 use half::other_half;

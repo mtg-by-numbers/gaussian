@@ -1,0 +1,60 @@
+# @taker exiles an instant card and lets its controller cast it with mana of any type (CR 609.4b). Each mode of the card has
+# a cost of its own (CR 700.2h): {B} and {2}{B} are paid with four green mana.
+scenario mana-of-any-type-pays-for-a-mode-with-a-cost-of-its-own
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Taker" oracle 7a3e50a5-c163-4c41-b62d-d52c233c55b7
+def "Stand-in Modes" oracle 011558f3-3c23-430e-a08b-8f91238e7971
+def "Plain Bear" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+autopay
+mana p1 {R}{R}{G}{G}{G}{G}
+card p1 hand "Stand-in Taker" as @taker
+card p2 graveyard "Stand-in Modes" as @card
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @taker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @card
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card exile
+castable-as @card held-any
+
+[actions]
+p1 cast @card as held-any
+
+[expect]
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+p1 choose done
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+pool p1 0

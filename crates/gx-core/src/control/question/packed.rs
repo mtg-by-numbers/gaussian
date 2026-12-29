@@ -19,7 +19,7 @@ use super::*;
 use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
-use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
+use crate::payment::table::{Goes, Own, Power, Row, Seat, Set, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, Rest, told};
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Instr, Opcode};
@@ -163,6 +163,7 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Its own source may be what a part taps, and be given up by another after that: the search
     // knows the difference.
     a.beside = true;
+    a.packed = true;
     // The targets are not chosen yet.
     a.spares = true;
     cx.pull(ViewId::Chars)?;
@@ -376,6 +377,7 @@ fn wants_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut wants = a.q.delve | a.stays | a.unmarked.0;
     wants |= a.uses.iter().take(a.n).fold(0, |m, u| m | bit(u.obj));
     wants |= a.own.iter().take(a.m).fold(0, |m, t| m | t.from);
+    wants |= a.power.map_or(0, |p| p.0) | a.near.map_or(0, |n| n.0);
     for (i, &slot) in a.slots().iter().enumerate() {
         if wants >> i & 1 != 0 && place(t, slot).is_none() && activate::mana_mask(cx, slot)? != 0 {
             return Ok(true);
@@ -445,6 +447,34 @@ fn told_by_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Some(fits)
 }
 
+/// Puts the part that is shown (CR 701.4a, 701.68a) and the one that asks for power (CR 702.194a) into `b`: what
+/// pays them stays, and the mana has to leave enough. `set` gives the question's objects as the table's.
+fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    a: &Asked,
+    b: &mut Board,
+    set: &impl Fn(u32) -> Set,
+) {
+    // Engine points (CR 118.3): wrong, the search does not hold the part.
+    let shown = !gx_state::mutant::on("search-forgets-what-a-part-shows");
+    let tapped = !gx_state::mutant::on("search-forgets-a-part-by-power");
+    b.near = a.near.filter(|_| shown).map(|(of, n)| (set(of), n));
+    b.power = a.power.filter(|_| tapped).map(|(of, need)| {
+        let (set, mut each) = (set(of), [0; OBJS]);
+        for ((x, n), &slot) in each.iter_mut().enumerate().zip(&b.seat.slots) {
+            if set >> x & 1 != 0 {
+                let p = gx_view::chars::power(&cx.d.view(), slot.into()).unwrap_or(0);
+                *n = p.clamp(0, u8::MAX.into()) as u8;
+            }
+        }
+        Power {
+            set,
+            need,
+            of: each,
+        }
+    });
+}
+
 /// Puts what the play takes, keeps and is helped by into `b`.
 fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -481,6 +511,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         *b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)? = own;
         b.owns += 1;
     }
+    held(cx, a, b, &set);
     b.split = a.mixed.map(mixed::Mixed::split);
     if a.q.delves {
         b.delve = set(a.q.delve) | come;
@@ -489,6 +520,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Err(Left::Delved);
         }
     }
+    b.most = a.capped.1;
     b.keep = set(a.stays | a.unmarked.0);
     let counts = |r: &Row| r.cell != 0 && set(a.unmarked.0) & bit(r.obj) != 0;
     if b.seat.rows().iter().any(counts) {
@@ -506,7 +538,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     b.keep &= b.seat.field;
     for u in a.uses.iter().take(a.n) {
         let obj = to.get(usize::from(u.obj)).copied().unwrap_or(0);
-        help(b, obj, &u.add)?;
+        help(b, obj, (&u.add, a.capped.0 >> u.obj & 1))?;
     }
     let helps = |r: &Row| {
         b.seat
@@ -541,13 +573,14 @@ fn part(seat: &Seat, set: Set, t: &Take) -> Own {
 }
 
 /// Adds the row with which object `obj` helps to pay as `y` says (CR 702.51a, 702.126a), behind its
-/// other rows.
-fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
+/// other rows; `capped`: 1 where it is [`how::CAPPED`], else 0.
+fn help(b: &mut Board, obj: u8, (y, capped): (&Yield, u32)) -> Result<(), Left> {
     if y.generic == 0 && mana::attr(y.key) & mana::GENERIC == 0 {
         return Err(Left::Helper);
     }
     let add = Adds {
         mask: y.mask | how::HELP,
+        key: how::CAPPED * capped as u16,
         n: 1,
         ..Adds::default()
     };

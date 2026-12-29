@@ -121,22 +121,24 @@ pub(in crate::control) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     (id, choice): ((u16, u16, u8, u8), bool),
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    if let Some(l) = required_cost::leg_of(cx.env.derive.prog, cx.g, (id.0, id.2), choice) {
+    let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (id.0, id.2), choice);
+    if let Some(l) = &own {
         let o = at(cx.g, id.0);
-        super::own(cx, seat, o, &l, a)?;
+        super::own(cx, seat, o, l, a)?;
     }
-    helped(cx, seat, id, a)
+    helped(cx, seat, id, own.as_ref(), a)
 }
 
 /// Adds the permanents that help to pay for the spell in `slot` (CR 702.51a,
-/// 702.126a): `grants` as [`spell`] says.
+/// 702.126a, 701.67a): `grants` as [`spell`] says, `own` the part of its cost that is no mana.
 fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face, grants): (u16, u16, u8, u8),
+    own: Option<&Leg>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    let tp = convoke::TapPay(card, face, true, grants);
+    let tp = convoke::TapPay::of(cx.env.derive.prog, (card, face), true, grants).with(own);
     super::help(cx, seat, (slot, tp), a)
 }
 
@@ -173,7 +175,12 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let id = (slot, card, face);
     let (inc, red, only, grants) = costmods::apply_active(cx, Some(&mods), seat, id, None, off);
     let t = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
-    a.set_total(t, admit::listing_spell(cx, (card, face), None));
+    // CR 609.4b: other mana may pay for some of it.
+    let any = origin::top_permit::how(cx, seat, (slot, face))?;
+    a.set_total(
+        t,
+        admit::listing_spell(cx, (card, face), None) | any.admit(),
+    );
     if let Some(l) = own {
         let mut read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
             let o = at(cx.g, slot);
@@ -187,7 +194,7 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             read(cx)?;
         }
     }
-    helped(cx, seat, (slot, card, face, grants), a).map(|()| grants)
+    helped(cx, seat, (slot, card, face, grants), own.as_ref(), a).map(|()| grants)
 }
 
 /// The object in `slot`.

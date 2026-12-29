@@ -589,18 +589,20 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         self.met.as_ref().is_some_and(|m| m.wants())
     }
 
-    /// Whether the payment judge is worth asking about the total `t` (`question::ask::worth`).
+    /// Whether the payment judge is worth asking about the total `t`, paid with the mana that `admit`
+    /// says (`question::ask::worth`).
     pub(super) fn worth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        t: &Pips,
+        t: (&Pips, u128),
     ) -> bool {
         if self.met.as_ref().is_none_or(|m| !m.wants()) {
             return false;
         }
         self.supply();
+        let t = as_mana(t);
         let of = self.full.as_ref().zip(self.met.as_mut());
-        of.is_some_and(|(pot, met)| ask::worth(met) && reach::within(cx, (pot, met, 0), t))
+        of.is_some_and(|(pot, met)| ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
     }
 
     /// Whether the total `t` could be reached at all with `helpers` objects that help to pay
@@ -609,7 +611,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     fn helps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        t: &Pips,
+        t: (&Pips, u128),
         (helpers, delves): (u32, bool),
     ) -> bool {
         // The walk over plain sources alone notes nothing: no cost of theirs looked at anything.
@@ -622,8 +624,9 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         // feed the delve too.
         let more = contested + if delves { units } else { 0 };
         let help = helpers.saturating_add(more);
+        let t = as_mana(t);
         let of = self.full.as_ref().zip(self.met.as_mut());
-        of.is_none_or(|(pot, met)| help > MANY || reach::within(cx, (pot, met, help), t))
+        of.is_none_or(|(pot, met)| help > MANY || reach::within(cx, (pot, met, help), &t))
     }
 
     #[cold]
@@ -638,6 +641,11 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         }
         self.full.as_ref().unwrap_or(&EMPTY_SUPPLY)
     }
+}
+
+/// The total `t` as mana pays it that `admit` lets it be paid with (CR 609.4b): the most it can be.
+fn as_mana((t, admit): (&Pips, u128)) -> Pips {
+    mana::any::plain(t, admit).0.saturating_pips()
 }
 
 /// Whether the listing holds its potential, trying the cells-only walk once
@@ -741,11 +749,11 @@ pub(super) fn judged<
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card, face, grants): (u16, u16, u8, u8),
-    (t, told): (&Pips, bool),
+    (t, admit, told): (&Pips, u128, bool),
 ) -> bool {
     // Helpers were counted for a cast that something helps to pay, and for no other.
     (cx.env.helpers != u32::MAX || memo.met.as_ref().is_some_and(|m| m.wants()))
-        && judged_slow(cx, memo, seat, (slot, card, face, grants), (t, told))
+        && judged_slow(cx, memo, seat, (slot, card, face, grants), (t, admit, told))
 }
 
 #[cold]
@@ -762,16 +770,16 @@ fn judged_slow<
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card, face, grants): (u16, u16, u8, u8),
-    (t, told): (&Pips, bool),
+    (t, admit, told): (&Pips, u128, bool),
 ) -> bool {
     let helpers = core::mem::replace(&mut cx.env.helpers, u32::MAX);
     let prog = cx.env.derive.prog;
-    let helped = convoke::TapPay(card, face, true, grants).has(prog, true);
+    let helped = convoke::TapPay::of(prog, (card, face), true, grants).has(prog, true);
     let help = (helpers, super::delve::has_delve(prog, card, face));
     let worth = if helped {
-        memo.helps(cx, t, help)
+        memo.helps(cx, (t, admit), help)
     } else {
-        memo.worth(cx, t)
+        memo.worth(cx, (t, admit))
     };
     // CR 107.3a, 601.2c: `t` holds the least X with a target; the printed cost alone is X = 0. And
     // `told`: what a target takes off (CR 601.2f).
@@ -805,7 +813,7 @@ pub(super) fn pays_helped<
     cx.env.helpers = u32::MAX;
     Ok(
         convoke::pays(cx, seat, (card, face), memo.supply(), t, admit)?
-            || judged(cx, memo, seat, (slot, card, face, 0), (t, false)),
+            || judged(cx, memo, seat, (slot, card, face, 0), (t, admit, false)),
     )
 }
 
@@ -830,12 +838,13 @@ pub(super) fn pays_plain<
     spell: &Spell<'_>,
     red: &Pips,
 ) -> Result<bool, StepError> {
-    let admit = super::super::admit::listing_spell(cx, (card, face), None);
+    let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
+    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
     let t = super::locked_total(spell, red);
     let ok = memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?)
-        || judged(cx, memo, seat, (slot, card, face, 0), (&t, false));
+        || judged(cx, memo, seat, (slot, card, face, 0), (&t, admit, false));
     memo.note_paid(card, face, ok);
     Ok(ok)
 }

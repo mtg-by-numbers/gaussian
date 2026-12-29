@@ -1,0 +1,51 @@
+# Creature spells may be cast once a turn from the graveyard, and mana of any type may be spent on them (CR
+# 609.4b). Six cards exiled with delve pay the {6} (CR 702.66a) and one red mana pays the {B}.
+scenario six-cards-exiled-with-delve-and-one-mana-of-any-type-pay-for-a-creature-card-of-the-graveyard
+cites 702.66a 609.4b
+source cr-rule 702.66a
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Once" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+def "Stand-in Delve" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+mana p1 {R}
+card p1 battlefield "Stand-in Any" as @any
+card p1 battlefield "Stand-in Once" as @once
+card p1 graveyard "Stand-in Delve" as @card
+card p1 graveyard "Stand-in Land" as @y1
+card p1 graveyard "Stand-in Land" as @y2
+card p1 graveyard "Stand-in Land" as @y3
+card p1 graveyard "Stand-in Land" as @y4
+card p1 graveyard "Stand-in Land" as @y5
+card p1 graveyard "Stand-in Land" as @y6
+card p1 graveyard "Stand-in Land" as @y7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @card as grave-limited
+p1 delve
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 choose @y4
+p1 choose @y5
+p1 choose @y6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+zone @y6 exile
+zone @y7 graveyard
+pool p1 0

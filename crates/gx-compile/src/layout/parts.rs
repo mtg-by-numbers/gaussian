@@ -20,8 +20,8 @@ pub(super) use legs::{
     announced, check_announced, check_untap, exert_leg, tap_host_leg, untap_leg,
 };
 pub(crate) use legs::{
-    is_half_life, leg, leg_x, move_leg, move_set_reason, no_leg, part_reason, random_discard,
-    self_leaving_last, yard_leg,
+    helpers, is_half_life, leg, leg_x, move_leg, move_set_reason, part_reason, random_discard,
+    self_leaving_last, with_helpers, yard_leg,
 };
 pub(super) use xtarget::{
     ability_modal_targets, announces_x, modal_check, records_x, trigger_targets,

@@ -120,6 +120,7 @@ fn plain<
     (with, red): (&Spell<'_>, &Pips),
     command: bool,
 ) -> Result<bool, StepError> {
+    let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
     if FLEX
         && let Some(ok) = super::flex::listing_pays(
             cx,
@@ -127,14 +128,14 @@ fn plain<
             (slot, card, face),
             with,
             memo.supply(),
-            (&[0; 8], red, &[0; 8]),
+            (&[0; 8], red, &[0; 8], any),
             command,
         )
     {
         return Ok(ok);
     }
     if command {
-        let admit = super::super::admit::listing_spell(cx, (card, face), None);
+        let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
         // Wrong engine (scoped point `ModeListingNoTax`): the tax is left out.
         let tax = if gx_state::mutant::on("mode-listing-no-tax") {
             0

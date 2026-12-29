@@ -442,7 +442,14 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let at = f.at as usize;
     let dest = cx.read(at + DEST, 2) as u16;
     let reg = byte(cx.g, at + REG);
-    let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
+    let to = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
+    let kind = to.kind;
+    // A crew, saddle or teamwork list (CR 702.122a, 702.171a, 702.194a): one batch of taps.
+    if kind == FrameKind::Activate
+        || kind == FrameKind::Cast && to.pc == crate::control::cast::stage::COSTS
+    {
+        return crate::control::activate::power::rows(cx, at);
+    }
     if kind == FrameKind::Cast {
         let (s, n) = (cx.g.regions().slots.len(), cx.g.regions().n);
         let mut rows = 0;
@@ -462,10 +469,6 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         crate::control::cast::delve::paid(cx, dest, rows as u8)?;
         return Ok(rows);
-    }
-    // A crew or saddle list (CR 702.122a, 702.171a): one batch of taps.
-    if kind == FrameKind::Activate {
-        return crate::control::activate::power::rows(cx, at);
     }
     // "You may choose not to untap" (CR 502.3): one batch of what does untap.
     if kind == FrameKind::Step {

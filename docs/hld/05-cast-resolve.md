@@ -614,6 +614,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   source with no mark — the choice never made, or a permanent that left the
   game (400.7) — resolves to no word and adds nothing (106.5), as mana of no
   type does.
+- **Mana for another player pays nothing here.** An `ADD_MANA` whose player is not
+  the ability's controller, or is chosen as it resolves, gives no unit to the
+  potential, the search or automatic payment (`potential::word::yield_raw`, CR 106.4,
+  601.2g). What a permanent could produce, what it is tapped for and what a trigger
+  adds for "that player" read the word whoever gets it (`word_of`, CR 106.7, 106.12a).
 - **Flexible units (bucketed).** A source whose two or more cost-free ready mana
   abilities each add one unit of the same restriction key (class and
   attributes) is one flexible unit with a type mask of the types it adds; a
@@ -1054,6 +1059,15 @@ Two couplings are built, each in its own walk:
   with `generic` (CR 702.51a), an untapped artifact an improvise unit of no type
   with `generic` (CR 702.126a), for a spell with the keyword
   (`crates/gx-core/src/control/cast/convoke.rs`, `units`, `pays`).
+  A waterbend cost is a part of a cost (`HELPED` in `crates/gx-prog/src/part.rs`)
+  that lets each untapped artifact or creature of the payer pay one generic mana of
+  it (CR 701.67a), for a spell, an activated ability, a ward or a payment an effect
+  asks for. What helps by that part alone pays for that many generic mana and no
+  more, though the total has others (CR 701.67b). The number is locked with the
+  total (`cast::total::HELP`). The walk counts so many of those that make no mana
+  (`convoke::grant::room`), and the packed search holds the limit
+  (`payment::table::Play::most`); the judge does not, and says nothing where the
+  total has more generic mana than the part.
 
 One object pays one tap, so a permanent that is both a mana source and a
 convoke or improvise candidate is counted once. When its mana unit is
@@ -1149,8 +1163,22 @@ A cost paid from two zones (craft, CR 702.167a; a forage, CR 701.61a) is two par
 one for permanents and one for graveyard cards (`question::mixed`). The judge is asked once for each way
 to divide it: a yes to one is a yes, and only a no to all is a no.
 
+**Mana spent as though it were of another type** (CR 609.4b) changes no cost. Every total of a cast, in a
+listing and on the stack, for its X, its kicker and its modes, asks one function how the seat may spend
+mana on this card (`cast::origin::top_permit::any_type::how`; a listing asks `listed`, which keeps the
+rules it walked): a rule over the spell, asked of the face that is cast, or the permission it is cast by.
+The total stays as it was determined (CR 601.2f), so {G}{G} with {1} less is still two mana. How it may be
+paid goes with the mask that says which restricted mana may (`admit`), as one of two bits (`mana::any`): any
+mana pays as any colour, or as any type. So whoever is told a total and its mask is told this: the listing,
+the bound of X, both judges, automatic payment and the payment. In a `Cast` frame it is locked beside the
+total, in the byte behind it, for its source can leave to pay for it. Only mana is spent so. What helps
+to pay is spent as what it is: a card exiled with delve and an artifact tapped for improvise pay for generic
+mana, a creature tapped for convoke for that or for a symbol of its own colour (CR 702.51a, 702.66a,
+702.126a). So `mana::any::eased` lets the taps pay as many symbols as they can first, and any mana pays for
+what is left.
+
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
-what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
+what its condition reads (CR 601.2a): it doesn't know that. Where a target could make the
 cast cost less (CR 601.2f) it is asked at each such price (`costmods::eased::prices`), and not at all
 where the X or the number of targets is still to choose, nor for a spell with `{X}` while a modifier
 reads its mana value: a higher X can cost less than the least (CR 202.3e). Every other
@@ -1841,6 +1869,15 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   702.167a); a forage is one or the other (CR 701.61a). The play has two parts for it (`Play::split`), and
   the search is asked once for each way to divide it, graveyard cards first (`payment::search::divide`): a
   yes to one is a yes, only a no to all is a no. The payment window asks the same way.
+- **An optional cost with a part that is no mana.** Kicker, bargain, conspire, teamwork, "you may behold" and
+  "you may blight" are one record, `flag::KICK` with a leg (CR 702.33a, 601.2b); which kinds of part a cast
+  pays is one flag of the parts table (`gx_prog::part`, `flag::CAST`). It is offered where the search pays the
+  whole cost with it (`required_cost::together`): one permanent is the part or the mana that it makes, not
+  both (CR 118.3).
+- **A part by power, and one that takes nothing away.** Teamwork taps creatures of a total power
+  (`Play::power`; CR 702.194a). At the end of a way to pay, the search tries the strongest creature for it
+  first, and leaves one to help with the mana only with all that help alike. A part that shows a card or puts
+  counters on a creature asks only that so many are still there (`Play::near`; CR 701.4a, 701.68a).
 - **What comes to the graveyard for the play's own cost.** A card that a mana ability puts there can pay
   such a part (CR 601.2g, 601.2h), but never one that takes the source of the ability itself. Where the
   part asks for card types alone, the front face says whether a card will do (CR 712.8a). Where it asks for

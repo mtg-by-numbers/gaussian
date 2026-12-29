@@ -9,8 +9,8 @@ use gx_state::event::mana;
 use super::search::{Ask, Move};
 use super::step::bit;
 use super::table::{
-    CELLS, FEES, Fee, Goes, OBJS, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State,
-    Zone, flag,
+    CELLS, FEES, Fee, Goes, OBJS, OWN, Own, PLAIN, Plain, Play, Power, ROWS, Row, Seat, Set, Split,
+    State, Zone, flag,
 };
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
@@ -38,12 +38,18 @@ pub struct Board {
     pub own: [Own; OWN],
     /// How many parts of its own cost.
     pub owns: u8,
+    /// [`Play::power`].
+    pub power: Option<Power>,
+    /// [`Play::near`].
+    pub near: Option<(Set, u8)>,
     /// [`Play::split`].
     pub split: Option<Split>,
     /// [`Play::delve`].
     pub delve: Set,
     /// [`Play::help`].
     pub help: u64,
+    /// [`Play::most`].
+    pub most: u8,
     /// [`Play::keep`].
     pub keep: Set,
     /// The rows of what is still to be paid for a mana ability under way, a bit each: one of them is used
@@ -92,9 +98,12 @@ impl Board {
             goes: Goes::Stays,
         }; OWN],
         owns: 0,
+        power: None,
+        near: None,
         split: None,
         delve: 0,
         help: 0,
+        most: u8::MAX,
         keep: 0,
         rest: 0,
         card: None,
@@ -218,9 +227,12 @@ impl Board {
             life: self.life,
             energy: self.energy,
             own: self.own.get(..self.owns.into()).unwrap_or(&[]),
+            power: self.power.as_ref(),
+            near: self.near,
             split: self.split,
             delve: self.delve,
             help: self.help,
+            most: self.most,
             keep: self.keep,
         }
     }

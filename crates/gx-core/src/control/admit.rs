@@ -145,8 +145,8 @@ const fn type_classes(spell: Option<u16>, ability: Option<u16>, on_bf: bool) -> 
         }
         code += 1;
     }
-    // Class 0 is unrestricted mana: no class of its own.
-    out & !1
+    // Neither is a class of mana ([`crate::mana::any`]): 0 is unrestricted, 56 for land spells.
+    out & crate::mana::any::BARE as u64
 }
 
 fn mask_with(
@@ -251,7 +251,7 @@ pub fn cost_only_mask(list: &[u16]) -> u128 {
 /// spell nor an ability (CR 106.6): a cost-only frame's test, a turn-face-up
 /// (CR 116.2b) or a combat tax ([`combat_tax`]). 0 with no restricted mana.
 #[inline(always)]
-pub(super) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
 ) -> u128 {
     if !cx.env.restricted_mana {
@@ -270,7 +270,7 @@ pub(super) fn combat_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return 0;
     }
     if gx_state::mutant::on("mana-restriction-pays-a-tax") {
-        return u128::MAX;
+        return crate::mana::any::BARE;
     }
     cost_only(cx)
 }
@@ -435,16 +435,21 @@ fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Op
 /// makes or tests: its spell's or its source's card types decide which
 /// restricted units pay (CR 106.6a); a cost-only `Activate` frame (Ward, a
 /// `PAY_COST`, a turn-face-up) is no activated ability and any other frame
-/// admits none (CR 116.2b, 118.12, 708.7).
+/// admits none (CR 116.2b, 118.12, 708.7). And how a cast lets mana be spent
+/// (CR 609.4b, [`crate::mana::any`]).
 #[inline(always)]
 pub(super) fn admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<u128, StepError> {
+    let how = match f.kind {
+        FrameKind::Cast => super::cast::spent_as(cx, f)?,
+        _ => 0,
+    };
     if !cx.env.restricted_mana {
-        return Ok(0);
+        return Ok(how);
     }
-    admit_slow(cx, f)
+    Ok(how | admit_slow(cx, f)?)
 }
 
 #[cold]
@@ -682,7 +687,8 @@ mod tests {
                 (None, Some(t), false),
                 (None, None, true),
             ] {
-                let each = (1..64u8).filter(|&c| match (spell, ability) {
+                let classes = (0..64u8).filter(|&c| crate::mana::any::BARE >> c & 1 != 0);
+                let each = classes.filter(|&c| match (spell, ability) {
                     (Some(t), _) => group(c >> 3, t),
                     (_, Some(t)) => ability_group(c & 7, t, on_bf),
                     _ => false,

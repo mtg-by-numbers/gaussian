@@ -73,12 +73,13 @@ fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(tp) = grant::frame_info(cx, f, true)? else {
         return Ok(None);
     };
-    if !tp.has(cx.env.derive.prog, false) {
+    // CR 701.67b: nor where not all of them could pay together, which the judge does not hold.
+    if !tp.has(cx.env.derive.prog, false) || tp.capped(cx.read_plan(usize::from(f.at)).generic) {
         return Ok(None);
     }
     let (mut row, mut open) = (Row::NONE, Row::NONE);
     let mut room = Some(());
-    each_help(cx, tp, seat, |s, pips| {
+    each_help(cx, tp, seat, |s, pips, _| {
         let picked = is(s);
         if picked || pips & needed_mask(plan) != 0 {
             let to = if picked { &mut row } else { &mut open };
@@ -123,8 +124,11 @@ pub(in crate::control) fn helps<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if pull_tap_repl(cx)? {
         return Ok(None);
     }
-    let plan = cx.read_plan(usize::from(f.at)).saturating_pips();
-    let of = needed_mask(&plan) | 1 << GENERIC;
+    let total = cx.read_plan(usize::from(f.at));
+    if tp.capped(total.generic) {
+        return Ok(None);
+    }
+    let of = needed_mask(&total.saturating_pips()) | 1 << GENERIC;
     each_untapped(cx, tp, seat, |s, pips| room &= helps.push(s, pips & of))?;
     Ok(room.then_some(helps))
 }

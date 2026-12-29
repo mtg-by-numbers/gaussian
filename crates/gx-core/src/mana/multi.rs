@@ -521,6 +521,10 @@ fn within_bounds(s: &Supply, pips: &WidePips, admit: u128) -> bool {
 #[cold]
 #[inline(never)]
 pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
+    if super::any::any(admit) {
+        let (s, t, admit) = super::any::eased(s, pips, admit);
+        return pays_multi(&s, &t, admit);
+    }
     let pips = pips.wide();
     let pips_total: u32 =
         pips.typed.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(pips.generic);

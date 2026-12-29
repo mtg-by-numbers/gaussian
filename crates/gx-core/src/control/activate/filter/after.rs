@@ -84,8 +84,7 @@ impl After {
         }
         let added = self.added.iter().filter(|&&w| unit::count(w) > 0);
         added.for_each(|&w| mana::merge(&mut s.cells, w));
-        let mut total = *p.total;
-        total.generic = total.generic.saturating_sub(u16::from(self.help));
+        let total = mana::any::helped(p.total, self.help, p.admit);
         mana::pays(&s, &total, p.admit) && self.nearer((&total, p.admit), (pool, take), &s)
     }
 

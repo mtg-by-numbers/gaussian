@@ -38,7 +38,7 @@ use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
 };
 pub(crate) use word::yield_of;
-pub(super) use word::{chosen_ty, yield_chosen, yield_raw};
+pub(super) use word::{chosen_ty, settled, word_of, yield_chosen, yield_raw};
 
 pub(super) use branch::{counted_without, least_branched, others_end, resolved};
 pub(crate) use branch::{counted_yield, fold_end};

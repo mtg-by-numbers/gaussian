@@ -487,12 +487,12 @@ pub mod link {
     /// 603.12, 707.9e): `c` the permanent, `value` the routine of that ability, the cause (shifted left once) the
     /// seat that controls it. The batch's row pends it (`trigger::repl_reflex`), as with [`REPL_REFLEX`].
     pub const COPIED_WHEN: u16 = 0x7FC2;
-    /// Id on a spell holding the 16-bit tag (`tag`) of each noncreature
-    /// permanent tapped to pay its cost by improvise or convoke, one
-    /// `LINK_BY_VALUE` row per permanent, written beside [`CONVOKED`] (which
-    /// holds the creatures). The payment window reads both: a permanent tapped
+    /// Id on a spell or ability holding the 16-bit tag (`tag`) of each permanent
+    /// tapped to pay its cost by improvise or waterbend, one `LINK_BY_VALUE` row
+    /// per permanent, written beside [`CONVOKED`] (which holds the creatures that
+    /// convoked). The payment window reads both: a permanent tapped
     /// to pay the total cost is never given up for mana afterwards (CR 601.2g,
-    /// 601.2h, 702.51a, 702.126a). An object-lifetime mark (CR 400.7).
+    /// 601.2h, 701.67a, 702.51a, 702.126a). An object-lifetime mark (CR 400.7).
     pub const TAP_PAID: u16 = 0x7F7F;
     /// Id on a spell or ability on the stack whose text refers to an object its
     /// cost took ("the sacrificed creature"): `value` is that object's 16-bit tag

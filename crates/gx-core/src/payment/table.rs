@@ -185,6 +185,9 @@ pub mod how {
     /// No mana: a way to help pay the total (CR 702.51a, 702.126a). One unit pays one generic pip or
     /// one pip of a type in the mask, is never in the pool and pays no fee.
     pub const HELP: u8 = 3 << 6;
+    /// The [`super::Yield::key`] of such a way that only a part of the play's cost allows: it pays a
+    /// generic pip, and all of them together no more than [`super::Play::most`] (CR 701.67b).
+    pub const CAPPED: u16 = 1;
     /// The bits.
     pub const BITS: u8 = 3 << 6;
 }
@@ -195,7 +198,7 @@ pub mod how {
 pub struct Yield {
     /// Fixed mana words (`gx_state::event::mana`), 0 for none.
     pub words: [u32; 2],
-    /// The key of the `n` units, their type left 0.
+    /// The key of the `n` units, their type left 0. Of a way to help: 0, or [`how::CAPPED`].
     pub key: u16,
     /// Bits 0 to 5: the types a unit can have (W, U, B, R, G, C); bits 6 and 7: [`how`].
     pub mask: u8,
@@ -322,6 +325,26 @@ pub struct Own {
     pub goes: Goes,
 }
 
+/// A part of the play's own cost that taps any number of objects with enough power together (CR 702.194a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Power {
+    /// What fits.
+    pub set: Set,
+    /// The total that it asks for.
+    pub need: u16,
+    /// What each object adds to it: its power, and nothing for one below 0, which is left out (CR 107.1b).
+    pub of: [u8; OBJS],
+}
+
+impl Power {
+    /// Whether tapping the objects `set` pays it.
+    pub fn pays(&self, set: Set) -> bool {
+        let all = self.of.iter().enumerate();
+        let sum: u32 = all.map(|(x, &n)| (set >> x & 1) * u32::from(n)).sum();
+        sum >= self.need.into()
+    }
+}
+
 /// Two parts of its own cost that pay for one thing: permanents, or cards of the graveyard (CR 701.61a,
 /// 702.167a). Each part has the most it may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,6 +375,11 @@ pub struct Play<'a> {
     /// What its own cost takes. No object pays for two parts, but one can be tapped for a part and
     /// given up for another.
     pub own: &'a [Own],
+    /// Its part that asks for a total power, if there is one.
+    pub power: Option<&'a Power>,
+    /// Objects of which so many still have to be on the battlefield or in the hand: a part of its own cost
+    /// shows them or puts counters on them (CR 701.4a, 701.68a).
+    pub near: Option<(Set, u8)>,
     /// Those of its parts that can be divided, if there are any.
     pub split: Option<Split>,
     /// Cards that each pay one generic pip if they are in the graveyard then (CR 702.66a).
@@ -359,6 +387,9 @@ pub struct Play<'a> {
     /// The rows that may help it ([`how::HELP`]), a bit each: a seat's table can have rows for a
     /// play with convoke that help no other (CR 702.51a).
     pub help: u64,
+    /// The most generic pips that rows with [`how::CAPPED`] pay together; the largest number where
+    /// nothing limits them.
+    pub most: u8,
     /// Objects of the battlefield that still have to be there: its own cost does something to them
     /// that takes them nowhere (CR 118.3).
     pub keep: Set,

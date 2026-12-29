@@ -871,11 +871,8 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 (&m.0, &m.1, &m.2),
             );
         }
-        let Some(mut t) = total(b, m) else {
-            return false;
-        };
-        t.generic = t.generic.saturating_sub(u16::from(gen_only));
-        mana::pays(&cells, &t, admit)
+        let t = total(b, m).map(|t| mana::any::helped(&t, gen_only, admit));
+        t.is_some_and(|t| mana::pays(&cells, &t, admit))
     };
     // Reductions let X pass the mana the seat can make: the generic one and
     // each coloured one (118.7c) can remove a unit each. The bound is the

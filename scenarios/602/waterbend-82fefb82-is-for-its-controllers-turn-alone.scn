@@ -1,0 +1,28 @@
+# The ability is activated in its controller's turn alone, though what could pay for it is there (CR 602.5).
+scenario waterbend-82fefb82-is-for-its-controllers-turn-alone
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 82fefb82-a436-488d-8ecd-594686117e34
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Bear" as @h1
+card p1 battlefield "Stand-in Bear" as @h2
+card p1 battlefield "Stand-in Bear" as @h3
+card p1 battlefield "Stand-in Bear" as @h4
+card p1 battlefield "Stand-in Bear" as @h5
+mana p1 {6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p1
+
+[expect]
+not-offered activate @c 0

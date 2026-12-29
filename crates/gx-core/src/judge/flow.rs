@@ -13,7 +13,7 @@ use gx_state::event::mana;
 
 use super::fees;
 use super::{Question, Step, Use, Yield, fee_of, use_of};
-use crate::mana::{accepts, admits, type_mask};
+use crate::mana::{accepts, admits, any, type_mask};
 
 /// Kinds of units, and kinds of pips, one matching holds.
 const LOTS: usize = 48;
@@ -117,7 +117,7 @@ pub(super) fn fits(
         let made = |u: &Use| fees::turns(q, u).then_some(u.add);
         for y in q.uses.iter().filter_map(made) {
             let l = [word(y.words[0]), word(y.words[1]), y];
-            let pays = |d: &Need| l.iter().any(|y| y.n > 0 && d.takes(y.key, y.mask));
+            let pays = |d: &Need| l.iter().any(|y| y.n > 0 && d.takes(y.key, y.mask, true));
             let open = f.needs.iter_mut().filter(|d| d.at >= LATER);
             open.for_each(|d| d.turned |= pays(d));
         }
@@ -137,9 +137,15 @@ fn word(w: u32) -> Yield {
 }
 
 impl Need {
-    /// Whether a unit of `key` and the types `mask` pays one of these pips.
-    fn takes(&self, key: u16, mask: u8) -> bool {
+    /// Whether a unit of `key` and the types `mask` pays one of these pips: `mana`, or else what a tap
+    /// helps with, which is spent as what it is (CR 609.4b, 702.51a).
+    fn takes(&self, key: u16, mask: u8, mana: bool) -> bool {
         let pip = usize::from(self.pip);
+        let mask = if mana {
+            any::types(self.admit, key, mask)
+        } else {
+            mask
+        };
         let kind = if pip == SNOW || pip == GENERIC {
             accepts(pip, key, mask)
         } else {
@@ -155,7 +161,9 @@ impl Need {
             LATER => l.at != LAST && (l.at != LATER || l.by == NOBODY || l.by != self.by),
             at => l.at <= at,
         };
-        there && (self.takes(l.key, l.mask) || (self.turned && l.at != LAST))
+        // What helps is there as the total is paid, and no sooner.
+        let mana = l.at != LAST;
+        there && (self.takes(l.key, l.mask, mana) || (self.turned && mana))
     }
 }
 

@@ -351,11 +351,14 @@ fn unaffordable_targeted<
         && (memo.has_pot() || list_help::cells_first(cx, memo, seat, false))
         && memo.exact
     {
-        let t = locked_total(spell, &[0; 8]);
+        let Ok(any) = origin::top_permit::listed(cx, memo, seat, (card, face)) else {
+            return false;
+        };
+        let (t, admit) = (locked_total(spell, &[0; 8]), any.admit());
         // A walk for this payment alone may still pay (`Listing::pays_at`).
-        if !memo.pays(&t, 0)
+        if !memo.pays(&t, admit)
             && memo.met.as_ref().is_none_or(|m| !m.walks_again())
-            && !memo.worth(cx, &t)
+            && !memo.worth(cx, (&t, admit))
         {
             memo.note_paid(card, face, false);
             return true;
@@ -416,9 +419,6 @@ fn printed<
     }
     let swapped = fused_cost::listing(prog, card, face, spell);
     let spell = swapped.as_ref().unwrap_or(spell);
-    // CR 609.4b: a rule that lets mana of any type pay makes each pip generic.
-    let widened = origin::top_permit::listed_any(cx, memo, seat, card, spell)?;
-    let spell = widened.as_ref().unwrap_or(spell);
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
     // own turns begun reach it. Only a face with records reaches the record read,
     // after the timing test when that is exact (`turn_bound::late`).
@@ -502,6 +502,8 @@ fn printed<
         let admit = admit::listing_spell(cx, (card, face), None);
         let tax = commander::tax(cx.g, slot);
         let t = total::with_generic(locked_total(&spell, &red), tax);
+        let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
+        let admit = admit | any.admit();
         return list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), &spell, &red)

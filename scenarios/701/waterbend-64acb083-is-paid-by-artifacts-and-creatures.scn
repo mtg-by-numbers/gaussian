@@ -1,0 +1,78 @@
+# 5 untapped artifacts and creatures pay for the {5} of a waterbend cost, one that came this turn too and the one whose ability it is; a tapped
+# one and another player's do not (CR 701.67a). 
+scenario waterbend-64acb083-is-paid-by-artifacts-and-creatures
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 64acb083-a0a3-46ec-9c93-b2ac36878703
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Stand-in Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Bear" as @h1 sick
+card p1 battlefield "Stand-in Relic" as @h2
+card p1 battlefield "Stand-in Bear" as @h3
+card p1 battlefield "Stand-in Relic" as @h4
+card p1 battlefield "Stand-in Bear" as @t tapped
+card p2 battlefield "Stand-in Bear" as @o
+card p1 library "Stand-in Ox" as @l1
+card p1 library "Stand-in Bear" as @l2
+card p1 library "Stand-in Ox" as @l3
+card p1 library "Stand-in Ox" as @l4
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c
+p1 convoke
+
+[expect]
+offered choose @c
+offered choose @h1
+offered choose @h2
+offered choose @h3
+offered choose @h4
+not-offered choose @t
+not-offered choose @o
+
+[actions]
+p1 choose @c
+p1 choose @h1
+p1 choose @h2
+p1 choose @h3
+p1 choose @h4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l1
+offered choose @l2
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @l2 hand
+zone @l1 library
+tapped @c
+tapped @h1
+tapped @h2
+tapped @h3
+tapped @h4

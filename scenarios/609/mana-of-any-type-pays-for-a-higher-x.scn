@@ -1,0 +1,36 @@
+# @any lets its controller spend mana of any type to cast creature spells (CR 609.4b), so six blue mana pay
+# {X}{G}{G} with X = 4: the green symbols do not stand in the way of a higher X (CR 107.3a).
+scenario mana-of-any-type-pays-for-a-higher-x
+cites 609.4b 107.3a
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in X" oracle 3eb49097-42f8-4388-907d-32a738749d8a
+
+[setup]
+autopay
+mana p1 {U}{U}{U}{U}{U}{U}
+card p1 battlefield "Stand-in Any" as @any
+card p1 hand "Stand-in X" as @card
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @card
+
+[actions]
+p1 cast @card x 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+pool p1 0

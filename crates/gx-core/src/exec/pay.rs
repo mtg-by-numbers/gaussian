@@ -78,7 +78,8 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use super::Regs;
 use crate::control::activate::{self, flag, stage};
 use crate::control::choose::{self, kind};
-use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, exec_error};
+use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, admit, exec_error};
+use crate::mana;
 
 use gx_prog::op::{Arg, Ctx as Slot, Instr};
 use gx_prog::spell::Ability;
@@ -95,7 +96,9 @@ pub const PAY_OR: u16 = 4;
 /// The `index` operand's phase bit: set on the paying op.
 const PAY_PHASE: u16 = 16;
 /// The ask op's must bit: set on a payment that is not optional, which pays
-/// without asking (CR 118.12).
+/// without asking (CR 118.12). Beside [`PAY_UNLESS`] it asks, as nobody has to
+/// activate a mana ability, but is not declined while the pool alone pays it
+/// (CR 118.3c; [`owed`]).
 pub const PAY_MUST: u16 = 32;
 /// The ask op's unless bit: the payment's routine takes its consequence when
 /// the cost was not paid ("unless you pay", CR 118.12); the `Choose` frame
@@ -127,12 +130,16 @@ pub const PAY_ANY: u16 = 1 << 12;
 /// `routine::pay_any::PAY_SOME`, CR 107.14, 118.12): the pick starts at 1, and
 /// declining is its own answer (`DONE`).
 pub const PAY_SOME: u16 = 1 << 11;
+/// The `max` of the ask's `Choose` for a must payment that does not ask.
+const MUST: u8 = 2;
 /// The `max` of the ask's `Choose` for an any-amount payment.
 const ANY: u8 = 4;
 /// The `max` of the ask's `Choose` for a payment of one or more ([`PAY_SOME`]).
 const SOME: u8 = 5;
 /// The `Choose` `min` bit of a scaled payment.
 const SCALED: u8 = 0x80;
+/// The `Choose` `min` bit of a must payment that asks.
+const OWED: u8 = 0x20;
 /// The cost-only frame's scale: the cost plan's `x` field, holding [`SCALE_ON`]
 /// with the count, or, for a payment of `{X}` (never scaled, `gx-compile`
 /// `routine::pay`), the announced X itself.
@@ -189,7 +196,7 @@ impl Exec<'_> {
         }
         let paying = ix & PAY_PHASE != 0;
         let any = !paying && ix & PAY_ANY != 0;
-        let must = ix & PAY_MUST != 0;
+        let must = ask_form(ix) == MUST;
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
             return Ok(());
         }
@@ -266,7 +273,7 @@ impl Exec<'_> {
             min: (ix & 1) as u8
                 | scale
                 | if ix & PAY_UNLESS != 0 {
-                    choose::UNLESS
+                    choose::UNLESS | if ix & PAY_MUST != 0 { OWED } else { 0 }
                 } else {
                     0
                 },
@@ -281,8 +288,8 @@ fn ask_form(ix: u16) -> u8 {
     let paying = ix & PAY_PHASE != 0;
     if !paying && ix & PAY_ANY != 0 {
         if ix & PAY_SOME != 0 { SOME } else { ANY }
-    } else if ix & PAY_MUST != 0 {
-        2
+    } else if ix & (PAY_MUST | PAY_UNLESS) == PAY_MUST {
+        MUST
     } else if ix & PAY_OR != 0 {
         3
     } else {
@@ -377,6 +384,63 @@ fn has_x(ab: &Ability<'_>) -> bool {
         .any(|l| l.kind == gx_prog::spell::leg::X_MANA)
 }
 
+/// Payment `j` of the resolution in `f`: the source, the routine and the cost.
+fn entry<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+    j: u8,
+) -> Option<(ObjRef, u16, Ability<'p>)> {
+    let prog = cx.env.derive.prog;
+    let (r, src) = stack(cx, f).filter(|&(r, _)| r < J)?;
+    let key = entry_key(r, u16::from(j));
+    let ab =
+        crate::trigger::keyword::ward_cost_ability(prog, key).or_else(|| prog.cost_ability(key))?;
+    Some((src, r, ab))
+}
+
+/// The X that `ab` is paid with, if it has one, and what it comes to with that or paid `n` times.
+/// CR 107.3a, 118.12: "pays {X}" is the X the resolving object announced; the cost-only frame
+/// carries it ([`begin`]) and adds it at its total. A pick of the X (an any-amount ask with an
+/// `{X}`, `routine::pay_any`) is one more than the X: 0 declined (CR 107.3f).
+fn priced<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+    ab: Ability<'p>,
+    n: Option<u32>,
+) -> (Option<u32>, Option<Ability<'p>>) {
+    let x = has_x(&ab).then(|| match n {
+        Some(n) => n.saturating_sub(1),
+        None => resolving_x(cx, f),
+    });
+    let paid = match x {
+        Some(x) => with_x(ab, x),
+        None => n.map_or(Some(ab), |n| scaled(ab, n)),
+    };
+    (x, paid)
+}
+
+/// Whether the pool of `seat` alone pays what the resolution in `f` tells it to pay, its ask's `min`
+/// being `ask`: only the mana abilities are left to the player (CR 118.3c, 118.12). A rule that lets mana
+/// be spent as another colour is about casting spells in every card that compiles, so none is asked here;
+/// one over every payment (95c3976c, ae1f2ab5) has to be (CR 609.4b).
+pub(crate) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    ask: u8,
+) -> bool {
+    // Engine point (CR 118.12, wrong): the payer may keep the mana in the pool.
+    if ask & OWED == 0 || gx_state::mutant::on("must-payment-keeps-the-pool") {
+        return false;
+    }
+    let n = (ask & SCALED != 0).then(|| {
+        let reg = 4 * usize::from(ask >> 1 & 7);
+        cx.read(f.at as usize + offset_of!(FrameResolve, regs) + reg, 4) as u32
+    });
+    let of = entry(cx, f, ask & 1).and_then(|(_, _, ab)| priced(cx, f, ab, n).1);
+    let pool = mana::pool(cx.g, seat);
+    of.is_some_and(|ab| mana::plan(&pool, &ab.cost, admit::cost_only(cx)).is_some())
+}
+
 /// The pay family's choice in a resolution: the module docs' two phases.
 pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -397,21 +461,15 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     else {
         return Err(exec_error(e, last));
     };
-    let (min, unless) = (min_bits & 0x01, min_bits & choose::UNLESS);
+    let min = min_bits & 0x01;
     // CR 702.24a: the count the scaled cost is paid for, read once here.
     let n = (min_bits & SCALED != 0).then(|| {
         let at = usize::from(min_bits >> 1 & 7);
         regs.r.get(at).copied().unwrap_or(0)
     });
     let prog = cx.env.derive.prog;
-    let entry = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
-        let key = entry_key(r, u16::from(min));
-        let ab = crate::trigger::keyword::ward_cost_ability(prog, key)
-            .or_else(|| prog.cost_ability(key))?;
-        let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
-        live.then_some((src, r, ab))
-    });
-    let Some((src, r, ab)) = entry else {
+    let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
+    let Some((src, r, ab)) = entry(cx, f, min).filter(|_| live) else {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
@@ -419,18 +477,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let at = (pc, seat, min_bits, max == SOME);
         return any_amount(cx, f, regs, kept, at, (src, ab));
     }
-    // CR 107.3a, 118.12: "pays {X}" is the X the resolving object announced;
-    // the cost-only frame carries it (`begin`) and adds it at its total.
-    // A pick of the X (an any-amount ask with an `{X}`, `routine::pay_any`)
-    // is one more than the X: 0 declined (CR 107.3f).
-    let x = has_x(&ab).then(|| match n {
-        Some(n) => n.saturating_sub(1),
-        None => resolving_x(cx, f),
-    });
-    let paid = match x {
-        Some(x) => with_x(ab, x),
-        None => n.map_or(Some(ab), |n| scaled(ab, n)),
-    };
+    let (x, paid) = priced(cx, f, ab, n);
     let Some(ab) = paid else {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
@@ -456,7 +503,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     if max == 3 || max == 0 {
         let at = (pc, seat, reg, max);
-        return ask(cx, f, (regs, kept), at, (src, r, min, unless, &ab));
+        return ask(cx, f, (regs, kept), at, (src, r, min_bits, &ab));
     }
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     // An X payment writes the raw X into the same field (never beside a scale).
@@ -487,8 +534,9 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     (regs, kept): (&Regs, [u64; 2]),
     (pc, seat, reg, max): (u16, u8, u8, u8),
-    (src, r, min, unless, ab): (ObjRef, u16, u8, u8, &Ability<'_>),
+    (src, r, bits, ab): (ObjRef, u16, u8, &Ability<'_>),
 ) -> Result<Flow, StepError> {
+    let (min, unless) = (bits & 0x01, bits & choose::UNLESS);
     let prog = cx.env.derive.prog;
     let behold =
         max == 0 && unless == 0 && lone_behold(ab) && !gx_state::mutant::on("behold-asked-first");
@@ -506,7 +554,7 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if now {
         begin(cx, f, seat, src, key, reg, 0)?;
     } else {
-        push_pay_ask(cx, f.at, seat, reg, unless, has_mana(ab))?;
+        push_pay_ask(cx, f.at, (seat, reg), bits, has_mana(ab))?;
     }
     Ok(Flow::Continue)
 }
@@ -529,17 +577,17 @@ fn has_mana(ab: &Ability<'_>) -> bool {
 }
 
 /// Pushes a `kind::PAY` ask frame for `seat` above `Resolve` frame `dest`,
-/// marking it as a mana payment ask when `has_mana` is true (CR 605.3a).
+/// marking it as a mana payment ask when `has_mana` is true (CR 605.3a);
+/// `bits` is the `min` of the routine's own ask.
 fn push_pay_ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dest: u16,
-    seat: u8,
-    reg: u8,
-    unless: u8,
+    (seat, reg): (u8, u8),
+    bits: u8,
     has_mana: bool,
 ) -> Result<(), StepError> {
     let spec = choose::Spec {
-        kind: kind::PAY | unless,
+        kind: kind::PAY | bits & choose::UNLESS,
         seat,
         min: 0,
         max: 1,
@@ -549,7 +597,7 @@ fn push_pay_ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let at = choose::push(cx, &spec)?;
     if has_mana {
-        choose::pay::set_mana(cx, at)?;
+        choose::pay::set_mana(cx, at, bits)?;
     }
     Ok(())
 }

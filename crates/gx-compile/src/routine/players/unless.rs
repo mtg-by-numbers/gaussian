@@ -106,7 +106,7 @@ fn way(part: &CostPart) -> Option<Pick<'_>> {
 
 fn ways(parts: &[CostPart]) -> Option<Ways<'_>> {
     match parts {
-        [CostPart::Mana(_)] => Some(Ways::Asked),
+        [CostPart::Mana(_) | CostPart::Helped { .. }] => Some(Ways::Asked),
         [CostPart::OneOf(v)] => {
             let one = |c: &gx_ir::cost::Cost| c.parts.len() == 1;
             let picks = v

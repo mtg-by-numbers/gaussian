@@ -282,11 +282,6 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if more && !gx_state::mutant::on("target-tax-lone-target-eases") {
         return Ok(false);
     }
-    // CR 609.4b: with mana spent as though it were of another type, the symbols to announce are
-    // not read as that permission leaves them.
-    if as_any_type(cx, seat, slot, card)? {
-        return Ok(false);
-    }
     let x = least_x(cx, spell, (slot, seat), way, by_x)?;
     let Some(x) = x else {
         return Ok(false);
@@ -399,20 +394,6 @@ fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let whole = gx_state::mutant::on("target-tax-alternative-x-unread");
     alt && (by_x
         || (whole || active.by_value(prog)) && feasible_x::alt_leg(cx.g, prog, slot).is_some())
-}
-
-/// Whether `seat` may spend mana as though it were of another type for the card in `slot`.
-fn as_any_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    card: u16,
-) -> Result<bool, StepError> {
-    Ok(
-        (cx.env.derive.prog.has_play_permits()
-            && origin::top_permit::spends(cx, seat, card)?.any())
-            || origin::exile_permit::held_any(cx, seat, slot).any(),
-    )
 }
 
 /// Whether every choice of targets for `cast` is refused, of the board as it is.
@@ -760,8 +741,10 @@ impl Search<'_> {
             Some(a) => a,
             None => {
                 let (seat, slot, card, face) = cast.who;
-                let tap = TapPay(card, face, cx.env.has_casting, cast.grants);
-                let admit = admit::listing_spell(cx, (card, face), None);
+                let (prog, printed) = (cx.env.derive.prog, cx.env.has_casting);
+                let tap = TapPay::of(prog, (card, face), printed, cast.grants);
+                let any = origin::top_permit::how(cx, seat, (slot, face))?;
+                let admit = admit::listing_spell(cx, (card, face), None) | any.admit();
                 let asked = question::listed(cx, seat, (slot, tap), admit, !cast.again);
                 self.ask.insert(Asker::new(cast.of, asked))
             }

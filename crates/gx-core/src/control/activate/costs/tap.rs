@@ -48,8 +48,9 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
-use super::super::super::combat::{SlotSet, members};
+use super::super::super::combat::SlotSet;
 use super::super::super::{Ctx, FrameRef, GameStore, StepError, player_rules};
+use super::power::reach;
 use super::{Who, each, fit_set};
 
 /// The cost plan's `x` word (05-cost-plan.toml: `PLAN + 14`), a
@@ -115,11 +116,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return have >= need;
     }
     let set = fit_set(cx, l, w);
-    let mut have = 0i64;
-    for si in members(&set, 0) {
-        have += power(cx, si, l.kind).max(0);
-    }
-    have >= need
+    reach(cx, &set, l.kind) >= need
 }
 
 /// What the crew costs of one listing share (CR 702.122a): the creatures `seat`
@@ -165,9 +162,7 @@ pub(in super::super) fn crew_payable<
         _ => {
             // No slot has this number, so no source is left out.
             let all = fit_set(cx, l, (seat, u16::MAX, false, None, None));
-            let total = members(&all, 0)
-                .map(|si| power(cx, si, leg::TAP_POWER).max(0))
-                .sum();
+            let total = reach(cx, &all, l.kind);
             crew.insert(Crew {
                 seat,
                 clause,
