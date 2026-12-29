@@ -1,0 +1,34 @@
+# Oracle id 327121a1-f193-44c6-a834-802095abec84: a creature of power 4 is sacrificed as a cost, a player is dealt 4 damage and 4 life
+# is gained for it (CR 608.2h, 120.3).
+scenario a-real-rite-gains-the-damage-it-dealt-to-a-player
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage life sacrifice cost oracle multiplayer
+def "Last Rite" oracle 327121a1-f193-44c6-a834-802095abec84
+def "Tall Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+
+[setup]
+card p1 hand "Last Rite" as @rite
+mana p1 {1}{B}
+card p1 battlefield "Tall Wyrm" as @wyrm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target p3 sacrifice @wyrm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wyrm graveyard
+life p3 36
+life p1 44
+life p2 40

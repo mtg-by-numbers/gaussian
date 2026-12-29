@@ -298,7 +298,7 @@ pub(super) fn names_player() -> bool {
 /// Whether the event is a player's declaration of attackers (CR 508.3d), whose group they are.
 fn is_declaration(ev: &TriggerEvent) -> bool {
     match ev {
-        TriggerEvent::AttacksWith { .. } => true,
+        TriggerEvent::AttacksWith { .. } | TriggerEvent::AttacksWhole { .. } => true,
         TriggerEvent::OnceEachTurn(inner) => is_declaration(inner),
         _ => false,
     }

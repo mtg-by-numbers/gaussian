@@ -172,6 +172,12 @@ pub mod prop {
     /// How many creatures crewed the permanent this turn (CR 702.122b, 702.122c), those that have left
     /// the battlefield too (CR 608.2h).
     pub const CREWED_BY: u8 = 59;
+    /// What the last damage step this routine collected (`COLLECT_NEXT` with `COLLECT_DAMAGED`) dealt
+    /// (CR 120.3, 608.2c), by `GET`'s high byte: 0 the sum of the damage, any seat, not read; 1
+    /// whether it dealt any to the seat the operand names; 2 how many seats, the operand not read.
+    /// 0 in a routine that collected none. It is kept in the routine's own frame, so what resolves
+    /// in a frame above it changes nothing here, and reads 0 there.
+    pub const DEALT: u8 = 60;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

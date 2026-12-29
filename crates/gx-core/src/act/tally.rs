@@ -687,7 +687,7 @@ fn watch_hits_of(
         ..FilterCx::EMPTY
     };
     for (k, w) in watches.iter().enumerate().take(MAX_WATCHES) {
-        if w.edge != edge {
+        if edge::crossed(w.edge) != edge {
             continue;
         }
         let mut cand = chars::candidate(prog, e, obj, &w.filter, slot);

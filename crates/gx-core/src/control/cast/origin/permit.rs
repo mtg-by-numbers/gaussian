@@ -13,6 +13,7 @@
 //!   too (CR 611.2c, 607.2a).
 //! - "One of them" ([`Permit::one`]) is one mark for one play: [`used`] says which the play uses up, and
 //!   its row is freed as the cast begins, under the cast's own mark, or as the land is played.
+//! - A row over cards named one by one has the same mark on each, so the play of one frees them all.
 //! - Each permission on a card counts by itself: two players may each have one, and one player two.
 //!   A free cast is offered beside one at the card's own cost (CR 118.9a).
 //! - "Until end of turn" is over in the cleanup step, also when a player gets priority there
@@ -61,6 +62,11 @@ pub(crate) fn mark(p: &Permit, at: u16, seat: u8, (active, cursor): (u8, u8)) ->
     play_permit(seat, at, last)
 }
 
+/// Whether the marks `a` and `b` are of one player and one row, whether or not its last turn has begun.
+pub(crate) const fn alike(a: u16, b: u16) -> bool {
+    a & !LAST == b & !LAST
+}
+
 /// The seat and the row index of a mark.
 const fn parts(v: u16) -> (u8, u16) {
     ((v & 7) as u8, v >> 3 & ROW)
@@ -81,7 +87,12 @@ fn open(p: &Permit, v: u16, cursor: u8) -> bool {
     match p.until {
         until::END_OF_TURN | until::END_OF_YOUR_NEXT_TURN => !last || cursor < step::id::CLEANUP,
         until::YOUR_NEXT_END_STEP => !last || cursor < step::id::END,
+        until::END_OF_COMBAT_ON_YOUR_NEXT_TURN => !last || cursor < step::id::CLEANUP,
         until::DURING_YOUR_NEXT_TURN => last && cursor < step::id::CLEANUP,
+        // Engine point (CR 611.2a): wrong, no attack is asked for.
+        until::TURNS_ITS_EXILER_ATTACKED => {
+            last || gx_state::mutant::on("permit-needs-no-attack-of-its-exiler")
+        }
         _ => true,
     }
 }
@@ -117,13 +128,84 @@ pub(super) fn turned(
     match p.until {
         // The wrong engine (`held-permit-ends-with-turn`) ends it with the turn.
         until::WHILE_THERE if gx_state::mutant::on("held-permit-ends-with-turn") => Turned::Ends,
-        until::WHILE_THERE => Turned::Stays,
+        until::WHILE_THERE | until::YOUR_NEXT_UPKEEP | until::ANOTHER_IS_EXILED => Turned::Stays,
+        // The turn of the attack is over.
+        until::TURNS_ITS_EXILER_ATTACKED if last => Turned::Last(rec.value & !LAST),
+        until::TURNS_ITS_EXILER_ATTACKED => Turned::Stays,
         until::YOUR_NEXT_TURN if own => Turned::Ends,
         _ if last => Turned::Ends,
         until::YOUR_NEXT_TURN => Turned::Stays,
         // The wrong engine (`permit-row-ends-as-its-last-turn-begins`) ends it here.
         _ if own && gx_state::mutant::on("permit-row-ends-as-its-last-turn-begins") => Turned::Ends,
         _ if own => Turned::Last(rec.value | LAST),
+        _ => Turned::Stays,
+    }
+}
+
+/// What can begin or end a permission of the active player in the course of a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Point {
+    /// The turn begins: [`turned`].
+    Turn,
+    /// The upkeep step begins (CR 503.1); one that is skipped doesn't (CR 500.11).
+    Upkeep,
+    /// The combat phase ends (CR 511.3).
+    CombatEnds,
+    /// This creature was declared as an attacker (CR 508.1k).
+    Attack(u32),
+}
+
+/// What `at`, any point but the turn's beginning, does to the row `rec` of the active player.
+pub(super) fn passed(
+    r: &gx_state::event::RegionsRef<'_>,
+    prog: &dyn Program,
+    rec: &LinkedAbilityRecord,
+    at: Point,
+) -> Turned {
+    let (seat, row) = parts(rec.value);
+    let Some(p) = prog.permit(row).filter(|_| seat == r.turn_plan.active) else {
+        return Turned::Stays;
+    };
+    let last = rec.value & LAST != 0;
+    match (p.until, at) {
+        // Engine point (CR 611.2a): wrong, the upkeep doesn't end it.
+        (until::YOUR_NEXT_UPKEEP, Point::Upkeep)
+            if !gx_state::mutant::on("permit-row-outlives-upkeep") =>
+        {
+            Turned::Ends
+        }
+        // Engine point (CR 511.3): wrong, it lasts to the end of that turn.
+        (until::END_OF_COMBAT_ON_YOUR_NEXT_TURN, Point::CombatEnds)
+            if last && !gx_state::mutant::on("permit-row-outlives-combat") =>
+        {
+            Turned::Ends
+        }
+        (until::TURNS_ITS_EXILER_ATTACKED, Point::Attack(source)) if !last => {
+            let card = ObjRef::from_u32(rec.owner);
+            let cells = (r.slots, r.links, r.links_free, r.n);
+            // The creature is asked for, whatever text it has now: a copy of another until end of turn is
+            // still the one that exiled the card.
+            // Engine point (CR 508.1k): wrong, only while it has the ability that did.
+            let origin = if gx_state::mutant::on("permit-asks-the-attackers-present-text") {
+                crate::exec::origin(crate::chosen::choices_ref(r), (0, source))
+            } else {
+                gx_view::ce::linked::origin_of(cells, rec.owner)
+            };
+            let by = gx_view::ce::linked::Asker {
+                source,
+                link: LINK,
+                origin,
+            };
+            // Engine point (CR 607.2a): wrong, any creature that attacks will do.
+            let it = gx_state::mutant::on("permit-for-any-attacker")
+                || gx_state::store::resolve(r.slots, card).is_some()
+                    && crate::exec::exiled_by(cells, by, card.slot);
+            if it {
+                Turned::Last(rec.value | LAST)
+            } else {
+                Turned::Stays
+            }
+        }
         _ => Turned::Stays,
     }
 }
@@ -345,7 +427,8 @@ pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     one.filter(|_| !ruled)
 }
 
-/// Frees row `row`, which a play used up ([`used`]).
+/// Frees row `row`, which a play used up ([`used`]), and with it the marks of the other cards that its
+/// permission named: it was for one of them.
 pub(in crate::control) fn use_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     row: Option<u16>,
@@ -353,9 +436,24 @@ pub(in crate::control) fn use_up<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let Some(row) = row else {
         return Ok(());
     };
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let value = r.links.get(usize::from(row)).map(|rec| rec.value);
+    // Engine point (CR 601.3): wrong, each of them may be played.
+    let pair = value.filter(|&v| {
+        prog.permit(parts(v).1).is_some_and(|p| !p.exiled_with)
+            && !gx_state::mutant::on("one-of-permit-spares-the-others")
+    });
     let b = cx.batch()?;
     let clear = gx_state::event::Event::new(gx_state::event::EventKind::LinkClear, b);
     cx.emit_with(&clear.with_c(u32::from(row)), &[])?;
+    for i in 0..pair.map_or(0, |_| cx.g.regions().links.len()) {
+        let r = cx.g.regions();
+        let rec = r.links.get(i).filter(|rec| rec.link == PLAY_PERMIT);
+        if rec.is_some_and(|rec| Some(rec.value) == pair) {
+            cx.emit_with(&clear.with_c(i as u32), &[])?;
+        }
+    }
     Ok(())
 }
 

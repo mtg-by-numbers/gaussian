@@ -227,37 +227,21 @@ impl Exec<'_> {
         if kind == attach::NONE {
             return Ok(());
         }
-        let host = self
-            .val(routine, b, pc, Opcode::AttachTo)?
-            .and_then(|v| live_existing(g, v))
-            .and_then(|h| {
-                let inc = g.regions().slots.get(h)?.incarnation;
-                Some((
-                    h,
-                    ObjRef {
-                        slot: h as u16,
-                        incarnation: inc,
-                    },
-                ))
-            });
-        let fits = if let Some((h, _)) = host {
-            self.work
-                .derive
-                .pull(&*g, d, gx_view::derive::ViewId::Chars)
-                .map_err(super::derive_err(pc))?;
-            let prog = self.work.derive.prog;
-            let mut e = gx_view::chars::face_entry(prog, card, face);
-            e.set_controller(seat);
-            crate::act::entering::aura::fits(&g.regions(), &d.view(), prog, (usize::MAX, &e), h)
-        } else {
-            false
-        };
-        if fits && gx_state::mutant::on("token-enters-unattached") {
+        let to = self.val(routine, b, pc, Opcode::AttachTo)?;
+        self.work
+            .derive
+            .pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(super::derive_err(pc))?;
+        let prog = self.work.derive.prog;
+        let mut e = gx_view::chars::face_entry(prog, card, face);
+        e.set_controller(seat);
+        let host = to.and_then(|v| host_word(g, &d.view(), prog, (&e, a_val), v));
+        if host.is_some() && gx_state::mutant::on("token-enters-unattached") {
             // Mutant: the created token enters with no host row (CR 303.4f).
             return Ok(());
         }
-        if let Some((_, host)) = host.filter(|_| fits) {
-            let ev = Event::new(K::Attach, 0).with_a(a_val).with_b(host.to_u32());
+        if let Some(host) = host {
+            let ev = Event::new(K::Attach, 0).with_a(a_val).with_b(host);
             return self.stage_after(idx, ev, pc);
         }
         if kind == attach::AURA {
@@ -305,4 +289,33 @@ impl Exec<'_> {
         self.staged += 1;
         Ok(())
     }
+}
+
+/// The host word of a token `me` that enters as `e` attached to `v`, a seat (CR 702.5d) or an object, or `None`
+/// when it can't be attached to that (CR 303.4i, 301.5e).
+fn host_word<G: EmitStore + Source>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::derive::Program,
+    (e, me): (&gx_state::store::d06_layers::ChEntry, u32),
+    to: u32,
+) -> Option<u32> {
+    if to < super::SEAT_LIMIT {
+        let open = crate::act::entering::aura::open_seats(g, v, prog, (e, me));
+        // Engine point (CR 303.4f): wrong, the Aura is on the player who makes it.
+        let own = gx_state::mutant::on("player-token-host-is-its-maker");
+        let seat = u8::try_from(to)
+            .ok()
+            .filter(|_| !own)
+            .or(own.then(|| e.controller()))?;
+        let fits = crate::act::entering::aura::seat_fits(prog, open, e, seat);
+        return fits.then(|| gx_state::event::emit::player_host(seat).to_u32());
+    }
+    let h = live_existing(g, to)?;
+    let r = g.regions();
+    let host = ObjRef {
+        slot: h as u16,
+        incarnation: r.slots.get(h)?.incarnation,
+    };
+    crate::act::entering::aura::fits(&r, v, prog, (usize::MAX, e), h).then(|| host.to_u32())
 }

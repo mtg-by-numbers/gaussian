@@ -366,17 +366,19 @@ fn exile_x_from_the_graveyard_lowers_to_an_exile_x_part() {
     ));
 }
 
-/// The shared cost lowering is untouched: an X discard or exile outside an
-/// additional cost keeps its refusal (an activation cost reads `ability::cost`).
+/// CR 107.3a, 602.2b: an activation cost reads the X of an exile from the graveyard as a spell's does; an
+/// X discard outside an additional cost keeps its refusal.
 #[test]
-fn the_shared_cost_lowering_still_refuses_an_x_discard_and_an_x_exile() {
-    for (part, why) in [
-        (r#"{"Discard":{"count":{"kind":"AnnouncedX"},"filter":{"kind":"Any"},"random":false}}"#, "shape:discard count"),
-        (r#"{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}"#, "shape:cost move count"),
-    ] {
-        let c = json(&format!(r#"{{"parts":[{part}]}}"#));
-        assert_eq!(gx_front::lower::ability::cost(&c).expect_err("refused"), why);
-    }
+fn an_activation_cost_reads_an_x_exile_and_refuses_an_x_discard() {
+    let cost = |part: &str| gx_front::lower::ability::cost(&json(&format!(r#"{{"parts":[{part}]}}"#)));
+    let discard = r#"{"Discard":{"count":{"kind":"AnnouncedX"},"filter":{"kind":"Any"},"random":false}}"#;
+    assert_eq!(cost(discard).expect_err("refused"), "shape:discard count");
+    let exile = r#"{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}"#;
+    let read = cost(exile).expect("an exile of X cards");
+    let [CostPart::Announced { many: Many::X, part }] = read.parts.as_slice() else {
+        panic!("not one part of X: {:?}", read.parts)
+    };
+    assert!(matches!(**part, CostPart::Move { count: 1, .. }));
 }
 
 /// `c82cc78b`: "sacrifice X creatures" is one sacrifice, X times (CR 107.3a, 701.21a).

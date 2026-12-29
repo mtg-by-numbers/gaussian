@@ -6,7 +6,8 @@
 //!
 //! | Parser node | Field | CR |
 //! |---|---|---|
-//! | `duration` `EndOfTurn`, `UntilEndOfNextTurn`, `UntilNext` (`EndStepBegins`), `UntilNextTurn`, `DuringNextTurn`, `WhileExiled`, `WhileAnyExiled`, of the player | `until` | 611.2a, 502.4, 400.7 |
+//! | `duration` `EndOfTurn`, `UntilEndOfNextTurn`, `UntilNext` (`EndStepBegins`, `UpkeepBegins`), `UntilNextTurn`, `DuringNextTurn`, `EndOfCombatOnNextTurn`, `UntilAnotherExiled`, `WhileExiled`, `WhileAnyExiled`, of the player | `until` | 611.2a, 502.4, 511.3, 400.7 |
+//! | `condition` that the player attacked with the source this turn | `until` `TurnsExilerAttacked` | 508.1k |
 //! | `action` `CastSpell`, `Either`; `PlayLand`, whose `spells` are the lands: none | `cast_only` | 305.1, 305.9 |
 //! | `cost` `Normal` or `Free`, `spend_as` | `price` | 118.9, 609.4b |
 //! | `filter` | `spells` | 601.3e |
@@ -20,7 +21,8 @@
 //! [`ability`] writes the one form the reader of moved sets takes, `InZone(Exile, Transition)`: a
 //! card a replacement sent elsewhere is no exiled card (CR 614.6). A set that an earlier
 //! instruction kept (`library::until`'s exile) is taken as it is. It takes the permissions that the
-//! engine's older marks have no room for ([`wants`]); the others stay with `lanes::m1p_impulse`.
+//! one instruction of `player_rule::top` has no room for ([`wants`]); that one reads the terms here
+//! too ([`play`]).
 //!
 //! `cards` a target card or the source, `origins` the graveyard: the card itself. An earlier pick
 //! there too, if the permission exiles its spell.
@@ -48,10 +50,10 @@ use crate::lower::library::look_read::exiled_as;
 use crate::lower::statics::check_keys;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant};
+use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant, PlayTerms};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet};
 
-fn deny() -> Refusal {
+pub(super) fn deny() -> Refusal {
     shape("permission to play named cards")
 }
 
@@ -107,7 +109,7 @@ fn player(a: &Value) -> Option<&Value> {
     (kind(p) == Some("One")).then(|| args(p))
 }
 
-/// Whether the permission `p` of the effect `a` says something that the older marks can't hold.
+/// Whether the permission `p` of the effect `a` says something that `player_rule::top` has no room for.
 fn wants(a: &Value, p: &Value) -> bool {
     let d = a.get("duration").unwrap_or(&Value::Null);
     let term = |k: &str| {
@@ -128,6 +130,9 @@ fn wants(a: &Value, p: &Value) -> bool {
         || upkeep
         || d.get("UntilNextTurn").is_some()
         || d.get("DuringNextTurn").is_some()
+        || d.get("EndOfCombatOnNextTurn").is_some()
+        || d.get("UntilAnotherExiled").is_some()
+        || exiler_attacked(p)
         || player(a).and_then(kind) != Some("AbilityController")
 }
 
@@ -354,7 +359,7 @@ fn any(v: &Value, all: &Value, hides: bool) -> bool {
 }
 
 /// The move whose cards a permission's `cards` are: as [`moved`], or the cards in exile among them.
-fn cards_of(cards: &Value) -> Option<&Value> {
+pub(super) fn cards_of(cards: &Value) -> Option<&Value> {
     moved(cards).or_else(|| {
         let z = args(cards);
         let exile = z.get("scope")?.get("Shared")?.str()? == "Exile";
@@ -503,7 +508,8 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
 }
 
 /// How long the permission of the effect `a` lasts for the player `who`.
-fn until(a: &Value, who: &Value, cards: &Value) -> Option<GrantUntil> {
+fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
+    let cards = p.get("cards")?;
     let d = a.get("duration")?;
     if d.str() == Some("EndOfTurn") {
         return Some(GrantUntil::EndOfTurn);
@@ -522,18 +528,44 @@ fn until(a: &Value, who: &Value, cards: &Value) -> Option<GrantUntil> {
             same(args(p))?;
             match u.get("point")?.str()? {
                 "EndStepBegins" => Some(GrantUntil::NextEndStep),
-                // An upkeep can be skipped, and then the next one ends it (CR 500.11): not built.
+                "UpkeepBegins" => Some(GrantUntil::NextUpkeep),
                 _ => None,
             }
+        }
+        ("EndOfCombatOnNextTurn", p) => same(p).map(|()| GrantUntil::NextTurnCombatEnds),
+        ("UntilAnotherExiled", x) => {
+            let by = x.get("by").filter(|p| kind(p) == Some("One"))?;
+            same(args(by))?;
+            (x.get("with").and_then(kind) == Some("Source")).then_some(GrantUntil::AnotherExiled)
         }
         // Each card's permission ends as it leaves, whether or not another stays.
         ("WhileExiled" | "WhileAnyExiled", x) => {
             let r = moved(x).or_else(|| moved(args(x).get("objects")?))?;
-            let own = moved(args(cards).get("objects")?)?;
-            (r == own).then_some(GrantUntil::WhileThere)
+            let own = cards_of(cards).or_else(|| moved(args(cards).get("objects")?))?;
+            (r == own).then_some(match exiler_attacked(p) {
+                true => GrantUntil::TurnsExilerAttacked,
+                false => GrantUntil::WhileThere,
+            })
         }
         _ => None,
     }
+}
+
+/// Whether the permission `p` holds in each turn its player attacked with the source of the ability
+/// (CR 508.1k): a term of how long, for the creature that attacked is the one that exiled the card.
+fn exiler_attacked(p: &Value) -> bool {
+    let read = || {
+        let cond = p.get("terms")?.get("condition")?;
+        let a = args(cond);
+        let with = a.get("event")?.get("AttackedWith")?;
+        Some(
+            kind(cond) == Some("PlayerDid")
+                && (kind(with), kind(args(with))) == (Some("SameObject"), Some("Source"))
+                && kind(a.get("player")?) == Some("AbilityController")
+                && a.get("window")?.str() == Some("ThisTurn"),
+        )
+    };
+    read() == Some(true)
 }
 
 /// The price of a permission's terms, whether they exile its spell and whether they let the player look; `None` for any other term
@@ -584,17 +616,19 @@ pub(super) fn effect(a: &Value) -> Option<Result<Effect, Refusal>> {
 /// on time is refused: no card has the two together.
 fn condition(a: &Value, p: &Value) -> Result<Option<gx_ir::flow::Cond>, Refusal> {
     let cond = p.get("terms").and_then(|t| t.get("condition"));
-    let Some(cond) = cond.filter(|k| !k.is_null()) else {
+    let Some(cond) = cond.filter(|k| !k.is_null() && !exiler_attacked(p)) else {
         return Ok(None);
     };
     let d = a.get("duration").unwrap_or(&Value::Null);
     if d.get("WhileExiled").is_none() && d.get("WhileAnyExiled").is_none() {
         return Err(deny());
     }
-    Ok(Some(crate::lower::flow::condition(cond)?))
+    Ok(Some(crate::lower::history::held(cond)?))
 }
 
-fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
+/// The terms of the permission `p` that the effect `a` gives one player, of its cards in exile, in a
+/// graveyard or in either form ([`until`]): the one reader of them.
+pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
     check_keys(
         a,
         &[
@@ -607,22 +641,14 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         ],
     )?;
     check_keys(p, &["action", "cards", "filter", "origins", "terms"])?;
+    if !matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile" || z == "Graveyard")
+        || a.get("source").and_then(kind) != Some("Source")
+    {
+        return Err(deny());
+    }
     let who = player(a).ok_or_else(deny)?;
-    let node = p.get("cards").ok_or_else(deny)?;
-    let until = until(a, who, node).ok_or_else(deny)?;
+    let until = until(a, who, p).ok_or_else(deny)?;
     let (price, into_exile, look) = terms(p).ok_or_else(deny)?;
-    let count = count(p)
-        .filter(|n| *n == GrantCount::Each)
-        .ok_or_else(deny)?;
-    let exile =
-        matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
-    let cards = match set(node)? {
-        ObjSet::One(ObjRef::Source) if exile => ObjSet::One(ObjRef::SourceBecame),
-        s @ (ObjSet::MovedWhere(..)
-        | ObjSet::Moved(_)
-        | ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => s,
-        _ => return Err(deny()),
-    };
     let action = p.get("action").and_then(Value::str);
     let spells = match (action, filter(p.get("filter").ok_or_else(deny)?)?) {
         // No spell is a land (CR 305.1, 305.9): the permission covers land plays alone.
@@ -630,8 +656,7 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         (Some("PlayLand"), _) => return Err(deny()),
         (_, f) => f,
     };
-    Ok(Effect::PlayGrant(Box::new(PlayGrant {
-        cards,
+    Ok(PlayTerms {
         player: player_ref(who)?,
         until,
         cast_only: match action {
@@ -644,8 +669,25 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         cond: condition(a, p)?,
         into_exile,
         look,
-        count,
-    })))
+        count: count(p).ok_or_else(deny)?,
+    })
+}
+
+fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
+    let play = play(a, p)?;
+    if play.count != GrantCount::Each {
+        return Err(deny());
+    }
+    let exile =
+        matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
+    let cards = match set(p.get("cards").ok_or_else(deny)?)? {
+        ObjSet::One(ObjRef::Source) if exile => ObjSet::One(ObjRef::SourceBecame),
+        s @ (ObjSet::MovedWhere(..)
+        | ObjSet::Moved(_)
+        | ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => s,
+        _ => return Err(deny()),
+    };
+    Ok(Effect::PlayGrant(Box::new(PlayGrant { cards, play })))
 }
 
 /// How many cards the permission `p` is for: its term `limit`, none of which means each of them.
@@ -754,10 +796,7 @@ fn grant_from_source(a: &Value, p: &FromSource<'_>) -> Result<Effect, Refusal> {
     if !live || !turn || into_exile || look || !null(cond) {
         return Err(deny());
     }
-    Ok(Effect::PlayGrant(Box::new(PlayGrant {
-        cards: set(p.cards)?,
-        player: player_ref(who)?,
-        until: GrantUntil::EndOfTurn,
+    let play = PlayTerms {
         cast_only: match p.of.get("action").and_then(Value::str) {
             Some("Either") => false,
             Some("CastSpell") => true,
@@ -765,9 +804,9 @@ fn grant_from_source(a: &Value, p: &FromSource<'_>) -> Result<Effect, Refusal> {
         },
         price,
         spells: p.spells.map_or(Ok(Filter::Any), filter)?,
-        cond: None,
-        into_exile: false,
-        look: false,
         count: p.count,
-    })))
+        ..PlayTerms::plain(player_ref(who)?, GrantUntil::EndOfTurn)
+    };
+    let cards = set(p.cards)?;
+    Ok(Effect::PlayGrant(Box::new(PlayGrant { cards, play })))
 }

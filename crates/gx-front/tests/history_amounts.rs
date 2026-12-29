@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_front::json;
 use gx_front::lower;
-use gx_ir::arith::{Expr, History, WatchEdge};
+use gx_ir::arith::{Expr, History, Together, WatchEdge};
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value as Num;
 
@@ -308,6 +308,39 @@ fn the_sources_of_damage_are_counted_or_the_most_of_one_read() {
         one(&mine, r#"{"kind":"Any"}"#),
         one(&mine, &mine.replace(YOU, OPPONENTS)),
         one(r#""subject":"Source""#, r#""subject":"Recipient""#),
+    ] {
+        assert!(lower(&wrong).is_err(), "{wrong}");
+    }
+}
+
+/// CR 601.2i, 202.3, 205.2a: "the spells you've cast this turn", where "you" is said of the spells: their
+/// number, total or greatest mana value, or card types. Any other measure, window, caster or player refuses.
+#[test]
+fn what_the_spells_you_cast_this_turn_come_to_is_read_by_its_measure() {
+    let mine = format!(r#"{{"args":{{"by":{YOU},"from":null}},"kind":"Cast"}}"#);
+    let of = |measure: &str| {
+        format!(
+            r#"{{"args":{{"event":{{"Spell":{{"event":"Cast","players":{{"kind":"All"}},"spells":{{"args":[{CREATURE},{mine}],"kind":"AllOf"}}}}}},"measure":{measure},"window":"ThisTurn"}},"kind":"EventHistory"}}"#
+        )
+    };
+    let cast = |edge| Ok(Num::Expr(Box::new(Expr::Watched { edge, filter: Box::new(Filter::Type(CardType::Creature)) })));
+    let total = of(r#"{"Property":["ManaValue","Sum"]}"#);
+    assert_eq!(lower(&of(r#""Occurrences""#)), cast(WatchEdge::Cast));
+    assert_eq!(lower(&total), cast(WatchEdge::CastOf(Together::TotalValue)));
+    let greatest = of(r#"{"Property":["ManaValue","Maximum"]}"#);
+    assert_eq!(lower(&greatest), cast(WatchEdge::CastOf(Together::GreatestValue)));
+    let types = of(r#"{"Distinct":"CardTypes"}"#);
+    assert_eq!(lower(&types), cast(WatchEdge::CastOf(Together::CardTypes)));
+    let any = total.replacen(&format!("[{CREATURE},{mine}]"), &format!("[{mine}]"), 1);
+    assert!(matches!(lower(&any), Ok(Num::Expr(e)) if matches!(&*e, Expr::Watched { filter, .. } if **filter == Filter::Any)));
+    for wrong in [
+        total.replacen("Sum", "Minimum", 1),
+        total.replacen("ManaValue", "Power", 1),
+        types.replacen("CardTypes", "Colors", 1),
+        total.replacen("ThisTurn", "LastTurn", 1),
+        total.replacen(r#""event":"Cast""#, r#""event":"Copied""#, 1),
+        total.replacen(r#""players":{"kind":"All"}"#, &format!(r#""players":{OPPONENTS}"#), 1),
+        total.replacen(YOU, OPPONENTS, 1),
     ] {
         assert!(lower(&wrong).is_err(), "{wrong}");
     }

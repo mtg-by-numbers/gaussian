@@ -445,6 +445,8 @@ pub(crate) fn in_its_turn(
             gx_ir::ability::Waits::ExtraTurn => cond::EXTRA_TURN,
             gx_ir::ability::Waits::YourNextTurn => cond::NEXT_TURN,
             gx_ir::ability::Waits::NextTurn => cond::NEXT_TURN_OF_ANY,
+            gx_ir::ability::Waits::TheirStep => cond::TURN_OF_KEPT,
+            gx_ir::ability::Waits::TheirNextTurn => cond::NEXT_TURN_OF_KEPT,
         },
         ..gx_prog::spell::Cond::NONE
     };

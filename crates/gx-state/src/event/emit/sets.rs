@@ -82,6 +82,15 @@ pub const COLLECT_NO_EXTRA: u8 = 0x80;
 /// `COLLECT` byte bit 6: a replacement-added extra token (`CREATE_EXTRA`, CR
 /// 614.1a) is collected into the register after the named one.
 pub const COLLECT_SPLIT_EXTRA: u8 = 0x40;
+/// Bits 3 to 5 of the `collect` byte: what the register collects of its batch. 0, the objects it
+/// moves or makes; else the objects it acts on where they are (`COLLECT_*`, CR 608.2c). The register
+/// itself is bits 0 to 2.
+pub const COLLECT_WHAT: u8 = 0x38;
+/// The objects the batch deals damage to (CR 120.3): the rows written, so after prevention and
+/// redirection.
+pub const COLLECT_DAMAGED: u8 = 0x08;
+/// The register bits of the `collect` byte.
+pub const COLLECT_REG: u8 = 0x07;
 
 /// Byte offsets inside a set tail (04-frame-resolve-sets.toml).
 pub mod tail {
@@ -98,6 +107,10 @@ pub mod tail {
     pub const CAPTURE: usize = core::mem::offset_of!(T, capture);
     /// `run`: the targets-pool run of the last batch's member images (u16).
     pub const RUN: usize = core::mem::offset_of!(T, run);
+    /// `hurt`: the seats the last collected damage step dealt damage to.
+    pub const HURT: usize = core::mem::offset_of!(T, hurt);
+    /// `dealt`: how much damage that step dealt (u32).
+    pub const DEALT: usize = core::mem::offset_of!(T, dealt);
     /// The first set register.
     pub const SETS: usize = core::mem::offset_of!(T, set);
 }
@@ -125,6 +138,8 @@ pub(super) enum Swept {
     Nothing,
     /// One slot.
     One(usize),
+    /// One slot, whose object stays the object it is and is a member from now on; none for a player.
+    Acted(Option<usize>),
     /// The `count` listed slots of the payload at `at` (`LibraryRandomBottom`:
     /// the reordered cards become new objects, CR 701.20d; the unmoved
     /// cards of the library stay the same objects).
@@ -238,6 +253,12 @@ impl<B: MarkOps> Regions<'_, B> {
                     Swept::Nothing
                 };
             }
+            K::DamageDealt => {
+                // Engine point (CR 120.3, 608.2c): wrong, the set takes what dealt the damage.
+                let source = crate::mutant::on("damaged-set-takes-the-source");
+                let to = if source { ev.a } else { ev.b };
+                return self.acted(COLLECT_DAMAGED, to, ev.c());
+            }
             _ => None,
         };
         match one {
@@ -246,27 +267,66 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// The object `to` a row acts on where it is, when the live set tail collects the objects rows of
+    /// this kind (`what`) act on (CR 608.2c). A row that does nothing (`n` 0) acts on none.
+    fn acted(&self, what: u8, to: u32, n: u32) -> Swept {
+        let collects = |t| self.frames.get(t + tail::COLLECT).copied();
+        let asked = self.set_tail().and_then(|(t, _)| collects(t));
+        if n == 0 || asked.is_none_or(|c| c == COLLECT_NONE || c & COLLECT_WHAT != what) {
+            return Swept::Nothing;
+        }
+        let at = crate::store::resolve(self.slots, ObjRef::from_u32(to)).map(usize::from);
+        Swept::Acted(at.filter(|&s| s < self.slots.len()))
+    }
+
+    /// The four bytes at `at` of a frame.
+    fn frame_word(&self, at: usize) -> Option<u32> {
+        let b = self.frames.get(at..at + 4)?;
+        b.try_into().ok().map(u32::from_le_bytes)
+    }
+
+    /// Whether `ev` is of the batch the tail at `t` collects.
+    fn collected(&self, t: usize, ev: &Event) -> bool {
+        self.frame_word(t + tail::BATCH) == Some(u32::from(ev.batch))
+    }
+
+    /// The seats hurt and the damage dealt after the damage row `ev`, for the tail at `t` (CR 120.3): a
+    /// player it hit, and the amount whatever it hit.
+    fn tally(&self, t: usize, ev: &Event) -> Option<(u8, u32)> {
+        if !self.collected(t, ev) {
+            return None;
+        }
+        let seat = 1u8.checked_shl(ev.b).filter(|_| (ev.b as usize) < self.n);
+        // Engine point: with one player hit, all were.
+        let every = seat.is_some() && crate::mutant::on("hurt-seats-are-every-seat");
+        let seat = if every { u8::MAX } else { seat.unwrap_or(0) };
+        let hurt = *self.frames.get(t + tail::HURT)? | seat;
+        // Engine point: the last row's amount is taken for the sum.
+        let last = crate::mutant::on("dealt-keeps-the-last");
+        let dealt = if last {
+            0
+        } else {
+            self.frame_word(t + tail::DEALT)?
+        };
+        Some((hurt, dealt.saturating_add(ev.c())))
+    }
+
     /// The bit slot `si` should hold in register `i` of the tail at `t`
     /// after event `ev` (02 "Set registers" algorithm).
-    fn wanted(&self, t: usize, i: usize, ev: &Event) -> bool {
+    fn wanted(&self, t: usize, i: usize, ev: &Event, acted: bool) -> bool {
         let Some(raw) = self.frames.get(t + tail::COLLECT).copied() else {
             return false;
         };
-        if raw == COLLECT_NONE {
+        if raw == COLLECT_NONE || (raw & COLLECT_WHAT != 0) != acted {
             return false;
         }
         let extra = ev.event_kind() == Some(K::ZoneMove)
             && ev.cause == Cause::Create as u8
             && ev.flags() & CREATE_EXTRA == CREATE_EXTRA;
         let split = raw & COLLECT_SPLIT_EXTRA != 0 && extra;
-        let reg = (raw & !(COLLECT_NO_EXTRA | COLLECT_SPLIT_EXTRA)) + u8::from(split);
-        let batch = self
-            .frames
-            .get(t + tail::BATCH..t + tail::BATCH + 4)
-            .and_then(|b| b.try_into().ok())
-            .map(u32::from_le_bytes);
+        let reg = (raw & COLLECT_REG) + u8::from(split);
         reg == i as u8
-            && batch == Some(u32::from(ev.batch))
+            && self.collected(t, ev)
             && !(ev.event_kind() == Some(K::ZoneMove)
                 && ((ev.cause == Cause::Destroy as u8 && ev.flags() & NO_COLLECT != 0)
                     || (raw & COLLECT_NO_EXTRA != 0 && extra)))
@@ -277,6 +337,7 @@ impl<B: MarkOps> Regions<'_, B> {
         match w {
             Swept::Nothing => 0,
             Swept::One(_) => 1,
+            Swept::Acted(at) => usize::from(at.is_some()),
             Swept::Words { count, .. } => count,
         }
     }
@@ -286,6 +347,7 @@ impl<B: MarkOps> Regions<'_, B> {
         match w {
             Swept::Nothing => None,
             Swept::One(si) => Some(si),
+            Swept::Acted(at) => at,
             Swept::Words { at, .. } => payload
                 .get(at + 1 + p)
                 .map(|&si| usize::from(si))
@@ -348,13 +410,19 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Register `i`'s byte for slot `si` in the tail at `t`, its bit, and
-    /// whether the bit must change after `ev`.
-    fn sweep_bit(&self, t: usize, i: usize, si: usize, ev: &Event) -> Option<(usize, u8, bool)> {
+    /// whether the bit must change after `ev`. An object that is only acted on (`acted`) loses none.
+    fn sweep_bit(
+        &self,
+        (t, i): (usize, usize),
+        si: usize,
+        ev: &Event,
+        acted: bool,
+    ) -> Option<(usize, u8, bool)> {
         let at = t + tail::SETS + i * (self.slots.len() / 8) + si / 8;
         let bit = 1u8 << (si % 8);
-        let want = self.wanted(t, i, ev);
+        let want = self.wanted(t, i, ev, acted);
         let has = self.frames.get(at)? & bit != 0;
-        (has != want).then_some((at, bit, want))
+        (has != want && (want || !acted)).then_some((at, bit, want))
     }
 
     /// Saves the prior byte of every tail bit the sweep of `w` will change
@@ -372,12 +440,17 @@ impl<B: MarkOps> Regions<'_, B> {
         let Some((t, k)) = self.set_tail() else {
             return Ok(());
         };
+        let acted = matches!(w, Swept::Acted(_));
+        if acted && self.tally(t, ev).is_some() {
+            self.save_frames(t + tail::HURT, 1, ev.batch)?;
+            self.save_frames(t + tail::DEALT, 4, ev.batch)?;
+        }
         for p in 0..self.swept_len(w) {
             let Some(si) = self.swept_at(w, p, payload) else {
                 continue;
             };
             for i in 0..k {
-                if let Some((at, _, _)) = self.sweep_bit(t, i, si, ev) {
+                if let Some((at, _, _)) = self.sweep_bit((t, i), si, ev, acted) {
                     self.save_frames(at, 1, ev.batch)?;
                 }
             }
@@ -393,12 +466,22 @@ impl<B: MarkOps> Regions<'_, B> {
             return false;
         };
         let mut wrote = false;
+        let acted = matches!(w, Swept::Acted(_));
+        if acted && let Some((hurt, dealt)) = self.tally(t, ev) {
+            if let Some(b) = self.frames.get_mut(t + tail::HURT) {
+                *b = hurt;
+            }
+            if let Some(b) = self.frames.get_mut(t + tail::DEALT..t + tail::DEALT + 4) {
+                b.copy_from_slice(&dealt.to_le_bytes());
+            }
+            wrote = true;
+        }
         for p in 0..self.swept_len(w) {
             let Some(si) = self.swept_at(w, p, payload) else {
                 continue;
             };
             for i in 0..k {
-                if let Some((at, bit, want)) = self.sweep_bit(t, i, si, ev)
+                if let Some((at, bit, want)) = self.sweep_bit((t, i), si, ev, acted)
                     && let Some(b) = self.frames.get_mut(at)
                 {
                     wrote = true;

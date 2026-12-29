@@ -1217,6 +1217,19 @@ fold(Shuffle of a library, new position p holding the card from order[p]):   // 
 creation (`CREATE_EXTRA`, CR 614.1a): `COLLECT_NO_EXTRA` leaves them out, and `COLLECT_SPLIT_EXTRA`
 collects them into the register after the named one.
 
+Bits 3 to 5 of the operand say what the register takes of the batch: 0, what the batch moves or makes;
+`COLLECT_DAMAGED`, the objects its `DamageDealt` rows with an amount name as dealt damage (CR 120.3,
+608.2c). Such an object stays the object it is, so the row sets its bit in that register and clears none.
+The rows are the ones written, after prevention, replacement and redirection. `gx-compile::routine::results`
+`acting` writes the op only before a step whose objects a later instruction reads, and copies the set
+once the step is done.
+
+Beside the registers the frame keeps two numbers of that batch: the seats its `DamageDealt` rows hit, one bit for each,
+and the sum of what they dealt (CR 120.3, 120.8), more than a creature's toughness included. `COLLECT_NEXT` with
+`COLLECT_DAMAGED` sets both to 0. `GET dst, seat, #DEALT` reads them: high byte 0 the sum, 1 whether that seat was
+hit, 2 how many seats were. It is 0 when the frame collected no damage step, and a routine that ran in between has a
+frame of its own.
+
 <details>
 <summary>Full numbers: set registers, 7 rows</summary>
 
@@ -1345,6 +1358,10 @@ Two rules add to every row's listed reads and emits. An `obj` operand also
 reads `INCARNATION`, because the register is resolved first ([01](01-store-identity-zones.md)).
 A `dst` operand also emits `FrameSet`, because registers live in the frame
 ([03](03-events-journal.md), journalled by `Full` only, D17).
+
+`OpInfo::idle` marks the `obj` operands with which an op does nothing once the object has left: it asks neither what
+the object last was nor where it went. An op that isn't marked is taken to ask. `gx_prog::spell::only_acts` reads it
+([08](08-triggers.md)).
 
 ![Op group ranges: nine used groups from 0x00 to 0x9F, free space from 0xA0 to 0xFF.](img/02-opcode-groups.svg)
 
@@ -1512,7 +1529,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `UNEARTH` | 0x87 | `obj` | - | - | `LINK`, `DELAYED` | `LinkSet`, `DelayedAdd` | [702](../rules/702-a-zone-permissions.md) | new |
 | `SHIELD` | 0x88 | `val` recipient (0 = none) | `val` remaining (or chosen source ObjRef for `0x81`/`0x82`) | `index` form (`0x00..=0x7F` body row def index, with bit 10 its first use ends it and bit 11 it covers the next `b` damage only, bits 12 and 13 what ends it, the row's own `expires` code: 0 the turn, 1 its controller's next turn, 3 the combat phase, never 2 (CR 611.2a); `0x80` plain prevention row; `0x81` `ONCE` chosen-source row for recipient `a`; `0x82` `ONCE` chosen-source row for any recipient) | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
 | `DEAL_DAMAGE_EXCESS` | 0x89 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [120](../rules/120-damage.md) | new |
-| `COLLECT_NEXT` | 0x8A | `set` (flags: `0x80` leave added tokens out, `0x40` split them into the next set) | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
+| `COLLECT_NEXT` | 0x8A | `set` (flags: `0x80` leave added tokens out, `0x40` split them into the next set, `0x38` what is collected) | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
 | `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [701](../rules/701-moving-cards.md) | new |
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
 | `HIDDEN` | 0x8D | `index` link id (flag: `0x100` cast only, never a land) | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove` | [702](../rules/702-a-triggered.md) | new |

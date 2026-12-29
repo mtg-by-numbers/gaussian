@@ -162,6 +162,8 @@ pub enum Act {
     },
     Choose {
         by: usize,
+        /// As for [`Act::ChooseWord`].
+        of: String,
         value: Target,
     },
     /// A list answer (`[]`, `[$a, $b]`, `[1, 3]`): one pick-list choice (CR 608.2d, 700.2).

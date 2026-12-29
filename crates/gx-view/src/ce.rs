@@ -348,6 +348,11 @@ fn monarch_seats(orders: &[u8]) -> u8 {
     (u32_at(orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT) as u8
 }
 
+/// The seats of the game holding the monarch designation now (CR 726.1): one at most.
+pub(crate) fn crowned_seats(f: &Facts<'_>) -> u8 {
+    quiet::monarch_seats(f)
+}
+
 /// Whether some entry changes control, or some slot's store controller is
 /// still away from its base (CR 613.1b), from a current `ce` (pull first):
 /// the one header read that gates the store's follow of layer 2
@@ -815,6 +820,10 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let sum = sum::record_sum(r.facts, r.prog, special & sum::RISKY != 0);
     let o = &mut *r.parts.ce_orders;
     let mut flags = (if side { u16_at(o, head::FLAGS) } else { 0 }) & !BUILD_FLAGS | ce_head_flags;
+    // The departed seats are kept only beside what `chars` records them for (CR 800.4a).
+    if special & crate::derive::dynamic::TAKING == 0 {
+        flags &= (1 << head::LEFT_SHIFT) - 1;
+    }
     flags |= match diff {
         Diff::Same => 0,
         Diff::Narrow => head::CHANGED,

@@ -14,7 +14,7 @@ use gx_oracle::vizier::case::{Act, PickList, Target};
 /// What `a` names, when it is an answer of `by`'s with an object or a player in it.
 fn named(a: Option<&Act>, by: usize) -> Option<&[Target]> {
     match a? {
-        Act::Choose { by: b, value } if *b == by => Some(std::slice::from_ref(value)),
+        Act::Choose { by: b, value, .. } if *b == by => Some(std::slice::from_ref(value)),
         Act::ChooseMany {
             by: b,
             picks: PickList::Targets(ts),

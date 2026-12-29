@@ -12,16 +12,12 @@ pub(super) fn grantees(
     ctl: u8,
     regs: [i16; 3],
 ) -> u8 {
-    use gx_view::ce::part::{Op, Part};
+    use gx_view::ce::part::Op;
     (0..8u8)
         .map_while(|i| gx_view::ce::part_of(prog, routine, part.wrapping_add(i)))
         .filter(|p| p.op == Op::Control)
         .fold(0u8, |m, p| {
-            let seat = match (p.from_regs, p.arg) {
-                (true, _) => regs[0] as u8,
-                (false, Part::EFFECT_CONTROLLER) => ctl,
-                (false, a) => a as u8,
-            };
-            m | 1u8.checked_shl(u32::from(seat)).unwrap_or(0)
+            let seat = p.control_seat(ctl, Some(regs));
+            m | seat.map_or(0, |s| 1u8.checked_shl(u32::from(s)).unwrap_or(0))
         })
 }

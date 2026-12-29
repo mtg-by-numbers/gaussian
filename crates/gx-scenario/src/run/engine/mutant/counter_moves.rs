@@ -20,6 +20,12 @@ group! {
     /// Counters shared among objects are asked for though none can be put there, or taken from what has gone
     /// (wrong, CR 122.5, 608.2d).
     SharedAskedInVain,
+    /// A counter of the picked kind goes on an object that has one of that kind (wrong, CR 608.2c).
+    MissingPutAnyway,
+    /// A player who loses the counters of one kind loses every counter (wrong, CR 122.1).
+    LostAreEveryKind,
+    /// As many counters count as removed as objects were picked (wrong, CR 608.2c).
+    RemovedAreThePicks,
 }
 
 /// No wrong lowering here is rule-wide: each is scoped to its scenario.
@@ -68,6 +74,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-upkeep-offers-no-creature-that-cannot-have-counters",
         ],
     ),
+    (
+        M::MissingPutAnyway,
+        &["122.6"],
+        &["a-real-attack-puts-a-picked-kind-of-counter-on-a-permanent-without-it"],
+    ),
+    (
+        M::LostAreEveryKind,
+        &["122.1i"],
+        &[
+            "a-real-artifact-takes-all-rad-counters-off-a-player-in-its-last-mode",
+            "a-real-sorcery-deals-as-much-damage-as-the-poison-counters-it-took",
+        ],
+    ),
+    (
+        M::RemovedAreThePicks,
+        &["122.6"],
+        &["a-real-attack-takes-a-lore-counter-off-each-picked-saga"],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -79,6 +103,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SharedLeftOver, "gx-compile::routine::counters_on::shared"),
     (M::SharedMayBeNone, "gx-compile::routine::counters_on::shared"),
     (M::SharedAskedInVain, "gx-compile::routine::counters_on::shared"),
+    (M::MissingPutAnyway, "gx-compile::routine::counters_on::picked"),
+    (M::LostAreEveryKind, "gx-compile::routine::counter"),
+    (M::RemovedAreThePicks, "gx-compile::routine::arith"),
 ];
 
 /// The toggle name a wrong lowering turns on.
@@ -91,5 +118,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::SharedLeftOver => "shared-counters-may-be-left-over",
         M::SharedMayBeNone => "shared-counters-may-be-none",
         M::SharedAskedInVain => "shared-counters-asked-in-vain",
+        M::MissingPutAnyway => "missing-counter-put-anyway",
+        M::LostAreEveryKind => "player-loses-every-kind",
+        M::RemovedAreThePicks => "removed-counters-are-the-picks",
     }
 }

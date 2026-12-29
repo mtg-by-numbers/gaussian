@@ -294,12 +294,11 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::RevealFound(into) => look::found(*into, c, t)?,
         Library::Hideaway { n, link } => hidden::hideaway(*n, *link, c, t)?,
         Library::ExilePlayable {
-            player,
+            owner,
             n,
             choose_one,
-            until,
-        } => super::m1p::impulse::line(player, n, *choose_one, *until, c, t)?,
-        Library::ExileHeld { .. } => super::m1p::impulse::held(x, c, t)?,
+            play,
+        } => super::m1p::impulse::line((owner, n), *choose_one, play, c, t)?,
         Library::LookArrange { .. }
         | Library::RevealArrange { .. }
         | Library::LookOther { .. }

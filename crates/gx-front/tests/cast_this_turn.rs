@@ -12,7 +12,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant};
+use gx_ir::effect::{Effect, GrantUntil, PlayGrant, PlayTerms};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::rule::Rule;
 
@@ -129,15 +129,10 @@ fn continuous(permission: &str) -> String {
 fn grant(card: ObjRef) -> Effect {
     Effect::PlayGrant(Box::new(PlayGrant {
         cards: ObjSet::One(card),
-        player: PlayerRef::You,
-        until: GrantUntil::EndOfTurn,
-        cast_only: true,
-        price: GrantPrice::Own,
-        spells: Filter::Any,
-        cond: None,
-        into_exile: false,
-        look: false,
-        count: GrantCount::Each,
+        play: PlayTerms {
+            cast_only: true,
+            ..PlayTerms::plain(PlayerRef::You, GrantUntil::EndOfTurn)
+        },
     }))
 }
 
@@ -171,7 +166,7 @@ fn a_permission_to_play_lands_covers_no_spell() {
     let [Effect::PlayGrant(g)] = got.as_slice() else {
         panic!("one permission: {got:?}");
     };
-    assert_eq!((g.cast_only, &g.spells), (false, &Filter::Type(CardType::Land)));
+    assert_eq!((g.play.cast_only, &g.play.spells), (false, &Filter::Type(CardType::Land)));
     let some = play.replace(
         r#""filter": {"kind": "Any"},
             "origins""#,

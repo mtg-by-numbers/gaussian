@@ -6,7 +6,7 @@ use super::{
 };
 use gx_prog::filter::FilterCx;
 use gx_prog::spell::{Cond, cond};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event};
 use gx_view::derive::{Program, Source, View};
 
 pub(crate) fn holds_view<G: EmitStore + Source + ?Sized>(
@@ -18,6 +18,18 @@ pub(crate) fn holds_view<G: EmitStore + Source + ?Sized>(
     source: u32,
 ) -> bool {
     holds_view_for(g, v, prog, c, ctl, source, None)
+}
+
+/// Whether what causes `ev` now is what the [`cond::CAUSED`] row `c` names, for `ctl` and the object
+/// `source` (CR 614.17).
+pub(crate) fn caused_view<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &View<'_>, &dyn Program),
+    c: &Cond,
+    (ctl, source): (u8, u32),
+    ev: &Event,
+) -> bool {
+    let cx = context(g, c, ctl, source);
+    super::caused::holds((g, v, prog), c, (&cx, ctl), ev)
 }
 
 /// The number that `c` compares, for `you` and the object `source`: how many different values the

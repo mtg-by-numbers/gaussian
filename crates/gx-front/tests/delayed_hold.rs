@@ -551,7 +551,7 @@ fn the_followed_target_is_the_events_object_in_the_body() {
     let Some(Effect::DelayedTrigger(d)) = got.last() else {
         panic!("{got:?}");
     };
-    assert_eq!((d.subject, &d.hold), (Some(0), &None));
+    assert_eq!((d.subject, &d.hold), (Some(gx_ir::ability::Followed::Target(0)), &None));
     let text = format!("{:?}", d.body.effects);
     assert!(text.contains("Event") && !text.contains("Target("), "{text}");
     let other = of(1);

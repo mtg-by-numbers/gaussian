@@ -415,7 +415,7 @@ pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     if spell_legs::taps_power(l.kind) {
         let fits = costs::fitting(cx, (o, seat), l)?;
-        return Ok(power::reach(cx, &fits, l.kind) >= i64::from(l.n));
+        return Ok(power::reach(cx, &fits, (o.slot, l.kind)) >= i64::from(l.n));
     }
     Ok(costs::count(cx, o, seat, l)? >= blight_leg::owed(l))
 }

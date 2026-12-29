@@ -2,11 +2,14 @@
 //! 614.17b), and the statics that say an event can't happen to a player or to permanents (CR 101.2, 119.7,
 //! 121.3, 122.1, 614.17).
 
-use super::{ENTER, ProgFilters, ReplDef, class, filter, kind, qual, routine};
+use super::{
+    DIE, ENTER, LEAVE_EXILE, ProgFilters, ReplDef, TO_GRAVEYARD, class, filter, kind, qual, routine,
+};
 use crate::filter::Refusal;
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::rule::{Happening, Rule};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::CausedBy;
+use gx_ir::rule::{Act, Happening, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::repl::put_counters as pack;
 
@@ -184,4 +187,72 @@ pub(crate) fn object_events(
         super::turn::gate(c, out.get_mut(from..).unwrap_or_default(), pf)?;
     }
     Ok((!rest.changes.is_empty()).then_some(rest))
+}
+
+/// Compiles what some spells and abilities can't cause the player of the static `s` to do (CR 101.2, 614.17)
+/// into `face`: a row of the can't class for each, over what the player would sacrifice, discard or exile,
+/// under the condition on what causes the event. `Ok(false)` when no change of the static is one.
+pub(crate) fn caused(
+    s: &StaticAbility,
+    st: &crate::filter::Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<bool, Refusal> {
+    let banned = |c: &Change| match c {
+        Change::Rule(r) => match &**r {
+            Rule::CantBeCaused(act, by, is) => Some((act.clone(), *by, is.clone())),
+            _ => None,
+        },
+        _ => None,
+    };
+    let rules: Vec<_> = s.changes.iter().filter_map(banned).collect();
+    if rules.is_empty() {
+        return Ok(false);
+    }
+    if rules.len() != s.changes.len()
+        || s.cond.is_some()
+        || s.scope != Scope::Players(PlayerSet::One(PlayerRef::You))
+    {
+        return Err("engine:rule on what is caused".into());
+    }
+    let mut pf = ProgFilters::with_conds(
+        st,
+        &mut face.repl_filters,
+        &mut face.repl_conds,
+        &mut face.repl_bodies,
+    );
+    // Wrong compiles (scenario mutants): nothing is banned; whoever controls the cause; whatever it is.
+    if crate::toggle::on("caused-ban-dropped") {
+        return Ok(true);
+    }
+    let anyone = crate::toggle::on("caused-ban-by-anyone");
+    let whatever = crate::toggle::on("caused-ban-of-any-cause");
+    for (act, by, is) in rules {
+        let by = if anyone { CausedBy::Anyone } else { by };
+        let is = is.filter(|_| !whatever);
+        let (qualifier, zones, objects) = match act {
+            Act::Sacrifice(f) => (qual::SACRIFICED, DIE, Some(f)),
+            Act::Discard => (qual::DISCARDED, TO_GRAVEYARD, None),
+            Act::Exile(f) => (qual::EXILED, LEAVE_EXILE, Some(f)),
+        };
+        // Wrong compile (scenario mutant): the permanent can't leave that way at all.
+        let qualifier = if crate::toggle::on("caused-ban-of-any-move") {
+            qual::ANY
+        } else {
+            qualifier
+        };
+        // CR 701.9a, 701.21a: a player discards their own cards and sacrifices what they control.
+        let affected = match objects.filter(|f| *f != Filter::Any) {
+            None if zones == TO_GRAVEYARD => pf.code(&Filter::Owner(Relation::You))?,
+            None => pf.code(&Filter::Controller(Relation::You))?,
+            Some(f) => pf.code(&Filter::AllOf(vec![Filter::Controller(Relation::You), f]))?,
+        };
+        let mut rows = [ReplDef {
+            zq: zones,
+            ..drop_row((kind::ZONE_MOVE, qualifier, 0), affected)
+        }];
+        let c = crate::routine::flow::row::caused(by, is.as_ref(), None, st)?;
+        super::turn::gate(c, &mut rows, &mut pf)?;
+        face.repl.extend(rows);
+    }
+    Ok(true)
 }

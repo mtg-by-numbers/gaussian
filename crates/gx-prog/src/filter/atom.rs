@@ -624,6 +624,9 @@ pub mod fact {
     pub const SADDLED: i16 = 13;
     /// Entered the battlefield this turn (CR 400.7, 403.4).
     pub const ENTERED: i16 = 16;
+    /// The only attacker, or the only blocker (CR 506.5): no bit of the facts word but the
+    /// [`ALONE`](super::super::defender::ALONE) bit of the defender word.
+    pub const ALONE: i16 = 22;
     /// The spell, or the permanent it became, was cast with an optional additional cost paid
     /// (CR 601.2b): no bit of the facts word but the option bits of the slot. Kicker and eight
     /// other options share them, so "was kicked" asks [`family::KICKER`](super::family::KICKER)
@@ -889,6 +892,13 @@ pub mod family {
     pub const ADVENTURE: u8 = 64;
     /// Kicker or multikicker (CR 702.33a, 702.33c): the face's keyword.
     pub const KICKER: u8 = 128;
+    // From here the bits are past the byte of a candidate, which holds bit `k` or bit `k + 8`, the
+    // one the filter asks for ([`Filter::family_byte`](super::super::Filter::family_byte)).
+    /// Warp (CR 702.185a): a casting record with that alternative cost.
+    pub const WARP: u16 = 1 << 8;
+    /// Disturb (CR 702.146a): a casting record that lets the owner cast it transformed from their
+    /// graveyard.
+    pub const DISTURB: u16 = 1 << 10;
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).

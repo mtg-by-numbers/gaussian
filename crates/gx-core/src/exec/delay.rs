@@ -15,7 +15,7 @@
 //!   and "named" takes the object `LINK` wrote under the key's link id, so
 //!   only an event naming it triggers the record (CR 603.7c); with no such
 //!   link (an illegal target, CR 608.2b) no record is made. "held"
-//!   (`gx_prog::delayed::HELD`, mutually exclusive with "named") reads the
+//!   (`gx_prog::delayed::HELD`, beside "named" what the effect is about) reads the
 //!   live objects from the set register the key names and writes one
 //!   `LinkSet` row (`link::HELD_ID`, value = the record's delayed row) per
 //!   member in the `DelayedAdd` batch, up to `stack_word::MAX_GROUP` (320)
@@ -215,17 +215,21 @@ impl Exec<'_> {
     fn held_of_key<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
-        (program, named_key, key): (bool, bool, u32),
+        (program, key): (bool, u32),
         pc: u16,
         op: Opcode,
     ) -> Result<Option<HeldSet>, ExecError> {
         let bad = ExecError::Operand { pc, op };
         let engine = !program && key & HELD_ENGINE != 0;
-        if !engine && !(program && key & u32::from(delayed::HELD) != 0) {
+        // Engine point (CR 603.7c, wrong): a trigger that follows one object holds nothing beside it.
+        if program
+            && key & u32::from(delayed::NAMED) != 0
+            && gx_state::mutant::on("followed-trigger-holds-nothing")
+        {
             return Ok(None);
         }
-        if named_key {
-            return Err(bad);
+        if !engine && !(program && key & u32::from(delayed::HELD) != 0) {
+            return Ok(None);
         }
         let reg = if engine {
             u8::try_from((key >> 12) & 7).ok().filter(|&r| r <= 5)
@@ -301,8 +305,8 @@ impl Exec<'_> {
         link_key: u16,
         source: u32,
     ) -> (Option<usize>, u32, bool) {
-        // CR 603.7c: a held set is the record's own; no link names it.
-        if held {
+        // CR 603.7c: a held set is the record's own; a link names only the object its event is about.
+        if held && !named_key {
             return (None, 0, false);
         }
         let r = g.regions();
@@ -336,7 +340,7 @@ impl Exec<'_> {
     fn held_or_one<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
-        key: (bool, bool, u32),
+        key: (bool, u32),
         routine: u16,
         (pc, op): (u16, Opcode),
     ) -> Result<(Option<HeldSet>, u32), ExecError> {
@@ -574,7 +578,7 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op });
         }
         let named_key = program && key & u32::from(delayed::NAMED) != 0;
-        let (held_set, one) = self.held_or_one(g, (program, named_key, key), routine, (pc, op))?;
+        let (held_set, one) = self.held_or_one(g, (program, key), routine, (pc, op))?;
         let link_key = if named_key {
             delayed::link_of(key as u16)
         } else {

@@ -169,6 +169,8 @@ const FROM_LEG: u16 = 21;
 const LOYAL_LEG: u16 = 22;
 /// "Pay one energy: do nothing."
 const ENERGY_LEG: u16 = 23;
+/// "Remove all plain counters from this: do nothing."
+const ALL_LEG: u16 = 24;
 
 const fn leg_of(kind: u8, n: u16) -> Leg {
     Leg {
@@ -181,6 +183,10 @@ const fn leg_of(kind: u8, n: u16) -> Leg {
 const SELF_LEGS: [Leg; 1] = [leg_of(leg::REMOVE_COUNTERS_SELF, 1 | (PLAIN as u16) << 8)];
 const FROM_LEGS: [Leg; 1] = [leg_of(spell_legs::REMOVE_COUNTERS_FROM, 1 | (PLAIN as u16) << 8)];
 const LOYAL_LEGS: [Leg; 1] = [leg_of(leg::LOYALTY_REMOVE, 1)];
+const ALL_LEGS: [Leg; 1] = [leg_of(
+    spell_legs::REMOVE_COUNTERS_SELF_X,
+    spell_legs::ALL_COUNTERS as u16 | (PLAIN as u16) << 8,
+)];
 const ENERGY_LEGS: [Leg; 1] = [leg_of(spell_legs::PAY_ENERGY, 1)];
 
 struct Book {
@@ -194,6 +200,7 @@ impl Book {
             (FROM_LEG, 0) => &FROM_LEGS,
             (LOYAL_LEG, 0) => &LOYAL_LEGS,
             (ENERGY_LEG, 0) => &ENERGY_LEGS,
+            (ALL_LEG, 0) => &ALL_LEGS,
             _ => return None,
         };
         Some(Ability {
@@ -229,7 +236,7 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [SELF_LEG, FROM_LEG, LOYAL_LEG, ENERGY_LEG]
+        [SELF_LEG, FROM_LEG, LOYAL_LEG, ENERGY_LEG, ALL_LEG]
             .iter()
             .filter_map(|&c| self.ability_of(c, 0))
             .find(|a| a.effect.routine == r)
@@ -422,4 +429,21 @@ fn an_energy_cost_names_the_source() {
     let rows = removals(&w);
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0].a, rows[0].b, rows[0].seat()), (0, src, payer));
+}
+
+/// CR 602.2b, 601.2h: "all counters" is one removal of as many as are there, by the payer.
+#[test]
+fn a_cost_of_all_counters_takes_every_one() {
+    let mut w = World::new(ALL_LEG, PLAIN, 255);
+    let (payer, src) = w.pay();
+    let rows = removals(&w);
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].a, rows[0].seat(), rows[0].c() >> 8), (src, payer, 255));
+}
+
+/// The number kept is a byte: with more counters the game stops by name, it never takes fewer.
+#[test]
+#[should_panic(expected = "ChosenNumber")]
+fn a_cost_of_more_counters_than_the_number_holds_stops_by_name() {
+    World::new(ALL_LEG, PLAIN, 300).pay();
 }

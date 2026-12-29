@@ -9,7 +9,7 @@ use gx_compile::layout::compile as compile_card;
 use gx_compile::routine::compile;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
-use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+use gx_ir::ability::{DelayedTrigger, Followed, Step, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::value::Value;
@@ -27,7 +27,7 @@ fn keeping(player: Option<PlayerRef>, subject: Option<u8>) -> Body {
         effects: vec![Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event: TriggerEvent::Step { step: Step::Upkeep, players: PlayerSet::All },
             body: Body { effects: vec![draw], ..Default::default() },
-            subject,
+            subject: subject.map(Followed::Target),
             once: true,
             next: true,
             hold: None,

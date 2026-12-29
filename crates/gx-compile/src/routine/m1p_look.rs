@@ -216,6 +216,7 @@ fn kept_take(to: Dest, rest: &Rest, t: &mut Text<'_>) -> Result<(), Refusal> {
             }
             leave(t, t.this_way.at, Place::Set(kept));
         }
+        // What was put onto the battlefield is recorded as it arrives there ([`put_picks`]).
         _ => {}
     }
     Ok(())

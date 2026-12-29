@@ -58,6 +58,10 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
             (program::PLAYER_CHOSEN, Affected::Seat(s)) => {
                 crate::chosen::seat_of(g, 0, e.source) == Some(s)
             }
+            // CR 303.4b: the player the Aura is attached to now, none when it is attached to none.
+            (program::PLAYER_ENCHANTED, Affected::Seat(s)) => {
+                you.is_some_and(|y| crate::trigger::host::enchanted(g, e.source, (s, y)))
+            }
             (program::SELF_ACTIVE, Affected::Obj(v)) => v == e.source && their_turn,
             _ => false,
         };
@@ -162,9 +166,12 @@ fn cond_ok<G: EmitStore + Source + ?Sized>(
     } else {
         cond
     };
-    if !gx_state::mutant::on("repl-cond-gate-ignored")
-        && !crate::trigger::cond::holds_view(g, ch, prog, cond, you, e.source)
-    {
+    let holds = if cond.kind == gx_prog::spell::cond::CAUSED {
+        crate::trigger::cond::caused_view((&mut *g, ch, prog), cond, (you, e.source), at.0)
+    } else {
+        crate::trigger::cond::holds_view(g, ch, prog, cond, you, e.source)
+    };
+    if !holds && !gx_state::mutant::on("repl-cond-gate-ignored") {
         return false;
     }
     if program::cond_row(inner_affected).is_some() {

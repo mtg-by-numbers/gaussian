@@ -437,7 +437,7 @@ fn by_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l: &Leg,
 ) -> Result<Flow, StepError> {
     let fits = fitting(cx, (o, seat), l)?;
-    if power::reach(cx, &fits, l.kind) < i64::from(l.n) {
+    if power::reach(cx, &fits, (o.slot, l.kind)) < i64::from(l.n) {
         return abandon(cx, f);
     }
     power::open_list(cx, (f, seat), l, &fits)?;

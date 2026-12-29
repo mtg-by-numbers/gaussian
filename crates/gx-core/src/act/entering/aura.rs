@@ -90,6 +90,20 @@ pub(crate) fn seat_fits(
         && !gx_state::mutant::on("aura-host-permanents-only")
 }
 
+/// The seats still in the game that have no protection from the Aura `e` of the object `me` (CR 303.4g,
+/// 702.16c, 800.4a): the mask [`seat_fits`] takes.
+pub(crate) fn open_seats<G: EmitStore + Source>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    (e, me): (&gx_state::store::d06_layers::ChEntry, u32),
+) -> u8 {
+    let barred = crate::control::player_rules::protected_seats(prog, g, v, &(*e, me));
+    let at = core::mem::offset_of!(store::d13_multiplayer::SeatHeader, left);
+    let left = (g.regions().header.seat_fields.get(at)).map_or(0, |b| *b);
+    !(left | barred)
+}
+
 /// Whether the permanent in slot `h` is a legal object for the Aura `e`
 /// (`e`'s controller already set to the one it enters under) to enchant:
 /// phased in, not the Aura itself (`si`), and passing
@@ -282,25 +296,13 @@ where
     if let Some(v) = copy {
         e = copy_entry(pcx.prog, v, seat);
     }
-    // CR 303.4g, 702.16c: a player with protection from the Aura is no legal host.
-    let barred = crate::control::player_rules::protected_seats(pcx.prog, g, &v, &(e, ev.a));
+    let open = open_seats(g, &v, pcx.prog, (&e, ev.a));
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     let any_host = zone::segment(r.order, r.zones, r.index, bf)
         .iter()
         .any(|&h| fits(&r, &v, pcx.prog, (si, &e), usize::from(h)))
-        || {
-            let left = r
-                .header
-                .seat_fields
-                .get(core::mem::offset_of!(
-                    store::d13_multiplayer::SeatHeader,
-                    left
-                ))
-                .copied()
-                .unwrap_or(0);
-            (0..r.n as u8).any(|s| seat_fits(pcx.prog, !(left | barred), &e, s))
-        };
+        || (0..r.n as u8).any(|s| seat_fits(pcx.prog, open, &e, s));
     // The wrong engine lets the Aura enter with nothing to enchant.
     if any_host {
         // CR 303.4f: its controller-to-be chooses the host as it enters. The

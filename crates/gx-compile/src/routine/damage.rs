@@ -18,6 +18,18 @@ use super::{
 };
 use crate::filter::Refusal;
 
+/// What `COLLECT_NEXT` collects of a damage step (`gx_state::event::emit::COLLECT_DAMAGED`).
+pub(super) const COLLECTED: u16 = 0x08;
+
+/// The damage instruction `e`, which leaves what it was dealt to for a later instruction.
+pub(super) fn step(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    super::results::acting(COLLECTED, c, t, |c, t| match e {
+        // CR 615.12: the same damage ops, each flagged as unpreventable.
+        Effect::Unpreventable(inner) => unpreventable(inner, c, t),
+        _ => line(e, c, t),
+    })
+}
+
 /// Compiles an `Effect::Damage` or `Effect::DamageFrom` instruction `e` into
 /// `t`: the source operand is the ability itself (`ctx.self`), or the target
 /// object's snapshot copy register (`t.copy(s)`, CR 608.2h), which the

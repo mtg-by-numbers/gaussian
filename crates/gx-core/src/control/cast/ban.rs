@@ -403,7 +403,8 @@ fn families(prog: &dyn Program, (card, face): (u16, u8), down: bool) -> u8 {
     if down || gx_state::mutant::on("cast-ban-reads-no-x-symbol") {
         return 0;
     }
-    chars::families(prog, card, face)
+    // A ban asks for {X} only (`gx-front::lower::player_rule::ban`).
+    chars::families(prog, card, face) as u8
 }
 
 /// The X of window `w` that the bans leave the spell in `slot` (CR 601.3a):

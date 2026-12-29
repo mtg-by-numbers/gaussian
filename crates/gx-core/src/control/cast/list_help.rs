@@ -726,10 +726,13 @@ pub(super) fn pay_first<
         return Ok(false);
     }
     let skip = origin::alt_skip::<CASTING>(cx.env.derive.prog, (card, face), spell);
-    if CASTING && skip != 0 {
-        return super::candidates::targets_skip(cx, spell, slot, seat, skip);
-    }
-    super::candidates::targets_feasible(cx, spell, slot, seat)
+    let there = super::on_stack::moves_targets(cx, spell, (slot, seat))?;
+    super::on_stack::judged(cx, there, (slot, seat, face), |cx| {
+        if CASTING && skip != 0 {
+            return super::candidates::targets_skip(cx, spell, slot, seat, skip);
+        }
+        super::candidates::targets_feasible(cx, spell, slot, seat)
+    })
 }
 
 /// Whether the payment judge says that the printed cast of face `face` of the card in `slot`,
@@ -892,7 +895,10 @@ pub(super) fn copy_again<
     } else {
         0
     };
-    super::candidates::feasible_at_some_x(cx, &spell, slot, seat, skip)
+    let there = super::on_stack::moves_targets(cx, &spell, (slot, seat))?;
+    super::on_stack::judged(cx, there, (slot, seat, face), |cx| {
+        super::candidates::feasible_at_some_x(cx, &spell, slot, seat, skip)
+    })
 }
 
 #[cfg(test)]

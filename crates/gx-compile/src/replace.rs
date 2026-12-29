@@ -68,7 +68,8 @@ pub use gx_prog::repl::{class, flags, qual};
 pub mod filter {
     pub use gx_prog::repl::filter::*;
     pub use gx_prog::repl::program::{
-        PLAYER_ANY, PLAYER_BIT, PLAYER_CHOSEN, PLAYER_OPPONENT, PLAYER_YOU, PROGRAM, UNION_BASE,
+        PLAYER_ANY, PLAYER_BIT, PLAYER_CHOSEN, PLAYER_ENCHANTED, PLAYER_OPPONENT, PLAYER_YOU,
+        PROGRAM, UNION_BASE,
     };
 }
 
@@ -266,6 +267,10 @@ pub struct ReplDef {
 /// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;
+/// The class bit of the battlefield to exile (`ZoneClass::LeaveExile`).
+pub const LEAVE_EXILE: u16 = 1 << 2;
+/// The class bit of any other zone to a graveyard (`ZoneClass::ToGraveyard`): a discard.
+pub const TO_GRAVEYARD: u16 = 1 << 7;
 
 /// The zone-move class bit of any zone to the battlefield, a token creation
 /// included (`ZoneClass::Enter`, CR 111.1).

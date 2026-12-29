@@ -409,6 +409,9 @@ struct Driver<'a> {
     /// The stack depth a final non-`hold` mana ability settles back to at case
     /// end (what it triggered resolves; what was held stays).
     mana_floor: Option<usize>,
+    /// The last cast or activation without `hold` stopped to ask another
+    /// seat for a target (CR 602.2b, 115.1).
+    asked_other: bool,
     /// The stack depth a settling stopped short of at a non-priority decision (a
     /// trigger's target); the choice that answers it resumes settling to it.
     resume_to: Option<usize>,
@@ -494,7 +497,6 @@ impl<'a> Driver<'a> {
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
             .collect::<BTreeMap<_, _>>();
-        let n = case.labels.len();
         Ok(Self {
             case,
             eng,
@@ -503,8 +505,8 @@ impl<'a> Driver<'a> {
             next_handle: case.cards.len(),
             next_token: 0,
             auto_tokens: Vec::new(),
-            attacks: vec![0; n],
-            conceded: vec![false; n],
+            attacks: vec![0; case.labels.len()],
+            conceded: vec![false; case.labels.len()],
             defending: Vec::new(),
             blockers_declared: false,
             pay: None,
@@ -514,14 +516,15 @@ impl<'a> Driver<'a> {
             said: Vec::new(),
             option_false: false,
             mana_floor: None,
+            asked_other: false,
             depth: 0,
             resume_to: None,
             copies: Vec::new(),
             at: 0,
             forced_assigns: None,
             held_assigns: Vec::new(),
-            sticky_mana: units::fixture_mana(case, n),
-            made: vec![Vec::new(); n],
+            sticky_mana: units::fixture_mana(case, case.labels.len()),
+            made: vec![Vec::new(); case.labels.len()],
             salt,
             auto_choice: choice::AutoChoiceSnap::default(),
             picked: Vec::new(),

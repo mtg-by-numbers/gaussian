@@ -43,10 +43,11 @@ use crate::marks::link::{CREWED, SADDLED, tag};
 /// word, which an `OBJECT` frame never reads otherwise.
 pub(crate) const TOTAL: usize = offset_of!(FrameChoose, filter);
 
-/// The pick list a `Choose` frame is: the leg it pays, and the payer.
+/// The pick list a `Choose` frame is: the leg it pays, the payer, and the slot of what it is paid for.
 pub(crate) struct List {
     leg: Leg,
     seat: u8,
+    host: u16,
 }
 
 /// Whether the `Choose` frame at `at` is the pick list of a power-sum leg
@@ -61,40 +62,41 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     let dest = cx.read(at + offset_of!(FrameChoose, dest), 2) as u16;
     let a = cx.frame(dest)?;
-    let (leg, seat) = match a.kind {
+    let (leg, seat, host) = match a.kind {
         FrameKind::Activate if a.pc == stage::COSTS => {
             let ab = frame_ability(cx, a)?;
-            (chosen_leg(cx, a, &ab)?.0, who(cx, a, &ab).0)
+            let w = who(cx, a, &ab);
+            (chosen_leg(cx, a, &ab)?.0, w.0, w.1)
         }
         FrameKind::Cast if a.pc == cast::stage::COSTS => {
             let o = cast::obj(cx, a);
-            (cast::costs::cost_leg(cx, a, o)?, pay::payer(cx, a))
+            (cast::costs::cost_leg(cx, a, o)?, pay::payer(cx, a), o.slot)
         }
         _ => return None,
     };
-    spell_legs::taps_power(leg.kind).then_some(List { leg, seat })
+    spell_legs::taps_power(leg.kind).then_some(List { leg, seat, host })
 }
 
-/// The slots of the creatures of `set` that add to the power a leg of `kind` asks for: one with a power of
+/// The slots of the creatures of `set` that add to the power a leg of `kind` of what is in `host` asks for: one with a power of
 /// 0 or below adds nothing (CR 107.1b). `chars` must be pulled.
 pub(in crate::control) fn adding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     set: &SlotSet,
-    kind: u8,
+    (host, kind): (u16, u8),
 ) -> impl Iterator<Item = usize> {
     // Engine point (wrong): each takes a place where it adds nothing.
     let all = gx_state::mutant::on("a-creature-without-power-takes-room");
-    members(set, 0).filter(move |&si| all || tap::power(cx, si, kind) > 0)
+    members(set, 0).filter(move |&si| all || tap::power(cx, (si, host), kind) > 0)
 }
 
-/// The most power that the creatures `set` have together for a leg of `kind`: the payer leaves out each
+/// The most power that the creatures `set` have together for a leg of `kind` of what is in `host`: the payer leaves out each
 /// with a power below 0 (CR 107.1b). `chars` must be pulled.
 pub(in crate::control) fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     set: &SlotSet,
-    kind: u8,
+    (host, kind): (u16, u8),
 ) -> i64 {
-    let each = members(set, 0).map(|si| tap::power(cx, si, kind).max(0));
+    let each = members(set, 0).map(|si| tap::power(cx, (si, host), kind).max(0));
     each.sum()
 }
 
@@ -143,10 +145,10 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
         }
     }
-    let spare = total(cx, at) + reach(cx, &all, p.leg.kind) - i64::from(p.leg.n);
+    let spare = total(cx, at) + reach(cx, &all, (p.host, kind)) - i64::from(p.leg.n);
     let mut set = all;
     for si in members(&all, 0) {
-        if spare + tap::power(cx, si, kind).min(0) < 0
+        if spare + tap::power(cx, (si, p.host), kind).min(0) < 0
             && let Some(word) = set.get_mut(si / 32)
         {
             *word &= !(1 << (si % 32));
@@ -207,7 +209,7 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     {
         return Err(StepError::OutOfRange);
     }
-    let t = total(cx, at) + tap::power(cx, si, p.leg.kind);
+    let t = total(cx, at) + tap::power(cx, (si, p.host), p.leg.kind);
     let t = t.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
     cx.set(at + TOTAL, 2, u64::from(t as u16))?;
     // `bounds` reports `min - picked`: one more pick while short, none once
@@ -370,7 +372,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     // entry; it goes to 1 while the list is open.
     cx.set(at + PART, 1, u64::from((part & 15) | 0x10))?;
     let cands = fit_set(cx, l, w);
-    if reach(cx, &cands, l.kind) < i64::from(l.n) {
+    if reach(cx, &cands, (w.1, l.kind)) < i64::from(l.n) {
         return Ok(Paid::Fail);
     }
     if members(&cands, 0).next().is_none() {

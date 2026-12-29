@@ -1,0 +1,74 @@
+# A real creature (Oracle id 8ff7c8af) dies and its controller exiles the top two cards of their library: until their next
+# end step they may play one of them. Two such creatures give a permission each. The land of the first two is played, so
+# their other card can't be cast; the third and fourth are untouched, until one of those is cast.
+scenario a-real-permission-for-one-of-two-exiled-cards-is-used-up-by-either
+cites 611.1 305.1
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger dies exile cast land duration oracle multiplayer
+def "Stand-in Witness" oracle 8ff7c8af-de9a-45f8-a9ba-98209a746891
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Witness" as @one
+card p1 battlefield "Stand-in Witness" as @two
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Red Peak" as @land
+card p1 library "Quick Aid" as @x
+card p1 library "Quick Aid" as @y
+card p1 library "Quick Aid" as @z
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @z exile
+playable @land
+castable-impulse @x
+castable-impulse @y
+castable-impulse @z
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+not-castable-impulse @x
+castable-impulse @y
+castable-impulse @z
+
+[actions]
+p1 cast @y as impulse pay @a pay @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @a
+p1 op UNTAP @b
+
+[expect]
+zone @y graveyard
+zone @x exile
+zone @z exile
+not-castable-impulse @x
+not-castable-impulse @z

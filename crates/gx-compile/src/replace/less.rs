@@ -91,6 +91,10 @@ pub(super) fn seats(players: &PlayerSet) -> Result<u16, Refusal> {
         PlayerSet::All => filter::ANY,
         PlayerSet::Opponents(PlayerRef::You) => filter::OPPONENT,
         PlayerSet::One(PlayerRef::You) => filter::YOU,
+        // CR 303.4b: the player the source is attached to.
+        PlayerSet::One(PlayerRef::EnchantedBy(gx_ir::filter::ObjRef::Source)) => {
+            filter::PLAYER_ENCHANTED
+        }
         _ => return Err("engine:replaced player event players".into()),
     })
 }

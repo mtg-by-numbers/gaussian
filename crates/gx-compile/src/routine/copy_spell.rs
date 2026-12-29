@@ -84,6 +84,13 @@ fn change(spell: ObjRef, op: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if crate::toggle::on("change-targets-lost") {
         return Ok(());
     }
+    // The spell a trigger is about is the member of its event group (CR 603.2).
+    if spell == ObjRef::EventSubject {
+        return super::evmember::each(c, t, |_, t, s| {
+            t.lines.push(format!("{op} {s}"));
+            Ok(())
+        });
+    }
     // Scoped wrong compile (CR 115.7a): the ability changes its own targets.
     let s = if crate::toggle::on("change-targets-own-spell") {
         "ctx.self".to_owned()

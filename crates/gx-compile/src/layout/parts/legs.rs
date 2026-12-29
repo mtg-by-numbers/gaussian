@@ -147,17 +147,31 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
 /// A sacrifice or a tap of X: one leg, the announced X setting how many (CR 107.3a, 602.2b); a
 /// sacrifice of "another" stays refused.
 fn announced_leg(many: Many, part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    use gx_prog::spell_legs::{SACRIFICE_X, TAP_UNTAPPED_X};
+    use gx_prog::spell_legs::{
+        EXILE_FROM_GRAVEYARD, EXILE_GY_X, REMOVE_COUNTERS_SELF_X, SACRIFICE_X, TAP_UNTAPPED_X,
+    };
     let l = leg_inner(part, st)?;
     let kind = match (part, l.kind) {
         (CostPart::Sacrifice { .. }, spell::leg::SACRIFICE) => SACRIFICE_X,
         (CostPart::Sacrifice { .. }, _) => return Err("engine:cost sacrifice X".into()),
+        (CostPart::Move { .. }, EXILE_FROM_GRAVEYARD) => EXILE_GY_X,
         (_, spell::leg::TAP_UNTAPPED) => TAP_UNTAPPED_X,
+        (_, spell::leg::REMOVE_COUNTERS_SELF) => REMOVE_COUNTERS_SELF_X,
         _ if many == Many::X && !matches!(part, CostPart::RemoveCounters { .. }) => {
             return Err(part_reason(part).into());
         }
         _ => return Err(COUNT.into()),
     };
+    if kind == REMOVE_COUNTERS_SELF_X {
+        // The number itself rides beside the counter kind, once it is known.
+        let least = match many {
+            Many::X => 0,
+            Many::Least(n) => n,
+            Many::All => gx_prog::spell_legs::ALL_COUNTERS,
+        };
+        let n = l.n & 0xFF00 | u16::from(least);
+        return Ok(spell::Leg { kind, n, ..l });
+    }
     sole(many)?;
     Ok(spell::Leg { kind, ..l })
 }
@@ -170,7 +184,7 @@ const COUNT: &str = "engine:announced cost count";
 pub(crate) fn sole(many: Many) -> Result<(), Refusal> {
     match many {
         Many::X | Many::Least(0) => Ok(()),
-        Many::Least(_) => Err(COUNT.into()),
+        Many::Least(_) | Many::All => Err(COUNT.into()),
     }
 }
 
@@ -751,8 +765,17 @@ pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
             spell::leg::X_MANA
                 | gx_prog::spell_legs::TAP_UNTAPPED_X
                 | gx_prog::spell_legs::SACRIFICE_X
+                | gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X
+                | gx_prog::spell_legs::EXILE_GY_X
         )
     };
+    // CR 107.3a: the one X of the ability is the number removed or one announced, never both.
+    let counters = |l: &spell::Leg| l.kind == gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X;
+    let two = legs.iter().any(gx_prog::spell_legs::takes_all_counters)
+        && legs.iter().filter(|l| announces(l)).count() > 1;
+    if legs.iter().any(counters) && (mana || paid || two) {
+        return Err(COUNT.into());
+    }
     if legs.iter().any(announces) && (mana || paid) {
         return Err("engine:activated X".into());
     }

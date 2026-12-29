@@ -84,7 +84,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-giver-of-unearth-that-loses-its-abilities-to-a-newer-effect-gives-none",
             "a-real-giver-of-lifelink-to-spells-that-loses-its-abilities-gives-none",
-            "a-real-given-flashback-for-your-turn-ends-as-the-next-turn-begins",
             "a-real-given-flashback-for-your-turn-begins-with-that-turn",
         ],
     ),

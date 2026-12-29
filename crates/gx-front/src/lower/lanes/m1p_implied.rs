@@ -40,7 +40,7 @@ use gx_ir::flow::Cond;
 pub const HOOKS: Hooks = Hooks::NONE;
 
 /// The first result number the parser gives an instruction nothing reads.
-const UNREAD: i64 = u32::MAX as i64 - 0xFFFF;
+pub(in crate::lower) const UNREAD: i64 = u32::MAX as i64 - 0xFFFF;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

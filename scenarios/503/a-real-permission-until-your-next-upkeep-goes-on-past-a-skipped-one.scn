@@ -1,0 +1,45 @@
+# A real artifact (Oracle id 1e381361) lets the card it exiled be played until its controller's next upkeep begins.
+# That upkeep is skipped, so it never begins: the card can still be played in the draw step after it and in the turns
+# that follow, until an upkeep of theirs that they do have.
+scenario a-real-permission-until-your-next-upkeep-goes-on-past-a-skipped-one
+cites 503.1 500.11
+source cr-rule 503.1
+seats 4
+format commander
+tag activated exile cast duration turn oracle multiplayer
+def "Stand-in Orb" oracle 1e381361-7404-4654-bfb4-5ea65f6e4dce
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Orb" as @orb
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @aid
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @orb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op SKIP_NEXT p1 upkeep
+p1 pass-to p1 draw
+
+[expect]
+decision p1 priority draw
+castable-impulse @aid
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+zone @aid exile
+not-castable-impulse @aid

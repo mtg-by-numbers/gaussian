@@ -19,6 +19,7 @@ use gx_state::zone::Cause;
 use gx_view::derive::ViewId;
 
 use super::super::Exec;
+use super::super::sets::set_op;
 use super::library::{posed_filter, posed_instr};
 use crate::control::choose::object;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
@@ -35,6 +36,12 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     reg: u8,
 ) -> Result<(), StepError> {
     if !cx.env.derive.prog.has_cant_move() {
+        return Ok(());
+    }
+    if let Some(all) = joined(cx, f, pc, reg) {
+        if let Some(cause) = moved_later(cx, f, pc, all) {
+            object::leave_out_forbidden(cx, frame, cause)?;
+        }
         return Ok(());
     }
     for at in pc.. {
@@ -56,6 +63,42 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
     }
     Ok(())
+}
+
+/// The set register that the op at `pc` adds the picks in set register `reg` to: each player picks in turn, and what
+/// all of them picked goes at once (CR 101.4).
+fn joined<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    reg: u8,
+) -> Option<u16> {
+    let i = posed_instr(cx, f, pc).filter(|i| i.op == Opcode::SetOp)?;
+    let [all, own, how] = i.args.map(Exec::imm);
+    (own == u16::from(reg) && how == set_op::UNION).then_some(all)
+}
+
+/// The cause of the move that everything in set register `all` makes later: the `MOVE_SET` of it, or the loop over it
+/// that moves each one, whichever reads it first.
+fn moved_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    all: u16,
+) -> Option<Cause> {
+    for at in pc.. {
+        let ins = posed_instr(cx, f, at)?;
+        match ins.op {
+            Opcode::MoveSet if Exec::imm(ins.args[0]) == all => return cause(&ins),
+            Opcode::ForEachIn if Exec::imm(ins.args[1]) == all => {
+                let next = posed_instr(cx, f, at.checked_add(1)?)?;
+                let same = next.op == Opcode::Move && next.args[0] == ins.args[0];
+                return same.then(|| cause(&next)).flatten();
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The cause a `MOVE` or `MOVE_SET` names.

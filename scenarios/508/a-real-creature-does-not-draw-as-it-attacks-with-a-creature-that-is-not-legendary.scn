@@ -1,0 +1,31 @@
+# Four seats. A creature (4dce1f49) is legendary itself, but the other attacker is not: no card.
+scenario a-real-creature-does-not-draw-as-it-attacks-with-a-creature-that-is-not-legendary
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Merry" oracle 4dce1f49-ddad-4748-893a-e10d831ee7d7
+
+[setup]
+card p1 battlefield "Card Merry" as @c
+card p1 battlefield "Card Bear" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack @w p2
+
+[expect]
+stack 0
+count p1 hand 0

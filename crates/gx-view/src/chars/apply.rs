@@ -26,10 +26,8 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
     let kw = field(s, sig::KEYWORDS, 48);
     match p.op {
         Op::Control => {
-            let seat = match (p.arg, p.from_regs, regs) {
-                (_, true, Some(r)) => r[0] as u8,
-                (Part::EFFECT_CONTROLLER, _, _) => ctl,
-                (a, _, _) => a as u8,
+            let Some(seat) = p.control_seat(ctl, regs) else {
+                return;
             };
             // CR 800.4a, 800.4b: a control effect for a departed seat changes
             // nothing; keep the prior layer-2 controller.

@@ -1,0 +1,35 @@
+# Four seats. A Mount loses its creature types (Oracle id d6911456) and keeps saddle 3. A 1/1 that saddles Mounts
+# as though its power were 2 greater (Oracle id 5f9ef763) counts 1 for it (CR 702.171a, 609.4).
+scenario a-real-mount-that-is-none-any-more-takes-no-bonus
+cites 702.171a 609.4
+source cr-rule 702.171a
+seats 4
+format commander
+tag multiplayer oracle activate cost
+def "Stand-in Gryph" oracle 376cbc85-2941-4d97-b031-bffff86550e7
+def "Stand-in Rider" oracle 5f9ef763-22aa-4d43-b084-ef02465b489c
+def "Stand-in Unnaming" oracle d6911456-42cb-4b23-a560-dc98784530f5
+
+[setup]
+card p1 battlefield "Stand-in Gryph" as @g
+card p1 battlefield "Stand-in Rider" as @d
+card p1 hand "Stand-in Unnaming" as @n
+mana p1 {1}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+toughness @g 1
+not-subtype @g Mount
+not-offered activate @g

@@ -6,6 +6,7 @@
 //! | `MoveCounters` of one counter, `kind: null` | `Effect::PickedCounter(Move)` | 122.5, 608.2d |
 //! | `DuplicateCounters` `One` from an object or player to itself ("choose a counter on it, put another of that kind on it") | `Effect::PickedCounter(Another)` | 122.1, 608.2d |
 //! | the same with `OneOfEachKind` ("for each kind of counter on it, another") | `AddCounters` or `PutPlayerCounters` of `EachKind`, one | 122.1 |
+//! | `DuplicateCounters` `OneMissing` from a battlefield set to one object | `ChoosePermanent`, then `PickedCounter(Missing)` | 122.1, 608.2d |
 //!
 //! | `RemoveCounters` `Count(UpTo(n) or AnyNumber)` from one object, or `AmongThem(AnyNumber)` from a set | `Effect::PickedCounters`, of the kind named or of any | 122.1, 107.1 |
 //! | `MoveCounters` of `AnyNumber`, from one object or a set, to one or a set | `Effect::PickedCounters` with `to` | 122.5, 107.1 |
@@ -20,8 +21,8 @@ use crate::lower::{Refusal, filter, kind};
 use gx_ir::effect::{
     Counter, CounterAct, CounterHolder, Effect, PickedCounter, PickedCounters, SharedCounters,
 };
-use gx_ir::filter::{ObjSet, PlayerSet};
-use gx_ir::value::Value as Num;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The effect of `act` on one counter, of a kind picked among those on `on`.
 pub(super) fn effect(on: CounterHolder, act: CounterAct) -> Effect {
@@ -87,6 +88,52 @@ pub(super) fn shared(a: &Value) -> Result<Effect, Refusal> {
         total: filter::number(field("amount"))?,
         always,
     })))
+}
+
+/// "Choose a counter on a permanent you control. Put a counter of that kind on target permanent if it doesn't
+/// have one" (`DuplicateCounters` `OneMissing`, CR 608.2d): the permanent whose counter it is, then its kind.
+/// `None` for any other operation.
+pub(in crate::lower) fn missing(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let a = args(op);
+    (kind(op) == Some("DuplicateCounters")
+        && a.get("copies").and_then(Value::str) == Some("OneMissing"))
+    .then(|| {
+        let copies = || shape("counter copies");
+        let (Some(from), Some(to)) = (a.get("from").and_then(|f| f.get("On")), a.get("to")) else {
+            return Err(copies());
+        };
+        if !null(a.get("kind")) || [from, to].iter().any(|v| kind(v) != Some("Objects")) {
+            return Err(copies());
+        }
+        let (
+            ObjSet::One(to),
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            },
+        ) = (set(args(to))?, set(args(from))?)
+        else {
+            return Err(copies());
+        };
+        let counted = Filter::Counters {
+            kind: super::ANY,
+            cmp: Cmp::Ge,
+            value: Num::Fixed(1),
+        };
+        let from = ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![counted, filter]),
+        };
+        Ok(vec![
+            Effect::ChoosePermanent(PlayerRef::You, from),
+            effect(
+                CounterHolder::Object(ObjRef::Picked(u8::MAX)),
+                CounterAct::Missing(to),
+            ),
+        ])
+    })
 }
 
 /// `DuplicateCounters` of one counter, or of one of each kind, of those on one object or player,

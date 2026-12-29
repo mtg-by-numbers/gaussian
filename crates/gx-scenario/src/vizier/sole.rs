@@ -3,8 +3,9 @@
 //! ([docs/compliance.md](../../../../docs/compliance.md#driving)).
 
 use super::Driver;
-use crate::dsl::{Arg, Verb};
-use crate::run::engine::{PendingChoice, ckind};
+use crate::dsl::{Arg, Expect, Seat, Verb, Zone};
+use crate::run::engine::{ObjectRead, PendingChoice, ckind};
+use crate::run::{Engine, Observed};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 
@@ -205,14 +206,51 @@ impl Driver<'_> {
         if *q == by || self.case.labels.len() != 2 {
             return Ok(false);
         }
-        let asked = self
-            .pending_choice()?
-            .is_some_and(|p| p.ckind == Some(ckind::WORD) && p.choices == [0, 1]);
+        let Some(p) = self.pending_choice()? else {
+            return self.opponent_already_chosen(by, *q);
+        };
+        self.auto_choice.asked_player = true;
+        let asked = p.ckind == Some(ckind::WORD) && p.choices == [0, 1];
         Ok(asked
             && self
                 .read()?
                 .decision
                 .is_some_and(|d| usize::from(d.0) == *q))
+    }
+
+    /// Whether the permanent the line is for came in since the last action that
+    /// is no answer and has recorded `q`, the only other player, as the one it
+    /// chose without the engine having asked (CR 614.12). Said once.
+    fn opponent_already_chosen(&mut self, by: usize, q: usize) -> Result<bool, Refusal> {
+        let Ok(seat) = u8::try_from(q) else {
+            return Ok(false);
+        };
+        let Act::Choose { of, .. } = &self.case.actions[self.at] else {
+            return Ok(false);
+        };
+        let Some(handle) = self.handles.get(of).cloned() else {
+            return Ok(false);
+        };
+        if self.auto_choice.asked_player || self.auto_choice.plus_one.contains_key(&handle) {
+            return Ok(false);
+        }
+        let read = self.read()?;
+        let slot = read.zones.iter().find_map(|z| {
+            let here = z.0 == Zone::Battlefield;
+            let mine = |o: &&ObjectRead| o.controller == by as u8 && o.handles.contains(&handle);
+            here.then(|| z.2.iter().find(mine))
+                .flatten()
+                .map(|o| o.slot)
+        });
+        let Some(slot) = slot.filter(|s| !self.auto_choice.consumed_slots.contains(s)) else {
+            return Ok(false);
+        };
+        let chose = Expect::ChosenPlayer(handle, Seat(seat));
+        let is = self.eng.observe(&chose) == Observed::Holds;
+        if is {
+            self.auto_choice.consumed_slots.push(slot);
+        }
+        Ok(is)
     }
 
     /// An empty list at a spell's or copy's new target: leaves the target

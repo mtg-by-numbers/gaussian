@@ -407,7 +407,7 @@ impl Exec<'_> {
         // CR 701.34a: counter id 0 of an `ADD_COUNTERS` is "one of each kind
         // the target already has" (proliferate), staged one row per kind.
         let every = id == 0 && (op == Opcode::AddCounters || scaled) && !entering;
-        if (id == 0 && !every) || id > 0xff || count > 0xFFFF || (scaled && o < SEAT_LIMIT) {
+        if (id == 0 && !every) || id > 0xff || count > 0xFFFF {
             return Err(ExecError::Operand { pc, op });
         }
         if count == 0 {
@@ -425,6 +425,8 @@ impl Exec<'_> {
         } else {
             K::RemoveCounters
         };
+        // CR 609.3, 122.1: of one kind no more come off than are there; a trigger may ask how many.
+        let off = op == Opcode::RemoveCounters && !every;
         let mut kinds = [0u8; 256];
         let mut held = 0usize;
         let ev = if o < SEAT_LIMIT {
@@ -437,36 +439,39 @@ impl Exec<'_> {
             if every {
                 held = super::counters::seat_kinds_on(g, usize::from(s), &mut kinds);
             }
+            let there = super::counters::seat_counter(g, usize::from(s), id as u8);
+            let n = if off { count.min(there) } else { count };
+            if n == 0 {
+                return Ok(());
+            }
+            let cw = u32::from(id) | n << 8;
             self.on_seat(Event::new(kind, 0).with_c(cw), s)
         } else {
-            match live_existing(g, o) {
-                Some(si) => {
-                    // CR 122.1: a counter is never put on or removed from an ability.
-                    if g.regions()
-                        .slots
-                        .get(si)
-                        .is_none_or(|s| s.stack_source != 0)
-                    {
-                        return Ok(());
-                    }
-                    if every {
-                        held = super::counters::kinds_on(g, si, &mut kinds);
-                    }
-                    let mut cw = cw;
-                    if op == Opcode::RemoveCounters && !every {
-                        // CR 609.3, 122.1: no more than are there; a trigger may ask how many.
-                        let there = super::counters::counters_on(g, si, id as u8);
-                        let more = gx_state::mutant::on("removed-counters-are-the-asked");
-                        let n = if more { count } else { count.min(there) };
-                        if n == 0 {
-                            return Ok(());
-                        }
-                        cw = u32::from(id) | n << 8;
-                    }
-                    self.by_controller(Event::new(kind, 0).with_a(o).with_c(cw))
-                }
-                None => return Ok(()),
+            let Some(si) = live_existing(g, o) else {
+                return Ok(());
+            };
+            // CR 122.1: a counter is never put on or removed from an ability.
+            if g.regions()
+                .slots
+                .get(si)
+                .is_none_or(|s| s.stack_source != 0)
+            {
+                return Ok(());
             }
+            if every {
+                held = super::counters::kinds_on(g, si, &mut kinds);
+            }
+            let mut cw = cw;
+            if off {
+                let there = super::counters::counters_on(g, si, id as u8);
+                let more = gx_state::mutant::on("removed-counters-are-the-asked");
+                let n = if more { count } else { count.min(there) };
+                if n == 0 {
+                    return Ok(());
+                }
+                cw = u32::from(id) | n << 8;
+            }
+            self.by_controller(Event::new(kind, 0).with_a(o).with_c(cw))
         };
         let each = every.then_some((kinds.get(..held).unwrap_or(&[]), count, scaled));
         self.stage_kinds(g, (ev, o), each, pc)
@@ -521,8 +526,13 @@ impl Exec<'_> {
         };
         for &k in kinds {
             let each = if scaled {
-                let si = live_existing(g, o).unwrap_or(0);
-                super::counters::counters_on(g, si, k).saturating_mul(count)
+                let has = if o < SEAT_LIMIT {
+                    super::counters::seat_counter(g, o as usize, k)
+                } else {
+                    let si = live_existing(g, o).unwrap_or(0);
+                    super::counters::counters_on(g, si, k)
+                };
+                has.saturating_mul(count)
             } else {
                 count
             };

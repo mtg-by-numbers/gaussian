@@ -47,6 +47,8 @@ group! {
     /// A player given a permanent they control until end of turn gets no second
     /// effect, so it goes back when the turn ends (wrong, CR 611.2a, 613.7a).
     GainedAgainByItsControllerIsNothing,
+    /// An act that can't be done is offered, or counts as done (wrong, CR 118.3, 118.12, 608.2d).
+    ActAlwaysPossible,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -74,6 +76,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-put-a-stun-counter-declined-puts-none",
             "a-real-may-choose-a-colour-declined-gives-nothing",
             "a-real-may-choose-a-colour-of-another-seat-asks-only-its-controller",
+            "a-real-golem-sleeps-on-when-its-price-was-refused",
+            "a-real-opponent-who-draws-nothing-lets-the-spirit-grow",
         ],
     ),
     (
@@ -95,6 +99,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-opponent-may-have-you-draw-no-loses-life",
             "a-real-may-pick-a-milled-land-declined-gets-a-counter",
             "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
+            "a-real-opponent-who-draws-nothing-lets-the-spirit-grow",
+            "a-real-permanent-tapped-in-response-cannot-be-tapped-for-the-price",
         ],
     ),
     (
@@ -122,6 +128,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-counter-unless-its-controller-discards-their-hand-yes-discards-and-keeps-it",
             "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
             "a-real-target-opponent-may-have-you-create-tokens-yes-makes-two-and-no-counters",
+            "a-real-opponent-draws-four-or-the-spirit-grows",
+            "a-real-wizard-taxes-the-player-who-drew-one-more",
         ],
     ),
     (
@@ -171,6 +179,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::GainedAgainByItsControllerIsNothing,
         &["613.1b"],
         &["a-player-given-what-they-hold-until-end-of-turn-keeps-it"],
+    ),
+    (
+        M::ActAlwaysPossible,
+        &["118.12"],
+        &[
+            "a-real-return-costs-as-many-counters-as-the-mana-value",
+            "a-real-elemental-heals-nobody-when-no-counter-comes-off",
+            "a-real-automaton-with-one-counter-around-asks-nothing",
+        ],
     ),
 ];
 
@@ -223,6 +240,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::GainedAgainByItsControllerIsNothing,
         "gx-compile::routine::seam::gain_control",
     ),
+    (M::ActAlwaysPossible, "gx-compile::routine::flow::may"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -243,5 +261,6 @@ pub const fn toggle(m: M) -> &'static str {
             "pay-by-doing-gain-control-runs-when-unchanged"
         }
         M::GainedAgainByItsControllerIsNothing => "gained-again-by-its-controller-is-nothing",
+        M::ActAlwaysPossible => "act-always-possible",
     }
 }

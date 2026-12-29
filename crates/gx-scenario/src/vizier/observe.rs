@@ -12,7 +12,7 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::obs::{Object, Obs, Player};
 
 /// Card type names in 02-signature bit order (CR 205.2a).
-const TYPES: [&str; 15] = [
+pub(super) const TYPES: [&str; 15] = [
     "Artifact",
     "Battle",
     "Conspiracy",

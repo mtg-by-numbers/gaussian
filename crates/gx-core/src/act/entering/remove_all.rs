@@ -538,12 +538,10 @@ fn apply_part(
 ) -> bool {
     match part.op {
         Op::Control => {
-            let seat = match (part.arg, part.from_regs, regs) {
-                (_, true, Some([s, ..])) => s as u8,
-                (Part::EFFECT_CONTROLLER, _, _) => you,
-                (a, _, _) => a as u8,
-            };
-            if left & seat_bit(seat) == 0 {
+            // "The monarch" is asked of what a permanent is attached to alone, which nothing entering is.
+            if let Some(seat) = part.control_seat(you, regs)
+                && left & seat_bit(seat) == 0
+            {
                 ent.ctl = seat;
                 set_field(&mut ent.sig, pf::sig::CTL, 8, u64::from(seat_bit(seat)));
             }

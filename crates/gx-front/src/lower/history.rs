@@ -41,7 +41,7 @@ use super::filter::{comparison, filter, number as amount, player_set};
 use super::lanes::Answer;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::arith::{Expr, History, Turns, WatchEdge};
+use gx_ir::arith::{Expr, History, Together, Turns, WatchEdge};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -70,6 +70,9 @@ fn history(v: &Value) -> Option<&Value> {
 /// An `EventHistory` as an amount: a turn's tally, else the one count of a whole game.
 pub(super) fn number(v: &Value) -> Answer<Num> {
     let h = history(v)?;
+    if let Some(read) = together(h) {
+        return Some(read.map(|e| expr(misread(e))));
+    }
     let Some(read) = tally(h) else {
         return Some(commander_casts(h, at(h, "event").get("Filtered")?).map(expr));
     };
@@ -84,6 +87,44 @@ pub(super) fn number(v: &Value) -> Answer<Num> {
 
 fn expr(e: Expr) -> Num {
     Num::Expr(Box::new(e))
+}
+
+/// What "the spells you've cast this turn" come to together (CR 601.2i), where the measure of `h` is not
+/// their number: their total or greatest mana value, or their card types.
+fn together(h: &Value) -> Answer<Expr> {
+    let measure = at(h, "measure");
+    let p = at(h, "event").get("Spell")?;
+    let rest = cast_by_you(at(p, "spells")).filter(|_| measure.str().is_none())?;
+    let read = || {
+        is(p, "event", "Cast", "history event")?;
+        is(h, "window", "ThisTurn", "history window")?;
+        if players(at(p, "players"))? != PlayerSet::All {
+            return Err(shape("history players"));
+        }
+        let value = measure.get("Property").and_then(Value::arr);
+        let what = match value.map(|v| [v.first(), v.get(1)].map(|x| x.and_then(Value::str))) {
+            Some([Some("ManaValue"), Some("Sum")]) => Together::TotalValue,
+            Some([Some("ManaValue"), Some("Maximum")]) => Together::GreatestValue,
+            None if at(measure, "Distinct").str() == Some("CardTypes") => Together::CardTypes,
+            _ => return Err(shape("history measure")),
+        };
+        Ok(Expr::Watched {
+            edge: WatchEdge::CastOf(what),
+            filter: Box::new(all(&rest)?),
+        })
+    };
+    Some(read())
+}
+
+/// What else is said of the spells `o`, where one clause says that you cast them (CR 601.2a).
+fn cast_by_you(o: &Value) -> Option<Vec<&Value>> {
+    let parts = match kind(o) {
+        Some("AllOf") => args(o).arr()?,
+        _ => std::slice::from_ref(o),
+    };
+    let (mine, rest): (Vec<_>, Vec<_>) =
+        (parts.iter()).partition(|f| super::cast_filter::cast_by_you(f));
+    (mine.len() == 1).then_some(rest)
 }
 
 /// The casts of a commander from the command zone by the ability's controller this game
@@ -507,6 +548,9 @@ fn by(edge: WatchEdge, p: &Value, of: &str) -> Result<Expr, Refusal> {
     }
     // CR 601.2a, 112.2: whoever cast it, its caster's hand is the hand of the one asking.
     let cast = edge == WatchEdge::Cast;
+    if let Some(rest) = cast_by_you(of).filter(|_| cast && who == PlayerSet::All) {
+        return count(edge, YOU, all(&rest)?);
+    }
     let f = super::cast_filter::with_caster_is_you(cast, || filter(of))?;
     if who != YOU && super::players::holds_word(of, "AbilityController") {
         return Err(shape("history of others names you"));
@@ -1078,13 +1122,16 @@ pub(super) fn nth_cast(a: &Value) -> Result<Filter, Refusal> {
     Ok(Filter::NthCast(Box::new(filter(at(a, "spells"))?), n))
 }
 
-/// The condition of a held play permission (#4402, CR 611.2a, 508.1a): "during any turn you attacked
-/// with a [filter]", one or more of this turn's declared attackers.
+/// The condition of a held play permission (CR 611.2a). Of what happened this turn it may ask one thing
+/// (#4402, CR 508.1a): "during any turn you attacked with a [filter]", one or more declared attackers.
 pub(super) fn held(c: &Value) -> Result<Cond, Refusal> {
-    match super::flow::condition(c) {
-        Ok(c @ Cond::Compare(..)) if attacked(&c) => Ok(c),
-        _ => Err(shape("impulse permission")),
+    let c = super::flow::condition(c)?;
+    let watched =
+        matches!(&c, Cond::Compare(Num::Expr(e), ..) if matches!(**e, Expr::Watched { .. }));
+    if watched && !attacked(&c) {
+        return Err(shape("permission in a turn something happened"));
     }
+    Ok(c)
 }
 
 fn attacked(c: &Cond) -> bool {

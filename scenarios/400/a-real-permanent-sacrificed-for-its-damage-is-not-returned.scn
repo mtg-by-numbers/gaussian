@@ -1,0 +1,50 @@
+# A creature sacrificed for its own damage left before the damage was dealt: the card in the graveyard is a
+# new object that the trigger can't find (CR 400.7). One that is still there is returned.
+# Real Oracle cards:
+# - Card T (35426427-4268-4c8f-9fe1-270f2ce43d97): an enchantment that returns a permanent that damages you to its owner's hand.
+# - Card S (7efd5d62-6da2-428a-98e3-5b842f668656): a creature, sacrifice it: 1 damage to any target.
+# - Card W (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a creature, {T}: 1 damage to any target.
+scenario a-real-permanent-sacrificed-for-its-damage-is-not-returned
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag trigger damage sacrifice oracle
+def "Card T" oracle 35426427-4268-4c8f-9fe1-270f2ce43d97
+def "Card S" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card W" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card T" as @t
+card p2 battlefield "Card S" as @s
+card p2 battlefield "Card W" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @s target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 19
+events TriggerPend 1
+
+[actions]
+p2 pass-to p2 empty
+
+[expect]
+zone @s graveyard
+
+[actions]
+p2 activate @w target p1
+p2 pass
+p1 pass
+p2 pass-to p2 empty
+
+[expect]
+life p1 18
+events TriggerPend 2
+zone @w hand

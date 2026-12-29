@@ -155,7 +155,7 @@ pub use protect::{
 mod rules;
 pub use rules::{
     attack_player, block_reqs, cant_activate, cant_activate_of, cant_untap, combat_damage,
-    crew_bonus, ignore_defender, toughness_damage,
+    ignore_defender, toughness_damage,
 };
 pub(crate) mod scope;
 pub mod shared;
@@ -164,7 +164,7 @@ pub mod shared;
 pub use scope::count::count_passes;
 pub use scope::entered;
 pub(crate) mod seed;
-pub use seed::{WIDE, board_reads_hand_or_stack, hand_stack_writes};
+pub use seed::{WIDE, board_reads_hand_or_stack, board_reads_zone, hand_stack_writes};
 mod subtype;
 mod trace;
 pub mod values;

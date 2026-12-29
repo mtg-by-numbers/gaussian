@@ -73,16 +73,21 @@ fn base_size(prog: &dyn Program, e: &ChEntry, given: Given<'_>) -> (i16, i16) {
     })
 }
 
+/// Whether the object of `e` lost all its abilities (CR 613.1f).
+pub(super) fn lost_all(e: &ChEntry) -> bool {
+    // Engine point: an object keeps what it lost.
+    e.flags & ch_flag::LOST_ALL != 0 && !gx_state::mutant::on("abilities-now-keep-the-lost")
+}
+
 /// The [`printed::NOW`] bits of the object of `e`.
 #[cold]
 #[inline(never)]
 fn now(prog: &dyn Program, e: &ChEntry, given: Given<'_>) -> u8 {
     let mut m = 0;
     let face = copy_val::face(e.copy);
-    // Wrong engines: an object keeps what it lost, or has only what it prints.
-    let keeps = gx_state::mutant::on("abilities-now-keep-the-lost");
+    // Wrong engine: an object has only what it prints.
     let printed_only = gx_state::mutant::on("abilities-now-printed-only");
-    if face & copy_val::PROFILE == 0 && (e.flags & ch_flag::LOST_ALL == 0 || keeps) {
+    if face & copy_val::PROFILE == 0 && !lost_all(e) {
         let card = copy_val::card(e.copy);
         let of = (card, super::printed_face(prog, card, face));
         // CR 305.6: what the face prints for a basic land type goes with the type.

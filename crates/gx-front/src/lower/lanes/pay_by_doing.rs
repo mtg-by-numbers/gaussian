@@ -111,7 +111,7 @@ pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// Whether `v` holds a node of kind `k` anywhere.
-pub(super) fn holds(v: &Value, k: &str) -> bool {
+pub(in crate::lower) fn holds(v: &Value, k: &str) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
         Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
@@ -130,7 +130,7 @@ fn node(k: &str, a: Value) -> Value {
     o(if a.is_null() { vec![kv] } else { vec![kv, ("args", a)] })
 }
 
-pub(super) fn instrs(b: &Value) -> &[Value] {
+pub(in crate::lower) fn instrs(b: &Value) -> &[Value] {
     field(b, "instructions").arr().unwrap_or(&[])
 }
 
@@ -746,6 +746,11 @@ fn lower_gain_control(
 /// The effects of the pair at `at` in `ins` and the instructions it took, or
 /// `None` for any other shape (`ability::instructions`).
 pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    read(ins, at).or_else(|| crate::lower::pay::act(ins, at).map(|res| (2, res)))
+}
+
+/// [`pair`] of the actions this lane reads as they stand.
+fn read(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     if let Some((body, declined)) = milled_mandatory_pair(ins, at) {
         return Some((2, lower_milled_mandatory(ins, at, body, declined)));
     }

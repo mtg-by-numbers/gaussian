@@ -322,7 +322,11 @@ impl Reader<'_> {
                     n: *n,
                 },
                 v => match (self.target(std::slice::from_ref(v)), v) {
-                    (Ok(value), _) => Act::Choose { by, value },
+                    (Ok(value), _) => Act::Choose {
+                        by,
+                        of: of.clone(),
+                        value,
+                    },
                     (Err(_), Tok::Word(w)) => Act::ChooseWord {
                         by,
                         of: of.clone(),

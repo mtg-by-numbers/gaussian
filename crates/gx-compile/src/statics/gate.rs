@@ -40,6 +40,7 @@ pub(super) fn late(op: Op) -> bool {
     !matches!(
         op,
         Op::Control
+            | Op::MonarchControls
             | Op::SetName(_)
             | Op::AddTypes(_)
             | Op::SetTypes(_)

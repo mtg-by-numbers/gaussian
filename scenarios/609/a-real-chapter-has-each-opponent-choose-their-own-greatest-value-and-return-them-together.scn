@@ -4,9 +4,9 @@
 # 67d29e56-9ca8-46bc-9ee0-20184e867ce4). The opponents choose for themselves in
 # turn order: the first has two tied greatest creatures and picks one, the
 # second has one, the third has none; a smaller creature, and the caster's own
-# larger one, stay (CR 608.2d, 101.4, 609.1).
+# larger one, stay (CR 608.2d, 101.4, 609.1). The second sees what the first chose (CR 101.4b).
 scenario a-real-chapter-has-each-opponent-choose-their-own-greatest-value-and-return-them-together
-cites 609.1
+cites 609.1 101.4b
 source cr-rule 609.1
 seats 4
 format commander
@@ -48,6 +48,7 @@ p4 pass
 
 [expect]
 decision p2 choose
+picked
 offered choose @tied1
 offered choose @tied2
 not-offered choose @small
@@ -57,6 +58,7 @@ p2 choose @tied1
 
 [expect]
 decision p3 choose
+picked @tied1
 offered choose @big
 not-offered choose @spare
 

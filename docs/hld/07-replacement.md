@@ -523,6 +523,9 @@ word code `COUNT_CHOSEN_PLAYER`: the count that player would make as "you"), a d
 made after the entry has no choice (CR 607.5a). A face that names the chosen player and chooses none as it
 enters is refused.
 
+The player an Aura is attached to (CR 303.4b) is a player relation of an entry too (`PLAYER_ENCHANTED`), read from the
+Aura's host when the event happens, so it follows a move and finds nobody once the Aura is attached to no player.
+
 A type chosen that way can switch on another permanent's "enters with an additional counter" (CR 616.1f;
 `gx-core::act::entering::retype`). Such a type is asked before phase 1, like read ahead (operand `c` of its
 mark is 1), after the other early choices of its player: the counters are an event inside the entering, so what applies to them comes after the choice

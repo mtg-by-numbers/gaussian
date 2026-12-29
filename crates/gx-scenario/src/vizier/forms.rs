@@ -34,7 +34,7 @@ impl Driver<'_> {
     /// `false` leaves it to the ordinary answer.
     pub(super) fn answer_form(&mut self, a: &Act) -> Result<bool, Refusal> {
         match a {
-            Act::Choose { by, value } => {
+            Act::Choose { by, value, .. } => {
                 Ok(self.named_defender(*by, value)? || self.named_top_card(*by, value)?)
             }
             Act::ChooseMany {

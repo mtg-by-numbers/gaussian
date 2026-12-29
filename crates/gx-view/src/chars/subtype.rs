@@ -586,7 +586,44 @@ pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
 // printed kinds fills these too, since the two atoms share one need bit.
 
 /// The [`family`] bits of the face `(card, face)` has, of a card or a spell with that face up.
-pub fn families(prog: &dyn Program, card: u16, face: u8) -> u8 {
+pub fn families(prog: &dyn Program, card: u16, face: u8) -> u16 {
+    u16::from(low_families(prog, card, face)) | late_families(prog, card, face)
+}
+
+/// Warp and disturb: a casting record of the face says it (CR 702.185a, 702.146a).
+fn late_families(prog: &dyn Program, card: u16, face: u8) -> u16 {
+    let mut out = 0;
+    let rider = prog.alt_rider(card, face);
+    // Engine point: any rider of an alternative cost is read as warp's.
+    if rider == gx_prog::casting::rider::WARP
+        || (rider != 0 && gx_state::mutant::on("any-rider-reads-as-warp"))
+    {
+        out |= family::WARP;
+    }
+    for c in super::level::casting_active(prog, card, face) {
+        // Engine point: every cast from a graveyard is read as disturb.
+        if c.disturb() || (c.yard_cost() && gx_state::mutant::on("yard-cost-reads-as-disturb")) {
+            out |= family::DISTURB;
+        }
+    }
+    out
+}
+
+/// The families among the keyword bits `kws`.
+fn keyword_families(kws: u64) -> u8 {
+    [
+        (family::UNEARTH, kw::UNEARTH),
+        (family::MORPH, kw::MORPH),
+        (family::SUSPEND, kw::SUSPEND),
+        (family::KICKER, kw::KICKER),
+    ]
+    .iter()
+    .filter(|(_, mask)| kws & mask != 0)
+    .fold(0, |m, (bit, _)| m | bit)
+}
+
+/// The [`family`] bits of the first byte.
+fn low_families(prog: &dyn Program, card: u16, face: u8) -> u8 {
     let mut out = 0;
     // CR 702.51a: a record that taps creatures to pay.
     if super::level::casting_active(prog, card, face)
@@ -596,17 +633,7 @@ pub fn families(prog: &dyn Program, card: u16, face: u8) -> u8 {
     }
     // CR 702.84a, 702.37a, 702.62a, 702.33a: the keyword the face itself has (its
     // signature bit, carried by the copy value in every zone).
-    let kws = prog.face(card, face).keywords;
-    for (bit, mask) in [
-        (family::UNEARTH, kw::UNEARTH),
-        (family::MORPH, kw::MORPH),
-        (family::SUSPEND, kw::SUSPEND),
-        (family::KICKER, kw::KICKER),
-    ] {
-        if kws & mask != 0 {
-            out |= bit;
-        }
-    }
+    out |= keyword_families(prog.face(card, face).keywords);
     // CR 107.3: {X} in the mana cost. CR 716.1: the card has an Adventure, whichever of its
     // two sets of characteristics the object has now.
     if prog.spell(card, face).is_some_and(|s| s.x > 0) {
@@ -677,13 +704,21 @@ pub fn fill_family(
     super::abilities::fill(c, f, prog, e, super::abilities::Given::Pool(spill));
     if f.reads_family() && !gx_state::mutant::on("family-filter-reads-nothing") {
         let face = copy_val::face(e.copy);
+        // CR 113.10, 613.1f: a keyword it has now, whether printed or given.
+        let mut of = u16::from(keyword_families(super::keywords(e)));
         if face & copy_val::PROFILE == 0 {
             let card = copy_val::card(e.copy);
-            c.family = families(prog, card, super::printed_face(prog, card, face));
+            let printed = families(prog, card, super::printed_face(prog, card, face));
+            // CR 613.1f: an object that lost its abilities keeps none of these but {X} in its cost
+            // and its Adventure, which are no abilities.
+            let lost = super::abilities::lost_all(e);
+            let kept = u16::from(family::HAS_X | family::ADVENTURE);
+            of |= if lost { printed & kept } else { printed };
         }
+        c.family = f.family_byte(of);
         // CR 702.34a: a card given flashback has it.
         if e.granted != 0 && super::granted::flashback(prog, spill, e) {
-            c.family |= family::FLASHBACK;
+            c.family |= f.family_byte(u16::from(family::FLASHBACK));
         }
     }
 }

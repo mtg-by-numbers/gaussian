@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `tapped` | `tapped`, which the token's face or the copy itself holds | 614.1d |
 //! | `states` of one `AttachedTo` | `EnterState::AttachedTo(host)` | 303.4f, 303.7 |
+//! | `states` of one `AttachedToPlayer` that names a target | `EnterState::AttachedToPlayer(player)` | 303.4f, 702.5d |
 //! | one `Attacking` naming no player | `EnterState::Attacking(None)`: each token's controller chooses | 508.4 |
 //! | one `Attacking` naming the loop's player, the event's or the source's defending player | `EnterState::Attacking(Some(p))` | 508.4, 603.2, 608.2c |
 //! | the same "or a planeswalker they control" | `EnterState::AttackingOrWalker(p)` | 508.4, 508.7 |
@@ -47,7 +48,10 @@ impl Entry {
 
     /// Whether the tokens are in the combat as they enter.
     pub const fn fights(self) -> bool {
-        !matches!(self.state, None | Some(EnterState::AttachedTo(_)))
+        !matches!(
+            self.state,
+            None | Some(EnterState::AttachedTo(_) | EnterState::AttachedToPlayer(_))
+        )
     }
 }
 
@@ -130,6 +134,10 @@ pub(super) fn read(a: &Value) -> Result<Entry, Refusal> {
 fn state(s: &Value) -> Result<EnterState, Refusal> {
     match s.obj() {
         Some([(k, h)]) if k == "AttachedTo" => obj_ref(h).map(EnterState::AttachedTo),
+        Some([(k, p)]) if k == "AttachedToPlayer" => match player_ref(p)? {
+            p @ PlayerRef::Target(_) => Ok(EnterState::AttachedToPlayer(p)),
+            _ => Err(refuse()),
+        },
         Some([(k, x)]) if k == "Attacking" && x.obj().is_some() => {
             Ok(match defender_or_walker(x)? {
                 (Some(p), true) => EnterState::AttackingOrWalker(p),

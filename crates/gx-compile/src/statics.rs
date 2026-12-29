@@ -104,6 +104,8 @@ pub enum Op {
     RemoveKeywords(u64),
     /// Layer 2: the effect's controller controls it (CR 613.1b).
     Control,
+    /// Layer 2: the monarch controls it (CR 613.1b, 726.5).
+    MonarchControls,
     /// Rules effects, after the layers (CR 613.11): the rule bits
     /// ([`crate::rule`]) the object gets.
     Rule(u16),
@@ -1024,7 +1026,10 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         Change::LoseKeyword(k) => Op::RemoveKeywords(lost_keyword_bits(k)?),
         Change::CantHaveKeyword(k) => Op::RemoveKeywords(barred_keyword_bits(k)?),
         Change::Control if sc.attached => Op::Control,
-        Change::Control => return Err("engine:static control scope".to_owned()),
+        Change::MonarchControls if sc.attached => Op::MonarchControls,
+        Change::Control | Change::MonarchControls => {
+            return Err("engine:static control scope".to_owned());
+        }
         Change::Times { power, toughness } if (power, toughness) == (2, 2) => Op::Double,
         // A flash grant's subject is a seat too (CR 601.3e); seam M1-IR2's
         // two changes (M1S-4, M1L-22) are built by their lanes. A layer-1a

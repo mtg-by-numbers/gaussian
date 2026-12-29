@@ -133,8 +133,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EachKindDoublesFirstOnly,
-        &["122.1a"],
+        &["122.1a", "122.1i"],
         &[
+            "a-real-sorcery-takes-every-counter-off-each-opponent",
             "doubling-each-kind-of-counter-on-a-target",
             "doubling-each-kind-on-two-targets-reads-each-number-first",
             "removing-all-counters-takes-every-kind-off-the-target",

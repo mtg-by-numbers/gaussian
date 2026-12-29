@@ -22,7 +22,7 @@ use gx_view::derive::{Buffer, Program};
 
 use super::Unit;
 
-mod alone;
+pub(super) mod alone;
 mod attack_where;
 mod by_kind;
 pub(super) mod company;

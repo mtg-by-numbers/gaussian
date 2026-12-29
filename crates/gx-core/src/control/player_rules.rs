@@ -833,23 +833,80 @@ pub(in crate::control) fn cant_crew<G: EmitStore + ?Sized>(
         && !gx_state::mutant::on("crew-ban-unread")
 }
 
-/// Whether the toughness of the object in slot `si` counts for its power as it is tapped for `cost`, a
-/// [`player_rule::by_toughness`] (CR 702.122a, 702.171a). The caller has pulled `chars` and asked
-/// [`may_ban`].
-#[cold]
-#[inline(never)]
-pub(in crate::control) fn taps_by_toughness<G: EmitStore + ?Sized>(
+/// The layer-7 power of the object in slot `si`, or its toughness where a rule says so, counters and pumps
+/// included (CR 613.4c), as a leg of kind `kind` sums it; 0 for an object with no power (CR 208.5). An
+/// object that crews or saddles as though its power were greater adds that to either number (CR 609.4,
+/// 702.122a, 702.171a); a cost of total power that is neither's takes no such rule, nor does one of a
+/// permanent in slot `host` that is no Vehicle or no Mount. The caller has pulled `chars`.
+pub fn tapped_power<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &G,
     v: &View<'_>,
-    (si, cost): (usize, u8),
+    (si, host, kind): (usize, usize, u8),
+) -> i64 {
+    use player_rule::taps_as::{GREATER, MORE, cost};
+    let cost = cost(kind);
+    let ruled = cost != 0 && may_ban(prog);
+    let own = if ruled && taps_as(prog, g, v, (si, host), cost) {
+        chars::toughness(v, si)
+    } else {
+        chars::power(v, si)
+    };
+    let greater = ruled && taps_as(prog, g, v, (si, host), cost | GREATER);
+    i64::from(own.unwrap_or(0)) + if greater { MORE } else { 0 }
+}
+
+/// Whether a rule says of the object in slot `si` what `how`, a cost of [`player_rule::taps_as`], says as it
+/// is tapped for that cost (CR 702.122a, 702.171a): that its toughness counts for its power, or, with
+/// `GREATER`, that it is as though the power were greater (CR 609.4). Such a rule names what is crewed or
+/// saddled so: the permanent in slot `host` has to be that. The caller has pulled `chars` and asked
+/// [`may_ban`].
+#[cold]
+#[inline(never)]
+fn taps_as<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    (si, host): (usize, usize),
+    how: u8,
 ) -> bool {
-    let kind = player_rule::kind::TAPS_BY_TOUGHNESS;
+    use gx_state::mutant;
+    use player_rule::taps_as::{CREW, GREATER, SADDLE};
+    let kind = player_rule::kind::TAPS_AS;
+    let (cost, greater) = (how & (CREW | SADDLE), how & GREATER);
     // Engine points: wrong, the rule is not read (CR 702.122a), or of one cost serves the other too.
-    let either = gx_state::mutant::on("tap-by-toughness-for-either-cost");
+    let (unread, either) = if greater == 0 {
+        (
+            mutant::on("tap-by-toughness-unread"),
+            mutant::on("tap-by-toughness-for-either-cost"),
+        )
+    } else {
+        (
+            mutant::on("crew-bonus-ignored"),
+            mutant::on("tap-bonus-for-either-cost"),
+        )
+    };
+    let says = |n: u8| n & GREATER == greater && (n & cost != 0 || either);
+    // Engine point (CR 609.4): wrong, a rule of crewing Vehicles or saddling Mounts counts for whatever has
+    // the ability.
+    let any = mutant::on("tap-rule-for-any-host");
+    let whom = chars::get(v, host).zip(g.regions_ref().slots.get(host).copied());
+    let serves = |r: &PlayerRule, (card, face), cx: &gx_prog::filter::FilterCx| {
+        let row = prog.repl_cond(card, face, player_rule::taps_as::host(r.n));
+        any || whom.zip(row).is_some_and(|((e, slot), (c, _))| {
+            let o = ObjRef {
+                slot: host as u16,
+                incarnation: slot.incarnation,
+            };
+            let of = chars::candidate(prog, &e, o.to_u32(), &c.filter, Some(&slot));
+            gx_prog::filter::test(&c.filter, &of, cx)
+        })
+    };
     ban_now(prog, g, v)
-        && names_walk(prog, g, v, kind, si, |r, _, _| r.n & cost != 0 || either)
-        && !gx_state::mutant::on("tap-by-toughness-unread")
+        && names_walk(prog, g, v, kind, si, |r, at, cx| {
+            says(r.n) && serves(r, at, cx)
+        })
+        && !unread
 }
 
 /// How the filter of rule `r` of the permanent `source` reads an object: `you` controls that permanent.

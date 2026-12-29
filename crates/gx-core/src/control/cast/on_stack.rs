@@ -4,12 +4,13 @@
 //! The target decision of a cast is posed after the card has moved to the stack
 //! (601.2a), so a candidate is judged there: a creature whose power is the size
 //! of its controller's hand has one card less when that card is the spell. A
-//! listing that judged the card in the hand listed a cast whose only target
-//! stopped being legal, and its target decision had no options. When the
-//! committed board reads a hand or the stack ([`board_reads_hand_or_stack`]) the
+//! listing that judged the card where it lies listed a cast whose only target
+//! stopped being legal, and its target decision had no options; and it left out one
+//! whose target is legal only then. When the board reads the zone that the card leaves,
+//! a hand, a graveyard, exile or a library, or the stack ([`moves_targets`]), the
 //! listing therefore puts the card on the stack under an undo mark, asks the
-//! target test there and takes it back, the way a cast that is not made does
-//! (601.2e, 734.1); a board that reads neither pays one test.
+//! target test there and takes it back ([`judged`]), the way a cast that is not made does
+//! (601.2e, 734.1); a card in a hand on a board that reads neither pays one test.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -20,6 +21,7 @@ use gx_state::event::emit::open_mark;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
+use gx_state::zone::{self, ZoneKind};
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, GameStore, StepError};
@@ -128,47 +130,77 @@ pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     })
 }
 
-/// Whether `spell`, the card in `slot` of a hand and cast as `face` by `seat`,
-/// still has a legal candidate for each target with the card on the stack
-/// (CR 601.2c). `skip` is the alt-branch targets left out. True when nothing
-/// there can differ (every target a player, or a board that reads neither a hand
-/// nor the stack) and when no undo mark can be opened.
-pub(super) fn judged<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const CASTING: bool,
->(
+/// Whether the move of the card in `slot` to the stack can change which targets `spell` has, cast by `seat` from where
+/// the card is now (CR 601.2a, 601.2c): the board counts or reads the zone that the card leaves or the stack, or a
+/// target is measured by a number that can. False for a spell whose targets are players, and for a card on the stack.
+#[inline]
+pub(super) fn moves_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
-    (slot, seat, face): (u16, u8, u8),
-    skip: u8,
+    (slot, seat): (u16, u8),
 ) -> Result<bool, StepError> {
-    // Engine point (CR 601.2c, wrong): the card is judged where it is, in the hand.
+    if spell.targets.is_empty() {
+        return Ok(false);
+    }
+    let zone = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
+    if zone == Some(zone::hand(usize::from(seat))) && !cx.env.reads_hand_stack && !measured(spell) {
+        return Ok(false);
+    }
+    moves_slow(cx, spell, (slot, zone))
+}
+
+/// Whether a target of `spell` is measured by a number that the game counts.
+#[inline]
+fn measured(spell: &Spell<'_>) -> bool {
+    (spell.targets.iter()).any(|t| t.filter.needs & needs::OPERANDS != 0)
+}
+
+/// [`moves_targets`] out of line, for the card in `slot` of `zone`.
+#[cold]
+#[inline(never)]
+fn moves_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (slot, zone): (u16, Option<u8>),
+) -> Result<bool, StepError> {
+    // Engine point (CR 601.2c, wrong): the targets are judged with the card where it lies.
     if candidates::seats_only(spell) || gx_state::mutant::on("listing-judges-targets-in-hand") {
-        return Ok(true);
+        return Ok(false);
     }
-    // The listing also asks the test with the card in the hand, and refuses a
-    // cast that fails it (`castable::printed`): the stack's answer decides only
-    // a cast that passes it, so one that fails it is not tried (CR 601.2c).
-    let skip = if CASTING { skip } else { 0 };
-    let in_hand = candidates::feasible_at_some_x(cx, spell, slot, seat, skip)?;
-    if !in_hand {
-        return Ok(true);
-    }
-    let Some((h, moved)) = put(cx, (slot, seat), (spell.routine, face)) else {
-        return Ok(true);
+    let n = cx.layout_seats();
+    let (Some(zone), Some(s)) = (zone, cx.g.regions().slots.get(usize::from(slot))) else {
+        return Ok(false);
     };
-    let ok = moved.and_then(|moved| {
-        if !moved {
-            Ok(true)
-        } else {
-            candidates::feasible_at_some_x(cx, spell, slot, seat, skip)
+    let owner = s.owner();
+    match zone::kind(zone, n) {
+        ZoneKind::Stack => Ok(false),
+        _ if measured(spell) => Ok(true),
+        ZoneKind::Hand | ZoneKind::Command => Ok(board_reads(cx)? && differs(cx, owner, spell)),
+        // A graveyard, exile or a library is left by few cards that are cast: the entries are asked each time.
+        _ => {
+            if board_reads(cx)? {
+                return Ok(true);
+            }
+            let (f, prog, v) = (cx.g.facts(), cx.env.derive.prog, cx.d.view());
+            Ok(gx_view::chars::board_reads_zone(&f, prog, &v, zone))
         }
-    });
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
-    ok
+    }
+}
+
+/// What `test` says of the targets of the spell that `seat` casts with face `face` of the card in `slot`: with the card
+/// on the stack when `there` ([`moves_targets`]), as it is when they are chosen (CR 601.2a, 601.2c), and where it lies
+/// when that says the same, or no undo mark can be opened. Every listing asks for targets through this.
+#[inline]
+pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    there: bool,
+    at: (u16, u8, u8),
+    mut test: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>) -> Result<bool, StepError>,
+) -> Result<bool, StepError> {
+    if there && let Some(said) = with(cx, at, &mut test)? {
+        return said;
+    }
+    test(cx)
 }
 
 /// Opens an undo mark and puts the card in `slot` on the stack there as

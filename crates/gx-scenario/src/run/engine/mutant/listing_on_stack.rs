@@ -3,8 +3,8 @@
 
 group! {
     ListingOnStack;
-    /// The listing judges the targets with the card still in the hand, so a cast whose only
-    /// target stops being legal when the card leaves it is listed.
+    /// The listing judges the targets with the card where it lies, so a cast whose only
+    /// target stops being legal when the card leaves is listed, and one whose target is legal only then is not.
     ListingJudgesTargetsInHand,
 }
 
@@ -19,6 +19,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &[
         "a-spell-is-listed-for-the-targets-it-has-on-the-stack",
         "a-spell-is-not-listed-for-a-size-that-an-exiled-card-takes-from-the-hand-it-leaves",
+        "a-real-spell-in-a-graveyard-is-not-offered-for-a-target-that-counts-that-very-card",
+        "a-real-spell-in-exile-is-not-offered-for-a-target-that-counts-that-very-card",
+        "a-real-spell-in-hand-is-not-offered-for-a-target-that-counts-that-very-card",
+        "a-real-spell-in-a-graveyard-is-offered-for-a-target-that-shrinks-as-it-is-cast",
+        "a-real-spell-in-exile-is-offered-for-a-target-that-shrinks-as-it-is-cast",
+        "a-real-spell-in-hand-is-offered-for-a-target-that-grows-as-it-is-cast",
+        "a-real-spell-in-hand-is-offered-for-a-target-that-shrinks-as-it-is-cast",
     ],
 )];
 pub const HOMES: &[(M, &str)] = &[(

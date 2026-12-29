@@ -1,0 +1,203 @@
+# CR 506.5: whether a creature was attacking or blocking alone is asked as it dies. Of two attackers at two
+# players the first to die is not exiled, the second is. Of two blockers of two attackers the same. A creature that
+# dies out of combat is not exiled. In the turn of p3 two attackers and their two blockers die at once: none was
+# alone. In that of p4 one attacker and its one blocker do: each was.
+scenario a-real-creature-exiles-one-that-dies-attacking-or-blocking-alone
+cites 506.5
+source cr-rule 506.5
+seats 4
+format commander
+tag combat trigger exile oracle multiplayer
+def "Quiet Watcher" oracle d273033b-3b8b-4ce9-afe8-208d82dd20f1
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Blow" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p3 battlefield "Quiet Watcher" as @w
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Plain Bear" as @b
+card p1 battlefield "Plain Bear" as @idle
+card p2 battlefield "Plain Bear" as @x
+card p2 battlefield "Plain Bear" as @y
+card p2 battlefield "Plain Bear" as @z
+card p4 battlefield "Plain Bear" as @m
+card p4 battlefield "Plain Bear" as @n
+card p4 battlefield "Plain Bear" as @o
+card p4 battlefield "Plain Bear" as @q
+card p4 battlefield "Plain Bear" as @r
+card p3 battlefield "Plain Bear" as @e
+card p3 battlefield "Plain Bear" as @f
+card p1 battlefield "Black Mire" x 15
+card p1 hand "Dark Blow" as @k1
+card p1 hand "Dark Blow" as @k2
+card p1 hand "Dark Blow" as @k3
+card p1 hand "Dark Blow" as @k4
+card p1 hand "Dark Blow" as @k5
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p4
+p1 attack done
+p1 cast @k1 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+count p3 stack 0
+
+[actions]
+p1 cast @k3 target @idle
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @idle graveyard
+count p3 stack 0
+
+[actions]
+p1 cast @k2 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+zone @a graveyard
+tokens p3 1 artifact
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @x p4
+p2 attack @y p4
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p4 block @m @x
+p4 block @n @y
+p4 block done
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k4 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+count p3 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k5 target @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @n exile
+tokens p3 2 artifact
+
+[actions]
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @e p4
+p3 attack @f p4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p4 block @o @e
+p4 block @q @f
+p4 block done
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @e graveyard
+zone @f graveyard
+zone @o graveyard
+zone @q graveyard
+count p3 stack 0
+
+[actions]
+p3 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack @r p2
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p2 block @z @r
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p3 order 0
+
+[expect]
+count p3 stack 2
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @r exile
+zone @z exile
+tokens p3 4 artifact

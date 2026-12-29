@@ -211,6 +211,26 @@ impl Exec<'_> {
         })
     }
 
+    /// `prop::DEALT` of `v`: what the last damage step this frame collected dealt (CR 120.3, 608.2c).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn dealt<G: EmitStore + ?Sized>(&self, g: &mut G, v: u32, arg: u8) -> u32 {
+        let Some(at) = self.sets else {
+            return 0;
+        };
+        // Engine point: the damage of the step reads as none.
+        if gx_state::mutant::on("dealt-damage-unread") {
+            return 0;
+        }
+        let word = Self::word(g, at as usize + set_tail::RUN);
+        let hurt = u32::from((word >> 16) as u8);
+        match arg {
+            0 => (word >> 32) as u32,
+            1 => u32::from(v < 8 && hurt & 1 << v != 0),
+            _ => hurt.count_ones(),
+        }
+    }
+
     /// The byte offset of register `a` (an immediate set index).
     pub(super) fn set_reg<G: EmitStore + ?Sized>(
         &self,

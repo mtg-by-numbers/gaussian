@@ -12,7 +12,7 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Counter, Effect};
+use gx_ir::effect::{Counter, Effect, OwnNumber};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -80,7 +80,7 @@ fn each_property_lowers() {
             panic!("one AddCountersEach for {name}");
         };
         assert_eq!(*on, ObjSet::Union(vec![ObjSet::One(ObjRef::Target(0)), ObjSet::One(ObjRef::Target(1))]));
-        assert_eq!((*counter, *count), (Counter::PlusOne, prop), "{name}");
+        assert_eq!((*counter, *count), (Counter::PlusOne, OwnNumber::Prop(prop)), "{name}");
     }
 }
 

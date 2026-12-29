@@ -21,6 +21,12 @@ group! {
     KeptNameForgotten,
     /// Every main phase after the first is the second one (wrong, CR 505.1b).
     LaterMainIsSecond,
+    /// "Their next upkeep" is the one of the trigger's controller (wrong, CR 603.7c).
+    TheirTurnIsYours,
+    /// "That player's next turn" is the turn the trigger is made in (wrong, CR 603.7a).
+    TheirNextTurnIsThis,
+    /// A trigger on the event of one object holds none of the others its effect is about (wrong, CR 603.7c).
+    FollowedHoldsNothing,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -30,6 +36,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KeptNumberForgotten, "delayed-number-forgotten"),
     (M::KeptNameForgotten, "delayed-name-forgotten"),
     (M::LaterMainIsSecond, "later-main-is-second"),
+    (M::TheirTurnIsYours, "their-turn-is-yours"),
+    (M::TheirNextTurnIsThis, "their-next-turn-is-this-one"),
+    (M::FollowedHoldsNothing, "followed-trigger-holds-nothing"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -80,6 +89,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-second-main-phase-trigger-comes-once-in-a-turn-of-four-main-phases",
         ],
     ),
+    (
+        M::TheirTurnIsYours,
+        &["603.7c"],
+        &[
+            "a-real-giant-under-another-control-comes-back-in-the-upkeep-of-its-owner",
+            "a-real-hand-in-exile-comes-back-in-the-end-step-of-that-players-next-turn",
+        ],
+    ),
+    (
+        M::TheirNextTurnIsThis,
+        &["603.7c"],
+        &["a-real-hand-of-the-one-whose-turn-it-is-comes-back-a-turn-later"],
+    ),
+    (
+        M::FollowedHoldsNothing,
+        &["603.7c"],
+        &[
+            "a-real-blade-comes-back-from-exile-when-its-spirit-dies",
+            "a-real-champion-comes-back-when-the-creature-chosen-for-it-leaves",
+        ],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -89,4 +119,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KeptNumberForgotten, "gx-core::trigger"),
     (M::KeptNameForgotten, "gx-core::trigger::dmgtrig"),
     (M::LaterMainIsSecond, "gx-core::trigger::observe"),
+    (M::TheirTurnIsYours, "gx-core::trigger::its_turn"),
+    (M::TheirNextTurnIsThis, "gx-core::trigger::its_turn"),
+    (M::FollowedHoldsNothing, "gx-core::exec::delay"),
 ];

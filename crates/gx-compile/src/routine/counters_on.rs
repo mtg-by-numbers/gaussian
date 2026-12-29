@@ -31,7 +31,7 @@ mod picked;
 #[path = "shared_counters.rs"]
 pub(super) mod shared;
 #[path = "counters_whole.rs"]
-mod whole;
+pub(super) mod whole;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
@@ -53,6 +53,7 @@ pub(super) fn takes(e: &Effect) -> bool {
             | Effect::PickedCounters(..)
             | Effect::SharedCounters(..)
             | Effect::PutPlayerCounters { .. }
+            | Effect::LosePlayerCounters(..)
     )
 }
 
@@ -96,6 +97,9 @@ pub(super) fn line(
             counter,
             count,
         } => counter::add_player_counters(players, *counter, count, alone, c, t),
+        Effect::LosePlayerCounters(players, k) => {
+            counter::lose_player_counters(players, *k, alone, t)
+        }
         _ => Err("compile:not a counters line".into()),
     }
 }

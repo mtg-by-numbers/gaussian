@@ -47,7 +47,7 @@ use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::results;
 use crate::lower::{Refusal, args, evsubj, kind, null, shape};
-use gx_ir::ability::{Ability, DelayedTrigger, Waits};
+use gx_ir::ability::{Ability, DelayedTrigger, Followed, Waits};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 
@@ -82,7 +82,11 @@ fn denied() -> Refusal {
 
 /// An ability holding the pair, lowered from a copy with the pair rewritten.
 fn ability(a: &Value) -> Answer<Ability> {
-    match body_map_with(a, &rewrite) {
+    if let Some(copy) = own_cost(a) {
+        return Some(super::m1_thisway::lowered_copy(a, &copy));
+    }
+    // The rewrite lowers the instructions before a trigger to count them: as the ability's body reads its event.
+    match super::m1_t4_read::in_event(a, || body_map_with(a, &rewrite)) {
         Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
         Ok(None) => match modal_created(a) {
             Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
@@ -90,6 +94,64 @@ fn ability(a: &Value) -> Answer<Ability> {
             Err(e) => Some(Err(e)),
         },
         Err(e) => Some(Err(e)),
+    }
+}
+
+/// The activated ability `a`, whose cost moves its own source, with "return this card" in its delayed triggers read
+/// as the object that the payment put where it is (CR 400.7j): the source itself is gone then. `None` when no
+/// trigger says so.
+fn own_cost(a: &Value) -> Option<Value> {
+    let x = args(a);
+    if kind(a) == Some("WithPresentation") {
+        let inner = own_cost(x.get("ability")?)?;
+        return Some(with(a, "args", with(x, "ability", inner)));
+    }
+    if kind(a) != Some("Activated") {
+        return None;
+    }
+    let me = |v: &Value| kind(v) == Some("One") && kind(args(v)) == Some("Source");
+    let put = |p: &Value| {
+        let from = |k: &str| p.get(k).and_then(|m| m.get("objects")).is_some_and(me);
+        if from("Sacrifice") {
+            return Some("Graveyard");
+        }
+        let [one] = p.get("Move")?.get("selections")?.arr()? else {
+            return None;
+        };
+        let to = p.get("Move")?.get("destination")?;
+        (one.get("objects").is_some_and(me) && to.get("Exile").is_some()).then_some("Exile")
+    };
+    let zone = x.get("cost")?.get("parts")?.arr()?.iter().find_map(put)?;
+    // Wrong engine (scenario mutant): the trigger looks for the permanent that is gone.
+    if crate::toggle::on("own-cost-card-forgotten") {
+        return None;
+    }
+    let became = with(&Value::Obj(vec![("kind".to_owned(), Value::Str("One".into()))]), "args", super::m1_l19::source_moved());
+    let mut any = false;
+    let body = in_delayed(x.get("body")?, false, &mut any, &|v| {
+        let there = kind(v) == Some("InZone") && args(v).get("zone").and_then(Value::str) == Some(zone);
+        let card = if there { args(v).get("objects")? } else { v };
+        me(card).then(|| became.clone())
+    });
+    any.then(|| with(a, "args", with(x, "body", body)))
+}
+
+/// `v` with each object a move of a delayed trigger's body takes replaced where `new` gives another.
+fn in_delayed(v: &Value, inside: bool, any: &mut bool, new: &impl Fn(&Value) -> Option<Value>) -> Value {
+    if inside
+        && kind(v) == Some("Move")
+        && let Some(set) = args(v).get("objects").and_then(new)
+    {
+        *any = true;
+        return with(v, "args", with(args(v), "objects", set));
+    }
+    let inside = inside || kind(v) == Some("CreateDelayedTrigger");
+    match v {
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| in_delayed(x, inside, any, new)).collect()),
+        Value::Obj(kv) => {
+            Value::Obj(kv.iter().map(|(k, x)| (k.clone(), in_delayed(x, inside, any, new))).collect())
+        }
+        other => other.clone(),
     }
 }
 
@@ -142,7 +204,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         OP => Some(lower(a)),
         OP_HELD => Some(lower_held(a)),
         "CreateDelayedTrigger" if is_next_upkeep(a) => Some(lower_next_upkeep(a)),
-        "CreateDelayedTrigger" if immediate_next(a).is_some() => Some(lower_immediate(a, Kept::default())),
+        "CreateDelayedTrigger" if immediate_next(a).is_some() || theirs(a).is_some() => Some(lower_immediate(a, Kept::default())),
         "CreateDelayedTrigger" => Some(Err(denied())),
         _ => None,
     }
@@ -169,9 +231,37 @@ fn immediate_next(d: &Value) -> Option<bool> {
     }
 }
 
+/// The `start` [`theirs`] writes for a trigger that waits for a step of the player it keeps.
+const THEIR_STEP: &str = "NextStepOfKept";
+/// The same for a step of that player's next turn.
+const THEIR_TURN: &str = "NextTurnOfKept";
+
+/// The delayed trigger `d` on "their next upkeep", or a step of "that player's next turn", of one player that the
+/// creating ability names, and that player, whom it keeps (CR 603.7a, 603.7c): the event is any player's step, and
+/// the start says whose is waited for.
+fn theirs(d: &Value) -> Option<(Value, PlayerRef)> {
+    let (ev, start) = (d.get("event")?, d.get("start")?);
+    let turn = ev.get("Turn")?;
+    let players = turn.get("players").filter(|p| kind(p) == Some("One"))?;
+    let who = args(players);
+    if !has_outer_ref(players, &[]) || !null(d.get("expires")) || !null(d.get("intervening_if")) {
+        return None;
+    }
+    let mark = match start.get("PlayersNextTurn") {
+        Some(p) if p == who => THEIR_TURN,
+        None if start.str() == Some("Immediately") => THEIR_STEP,
+        _ => return None,
+    };
+    let player = crate::lower::filter::player_ref(who).ok()?;
+    let all = Value::Obj(vec![("kind".to_owned(), Value::Str("All".into()))]);
+    let ev = with(ev, "Turn", with(turn, "players", all));
+    let d = with(&with(d, "event", ev), "start", Value::Str(mark.into()));
+    Some((d, player))
+}
+
 /// The one later turn that the delayed trigger `d` waits for (CR 603.7a, 603.7b): the extra turn that the
-/// ability itself adds, or its controller's next one, whose steps its event then names. Another
-/// player's next turn has no reader.
+/// ability itself adds, or its controller's next one, whose steps its event then names, or that of the player it
+/// keeps ([`theirs`]).
 fn waits(d: &Value) -> Option<Waits> {
     let start = d.get("start")?;
     let turn = d.get("event").and_then(|e| e.get("Turn"))?;
@@ -179,6 +269,12 @@ fn waits(d: &Value) -> Option<Waits> {
         return None;
     }
     let you = |v: &Value| kind(v) == Some("AbilityController");
+    if let Some(theirs) = [(THEIR_STEP, Waits::TheirStep), (THEIR_TURN, Waits::TheirNextTurn)]
+        .into_iter()
+        .find_map(|(k, w)| (start.str() == Some(k)).then_some(w))
+    {
+        return Some(theirs);
+    }
     if start.get("ExtraTurn").is_some() {
         return Some(Waits::ExtraTurn);
     }
@@ -247,10 +343,6 @@ impl Kept {
     fn set(hold: ObjSet) -> Self {
         Self { hold: Some(hold), ..Self::default() }
     }
-
-    fn any(&self) -> bool {
-        self.hold.is_some() || self.number.is_some() || self.player.is_some()
-    }
 }
 
 /// `ev` with "the main phase" read as either one: a delayed trigger waits for the next, whichever
@@ -296,6 +388,9 @@ fn swap_number(body: &Value, kinds: &[&str]) -> Option<(Value, Value)> {
 
 /// Generic lowering for `DelayedStart::Immediately` (CR 603.7a, 603.7b, 603.7c).
 fn lower_immediate(d: &Value, kept: Kept) -> Result<Effect, Refusal> {
+    if let Some((new, player)) = theirs(d).filter(|_| kept.player.is_none()) {
+        return lower_theirs(d, new, Kept { player: Some(player), ..kept });
+    }
     let Some(next) = immediate_next(d) else {
         return Err(denied());
     };
@@ -306,11 +401,11 @@ fn lower_immediate(d: &Value, kept: Kept) -> Result<Effect, Refusal> {
         return Err(denied());
     }
     let iif = d.get("intervening_if");
-    if kept.hold.is_some() && (subject.is_some() || !null(iif) && iif != Some(&still_held())) {
+    if kept.hold.is_some() && !null(iif) && iif != Some(&still_held()) {
         return Err(denied());
     }
     let body = d.get("body").unwrap_or(&Value::Null);
-    if let Some(i) = subject.filter(|_| only_targets(body)) {
+    if let Some(Followed::Target(i)) = subject.filter(|_| only_targets(body)) {
         // CR 603.7c: the target the event follows is the event's object, in the body too.
         let b = super::sb_delayed::followed(body, i);
         if !has_target(&b) {
@@ -318,30 +413,50 @@ fn lower_immediate(d: &Value, kept: Kept) -> Result<Effect, Refusal> {
             return credited(d, c, |c| made(c, &ev, subject, next, kept));
         }
     }
-    if !kept.any() && has_outer_ref(body, &held_ref::own_results(body)) {
-        if subject.is_some() || !null(d.get("intervening_if")) {
+    if kept.hold.is_none() && kept.number.is_none() && has_outer_ref(body, &held_ref::own_results(body)) {
+        if matches!(subject, Some(Followed::Target(_))) || !null(iif) {
             return Err(denied());
         }
-        // Only a step's trigger keeps a number: another event has an amount of its own.
-        if raw_ev.get("Turn").is_some()
-            && let Some((b, n)) = keep_number(body)
-        {
-            let number = Some(crate::lower::filter::number(&n)?);
-            return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept { number, ..Kept::default() }));
-        }
-        // The event's object is gone, so the counters it had stay the number they were (CR 608.2h, 603.10a),
-        // beside the object the trigger holds.
-        if raw_ev.get("Turn").is_some()
-            && evsubj::subject_left()
-            && let Some((b, n)) = swap_number(body, &["CountCounters"])
-        {
-            let number = Some(crate::lower::filter::number(&n)?);
-            return credited(d, with(d, "body", b), |c| lower_keeping(c, number));
-        }
-        return lower_keeping(d, None);
+        return lower_reading(d, kept);
     }
     let d_clean = with(d, "event", ev.clone());
     credited(d, d_clean, |c| made(c, &ev, subject, next, kept))
+}
+
+/// [`lower_immediate`] of `new`, the trigger `d` as [`theirs`] reads it, with that player in `kept`: the body may
+/// name the player too ("under that player's control"), and no other one.
+fn lower_theirs(d: &Value, new: Value, kept: Kept) -> Result<Effect, Refusal> {
+    let new = match keep_player(d.get("body").unwrap_or(&Value::Null)) {
+        Some((b, Some(p))) if Some(p) == kept.player => with(&new, "body", b),
+        Some((_, Some(_))) => return Err(denied()),
+        _ => new,
+    };
+    credited(d, new, |c| lower_immediate(c, kept))
+}
+
+/// [`lower_immediate`] of `d`, whose `body` reads something of the creating ability and no target alone.
+fn lower_reading(d: &Value, kept: Kept) -> Result<Effect, Refusal> {
+    let body = d.get("body").unwrap_or(&Value::Null);
+    let step = d.get("event").is_some_and(|e| e.get("Turn").is_some());
+    // Only a step's trigger keeps a number: another event has an amount of its own.
+    if step
+        && kept.player.is_none()
+        && let Some((b, n)) = keep_number(body)
+    {
+        let number = Some(crate::lower::filter::number(&n)?);
+        return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept { number, ..Kept::default() }));
+    }
+    // The event's object is gone, so the counters it had stay the number they were (CR 608.2h, 603.10a),
+    // beside the object the trigger holds.
+    if step
+        && kept.player.is_none()
+        && evsubj::subject_left()
+        && let Some((b, n)) = swap_number(body, &["CountCounters"])
+    {
+        let number = Some(crate::lower::filter::number(&n)?);
+        return credited(d, with(d, "body", b), |c| lower_keeping(c, Kept { number, ..kept }));
+    }
+    lower_keeping(d, kept)
 }
 
 /// The delayed trigger `c` on the event `ev` with what its body reads of its own moves, "each card put
@@ -359,8 +474,8 @@ fn own_moves(c: &Value, ev: &Value) -> Result<Option<Value>, Refusal> {
     Ok(new.map(|new| with(c, "body", body(new))))
 }
 
-/// The delayed trigger `c` on the event `ev`, which follows target `subject`, with what it keeps.
-fn made(c: &Value, ev: &Value, subject: Option<u8>, next: bool, kept: Kept) -> Result<Effect, Refusal> {
+/// The delayed trigger `c` on the event `ev`, which follows `subject`, with what it keeps.
+fn made(c: &Value, ev: &Value, subject: Option<Followed>, next: bool, kept: Kept) -> Result<Effect, Refusal> {
     let plain = crate::lower::ability::triggered(c, ev);
     let own = if plain.is_err() { own_moves(c, ev)? } else { None };
     match own.map_or(plain, |c| crate::lower::ability::triggered(&c, ev))? {
@@ -413,15 +528,15 @@ fn has_target(v: &Value) -> bool {
 }
 
 /// [`lower_immediate`] of `d`, whose `body` names something of the creating
-/// ability: with the set the trigger holds for it (CR 603.7c), and the `number` it keeps.
-fn lower_keeping(d: &Value, number: Option<gx_ir::value::Value>) -> Result<Effect, Refusal> {
+/// ability: with the set the trigger holds for it (CR 603.7c), beside the number or the player it has `kept` already.
+fn lower_keeping(d: &Value, had: Kept) -> Result<Effect, Refusal> {
     let body = d.get("body").unwrap_or(&Value::Null);
     if held_ref::pays(body) {
         return Err(denied());
     }
     let mut made = None;
     if let (Some(b), Some(r)) = (swap_outer(body, &mut made, &made_ref), made) {
-        return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept { hold: Some(ObjSet::One(r)), number, player: None }));
+        return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept { hold: Some(ObjSet::One(r)), ..had }));
     }
     let kept = held_ref::keep(body);
     // CR 603.7d: on the source's own event "it" is the source the trigger has too.
@@ -429,16 +544,17 @@ fn lower_keeping(d: &Value, number: Option<gx_ir::value::Value>) -> Result<Effec
         && let Some(b) = held_ref::as_source(body)
         && !has_outer_ref(&b, &held_ref::own_results(&b))
     {
-        return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept { hold: None, number, player: None }));
+        return credited(d, with(d, "body", b), |c| lower_immediate(c, had));
     }
     if kept.is_none()
+        && had.player.is_none()
         && d.get("event").is_some_and(|e| e.get("Turn").is_some())
         && let Some((b, Some(player))) = keep_player(body)
     {
         // "Put it onto the battlefield under that player's control": a player beside the object.
         let mut made = None;
         let b = swap_outer(&b, &mut made, &made_ref).ok_or_else(denied)?;
-        let kept = Kept { hold: made.map(ObjSet::One), number, player: Some(player) };
+        let kept = Kept { hold: made.map(ObjSet::One), player: Some(player), ..had };
         return credited(d, with(d, "body", b), |c| lower_immediate(c, kept));
     }
     let (b, hold, alone) = kept.ok_or_else(denied)?;
@@ -446,7 +562,7 @@ fn lower_keeping(d: &Value, number: Option<gx_ir::value::Value>) -> Result<Effec
     if alone && d.get("event").is_none_or(|e| e.get("Turn").is_none()) {
         return Err(denied());
     }
-    credited(d, with(d, "body", b), |c| evsubj::holding(alone, || lower_immediate(c, Kept { hold: Some(hold), number, player: None })))
+    credited(d, with(d, "body", b), |c| evsubj::holding(alone, || lower_immediate(c, Kept { hold: Some(hold), ..had })))
 }
 
 /// Whether `d` is a `CreateDelayedTrigger` starting next turn on any player's
@@ -465,6 +581,10 @@ fn is_next_upkeep(d: &Value) -> bool {
         && t.get("point").and_then(Value::str) == Some("UpkeepBegins")
         && t.get("players").is_some_and(|p| kind(p) == Some("All"))
 }
+
+/// Internal marker of the token of an earlier creation that a delayed trigger's event is about, by the
+/// creation's effect index ([`follows_created`]).
+pub(super) const FOLLOWED: &str = "DelayedFollowed";
 
 /// Internal `PlayerRef` marker [`keep_player`] writes for `PlayerRef::Held`.
 pub const HELD_PLAYER: &str = "DelayedHeldPlayer";
@@ -633,8 +753,9 @@ pub(in crate::lower) fn can_hold(d: &Value) -> bool {
 
 /// [`can_hold`] of a trigger that may have an "if" ([`with_if`]).
 fn can_hold_if(d: &Value) -> bool {
-    immediate_next(d).is_some()
-        && !has_outer_ref(d.get("event").unwrap_or(&Value::Null), &[])
+    theirs(d).is_some()
+        || immediate_next(d).is_some()
+            && d.get("event").is_some_and(|e| !has_outer_ref(e, &[]) || only_targets(e))
 }
 
 /// `inst` with its delayed trigger `d` as an [`OP_HELD`] of body `body2`: the
@@ -651,7 +772,7 @@ pub(in crate::lower) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64,
 /// The instruction of `x` that makes tokens: itself, or the one a loop over objects does for each, whose tokens
 /// are all made at once (CR 608.2f). A populate makes its token as a token creation does (CR 701.36a).
 fn makes_tokens(x: &Value) -> Option<&Value> {
-    if kind(x) == Some("ForEachObject") {
+    if matches!(kind(x), Some("ForEachObject" | "ForEachPlayer")) {
         let body = args(x).get("body").and_then(|b| b.get("instructions"));
         let [one] = body.and_then(Value::arr)? else {
             return None;
@@ -666,6 +787,45 @@ fn makes_tokens(x: &Value) -> Option<&Value> {
     };
     let makes = kind(op) == Some("CreateTokens") || (kind(op) == Some("Keyword") && populates());
     (kind(x) == Some("Effect") && makes).then_some(x)
+}
+
+/// The effect index of the one creation in `before`, whose result is `r`.
+fn created_index(before: &[Value], r: i64) -> Option<i64> {
+    let i = before.iter().position(|x| {
+        makes_tokens(x).is_some_and(|x| args(x).get("result").and_then(Value::int) == Some(r))
+    })?;
+    if before.iter().filter(|x| makes_tokens(x).is_some()).count() != 1 {
+        return None;
+    }
+    let op = args(&before[i]).get("operation").unwrap_or(&Value::Null);
+    if i == 0 && args(op).get("tokens").and_then(Value::arr).is_some_and(|t| t.len() == 1) {
+        return Some(0);
+    }
+    let upto = before.get(..=i)?;
+    results::index(before.get(..i)?, upto).unwrap_or_else(|_| {
+        // "Choose a creature and create a copy of it": the pick is read with the creation alone (`pick_read`).
+        crate::lower::picks::is_pick(upto, i.checked_sub(1)?)?;
+        i64::try_from(results::start(upto).ok()?.checked_sub(1)?).ok()
+    })
+}
+
+/// Rewrites an immediate `CreateDelayedTrigger` whose event is about the token an earlier instruction in
+/// `before` made ("when that token leaves the battlefield") into one that names the creation by its effect
+/// index ([`FOLLOWED`]; CR 603.7c).
+fn follows_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option<Value> {
+    let ev = d.get("event")?;
+    let [(name, inner)] = ev.obj()? else {
+        return None;
+    };
+    let set = inner.get("objects").filter(|o| kind(o) == Some("InSet") && kind(args(o)) == Some("Created"))?;
+    let n = created_index(before, args(args(set)).int()?)? + lead_of(lead);
+    let it = Value::Obj(vec![
+        ("kind".to_owned(), Value::Str(FOLLOWED.into())),
+        ("args".to_owned(), Value::Int(n)),
+    ]);
+    let ev = with(ev, name, with(inner, "objects", with(set, "args", it)));
+    let op = args(inst).get("operation")?;
+    Some(with(inst, "args", with(args(inst), "operation", with(op, "args", with(d, "event", ev)))))
 }
 
 /// Rewrites an immediate `CreateDelayedTrigger` referencing only `Created(r)`
@@ -684,23 +844,7 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
         }
         _ => None,
     })?;
-    let r = r?;
-    let i = before.iter().position(|x| {
-        makes_tokens(x).is_some_and(|x| args(x).get("result").and_then(Value::int) == Some(r))
-    })?;
-    if before.iter().filter(|x| makes_tokens(x).is_some()).count() != 1 {
-        return None;
-    }
-    let n = if i == 0
-        && args(args(&before[0]).get("operation").unwrap_or(&Value::Null))
-            .get("tokens")
-            .and_then(Value::arr)
-            .is_some_and(|t| t.len() == 1)
-    {
-        0
-    } else {
-        results::index(before.get(..i)?, before.get(..=i)?).ok()??
-    };
+    let n = created_index(before, r?)?;
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
 }
 
@@ -903,11 +1047,11 @@ pub(super) fn held_taken(inst: &Value, d: &Value, (r, n): (i64, i64)) -> Option<
 /// The instructions with each delayed trigger that reads the cards a pair exiled rewritten to hold
 /// them (`m1p_delayed::held_taken`): the immediate trigger, after the permission, whose body counts
 /// the exile's result. `lead` is the effects a trigger's own condition puts first.
-pub(super) fn held_after(ins: &[Value], lead: usize) -> Result<Option<Vec<Value>>, Refusal> {
+pub(in crate::lower) fn held_after(ins: &[Value], lead: usize) -> Result<Option<Vec<Value>>, Refusal> {
     let mut out: Option<Vec<Value>> = None;
     for (i, inst) in ins.iter().enumerate() {
-        let Some(top) = super::m1p_impulse::exile(inst) else { continue };
-        let Some((_, _, false)) = super::m1p_impulse::permission_after(ins, i, &top) else {
+        let Some(top) = crate::lower::player_rule::top::exile(inst) else { continue };
+        let Some((_, _, false)) = crate::lower::player_rule::top::permission_after(ins, i, &top) else {
             continue;
         };
         let used = i + 2;
@@ -927,8 +1071,9 @@ pub(super) fn held_after(ins: &[Value], lead: usize) -> Result<Option<Vec<Value>
 }
 
 /// Rewrites `CreateDelayedTrigger` inside a nested arm (`If` branch or `Optional`):
-/// local `CreateTokens` first, else outer `Move` to exile.
-fn rewrite_arm(outer: &[Value], body: &Value, lead: usize) -> Option<Value> {
+/// local `CreateTokens` first, else outer `Move` to exile. `done` is what the player did for the arm, a part of
+/// the same list then ([`done_for`]).
+fn rewrite_arm((outer, done): (&[Value], &[Value]), body: &Value, lead: usize) -> Option<Value> {
     let nested = body.get("instructions").and_then(Value::arr)?;
     let mut out: Option<Vec<Value>> = None;
     for (k, inst) in nested.iter().enumerate() {
@@ -940,7 +1085,9 @@ fn rewrite_arm(outer: &[Value], body: &Value, lead: usize) -> Option<Value> {
             continue;
         }
         let d = args(op);
-        if let Some(v) = held_created(&nested[..k], inst, d, 0).or_else(|| held_exiled(outer, inst, d, lead)) {
+        let before = [done, &nested[..k]].concat();
+        let made = || held_created(&before, inst, d, 0);
+        if let Some(v) = follows_created(&before, inst, d, 0).or_else(made).or_else(|| held_exiled(outer, inst, d, lead)) {
             out.get_or_insert_with(|| nested.to_vec())[k] = v;
         }
     }
@@ -964,6 +1111,19 @@ fn own_body(inst: &Value, op: &Value) -> Option<Value> {
     Some(with(inst, "args", with(args(inst), "operation", with(op, "args", with(x, "body", body)))))
 }
 
+/// The instructions of what a player may do, in the payment before the "if you do" at `j` of `ins`: the shared
+/// lowering makes one list of them and its arm (`pay_by_doing`, CR 118.12).
+fn done_for(ins: &[Value], j: usize) -> Option<&[Value]> {
+    let c = args(&ins[j]).get("condition").filter(|c| kind(c) == Some("PaymentChosen"))?;
+    let pay = args(ins.get(j.checked_sub(1)?)?);
+    let op = pay.get("operation").filter(|o| kind(o) == Some("PayCost"))?;
+    let [part] = args(op).get("cost")?.get("parts")?.arr()? else {
+        return None;
+    };
+    let list = part.get("PlayerAction")?.get("body")?.get("instructions")?.arr()?;
+    (pay.get("result")?.int() == args(c).int()).then_some(list)
+}
+
 /// Rewrites one top-level instruction at `j` of `ins`, if needed.
 fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Value> {
     match kind(inst)? {
@@ -971,7 +1131,8 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Va
             let mut a = args(inst).clone();
             let mut hit = false;
             for arm in ["then", "otherwise"] {
-                if let Some(new) = rewrite_arm(&ins[..j], a.get(arm).unwrap_or(&Value::Null), lead) {
+                let done = done_for(ins, j).filter(|_| arm == "then").unwrap_or(&[]);
+                if let Some(new) = rewrite_arm((&ins[..j], done), a.get(arm).unwrap_or(&Value::Null), lead) {
                     a = with(&a, arm, new);
                     hit = true;
                 }
@@ -980,7 +1141,7 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Va
         }
         "Optional" => {
             let a = args(inst);
-            let new = rewrite_arm(&ins[..j], a.get("body").unwrap_or(&Value::Null), lead)?;
+            let new = rewrite_arm((&ins[..j], &[]), a.get("body").unwrap_or(&Value::Null), lead)?;
             Some(with(inst, "args", with(a, "body", new)))
         }
         "Effect" => {
@@ -994,6 +1155,7 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Va
             let d = args(op);
             one(ins, j, inst, d, lead)
                 .ok()
+                .or_else(|| follows_created(&ins[..j], inst, d, lead))
                 .or_else(|| held_created(&ins[..j], inst, d, lead))
                 .or_else(|| held_exiled(&ins[..j], inst, d, lead))
                 .or_else(|| held_affected(&ins[..j], inst, d, lead))

@@ -13,12 +13,12 @@ use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::Buffer;
 
 use super::super::super::super::combat::{SlotSet, members};
 use super::super::super::super::{Ctx, GameStore};
 use super::super::super::SLOT_WORDS;
 use super::super::pick::fit_set;
+use super::super::tap;
 use super::super::{Who, each_unordered, needs_candidates, payable_without, spent};
 use super::Lost;
 
@@ -90,11 +90,13 @@ fn needed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
     }
     let all = fit_set(cx, l, who);
-    let power = |si| i64::from(gx_view::chars::power(&cx.d.view(), si).unwrap_or(0)).max(0);
-    let total: i64 = members(&all, 0).map(power).sum();
+    let mut power = |si| tap::power(cx, (si, who.1), l.kind).max(0);
+    let total: i64 = members(&all, 0).map(&mut power).sum();
     let mut set = all;
-    for si in members(&all, 0).filter(|&si| total - power(si) >= i64::from(l.n)) {
-        if let Some(w) = set.get_mut(si / 32) {
+    for si in members(&all, 0) {
+        if total - power(si) >= i64::from(l.n)
+            && let Some(w) = set.get_mut(si / 32)
+        {
             *w &= !(1 << (si % 32));
         }
     }

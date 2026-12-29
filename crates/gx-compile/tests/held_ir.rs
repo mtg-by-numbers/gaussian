@@ -64,7 +64,7 @@ fn a_next_occurrence_delayed_trigger_refuses_by_name() {
     let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
         event: end_step(),
         body: Body::default(),
-        subject: Some(0),
+        subject: Some(gx_ir::ability::Followed::Target(0)),
         once: false,
         next: true,
         hold: None,

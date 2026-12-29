@@ -1,0 +1,57 @@
+# A real creature (Oracle id 343833c1): {2}{U}{B}, the tap and X artifact cards of its controller's graveyard, as an exhaust
+# ability. X is two at most with two artifact cards there (CR 107.3a, 602.2b); each other nonartifact creature gets -X/-X, its
+# controller's too, and the artifact creature and the creature itself do not. Once used it is not offered again (CR 702.177a).
+scenario a-real-exhaust-ability-exiles-x-artifact-cards-for-its-x
+cites 602.2b 702.177a
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost x activate oracle multiplayer
+def "Stand-in Rider" oracle 343833c1-19fd-4e8f-b82e-0f20903caaff
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @s
+card p1 battlefield "Stand-in Bear" as @own counter +1/+1 3
+card p1 graveyard "Stand-in Walker" as @a
+card p1 graveyard "Stand-in Bear" as @b
+card p1 graveyard "Stand-in Walker" as @c
+card p2 graveyard "Stand-in Walker" as @o
+card p2 battlefield "Stand-in Bear" as @t counter +1/+1 3
+card p2 battlefield "Stand-in Walker" as @w counter +1/+1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{U}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose @a
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @c exile
+zone @b graveyard
+zone @o graveyard
+stats @s 3 2
+stats @own 3 3
+stats @t 3 3
+stats @w 5 4

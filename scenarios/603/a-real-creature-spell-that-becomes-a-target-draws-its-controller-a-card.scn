@@ -1,0 +1,114 @@
+# A trigger about creatures you control and creature spells you control hears each of the two once
+# (CR 603.2, 115.1): an opponent's counterspell on a creature spell draws a card, so does an opponent's
+# burn on a creature on the battlefield. A spell that is no creature spell, and a target chosen by its own
+# controller, do nothing.
+# Real Oracle cards:
+# - Stand-in Warrior (7a0fe73f-6e08-4c9a-80e1-c2ead6cebe06): a creature that draws a card when a creature or creature spell of its controller becomes the target of an opponent's spell or ability.
+# - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a 2/2 with no abilities.
+# - Stand-in Veil (cc187110-1148-4090-bbb8-e205694a39f5): an instant, counter target spell.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+scenario a-real-creature-spell-that-becomes-a-target-draws-its-controller-a-card
+cites 603.1b 112.1
+source cr-rule 603.1b
+seats 4
+format commander
+tag trigger target stack oracle multiplayer
+def "Stand-in Warrior" oracle 7a0fe73f-6e08-4c9a-80e1-c2ead6cebe06
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Veil" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Warrior" as @war
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Bear" as @cub
+card p1 hand "Stand-in Zapper" as @mine
+card p1 hand "Stand-in Zapper" as @own
+card p2 hand "Stand-in Veil" as @no1
+card p2 hand "Stand-in Veil" as @no2
+card p2 hand "Stand-in Zapper" as @jolt
+mana p1 {1}{G}{R}{R}
+mana p2 {U}{U}{U}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cub
+p1 pass
+p2 cast @no1 target @cub
+
+[expect]
+events TriggerPend 1
+count p1 hand 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 3
+zone @cub stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub graveyard
+
+# A spell of p1 that is no creature spell.
+[actions]
+p1 cast @mine target p3
+p1 pass
+p2 cast @no2 target @mine
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @mine graveyard
+count p1 hand 2
+
+# A creature on the battlefield is heard once.
+[actions]
+p1 pass
+p2 cast @jolt target @bear
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 3
+zone @bear battlefield
+
+# p1's own spell.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @own target @war
+
+[expect]
+events TriggerPend 2
+count p1 hand 2

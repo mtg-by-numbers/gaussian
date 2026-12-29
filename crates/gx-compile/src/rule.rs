@@ -50,8 +50,6 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::IgnoreDefender => Kind::Flag(IGNORE_DEFENDER),
         Rule::ToughnessDamage => Kind::Flag(TOUGHNESS_DAMAGE),
         Rule::CantActivate => Kind::Flag(CANT_ACTIVATE),
-        // The amount is `ch_flag::spare::CREW_BONUS_POWER`; the front end lowers no other.
-        Rule::CrewBonus(_) => Kind::Flag(CREW_BONUS),
         Rule::Goad => Kind::Goad,
         Rule::NoMaxHandSize
         | Rule::ExtraLands(_)
@@ -68,9 +66,12 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::CantBeTargeted(_)
         | Rule::CantActivateSome(..)
         | Rule::LoyaltyMay(..)
+        | Rule::CantBeCaused(..)
         | Rule::CantCrew
         | Rule::CrewsByToughness
         | Rule::SaddlesByToughness
+        | Rule::CrewBonus(_)
+        | Rule::SaddleBonus(_)
         | Rule::CantBeAttached(_)
         | Rule::DamageFloor(_)
         | Rule::UntapLimit(..)
@@ -145,9 +146,6 @@ pub const TOUGHNESS_DAMAGE: u16 = 256;
 /// The object's activated abilities can't be activated
 /// (`ch_flag::spare::CANT_ACTIVATE << ch_flag::RULE_SPARE_SHIFT`, CR 701.35a).
 pub const CANT_ACTIVATE: u16 = 1024;
-/// The object crews Vehicles as though its power were 2 greater
-/// (`ch_flag::spare::CREW_BONUS << ch_flag::RULE_SPARE_SHIFT`, CR 702.122a).
-pub const CREW_BONUS: u16 = 2048;
 
 /// The rule bits that live in the flags byte (`ch_flag::RULE_BITS >> 4`).
 pub const FLAG_BITS: u16 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATTACK;

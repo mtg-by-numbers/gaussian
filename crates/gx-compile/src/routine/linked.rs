@@ -253,6 +253,8 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         }
         let body = body(a)?;
         let play = |e: &Effect| match e {
+            // CR 607.2a: the first link, for a face without a reader of its own.
+            Effect::PlayGrant(x) if super::cast_permit::reads_exiler(&x.play) => Some(0),
             Effect::Library(b) => match **b {
                 Library::MayPlayLinked { link, .. } => Some(link),
                 _ => None,

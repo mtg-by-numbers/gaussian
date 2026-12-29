@@ -669,9 +669,12 @@ impl Candidate {
         self.attached_to = power as u16 as u32 | (toughness as u16 as u32) << 16;
     }
 
-    /// Whether the stored fact number `n` ([`atom::fact`]) is set.
+    /// Whether fact number `n` ([`atom::fact`]) is set.
     #[inline]
     pub const fn fact(&self, n: i16) -> bool {
+        if n == atom::fact::ALONE {
+            return self.defender & defender::ALONE != 0;
+        }
         let all = self.desig as u32 | (self.turn_history as u32) << 16;
         all >> (n as u32 & 31) & 1 != 0
     }

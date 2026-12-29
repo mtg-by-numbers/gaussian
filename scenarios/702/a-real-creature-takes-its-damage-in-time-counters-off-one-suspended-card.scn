@@ -1,0 +1,97 @@
+# When a real creature (Oracle id aa7d3e99-fc14-4f62-bf00-c0428c11e4f2) deals 2 combat damage to a
+# player, its controller picks one suspended card they own and two time counters come off it (CR
+# 702.62b, 608.2d). A card with suspend that has no time counter is not offered, nor is one of
+# another player. The next time it takes the last counter of the other card, whose trigger then has
+# it cast (CR 702.62a).
+scenario a-real-creature-takes-its-damage-in-time-counters-off-one-suspended-card
+cites 702.62b 702.62a
+source cr-rule 702.62b
+seats 4
+format commander
+tag keyword suspend counters choice oracle multiplayer
+def "Card A" oracle aa7d3e99-fc14-4f62-bf00-c0428c11e4f2
+def "Stand-in AE" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+
+[setup]
+card p1 battlefield "Card A" as @amy
+card p1 exile "Stand-in AE" as @near counter time 3
+card p1 exile "Stand-in AE" as @far counter time 6
+card p1 exile "Stand-in AE" as @none
+card p2 exile "Stand-in AE" as @theirs counter time 4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @amy p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @near
+offered choose @far
+not-offered choose @none
+not-offered choose @theirs
+
+[actions]
+p1 choose @far
+
+[expect]
+now-counter @far time 4
+now-counter @near time 3
+now-counter @theirs time 4
+life p2 38
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 0
+
+[expect]
+count p1 stack 2
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+now-counter @near time 2
+now-counter @far time 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @amy p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @near
+
+[expect]
+now-counter @near time 0
+now-counter @far time 3
+count p1 stack 1

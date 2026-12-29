@@ -57,7 +57,7 @@ pub(super) fn ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// Whether the Aura `source`, controlled by `ctl`, is attached to player `s` (CR 303.4, 701.3a).
-pub(super) fn enchanted<G: EmitStore + ?Sized>(g: &mut G, source: u32, (s, ctl): (u8, u8)) -> bool {
+pub(crate) fn enchanted<G: EmitStore + ?Sized>(g: &mut G, source: u32, (s, ctl): (u8, u8)) -> bool {
     // Engine point (CR 303.4): wrong, the Aura's controller.
     if gx_state::mutant::on("enchanted-player-is-controller") {
         return s == ctl;

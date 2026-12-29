@@ -393,7 +393,8 @@ gx_tests(
     shard_cpus = {
         # `corpus` holds one table of runs that its checks share; `corpus_a` to `corpus_c`
         # are the hidden-card twins, a share of the scenarios each (`corpus/twins.rs`).
-        "corpus": 8,
+        # Every board and every wrong engine: 175 s of its own on 8 threads, all 8 of them busy.
+        "corpus": 12,
         "corpus_a": 4,
         "corpus_b": 4,
         "corpus_c": 4,

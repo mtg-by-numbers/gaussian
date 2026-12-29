@@ -23,7 +23,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 )];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::DamagedByEveryObject, "gx-front::lower::dmgby")];
+pub const HOMES: &[(M, &str)] = &[(M::DamagedByEveryObject, "gx-front::lower::results")];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
 pub const fn toggle(m: M) -> &'static str {

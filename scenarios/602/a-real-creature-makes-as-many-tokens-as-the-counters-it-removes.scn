@@ -1,0 +1,47 @@
+# A real creature (Oracle id 6c7e4e51) removes any number of +1/+1 counters, three of four, and its controller creates
+# three 1/1 tokens.
+# The number of counters is announced with the ability and can be no more than its source has (CR 601.2b,
+# 602.2b), and the effect reads that number (CR 608.2h).
+scenario a-real-creature-makes-as-many-tokens-as-the-counters-it-removes
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 6c7e4e51-099a-4398-a4b7-e2f0ddd36429
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 3
+
+[expect]
+counter @s +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+stats @s 2 2

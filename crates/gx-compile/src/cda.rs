@@ -336,6 +336,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::AddKeywords(_)
         | Op::RemoveKeywords(_)
         | Op::Control
+        | Op::MonarchControls
         | Op::Rule(_)
         | Op::SetPt { .. }
         | Op::AddColors(_)

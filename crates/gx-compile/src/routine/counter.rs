@@ -298,6 +298,27 @@ pub(super) fn add_player_counters(
     })
 }
 
+/// Every counter of seat kind `k`, or of every kind, off each player of `players` (CR 122.1). The op
+/// takes no more than are there (CR 609.3), so the number is the most a player can have.
+pub(super) fn lose_player_counters(
+    players: &gx_ir::filter::PlayerSet,
+    k: gx_ir::effect::Counter,
+    alone: bool,
+    t: &mut super::Text<'_>,
+) -> Result<(), crate::filter::Refusal> {
+    let (id, n) = match k {
+        // Scoped wrong compile (CR 122.1): a named kind takes every other with it.
+        _ if crate::toggle::on("player-loses-every-kind") => {
+            (super::counters_on::whole::EACH_KIND, 1)
+        }
+        gx_ir::effect::Counter::EachKind => (super::counters_on::whole::EACH_KIND, 1),
+        k => (u16::from(seat_of(k)?), u16::MAX),
+    };
+    super::each_seat(players, alone, t, |s| {
+        format!("REMOVE_COUNTERS {s}, #{id}, #{n}")
+    })
+}
+
 /// Total seat counters of kind `k` across `players` (CR 122.1f): one
 /// `COUNT_COUNTERS` for a single seat, or a summing `FOR_EACH_SEAT` loop over
 /// all living seats or living opponents.

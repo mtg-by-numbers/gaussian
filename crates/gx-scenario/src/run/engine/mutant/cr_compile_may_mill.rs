@@ -67,6 +67,11 @@ const NO_COUNTER: &str = "a-real-optional-counter-is-not-asked-when-the-source-h
 const NO_COUNTERS: &str =
     "a-real-counter-for-a-creature-that-entered-is-not-asked-when-it-has-left";
 const NO_TAP: &str = "a-real-optional-tap-is-not-asked-on-a-tapped-creature";
+const NO_KIN: &str = "a-real-aura-is-not-returned-with-no-creature-of-the-type-that-died";
+const NO_FIT: &str = "a-real-aura-is-not-returned-to-a-creature-it-cannot-enchant";
+const NO_FIRE: &str = "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-3535";
+const NO_FEAR: &str = "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-c970";
+const NO_WINGS: &str = "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-8527";
 const UNTAP_GONE: &str = "a-real-may-untap-is-not-asked-once-the-permanent-has-left";
 const PHASED: &str = "a-real-may-untap-is-not-asked-of-a-phased-out-creature";
 const NO_TRANSFORM: &str = "a-real-optional-transform-is-not-asked-when-the-source-has-left";
@@ -143,6 +148,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::ImpossibleOptionOffered, &["701.26b"], &[UNTAP_GONE]),
+    (
+        M::ImpossibleOptionOffered,
+        &["608.2d"],
+        &[NO_KIN, NO_FIT, NO_FIRE, NO_FEAR, NO_WINGS],
+    ),
     (
         M::OneImpossiblePartIsEnough,
         &["608.2d"],

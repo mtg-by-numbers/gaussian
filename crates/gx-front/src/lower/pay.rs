@@ -29,6 +29,8 @@ pub(super) mod number;
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::change::Change;
+use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
@@ -126,6 +128,267 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
     } else {
         Effect::PayMust(pay)
     })
+}
+
+/// An act of a player inside an effect that the card data spells as a payment, with what follows
+/// "if they do" and "if they don't".
+struct Act<'a> {
+    /// The player asked, when it is not the controller.
+    who: Option<&'a Value>,
+    asked: bool,
+    /// The instructions the act is.
+    steps: Vec<Value>,
+    then: &'a [Value],
+    declined: &'a [Value],
+}
+
+/// "You may tap it. If you do, ...", "remove a counter from it. If you do, ...": the instruction pair at
+/// `at` in `ins` as the steps it is, where the cost lowering has no part for the act (CR 118.12, 608.2c).
+/// Whether it was done is whether it could be and was chosen, whatever became of it (CR 118.3, 118.11):
+/// the pair is an `If` of [`Cond::Can`] of the act, with the question of a "you may" inside it, and what "if
+/// they don't" says is told on a no and where the act can't be done. Called by `lanes::pay_by_doing`.
+pub(in crate::lower) fn act(ins: &[Value], at: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    let x = act_of(ins, at)?;
+    let since = crate::fields::mark();
+    let mut done = x.steps.clone();
+    done.extend(x.then.iter().cloned());
+    let res = act_effects(&x, &done);
+    if res.is_ok() && crate::fields::is_armed() {
+        let steps = &done[x.steps.len()..];
+        (x.then.iter().zip(steps)).for_each(|(o, n)| crate::fields::read_rewritten(since, o, n));
+    }
+    Some(res)
+}
+
+fn act_effects(x: &Act<'_>, done: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    use super::ability::instructions;
+    use crate::toggle::on;
+    let then = instructions(done)?;
+    // Wrong lowerings (scenario mutants): what "if they don't" says is lost, nobody is asked, or the
+    // controller is asked in place of the player.
+    let declined = match on("pay-by-doing-else-dropped") {
+        true => vec![],
+        false => instructions(x.declined)?,
+    };
+    let asked = x.asked && !on("pay-by-doing-not-asked");
+    let who = x.who.filter(|_| !on("pay-by-doing-asks-controller"));
+    let first = then.first().ok_or_else(|| shape("act of nothing"))?;
+    // A transfer of control, or a payment with more beside it, stays refused: no card has one, so no board
+    // plays it.
+    let control = |c: &Continuous| c.changes.contains(&Change::Control);
+    let transfer = match first {
+        Effect::GainControlThen(..) => true,
+        Effect::Continuous(c) => control(c),
+        _ => false,
+    };
+    if transfer || x.asked && matches!(first, Effect::PayMust(..)) {
+        return Err(shape("act of a transfer or a payment"));
+    }
+    let cond = Cond::Can(Box::new(first.clone()));
+    let then = match (asked, who) {
+        (false, _) => then,
+        (true, None) if declined.is_empty() => vec![Effect::May(then)],
+        (true, None) => vec![Effect::MayElse(Box::new([then, declined.clone()]))],
+        (true, Some(p)) => {
+            let who = super::filter::player_ref(p)?;
+            vec![Effect::MayByElse(who, Box::new([then, declined.clone()]))]
+        }
+    };
+    Ok(vec![Effect::If {
+        cond,
+        then,
+        otherwise: declined,
+    }])
+}
+
+/// The pair at `at`, when its payment is one act no cost part is read for.
+fn act_of(ins: &[Value], at: usize) -> Option<Act<'_>> {
+    use super::lanes::m1p_implied::UNREAD;
+    use super::lanes::pay_by_doing::{holds, instrs};
+    let (paid, iff) = (ins.get(at)?, ins.get(at + 1)?);
+    let op = field(args(paid), "operation");
+    if kind(paid) != Some("Effect") || kind(iff) != Some("If") || kind(op) != Some("PayCost") {
+        return None;
+    }
+    let a = args(op);
+    let Value::Bool(asked) = field(a, "optional") else {
+        return None;
+    };
+    let payer = field(a, "player");
+    let [part] = field(field(a, "cost"), "parts").arr()? else {
+        return None;
+    };
+    // A part the cost lowering reads is a cost.
+    if pay(a).is_ok() {
+        return None;
+    }
+    let cond = field(args(iff), "condition");
+    let chosen =
+        |c: &Value| kind(c) == Some("PaymentChosen") && args(c) == field(args(paid), "result");
+    let (then, declined) = match kind(cond) {
+        Some("Not") if chosen(args(cond)) => ("otherwise", "then"),
+        _ if chosen(cond) => ("then", "otherwise"),
+        _ => return None,
+    };
+    let [then, declined] = [then, declined].map(|k| instrs(field(args(iff), k)));
+    // A payment's number counts the payments in order, and this one no longer is.
+    let pays = |x: &Value| {
+        ["PayCost", "PaymentChosen", "CostObjects"]
+            .iter()
+            .any(|k| holds(x, k))
+    };
+    let beside = ins
+        .iter()
+        .enumerate()
+        .any(|(i, x)| i != at && i != at + 1 && pays(x));
+    if beside || then.iter().chain(declined).any(pays) {
+        return None;
+    }
+    let steps = Value::Arr(act_steps(
+        part,
+        (payer, field(args(paid), "result").int()?),
+    )?);
+    // The act and what follows are one effect, and what it moved is named by its place: an offer to
+    // play what a step after the act found would offer what the act moved (CR 608.2c).
+    let does = |x: &Value, k: &str| kind(field(args(x), "operation")) == Some(k);
+    let read = |x: &Value| matches!(field(args(x), "result"), Value::Int(n) if *n < UNREAD);
+    let offered = then.iter().any(read) && then.iter().any(|x| does(x, "PlayCards"));
+    if offered && steps.arr()?.iter().any(|x| does(x, "Move")) {
+        return None;
+    }
+    let found = super::lanes::m1_thisway::map_node(&steps, &mut |x| Ok(where_it_went(x))).ok()?;
+    let steps = found.as_ref().unwrap_or(&steps).arr()?.to_vec();
+    // What an earlier step moved, of the body or of the act, is named by that step's place, the act
+    // being the "you may" it stands for (CR 608.2c).
+    let body = object(vec![("instructions", Value::Arr(steps))]);
+    let may = object(vec![("body", body.clone()), ("decider", payer.clone())]);
+    let mut placed = ins[..at].to_vec();
+    placed.push(node("Optional", may));
+    let named = super::lanes::m1_thisway::body_arm(&placed, at, &body).ok()?;
+    let steps = instrs(named.as_ref().unwrap_or(&body)).to_vec();
+    Some(Act {
+        who: (kind(payer) != Some("AbilityController")).then_some(payer),
+        asked: *asked,
+        steps,
+        then,
+        declined,
+    })
+}
+
+fn object(members: Vec<(&str, Value)>) -> Value {
+    Value::Obj(members.into_iter().map(|(k, v)| (k.into(), v)).collect())
+}
+
+fn node(k: &str, a: Value) -> Value {
+    object(vec![("kind", Value::Str(k.into())), ("args", a)])
+}
+
+fn step(k: &str, a: Value, r: i64) -> Value {
+    node(
+        "Effect",
+        object(vec![("operation", node(k, a)), ("result", Value::Int(r))]),
+    )
+}
+
+/// "Remove a counter from each of two creatures you control": the choice among those that have one and
+/// the removal from what was chosen (CR 118.3, 122.1, 608.2d). `r`, the payment's result, names the choice.
+fn act_of_picks(removals: &Value, r: i64) -> Option<Vec<Value>> {
+    use super::lanes::m1_thisway::with;
+    let [one] = removals.arr()? else {
+        return None;
+    };
+    let (sel, from) = (field(one, "selection"), args(field(one, "recipients")));
+    let n = field(sel, "count").get("Exactly")?;
+    let each = field(field(one, "amount"), "Count").get("Exactly")?;
+    if kind(from) != Some("Zone") || kind(field(sel, "player")) != Some("AbilityController") {
+        return None;
+    }
+    let has = object(vec![
+        ("comparison", Value::Str("GreaterOrEqual".into())),
+        ("kind", field(one, "kind").clone()),
+        ("value", each.clone()),
+    ]);
+    let both = vec![field(args(from), "filter").clone(), node("Counters", has)];
+    let from = with(args(from), "filter", node("AllOf", Value::Arr(both)));
+    let pick = object(vec![
+        ("constraints", Value::Arr(vec![])),
+        ("count", object(vec![("Exactly", n.clone())])),
+        ("objects", node("Zone", from)),
+        ("player", field(sel, "player").clone()),
+    ]);
+    let chosen = node("Objects", node("Selected", Value::Int(r)));
+    let off = with(&with(one, "selection", Value::Null), "recipients", chosen);
+    let off = object(vec![("removals", Value::Arr(vec![off]))]);
+    Some(vec![
+        step("ChooseObjects", pick, r),
+        step("RemoveCounters", off, u32::MAX.into()),
+    ])
+}
+
+/// The card an event's object became, spelled as the first of the graveyard's that is that card: the card
+/// itself, which is one object only while it is there (CR 400.7e).
+fn where_it_went(x: &Value) -> Option<Value> {
+    let from = field(args(x), "objects");
+    let inside = field(args(from), "objects");
+    let one = kind(x) == Some("Query")
+        && kind(from) == Some("InZone")
+        && field(args(from), "zone").str() == Some("Graveyard")
+        && kind(inside) == Some("One")
+        && kind(args(inside)) == Some("EventDestination");
+    one.then(|| args(inside).clone())
+}
+
+/// The instructions a cost part of `payer` is when it is an act: a tap or an untap, counters taken off,
+/// a move, a sacrifice, a draw, counters put, or the action of a player.
+fn act_steps(part: &Value, (payer, r): (&Value, i64)) -> Option<Vec<Value>> {
+    let whole = |x: &Value| {
+        let [sel] = field(x, "selections").arr()? else {
+            return None;
+        };
+        let all = matches!(field(sel, "choose"), Value::Null);
+        all.then(|| field(sel, "objects").clone())
+    };
+    let who = || node("One", payer.clone());
+    let (k, a) = if let Some(x) = part.get("ChangeTapState") {
+        let objects = whole(x).filter(|_| matches!(field(x, "symbol"), Value::Bool(false)))?;
+        let tapped = field(x, "tapped").clone();
+        ("SetTapped", vec![("objects", objects), ("tapped", tapped)])
+    } else if let Some(steps) =
+        (part.get("RemoveCounters")).and_then(|x| act_of_picks(field(x, "removals"), r))
+    {
+        return Some(steps);
+    } else if let Some(x) = part.get("RemoveCounters") {
+        (
+            "RemoveCounters",
+            vec![("removals", field(x, "removals").clone())],
+        )
+    } else if let Some(x) = part.get("Move") {
+        let to = ("destination", field(x, "destination").clone());
+        let none = ("qualifiers", Value::Arr(vec![]));
+        ("Move", vec![to, ("objects", whole(x)?), none])
+    } else if let Some(x) = part.get("Sacrifice") {
+        let objects = field(x, "objects").clone();
+        if !matches!(field(x, "choose"), Value::Null) || kind(&objects) != Some("One") {
+            return None;
+        }
+        ("Sacrifice", vec![("objects", objects), ("players", who())])
+    } else if let Some(x) = part.get("Draw") {
+        (
+            "Draw",
+            vec![("amount", field(x, "count").clone()), ("players", who())],
+        )
+    } else if let Some(x) = part.get("PutCounters") {
+        ("PutCounters", vec![("placements", x.clone())])
+    } else {
+        let act = part
+            .get("PlayerAction")
+            .filter(|x| field(x, "player") == payer)?;
+        let steps = field(field(act, "body"), "instructions").arr()?;
+        // The one card that chooses a colour so is `pay_by_doing`'s; no board plays another player's choice.
+        let chooses = |x: &Value| kind(field(args(x), "operation")) == Some("ChooseValue");
+        return (!steps.iter().any(chooses)).then(|| steps.to_vec());
+    };
+    Some(vec![step(k, object(a), u32::MAX.into())])
 }
 
 /// "That player" after another player's payment (CR 118.12): the parser reads

@@ -300,6 +300,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Enter
             | On::CreatesToken
             | On::PlaysLand
+            | On::PlaysLandFrom(_)
             | On::Die
             | On::Leave
             | On::LeaveAlive

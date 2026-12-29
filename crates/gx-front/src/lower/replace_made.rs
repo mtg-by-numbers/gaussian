@@ -590,6 +590,9 @@ fn die_exile(a: &Value) -> Option<Effect> {
     {
         return None;
     }
+    if let Some(those) = super::results::heard_set(field(z, "objects")) {
+        return those.ok().map(Effect::DieExileThisTurn);
+    }
     Some(match filter::filter(field(z, "objects")).ok()? {
         Filter::SameObject(o) => Effect::DieExileThisTurn(ObjSet::One(o)),
         // Wrong lowering (scenario mutant `DieExileMatchingDropsFilter`): every permanent.

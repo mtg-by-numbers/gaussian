@@ -32,6 +32,7 @@ use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
@@ -563,6 +564,34 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         _ => Err(exec_error(e, pc)),
     }
+}
+
+/// Notes on the `Choose` frame at `frame` where the players before this one left their picks, for a `CHOOSE_HAND` or
+/// `CHOOSE_OBJ` at `last` of frame `f` that says so (CR 101.4b; `gx_view::seat_view::round_picks` reads it).
+fn tell_earlier<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, last): (FrameRef, u16),
+    frame: u16,
+    regs: &Regs,
+) -> Result<(), StepError> {
+    let Some(Instr {
+        op: Opcode::ChooseHand | Opcode::ChooseObj,
+        args: [_, _, Arg::Reg(k)],
+    }) = library::posed_instr(cx, f, last)
+    else {
+        return Ok(());
+    };
+    let word = regs.r.get(usize::from(k)).copied().unwrap_or(0);
+    let set = choose_hand::earlier(word);
+    // Engine point (CR 101.4b): wrong, a player isn't told what was picked before in a loop over the players.
+    if set == 0 || gx_state::mutant::on("loop-picks-untold") {
+        return Ok(());
+    }
+    cx.set(
+        usize::from(frame) + core::mem::offset_of!(FrameChoose, earlier),
+        1,
+        u64::from(set),
+    )
 }
 
 // ---------------------------------------------------------------- flow

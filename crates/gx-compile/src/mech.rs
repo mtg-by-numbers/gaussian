@@ -333,7 +333,15 @@ pub(crate) fn equip_row(
         once_each_turn: once_each_turn && !crate::toggle::on("equip-again-this-turn"),
         ..Default::default()
     };
-    crate::layout::ability_row(cost, &limits, &body, st, 0)
+    crate::layout::ability_row(cost, &limits, &body, st, 0).map(equip_sort)
+}
+
+/// `row` marked as an equip ability (CR 702.6a), for a rule about those abilities.
+fn equip_sort(row: AbilityRow) -> AbilityRow {
+    AbilityRow {
+        sort: gx_prog::spell::ability_sort::EQUIP,
+        ..row
+    }
 }
 
 /// CR 702.6a, 702.6c: equip whose cost has more than mana, or whose target has
@@ -751,7 +759,9 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::Enchant(h) => return enchant(h, c, row, st),
         Keyword::EnchantPlayer(r) => return enchant_player(*r, c, row),
-        Keyword::Equip(m) if subtype(c, "Equipment") => attach_row(m, types::CREATURE, false, st)?,
+        Keyword::Equip(m) if subtype(c, "Equipment") => {
+            equip_sort(attach_row(m, types::CREATURE, false, st)?)
+        }
         Keyword::Fortify(m) if subtype(c, "Fortification") => {
             row.mech.attach = attach::FORTIFICATION;
             attach_row(m, types::LAND, true, st)?

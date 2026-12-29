@@ -1,0 +1,53 @@
+# A creature that enters with five counters (Oracle id ecd3ddd7) may lose as many as the mana value of another
+# creature that dies, to return that card. Three of five are there; for the second death only two are, so
+# the removal can't be done and nobody is asked (CR 118.3, 118.12, 122.1).
+scenario a-real-return-costs-as-many-counters-as-the-mana-value
+cites 118.3 118.12
+source cr-rule 118.3
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Advisor" oracle ecd3ddd7-2fa8-466b-9319-ae51c744a05f
+def "Plain Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Dark Bolt" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Advisor" as @advisor
+card p1 battlefield "Plain Centaur" as @one
+card p2 hand "Dark Bolt" as @bolt
+card p2 hand "Dark Bolt" as @again
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p2 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @advisor
+p1 pass
+p2 pass
+p1 pass
+p2 cast @bolt
+p2 choose target @one
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @one battlefield
+
+[actions]
+p1 pass
+p2 cast @again
+p2 choose target @one
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @one graveyard
+decision p1 priority main1

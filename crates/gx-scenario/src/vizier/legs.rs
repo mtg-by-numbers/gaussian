@@ -87,7 +87,7 @@ impl Driver<'_> {
             return Ok(false);
         }
         let named: Vec<Target> = match self.later(at).next() {
-            Some(Act::Choose { by: b, value }) if *b == by => vec![value.clone()],
+            Some(Act::Choose { by: b, value, .. }) if *b == by => vec![value.clone()],
             Some(Act::ChooseMany {
                 by: b,
                 picks: PickList::Targets(ts),
@@ -174,7 +174,7 @@ impl Driver<'_> {
         if !p.done || !matches!(p.topic, "permanent" | "library") {
             return Ok(false);
         }
-        let Some(Act::Choose { by: b, value }) = self.later(self.at).next() else {
+        let Some(Act::Choose { by: b, value, .. }) = self.later(self.at).next() else {
             return Ok(false);
         };
         if *b != by {

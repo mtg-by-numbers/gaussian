@@ -4,7 +4,7 @@
 //! "Exile the top card of each player's library. You may play those cards ..." is a `Move` of
 //! `LibraryTops(players)` to face-up exile (result `r`) and a permission over the cards of `r`.
 //! The lane rewrites the move into the `ForEachPlayer` over the same players whose body exiles
-//! the top card of the loop's player's library, the form `m1p_impulse` reads with the same
+//! the top card of the loop's player's library, the form `player_rule::top` reads with the same
 //! permission: each card gets its own mark, so one permission over all the cards and one per
 //! card are the same rule. The move is rewritten only right before a permission; anything else
 //! keeps the refusal of `LibraryTops` by its kind.

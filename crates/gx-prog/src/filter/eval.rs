@@ -219,7 +219,7 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         | atom::COMMON_COLOUR
         | atom::ALIKE => Some(shares_sig(a, c, cx)),
         // CR 702.51a: a keyword family of the candidate's face.
-        atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
+        atom::FAMILY => Some((i16::from(super::family::holds(c.family, a.value)), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
         // CR 113.7, 702.95b: a fact of an object on the stack or of a pair, in the same byte.
         atom::WORN | atom::STACK_FACT | atom::PAIRED => {

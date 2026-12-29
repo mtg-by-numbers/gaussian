@@ -234,20 +234,13 @@ pub(super) fn each_named(objs: &Value) -> Option<Vec<&Value>> {
     xs.iter().map(one).collect()
 }
 
-/// Whether `objs` are permanents "dealt damage this way", by an earlier instruction of the same body.
-fn damaged_this_way(objs: &Value) -> bool {
-    let is = |f: &Value| kind(f) == Some("DamagedBy") && args(f).int().is_some();
-    let f = args(objs).get("filter").unwrap_or(&Value::Null);
-    is(f) || kind(f) == Some("AllOf") && args(f).arr().is_some_and(|xs| xs.iter().any(is))
-}
-
 /// One `ObjectSet` of designated objects, or a non-empty union of them.
 fn designated(objs: &Value) -> bool {
     match kind(objs) {
         // A single fixed object determined as the effect resolves (CR 608.2c, 608.2h, 611.2c).
         Some("One") => fixed(args(objs)),
-        // Those an earlier instruction dealt damage to are fixed as well (CR 608.2c).
-        Some("Zone") => each_named(objs).is_some() || damaged_this_way(objs),
+        // Those an earlier instruction moved or dealt damage to are fixed as well (CR 608.2c).
+        Some("Zone") => each_named(objs).is_some() || super::results::marked(objs),
         // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
         Some("Targets" | "Created") => args(objs).int().is_some(),
         // A resolved `Transition` or `Affected` names the specific objects an earlier

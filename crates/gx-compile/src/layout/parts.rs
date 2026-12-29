@@ -24,7 +24,7 @@ pub(crate) use legs::{
     self_leaving_last, with_helpers, yard_leg,
 };
 pub(super) use xtarget::{
-    ability_modal_targets, announces_x, modal_check, records_x, trigger_targets,
+    ability_modal_targets, announces_x, has_x, modal_check, records_x, trigger_targets,
 };
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {

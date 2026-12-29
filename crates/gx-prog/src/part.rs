@@ -266,7 +266,7 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 72;
+pub const COUNT: usize = 73;
 
 use flag::{ANYONE, CAST, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
 use from::{FIELD, HAND, YARD};
@@ -332,7 +332,7 @@ parts! {
     TAP_POWER_SADDLE = 56: Tap Sum FIELD, Stays, OTHER;
     LIFE_VALUE = 57: Life Nobody 0, Stays, 0;
     DISCARD_X = 58: Give PickX HAND, Discarded, SPELL, as DISCARD;
-    EXILE_GY_X = 59: Give PickX YARD, Exile, SPELL, as EXILE_FROM_GRAVEYARD;
+    EXILE_GY_X = 59: Give PickX YARD, Exile, KEEPS_X, as EXILE_FROM_GRAVEYARD;
     REVEAL_HAND = 60: Show All HAND, Stays, SPELL | CAST;
     PUT_FROM_HAND_TOP = 61: Give Pick HAND, Library, UNASKED;
     CRAFT_EXILE = 62: Give Pick FIELD | YARD, Exile, 0;
@@ -342,6 +342,7 @@ parts! {
     TAP_POWER_PLAIN = 66: Tap Sum FIELD, Stays, OTHER | CAST;
     REVEAL = 67: Show Pick HAND, Stays, 0;
     HELPED = 71: Nothing Nobody 0, Stays, KEEPS_X | CAST;
+    REMOVE_COUNTERS_SELF_X = 72: Take Source FIELD, Stays, KEEPS_X, as REMOVE_COUNTERS_SELF;
 }
 
 /// The entry of kind `k`; [`NONE`] for a number that names none.

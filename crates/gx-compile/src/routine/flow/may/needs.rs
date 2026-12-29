@@ -20,8 +20,9 @@ enum Need {
     There(ObjRef, Filter),
     /// The condition holds.
     Holds(C),
-    /// The object is on the battlefield if the source is an Aura; an Equipment enters unattached (CR 303.4i, 301.5e).
-    AuraHost(ObjRef),
+    /// The card could enter attached to some permanent of the set, if it is an Aura; an Equipment enters unattached
+    /// (CR 303.4i, 301.5e).
+    AuraHost(ObjRef, ObjSet),
     /// Some object of the set is still where the ability finds it.
     Found(ObjSet),
 }
@@ -90,15 +91,20 @@ fn needs(e: &Effect, t: &Text<'_>) -> Vec<Need> {
         Effect::RemoveFromCombat(o) => there(&[*o]),
         Effect::Attach { what: a, to: b } | Effect::ExchangeControl(a, b) => there(&[*a, *b]),
         Effect::PutAttached {
-            set: set @ ObjSet::One(ObjRef::Source),
+            set: set @ ObjSet::One(card @ (ObjRef::Source | ObjRef::SourceBecame)),
             host,
             ..
         } => {
-            // A player, and a permanent still to be chosen, is no object that a test can name.
-            let host = match host {
-                AttachHost::Object(o) => is(*o, Filter::Any).map(|_| Need::AuraHost(*o)),
-                AttachHost::Player(_) | AttachHost::Among(_) | AttachHost::Each(_) => None,
+            // A player stays. A permanent still to be chosen is one of a set: there has to be one.
+            let hosts = match host {
+                AttachHost::Object(ObjRef::EventSubject) => Some(ObjSet::EventGroup),
+                AttachHost::Object(o @ (ObjRef::Source | ObjRef::Target(_))) => {
+                    Some(ObjSet::One(*o))
+                }
+                AttachHost::Among(among @ ObjSet::Zone { .. }) => Some(among.clone()),
+                _ => None,
             };
+            let host = hosts.map(|among| Need::AuraHost(*card, among));
             host.into_iter().chain([Need::Found(set.clone())]).collect()
         }
         Effect::KeywordAct(k) => match &**k {
@@ -178,12 +184,19 @@ fn met(need: Need, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal
         Need::There(ObjRef::EventSubject, f) => evmember::any(&f, c, t),
         Need::There(o, f) => test(&C::Is(o, f), c, t),
         Need::Holds(k) => test(&k, c, t),
-        Need::AuraHost(host) => {
+        Need::AuraHost(o, among) => {
             let aura = Filter::Subtype("Aura".into());
-            let other = test(&C::Is(ObjRef::Source, Filter::Not(Box::new(aura))), c, t)?;
-            let there = met(Need::There(host, Filter::Any), c, t)?;
-            t.lines.push(format!("MAX {other}, {other}, {there}"));
-            Ok(other)
+            let other = test(&C::Is(o, Filter::Not(Box::new(aura))), c, t)?;
+            let card = match o {
+                ObjRef::SourceBecame => follow::source_destination(t)?,
+                o => crate::routine::resolve_obj(o, t)?,
+            };
+            let (r, n) = (t.reg()?, t.reg()?);
+            t.lines.push(format!("LOAD r{r}, {card}"));
+            let s = crate::routine::attach::may_enter_on(r, &among, c, t)?;
+            t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+            t.lines.push(format!("MAX r{n}, r{n}, {other}"));
+            Ok(format!("r{n}"))
         }
         Need::Found(set) => found(&set, c, t),
     }

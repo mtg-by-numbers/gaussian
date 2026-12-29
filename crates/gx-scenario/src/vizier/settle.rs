@@ -30,7 +30,7 @@ impl Driver<'_> {
             )
         );
         if !settling {
-            return Ok(());
+            return self.settle_announced();
         }
         self.answer_unscripted()?;
         if matches!(last, Some(Act::Cast { hold: false, .. })) {
@@ -38,13 +38,73 @@ impl Driver<'_> {
         } else if matches!(last, Some(Act::Activate { hold: false, .. }))
             && let Some(floor) = self.mana_floor.take()
         {
-            self.resolve(None, floor)?;
+            let kept = self.keeps_the_stack()?;
+            self.resolve(None, if kept { floor } else { 0 })?;
             // The mana it made is what the case looks at: the step stays (CR 500.5).
             return Ok(());
         }
         let at = step_index(self.read()?.step);
         if (step_index("attackers")..=step_index("end-combat")).contains(&at) {
             self.finish_combat()?;
+        }
+        Ok(())
+    }
+
+    /// Whether what waits under a last mana ability is the case's to keep: it
+    /// holds something or pays by hand, or a spell waits. Else only abilities
+    /// wait that nobody held, and they resolve by the end.
+    fn keeps_the_stack(&mut self) -> Result<bool, Refusal> {
+        let asks = self.case.actions.iter().any(|a| {
+            matches!(
+                a,
+                Act::Payment { .. }
+                    | Act::Cast { hold: true, .. }
+                    | Act::Activate { hold: true, .. }
+                    | Act::Attack { hold: true, .. }
+                    | Act::Block { hold: true, .. }
+                    | Act::Assign { hold: true, .. }
+            )
+        });
+        let spell = self
+            .read()?
+            .zones
+            .iter()
+            .any(|z| z.0 == crate::dsl::Zone::Stack && z.2.iter().any(|o| !o.stack_ability));
+        Ok(asks || spell)
+    }
+
+    /// Notes whether `a`, not an answer, left a target to another seat to name.
+    pub(super) fn note_asked(&mut self, a: &Act) -> Result<(), Refusal> {
+        if super::sole::answers(a) || matches!(a, Act::Checkpoint | Act::AssertReplay) {
+            return Ok(());
+        }
+        self.asked_other = false;
+        if let Act::Cast {
+            by, hold: false, ..
+        }
+        | Act::Activate {
+            by, hold: false, ..
+        } = a
+            && self.pending_choice()?.is_some_and(|p| p.topic == "target")
+            // A target asked after something resolved is a trigger's, not this announcement's.
+            && self.eng.auto_choice_log().map_or(0, |(_, r)| r) == self.auto_choice.offers.resolved
+        {
+            let asked = self.read()?.decision;
+            self.asked_other = asked.is_some_and(|d| usize::from(d.0) != *by);
+        }
+        Ok(())
+    }
+
+    /// A case that ends on the answers to a choice made as a spell or
+    /// ability was put on the stack (an opponent names a target, CR 602.2b,
+    /// 115.1) has had nobody pass since: without `hold` it still resolves.
+    fn settle_announced(&mut self) -> Result<(), Refusal> {
+        if self.asked_other
+            && self.mana_floor.is_none()
+            && self.at_priority()?
+            && self.stack_count()? > 0
+        {
+            self.resolve(None, 0)?;
         }
         Ok(())
     }
@@ -171,7 +231,7 @@ impl Driver<'_> {
             .iter()
             .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
         let (by, named) = match next {
-            Some(Act::Choose { by, value }) => (*by, std::slice::from_ref(value)),
+            Some(Act::Choose { by, value, .. }) => (*by, std::slice::from_ref(value)),
             Some(Act::ChooseMany {
                 by,
                 picks: PickList::Targets(ts),
@@ -209,7 +269,7 @@ impl Driver<'_> {
             .iter()
             .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
         let (by, named) = match next {
-            Some(Act::Choose { by, value }) => (*by, std::slice::from_ref(value)),
+            Some(Act::Choose { by, value, .. }) => (*by, std::slice::from_ref(value)),
             Some(Act::ChooseMany {
                 by,
                 picks: PickList::Targets(ts),

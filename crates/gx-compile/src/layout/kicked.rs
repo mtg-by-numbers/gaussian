@@ -33,6 +33,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::Leads(..)
         | Cond::Holds(..)
         | Cond::LibrarySearched
+        | Cond::Can(_)
         | Cond::Kept(_)
         | Cond::MaxSpeed(_)
         | Cond::AttacksEnchanted(_)

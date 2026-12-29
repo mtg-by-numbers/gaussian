@@ -1,0 +1,56 @@
+# Oracle id b29a0686-2246-47a9-974d-4425e8a5546c: the damage to the first Werewolf is prevented (Oracle id a6933789), so it was dealt none
+# and stays; the second one is dealt 3, which its toughness of 4 outlives, and is destroyed (CR 608.2h, 615.6).
+scenario a-real-artifact-destroys-a-werewolf-only-if-its-damage-was-dealt
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage prevent destroy oracle multiplayer
+def "Lantern" oracle b29a0686-2246-47a9-974d-4425e8a5546c
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Quiet Ward" oracle a6933789-bb4f-4d45-975e-402b8e0b0e68
+
+[setup]
+card p1 battlefield "Lantern" as @one
+card p1 battlefield "Lantern" as @two
+mana p1 {6}
+card p2 battlefield "Grey Howler" as @safe
+card p3 battlefield "Grey Howler" as @hurt
+card p2 hand "Quiet Ward" as @ward
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one target @safe
+p1 pass
+p2 cast @ward target @safe
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ward graveyard
+zone @one graveyard
+zone @safe battlefield
+damage @safe 0
+
+[actions]
+p1 activate @two target @hurt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hurt graveyard
+zone @safe battlefield

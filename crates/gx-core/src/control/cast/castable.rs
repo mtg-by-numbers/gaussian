@@ -215,52 +215,6 @@ fn one_moved<
     again
 }
 
-/// Whether the cast of the card in `slot` has a target with no legal candidate
-/// once its card is on the stack (CR 601.2a, 601.2c; [`on_stack::judged`]). Only
-/// a spell with a target asks, and only a program with a static that reads a
-/// hand or the stack (`Env::reads_hand_stack`, one bool, tested by the caller) and a board that does
-/// (one header bit) put the card there.
-#[cold]
-#[inline(never)]
-fn refused_on_stack<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const CASTING: bool,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
-    (card, face): (u16, u8),
-    spell: &gx_prog::spell::Spell<'_>,
-) -> Result<bool, StepError> {
-    if spell.targets.is_empty()
-        || !on_stack::board_reads(cx)?
-        || !on_stack::differs(cx, seat, spell)
-    {
-        return Ok(false);
-    }
-    judged_on_stack::<_, _, _, _, CASTING>(cx, (seat, slot), (card, face), spell).map(|ok| !ok)
-}
-
-#[cold]
-#[inline(never)]
-fn judged_on_stack<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const CASTING: bool,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
-    (card, face): (u16, u8),
-    spell: &gx_prog::spell::Spell<'_>,
-) -> Result<bool, StepError> {
-    let skip = origin::alt_skip::<CASTING>(cx.env.derive.prog, (card, face), spell);
-    on_stack::judged::<_, _, _, _, CASTING>(cx, spell, (slot, seat, face), skip)
-}
-
 /// The cost-modifier listing's pay test for a spell (601.2f, 118.7): the total is
 /// the battlefield's.
 #[inline(always)]
@@ -410,13 +364,6 @@ fn printed<
     let Some(spell) = read.as_ref() else {
         return Ok(false);
     };
-    if cx.env.reads_hand_stack
-        && in_hand
-        && !command
-        && refused_on_stack::<_, _, _, _, CASTING>(cx, (seat, slot), (card, face), spell)?
-    {
-        return Ok(false);
-    }
     let swapped = fused_cost::listing(prog, card, face, spell);
     let spell = swapped.as_ref().unwrap_or(spell);
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
@@ -476,8 +423,10 @@ fn printed<
     // have a mode whose targets are.
     let mut spell = *spell;
     let skip = origin::alt_skip::<CASTING>(prog, (card, face), &spell);
-    if !candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)?
-        || !required_cost::check_tap(cx, memo, id, &spell, (command, true, CASTING && tap))?
+    let there = on_stack::moves_targets(cx, &spell, (slot, seat))?;
+    if !on_stack::judged(cx, there, (slot, seat, face), |cx| {
+        candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)
+    })? || !required_cost::check_tap(cx, memo, id, &spell, (command, true, CASTING && tap))?
     {
         return Ok(false);
     }

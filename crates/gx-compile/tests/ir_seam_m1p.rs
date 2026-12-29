@@ -16,10 +16,10 @@ use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Counter, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, Counter, Destination, Effect, GrantUntil, PlayTerms, Recipient};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
-use gx_ir::library::{Dest, Library, PlayUntil, Rest, Take};
+use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::shield::PreventToObject;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value;
@@ -90,10 +90,10 @@ fn paid_with(part: CostPart) -> Ability {
 #[test]
 fn exile_playable_compiles() {
     let got = refusal(lib(Library::ExilePlayable {
-        player: PlayerRef::You,
+        owner: PlayerRef::You,
         n: Value::Fixed(1),
         choose_one: false,
-        until: PlayUntil::ThisTurn,
+        play: PlayTerms::plain(PlayerRef::You, GrantUntil::EndOfTurn),
     }));
     assert_eq!(got, None);
 }

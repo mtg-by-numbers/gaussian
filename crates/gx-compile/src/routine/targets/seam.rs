@@ -3,6 +3,7 @@
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
 use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
+use gx_ir::ability::Followed;
 use gx_ir::effect::{ChooseCards, CounterAct, CounterHolder, Effect, Pick, PickRule, RestChooser};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::secret::Secret;
@@ -39,7 +40,7 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
                 CounterHolder::Object(o) => obj_ref(o, seen),
                 CounterHolder::Player(p) => player_ref(p, seen),
             }
-            if let CounterAct::Move(to) = x.act {
+            if let CounterAct::Move(to) | CounterAct::Missing(to) = x.act {
                 obj_ref(to, seen);
             }
         }
@@ -54,6 +55,7 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
             x.most.iter().for_each(|n| value(n, seen));
         }
         Effect::PutAttacking { from } => filter(from, seen),
+        Effect::LosePlayerCounters(players, _) => player_set(players, seen),
         Effect::PutPlayerCounters { players, count, .. } => {
             player_set(players, seen);
             value(count, seen);
@@ -104,7 +106,7 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayGrant(x) => {
             obj_set(&x.cards, seen);
-            player_ref(x.player, seen);
+            player_ref(x.play.player, seen);
         }
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
         Effect::PreventToPlayers {
@@ -137,7 +139,9 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             super::effects(std::slice::from_ref(&x.make), seen);
             match x.state {
                 EnterState::Attacking(at) => at.iter().for_each(|p| player_ref(*p, seen)),
-                EnterState::AttackingOrWalker(p) => player_ref(p, seen),
+                EnterState::AttackingOrWalker(p) | EnterState::AttachedToPlayer(p) => {
+                    player_ref(p, seen);
+                }
                 EnterState::Blocking(o) | EnterState::AttachedTo(o) => obj_ref(o, seen),
             }
         }
@@ -289,8 +293,10 @@ fn planned(e: &Effect, seen: &mut Seen) {
 
 /// CR 603.7c, 608.2h: the target, held set, kept player and kept number of a delayed trigger.
 fn delayed_trigger(d: &gx_ir::ability::DelayedTrigger, seen: &mut Seen) {
-    if let Some(i) = d.subject {
-        obj_ref(ObjRef::Target(i), seen);
+    match d.subject {
+        Some(Followed::Target(i)) => obj_ref(ObjRef::Target(i), seen),
+        Some(Followed::Created(k)) => obj_set(&ObjSet::Created(k), seen),
+        None => {}
     }
     match &d.hold {
         Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => held_paid(*k, false, seen),

@@ -63,6 +63,10 @@ group! {
     ApnapOneSeat,
     /// A later seat is shown none of the round's earlier picks (CR 101.4b).
     EarlierPicksHidden,
+    /// A player isn't told what was picked before in a loop over the players (CR 101.4b).
+    LoopPicksUntold,
+    /// A pick that stays face down is named to the players after it (CR 101.4b).
+    FaceDownPickNamed,
     /// A seat's first two object choices land in each other's register
     /// (CR 101.4c).
     ChoicesSwapped,
@@ -112,6 +116,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DepartedSeatActs, "departed-seat-acts"),
     (M::ApnapOneSeat, "apnap-one-seat"),
     (M::EarlierPicksHidden, "earlier-picks-hidden"),
+    (M::LoopPicksUntold, "loop-picks-untold"),
+    (M::FaceDownPickNamed, "face-down-pick-named"),
     (M::ChoicesSwapped, "choices-swapped"),
     (M::RaisedChoiceAfterPicker, "raised-choice-after-picker"),
     (M::StartChoiceAskedLate, "start-choice-asked-late"),
@@ -215,7 +221,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "each-seat-sees-the-earlier-seats-picks",
             "the-picks-of-a-hidden-choice-stay-face-down",
+            "everything-each-player-chose-is-destroyed-at-one-time",
         ],
+    ),
+    (
+        M::LoopPicksUntold,
+        &["101.4b"],
+        &[
+            "each-player-keeps-one-of-each-kind-they-control-and-sacrifices-the-rest",
+            "a-real-counted-sacrifice-shows-the-creatures-chosen-before",
+            "a-real-chapter-has-each-opponent-choose-their-own-greatest-value-and-return-them-together",
+            "everything-each-player-chose-is-destroyed-at-one-time",
+            "a-real-optional-discard-shows-the-cards-chosen-before-face-down",
+        ],
+    ),
+    (
+        M::FaceDownPickNamed,
+        &["101.4b"],
+        &["a-real-optional-discard-shows-the-cards-chosen-before-face-down"],
     ),
     (
         M::RaisedChoiceAfterPicker,
@@ -276,6 +299,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedSeatActs, "gx-core::exec"),
     (M::ApnapOneSeat, "gx-core::exec"),
     (M::EarlierPicksHidden, "gx-view::seat_view"),
+    (M::LoopPicksUntold, "gx-core::exec"),
+    (M::FaceDownPickNamed, "gx-view::seat_view"),
     (M::ChoicesSwapped, "gx-core::exec"),
     (M::RaisedChoiceAfterPicker, "gx-core::exec"),
     (M::StartChoiceAskedLate, "gx-core::control::game"),

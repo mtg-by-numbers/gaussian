@@ -1,0 +1,61 @@
+# A real artifact (Oracle id fa08400f-b7ca-4c5c-b7ca-a6583b783878) has three modes, each once for as
+# long as it is there. Its last mode takes all rad counters off the target player and no other
+# counter (CR 122.1i), and the artifact is sacrificed. A mode used on an earlier turn is not offered
+# again (CR 700.2a).
+scenario a-real-artifact-takes-all-rad-counters-off-a-player-in-its-last-mode
+cites 122.1i 700.2a
+source cr-rule 122.1i
+seats 4
+format commander
+tag counters player modes oracle multiplayer
+def "Card A" oracle fa08400f-b7ca-4c5c-b7ca-a6583b783878
+
+[setup]
+card p1 battlefield "Card A" as @box
+rad p1 2
+rad p3 7
+poison p3 1
+energy p3 1
+mana p1 {1}
+mana p1 {1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @box ability 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 op UNTAP @box
+p1 activate @box ability 0
+
+[expect]
+not-offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 2
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+rad p3 0
+rad p1 2
+poison p3 1
+energy p3 1
+zone @box graveyard

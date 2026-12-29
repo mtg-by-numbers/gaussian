@@ -87,14 +87,7 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     }
     // No compiled routine reads this destination: every creation shares one
     // register, so an unrolled investigate fits (CR 701.16a).
-    let d = match t.token_dest {
-        Some(d) => d,
-        None => {
-            let d = t.reg()?;
-            t.token_dest = Some(d);
-            d
-        }
-    };
+    let d = token_dest(t)?;
     let op = format!("CREATE_TOKEN r{d}, #{j}, {who}");
     copies(op, d, (fixed, from), t)
 }
@@ -329,6 +322,35 @@ fn emit_attached(
     Ok(())
 }
 
+/// The one register a routine's creations share for the token they make.
+fn token_dest(t: &mut Text<'_>) -> Result<u8, Refusal> {
+    if let Some(d) = t.token_dest {
+        return Ok(d);
+    }
+    let d = t.reg()?;
+    t.token_dest = Some(d);
+    Ok(d)
+}
+
+/// Compiles creating one Aura token attached to the player `host` (CR 303.4f, 702.5d).
+fn line_on_player(
+    k: &CreateTokens,
+    host: gx_ir::filter::PlayerRef,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (j, who, seat) = (made(t), player(&k.who, t)?, player(&host, t)?);
+    let d = token_dest(t)?;
+    let alone = t.batched;
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    emit_attached((d, j), (&who, &seat), (Some(1), None), t)?;
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    Ok(())
+}
+
 /// Compiles creating tokens entering attached to `host` (CR 111.1, 303.4i,
 /// 701.7a): `CREATE_TOKEN` + `ATTACH_TO` inside one batch so the token enters
 /// attached non-interactively, and an Aura token whose host is gone or illegal
@@ -354,14 +376,7 @@ fn line_attached(
         _ => Some(amount(&k.count, c, t)?),
     };
     let (j, who) = (made(t), player(&k.who, t)?);
-    let d = match t.token_dest {
-        Some(d) => d,
-        None => {
-            let d = t.reg()?;
-            t.token_dest = Some(d);
-            d
-        }
-    };
+    let d = token_dest(t)?;
     let alone = t.batched;
     let returned_set = match host {
         ObjRef::Returned(idx) => t.returned_set(idx),
@@ -449,6 +464,7 @@ pub(super) fn makes_one(e: &Effect) -> bool {
 /// | `Attacking(None)` | `GET #ATTACKED` of the source, `ENTER_ATTACKING t, that`, `ENTER_ATTACKING t, first opponent`, `ENTER_ATTACKING t, ctx.controller`, `RESELECT t, #256` |
 /// | `Blocking(o)` | `ENTER_BLOCKING t, o`; in a batch `ENTER_BLOCKING -, o, #1` in front ([`blocking_in_batch`]) |
 /// | `AttachedTo(o)` | the batch of the creation, `ATTACH_TO t, o` after each ([`line_attached`]) |
+/// | `AttachedToPlayer(p)` | the same with the seat of `p` for the host ([`line_on_player`]) |
 ///
 /// When the source attacks nothing (an enchantment, a spell), `GET` leaves its register dead and
 /// the op skips, so the second `ENTER_ATTACKING` starts the token at the first live opponent of
@@ -464,7 +480,15 @@ pub(super) fn entering(x: &TokensEnter, c: &mut Compiled, t: &mut Text<'_>) -> R
         (EnterState::AttachedTo(h), Effect::CreateTokens(k)) => {
             return line_attached(k, h, c, t);
         }
-        (EnterState::AttachedTo(_), _) => return Err("engine:token attached".into()),
+        // CR 702.5d: one Aura for the player; the op makes none that may not enchant them (CR 303.4i).
+        (EnterState::AttachedToPlayer(p), Effect::CreateTokens(k))
+            if k.count == Value::Fixed(1) && k.face.subtypes.iter().any(|s| s == "Aura") =>
+        {
+            return line_on_player(k, p, t);
+        }
+        (EnterState::AttachedTo(_) | EnterState::AttachedToPlayer(_), _) => {
+            return Err("engine:token attached".into());
+        }
         (EnterState::Blocking(h), _) => return line_blocking(&x.make, h, c, t),
         (EnterState::Attacking(at), _) => (at, false),
         (EnterState::AttackingOrWalker(p), _) => (Some(p), true),

@@ -13,7 +13,7 @@
 //! |---|---|
 //! | 0 | [`THIS_TURN`]: the trigger ends at the turn's cleanup (CR 603.7b, 514.2) |
 //! | 1 | [`NAMED`]: only an event whose object is the one linked under the key's link id triggers it (CR 603.7c) |
-//! | 2 | [`HELD`]: the record owns the live objects in the set register bits 3 to 5 name ([`held`], [`held_of`]; CR 603.7c, 400.7); invalid with [`NAMED`] |
+//! | 2 | [`HELD`]: the record owns the live objects in the set register bits 3 to 5 name ([`held`], [`held_of`]; CR 603.7c, 400.7) |
 //! | 3 to 5 | the set register `0..=5` when [`HELD`] is set ([`HELD_SHIFT`]) |
 //! | 6 | [`PLAYER`]: the record keeps the seat in the register bits 8 to 15 name ([`with_player`], [`player_of`]); invalid with [`NAMED`] (CR 603.7c) |
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
@@ -51,8 +51,8 @@ pub const THIS_TURN: u16 = 1;
 /// Key bit: the trigger follows one object (CR 603.7c).
 pub const NAMED: u16 = 2;
 /// Key bit: the trigger owns the objects in the set register named by bits
-/// [`HELD_SHIFT`] to [`HELD_SHIFT`] + 2 (CR 603.7c, 400.7). Invalid with
-/// [`NAMED`].
+/// [`HELD_SHIFT`] to [`HELD_SHIFT`] + 2 (CR 603.7c, 400.7). With [`NAMED`] its event is about one
+/// object and its effect about others.
 pub const HELD: u16 = 4;
 /// Where the held set register number (`0..=5`) sits in a [`HELD`] key.
 pub const HELD_SHIFT: u16 = 3;
@@ -170,9 +170,9 @@ pub const fn held(s: u8) -> u16 {
 }
 
 /// The set register (`0..=5`) a [`HELD`] key names; `None` when [`HELD`] is
-/// clear, paired with [`NAMED`], or out of range (`> 5`).
+/// clear or the register is out of range (`> 5`).
 pub const fn held_of(k: u16) -> Option<u8> {
-    if k & HELD == 0 || k & NAMED != 0 {
+    if k & HELD == 0 {
         return None;
     }
     let s = ((k >> HELD_SHIFT) & 7) as u8;
@@ -220,7 +220,8 @@ mod tests {
         for s in 0..=5 {
             assert_eq!(held_of(held(s)), Some(s));
             assert_eq!(held_of(held(s) | ONCE | THIS_TURN), Some(s));
-            assert_eq!(held_of(held(s) | NAMED), None);
+            assert_eq!(held_of(held(s) | key(false, true, true)), Some(s));
+            assert_eq!(link_of(held(s) | key(false, true, true)), u16::from(LINK));
         }
         assert_eq!(held_of(HELD | (6 << HELD_SHIFT)), None);
         assert_eq!(held_of(HELD | (7 << HELD_SHIFT)), None);

@@ -666,12 +666,8 @@ impl Exec<'_> {
         Ok(Some(u32::from(ends)))
     }
 
-    /// `GET` of `DAMAGE` (CR 120.3e): the damage marked on slot `si` now. The
-    /// wrong engine (point `marked-damage-unread`) reads none.
+    /// `GET` of `DAMAGE` (CR 120.3e): the damage marked on slot `si` now.
     fn marked<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u32> {
-        if gx_state::mutant::on("marked-damage-unread") {
-            return Some(0);
-        }
         g.regions().slots.get(si).map(|s| u32::from(s.damage))
     }
 
@@ -733,6 +729,26 @@ impl Exec<'_> {
         Ok(ring_bearer_of(g, &d.view(), prog, v))
     }
 
+    /// The properties the resolving ability or its frame holds; `None` for every other `p`.
+    #[inline]
+    fn of_ability<G: EmitStore + Source + ?Sized>(
+        &self,
+        g: &mut G,
+        v: u32,
+        p: u8,
+        arg: u8,
+    ) -> Option<Option<u32>> {
+        Some(match p {
+            prop::MANA_SPENT => Some(crate::mana::spent::read(g, self.group, v, arg)),
+            prop::CHOSEN | prop::SECRET => self.choice_of(g, p, v, arg),
+            _ if crate::trigger::BESIDE.contains(&p) => {
+                crate::trigger::beside(g, self.stack_obj, p)
+            }
+            prop::DEALT => Some(self.dealt(g, v, arg)),
+            _ => return None,
+        })
+    }
+
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     pub(super) fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -756,14 +772,8 @@ impl Exec<'_> {
         if let Some(a) = enchanted::get(g, d, &mut self.work.derive, own).map_err(derive_err(pc))? {
             return Ok(a);
         }
-        if p == prop::MANA_SPENT {
-            return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
-        }
-        if matches!(p, prop::CHOSEN | prop::SECRET) {
-            return Ok(self.choice_of(g, p, v, arg));
-        }
-        if crate::trigger::BESIDE.contains(&p) {
-            return Ok(crate::trigger::beside(g, self.stack_obj, p));
+        if let Some(a) = self.of_ability(g, v, p, arg) {
+            return Ok(a);
         }
         if p == prop::PARTY {
             return self.party_of(g, d, v, pc);

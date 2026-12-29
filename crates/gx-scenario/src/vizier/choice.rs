@@ -10,6 +10,7 @@ use super::drive::word_arg;
 use crate::dsl::{Arg, Verb, Zone};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{EntryAsk, GameRead, Options, PendingChoice};
+use gx_front::lower::chosen::{BASIC_LANDS, PARITY};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 use std::collections::BTreeMap;
@@ -154,6 +155,17 @@ fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
     }
 }
 
+/// The engine's answer to a value asked for as something enters, by its name (CR 107.1, 205.2a, 305.6).
+fn entry_word(p: &PendingChoice, word: &str) -> Option<Arg> {
+    let at = |of: &[&str]| of.iter().position(|w| w.eq_ignore_ascii_case(word));
+    match p.entry? {
+        EntryAsk::Parity => at(&PARITY).map(|i| Arg::Int(1 - i as i64)),
+        EntryAsk::CardType => at(&super::observe::TYPES).map(|i| Arg::Int(i as i64)),
+        EntryAsk::BasicLand => at(&BASIC_LANDS).map(|i| Arg::Word(BASIC_LANDS[i].into())),
+        _ => None,
+    }
+}
+
 impl Driver<'_> {
     pub(super) fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         match self.eng.pending_choice() {
@@ -237,12 +249,23 @@ impl Driver<'_> {
             return self.apply(by, Verb::Choose, vec![Arg::Int(arm)]);
         }
         // Of "odd or even" a case counts even first, the engine odd (CR 107.1).
-        if p.words == gx_front::lower::chosen::PARITY && (1..=2).contains(&n) {
+        // As something enters it counts odd first and the engine even: both ways round it is the other place.
+        let parity = p.words == PARITY || p.entry == Some(EntryAsk::Parity);
+        if parity && (1..=2).contains(&n) {
             return self.apply(by, Verb::Choose, vec![Arg::Int(2 - n)]);
+        }
+        // A basic land type keeps its place among all five, also where fewer are offered (CR 305.6).
+        if p.entry == Some(EntryAsk::BasicLand) {
+            let name = usize::try_from(n - 1).ok().and_then(|i| BASIC_LANDS.get(i));
+            let name = name.ok_or_else(|| Refusal::illegal(format!("no option {n}")))?;
+            return self.apply(by, Verb::Choose, vec![Arg::Word((*name).into())]);
         }
         match numbering(p) {
             Numbering::OneBased if n < 1 => Err(super::never_asked("a number below the first")),
-            Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
+            Numbering::OneBased => {
+                self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)])?;
+                self.close_modes(by, p)
+            }
             Numbering::Verbatim => self.apply(by, Verb::Choose, vec![Arg::Int(n)]),
             Numbering::Place(_) if n < 1 => Err(super::never_asked("a number below the first")),
             Numbering::Place(first) => {
@@ -266,6 +289,17 @@ impl Driver<'_> {
             }
             Numbering::Paid => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
         }
+    }
+
+    /// After a mode of "choose one or both" (`was`): another may follow, and where the case numbers no other
+    /// next, that was all (CR 700.2d).
+    fn close_modes(&mut self, by: usize, was: &PendingChoice) -> Result<(), Refusal> {
+        let more = was.mode && self.pending_choice()?.is_some_and(|p| p.mode && p.done);
+        let numbers = |a: &Act| matches!(a, Act::ChooseNumber { by: b, .. } if *b == by);
+        if !more || self.later(self.at).next().is_some_and(numbers) {
+            return Ok(());
+        }
+        self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
     }
 
     /// `variables x = N` (CR 107.3): the number itself, wherever the engine asks one. An
@@ -531,6 +565,9 @@ impl Driver<'_> {
         if self.three_way_word(at, by, word, p)? {
             return Ok(true);
         }
+        if let Some(a) = entry_word(p, word) {
+            return self.say(by, a);
+        }
         // One of the values the card's text lists, by its name (CR 205.2a, 305.6).
         if let Some(i) = p.words.iter().position(|w| w.eq_ignore_ascii_case(word)) {
             return self.say(by, Arg::Int(i as i64));
@@ -661,6 +698,8 @@ pub(super) struct AutoChoiceSnap {
     /// The cards then in a melded permanent, and those named as such since.
     pub(super) melded: Vec<String>,
     pub(super) consumed_slots: Vec<usize>,
+    /// Whether the engine asked for a player since the last action that is no answer.
+    pub(super) asked_player: bool,
     pub(super) explicit_slots: Vec<usize>,
     empty_consumed: u8,
     apnap_consumed: u8,
@@ -709,6 +748,7 @@ impl Driver<'_> {
                 .cloned()
                 .collect(),
             consumed_slots: Vec::new(),
+            asked_player: false,
             explicit_slots: Vec::new(),
             empty_consumed: 0,
             apnap_consumed: 0,
@@ -866,7 +906,7 @@ impl Driver<'_> {
         for a in later {
             let named = match a {
                 Act::Checkpoint | Act::AssertReplay => continue,
-                Act::Choose { by: b, value } if *b == by => std::slice::from_ref(value),
+                Act::Choose { by: b, value, .. } if *b == by => std::slice::from_ref(value),
                 Act::ChooseMany {
                     by: b,
                     picks: PickList::Targets(ts),

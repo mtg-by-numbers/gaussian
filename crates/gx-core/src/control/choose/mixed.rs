@@ -433,7 +433,16 @@ pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
             gx_view::repl_index::filter::SHIELD_SOURCE
                 | gx_view::repl_index::filter::SHIELD_SOURCE_ANY
         );
-        (once && named && used(r.shields_free, k)).then_some(sh.source)
+        if !once || !used(r.shields_free, k) {
+            return None;
+        }
+        // CR 609.7a: a body row has its maker as its source and keeps the chosen one beside it.
+        let named = named.then_some(sh.source);
+        // Engine point: wrong, it is not offered.
+        if gx_state::mutant::on("source-pick-forgets-a-made-replacement") {
+            return named;
+        }
+        named.or_else(|| gx_view::repl_index::body_source(r.prog, sh))
     });
     let waits = |k: usize| {
         let d = r.delayed.get(k).filter(|_| used(r.delayed_free, k))?;

@@ -1,0 +1,40 @@
+# A creature that is sacrificed for an ability that targets it is a card in the graveyard once the trigger
+# resolves: a new object, which stays there (CR 400.7). A target that is still there is returned.
+# Real Oracle cards:
+# - Card B (2692dd66-c200-4d0b-9427-30deaa2342ab): an enchantment that returns a creature that becomes a target to its owner's hand.
+# - Card S (7efd5d62-6da2-428a-98e3-5b842f668656): a creature, sacrifice it: 1 damage to any target.
+# - Card W (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a creature, {T}: 1 damage to any target.
+scenario a-real-creature-sacrificed-as-it-targets-itself-is-not-returned
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag trigger target sacrifice oracle
+def "Card B" oracle 2692dd66-c200-4d0b-9427-30deaa2342ab
+def "Card S" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card W" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card B" as @b
+card p2 battlefield "Card S" as @s
+card p2 battlefield "Card W" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @s target @s
+p2 pass-to p2 empty
+
+[expect]
+events TriggerPend 1
+zone @s graveyard
+
+[actions]
+p2 activate @w target @w
+p2 pass-to p2 empty
+
+[expect]
+events TriggerPend 2
+zone @w hand

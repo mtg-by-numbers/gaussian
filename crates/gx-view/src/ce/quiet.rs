@@ -263,8 +263,9 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     }
     // Header bits are the last build's, read once (not per dirty slot).
     let sp = special(r.parts.ce_orders);
-    if r.prog.has_static_conds()
-        && (cond_changed(r.facts, sp) || (sp & head::special::DYNAMIC != 0 && dynamic_dirty(r)))
+    // A part records what it reads as a condition does (CR 726.5), so the header says it, not the program.
+    if sp & head::special::DYNAMIC != 0 && dynamic_dirty(r)
+        || r.prog.has_static_conds() && cond_changed(r.facts, sp)
     {
         return false;
     }

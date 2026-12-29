@@ -1,7 +1,6 @@
 //! One listed object as a seat, or a clairvoyant view, reads it.
 
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::{ObjRef, resolve};
 use gx_view::seat_view;
 
@@ -180,29 +179,18 @@ impl SeatView<'_> {
         Some(self.object(at, l.place, l.zone_seat, slot, false))
     }
 
-    /// Whether `slot` is one an open APNAP round has picked (CR 101.4b): its
-    /// bit in the top `Choose` frame's pick set. The set is located once per
-    /// view; each object then costs one byte test.
+    /// Whether `slot` is one that players in turn order have picked so far (CR 101.4b): its bit in the sets of the
+    /// top `Choose` frame. They are located once per view; each object then costs two byte tests.
     #[inline(always)]
     pub(super) fn picked_in_round(&self, slot: usize) -> bool {
         let Some(top) = self.b.top else {
             return false;
         };
-        let r = self.picks.get_or_init(|| {
-            let at = usize::from(top);
-            let set =
-                seat_view::round_pick_set(self.b.frames.get(..usize::from(self.b.used))?, at)?;
-            let start = at + FrameChoose::SIZE;
-            Some((start, start + set.len()))
-        });
-        let Some((a, z)) = *r else {
-            return false;
-        };
-        self.b
-            .frames
-            .get(a..z)
-            .and_then(|set| set.get(slot / 8))
-            .is_some_and(|b| b & (1 << (slot % 8)) != 0)
+        let used = self.b.frames.get(..usize::from(self.b.used)).unwrap_or(&[]);
+        let sets = self
+            .picks
+            .get_or_init(|| seat_view::round_pick_sets(used, usize::from(top), self.b.slots.len()));
+        sets.is_some_and(|p| p.has(used, slot))
     }
 
     /// The object in `slot`, listed at position `at`. `reveal` is the

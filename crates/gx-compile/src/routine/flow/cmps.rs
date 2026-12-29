@@ -52,6 +52,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::Holds(SeatDesignation::CitysBlessing, _) => "CitysBlessing",
         C::Holds(SeatDesignation::EnduringStory, _) => "EnduringStory",
         C::LibrarySearched => "LibrarySearched",
+        C::Can(_) => "Can",
         C::Kept(_) => "Kept",
         C::SomePlayer(_) => "SomePlayer",
         C::HighestAmong(..) => "HighestAmong",

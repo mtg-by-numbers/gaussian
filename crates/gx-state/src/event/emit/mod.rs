@@ -109,9 +109,9 @@ pub use moves::{
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
 pub use sets::{
-    ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, COLLECT_NO_EXTRA, COLLECT_NONE, COLLECT_SPLIT_EXTRA,
-    GAME_KIND, LkiTail, MAX_SETS, PRIORITY_KIND, REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ,
-    STEP_KIND, TURN_KIND, choose_pick, tail as set_tail,
+    ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, COLLECT_DAMAGED, COLLECT_NO_EXTRA, COLLECT_NONE,
+    COLLECT_REG, COLLECT_SPLIT_EXTRA, COLLECT_WHAT, GAME_KIND, LkiTail, MAX_SETS, PRIORITY_KIND,
+    REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ, STEP_KIND, TURN_KIND, choose_pick, tail as set_tail,
 };
 pub use shields::{
     SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,

@@ -196,7 +196,7 @@ pub(crate) fn fill_given<M: ?Sized>(
         let incarnation = s.incarnation;
         given(r, ObjRef { slot, incarnation })
     }) {
-        c.family |= gx_prog::filter::atom::family::SUSPEND;
+        c.family |= f.family_byte(u16::from(gx_prog::filter::atom::family::SUSPEND));
     }
 }
 

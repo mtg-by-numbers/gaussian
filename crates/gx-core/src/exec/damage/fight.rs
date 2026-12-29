@@ -203,16 +203,26 @@ impl Exec<'_> {
             Opcode::CollectNext => {
                 // Bit 7 (`COLLECT_NO_EXTRA`) tells the set sweep to skip
                 // replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a);
-                // bit 6 (`COLLECT_SPLIT_EXTRA`) collects them into the next one.
+                // bit 6 (`COLLECT_SPLIT_EXTRA`) collects them into the next one. Bits 3 to 5
+                // (`COLLECT_WHAT`) say what is collected: a kind the engine does not know is refused.
                 self.need_flush(pc)?;
                 let raw = Self::imm(a);
                 let flag = u16::from(gx_state::event::emit::COLLECT_NO_EXTRA);
                 let split = u16::from(gx_state::event::emit::COLLECT_SPLIT_EXTRA);
-                if raw & !(flag | split | 0x3F) != 0 {
+                let what = raw & u16::from(gx_state::event::emit::COLLECT_WHAT);
+                let index = raw & u16::from(gx_state::event::emit::COLLECT_REG);
+                if raw != flag & raw | split & raw | what | index
+                    || what > u16::from(gx_state::event::emit::COLLECT_DAMAGED)
+                {
                     return Err(ExecError::Operand { pc, op });
                 }
-                let index = raw & !(flag | split);
                 let last = index + u16::from(raw & split != 0);
+                if what == u16::from(gx_state::event::emit::COLLECT_DAMAGED) {
+                    // The seats hurt and the sum start anew; the run beside them stays.
+                    let (t, _) = self.set_reg(g, Arg::Imm(last), pc, op)?;
+                    let run = Self::word(g, t.at + 8) & 0xffff;
+                    Self::put_word::<J, L, G>(g, d, log, t.at + 8, run, pc)?;
+                }
                 self.collect_from_next::<J, L, G>(g, d, log, (index, last, raw as u8), pc, op)
             }
             Opcode::FightEach => {

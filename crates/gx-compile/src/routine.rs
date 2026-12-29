@@ -370,6 +370,9 @@ pub(crate) struct Text<'s> {
     pub(super) carry: Option<u8>,
     /// True while a `Library::Search`'s found set in `s0` is not yet consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// The cards of a link gathered in front of a batch that reads them, and their set register
+    /// ([`each_obj::ahead`]).
+    pub(super) linked_ahead: Option<(ObjSet, u8)>,
     /// `(max_found, searcher)` of the live search in `s0`, cleared with `found_live` (CR 401.4).
     pub(super) last_search: Option<(u8, PlayerRef)>,
     /// Whether the cards of the live search were revealed as they were found (CR 701.20a).
@@ -482,11 +485,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     }
     let alone = t.batched;
     match e {
-        Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => {
-            damage::line(e, c, t)?
-        }
-        // CR 615.12: the same damage ops, each flagged as unpreventable.
-        Effect::Unpreventable(inner) => damage::unpreventable(inner, c, t)?,
+        Effect::Damage { .. }
+        | Effect::DamageFrom { .. }
+        | Effect::DamageExcess { .. }
+        | Effect::Unpreventable(_) => damage::step(e, c, t)?,
         Effect::Destroy(ObjSet::ChosenUpTo(x)) => chosen::destroy(x, false, c, t)?,
         Effect::Destroy(s) if t.this_way.read() => mill_this_way::destroy_this_way(s, false, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
@@ -920,6 +922,7 @@ fn new_text<'s>(
         pay_any: None,
         carry: None,
         found_live: false,
+        linked_ahead: None,
         last_search: None,
         found_shown: false,
         top_seen: None,
@@ -994,11 +997,12 @@ fn compile_pass(
     value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let kept_word = players::kept::word(&b.effects, &mut t)?;
+    let done = kept_word + repeat::tested(b, &mut c, &mut t)?;
     let limited = repeat::open(b, regs, &mut c, &mut t)?;
     let mark = t.next;
     let kept = affected::plan(&b.effects)?;
     let list = kept.as_ref().map_or(&b.effects, |p| &p.list);
-    for (i, e) in list.iter().enumerate().skip(kept_word) {
+    for (i, e) in list.iter().enumerate().skip(done) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.begin(i, t.lines.len());

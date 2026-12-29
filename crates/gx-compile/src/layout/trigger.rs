@@ -43,7 +43,7 @@ pub fn trigger_row_at(
 }
 
 /// Whether the body is "you may do it, but only once each turn": the whole
-/// body of the trigger, with no other step (CR 603.2h).
+/// body of the trigger, with no other step (CR 603.2h) but its condition.
 fn once_body(body: &Body) -> Result<bool, Refusal> {
     use gx_ir::effect::Effect;
     let any = crate::walk::all(&body.effects)
@@ -51,7 +51,10 @@ fn once_body(body: &Body) -> Result<bool, Refusal> {
         .any(|e| matches!(e, Effect::MayOnceEachTurn(_)));
     match (any, body.effects.as_slice()) {
         (false, _) => Ok(false),
-        (true, [Effect::MayOnceEachTurn(_)]) => Ok(true),
+        (
+            true,
+            [Effect::MayOnceEachTurn(_)] | [Effect::Intervening(_), Effect::MayOnceEachTurn(_)],
+        ) => Ok(true),
         _ => Err("engine:once each turn beside other steps".into()),
     }
 }
@@ -99,25 +102,19 @@ fn is_own_cast(ev: &TriggerEvent) -> bool {
     matches!(ev, TriggerEvent::Cast { spells, .. } if *spells == own)
 }
 
-/// The row's condition: `cond`, or for a body limited to once each turn under
-/// mark `once_ix` the test that it was not taken this turn. The action is
-/// limited, not the trigger (CR 603.2h). A row with a condition of its own is
-/// the pair form's (not built here).
-fn once_cond(
-    cond: gx_prog::spell::Cond,
-    once_ix: Option<u8>,
-) -> Result<gx_prog::spell::Cond, Refusal> {
-    match once_ix {
-        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
-            Err("engine:once each turn with a row condition".into())
-        }
-        Some(ix) => Ok(gx_prog::spell::Cond {
-            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
-            value: i16::from(ix),
-            ..gx_prog::spell::Cond::NONE
-        }),
-        None => Ok(cond),
-    }
+/// The row's condition and its members: `row`, and for a body limited to once each turn under
+/// mark `once_ix` also the test that it was not taken this turn. The action is
+/// limited, not the trigger (CR 603.2h).
+fn once_cond(row: nth::Row, once_ix: Option<u8>) -> Result<nth::Row, Refusal> {
+    let Some(ix) = once_ix else {
+        return Ok(row);
+    };
+    let left = gx_prog::spell::Cond {
+        kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
+        value: i16::from(ix),
+        ..gx_prog::spell::Cond::NONE
+    };
+    nth::both(left, row.0)
 }
 
 /// CR 508.1: the source's own attack counts its declared attacks.
@@ -221,7 +218,7 @@ pub(super) fn trigger_row_with(
     let ((got, members), marks) = atkwith::cond(ev, row, this, st)?;
     let got = blocked::pair_cond(ev, pair_other, blocked::cond(ev, (got, marks))?, st)?;
     let (cond, once) = targeting::cond((ev, body), got, st)?;
-    let cond = once_cond(library::entered((ev, this), cond)?, once_ix)?;
+    let (cond, members) = once_cond((library::entered((ev, this), cond)?, members), once_ix)?;
     let mut this = manatrig::finish(this | once, cond, (for_mana, ev))?;
     group_tests(batch, &cond, &members)?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
@@ -547,13 +544,13 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
         // CR 508.3f, 509.3g: the declaration's row for an attacker with no blocker.
-        T::AttacksUnblocked(f) if crate::toggle::on("attacks-unblocked-as-attack") => {
-            (On::Attacks, seat::ANY, f)
-        }
-        T::AttacksUnblocked(f) => (On::Unblocked, seat::ANY, f),
+        T::AttacksUnblocked(f) => (unblocked(), seat::ANY, f),
         T::CastTargeting { .. } | T::CastTargetingOnly { .. } => targeting::parts(ev)?,
         T::TurnedFaceUp(_) | T::TurnsFaceUp { .. } | T::BecomesPlotted(_) => targeting::parts(ev)?,
-        T::BecomesTapped(f) | T::BecomesUntapped(f) => (turned(ev), seat::ANY, f),
+        // CR 603.10b, 702.26a, 702.26c: the phasing permanent is the event's subject.
+        T::BecomesTapped(f) | T::BecomesUntapped(f) | T::PhasesOut(f) | T::PhasesIn(f) => {
+            (turned(ev), seat::ANY, f)
+        }
         T::Taps { players, objects } => (On::Tapped, seat_of(players)?, objects),
         T::Cast { players, spells } | T::CastGiven { players, spells } => {
             (On::Cast, seat_of(players)?, spells)
@@ -567,8 +564,6 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::LosesLife(p) => (On::LoseLife, player_event_seat_of(p)?, &ANY),
         // CR 603.9, 603.10f: the loser's seat is the row's seat relation.
         T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
-        // CR 603.10b, 702.26a, 702.26c: the phasing permanent is the event's subject.
-        T::PhasesOut(f) | T::PhasesIn(f) => (turned(ev), seat::ANY, f),
         T::BecomesAttached { .. } | T::BecomesUnattached(_) | T::ActsOn { .. } => pair_parts(ev)?,
         T::BecomesRenowned(_) | T::Evolves(_) | T::BecomesMonstrous(_) => became(ev)?,
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
@@ -579,7 +574,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
         // CR 305.1: the player is the seat of the land's move.
-        T::PlaysLand { players, objects } => (On::PlaysLand, seat_of(players)?, objects),
+        T::PlaysLand { .. } => plays_land(ev)?,
         T::CreatesToken { players, objects } => (On::CreatesToken, seat_of(players)?, objects),
         // CR 603.10a, 404.1: the graveyard's owner is the row's seat relation;
         // the card is tested as it was in the graveyard.
@@ -639,6 +634,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         | T::AttacksEnchantedPlayer { .. }
         | T::AttacksEnchanted { .. }
         | T::AttacksWith { .. }
+        | T::AttacksWhole { .. }
         | T::AttacksTogether { .. } => attack_parts(ev)?,
     })
 }
@@ -679,6 +675,34 @@ fn pair_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         _ => unreachable!(),
     };
     Ok((on, seat::ANY, objects))
+}
+
+/// The event of an attacker with no blocker, or, wrong by its toggle, of an attacker.
+fn unblocked() -> On {
+    if crate::toggle::on("attacks-unblocked-as-attack") {
+        return On::Attacks;
+    }
+    On::Unblocked
+}
+
+/// The row of a land that `players` play out of `from`: the player is the seat of the land's move (CR 305.1).
+fn plays_land(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    use gx_ir::ability::PlayedFrom as F;
+    use gx_prog::static_cond::zone_bit;
+    let TriggerEvent::PlaysLand {
+        players,
+        objects,
+        from,
+    } = ev
+    else {
+        unreachable!()
+    };
+    let on = match from {
+        F::Anywhere => On::PlaysLand,
+        F::Exile => On::PlaysLandFrom(zone_bit::EXILE),
+        F::NotHand => On::PlaysLandFrom(zone_bit::ALL),
+    };
+    Ok((on, seat_of(players)?, objects))
 }
 
 /// The event of a player's deed (CR 603.2).
@@ -784,6 +808,7 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         ),
         // The source's own attack; `atkwith::cond` counts the declaration.
         T::AttacksTogether { this, .. } => (On::Attacks, seat::ANY, this),
+        T::AttacksWhole { attackers, .. } => (On::Attacks, seat::ANY, attackers),
         _ => unreachable!(),
     })
 }
@@ -888,6 +913,10 @@ fn subject_state(
     // CR 508.4: a creature joins the attack one row after it entered; any other way to ask it is refused.
     if on == On::Enter && library::asks_attacking(filter) {
         return Err("engine:attacking as it enters".into());
+    }
+    // CR 506.5, 603.10a: asked of an object that leaves, while all of the event's are in combat.
+    if filter.reads_alone() && !matches!(on, On::Die | On::Leave) {
+        return Err(filter::ALONE_SITE.into());
     }
     if filter.reads_paid_option() && on != On::Cast {
         return Err(filter::KICKED_SITE.into());

@@ -7,6 +7,8 @@
 //! | `Again(None)` | `JUMP #pass`; at `pass`, before the first effect: `LOAD rK, #0` and `SET_OP sK, sK, #0` for each register the body uses |
 //! | `Again(n)` | first of all `LOAD rL, n`; `LE rD, rL, #0`; `JUMP_IF rD, #end`; then for each `Again` `SUB rL, rL, #1`; `LE rD, rL, #0`; `JUMP_IF_NOT rD, #pass` |
 //!
+//! A trigger's "if" in front of the process is tested once, before the first pass ([`tested`]).
+//!
 //! The number is read once, before the first time (CR 608.2h); 0 or less is no time (CR 107.1b).
 //!
 //! Each time is an event of its own: nothing here opens a batch, so inside one it refuses. A body
@@ -106,6 +108,15 @@ pub(super) fn repeats(b: &Body) -> Result<bool, Refusal> {
         return Err("engine:repeat process inside".into());
     }
     Ok(all > 0)
+}
+
+/// Compiles the "if" that a trigger's body done again begins with, before its first pass: it is tested once, as
+/// the ability resolves (CR 603.4, 608.2c). Returns how many effects that was.
+pub(super) fn tested(b: &Body, c: &mut Compiled, t: &mut Text<'_>) -> Result<usize, Refusal> {
+    match b.effects.first() {
+        Some(e @ Effect::Intervening(_)) if repeats(b)? => super::line(e, c, t).map(|()| 1),
+        _ => Ok(0),
+    }
 }
 
 /// Begins a body done again: its number read once, and the registers `regs` emptied as each pass

@@ -34,6 +34,12 @@ group! {
     ClassUnbarredActivatedLapses,
     /// A "your step" trigger fires on any seat's step (wrong, CR 720.3a).
     StepTriggerAnySeat,
+    /// What the monarch controls, the controller of the static's source controls instead (wrong, CR
+    /// 726.5).
+    CrownControlIsTheAurasControllers,
+    /// What the monarch controls stays with the first of them as the crown moves (wrong, CR 726.5,
+    /// 611.3a).
+    CrownControlNotRewalked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +53,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ClassUnbarredTriggerLapses, "class-unbarred-trigger-lapses"),
     (M::ClassUnbarredActivatedLapses, "class-unbarred-activated-lapses"),
     (M::StepTriggerAnySeat, "step-trigger-any-seat"),
+    (
+        M::CrownControlIsTheAurasControllers,
+        "crown-control-is-the-auras-controllers",
+    ),
+    (M::CrownControlNotRewalked, "crown-control-not-rewalked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -106,6 +117,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["720.3a"],
         &["a-case-is-not-solved-at-an-opponents-end-step"],
     ),
+    (
+        M::CrownControlIsTheAurasControllers,
+        &["726.5", "726.4"],
+        &[
+            "a-real-aura-gives-its-creature-to-each-new-monarch",
+            "a-real-aura-does-nothing-until-there-is-a-monarch",
+            "a-real-aura-passes-its-creature-on-as-the-monarch-leaves",
+            "a-real-creature-of-the-monarch-attacks-anyone-but-the-auras-player",
+        ],
+    ),
+    (
+        M::CrownControlNotRewalked,
+        &["726.5", "506.4"],
+        &[
+            "a-real-aura-gives-its-creature-to-each-new-monarch",
+            "a-real-aura-does-nothing-until-there-is-a-monarch",
+            "a-real-aura-of-the-monarch-is-later-than-a-control-aura",
+            "a-real-attacker-of-the-monarch-is-out-of-combat-as-the-crown-moves",
+            "a-real-blocker-of-the-monarch-is-out-of-combat-as-the-crown-is-taken",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -119,4 +151,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ClassUnbarredTriggerLapses, "gx-view::trig_index::rebuild"),
     (M::ClassUnbarredActivatedLapses, "gx-core::control::activate::class"),
     (M::StepTriggerAnySeat, "gx-core::trigger::program"),
+    (M::CrownControlIsTheAurasControllers, "gx-view::chars::chosen"),
+    (M::CrownControlNotRewalked, "gx-view::ce::build"),
 ];

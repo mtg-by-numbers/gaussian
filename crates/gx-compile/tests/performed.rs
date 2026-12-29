@@ -154,10 +154,10 @@ fn a_read_of_no_amount_refuses() {
 }
 
 /// "Deals 1 damage to each opponent; you gain life equal to the damage dealt
-/// this way": a player's damage lowers life, so the drop in every seat's life
-/// total is the amount (CR 120.3a, 608.2c).
+/// this way": the amount is what the damage step dealt, which its set keeps, and no difference of life
+/// totals (CR 120.3, 608.2c).
 #[test]
-fn damage_to_players_reads_as_the_life_it_took() {
+fn damage_to_players_reads_as_the_damage_dealt() {
     let hit = Effect::Damage {
         to: gx_ir::effect::Recipient::Players(opponents()),
         amount: Value::Fixed(1),
@@ -165,28 +165,27 @@ fn damage_to_players_reads_as_the_life_it_took() {
     let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
     let got = compile(vec![hit, gain]).expect("compiles");
     let ops: Vec<&str> = got.lines().collect();
-    assert_eq!(ops[0], "LOAD r0, #0", "{got}");
+    assert!(ops[1].starts_with("COLLECT_NEXT #"), "{got}");
     assert!(got.contains("DEAL_DAMAGE ctx.self"), "{got}");
-    assert!(got.contains("MAX r0, r0, #0"), "{got}");
-    assert!(
-        got.ends_with("GAIN_LIFE ctx.controller, r0\nRET\n")
-            || got.contains("GAIN_LIFE ctx.controller, r0"),
-        "{got}"
-    );
+    dealt_is_gained(&got);
 }
 
-/// Damage to an object is marked damage, not life: its read still refuses.
+/// The one read of the damage dealt (`prop::DEALT`) is the life gained.
+fn dealt_is_gained(got: &str) {
+    let get = format!("GET r1, ctx.controller, #{}\n", gx_prog::filter::prop::DEALT);
+    assert!(got.contains(&(get + "GAIN_LIFE ctx.controller, r1")), "{got}");
+    assert_eq!(got.matches("GET").count(), 1, "{got}");
+}
+
+/// The damage dealt to a target is read as any other, whatever the target is (CR 120.3, 608.2c).
 #[test]
-fn damage_to_a_target_refuses_the_read() {
+fn damage_to_a_target_reads_as_the_damage_dealt() {
     let hit = Effect::Damage {
         to: gx_ir::effect::Recipient::Target(0),
         amount: Value::Fixed(1),
     };
     let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
-    assert_eq!(
-        compile(vec![hit, gain]).expect_err("refuses"),
-        "compile:performed amount"
-    );
+    dealt_is_gained(&compile(vec![hit, gain]).expect("compiles"));
 }
 
 /// CR 700.8: "you gain life equal to the size of your party" is one `GET` of
@@ -199,9 +198,9 @@ fn a_party_size_is_one_get_of_the_seat() {
 }
 
 /// "Deals 4 damage to target creature; you gain life equal to the damage dealt
-/// this way": the damage marked on the target before and after (CR 120.3e).
+/// this way": the damage dealt, more than its toughness too (CR 120.3, 608.2c).
 #[test]
-fn damage_to_a_creature_reads_as_the_damage_it_marked() {
+fn damage_to_a_creature_reads_as_the_damage_dealt() {
     let hit = Effect::Damage {
         to: Recipient::Target(0),
         amount: Value::Fixed(4),
@@ -220,9 +219,7 @@ fn damage_to_a_creature_reads_as_the_damage_it_marked() {
     let c = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let mut got = String::new();
     gx_prog::op::disassemble(&c.ops, &mut got).expect("disassembles");
-    let get = format!("GET r3, r0, #{}", gx_prog::filter::prop::DAMAGE);
-    assert_eq!(got.matches(&get).count(), 2, "{got}");
-    assert!(got.contains("SUB r1, r1, r3") && got.contains("ADD r1, r1, r3"), "{got}");
+    dealt_is_gained(&got);
 }
 
 /// CR 309.7: the completed-dungeon count is one `GET` of the seat's `DUNGEONS_DONE`

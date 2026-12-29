@@ -19,9 +19,8 @@
 
 use crate::filter::{Refusal, Site, fills};
 use crate::routine::{Compiled, Text, amount, players};
-use gx_ir::arith::WatchEdge;
-use gx_ir::arith::{Expr, History, Turns};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::arith::{Expr, History, Together, Turns, WatchEdge};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{cmp, seats};
@@ -110,7 +109,7 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
         // CR 700.9, 608.2h: what is on it and attached to it as it dies.
         F::Modified if edge == WatchEdge::Died => Ok(()),
         // CR 702.185a: the cost a spell was cast for, as it becomes cast.
-        F::Warped if edge == WatchEdge::Cast => Ok(()),
+        F::Warped if casts(edge) => Ok(()),
         // CR 109.4: "on a creature you control", asked for the player who puts the counters.
         F::Controller(gx_ir::filter::Relation::You)
             if matches!(edge, WatchEdge::CountersPut | WatchEdge::PlusOnePut) =>
@@ -118,11 +117,9 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
             Ok(())
         }
         // CR 601.2a: the zone it was cast from, and whose card it is (a hand is its owner's, CR 402.1).
-        F::CastFrom(_) | F::Owner(gx_ir::filter::Relation::You) if edge == WatchEdge::Cast => {
-            Ok(())
-        }
+        F::CastFrom(_) | F::Owner(gx_ir::filter::Relation::You) if casts(edge) => Ok(()),
         // CR 107.3: {X} in the mana cost of the spell cast, read from its face (a copy's is not cast).
-        F::HasFamily(gx_ir::filter::KeywordFamily::HasX) if edge == WatchEdge::Cast => Ok(()),
+        F::HasFamily(gx_ir::filter::KeywordFamily::HasX) if casts(edge) => Ok(()),
         // The damaged permanent, which the engine gives this watch as its source.
         F::SameObject(gx_ir::filter::ObjRef::Source) if edge == WatchEdge::DealtToPermanent => {
             Ok(())
@@ -147,6 +144,11 @@ pub(crate) fn watch(
     t: &Text<'_>,
 ) -> Result<u16, Refusal> {
     watch_of_source(edge, f, &mut c.watches, t.st)
+}
+
+/// Whether `edge` is of the spells cast (CR 601.2i), counted or by what they come to.
+const fn casts(edge: WatchEdge) -> bool {
+    matches!(edge, WatchEdge::Cast | WatchEdge::CastOf(_))
 }
 
 /// The `tally::edge` code of `edge`.
@@ -177,6 +179,9 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::ExcessDealt => watch_tally::edge::EXCESS_DEALT,
         WatchEdge::LoyaltyActivated => watch_tally::edge::LOYALTY_ACTIVATED,
         WatchEdge::ExtraTurnBegan => watch_tally::edge::EXTRA_TURN_BEGAN,
+        WatchEdge::CastOf(Together::TotalValue) => watch_tally::edge::CAST_VALUES,
+        WatchEdge::CastOf(Together::GreatestValue) => watch_tally::edge::CAST_GREATEST,
+        WatchEdge::CastOf(Together::CardTypes) => watch_tally::edge::CAST_TYPES,
         WatchEdge::Moved { from, to } => watch_tally::edge::moved(
             from.map_or(watch_tally::edge::ANY_ZONE, zone_code),
             zone_code(to),
@@ -275,7 +280,7 @@ fn watch_row(
 ) -> Result<Watch, Refusal> {
     reads_characteristics(f, edge)?;
     let (site, fills) = match edge {
-        WatchEdge::Cast => (Site::CastWatch, fills::CAST_WATCH),
+        e if casts(e) => (Site::CastWatch, fills::CAST_WATCH),
         // CR 700.9: `gx-core::act::tally::worn` reads the counters of what dies.
         WatchEdge::Died => (Site::Other, fills::DIED_WATCH),
         _ => (Site::Other, 0),
@@ -349,6 +354,10 @@ pub(crate) fn own_watch(
     st: &crate::filter::Subtypes,
 ) -> Option<Result<u16, Refusal>> {
     match e {
+        // Its row is no number to compare or to cap: a bit for each type (`edge::CAST_TYPES`).
+        Expr::Watched { edge, .. } if bits(*edge) != 0 => Some(Err(
+            "engine:card types of the spells cast in a condition".into(),
+        )),
         Expr::Watched { edge, filter } | Expr::WatchedBy { edge, filter, .. } => {
             Some(watch_of_source(*edge, filter, watches, st))
         }
@@ -457,9 +466,14 @@ fn types_alone(f: &Filter) -> bool {
 }
 
 /// The register holding how many other spells of `kind` the controller of the resolving spell
-/// cast this turn (CR 601.2i, 608.2h): the count of every one, less the spell itself. A copy of a
-/// spell was not cast (CR 707.10), so it leaves nothing out.
-fn other_casts(kind: Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+/// cast this turn, or their total mana value, as `edge` says (CR 601.2i, 608.2h): that of every one,
+/// less the spell itself. A copy of a spell was not cast (CR 707.10), so it leaves nothing out.
+fn other_casts(
+    edge: WatchEdge,
+    kind: Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     // CR 400.7: a permanent keeps no record of the turn its spell was cast in.
     if !t.spell {
         return Err("engine:another cast in an ability".into());
@@ -467,7 +481,15 @@ fn other_casts(kind: Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<Strin
     if !types_alone(&kind) {
         return Err("engine:another cast of a changing kind".into());
     }
-    let d = super::super::arith::amount(&casts_of(kind.clone()), c, t)?;
+    let all = match edge {
+        WatchEdge::Cast => casts_of(kind.clone()),
+        WatchEdge::CastOf(Together::TotalValue) => Expr::Watched {
+            edge,
+            filter: Box::new(kind.clone()),
+        },
+        _ => return Err("engine:the greatest or the types of the other casts".into()),
+    };
+    let d = super::super::arith::amount(&all, c, t)?;
     if crate::toggle::on("another-cast-counts-itself") {
         return Ok(d);
     }
@@ -475,6 +497,11 @@ fn other_casts(kind: Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<Strin
     if kind != Filter::Any {
         let passes = super::super::flow::test(&Cond::Is(ObjRef::Source, kind), c, t)?;
         t.lines.push(format!("MUL {own}, {own}, {passes}"));
+    }
+    if edge != WatchEdge::Cast {
+        let value = Expr::Of(Prop::ManaValue, ObjRef::Source);
+        let value = super::super::arith::amount(&value, c, t)?;
+        t.lines.push(format!("MUL {own}, {own}, {value}"));
     }
     t.lines.push(format!("SUB {d}, {d}, {own}"));
     Ok(d)
@@ -506,6 +533,14 @@ pub(in crate::routine) fn of_watch(
 /// The flag of the id of an [`Expr::DealtBy`]: the most points of one source, or their number.
 const fn sources(most: bool) -> u16 {
     if most { 0 } else { tally::BIT_COUNT }
+}
+
+/// The flag of the id of a watch whose row holds a bit for each thing it counts.
+const fn bits(edge: WatchEdge) -> u16 {
+    match edge {
+        WatchEdge::CastOf(Together::CardTypes) => tally::BIT_COUNT,
+        _ => 0,
+    }
 }
 
 /// The flag a row carries on the id of the controller's watch that `e` reads; `None` for any other number.
@@ -549,12 +584,12 @@ fn watched(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    if edge == WatchEdge::Cast
+    if casts(edge)
         && let Some(kind) = but_source(f)
     {
-        return other_casts(kind, c, t);
+        return other_casts(edge, kind, c, t);
     }
-    let id = watch(edge, f, c, t)?;
+    let id = watch(edge, f, c, t)? | bits(edge);
     let seat = asker(edge, "ctx.controller".to_owned(), t)?;
     let d = t.reg()?;
     t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
@@ -591,6 +626,9 @@ fn watched_by(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    if matches!(edge, WatchEdge::CastOf(_)) {
+        return Err("engine:what the spells of other players come to".into());
+    }
     if let PlayerSet::One(r) = who {
         let id = watch(edge, f, c, t)?;
         let seat = super::super::player(r, t)?;

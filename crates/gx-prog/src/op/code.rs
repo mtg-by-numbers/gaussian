@@ -265,6 +265,9 @@ pub struct OpInfo {
     pub chars_reads: FieldMask,
     /// 03's kinds it may emit: the catalogue's kinds, plus `FrameSet` when an operand is `dst`.
     pub emits: u128,
+    /// The operands (bit 0 for `a`) with which the op does nothing once their object has left (CR 400.7,
+    /// 608.2b): it asks neither what the object last was nor where it went. An op that does not say so asks.
+    pub idle: u8,
 }
 
 impl OpInfo {
@@ -292,7 +295,7 @@ const fn row(
     slots: [Slot; 3],
     reads: FacetSet,
     chars_reads: FieldMask,
-    emits: u128,
+    (emits, idle): (u128, u8),
 ) -> OpInfo {
     let mut info = OpInfo {
         code,
@@ -302,6 +305,7 @@ const fn row(
         reads,
         chars_reads,
         emits,
+        idle,
     };
     if info.has(Slot::Obj) {
         info.reads |= f::INCARNATION;
@@ -315,7 +319,8 @@ const fn row(
 macro_rules! ops {
     ($(
         $v:ident = $code:literal $name:literal $g:ident [$a:ident $b:ident $c:ident]
-        reads [$($r:ident)*] chars [$($ch:ident)*] emits [$($e:ident)*];
+        reads [$($r:ident)*] chars [$($ch:ident)*] emits [$($e:ident)*]
+        $(idle $idle:literal)?;
     )*) => {
         /// An opcode: the first byte of an op (02, "Op catalogue"). Numbers are frozen.
         #[repr(u8)]
@@ -340,7 +345,7 @@ macro_rules! ops {
                     [Slot::$a, Slot::$b, Slot::$c],
                     0 $(| f::$r)*,
                     0 $(| cf::$ch)*,
-                    0 $(| K::$e.mask())*,
+                    (0 $(| K::$e.mask())*, 0 $(| $idle)?),
                 ),
             )*
         ];
@@ -428,7 +433,7 @@ ops! {
 
     Move = 0x40 "MOVE" Zone [Obj Zone Cause] reads [ZONE ORDER CHARS_BASE] chars [] emits [ZoneMove];
     PutOntoBattlefield = 0x41 "PUT_ONTO_BATTLEFIELD" Zone [Obj Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove];
-    Destroy = 0x42 "DESTROY" Zone [Obj None None] reads [ZONE] chars [CHARS_ABILITIES] emits [ZoneMove];
+    Destroy = 0x42 "DESTROY" Zone [Obj None None] reads [ZONE] chars [CHARS_ABILITIES] emits [ZoneMove] idle 1;
     Sacrifice = 0x43 "SACRIFICE" Zone [Obj None None] reads [ZONE] chars [CHARS_CONTROLLER] emits [ZoneMove];
     Discard = 0x44 "DISCARD" Zone [Obj Val Index] reads [ZONE ORDER RNG] chars [] emits [ZoneMove Chance];
     Mill = 0x45 "MILL" Zone [Obj Val None] reads [ZONE ORDER] chars [] emits [ZoneMove];
@@ -472,14 +477,14 @@ ops! {
     CopyStackObjectTo = 0x5F "COPY_STACK_OBJECT_TO" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
         emits [CopyStack StackWord];
 
-    Tap = 0x60 "TAP" Status [Obj IndexOr None] reads [TAPPED] chars [] emits [Tap];
-    Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];
+    Tap = 0x60 "TAP" Status [Obj IndexOr None] reads [TAPPED] chars [] emits [Tap] idle 1;
+    Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap] idle 1;
     PhaseOut = 0x62 "PHASE_OUT" Status [Obj None None] reads [PHASING ATTACH] chars [] emits [PhaseOut];
     PhaseAll = 0x63 "PHASE_ALL" Status [Obj None None] reads [PHASING ATTACH CONTROLLER] chars []
         emits [PhaseOut PhaseIn];
     TurnFaceUp = 0x64 "TURN_FACE_UP" Status [Obj None None] reads [FACE_DOWN] chars [] emits [TurnFaceUp];
     SetFace = 0x65 "SET_FACE" Status [Obj Index Index] reads [CHARS_BASE PILE] chars [] emits [SetFace];
-    AttachTo = 0x66 "ATTACH_TO" Status [Obj Obj None] reads [ATTACH ZONE] chars [] emits [Attach];
+    AttachTo = 0x66 "ATTACH_TO" Status [Obj Obj None] reads [ATTACH ZONE] chars [] emits [Attach] idle 2;
     Unattach = 0x67 "UNATTACH" Status [Obj None None] reads [ATTACH] chars [] emits [Unattach];
     ExchangeControl = 0x68 "EXCHANGE_CONTROL" Status [Obj Obj None] reads [TIMESTAMP] chars [CHARS_CONTROLLER]
         emits [CeAdd ControlChange];
@@ -489,7 +494,7 @@ ops! {
     PhaseIn = 0x6B "PHASE_IN" Status [Obj None None] reads [PHASING ATTACH] chars [] emits [PhaseIn];
 
     AddCounters = 0x70 "ADD_COUNTERS" Amount [Obj Counter Val] reads [COUNTERS SEAT_COUNTERS] chars []
-        emits [AddCounters];
+        emits [AddCounters] idle 1;
     RemoveCounters = 0x71 "REMOVE_COUNTERS" Amount [Obj Counter Val] reads [COUNTERS SEAT_COUNTERS] chars []
         emits [RemoveCounters];
     MoveCounters = 0x72 "MOVE_COUNTERS" Amount [Obj Obj Counter] reads [COUNTERS] chars []
@@ -503,7 +508,7 @@ ops! {
     PayLife = 0x77 "PAY_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
     DealDamage = 0x78 "DEAL_DAMAGE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act] idle 2;
     RemoveDamage = 0x79 "REMOVE_DAMAGE" Amount [Obj Val None] reads [DAMAGE] chars [] emits [ClearDamage];
     AddMana = 0x7A "ADD_MANA" Amount [Obj Val None] reads [POOL] chars [] emits [AddMana];
     PayCost = 0x7B "PAY_COST" Amount [Dst Index Filter] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
@@ -511,7 +516,7 @@ ops! {
     PoolCount = 0x7C "POOL_COUNT" Amount [Dst Obj Val] reads [POOL] chars [] emits [];
     DealDamageUnpreventable = 0x7D "DEAL_DAMAGE_UNPREVENTABLE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act] idle 2;
 
     AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];
     Delay = 0x81 "DELAY" Effect [Routine Filter Key] reads [DELAYED] chars [] emits [DelayedAdd];
@@ -562,7 +567,7 @@ ops! {
     Regenerate = 0xA4 "REGENERATE" Overflow [Obj Index None] reads [SHIELDS INCARNATION] chars []
         emits [ShieldAdd];
     DestroyNoRegen = 0xA5 "DESTROY_NO_REGEN" Overflow [Obj None None] reads [ZONE] chars [CHARS_ABILITIES]
-        emits [ZoneMove];
+        emits [ZoneMove] idle 1;
     // M1P-0b (seam M1P)
     ImpulseExile = 0xA6 "IMPULSE_EXILE" Overflow [Obj Val Index] reads [ZONE LINK] chars []
         emits [ZoneMove TurnFaceDown Conceal LookAt LinkSet];
@@ -714,6 +719,7 @@ const FALLBACK: OpInfo = OpInfo {
     reads: 0,
     chars_reads: 0,
     emits: 0,
+    idle: 0,
 };
 
 impl Opcode {

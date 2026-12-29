@@ -362,6 +362,8 @@ pub enum Many {
     X,
     /// A number of its own, this at least ("any number of", "one or more").
     Least(u8),
+    /// All there are as the part is paid, which no one announces ("remove all charge counters").
+    All,
 }
 
 impl CostPart {

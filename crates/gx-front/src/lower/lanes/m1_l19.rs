@@ -189,6 +189,17 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
     }
 }
 
+/// The node of the card that the source of an ability became as the cost was paid, [`ObjRef::SourceBecame`]
+/// (CR 400.7j).
+pub(super) fn source_moved() -> Value {
+    let member = |k: &str, v: Value| (k.to_owned(), v);
+    Value::Obj(vec![
+        member("kind", Value::Str("Result".into())),
+        member("args", Value::Obj(vec![member("phase", Value::Str("After".into()))])),
+        member(OF_SOURCE, Value::Bool(true)),
+    ])
+}
+
 /// The object a resolved `Result` node names.
 fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
     // CR 400.7j: the source's own card where the move of it put it.

@@ -202,7 +202,7 @@ fn chosen(a: Option<&Value>) -> Result<(Vec<Target>, Option<TargetChooser>), Ref
 /// A spell ability with no modes (CR 608.2c), "each other" of what it created read as such.
 fn spell(x: &Value) -> Result<Ability, Refusal> {
     let Some(said) = super::other_made::spell(x) else {
-        return super::dmgby::with_spell(x, || Ok(Ability::Spell(chosen_body(x)?)));
+        return Ok(Ability::Spell(chosen_body(x)?));
     };
     // The copy has no such words left.
     let copy = said?;
@@ -426,6 +426,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::each_object::effect(k, a))
             .or_else(|| super::replace_made::effect(k, a))
             .or_else(|| super::player_rule::turn::effect(k, a))
+            .or_else(|| super::player_rule::top::effect(k, a))
             .or_else(|| super::lanes::effect(k, a))
     }) {
         return r;
@@ -741,6 +742,11 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    // "This ability still resolves if its target becomes illegal" (CR 101.1 before 608.2b): the engine has no
+    // such ability.
+    if !null(x.get("resolution_exception")) {
+        return Err(shape("resolves with illegal targets"));
+    }
     super::evsubj::paid_defender(x, ev)?;
     if let Some(ev) = event::tested_object(ev) {
         return triggered(x, &ev);
@@ -765,6 +771,7 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
             || ev.get("Filtered").is_some()
             || ev.get("Caused").is_some()
             || super::discard::caused(ev).is_some()
+            || super::flow::unplayed(ev)
             || ev.get("AttacksAsGroup").is_some()
             || super::flow::has_cast_lead(ev)
             || super::dmgtrig::matching(ev).is_some()
@@ -946,6 +953,7 @@ fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| super::history::another::ability(a))
         .or_else(|| super::lanes::exiled_tops::ability(a))
         .or_else(|| super::player_rule::named::ability(a))
+        .or_else(|| super::player_rule::top::ability(a))
         .or_else(|| super::lanes::ability(a))
         .or_else(|| super::result_set::ability(a))
 }

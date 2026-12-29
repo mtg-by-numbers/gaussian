@@ -25,6 +25,8 @@ group! {
     /// The pick offers none of the objects a triggered ability on the stack took with it
     /// (CR 609.7a, 603.7).
     StackGroupIsNoSource,
+    /// The pick does not offer the source that a replacement made by an effect waits for (CR 609.7a).
+    MadeReplacementIsForgotten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HeldSetIsNoSource, "source-pick-ignores-a-held-set"),
     (M::PhasedOutIsASource, "source-pick-offers-a-phased-out-object"),
     (M::StackGroupIsNoSource, "source-pick-ignores-a-stack-group"),
+    (M::MadeReplacementIsForgotten, "source-pick-forgets-a-made-replacement"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -90,6 +93,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-source-pick-offers-both-cards-of-a-return-trigger-on-the-stack",
         ],
     ),
+    (
+        M::MadeReplacementIsForgotten,
+        &["609.7a"],
+        &["a-real-chosen-source-that-died-is-still-offered-while-a-made-replacement-names-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -100,4 +108,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldSetIsNoSource, "gx-core::control::choose::mixed"),
     (M::PhasedOutIsASource, "gx-core::control::choose::mixed"),
     (M::StackGroupIsNoSource, "gx-core::control::choose::mixed"),
+    (M::MadeReplacementIsForgotten, "gx-core::control::choose::mixed"),
 ];

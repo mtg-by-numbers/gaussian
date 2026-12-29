@@ -23,6 +23,9 @@
 //! | the same with `amount: All` and `kind: null` | `Effect::CountersWhole(on, EachKind, true)` | 122.1, 122.8 |
 //! | `PutCountersEach { objects, kind, up_to: false, amount: ObjectProperty { CurrentOrLastKnown, Affected, P } }` with `P` power, toughness, mana value or colour count | `Effect::AddCountersEach { on, counter, count: P }` | 122.1, 608.2f, 105.2, 202.2 |
 //!
+//! | the same with `amount: All` from players | `Effect::LosePlayerCounters(players, kind)`, `EachKind` with `kind: null` | 122.1 |
+//! | the same with a `selection` | `lanes::pick_set`: the pick, then the removal from what was picked | 608.2d |
+//!
 //! Every other removal keeps a refusal by name: more than one removal
 //! (`shape:counter removals`), a selected removal (`shape:counter removal
 //! selection`), no kind (`shape:counter removal kind`), any other amount
@@ -51,7 +54,7 @@ use super::{Refusal, args, filter, kind as node_kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, PickedCounters};
+use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, OwnNumber, PickedCounters};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -60,6 +63,7 @@ pub(in crate::lower) mod heard;
 mod picked;
 mod put;
 pub(in crate::lower) use cost::part as cost_part;
+pub(in crate::lower) use picked::missing;
 pub(in crate::lower) use put::placed;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -367,11 +371,14 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("counter remover"));
     }
     let rec = r.get("recipients").unwrap_or(&Value::Null);
+    let amount = r.get("amount").unwrap_or(&Value::Null);
+    if node_kind(rec) == Some("Players") {
+        return lost(args(rec), r.get("kind"), amount);
+    }
     if node_kind(rec) != Some("Objects") {
         return Err(shape("counter removal recipients"));
     }
     let on = set(args(rec))?;
-    let amount = r.get("amount").unwrap_or(&Value::Null);
     let k = match r.get("kind").unwrap_or(&Value::Null) {
         // "Remove all counters from it": every kind, each by its own number (CR 122.1).
         Value::Null if matches!(amount, Value::Str(s) if s == "All") => {
@@ -404,10 +411,46 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::RemoveCounters(on, k, count))
 }
 
+/// "Each opponent loses all counters", "target player loses all rad counters" (CR 122.1).
+fn lost(players: &Value, k: Option<&Value>, amount: &Value) -> Result<Effect, Refusal> {
+    if amount.str() != Some("All") {
+        return Err(shape("counter removal amount"));
+    }
+    let k = match k {
+        None | Some(Value::Null) => Counter::EachKind,
+        Some(k) => kind(k)?,
+    };
+    if k != Counter::EachKind && !k.on_player() {
+        return Err(shape("counter removal recipients"));
+    }
+    Ok(Effect::LosePlayerCounters(filter::player_set(players)?, k))
+}
+
+/// The number of each object by itself: its property, or "the difference" of its power and its base
+/// power (CR 208.4b).
+fn own_number(v: &Value) -> Option<OwnNumber> {
+    if let Some(p) = super::arith::own_property(v) {
+        return Some(OwnNumber::Prop(p));
+    }
+    let of = |v: &Value, p| {
+        let a = args(v);
+        node_kind(v) == Some("ObjectProperty")
+            && a.get("property").and_then(Value::str) == Some(p)
+            && a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown")
+            && a.get("object").and_then(node_kind) == Some("Affected")
+    };
+    match args(v).arr()? {
+        [now, base] if node_kind(v) == Some("Subtract") => {
+            (of(now, "Power") && of(base, "BasePower")).then_some(OwnNumber::PowerOverBase)
+        }
+        _ => None,
+    }
+}
+
 /// `PutCountersEach`: counters on each of some objects, as many as that
 /// object's own number (CR 122.1, 608.2c, 608.2f).
 fn each(a: &Value) -> Result<Effect, Refusal> {
-    let count = super::arith::own_property(a.get("amount").unwrap_or(&Value::Null));
+    let count = own_number(a.get("amount").unwrap_or(&Value::Null));
     let (Some(count), false) = (count, matches!(a.get("up_to"), Some(Value::Bool(true)))) else {
         return Err(shape("counters each amount"));
     };

@@ -225,6 +225,10 @@ pub enum Cond {
     // fam-conditions, appended
     /// The number is prime (CR 107.1): a whole number above 1 that only 1 and itself divide.
     Prime(Value),
+    // SIGN: gx-d99c, appended
+    /// The action can be done as the condition is tested, whether or not anyone is asked to (CR 118.3, 608.2d):
+    /// "if you do" and "if you don't" after an action (CR 118.12).
+    Can(Box<crate::effect::Effect>),
 }
 
 /// Who controls the spell or ability of a [`Cond::Caused`].

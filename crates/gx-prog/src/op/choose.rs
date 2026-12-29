@@ -101,8 +101,23 @@ pub mod choose_hand {
     pub const fn pack(min: u8, max: u8, mode: u8) -> u32 {
         ((min as u32) << 8) | ((max as u32) << 16) | ((mode as u32) << 24)
     }
+    /// `mode` for a pick in a loop over the players that joins set register `all` after it: the later players know
+    /// what is in it by then (CR 101.4b).
+    pub const fn after(mode: u8, all: u8) -> u8 {
+        mode | (all + 1) << 4
+    }
+    /// The seat, the least and the most to pick, and the mode without [`after`]'s register.
     pub const fn unpack(s: u32) -> (u8, u8, u8, u8) {
-        (s as u8, (s >> 8) as u8, (s >> 16) as u8, (s >> 24) as u8)
+        (
+            s as u8,
+            (s >> 8) as u8,
+            (s >> 16) as u8,
+            (s >> 24) as u8 & 0x0f,
+        )
+    }
+    /// 1 + the register [`after`] names, 0 for none.
+    pub const fn earlier(s: u32) -> u8 {
+        (s >> 28) as u8
     }
 }
 

@@ -377,7 +377,7 @@ impl Driver<'_> {
             _ if self.said_before_splice(at, a) || self.said.contains(&at) => Ok(()),
             // The one card that could meld was taken with no question asked.
             Act::Choose { value, .. } if self.melded_already(value)? => Ok(()),
-            Act::Choose { by, value } => self.library_choose(*by, value),
+            Act::Choose { by, value, .. } => self.library_choose(*by, value),
             Act::ChooseMany { by, picks } => self.library_choose_many(at, *by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered_library(*by, picks),
             Act::ChooseNumber { by, of, n } => self.choose_number_for(*by, of, *n),
@@ -412,6 +412,9 @@ impl Driver<'_> {
         if self.begun && ends_begun_cast(a) {
             self.begun = false;
             self.eng.set_autopay(true);
+        }
+        if res.is_ok() {
+            self.note_asked(a)?;
         }
         res.and_then(|()| self.place_waiting())
             .and_then(|()| self.answer_copies())

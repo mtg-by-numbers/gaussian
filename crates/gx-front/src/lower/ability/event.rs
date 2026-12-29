@@ -19,7 +19,7 @@ use crate::json::Value;
 use crate::lower::Refusal;
 use crate::lower::flow::condition;
 use crate::lower::{args, kind};
-use gx_ir::ability::{AbilitySort, Alone, ObjectDeed, PlayerDeed, Step, TriggerEvent};
+use gx_ir::ability::{AbilitySort, Alone, ObjectDeed, PlayedFrom, PlayerDeed, Step, TriggerEvent};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility, Zone};
 
@@ -721,6 +721,15 @@ fn taps_permanent(players: PlayerSet, objects: Filter) -> Result<TriggerEvent, R
     Ok(TriggerEvent::Taps { players, objects })
 }
 
+/// Where the land of the event `name` is played from (CR 305.1).
+fn played_from(name: &str) -> PlayedFrom {
+    match name {
+        "PlaysLandFromExile" => PlayedFrom::Exile,
+        "PlaysLandNotFromHand" => PlayedFrom::NotHand,
+        _ => PlayedFrom::Anywhere,
+    }
+}
+
 /// The event of a player (`EventSpec::Player`'s `a`), or `None` for one read elsewhere.
 fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
     let objects = || filter(field(a, "objects"));
@@ -736,8 +745,6 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
             }
             TriggerEvent::PlayerLoses(players()?)
         }
-        // CR 701.21a: "whenever you sacrifice a permanent"; its objects are
-        // what the sacrificed permanent must be.
         // CR 700.13: "whenever you commit a crime"; the set is who commits it.
         "CommitsCrime" => TriggerEvent::CommitsCrime(crime_players(a)?),
         // CR 700.17: "whenever you face a dilemma"; the set is who faces it.
@@ -762,15 +769,17 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         "ChoosesRingBearer" => TriggerEvent::Does(PlayerDeed::ChoosesRingBearer, crime_players(a)?),
         "BecomesMonarch" => TriggerEvent::Does(PlayerDeed::BecomesMonarch, crime_players(a)?),
         "CompletesDungeon" => TriggerEvent::Does(PlayerDeed::CompletesDungeon, crime_players(a)?),
+        // CR 701.21a: "whenever you sacrifice a permanent"; its objects are what that must be.
         "Sacrifices" => TriggerEvent::Sacrifices {
             players: players()?,
             objects: objects()?,
         },
         "CreatesToken" => creates_token(a)?,
         // CR 305.1: "whenever a player plays a land".
-        "PlaysLand" => TriggerEvent::PlaysLand {
+        "PlaysLand" | "PlaysLandFromExile" | "PlaysLandNotFromHand" => TriggerEvent::PlaysLand {
             players: players()?,
             objects: objects()?,
+            from: played_from(event),
         },
         // CR 115.1: "whenever you become the target"; its objects say of what.
         "BecomesTarget" => TriggerEvent::PlayerBecomesTarget {
@@ -783,19 +792,17 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
             cards: objects()?,
             by_player: false,
         },
-        // CR 701.17a, 603.2c: "whenever a player mills one or more cards", once for each of them.
+        // CR 701.17a, 603.2c: "whenever a player mills one or more cards" (of any kind), once for each.
         "Mills" => {
             let players = players()?;
-            let by_player = players != PlayerSet::One(PlayerRef::You);
-            // "One or more cards" names no kind of card.
             let cards = match field(a, "objects") {
                 Value::Null => Filter::Any,
                 f => filter(f)?,
             };
             TriggerEvent::Batch(Box::new(TriggerEvent::Mills {
+                by_player: players != PlayerSet::One(PlayerRef::You),
                 players,
                 cards,
-                by_player,
             }))
         }
         "TapsPermanent" => taps_permanent(players()?, objects()?)?,

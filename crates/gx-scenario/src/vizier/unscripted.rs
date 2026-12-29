@@ -63,7 +63,7 @@ impl Driver<'_> {
     /// whose object the choice names. A yes to paying life is the case's own.
     pub(super) fn pay_before_answer(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let (by, one) = match a {
-            Act::Choose { by, value } => (*by, Some(value)),
+            Act::Choose { by, value, .. } => (*by, Some(value)),
             Act::ChooseMany {
                 by,
                 picks: PickList::Targets(ts),

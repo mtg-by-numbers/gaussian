@@ -1,0 +1,88 @@
+# CR 506.5: any player's creature that is attacking alone may be the target. While two creatures of p2 attack two players,
+# p1 has no target; in the turn of p3 the one attacker gets +1/+1 and the lifelink p1 chooses, so p3 gains 3 as it hits p4.
+scenario a-real-creature-lets-its-controller-help-any-lone-attacker
+cites 506.5
+source cr-rule 506.5
+seats 4
+format commander
+tag combat activated target choice oracle multiplayer
+def "Lone Guide" oracle 6824a6ed-37d0-4db5-b2d4-9c737d0c49f9
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Lone Guide" as @guide
+card p1 battlefield "Black Mire" x 2
+card p2 battlefield "Plain Bear" as @a
+card p2 battlefield "Plain Bear" as @b
+card p3 battlefield "Plain Bear" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p4
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority attackers
+not-offered activate @guide 0
+not-offered activate @guide 1
+
+[actions]
+p1 pass
+p3 block done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @c p4
+p3 pass
+p4 pass
+
+[expect]
+offered activate @guide 0
+
+[actions]
+p1 activate @guide ability 0 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 pass
+p4 pass
+p1 activate @guide ability 1 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+stats @c 3 3
+has-keyword @c lifelink
+not-keyword @c deathtouch
+
+[actions]
+p3 pass-to p3 main2
+
+[expect]
+life p3 41
+life p4 35

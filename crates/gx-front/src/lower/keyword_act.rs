@@ -15,7 +15,7 @@ mod time_travel;
 use super::filter::{filter, number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::ability::{DelayedTrigger, TriggerEvent};
+use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::{Cond, DayNight};
@@ -734,7 +734,7 @@ pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
                 }],
                 ..Default::default()
             },
-            subject: Some(i),
+            subject: Some(Followed::Target(i)),
             once: true,
             next: true,
             hold: None,

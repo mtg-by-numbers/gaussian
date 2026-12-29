@@ -25,7 +25,7 @@
 //! second member of the row's [`cond::ALL_OF`] (CR 603.4). Refused: an "if" of several parts
 //! there, a batch around it, and "this" or "another" among the attackers.
 
-use gx_ir::ability::{Alone, TriggerEvent};
+use gx_ir::ability::{Alone, TriggerEvent, WholeAttack};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{self, Cond, cond, this};
@@ -96,6 +96,7 @@ fn beside(
         TriggerEvent::AttacksAlone(..)
             | TriggerEvent::AttacksTogether { .. }
             | TriggerEvent::AttacksWith { .. }
+            | TriggerEvent::AttacksWhole { .. }
     );
     if whole
         && got.0.kind != cond::NONE
@@ -137,6 +138,9 @@ fn declared(
     }
     if let TriggerEvent::AttacksTogether { attackers, min, .. } = ev {
         return together(attackers, *min, got, st);
+    }
+    if let TriggerEvent::AttacksWhole { attackers, test } = ev {
+        return whole(attackers, *test, got, st);
     }
     let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
         return Ok(got);
@@ -212,6 +216,39 @@ fn together(
         return Err("engine:attacks with an intervening if".into());
     }
     Ok((count(attackers, i16::from(min), st)?, got.1))
+}
+
+/// The row of a declaration that must be as a whole what `test` says (CR 508.3a, 603.2c): one trigger for
+/// it, with the count of the attackers, or of those that could be and stay out.
+fn whole(
+    attackers: &Filter,
+    test: WholeAttack,
+    got: (Cond, u8),
+    st: &Subtypes,
+) -> Result<(Cond, u8), Refusal> {
+    if got.0.kind != cond::NONE || got.1 & !this::ONCE_EACH_TURN != 0 {
+        return Err("engine:attacks with an intervening if".into());
+    }
+    let c = match test {
+        WholeAttack::Exactly(n) => count(attackers, i16::from(n), st)?,
+        WholeAttack::All => {
+            let out = Filter::AllOf(vec![
+                Filter::Zone(Zone::Battlefield),
+                Filter::Not(Box::new(Filter::Attacking)),
+                attackers.clone(),
+            ]);
+            Cond {
+                kind: cond::COUNT,
+                filter: filter::compile_with(&out, Site::Other, st, filter::fills::TRIGGER_COUNT)?,
+                cmp: cmp::GE,
+                value: 0,
+            }
+        }
+    };
+    // Wrong compile (CR 508.3a): that many attackers, or that many left out, or more.
+    let at_least = crate::toggle::on("whole-attack-at-least");
+    let cmp = if at_least { cmp::GE } else { cmp::EQ };
+    Ok((Cond { cmp, ..c }, got.1 | this::BATCH))
 }
 
 /// The row of "whenever one or more [attackers] attack a player" (CR 508.3b,

@@ -1,0 +1,57 @@
+# A real creature (Oracle id 736168bb) removes X ki counters to return a creature with mana value X or less. X is announced
+# before the target is chosen (CR 601.2b, 601.2c, 602.2b), so an X that leaves no target is not offered; with X = 2 the
+# creature of mana value 2 is a target and the one of mana value 5 is not.
+scenario a-real-creature-returns-a-target-of-mana-value-within-the-counters-removed
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 736168bb-0a5c-4b29-9f82-1319cd112873
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Eld" oracle 33826f91-7680-4a4c-be39-db6c2c0bd465
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter ki 3
+card p2 battlefield "Stand-in Bear" as @t
+card p2 battlefield "Stand-in Eld" as @u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+decision p1 choose
+offered mode 2
+offered mode 3
+not-offered mode 0
+not-offered mode 1
+not-offered mode 4
+
+[actions]
+p1 choose 2
+
+[expect]
+offered target @t
+not-offered target @u
+
+[actions]
+p1 choose target @t
+
+[expect]
+counter @s ki 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t hand

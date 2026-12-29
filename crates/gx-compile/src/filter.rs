@@ -174,6 +174,8 @@ pub const CHOSEN_SITE: &str = "engine:chosen value site";
 
 /// The refusal of a read of whom the object attacks (CR 508.1b) at a site that does not fill it.
 pub const DEFENDER_SITE: &str = "engine:attacked player site";
+/// The refusal of "attacking alone" where the engine does not work it out (CR 506.5).
+pub const ALONE_SITE: &str = "engine:attacking or blocking alone site";
 /// The refusal of "is goaded" where the engine does not work it out (CR 701.15b).
 pub const GOADED_SITE: &str = "engine:goaded site";
 
@@ -523,7 +525,7 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
             Lit::Atom(kind, turned(*c, neg), i16::try_from(n.unwrap_or(0)).ok()?)
         }
         // CR 109.3: a stored fact of the object, by number.
-        Filter::EnteredThisTurn | Filter::Designated(_) => Lit::Atom(
+        Filter::EnteredThisTurn | Filter::Designated(_) | Filter::Alone => Lit::Atom(
             atom::FACT,
             [cmp::EQ, cmp::NE][usize::from(neg)],
             family::fact(f),
@@ -537,7 +539,7 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         // fills it (it shares the printed kinds' sites).
         Filter::HasFamily(f) => {
             let (kind, bit) = family::asks(*f);
-            eq(kind, i16::from(bit))
+            eq(kind, bit)
         }
         Filter::Tapped => st(status::TAPPED),
         Filter::Token => st(status::TOKEN),
@@ -683,6 +685,7 @@ pub(super) fn literal(
         | Filter::HadToAttack
         | Filter::Blocked
         | Filter::Goaded
+        | Filter::Alone
         | Filter::PowerVsToughness(_)
         | Filter::BaseSize(..)
         | Filter::EnteredThisTurn
@@ -996,6 +999,10 @@ pub(crate) fn compile_in(
     // CR 701.15b: only a trigger's subject is asked whether it is goaded.
     if pf.reads_goaded() && fills != fills::TRIGGER {
         return Err(GOADED_SITE.into());
+    }
+    // CR 506.5: a target, live, and what a trigger's event names, before the event is written.
+    if pf.reads_alone() && ![fills::TRIGGER, fills::TARGET].contains(&fills) {
+        return Err(ALONE_SITE.into());
     }
     if let Some(site) = unfilled(missing) {
         return Err(site.into());

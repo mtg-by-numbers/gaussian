@@ -631,6 +631,7 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::DungeonsCompleted(p) => Expr::DungeonsCompleted(player(p, k, r)),
         Expr::Speed(p) => Expr::Speed(player(p, k, r)),
         Expr::Secret(Answer::Of(p)) => Expr::Secret(Answer::Of(player(p, k, r))),
+        Expr::Hurt(i, Some(p)) => Expr::Hurt(*i, Some(player(p, k, r))),
         Expr::OpponentsAttacked(p) => Expr::OpponentsAttacked(player(p, k, r)),
         Expr::OpponentsAttackedThisCombat(p) => Expr::OpponentsAttackedThisCombat(player(p, k, r)),
         Expr::CommanderCasts(p) => Expr::CommanderCasts(player(p, k, r)),
@@ -662,6 +663,25 @@ fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
         Recipient::Players(p) => Recipient::Players(set(p, k, r)),
         Recipient::Objects(s) => Recipient::Objects(super::bound_count::set(s, k, r)),
         other => other.clone(),
+    }
+}
+
+/// Counters put on or lost by the bound player (CR 122.1).
+fn counters_bound(e: &Effect, k: u8, r: u8) -> Effect {
+    match e {
+        Effect::LosePlayerCounters(p, counter) => {
+            Effect::LosePlayerCounters(set(p, k, r), *counter)
+        }
+        Effect::PutPlayerCounters {
+            players,
+            counter,
+            count,
+        } => Effect::PutPlayerCounters {
+            players: set(players, k, r),
+            counter: *counter,
+            count: number(count, k, r),
+        },
+        e => e.clone(),
     }
 }
 
@@ -776,15 +796,9 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::GainLife(p, n) => Effect::GainLife(set(p, k, r), number(n, k, r)),
         Effect::LoseLife(p, n) => Effect::LoseLife(set(p, k, r), number(n, k, r)),
         Effect::SetLife(p, n) => Effect::SetLife(set(p, k, r), number(n, k, r)),
-        Effect::PutPlayerCounters {
-            players,
-            counter,
-            count,
-        } => Effect::PutPlayerCounters {
-            players: set(players, k, r),
-            counter: *counter,
-            count: number(count, k, r),
-        },
+        Effect::LosePlayerCounters(..) | Effect::PutPlayerCounters { .. } => {
+            counters_bound(e, k, r)
+        }
         Effect::PreventToPlayers {
             players,
             sources,
@@ -904,20 +918,20 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
         },
         Library::Scry(p, n) => Library::Scry(player(p, k, r), number(n, k, r)),
         // CR 108.3, 406.3: the library is the loop's player's; who may play is not.
-        Library::ExileHeld { .. } => {
-            let mut held = l.clone();
-            if let Library::ExileHeld {
-                owner,
-                n,
-                player: who,
-                ..
-            } = &mut held
-            {
-                (*owner, *n) = (player(owner, k, r), number(n, k, r));
-                *who = player(who, k, r);
-            }
-            held
-        }
+        Library::ExilePlayable {
+            owner,
+            n,
+            choose_one,
+            play,
+        } => Library::ExilePlayable {
+            owner: player(owner, k, r),
+            n: number(n, k, r),
+            choose_one: *choose_one,
+            play: gx_ir::effect::PlayTerms {
+                player: player(&play.player, k, r),
+                ..play.clone()
+            },
+        },
         other => other.clone(),
     }
 }

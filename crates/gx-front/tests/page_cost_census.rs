@@ -70,7 +70,18 @@ fn the_page_artifact_judges() {
     assert!(shown.contains("RemoveCounters"), "{shown}");
 }
 
-/// Another seat, zero, at least one, and a removal from a target each refuse.
+/// CR 601.2b, 602.2b: "one or more" counters are a number announced, at least one.
+#[test]
+fn one_or_more_counters_are_an_announced_number() {
+    let amount = r#"{"Count":{"AtLeast":{"args":1,"kind":"Constant"}}}"#;
+    let Some(r) = judge(PLAYER, amount, RECIPIENTS) else {
+        return;
+    };
+    let shown = format!("{:?}", r.expect("it lowers").card.abilities);
+    assert!(shown.contains("Announced { many: Least(1)"), "{shown}");
+}
+
+/// Another seat, zero, and a removal from a target each refuse.
 #[test]
 fn other_removals_still_refuse() {
     let target = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"Objects"}"#;
@@ -79,11 +90,6 @@ fn other_removals_still_refuse() {
         (
             PLAYER,
             r#"{"Count":{"Exactly":{"args":0,"kind":"Constant"}}}"#,
-            RECIPIENTS,
-        ),
-        (
-            PLAYER,
-            r#"{"Count":{"AtLeast":{"args":1,"kind":"Constant"}}}"#,
             RECIPIENTS,
         ),
         (PLAYER, AMOUNT, target),

@@ -320,13 +320,8 @@ fn parts(
                 // 701.11b, 611.2c), read into the registers by `line` for each object.
                 Change::Pump { .. } | Change::PumpExpr { .. } | Change::Times { .. } => {
                     let (p, t) = regs.ok_or("engine:effect two X pumps")?;
-                    EffectPart::new(
-                        Op::ModPt {
-                            p: i16::from(p),
-                            t: i16::from(t),
-                        },
-                        true,
-                    )
+                    let (p, t) = (i16::from(p), i16::from(t));
+                    EffectPart::new(Op::ModPt { p, t }, true)
                 }
                 // Layer 7b: the base size is the two registers (CR 611.2c, 613.4b).
                 Change::SetBasePtExpr { power, toughness } => {
@@ -342,6 +337,7 @@ fn parts(
                     false,
                 ),
                 Change::Control => EffectPart::new(Op::Control, false),
+                Change::MonarchControls => return Err(not_built("control by the monarch")),
                 Change::Rule(ref r) => block::rule_part(x, r, st)?,
                 // A seat's rules (CR 601.3e, 101.2, 104.2b, 104.3a, 121.3): an effect's
                 // recipient is an object, so they have no home here.
@@ -981,17 +977,27 @@ fn one_object(
     emit_add(x, o, (part, dur), c, t)
 }
 
+/// The effect on what an earlier instruction moved or acted on, the set `s` read as `r` (CR 608.2c,
+/// 611.2c): with a test, on those that pass it as the effect begins.
 fn moved_recipient(
     x: &Continuous,
-    r: crate::routine::results::Read<'_>,
+    (s, r): (&ObjSet, crate::routine::results::Read<'_>),
     at @ (part, dur, doubles): (usize, u16, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match r.card(t) {
-        Some(reg) => one_object(x, &format!("r{reg}"), at, c, t),
+        _ if r.filter.is_some() && !doubles => {
+            let reg = crate::routine::sacrifice::free_set_past_library(t, "moved")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            let mark = t.next;
+            crate::routine::mill_this_way::collect_into(s, reg, c, t)?;
+            t.release(mark, c);
+            live::set_register(x, reg, (part, dur), c, t)
+        }
+        Some(reg) if r.filter.is_none() => one_object(x, &format!("r{reg}"), at, c, t),
         None if !doubles => live::set_register(x, r.set(t)?, (part, dur), c, t),
-        None => Err(crate::routine::results::THIS_WAY.into()),
+        _ => Err(crate::routine::results::THIS_WAY.into()),
     }
 }
 
@@ -1017,9 +1023,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     }
     let doubles = has_double(x);
     if let Recipient::Objects(s) = &x.on
-        && let Some(r) = crate::routine::results::plain(s)
+        && let Some(r) = crate::routine::results::read(s)
     {
-        return moved_recipient(x, r, (part, dur, doubles), c, t);
+        return moved_recipient(x, (s, r), (part, dur, doubles), c, t);
     }
     match &x.on {
         Recipient::Target(i) => {

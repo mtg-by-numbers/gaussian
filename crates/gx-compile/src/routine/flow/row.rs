@@ -434,7 +434,7 @@ fn source_in_its_zones(k: &C) -> bool {
 
 /// The row of an event that a spell or ability causes (CR 603.2, 608.2), one that `f` describes, tested as it
 /// occurs and not again: the cause is no longer what resolves by then.
-pub(super) fn caused(
+pub(crate) fn caused(
     by: CausedBy,
     f: Option<&Filter>,
     on: Option<On>,

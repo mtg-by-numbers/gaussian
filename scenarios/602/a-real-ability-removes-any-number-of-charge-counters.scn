@@ -1,0 +1,47 @@
+# A real artifact (Oracle id 143714b8) removes any number of its three charge counters: none to three are offered.
+# The number of counters is announced with the ability and can be no more than its source has (CR 601.2b,
+# 602.2b), and the effect reads that number (CR 608.2h).
+scenario a-real-ability-removes-any-number-of-charge-counters
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 143714b8-30ae-42c2-84d9-e58aed7dff5b
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter charge 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+p1 choose target p2
+
+[expect]
+counter @s charge 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

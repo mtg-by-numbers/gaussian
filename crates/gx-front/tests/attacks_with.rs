@@ -160,17 +160,21 @@ fn an_attack_of_total_power_is_a_condition_of_the_event() {
     );
 }
 
+/// CR 508.3a, 603.2c: an attack with exactly two is asked of the whole declaration.
+#[test]
+fn an_exact_count_is_asked_of_the_whole_attack() {
+    let exactly = r#"["Equal",{"kind":"Constant","args":2}]"#;
+    let got = event(&batch(exactly, YOU, r#""Any""#, "Whole", "null"));
+    let test = gx_front::ir::ability::WholeAttack::Exactly(2);
+    assert!(matches!(&got, Ok(TriggerEvent::AttacksWhole { test: t, .. }) if *t == test), "{got:?}");
+}
+
 /// Any other count, defender, `per` or `including` refuses by shape.
 #[test]
 fn every_other_shape_refuses() {
-    let exactly = r#"["Equal",{"kind":"Constant","args":2}]"#;
     let zero = r#"["GreaterOrEqual",{"kind":"Constant","args":0}]"#;
     let you_def = r#"{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
     for (ev, why) in [
-        (
-            batch(exactly, YOU, r#""Any""#, "Whole", "null"),
-            "attacks with count",
-        ),
         (
             batch(zero, YOU, r#""Any""#, "Whole", "null"),
             "attacks with count",
