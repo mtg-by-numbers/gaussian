@@ -532,6 +532,7 @@ fn named(g: &mut St, code: u32, topic: Topic) -> [Option<(u16, u32)>; 2] {
         | Action::Suspend { slot }
         | Action::Foretell { slot }
         | Action::Plot { slot }
+        | Action::EndEffect { slot }
         | Action::Cast { slot, .. }
         | Action::Mana { slot, .. }
         | Action::Activate { slot, .. } => [Some((slot, 8)), None],

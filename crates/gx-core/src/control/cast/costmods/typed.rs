@@ -6,8 +6,10 @@
 
 use super::Active;
 use crate::control::{Ctx, GameStore, StepError};
+use gx_prog::costmod::CostMod;
 use gx_prog::costmod::flag;
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::spell::tally::ANY_OPPONENT;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -28,9 +30,9 @@ impl Active {
         let prog = cx.env.derive.prog;
         let mut some = false;
         for row in a.rows.iter_mut().take(a.n) {
-            let counts =
-                |m: &gx_prog::costmod::CostMod| m.per_type != 0 || m.flags & flag::PER_FILTER != 0;
-            if row.of(prog).is_some_and(counts) {
+            // What an effect kept is not found again (CR 608.2h).
+            let kept = |m: &CostMod| m.flags & flag::PER_NUMBER != 0 && !row.of_power(m);
+            if row.of(prog).is_some_and(|m| counted_later(m) && !kept(m)) {
                 (row.scale, some) = (0, true);
             }
         }
@@ -43,7 +45,8 @@ impl Active {
     /// CR 601.2f, 702.41a: each kept row from `first` on whose modifier counts a card
     /// type ("spells you cast have affinity for artifacts") takes, as its scale, the
     /// phased-in permanents of those types its controller controls: one walk of the
-    /// battlefield for all of them.
+    /// battlefield for all of them. A modifier counted by the power of its source (CR 208.1) or by
+    /// a tally of this turn (CR 500.4) takes that number.
     pub(super) fn count_typed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         first: usize,
@@ -51,6 +54,11 @@ impl Active {
     ) -> Result<(), StepError> {
         let prog = cx.env.derive.prog;
         cx.pull(ViewId::Chars)?;
+        for row in a.rows.iter_mut().take(a.n).skip(first) {
+            if let Some(m) = row.of(prog).filter(|m| m.flags & flag::PER_TALLY != 0) {
+                row.scale = times(tally_of(cx.g, row.ctl, m.tally));
+            }
+        }
         let v = cx.d.view();
         let r = cx.g.regions();
         let any_controller = gx_state::mutant::on("granted-affinity-counts-every-controller");
@@ -70,6 +78,9 @@ impl Active {
                 let Some(m) = row.of(prog) else {
                     continue;
                 };
+                if row.of_power(m) && row.slot == si {
+                    row.scale = times(e.power.into());
+                }
                 let hit = if m.flags & flag::PER_FILTER != 0 {
                     // CR 601.2f, 109.5: the filter's own "you" is the modifier's controller.
                     let o = ObjRef {
@@ -94,6 +105,33 @@ impl Active {
         }
         Ok(())
     }
+}
+
+/// Whether how often the pips of `m` are taken is found by [`Active::count_typed`].
+pub(super) fn counted_later(m: &CostMod) -> bool {
+    m.per_type != 0 || m.flags & (flag::PER_FILTER | flag::PER_TALLY | flag::PER_NUMBER) != 0
+}
+
+/// `n` as a number of times the pips of a modifier are taken: none for less than 0 (CR 107.1b).
+pub(super) fn times(n: i32) -> u8 {
+    // Engine point (CR 601.2f): wrong, a number is taken once.
+    if gx_state::mutant::on("cost-number-taken-once") {
+        return 1;
+    }
+    u8::try_from(n.max(0)).unwrap_or(u8::MAX)
+}
+
+/// The tally `id` of this turn of `seat`, or with `ANY_OPPONENT` that of all the other players, one who
+/// left the game included (CR 800.4i).
+fn tally_of<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
+    let one = id & !ANY_OPPONENT;
+    // Engine point (CR 102.3): wrong, "your opponents" are the player.
+    let n = if id == one || gx_state::mutant::on("cost-tally-reads-its-controller") {
+        crate::exec::tally::read(g, seat.into(), one).unwrap_or(0)
+    } else {
+        crate::act::entering::spell_fact::opponents(g, seat, one, u32::MAX).into()
+    };
+    i32::try_from(n).unwrap_or(i32::MAX)
 }
 
 /// Derived `(power, toughness)` from `chars` (already pulled by

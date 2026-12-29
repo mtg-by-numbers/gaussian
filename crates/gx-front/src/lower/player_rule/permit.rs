@@ -74,6 +74,7 @@ pub(super) fn owned(c: &Value) -> bool {
             revealed(c).is_none() && (top_card(cards) || others_creatures(cards))
         }
         Some(("SpendManaAs", _)) => true,
+        Some(("SpecialAction", v)) => played(v).is_some(),
         Some(("PlayPermission", p)) => {
             let cards = p.get("cards").unwrap_or(&Value::Null);
             origin(p).is_some_and(|z| match z {
@@ -525,6 +526,64 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     })
 }
 
+/// The spells and the cast of the action `v`, "you may cast [a spell] from your graveyard".
+fn played(v: &Value) -> Option<(&Value, &Value)> {
+    let body = v.get("body").filter(|b| kind(b) == Some("Program"))?;
+    let [one] = args(body).get("instructions")?.arr()? else {
+        return None;
+    };
+    let play = args(one)
+        .get("operation")
+        .filter(|o| kind(o) == Some("PlayCards"))?;
+    let spells = zone_filter(args(play).get("cards")?, "Graveyard")?;
+    (args(play).get("action")?.str() == Some("CastSpell")).then_some((spells, args(play)))
+}
+
+/// "Once [during each of your turns], you may cast [a spell] from your graveyard", and it is exiled where it
+/// would be put into that graveyard (CR 601.3, 614.1a): the permission of [`limited`] and its rider.
+fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
+    use crate::lower::statics::check_keys;
+    let deny = || shape("play permission");
+    let (spells, play) = played(v).ok_or_else(deny)?;
+    check_keys(v, &["body", "during", "instant_speed", "limit"])?;
+    check_keys(play, &["action", "actor", "cards", "count", "terms"])?;
+    let counts = |n: Option<&Value>, name: &str| {
+        let n = n.and_then(only).filter(|(k, _)| *k == name);
+        n.is_some_and(|(_, n)| n.int().or_else(|| args(n).int()) == Some(1))
+    };
+    let your_turn = match v.get("during") {
+        None | Some(Value::Null) => false,
+        Some(d) if own_turn(d) => true,
+        _ => return Err(shape("play permission terms")),
+    };
+    let t = play.get("terms").ok_or_else(deny)?;
+    let fits = counts(v.get("limit"), "EachTurn")
+        && counts(play.get("count"), "UpTo")
+        && v.get("instant_speed") == Some(&Value::Bool(false))
+        && play.get("actor").is_some_and(own_turn)
+        && t.get("cost").and_then(Value::str) == Some("Normal");
+    if !fits {
+        return Err(shape("play permission terms"));
+    }
+    plain_terms(t, &["cost", "into_exile"])?;
+    let mut out = vec![Change::PlayLimited {
+        from: Zone::Graveyard,
+        filter: Box::new(filter(spells)?),
+        free: false,
+        your_turn,
+        any_number: false,
+        lands: false,
+    }];
+    if t.get("into_exile") == Some(&Value::Bool(true)) {
+        out.push(Change::CastEnters {
+            tapped: false,
+            finality: false,
+            exiled: true,
+        });
+    }
+    Ok(out)
+}
+
 /// The [`Change::CastEnters`] of a permission's `effects`: the permanent a spell cast by it becomes
 /// enters tapped, or with a finality counter (CR 614.1c, 614.1d, 122.1h). None for a bare
 /// permission, and any other effect refuses.
@@ -537,7 +596,11 @@ fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
         [Counter::Finality] => true,
         _ => return Err(shape("play permission rider")),
     };
-    Ok(Some(Change::CastEnters { tapped, finality }))
+    Ok(Some(Change::CastEnters {
+        tapped,
+        finality,
+        exiled: false,
+    }))
 }
 
 /// "If you do, it enters tapped" or "with a counter on it", of a permission's terms `t`: whether tapped,
@@ -695,6 +758,7 @@ pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<
     for (k, v) in rules.filter_map(payload) {
         match k {
             "PlayPermission" => perms.push(v),
+            "SpecialAction" => out.extend(once(v)?),
             "Visibility" => {
                 let seen = v.get("audience").and_then(Value::str) == Some("AffectedPlayer");
                 // CR 708.5: a look at others' face-down creatures is no part of a permission.

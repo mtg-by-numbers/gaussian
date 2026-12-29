@@ -153,6 +153,22 @@ pub fn block(rows: &[Row], routine: u16, part: u8) -> Option<&gx_prog::combat::C
         .as_deref()
 }
 
+/// What its controller pays to end the effect of routine `routine` that begins at part `part` (CR 116.2c).
+pub fn end_cost(rows: &[Row], routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
+    Rows::part_ref(table(rows, routine)?, part)?.end_cost
+}
+
+/// Whether a payment ends an effect of some row (`Program::has_end_costs`, CR 116.2c).
+pub fn end_costs(rows: &[Row]) -> bool {
+    let tables = rows.iter().flat_map(|r| {
+        let e = &r.effects;
+        std::iter::once(&e.spell)
+            .chain(&e.abilities)
+            .chain(&e.triggers)
+    });
+    tables.flatten().flatten().any(|p| p.end_cost.is_some())
+}
+
 /// The card whose routine `routine` is: the spell's id, or an ability's or
 /// trigger's (`super::windows`).
 fn card_of(routine: u16) -> u16 {

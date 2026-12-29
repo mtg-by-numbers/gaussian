@@ -449,7 +449,7 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
 /// payer for (`crate::routine::pay_leg`, as "unless they discard a card" does).
 fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
     use gx_ir::cost::{CostPart, ManaCost};
-    use gx_prog::spell::leg;
+    use gx_prog::{spell::leg, spell_legs};
     let mut mana = None;
     let mut legs = Vec::new();
     for part in &cost.parts {
@@ -461,8 +461,10 @@ fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(
             _ => {
                 let l = crate::routine::pay_leg(part, st)?;
                 // A leg over the source, a random pick or a choice was never played.
-                if !matches!(l.kind, leg::LIFE | leg::DISCARD | leg::SACRIFICE)
-                    || matches!(part, CostPart::Discard { random: true, .. })
+                if !matches!(
+                    l.kind,
+                    leg::LIFE | leg::DISCARD | leg::SACRIFICE | spell_legs::COLLECT_EVIDENCE
+                ) || matches!(part, CostPart::Discard { random: true, .. })
                     || l.n == 0
                     || l.filter.reads_x()
                 {

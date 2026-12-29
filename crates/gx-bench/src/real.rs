@@ -586,9 +586,11 @@ impl Program for RealBook {
     fn has_restricted_mana(&self) -> bool {
         self.mana.any()
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        self.mana.subtypes()
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        self.mana.only()
     }
+    #[rustfmt::skip]
+    fn mana_tells_copies_apart(&self) -> bool { self.mana.tells_copies_apart() }
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         self.mana.riders()
     }
@@ -638,6 +640,9 @@ impl Program for RealBook {
     }
     fn effect_block(&self, routine: u16, part: u8) -> Option<&gx_prog::combat::Check> {
         effects::block(&self.rows, routine, part)
+    }
+    fn end_cost(&self, routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
+        effects::end_cost(&self.rows, routine, part)
     }
     fn combat_checks(&self, card: u16, f: u8) -> &[gx_prog::combat::Check] {
         self.row(self.dfc.row_of(card, f))
@@ -744,7 +749,7 @@ impl RealBook {
         let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
         let flat = flat::FlatBook::of(&rows, &casting, &dfc, &class, &cases, &statics);
         let (mana, rules) = (
-            mana::RestrictedMana::of(&rows, st.mana_subtypes()?),
+            mana::RestrictedMana::of(&rows, st.mana_only()),
             rule::Rules::of(&rows),
         );
         let combat = rule::Combat::of(&rows);

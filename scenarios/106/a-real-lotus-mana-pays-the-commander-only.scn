@@ -1,0 +1,52 @@
+# A real artifact 23216e59-f147-4bb7-a698-12777c2f8584 is sacrificed for three mana of one colour,
+# spent only on its player's commander. The {W}{W}{W} pays the {1}{W} commander from the command
+# zone, not another {1}{W} legendary creature nor a {1}{W} Cat (CR 106.6, 903.3).
+scenario a-real-lotus-mana-pays-the-commander-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana commander oracle
+def "Stand-in Lotus" oracle 23216e59-f147-4bb7-a698-12777c2f8584
+def "Stand-in Hero" oracle 1e4cf4a4-50a4-4856-bf7e-20899e8affd1
+def "Stand-in Cat" oracle 0eabe5e9-cb03-4481-9360-5e79eccd0631
+def "Stand-in Protector" oracle a79d2fc8-467f-464d-9e73-2dae4b059628
+def "Stand-in Tyrant" oracle 7488ce54-37c6-475c-b327-59f52f2b1424
+def "Stand-in Queen" oracle 01ea2130-e212-4532-b68b-2f940d53ef6e
+
+[setup]
+card p1 battlefield "Stand-in Lotus" as @lotus
+commander p1 "Stand-in Hero" as @commander
+commander p2 "Stand-in Protector"
+commander p3 "Stand-in Tyrant"
+commander p4 "Stand-in Queen"
+card p1 hand "Stand-in Hero" as @legend
+card p1 hand "Stand-in Cat" as @cat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @commander
+not-castable @legend
+not-castable @cat
+
+[actions]
+p1 activate @lotus ability 0
+
+[expect]
+zone @lotus graveyard
+pool p1 3
+castable @commander
+not-castable @legend
+not-castable @cat
+
+[actions]
+p1 cast @commander
+
+[expect]
+zone @commander stack
+pool p1 1

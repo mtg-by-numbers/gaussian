@@ -15,6 +15,14 @@ group! {
     ActivationCostLessTakesColours,
     /// The total is counted again as it is paid, after the mana for it was made (CR 601.2f).
     TotalCountedAgainAsItIsPaid,
+    /// Coloured mana that comes off is taken off the generic part (CR 118.7).
+    ActivationCostColourKept,
+    /// An ability that costs less for its target is listed at its printed cost (CR 601.2c, 601.2f).
+    ActivationTargetCostListedInFull,
+    /// The total that is locked asks nothing about the target chosen (CR 601.2f).
+    ActivationTargetCostNotLocked,
+    /// A target is offered whatever the ability then costs (CR 601.2c, 601.2h).
+    ActivationTargetOfferedUnpayable,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,6 +43,19 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::TotalCountedAgainAsItIsPaid,
         "activation-total-counted-again",
+    ),
+    (M::ActivationCostColourKept, "activation-cost-colour-kept"),
+    (
+        M::ActivationTargetCostListedInFull,
+        "activation-target-cost-listed-in-full",
+    ),
+    (
+        M::ActivationTargetCostNotLocked,
+        "activation-target-cost-not-locked",
+    ),
+    (
+        M::ActivationTargetOfferedUnpayable,
+        "activation-target-offered-unpayable",
     ),
 ];
 
@@ -84,6 +105,41 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "act-cost-5454dddf-locked-before-remove-counter",
         ],
     ),
+    (
+        M::ActivationCostColourKept,
+        &["601.2f"],
+        &["a-real-spirit-drains-for-free-after-three-cards-drawn"],
+    ),
+    (
+        M::ActivationTargetCostListedInFull,
+        &["601.2f"],
+        &[
+            "a-real-guard-pays-less-to-tap-a-small-creature",
+            "a-real-belt-costs-less-for-a-strong-creature",
+            "a-real-blade-costs-less-for-each-counter-on-its-target",
+            "a-real-blade-costs-less-for-each-colour-of-its-target",
+        ],
+    ),
+    (
+        M::ActivationTargetCostNotLocked,
+        &["601.2f"],
+        &[
+            "a-real-guard-pays-less-to-tap-a-small-creature",
+            "a-real-belt-costs-less-for-a-strong-creature",
+            "a-real-blade-costs-less-for-each-counter-on-its-target",
+            "a-real-blade-costs-less-for-each-colour-of-its-target",
+        ],
+    ),
+    (
+        M::ActivationTargetOfferedUnpayable,
+        &["601.2f"],
+        &[
+            "a-real-guard-pays-less-to-tap-a-small-creature",
+            "a-real-belt-costs-less-for-a-strong-creature",
+            "a-real-blade-costs-less-for-each-counter-on-its-target",
+            "a-real-blade-costs-less-for-each-colour-of-its-target",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -105,6 +161,22 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::reduce",
     ),
     (M::TotalCountedAgainAsItIsPaid, "gx-core::control::activate"),
+    (
+        M::ActivationCostColourKept,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (
+        M::ActivationTargetCostListedInFull,
+        "gx-core::control::activate::targets::priced",
+    ),
+    (
+        M::ActivationTargetCostNotLocked,
+        "gx-core::control::activate::targets::priced",
+    ),
+    (
+        M::ActivationTargetOfferedUnpayable,
+        "gx-core::control::activate::targets::priced",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

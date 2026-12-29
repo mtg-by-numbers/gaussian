@@ -175,6 +175,7 @@ fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
         | Action::Suspend { slot }
         | Action::Foretell { slot }
         | Action::Plot { slot }
+        | Action::EndEffect { slot }
         | Action::Cast { slot, .. }
         | Action::Mana { slot, .. }
         | Action::Activate { slot, .. }

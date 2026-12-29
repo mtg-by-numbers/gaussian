@@ -72,6 +72,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::WhileYouControlTappedSource => {
                 return Err("Duration::Either".into());
             }
+            gx_ir::continuous::Duration::UntilPaid(_) => {
+                return Err("Duration::UntilPaid".into());
+            }
             gx_ir::continuous::Duration::UntilSourceCast
             | gx_ir::continuous::Duration::WhileSourceInExile => {
                 return Err("shape:copy until cast".into());

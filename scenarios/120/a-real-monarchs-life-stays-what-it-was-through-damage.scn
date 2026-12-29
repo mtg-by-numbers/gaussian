@@ -1,0 +1,100 @@
+# A monarch with 5 life is dealt 3 by a spell, then by a creature with lifelink, one with infect and a commander: the life stays
+# 5, and what else the damage does it does (CR 120.3a, 120.3f, 903.10a, 726.2): its source's controller gains life, poison counters and
+# commander damage are there, and the attacker is the next monarch. From then on damage takes the old monarch's life.
+scenario a-real-monarchs-life-stays-what-it-was-through-damage
+cites 120.3b
+source cr-rule 120.3b
+seats 4
+format commander
+tag oracle multiplayer life monarch static combat
+def "High Judge" oracle 61f55e39-4028-4c91-910e-16b88c73beb5
+def "Kind Knight" oracle 5e95618c-4f58-4ae9-9e5e-deffd5e210a4
+def "Slow Rot" oracle 02d4fe7d-ade4-40b1-b323-73a52c440525
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+life p1 5
+monarch p1
+commander p2 "Plain Cat" battlefield as @m
+card p1 battlefield "High Judge" as @a
+card p2 battlefield "Kind Knight" as @d
+card p2 battlefield "Slow Rot" as @r
+card p2 hand "Hot Spark" as @b1
+card p2 hand "Hot Spark" as @b2
+card p2 battlefield "Card Peak" as @p1x
+card p2 battlefield "Card Peak" as @p2x
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 cast @b1 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 5
+zone @b1 graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @m p1
+p2 attack @d p1
+p2 attack @r p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 5
+life p2 42
+poison p1 2
+cmd-damage p1 @m 3
+
+[actions]
+p1 order 0
+p1 order 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 main2
+
+[expect]
+monarch p2
+life p1 5
+
+[actions]
+p2 cast @b2 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 2

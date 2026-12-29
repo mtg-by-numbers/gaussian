@@ -1,0 +1,22 @@
+# CR 601.2f, 118.3: the least total of the ability is {1}, for a small creature, and p1 has no mana.
+scenario a-real-guard-with-no-mana-taps-no-one
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activated-ability cost target oracle multiplayer
+def "Raft Guard" oracle 60754d4b-2add-4928-8d30-8ce9c0f54f91
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Raft Guard" as @r
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @r 0

@@ -13,7 +13,7 @@ use gx_ir::ability::{Ability, ActCond, Limits};
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, Mana, Players, Target, TargetKind};
 use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
 };
@@ -46,6 +46,7 @@ fn less_for_each(of: Vec<Filter>) -> CostPart {
     all.extend(of);
     CostPart::ManaChange {
         more: false,
+        colour: None,
         by: Value::Count(Box::new(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
@@ -94,7 +95,7 @@ fn a_changed_cost_is_counted_behind_the_end_of_the_routine() {
         assert_eq!(ab.legs.len(), 1, "one leg");
         assert_eq!(ab.legs[0].kind, leg::MANA_CHANGE);
         assert_eq!(ab.legs[0].n & leg::MORE != 0, costs_more);
-        let at = usize::from(ab.legs[0].n & !leg::MORE);
+        let at = usize::from(ab.legs[0].n & leg::CHANGE_AT);
         let code = |i: usize| Instr::decode(ab.ops[i]).expect("an op").op;
         assert_eq!(code(at - 1), Opcode::Ret, "the routine ends before it");
         let number: Vec<Opcode> = (at..ab.ops.len() - 1).map(code).collect();
@@ -104,18 +105,81 @@ fn a_changed_cost_is_counted_behind_the_end_of_the_routine() {
     }
 }
 
-/// CR 601.2c, 601.2f: a number that asks about the target refuses by name, and so do two numbers.
+/// CR 601.2c, 601.2f: a number may ask about the first target and takes generic mana off alone; one of another
+/// target, one that adds and one of a colour refuse by name.
 #[test]
-fn a_number_of_the_target_refuses() {
-    let power = Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0))));
-    let change = |by| CostPart::ManaChange { more: false, by };
-    for parts in [
-        vec![change(power)],
-        vec![change(Value::Fixed(1)), change(Value::Fixed(1))],
+fn a_number_of_the_first_target_takes_generic_mana_off() {
+    let power = |i| Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(i))));
+    let change = |more, colour, i| CostPart::ManaChange {
+        more,
+        colour,
+        by: power(i),
+    };
+    let made = |part| {
+        let mut c = card(Cost { parts: vec![part] });
+        if let Ability::Activated { body, .. } = &mut c.abilities[0] {
+            let target = Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            };
+            body.targets = vec![target.clone(), target];
+        }
+        compile(&c, &Subtypes::default()).map(|row| row.abilities[0].legs[0].n)
+    };
+    let n = made(change(false, None, 0)).expect("compiles");
+    assert_ne!(n & leg::CHANGE_BY_TARGET, 0);
+    for bad in [
+        change(false, None, 1),
+        change(true, None, 0),
+        change(false, Some(Mana::U), 0),
     ] {
-        let why = compile(&card(Cost { parts }), &Subtypes::default()).err();
+        let why = made(bad).err();
         assert_eq!(why.as_deref(), Some("engine:activation cost number"));
     }
+}
+
+/// CR 118.7, 118.7c: "{1}{U} less" is a number for each type, the second counted behind the first.
+#[test]
+fn a_coloured_change_names_its_type() {
+    let less = |colour| CostPart::ManaChange {
+        more: false,
+        colour,
+        by: Value::Fixed(1),
+    };
+    let parts = vec![less(None), less(Some(Mana::U))];
+    let row = compile(&card(Cost { parts }), &Subtypes::default()).expect("compiles");
+    let [one, two] = row.abilities[0].legs[..] else {
+        panic!("two legs");
+    };
+    let of = |n: u16| (n & leg::CHANGE_TYPE) >> leg::CHANGE_TYPE.trailing_zeros();
+    assert_eq!((of(one.n), of(two.n)), (0, 1 + Mana::U as u16));
+    assert!(one.n & leg::CHANGE_AT < two.n & leg::CHANGE_AT);
+}
+
+/// CR 107.3a, 602.5e: "X can't be 0" is on the leg the X is announced for, refused where nothing announces one;
+/// "only as an instant" is a leg of its own.
+#[test]
+fn a_least_x_and_a_time_are_on_legs() {
+    let mana = |x| {
+        CostPart::Mana(ManaCost {
+            x,
+            ..ManaCost::default()
+        })
+    };
+    let made = |parts| compile(&card(Cost { parts }), &Subtypes::default());
+    let row = made(vec![mana(2), CostPart::LeastX(1)]).expect("compiles");
+    let l = row.abilities[0].legs[0];
+    assert_eq!((l.kind, l.n), (leg::X_MANA, 1 << 8 | 2));
+    assert_eq!(gx_prog::spell_legs::least_x(&l), 1);
+    let why = made(vec![mana(0), CostPart::LeastX(1)]).err();
+    assert_eq!(why.as_deref(), Some("engine:announced cost count"));
+    let mut c = card(Cost::default());
+    if let Ability::Activated { limits, .. } = &mut c.abilities[0] {
+        limits.cond = Some(ActCond::AsInstant);
+    }
+    let row = compile(&c, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.abilities[0].legs[0].kind, leg::INSTANT_ONLY);
 }
 
 /// CR 702.193a: "once" and the reduction by the source's own mana cost, the ability's mana whole;

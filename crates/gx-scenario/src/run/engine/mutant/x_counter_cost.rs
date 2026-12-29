@@ -13,6 +13,8 @@ group! {
     AllCountersNotKept,
     /// An ability's exile of X cards of the graveyard exiles one, whatever X is (CR 107.3a).
     XExileTakesOne,
+    /// An X that can't be 0 may be 0 (CR 107.3a).
+    XMayBeNone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -21,6 +23,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::XCountersOffersNone, "x-counters-offers-none"),
     (M::AllCountersNotKept, "all-counters-not-kept"),
     (M::XExileTakesOne, "x-exile-takes-one"),
+    (M::XMayBeNone, "activated-x-may-be-none"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -37,8 +40,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::XCountersOffersNone,
-        &["602.2b"],
-        &["a-real-creature-with-one-weak-target-offers-one-counter-but-not-none"],
+        &["602.2b", "107.3"],
+        &[
+            "a-real-creature-with-one-weak-target-offers-one-counter-but-not-none",
+            "a-real-land-becomes-a-creature-only-with-an-x-of-one-or-more",
+        ],
     ),
     (
         M::AllCountersNotKept,
@@ -58,6 +64,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-ability-exiles-any-number-of-cards-and-counts-them",
         ],
     ),
+    (
+        M::XMayBeNone,
+        &["107.3"],
+        &[
+            "a-real-land-becomes-a-creature-only-with-an-x-of-one-or-more",
+            "a-real-mage-returns-a-creature-only-for-one-artifact-or-more",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -66,4 +80,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::XCountersOffersNone, "gx-core::control::activate::xcost"),
     (M::AllCountersNotKept, "gx-core::control::activate::costs::counters"),
     (M::XExileTakesOne, "gx-core::control::activate::xcost"),
+    (M::XMayBeNone, "gx-core::control::activate::xcost"),
 ];

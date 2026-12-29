@@ -490,15 +490,22 @@ impl<B: MarkOps> Regions<'_, B> {
         let rows = self.lki.len();
         // The old reference first (its four bytes, read without decoding the
         // image): one compare rejects almost every row before the whole
-        // record is compared.
+        // record is compared. A plain walk of the words, not `used_rows`: whether the calls
+        // of that iterator are inlined moved `trigger_wipe` by 3%.
         let old = image_old(img);
-        let shared = used_rows(self.lki_free, rows).find(|&i| {
-            self.lki.get(i).is_some_and(|l| {
-                l.old == old && l.refs < u8::MAX - 1 && image_eq(l, &lki_from_bytes(img))
-            })
-        });
-        if let Some(i) = shared {
-            return Some((i, false));
+        for (w, &free) in self.lki_free.iter().enumerate() {
+            let mut used = !free;
+            while used != 0 {
+                let i = 32 * w + used.trailing_zeros() as usize;
+                used &= used - 1;
+                // The bits past the last row name none.
+                let Some(l) = self.lki.get(i) else {
+                    break;
+                };
+                if l.old == old && l.refs < u8::MAX - 1 && image_eq(l, &lki_from_bytes(img)) {
+                    return Some((i, false));
+                }
+            }
         }
         lowest_free_but(self.lki_free, rows, skip).map(|i| (i, true))
     }

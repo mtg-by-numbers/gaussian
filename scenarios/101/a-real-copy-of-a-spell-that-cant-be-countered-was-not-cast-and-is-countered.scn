@@ -1,0 +1,68 @@
+# A copy of a spell is not cast (CR 707.10), so the rule about the spells a player casts leaves it to
+# the counterspell (ruling of 2020-04-17). The spell it copies stays; another player's spell with flash does not.
+scenario a-real-copy-of-a-spell-that-cant-be-countered-was-not-cast-and-is-countered
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer static counter copy flash
+def "Quiet Hand" oracle 7351317d-62a1-4894-9811-aa950c49eece
+def "Night Bird" oracle 1a36d2a8-6117-4828-bbe2-bc63212d29d8
+def "Twin Call" oracle ece44a82-dcf0-4439-bdd9-a09c99a6f159
+def "Wide Denial" oracle ec45caf7-2051-463d-bf70-3dda671d6ce2
+
+[setup]
+card p1 battlefield "Quiet Hand" as @r
+card p1 hand "Night Bird" as @f
+card p1 hand "Twin Call" as @c
+card p3 hand "Night Bird" as @o
+card p2 hand "Wide Denial" as @n
+mana p1 {2}{U}{U}{G}
+mana p2 {2}{W}{U}{U}
+mana p3 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 cast @c target @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @o
+p3 pass
+p4 pass
+p1 pass
+p2 cast @n
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+zone @f stack
+zone @o graveyard
+count p2 hand 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f battlefield
+count p1 battlefield 2

@@ -438,8 +438,11 @@ macro_rules! forward_program {
         fn has_restricted_mana(&$s) -> bool {
             $inner.has_restricted_mana()
         }
-        fn mana_subtypes(&$s) -> &[u16] {
-            $inner.mana_subtypes()
+        fn mana_only(&$s) -> &[gx_prog::mana_only::Row] {
+            $inner.mana_only()
+        }
+        fn mana_tells_copies_apart(&$s) -> bool {
+            $inner.mana_tells_copies_apart()
         }
         fn mana_riders(&$s) -> &[gx_prog::mana_rider::Row] {
             $inner.mana_riders()
@@ -707,6 +710,12 @@ macro_rules! forward_program {
         }
         fn trigger_door(&$s, card: u16, face: u8, i: u8) -> u8 {
             $inner.trigger_door(card, face, i)
+        }
+        fn has_end_costs(&$s) -> bool {
+            $inner.has_end_costs()
+        }
+        fn end_cost(&$s, routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
+            $inner.end_cost(routine, part)
         }
         fn has_bands(&$s) -> bool {
             $inner.has_bands()

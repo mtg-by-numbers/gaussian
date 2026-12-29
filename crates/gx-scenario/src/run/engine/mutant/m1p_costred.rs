@@ -59,6 +59,12 @@ group! {
     /// A reduction read from the spell's target applies whatever target was
     /// chosen (CR 601.2f). Engine point `targets-match-ignored`.
     TargetsMatchIgnored,
+    /// The listing looks for the target that makes a spell cheaper among the permanents alone, not at a
+    /// spell or a card (CR 601.2c). Engine point `targets-match-looks-at-permanents`.
+    TargetsMatchLooksAtPermanents,
+    /// The listing counts an object that the spell can't target (CR 601.2c). Engine point
+    /// `targets-match-counts-no-target`.
+    TargetsMatchCountsNoTarget,
     /// The target decision offers every legal target of a spell reduced by its
     /// target, though one leaves the total unpayable (CR 601.2c, 601.2h).
     /// Engine point `target-stage-ignores-cost-route`.
@@ -119,6 +125,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OtherWaysAnswerKept, "other-ways-answer-kept"),
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
     (M::TargetsMatchIgnored, "targets-match-ignored"),
+    (
+        M::TargetsMatchLooksAtPermanents,
+        "targets-match-looks-at-permanents",
+    ),
+    (M::TargetsMatchCountsNoTarget, "targets-match-counts-no-target"),
     (M::TargetStageIgnoresCostRoute, "target-stage-ignores-cost-route"),
     (
         M::TargetStageFramedIgnoresRoute,
@@ -247,8 +258,34 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::TargetStageIgnoresCostRoute,
-        &["601.2c"],
-        &["a-target-stage-offers-only-targets-that-keep-the-cast-payable"],
+        &["601.2c", "601.2f"],
+        &[
+            "a-target-stage-offers-only-targets-that-keep-the-cast-payable",
+            "a-real-denial-costs-less-for-a-blue-spell-alone",
+            "a-real-refusal-takes-coloured-mana-off-for-an-instant",
+            "a-real-scatter-costs-less-for-a-creature-spell",
+            "a-real-vow-costs-less-for-a-small-creature-card",
+            "a-real-rite-costs-less-for-a-small-creature-card",
+        ],
+    ),
+    (
+        M::TargetsMatchLooksAtPermanents,
+        &["601.2f"],
+        &[
+            "a-real-denial-costs-less-for-a-blue-spell-alone",
+            "a-real-refusal-takes-coloured-mana-off-for-an-instant",
+            "a-real-scatter-costs-less-for-a-creature-spell",
+            "a-real-vow-costs-less-for-a-small-creature-card",
+            "a-real-rite-costs-less-for-a-small-creature-card",
+        ],
+    ),
+    (
+        M::TargetsMatchCountsNoTarget,
+        &["601.2f"],
+        &[
+            "a-real-vow-pays-in-full-for-a-large-creature-card",
+            "a-real-rite-pays-in-full-for-a-large-creature-card",
+        ],
     ),
     (
         M::TargetStageFramedIgnoresRoute,
@@ -346,6 +383,14 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::TargetsMatchIgnored,
+        "gx-core::control::cast::origin::target_match",
+    ),
+    (
+        M::TargetsMatchLooksAtPermanents,
+        "gx-core::control::cast::origin::target_match",
+    ),
+    (
+        M::TargetsMatchCountsNoTarget,
         "gx-core::control::cast::origin::target_match",
     ),
     (

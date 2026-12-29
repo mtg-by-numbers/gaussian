@@ -1,0 +1,46 @@
+# An instant that can escape is given flashback as well. The mana of
+# 171a3ac4-0c9c-46ac-b273-089d566cca05 pays for the cast with flashback (CR 106.6, 702.34a,
+# 118.9a).
+scenario a-real-altars-mana-pays-the-given-flashback-of-a-card-that-escapes
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana oracle
+def "Card 0" oracle 2bb2eda7-3b38-4c56-870f-c3218a1056f5
+def "Card 1" oracle 02d78e76-8151-4851-bb4e-e0a1fa98756f
+def "Card 2" oracle 171a3ac4-0c9c-46ac-b273-089d566cca05
+
+[setup]
+autopay
+card p1 hand "Card 0" as @snap
+card p1 graveyard "Card 1" as @one
+card p1 graveyard "Card 1" as @two
+card p1 battlefield "Card 2" as @alt
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @snap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 73984
+p1 activate @alt
+p1 choose 1
+p1 choose 1
+
+[expect]
+pool p1 3
+castable-as @one given-flashback

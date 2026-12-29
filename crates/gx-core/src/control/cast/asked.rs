@@ -221,56 +221,13 @@ pub fn asked_admit<G: EmitStore>(
     if !prog.has_restricted_mana() {
         return how;
     }
-    how | restricted(g, ch, prog, at)
-}
-
-/// The restricted mana in [`asked_admit`].
-fn restricted<G: EmitStore>(
-    g: &mut G,
-    ch: Option<&gx_view::derive::View<'_>>,
-    prog: &dyn gx_view::derive::Program,
-    at: u16,
-) -> u128 {
-    let (kind, slot, s, flags, on_bf) = {
-        let r = g.regions();
-        let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {
-            return 0;
-        };
-        let Some(ob) = r
-            .frames
-            .get(usize::from(at) + OBJ..usize::from(at) + OBJ + 4)
-        else {
-            return 0;
-        };
-        let mut buf = [0u8; 4];
-        buf.copy_from_slice(ob);
-        let o = ObjRef::from_u32(u32::from_le_bytes(buf));
-        let Some(s) = r.slots.get(usize::from(o.slot)).copied() else {
-            return 0;
-        };
-        let flags = r.frames.get(usize::from(at) + FLAGS).copied().unwrap_or(0);
-        let on_bf = s.zone == gx_state::zone::battlefield(r.n);
-        (f.kind, o.slot, s, flags, on_bf)
+    let r = g.regions();
+    let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {
+        return how;
     };
-    let list = prog.mana_subtypes();
-    match kind {
-        FrameKind::Cast => {
-            let e = ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)));
-            crate::control::admit::spell_mask(prog, &s, e.as_ref()).unwrap_or(0)
-        }
-        FrameKind::Activate => {
-            if flags & super::super::activate::flag::COST_ONLY != 0 {
-                return crate::control::admit::cost_only_mask(list);
-            }
-            let e = ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)));
-            let t = e
-                .as_ref()
-                .map_or_else(|| prog.face(s.card, s.face).types, gx_view::chars::types);
-            let typed = crate::control::admit::typed_ability(prog, e.as_ref(), on_bf);
-            typed | crate::control::admit::mask_ability(t, on_bf, &[], list)
-        }
-        _ => 0,
-    }
+    // More than five creature types: the frame that pays reports the stall.
+    how | crate::control::admit::frame_mask(prog, (r.n, &*r.slots, &*r.frames), ch, f, 0)
+        .unwrap_or(0)
 }
 
 /// A `Choose`-class decision for the caster, posed by this frame.

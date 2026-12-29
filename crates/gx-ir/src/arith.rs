@@ -482,6 +482,8 @@ pub enum WatchEdge {
     ExcessDealt,
     /// A loyalty ability a player activated (CR 606.2, 602.2a), whatever its cost and effect.
     LoyaltyActivated,
+    /// An exhaust ability a player began to activate (CR 702.177b), a mana ability too.
+    ExhaustBegun,
     /// An extra turn of a player that began (CR 500.7); one that was skipped did not (CR 500.11).
     ExtraTurnBegan,
     /// The spells a player cast, as [`WatchEdge::Cast`] counts them, by what they come to together

@@ -16,7 +16,7 @@ mod craft_leg;
 mod legs;
 mod xtarget;
 pub(crate) use legs::sole;
-pub(super) use legs::{announced, check_announced, check_counter_pick, check_untap};
+pub(super) use legs::{announced, check_announced, check_counter_pick, check_untap, least_x};
 pub(crate) use legs::{
     helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason, self_leaving_last,
     with_helpers,
@@ -256,8 +256,7 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             filter: gx_prog::filter::Filter::ANY,
         }),
         // CR 602.5b, 102.1, 404.1, 402.1, 702.178a: turn, card-count, history and max-speed modes.
-        // CR 602.5b, 208.1, 404.1: a total or distinct power of the activator's
-        // permanents, or a count of cards in their graveyard.
+        // CR 602.5b, 208.1, 404.1: the powers of the activator's permanents, or cards in their graveyard.
         ActCond::TotalPower { n, filter: f } => Ok(spell::Leg {
             kind: gx_prog::spell_legs::REQUIRES_POWER_SUM,
             n: *n,

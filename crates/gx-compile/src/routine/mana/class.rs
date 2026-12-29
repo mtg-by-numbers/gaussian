@@ -4,20 +4,20 @@
 //! | `Only` | class |
 //! |---|---|
 //! | spells and permanents by card type ([`code`]) | the pair of codes: spells in bits 3 to 5, sources in bits 0 to 2 |
-//! | the same with the sources in any zone | a place of the program's list, `64 + k` (`Subtypes::mana_pair_class`) |
-//! | spells of a subtype, or creature spells of it; with the first, sources of it too | a place (`mana_class`) |
-//! | spells that are colourless, multicoloured or have devoid | a place (`mana_prop_class`) |
-//! | not: spells outside one card type | a place (`mana_prohibit_class`) |
 //! | creature spells of the type the source chose, and maybe such sources | the attribute bits ([`chosen`]) |
+//! | any other | `64 + k`, for row `k` of the program's table ([`row`], `Subtypes::mana_row`) |
 //!
-//! Any other is refused `engine:mana restriction`.
+//! A row is a filter of the spells and one of the sources, so the engine tests whatever a filter can ask of a
+//! spell as it is cast (`Site::SpellCost`). What it can't ask refuses under the filter's name, and a cost that is
+//! of no spell and no ability under `engine:mana restriction`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use crate::filter::{Refusal, Subtypes};
+use crate::filter::{Refusal, Site, Subtypes, compile_with, fills};
 use gx_ir::filter::{CardType, Filter};
-use gx_ir::keyword::Keyword;
 use gx_ir::mana::{Only, Sources};
+use gx_prog::filter as pf;
+use gx_prog::mana_only::Row;
 
 use super::{OF_TYPE, OF_TYPE_ABILITY};
 
@@ -61,16 +61,6 @@ pub(super) fn creature_and(f: &Filter) -> Option<&Filter> {
     }
 }
 
-/// The code of a property of a spell (`gx_prog::spell::MANA_SUB_PROP`).
-fn property(f: &Filter) -> Option<u8> {
-    match f {
-        Filter::Colourless => Some(1),
-        Filter::Multicoloured => Some(2),
-        Filter::Keyword(Keyword::Devoid) => Some(3),
-        _ => None,
-    }
-}
-
 /// The attribute bits of mana for creature spells of the type its source chose as it entered (CR 205.3m, 607.2d),
 /// and for abilities of such creatures too; `None` for any other restriction.
 pub(super) fn chosen(o: &Only) -> Option<u16> {
@@ -92,97 +82,62 @@ pub(super) fn of(only: Option<&Only>, st: &Subtypes) -> Result<u8, Refusal> {
     let Some(o) = only else {
         return Ok(0);
     };
-    let place = placed(o)?;
+    let class = match pair(o) {
+        Some(c) => c,
+        None => st.mana_row(row(o, st)?)?,
+    };
     // Wrong compile (scenario mutant): the mana pays anything.
     if crate::toggle::on("mana-restriction-ignored") {
         return Ok(0);
     }
-    match place {
-        Place::Pair(c) => Ok(c),
-        Place::PairAnyZone(c) => st.mana_pair_class(c),
-        Place::Subtype {
-            name,
-            creature,
-            sources,
-            any_zone,
-        } => st.mana_class(name, creature, sources, any_zone),
-        Place::Property(p) => st.mana_prop_class(p),
-        Place::AllBut(c) => st.mana_prohibit_class(c),
+    Ok(class)
+}
+
+/// The pair of the codes of the spells and of the sources of `o`, for one that they say.
+fn pair(o: &Only) -> Option<u8> {
+    if o.not || o.purpose.is_some() {
+        return None;
     }
+    let spell = o.spells.as_ref().map_or(Some(0), code)?;
+    let source = match &o.abilities {
+        None => 0,
+        // The code of any source is one of any zone, and every other one of a permanent.
+        Some(s) => code(&s.of).filter(|&c| (c == 1) == s.any_zone)?,
+    };
+    // Neither is a class of mana: 0 pays anything, and no spell is a land.
+    Some(spell << 3 | source).filter(|&c| c != 0 && c != 7 << 3)
 }
 
-/// Where the engine has a class for a restriction.
-enum Place<'a> {
-    /// The pair of codes.
-    Pair(u8),
-    /// The pair of codes, the sources being in any zone.
-    PairAnyZone(u8),
-    /// Spells of a subtype.
-    Subtype {
-        name: &'a str,
-        creature: bool,
-        sources: bool,
-        any_zone: bool,
-    },
-    /// Spells with a property.
-    Property(u8),
-    /// All but the spells without a code.
-    AllBut(u8),
-}
-
-/// The place of the restriction `o`.
-fn placed(o: &Only) -> Result<Place<'_>, Refusal> {
-    if o.purpose.is_some() {
+/// The row of the program's table that says `o`.
+fn row(o: &Only, st: &Subtypes) -> Result<Row, Refusal> {
+    if o.purpose.is_some() || (&o.spells, &o.abilities) == (&None, &None) {
         return Err(refused());
     }
+    let compiled = |f: &Filter| {
+        let f = compile_with(f, Site::SpellCost, st, fills::MANA_ONLY)?;
+        // The filter is of the program and has no source: "another" would be of nothing.
+        let source = |a: &pf::Atom| a.kind == pf::atom::SOURCE;
+        match f.atoms.iter().take(usize::from(f.atoms_n)).any(source) {
+            true => Err(refused()),
+            false => Ok(f),
+        }
+    };
     if o.not {
         return match (&o.spells, &o.abilities) {
-            (Some(Filter::Not(f)), None) if matches!(**f, Filter::Type(_)) => {
-                code(f).map(Place::AllBut).ok_or_else(refused)
+            (Some(Filter::Any), None) => Ok(Row::all_but(None)),
+            // CR 106.6: what the mana can't be spent on is these spells and nothing else.
+            (Some(Filter::Not(f)), None) => Ok(Row::all_but(Some(compiled(f)?))),
+            (Some(f), None) => {
+                let others = Filter::Not(Box::new(f.clone()));
+                Ok(Row::all_but(Some(compiled(&others)?)))
             }
             _ => Err(refused()),
         };
     }
-    match (&o.spells, &o.abilities) {
-        (None, None) => Err(refused()),
-        (Some(Filter::Subtype(name)), None) => Ok(Place::Subtype {
-            name,
-            creature: false,
-            sources: false,
-            any_zone: false,
-        }),
-        (Some(Filter::Subtype(name)), Some(Sources { of, any_zone }))
-            if *of == Filter::Subtype(name.clone()) =>
-        {
-            Ok(Place::Subtype {
-                name,
-                creature: false,
-                sources: true,
-                any_zone: *any_zone,
-            })
-        }
-        (Some(f), None) => match (creature_and(f), property(f)) {
-            (Some(Filter::Subtype(name)), _) => Ok(Place::Subtype {
-                name,
-                creature: true,
-                sources: false,
-                any_zone: false,
-            }),
-            (_, Some(p)) => Ok(Place::Property(p)),
-            _ => code(f).map(|c| Place::Pair(c << 3)).ok_or_else(refused),
-        },
-        (spells, Some(s)) => pair(spells.as_ref(), s),
-    }
-}
-
-/// The pair of the codes of `spells` and of the sources `s`.
-fn pair<'a>(spells: Option<&Filter>, s: &Sources) -> Result<Place<'a>, Refusal> {
-    let spell = spells.map_or(Some(0), code).ok_or_else(refused)?;
-    let of = code(&s.of).ok_or_else(refused)?;
-    match (&s.of, s.any_zone) {
-        // The code of any source is one of any zone.
-        (Filter::Any, false) => Err(refused()),
-        (Filter::Any, true) | (_, false) => Ok(Place::Pair(spell << 3 | of)),
-        (_, true) => Ok(Place::PairAnyZone(spell << 3 | of)),
-    }
+    Ok(Row {
+        spells: o.spells.as_ref().map(compiled).transpose()?,
+        abilities: (o.abilities.as_ref().map(|Sources { of, .. }| compiled(of))).transpose()?,
+        any_zone: o.abilities.as_ref().is_some_and(|s| s.any_zone),
+        costs: 0,
+    })
 }

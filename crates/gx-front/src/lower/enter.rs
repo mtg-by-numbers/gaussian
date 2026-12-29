@@ -65,7 +65,7 @@
 mod escaped;
 mod own;
 mod price;
-mod sums;
+pub(in crate::lower) mod sums;
 pub(in crate::lower) mod when;
 
 use super::{Refusal, args, filter, flow, kind, shape};

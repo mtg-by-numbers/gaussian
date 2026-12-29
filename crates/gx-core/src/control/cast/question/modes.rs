@@ -9,7 +9,6 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::casting::{Casting, flag as record};
-use gx_prog::spell::Leg;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -25,17 +24,8 @@ use super::listed::priced;
 pub(in crate::control) const fn named(face: u8, mode: u8) -> (u8, u8) {
     let (face, mode) = origin::escape::begin(face, mode);
     let (face, mode) = origin::given::begin(face, mode);
-    let (face, mode) = origin::retrace::begin(face, mode);
+    let (face, mode) = origin::retrace::named(face, mode);
     origin::jumpstart::begin(face, mode)
-}
-
-/// What more than its mana cost a cast as `mode` asks for, beside its record (CR 702.81a, 702.133a).
-fn beside(mode: u8) -> Option<Leg> {
-    match mode {
-        origin::RETRACE => Some(origin::retrace::land_leg()),
-        origin::JUMP_START => Some(origin::jumpstart::DISCARD_CARD),
-        _ => None,
-    }
 }
 
 /// The way a cast code names for `card`, in its player's hand or graveyard: its record, the face the
@@ -63,14 +53,7 @@ fn by(
             let c = origin::disturb::record(prog, card).ok_or(Skip::NoPlay)?;
             (Some(c), f, false)
         }
-        (0, origin::RETRACE) if yard => {
-            active(0, Casting::retrace)?;
-            (None, 0, true)
-        }
-        (0, origin::JUMP_START) if yard => {
-            active(0, Casting::jump_start)?;
-            (None, 0, true)
-        }
+        (f, origin::RETRACE | origin::JUMP_START) if yard => (None, f, true),
         _ => return Err(Skip::Special),
     })
 }
@@ -88,6 +71,11 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let s = s.ok_or(Skip::NoPlay)?;
     let (card, (hand, yard, _)) = (s.card, super::cast_from(cx.g, seat, slot, a));
     let from = (face, mode);
+    let as_ = named(face, mode).1;
+    let beside = origin::given::beside(as_);
+    if beside.is_some() && !origin::given::discards(cx, (slot, card), as_) {
+        return Err(Skip::NoPlay);
+    }
     let (rec, face, printed) = by(prog, card, from, (hand, yard))?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     if printed {
@@ -105,7 +93,7 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         a.spent = origin::harmonize::given_up(cx, slot);
     }
     let mut own = required_cost::additional_leg(prog, cx.g, slot, face);
-    if let Some(l) = beside(named(from.0, from.1).1) {
+    if let Some(l) = beside {
         // Two parts at once: the engine asks for one of them.
         if own.is_some() {
             return Err(Skip::Special);

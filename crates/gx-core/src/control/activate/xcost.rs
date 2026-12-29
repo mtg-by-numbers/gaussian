@@ -54,7 +54,18 @@ pub(super) fn count(ab: &Ability<'_>) -> u8 {
     ab.costs
         .iter()
         .find(|l| l.kind == leg::X_MANA)
-        .map_or(0, |l| u8::try_from(l.n).unwrap_or(u8::MAX))
+        .map_or(0, |l| l.n as u8)
+}
+
+/// The least X the activator of `ab` may announce (CR 107.3a, 601.2b, 602.2b;
+/// [`spell_legs::least_x`]): the list of plays, the question whether the cost can be paid and the
+/// announcement all start there.
+pub(super) fn least(ab: &Ability<'_>) -> u8 {
+    // Engine point (wrong): X may be 0 for every ability.
+    if gx_state::mutant::on("activated-x-may-be-none") {
+        return 0;
+    }
+    ab.costs.iter().map(spell_legs::least_x).max().unwrap_or(0)
 }
 
 /// Whether `ab` has a `-X` loyalty cost (CR 606.4, 107.3k).
@@ -85,7 +96,7 @@ fn of_x(l: &Leg, kind: u8, x: u8) -> Leg {
     let n = if kind == leg::REMOVE_COUNTERS_SELF {
         l.n & 0xFF00 | x
     } else {
-        l.n.saturating_mul(x)
+        (l.n & 0xFF).saturating_mul(x)
     };
     Leg { kind, n, ..*l }
 }
@@ -187,6 +198,23 @@ pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             super::afford::pays(cx, seat, slot, &one, af)
         }
     })
+}
+
+/// Whether `seat` can pay the least X that ability `ab` (at place `at` of the object in `slot`, its index
+/// plus one, 0 when unknown) allows, `from`: the count of its mana, else the payment search, which asks
+/// about that X too (CR 107.3a, 601.2g, 602.2b).
+#[cold]
+#[inline(never)]
+pub(super) fn pays_least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    from: u8,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    let offered = super::super::question::offered::activation;
+    Ok(pays_at(cx, (seat, slot), ab, from, af)?
+        || at > 0 && !tap_x(ab) && offered(cx, seat, (slot, at - 1)) == Some(true))
 }
 
 /// The largest X a `-X` loyalty cost allows: `n` X loyalty counters removed
@@ -338,13 +366,9 @@ fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             xs.and(w, legs_window(cx, who, ab, w));
         }
     }
-    // CR 601.2b: "one or more" is no 0.
-    for l in ab.costs.iter().filter(|l| plain(l).is_some()) {
-        if l.kind == spell_legs::REMOVE_COUNTERS_SELF_X
-            && !gx_state::mutant::on("x-counters-offers-none")
-        {
-            xs.and(0, !0 << (l.n & 63));
-        }
+    // CR 601.2b: "one or more" and "X can't be 0" are no 0.
+    if !gx_state::mutant::on("x-counters-offers-none") {
+        xs.and(0, !0 << (least(ab) & 63));
     }
     Ok(xs)
 }
@@ -383,6 +407,7 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     );
     let spell = Spell { x: 1, ..ab.effect };
     let cap = loyalty_cap(cx, (seat, slot), ab).min(u32::from(u8::MAX));
+    let least = least(ab);
     let mut af = Afford::new();
     for w in 0..=cap as u16 / 64 {
         let m = legs_window(cx, who, ab, w);
@@ -390,6 +415,9 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             let x = w * 64 + b;
             if u32::from(x) > cap {
                 return false;
+            }
+            if x < u16::from(least) {
+                continue;
             }
             let ok = x::allows(cx, &spell, (u16::MAX, seat, src), x, false).unwrap_or(false);
             if ok && (x == 0 || pays_at(cx, (seat, slot), ab, x as u8, &mut af).unwrap_or(false)) {

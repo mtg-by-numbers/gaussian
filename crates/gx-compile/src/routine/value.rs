@@ -412,11 +412,11 @@ fn count_prefix(
 
 /// The ops that count each of `vs`, the numbers the cost of a spell or an activated ability asks for (CR
 /// 601.2f), behind the routine's end: the engine runs each alone (`Compiled::numbers`), with every register
-/// free, and reads register 0.
+/// free, and reads register 0. One that asks about the ability's target has it in register 0 as it starts.
 pub(super) fn numbers(vs: &[Value], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let size = |n: usize| u16::try_from(n).map_err(|_| "compile:cost number size".to_owned());
     for v in vs {
-        t.next = 0;
+        t.next = u8::from(super::asks_the_target(v));
         let from = size(t.lines.len())?;
         let n = amount(v, c, t)?;
         t.lines.push(format!("LOAD r0, {n}"));

@@ -85,6 +85,7 @@ mod set_abilities;
 mod set_name;
 mod shared_numbers;
 mod shown_cards;
+mod spent_only;
 mod spliced_copy;
 mod suspend_haste;
 mod target_chooser;

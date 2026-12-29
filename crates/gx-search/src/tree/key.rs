@@ -255,7 +255,9 @@ pub fn key(g: &St, dec: &Decision, searching: u8, code: u32, edge_state: bool) -
             face,
             permit,
         } => slot(s, (face & 1) | permit << 1),
-        Action::TurnFaceUp { slot: s } => slot(s, arg_of(code) as u8),
+        Action::TurnFaceUp { slot: s } | Action::EndEffect { slot: s } => {
+            slot(s, arg_of(code) as u8)
+        }
         Action::Mana { slot: s, ability } | Action::Activate { slot: s, ability } => {
             slot(s, ability)
         }

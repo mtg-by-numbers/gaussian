@@ -8,39 +8,83 @@ group! {
     EngEvidence;
     /// Each exiled card counts one toward the total, not its mana value (wrong, CR 701.59a).
     EvidenceCountsCards,
+    /// A spell knows nothing of the card its cost showed (wrong, CR 608.2h).
+    ShownCardUnread,
+    /// No trigger hears that a player collected evidence (wrong, CR 701.59a, 603.2).
+    EvidenceCollectedUnheard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::EvidenceCountsCards, "evidence-counts-cards")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::EvidenceCountsCards, "evidence-counts-cards"),
+    (M::ShownCardUnread, "shown-card-unread"),
+    (M::EvidenceCollectedUnheard, "evidence-collected-unheard"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::EvidenceCountsCards,
-    &["701.59a", "701.59b"],
-    &[
-"a-real-artifact-collects-evidence-and-each-opponent-gives-something-or-loses-life",
-"a-real-artifact-takes-two-of-four-cards-and-asks-for-evidence-it-can-count",
-"a-real-attack-trigger-offers-its-evidence-and-takes-no-card-when-declined",
-"a-real-collect-evidence-exiles-graveyard-cards-of-enough-mana-value",
-"a-real-creature-gives-up-four-tokens-that-evidence-made",
-"a-real-evidence-ability-is-no-longer-offered-once-a-card-has-left-the-graveyard",
-"a-real-land-is-a-creature-while-the-evidence-taker-stays-tapped",
-"a-real-land-stops-being-a-creature-as-the-evidence-taker-untaps",
-"a-real-second-ability-collects-exactly-its-total-and-reads-the-type-as-it-resolves",
-"a-real-second-ability-of-no-detective-is-offered-and-does-nothing",
-"a-real-sorcery-speed-evidence-ability-is-not-offered-one-below-its-total",
-"a-real-sorcery-speed-evidence-ability-is-not-offered-over-a-spell",
-"a-real-tap-and-evidence-ability-keeps-its-target-when-the-graveyard-is-emptied",
-"a-real-trigger-collects-exactly-its-evidence-and-not-a-second-time",
-"a-real-trigger-collects-more-than-its-evidence-with-one-card-of-greater-mana-value",
-],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EvidenceCountsCards,
+        &["701.59a", "701.59b"],
+        &[
+            "a-real-artifact-collects-evidence-and-each-opponent-gives-something-or-loses-life",
+            "a-real-artifact-takes-two-of-four-cards-and-asks-for-evidence-it-can-count",
+            "a-real-attack-trigger-offers-its-evidence-and-takes-no-card-when-declined",
+            "a-real-collect-evidence-exiles-graveyard-cards-of-enough-mana-value",
+            "a-real-creature-gives-up-four-tokens-that-evidence-made",
+            "a-real-creature-spell-collects-exactly-its-evidence-and-its-trigger-knows",
+            "a-real-evidence-ability-is-no-longer-offered-once-a-card-has-left-the-graveyard",
+            "a-real-land-is-a-creature-while-the-evidence-taker-stays-tapped",
+            "a-real-land-stops-being-a-creature-as-the-evidence-taker-untaps",
+            "a-real-search-with-evidence-finds-a-creature-or-any-land",
+            "a-real-second-ability-collects-exactly-its-total-and-reads-the-type-as-it-resolves",
+            "a-real-second-ability-of-no-detective-is-offered-and-does-nothing",
+            "a-real-sorcery-speed-evidence-ability-is-not-offered-one-below-its-total",
+            "a-real-sorcery-speed-evidence-ability-is-not-offered-over-a-spell",
+            "a-real-sorcery-with-evidence-takes-the-greatest-of-each-opponent",
+            "a-real-tap-and-evidence-ability-keeps-its-target-when-the-graveyard-is-emptied",
+            "a-real-trigger-after-evidence-gives-no-life-when-its-target-is-gone",
+            "a-real-trigger-collects-exactly-its-evidence-and-not-a-second-time",
+            "a-real-trigger-collects-more-than-its-evidence-with-one-card-of-greater-mana-value",
+            "a-real-trigger-stuns-a-creature-that-is-tapped-already-after-evidence",
+            "a-real-ward-that-asks-for-evidence-counters-a-spell-whose-caster-keeps-the-cards",
+            "a-real-ward-that-asks-for-evidence-is-paid-from-the-payers-own-graveyard",
+        ],
+    ),
+    (
+        M::EvidenceCollectedUnheard,
+        &["701.59a", "701.59b"],
+        &[
+            "a-real-creature-investigates-only-as-its-player-collects-evidence",
+            "a-real-creature-makes-one-token-for-each-time-evidence-is-collected",
+            "a-real-creature-makes-a-token-as-evidence-is-paid-for-a-spell",
+        ],
+    ),
+    (
+        M::ShownCardUnread,
+        &["118.3"],
+        &[
+            "a-real-instant-gives-life-for-the-mana-value-of-the-shown-card",
+            "a-real-instant-takes-the-shown-cards-mana-value-off-a-creature",
+            "a-real-instant-with-a-shown-card-of-five-kills-a-creature-of-four-toughness",
+            "a-real-sorcery-deals-the-mana-value-of-the-creature-card-its-cost-showed",
+            "a-real-sorcery-reads-the-shown-card-after-it-has-left-the-hand",
+        ],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::EvidenceCountsCards,
-    "gx-core::control::activate::costs::evidence",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::EvidenceCountsCards,
+        "gx-core::control::activate::costs::evidence",
+    ),
+    (M::ShownCardUnread, "gx-core::control::cast::costs"),
+    (
+        M::EvidenceCollectedUnheard,
+        "gx-core::control::activate::costs::evidence",
+    ),
+];

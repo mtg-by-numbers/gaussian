@@ -205,14 +205,15 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let prog = cx.env.derive.prog;
     let (suspend, foretell, plot) = (prog.has_suspend(), prog.has_foretell(), prog.has_plot());
     let rooms = prog.has_rooms();
-    if !suspend && !foretell && !plot && !rooms {
+    let paid = super::end_effect::any(prog, cx.g);
+    if !suspend && !foretell && !plot && !rooms && !paid {
         return plain(cx, seat, stack_empty, sink);
     }
     list_special(
         cx,
         seat,
         stack_empty,
-        (suspend, foretell, plot, rooms),
+        (suspend, foretell, plot, rooms, paid),
         sink,
     )
 }
@@ -221,7 +222,7 @@ fn list_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     stack_empty: bool,
-    (suspend, foretell, plot, rooms): (bool, bool, bool, bool),
+    (suspend, foretell, plot, rooms, paid): (bool, bool, bool, bool, bool),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let walk = if suspend || foretell || plot {
@@ -230,14 +231,14 @@ fn list_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::control::cast::SlotWalk::empty()
     };
     let rooms = rooms && super::room::timed(cx, seat) && super::room::has_candidate(cx, seat);
-    if walk.is_empty() && !rooms {
+    if walk.is_empty() && !rooms && !paid {
         return plain(cx, seat, stack_empty, sink);
     }
     list_special_nonempty(
         cx,
         seat,
         stack_empty,
-        (suspend, foretell, plot, rooms),
+        (suspend, foretell, plot, rooms, paid),
         walk,
         sink,
     )
@@ -249,7 +250,7 @@ fn list_special_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     stack_empty: bool,
-    (suspend, foretell, plot, rooms): (bool, bool, bool, bool),
+    (suspend, foretell, plot, rooms, paid): (bool, bool, bool, bool, bool),
     mut walk: crate::control::cast::SlotWalk,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
@@ -278,9 +279,13 @@ fn list_special_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if rooms {
         // CR 116.2m: a Room's unlock codes, sorted in with the hand's.
         super::room::list(cx, seat, (&mut mine, &mut n))?;
-        if n > 1 {
-            mine.get_mut(..n).ok_or_else(full)?.sort_unstable();
-        }
+    }
+    if paid {
+        // CR 116.2c: the effects whose end the seat may pay for.
+        super::end_effect::list(cx, seat, (&mut mine, &mut n))?;
+    }
+    if rooms || paid {
+        mine.get_mut(..n).ok_or_else(full)?.sort_unstable();
     }
     if n == 0 {
         return plain(cx, seat, stack_empty, sink);

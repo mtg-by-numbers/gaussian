@@ -586,7 +586,7 @@ impl<P: Program> Table<P> {
             };
             return self
                 .session
-                .answer_codes(seat, &a)
+                .answer_bot(seat, &a, false)
                 .map_err(|r| format!("seat {seat}: {}", r.reason()));
         }
         let mut lines = self.session.take_out(seat);
@@ -602,7 +602,7 @@ impl<P: Program> Table<P> {
         let ask = wire::read_ask(&v)?;
         let a = policy.choose(&ask);
         self.session
-            .answer(seat, &a)
+            .answer_bot(seat, &a, true)
             .map_err(|r| format!("seat {seat}: {}", r.reason()))
     }
 

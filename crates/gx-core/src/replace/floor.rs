@@ -9,7 +9,8 @@
 //!
 //! Damage dealt at once is one event against one life total (CR 510.2, 120.3a): all its losses of life count,
 //! and all its gains (CR 120.4d), wherever in the batch they stand. Of several floors the highest one that is
-//! not above the life total holds; damage never raises a life total that is lower already.
+//! not above the life total holds; damage never raises a life total that is lower already. A floor of 0 is
+//! that no damage takes life.
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -125,7 +126,8 @@ fn of_damage(all: &[Event], ev: &Event) -> bool {
             .any(|e| e.kind == K::DamageDealt as u8 && (e.a, e.b) == (ev.a, u32::from(ev.seat())))
 }
 
-/// The highest floor of `seat` now that is not above its life total `have` (CR 611.3a).
+/// The highest floor of `seat` now that is not above its life total `have` (CR 611.3a), over every total
+/// when no damage takes life from it.
 fn of_seat<G: EmitStore + Source + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
@@ -134,8 +136,13 @@ fn of_seat<G: EmitStore + Source + ?Sized>(
 ) -> Option<i32> {
     let mut best = None;
     player_rules::each_of(prog, g, v, (seat, kind::DAMAGE_FLOOR), |r| {
-        let at = i32::from(gate::plain(r.n));
-        if at <= have {
+        // CR 120.3a: 0 is the floor of whom no damage makes lose life, wherever their total is.
+        let at = match gate::plain(r.n) {
+            // Engine point: wrong, such damage takes life down to 0.
+            0 if !gx_state::mutant::on("harmless-damage-takes-life") => i32::MAX,
+            n => i32::from(n),
+        };
+        if at <= have || at == i32::MAX {
             best = best.max(Some(at));
         }
     });

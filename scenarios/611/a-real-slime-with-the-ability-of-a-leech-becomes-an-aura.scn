@@ -1,0 +1,48 @@
+# CR 611.1, 113.10, 303.4a: a creature that has the ability from a card in a graveyard becomes an Aura on a creature too. It has no other text of that
+# card, so the bear does not fly. It has lost the ability until p1 pays.
+scenario a-real-slime-with-the-ability-of-a-leech-becomes-an-aura
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag continuous effect aura special-action granted oracle multiplayer
+def "Grave Slime" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Wing Leech" oracle a07b8619-224d-46d0-a17a-38d04aba574e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Grave Slime" as @l
+card p2 graveyard "Wing Leech"
+card p2 battlefield "Plain Bear" as @bear
+card p1 battlefield "Blue Isle" x 2
+mana p1 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @l
+
+[expect]
+attached @l @bear
+not-type @l creature
+not-keyword @bear flying
+not-offered activate @l 0
+
+[actions]
+p1 play @l end-effect
+
+[expect]
+has-type @l creature
+unattached @l
+offered activate @l 0

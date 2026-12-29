@@ -1,7 +1,7 @@
 # A real instant (Oracle id 74a7d880-5a49-412b-af4d-0b4cdb8453ee; CR 115.7,
 # 115.7d) lets its controller choose new targets for a spell: p1 aims a
 # pump spell (Oracle id 5748ebf1-24e3-499d-ab7c-c2cebd462a24) at their own
-# creature, p2 answers, says yes, and picks p3's creature. The pump goes to the
+# creature, p2 answers and picks p3's creature. The pump goes to the
 # new target, not the old (four seats).
 scenario a-real-effect-changes-the-target-of-a-spell
 cites 115.7a 115.7d
@@ -38,9 +38,6 @@ p1 pass
 
 [expect]
 decision p2 choose
-
-[actions]
-p2 choose yes
 
 [expect]
 decision p2 choose

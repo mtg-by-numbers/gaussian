@@ -149,6 +149,7 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::WHILE_IN_EXILE
                 | dur::END_OF_YOUR_NEXT_TURN
                 | dur::END_OF_COMBAT_OF
+                | dur::UNTIL_PAID
         )
     })
 }

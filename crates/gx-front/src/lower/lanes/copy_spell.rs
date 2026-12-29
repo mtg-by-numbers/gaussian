@@ -56,7 +56,10 @@ fn retarget(a: &Value) -> Result<Effect, Refusal> {
     if !matches!(at(a, "suppress_triggers"), Value::Null) {
         return Err(shape("retarget suppress"));
     }
-    if !matches!(player_set(at(a, "actor")), Ok(PlayerSet::One(PlayerRef::You))) {
+    if !matches!(
+        player_set(at(a, "actor")),
+        Ok(PlayerSet::One(PlayerRef::You))
+    ) {
         return Err(shape("retarget actor"));
     }
     let must = match at(a, "targets").str() {
@@ -84,6 +87,13 @@ pub fn optional(steps: &mut [Effect]) {
             *e = Effect::ChangeTargets(*o);
         }
     }
+}
+
+/// Whether a "you may" does nothing but let its player choose new targets: each target can be left as it is (CR 115.7d),
+/// so that is the whole choice, and a spell without a target leaves nothing to ask (CR 608.2d).
+pub fn only_new_targets(steps: &[Effect]) -> bool {
+    // Wrong lowering (scenario mutant): a yes or no is asked first.
+    matches!(steps, [Effect::ChangeTargets(_)]) && !crate::toggle::on("new-targets-asked-first")
 }
 
 /// One `Operation` by kind: `CopyOnStack` or `Retarget`, else `None`.
@@ -178,7 +188,11 @@ fn copies(a: &Value, said: &Value) -> Result<Effect, Refusal> {
         if !matches!(times, Num::Fixed(1)) {
             return Err(shape("copy spell times"));
         }
-        return Ok(Effect::CopySpellTo(Box::new(CopySpellTo { spell, controller, to })));
+        return Ok(Effect::CopySpellTo(Box::new(CopySpellTo {
+            spell,
+            controller,
+            to,
+        })));
     }
     let retarget = match targets.str() {
         Some("May") => true,

@@ -777,29 +777,38 @@ pub fn compile_activated(
     cost: &gx_ir::cost::Cost,
     st: &Subtypes,
 ) -> Result<Compiled, Refusal> {
+    let numbers = changes(cost)?;
     let kind = Kind {
         activated: true,
-        numbers: change(cost)?,
+        numbers: &numbers,
         ..Kind::default()
     };
     compile_tried(b, st, false, follow::paid_into(cost), kind)
 }
 
-/// The number by which the mana part of an ability's cost changes, if a part says so (CR 601.2f, 118.7).
-/// One that asks about a target, or about what the cost takes, refuses: it is not known before those are
-/// chosen, and the listing asks for the total.
-fn change(cost: &gx_ir::cost::Cost) -> Result<&[gx_ir::value::Value], Refusal> {
-    let mut changes = cost.parts.iter().filter_map(|p| match p {
-        gx_ir::cost::CostPart::ManaChange { by, .. } => Some(by),
-        _ => None,
-    });
-    let Some(by) = changes.next() else {
-        return Ok(&[]);
-    };
-    if changes.next().is_some() || targets::names_a_choice(by) {
-        return Err("engine:activation cost number".into());
+/// The numbers by which the mana part of an ability's cost changes, one for each part that says so (CR
+/// 601.2f, 118.7). One may ask about the ability's first target ([`asks_the_target`]) while it takes generic
+/// mana off. One that asks about another target, or about what the cost takes, refuses: the listing asks
+/// for the total before those are chosen.
+fn changes(cost: &gx_ir::cost::Cost) -> Result<Vec<gx_ir::value::Value>, Refusal> {
+    use gx_ir::cost::CostPart;
+    let mut out = Vec::new();
+    for p in &cost.parts {
+        let CostPart::ManaChange { more, colour, by } = p else {
+            continue;
+        };
+        let plain = !more && colour.is_none() && targets::names_the_first(by);
+        if targets::names_a_choice(by) && !plain {
+            return Err("engine:activation cost number".into());
+        }
+        out.push(by.clone());
     }
-    Ok(core::slice::from_ref(by))
+    Ok(out)
+}
+
+/// Whether the number `by` of a cost change asks about the target of its ability (CR 601.2c, 601.2f).
+pub(crate) fn asks_the_target(by: &gx_ir::value::Value) -> bool {
+    targets::names_the_first(by)
 }
 
 /// [`compile`] for an activated ability whose cost leg wrote the tapped
@@ -810,6 +819,7 @@ pub fn compile_paid_object(
     cost: &gx_ir::cost::Cost,
     st: &Subtypes,
 ) -> Result<Compiled, Refusal> {
+    let numbers = changes(cost)?;
     compile_tried(
         b,
         st,
@@ -818,7 +828,7 @@ pub fn compile_paid_object(
         Kind {
             paid_object: true,
             activated: true,
-            numbers: change(cost)?,
+            numbers: &numbers,
             ..Kind::default()
         },
     )

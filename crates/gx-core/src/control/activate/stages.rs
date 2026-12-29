@@ -33,7 +33,8 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<Flow, StepError> {
-    let mut cost = costs::reduce::total(cx, seat, slot, ab)?;
+    let target = targets::priced::chosen(cx, f, ab);
+    let mut cost = costs::reduce::locked(cx, seat, slot, ab, target)?;
     if flex::any(ab) {
         flex::total(cx, f, ab, &mut cost);
     }
@@ -47,6 +48,12 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     if let Some(n) = helps(ab) {
         crate::control::cast::total::set_help(cx, f, n)?;
+    }
+    // CR 702.177b: a mana ability has begun, though it has no place on the stack. One announced without an undo
+    // mark counts as it takes it ([`super::room::mark`]), so that all of it is taken back together.
+    if ab.mana && (super::planned(cx, f) || marked(cx, f)) {
+        let b = cx.batch()?;
+        exhaust_tally(cx, (b, seat), ab)?;
     }
     // CR 605.3a: a mana ability begun with priority, or let in by a window,
     // that the pool does not pay has a window of its own ([`super::afford::fed`]).
@@ -152,6 +159,7 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     yard_tally(cx, b, seat, src)?;
     activated(cx, b, seat, src)?;
     loyalty_tally(cx, (b, seat), ab)?;
+    exhaust_tally(cx, (b, seat), ab)?;
     // CR 702.49b: a hand ability that leaves its card in the hand shows it.
     super::hand::reveal_source(cx, src, ab)?;
     Ok(obj)
@@ -258,9 +266,8 @@ fn loyalty_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     (batch, seat): (u16, u8),
     ab: &Ability<'_>,
 ) -> Result<(), StepError> {
-    use gx_prog::spell::tally::{WATCH_FROM, edge::LOYALTY_ACTIVATED};
-    let watches = cx.env.derive.prog.history_watches();
-    let Some(k) = watches.iter().position(|w| w.edge == LOYALTY_ACTIVATED) else {
+    use gx_prog::spell::tally::edge::LOYALTY_ACTIVATED;
+    let Some(k) = watch_of(cx, LOYALTY_ACTIVATED) else {
         return Ok(());
     };
     let loyalty = |l: &gx_prog::spell::Leg| l.part().does == gx_prog::part::Does::Loyalty;
@@ -268,6 +275,62 @@ fn loyalty_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !ab.costs.iter().any(loyalty) && !gx_state::mutant::on("any-ability-is-a-loyalty-ability") {
         return Ok(());
     }
+    count_watch(cx, (batch, seat), k)
+}
+
+/// CR 702.177b: an exhaust ability `seat` has begun to activate is counted for them, for a program that watches
+/// them (`edge::EXHAUST_BEGUN`).
+#[inline]
+pub(super) fn exhaust_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (batch, seat): (u16, u8),
+    ab: &Ability<'_>,
+) -> Result<(), StepError> {
+    use gx_prog::spell::{ability_sort::EXHAUST, tally::edge::EXHAUST_BEGUN};
+    let Some(k) = watch_of(cx, EXHAUST_BEGUN) else {
+        return Ok(());
+    };
+    // Engine points (CR 702.177b): wrong, none is counted, or a mana ability is no exhaust ability begun.
+    if gx_state::mutant::on("exhaust-begun-uncounted")
+        || cx.env.derive.prog.ability_sort(ab.effect.routine) != EXHAUST
+        || ab.mana && gx_state::mutant::on("exhaust-mana-ability-uncounted")
+    {
+        return Ok(());
+    }
+    count_watch(cx, (batch, seat), k)
+}
+
+/// Whether what is there to pay for `ab` may be less once it is begun: an exhaust ability with a mana cost, in a
+/// game with a rule that lets spent ones be activated (CR 702.177b, `loyalty::EXHAUST_UNUSED`).
+#[inline]
+pub(super) fn ends_a_freedom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+) -> bool {
+    use gx_prog::spell::{ability_sort::EXHAUST, tally::edge::EXHAUST_BEGUN};
+    let prog = cx.env.derive.prog;
+    prog.has_loyalty_grants()
+        && ab.cost != [0; 8]
+        && prog.ability_sort(ab.effect.routine) == EXHAUST
+        && watch_of(cx, EXHAUST_BEGUN).is_some()
+}
+
+/// The place of the program's watch of `edge`, if it has one.
+fn watch_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    edge: u8,
+) -> Option<usize> {
+    let watches = cx.env.derive.prog.history_watches();
+    watches.iter().position(|w| w.edge == edge)
+}
+
+/// Counts one more of the watch at place `k` for `seat`.
+fn count_watch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (batch, seat): (u16, u8),
+    k: usize,
+) -> Result<(), StepError> {
+    use gx_prog::spell::tally::WATCH_FROM;
     let ev = Event::new(K::Tally, batch)
         .with_seat(seat)
         .with_c((u32::from(WATCH_FROM) + k as u32) | (1 << 8));
@@ -300,6 +363,10 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let pool = heard.then(|| crate::mana::pool(cx.g, seat));
     // `ctx.active` is the active seat (CR 102.1), not the priority holder.
     let active = crate::control::step::active(cx.g);
+    if ab.effect.routine == crate::control::special::end_effect::COST_KEY_END_EFFECT {
+        crate::control::special::end_effect::end(cx, (seat, src))?;
+        return finish(cx, f, seat, src);
+    }
     let mut ctx = Context::seats(seat, active);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
         *s = src.to_u32();

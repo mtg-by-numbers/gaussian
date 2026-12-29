@@ -992,20 +992,30 @@ pub(super) fn player_did(a: &Value) -> Answer<Cond> {
         ev.str() == Some("ActivatedGraveyardAbility"),
         ev.get("AttackedWithTotalPower"),
     );
+    // CR 702.177b: an activation that has only begun counts.
+    let exhaust = ev.str() == Some("ActivatedExhaust");
     if ev.str() == Some("WasDealtCombatDamage") {
         return Some(dealt_since(a));
     }
-    if !yard && power.is_none() {
+    if !yard && !exhaust && power.is_none() {
         return None;
     }
     let read = || {
         if kind(at(a, "player")) != Some("AbilityController") {
             return Err(shape("player did player"));
         }
-        let window = if yard { "ThisTurn" } else { "ThisCombat" };
+        let window = if power.is_none() {
+            "ThisTurn"
+        } else {
+            "ThisCombat"
+        };
         is(a, "window", window, "player did window")?;
         let Some(power) = power else {
-            let e = Expr::TurnHistory(YOU, History::ActivatedFromGraveyard);
+            let e = if exhaust {
+                count(WatchEdge::ExhaustBegun, YOU, Filter::Any)?
+            } else {
+                Expr::TurnHistory(YOU, History::ActivatedFromGraveyard)
+            };
             return Ok(Cond::Compare(expr(e), Cmp::Ge, Num::Fixed(1)));
         };
         let Some([op, n]) = power.arr() else {

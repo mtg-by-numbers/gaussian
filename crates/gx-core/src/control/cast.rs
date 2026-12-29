@@ -390,6 +390,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         None
     }
 
+    /// [`get_paid`](Self::get_paid) for one more copy, but for one that has an answer of its own.
+    #[inline(always)]
+    fn answered(&self, own: bool, (card, face): (u16, u8)) -> Option<bool> {
+        if own { None } else { self.get_paid(card, face) }
+    }
+
     #[inline(always)]
     pub(super) fn note_paid(&mut self, card: u16, face: u8, ok: bool) {
         if let Some(prev) = self.paid
@@ -969,15 +975,16 @@ fn offer_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 702.33g, 601.2c: a spell not kicked has no kicked-only target, so
     // a later one does not strand this choice.
     let specs = announce::active_targets(cx.g, &spell, o);
-    // CR 601.2c, 601.2h: a reduction read from the target offers only
-    // the targets that keep the cast payable.
-    if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
-        return Ok(());
-    }
     // A view-pool stall reaches `step` counted, never a 0-option list (D5).
     // CR 601.2c, 700.2c: a modal spell chose its modes at 601.2b, so
     // look-ahead checks only the active targets of its chosen modes.
     let lookahead = !cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i);
+    // CR 601.2c, 601.2h: a reduction read from a target offers only
+    // the targets that keep the cast payable.
+    // New targets of a copy cost nothing (CR 115.7, 707.10c).
+    if !renews && target_pay::offer(cx, f, o, (&spell, (specs, i, lookahead)), sink)? {
+        return Ok(());
+    }
     // Decided once per listing: only new targets (CR 115.7, 707.10c)
     // may keep a target; every other cast lists as it always did.
     if renews {

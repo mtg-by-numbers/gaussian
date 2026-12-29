@@ -28,6 +28,7 @@ pub(crate) fn kind_of(deed: PlayerDeed) -> Option<u8> {
         PlayerDeed::WinsClash => acts::WON_CLASH,
         PlayerDeed::GivesGift => acts::GAVE_GIFT,
         PlayerDeed::ChoosesRingBearer => acts::CHOSE_BEARER,
+        PlayerDeed::CollectsEvidence => acts::COLLECTED_EVIDENCE,
         PlayerDeed::RingTempts
         | PlayerDeed::Proliferates
         | PlayerDeed::CompletesDungeon

@@ -90,7 +90,7 @@ fn of_spell(n: &Value) -> Option<(u8, u16)> {
 
 /// The tally id of `h` over the players `p`, with the flag that says whose. A tally the engine
 /// keeps only for a program that names it, or a mask of seats, is `None`: an entry names none.
-fn tally(p: &PlayerSet, h: gx_ir::arith::History) -> Option<u16> {
+pub(crate) fn tally(p: &PlayerSet, h: gx_ir::arith::History) -> Option<u16> {
     use gx_prog::spell::tally::{ANY_OPPONENT, EVERY_SEAT, GATED, MASKS};
     let id = crate::routine::m1p::history::id(h).ok()?;
     let whose = match p {

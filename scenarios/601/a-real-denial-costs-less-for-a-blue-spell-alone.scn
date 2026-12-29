@@ -1,0 +1,62 @@
+# A real instant (Oracle id 48390b8d-db41-48a5-9bac-316660ab7252) costs {2} less if it targets a
+# blue spell. With one blue mana it can be cast at the blue creature spell on the stack, and the
+# red instant beside it is no choice: that one would leave {2} unpaid.
+scenario a-real-denial-costs-less-for-a-blue-spell-alone
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag casting oracle multiplayer
+def "Evidence Stand-in" oracle 48390b8d-db41-48a5-9bac-316660ab7252
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Fish" oracle 84122d1e-7657-42fa-8724-c4a3a19729a6
+def "Plain Bolt" oracle 1dc816b5-8918-4a0c-bb10-74abe579a98c
+
+[setup]
+card p2 hand "Plain Fish" as @blue
+card p3 hand "Plain Bolt" as @red
+card p1 hand "Evidence Stand-in" as @spell
+card p1 battlefield "Ash Bear" as @bear
+mana p2 {U}{U}{U}{U}{U}
+mana p3 {R}{R}{R}{R}{R}
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @blue
+p2 pass
+p3 cast @red target @bear
+p3 pass
+p4 pass
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered target @blue
+not-offered target @red
+
+[actions]
+p1 choose target @blue
+
+[expect]
+zone @spell stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blue graveyard
+zone @red stack

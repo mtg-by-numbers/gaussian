@@ -573,11 +573,15 @@ pub trait Program {
     fn has_restricted_mana(&self) -> bool {
         false
     }
-    /// The restricted-mana spell subtypes (CR 106.6, 205.3), at most 64: a unit
-    /// of class `64 + k` pays only a spell with subtype `mana_subtypes()[k]`
-    /// (`gx-core::control::admit`). Empty by default.
-    fn mana_subtypes(&self) -> &[u16] {
+    /// What restricted mana may be spent on (CR 106.6), at most 64 rows: a unit of class `64 + k` pays only
+    /// what row `k` says (`gx-core::control::admit`). Empty by default.
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
         &[]
+    }
+    /// Whether some row of [`mana_only`](Self::mana_only) may pay for one copy of a card and not for another
+    /// (`gx_prog::mana_only::Row::tells_copies_apart`), read once with the environment.
+    fn mana_tells_copies_apart(&self) -> bool {
+        (self.mana_only().iter()).any(gx_prog::mana_only::Row::tells_copies_apart)
     }
     /// The mana riders (CR 106.6, 603.7a), at most 128: a unit of class `0x80 | row`
     /// pays anything and does what the row says (`gx_prog::mana_rider`).

@@ -41,6 +41,7 @@ files! {
     lobby_cmdr = "lobby_cmdr.rs",
     lobby_create = "lobby_create.rs",
     net_panic = "net_panic.rs",
+    no_room = "no_room.rs",
     policy_native = "policy_native.rs",
     record = "record.rs",
     restricted_mana_owed = "restricted_mana_owed.rs",

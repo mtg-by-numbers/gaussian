@@ -13,11 +13,13 @@
 use crate::filter::{Refusal, Site, Subtypes};
 use crate::routine::counter;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::Mana;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+use gx_ir::value::Value;
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
@@ -203,6 +205,47 @@ fn counted_of(m: &CostMod, st: &Subtypes) -> Result<gx_prog::filter::Filter, Ref
     }
 }
 
+/// The flag and the tally of a [`Scale::Number`]: the power of the source or a tally of this turn (CR
+/// 601.2f, 208.1, 500.4). None for any other scale.
+fn number_of(m: &CostMod) -> Result<(u16, u16), Refusal> {
+    let Scale::Number(v) = &m.scale else {
+        return Ok((0, 0));
+    };
+    let read = match v {
+        Value::Expr(e) if !m.increase && m.who == Who::You => match &**e {
+            Expr::Of(Prop::Power, ObjRef::Source) => Some((flag::PER_NUMBER, 0)),
+            Expr::TurnHistory(p, h) => {
+                crate::enter::spell_fact::tally(p, *h).map(|id| (flag::PER_TALLY, id))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    read.ok_or_else(|| "engine:cost modifier number".into())
+}
+
+/// The row of a modifier that an effect gives a player: a [`Scale::Number`] is what the record of the
+/// effect keeps ([`flag::PER_NUMBER`]; CR 608.2h).
+pub(crate) fn seat_row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    let kept = match m.scale {
+        Scale::Fixed => false,
+        Scale::Number(_) if !m.increase && m.who == Who::You => true,
+        _ => return Err("engine:seat ability".into()),
+    };
+    let once = CostMod {
+        scale: Scale::Fixed,
+        ..m.clone()
+    };
+    row(&once, st, rows)?;
+    if let Some(r) = rows.mods.last_mut().filter(|_| kept) {
+        if r.flags & flag::TARGETING != 0 || r.nth != 0 {
+            return Err("engine:cost modifier number".into());
+        }
+        r.flags |= flag::PER_NUMBER;
+    }
+    Ok(())
+}
+
 /// `f` as the targets' filter when it is "spells that target ..." (`!refuse`), and whether it was.
 fn targets_filter(f: Filter, refuse: bool) -> (Filter, bool) {
     match f {
@@ -274,7 +317,11 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     } else {
         (m.spells.clone(), false)
     };
-    let (spells, nth, tally) = nth_spell(spells, m, &mut rows.watches, st)?;
+    let (spells, nth, nth_tally) = nth_spell(spells, m, &mut rows.watches, st)?;
+    let (by_number, tally) = number_of(m)?;
+    if nth != 0 && by_number != 0 {
+        return Err("engine:nth spell cast".into());
+    }
     // CR 115.1, 601.2c, 601.2f: "spells that target <objects>" is the objects' filter, read on
     // each target of the spell once its targets are chosen (`flag::TARGETING`). The effect is
     // about the spell: it applies once however many of them pass (`flag::ONCE_PER_SPELL`).
@@ -296,7 +343,8 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         | Scale::PerCommanderCast
         | Scale::GrantConvoke
         | Scale::GrantImprovise
-        | Scale::PerCounted(_) => 0,
+        | Scale::PerCounted(_)
+        | Scale::Number(_) => 0,
     };
     let counted = counted_of(m, st)?;
     let per_type = match m.scale {
@@ -320,7 +368,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         return Err("engine:cost modifier coloured only".into());
     }
     rows.mods.push(costmod::CostMod {
-        flags: who | flags_of(m, command, other) | by_target,
+        flags: who | flags_of(m, command, other) | by_target | by_number,
         per_counter,
         per_type,
         grant,
@@ -328,7 +376,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         filter,
         counted,
         nth,
-        tally,
+        tally: tally | nth_tally,
         when: 0,
     });
     Ok(())

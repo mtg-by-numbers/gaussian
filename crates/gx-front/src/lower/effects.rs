@@ -602,6 +602,7 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         // CR 611.2a, 400.7j: "until this card is cast from exile".
         _ if d.get("UntilCast").and_then(kind) == Some("Source") => Duration::UntilSourceCast,
         _ if while_counter(a).is_some() => counter_duration(a)?,
+        _ if d.get("UntilPaid").is_some() => until_paid(a, d.get("UntilPaid").unwrap_or(d))?,
         _ => while_duration(d)
             .or_else(|| leaves_duration(d))
             .ok_or_else(|| format!("Duration::{}", tag(d)))?,
@@ -611,6 +612,47 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         return Err(shape("effect source"));
     }
     Ok(dur)
+}
+
+/// "You may pay `cost` to end this effect" (CR 116.2c, 611.2a), of an effect `a` by which its source loses the
+/// ability that makes it: the cost, of mana alone, and the one who may pay, the ability's controller.
+fn until_paid(a: &Value, paid: &Value) -> Result<Duration, Refusal> {
+    let bad = || shape("effect until paid");
+    super::statics::check_keys(paid, &["cost", "player"])?;
+    let who = paid.get("player").and_then(kind) == Some("AbilityController");
+    let gone = a.get("changes").and_then(Value::arr).unwrap_or(&[]);
+    if !who || !gone.iter().any(loses_this) {
+        return Err(bad());
+    }
+    let Some([part]) = paid.get("cost").and_then(|c| c.get("parts")?.arr()) else {
+        return Err(bad());
+    };
+    let mana = part.get("Mana").ok_or_else(bad)?;
+    Ok(Duration::UntilPaid(super::ability::costs::mana_cost(mana)?))
+}
+
+/// Whether the change `c` is "loses this ability" (CR 613.1f), which [`Duration::UntilPaid`] says.
+fn loses_this(c: &Value) -> bool {
+    let t = args(args(c));
+    kind(c) == Some("LosesAbility")
+        && kind(args(c)) == Some("Term")
+        && t.get("family").and_then(Value::str) == Some("CheckHasable")
+        && t.get("form").and_then(Value::str) == Some("ThisAbility")
+        && (t.get("operands").and_then(Value::arr)).is_some_and(<[Value]>::is_empty)
+}
+
+/// The changes of the effect `a`, but for the loss of the ability that `duration` says ([`until_paid`]).
+fn changes_of(a: &Value, duration: Duration) -> Result<Vec<Change>, Refusal> {
+    let paid = matches!(duration, Duration::UntilPaid(_));
+    let changes = (a.get("changes").and_then(Value::arr).unwrap_or(&[]).iter())
+        .filter(|c| !(paid && loses_this(c)))
+        .map(|c| super::grant::expand(c, change))
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
+    if changes.is_empty() {
+        return Err(shape("effect with no change"));
+    }
+    Ok(changes)
 }
 
 /// The effect that gives `changes` to `on` for `duration`: a continuous one, but "can't be regenerated
@@ -700,17 +742,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
         None => super::filter::set_list(objs, &mut sets)?,
     }
     read_counter_object(a, since);
-    let changes = a
-        .get("changes")
-        .and_then(Value::arr)
-        .unwrap_or(&[])
-        .iter()
-        .map(|c| super::grant::expand(c, change))
-        .collect::<Result<Vec<_>, _>>()?
-        .concat();
-    if changes.is_empty() {
-        return Err(shape("effect with no change"));
-    }
+    let changes = changes_of(a, duration)?;
     Ok(sets
         .into_iter()
         .map(|s| {
@@ -854,17 +886,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let since = crate::fields::mark();
     let on = read_as(a, on(a.get("affected").unwrap_or(&Value::Null))?);
     read_counter_object(a, since);
-    let changes = a
-        .get("changes")
-        .and_then(Value::arr)
-        .unwrap_or(&[])
-        .iter()
-        .map(|c| super::grant::expand(c, change))
-        .collect::<Result<Vec<_>, _>>()?
-        .concat();
-    if changes.is_empty() {
-        return Err(shape("effect with no change"));
-    }
+    let changes = changes_of(a, duration)?;
     if super::cda::adds_for_becomes(&changes) {
         return Err(shape("named artifact with its other types"));
     }

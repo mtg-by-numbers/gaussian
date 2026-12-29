@@ -124,6 +124,9 @@ pub const ENLISTS: u8 = 34;
 /// player, and `c` the replacement qualifier of the action with the number of cards above its low byte. Never
 /// written: it is staged alone, only where such an effect is there. Appended.
 pub const ABOUT_TO: u8 = 36;
+/// A player collected evidence (CR 701.59a), as an instruction or as a cost: one `Act` in the batch that exiles
+/// the cards, `seat` the player. Written only in a program that hears it (`gx_prog::side::ACTS_ON`). Appended.
+pub const COLLECTED_EVIDENCE: u8 = 37;
 
 /// Whether `k` is an act that a program records with the one `DESIGNATE` id for the acts of a player:
 /// the kinds from 23 to [`ROLLED`] that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
@@ -201,4 +204,5 @@ pub const ALL: &[(u8, &str)] = &[
     (SADDLES, "SADDLES"),
     (ENLISTS, "ENLISTS"),
     (ABOUT_TO, "ABOUT_TO"),
+    (COLLECTED_EVIDENCE, "COLLECTED_EVIDENCE"),
 ];

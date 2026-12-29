@@ -53,6 +53,7 @@ use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
 
+pub mod end_effect;
 pub mod foretell;
 pub mod plot;
 pub mod room;

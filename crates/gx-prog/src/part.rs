@@ -322,7 +322,7 @@ parts! {
     REQUIRES_YARD = 46: Test Nobody YARD, Stays, 0;
     PAY_ENERGY = 47: Energy Nobody 0, Stays, 0;
     SACRIFICE_X = 48: Give PickX FIELD, Sacrificed, KEEPS_X, as SACRIFICE;
-    COLLECT_EVIDENCE = 49: Give Sum YARD, Exile, 0;
+    COLLECT_EVIDENCE = 49: Give Sum YARD, Exile, CAST;
     BLIGHT = 50: Put Pick FIELD, Stays, ONE | CAST;
     FORAGE = 51: Give Pick FIELD | YARD, Forage, CAST;
     EXERT_SELF = 52: Exert Source FIELD, Stays, 0;

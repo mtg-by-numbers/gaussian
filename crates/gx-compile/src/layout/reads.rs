@@ -163,7 +163,7 @@ impl Row {
         use gx_prog::{enter::acts, spell::acts_on};
         (self.triggers.iter()).any(|t| match t.on {
             spell::On::ObjectActs(k) => k != acts_on::EVOLVED,
-            spell::On::Acts(k) => k == acts::SEARCHED,
+            spell::On::Acts(k) => matches!(k, acts::SEARCHED | acts::COLLECTED_EVIDENCE),
             _ => false,
         })
     }

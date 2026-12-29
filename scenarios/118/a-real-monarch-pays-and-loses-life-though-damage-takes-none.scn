@@ -1,0 +1,79 @@
+# The rule is about damage alone: a cost of 2 life is paid, and a spell that says its player loses 2 life makes them lose it (CR 118.3b,
+# 119.4, 120.3a). A spell's damage leaves the 1 life that is left, and is damage dealt for the ability that counts it.
+scenario a-real-monarch-pays-and-loses-life-though-damage-takes-none
+cites 118.3b
+source cr-rule 118.3b
+seats 4
+format commander
+tag oracle multiplayer life monarch static
+def "High Judge" oracle 61f55e39-4028-4c91-910e-16b88c73beb5
+def "Fed Leech" oracle 16b723bc-aab9-40f2-8e1b-b9c2bd2af3bc
+def "Sore Glass" oracle 1820af5c-9cc2-4b77-b4ca-86084442f087
+def "Dark Reading" oracle 2e68e3f7-b168-4541-b8a0-791a8a6ebde8
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+life p1 5
+monarch p1
+card p1 battlefield "High Judge" as @a
+card p1 battlefield "Fed Leech" as @l
+card p1 battlefield "Sore Glass" as @g
+card p1 hand "Dark Reading" as @q
+card p2 hand "Hot Spark" as @b
+card p1 library "Plain Bear" as @u
+card p1 library "Plain Bear" as @v
+mana p1 {3}{B}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l
+
+[expect]
+life p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @u
+p1 choose @v
+
+[expect]
+life p1 1
+stats @l 4 4
+
+[actions]
+p1 pass
+p2 cast @b target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 priority
+life p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+life p1 1
+counter @g charge 3

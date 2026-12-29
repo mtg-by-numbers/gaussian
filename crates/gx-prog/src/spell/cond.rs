@@ -158,7 +158,8 @@ pub const ALT_PAID: u8 = 27;
 /// [`NONE`] is no member and never holds.
 pub const ANY_OF: u8 = 28;
 /// Both member conditions of the row hold (CR 603.4): "if A and B"; a
-/// member of kind [`NONE`] is no member and holds.
+/// member of kind [`NONE`] is no member and holds. Among the conditions of a face's replacements and player
+/// rules (`Program::repl_cond`), the `value` rows after it hold together (CR 611.3a).
 pub const ALL_OF: u8 = 29;
 /// The source's renowned designation (0 or 1) compares by `cmp` with
 /// `value` (CR 702.112a, 603.4): "if it isn't renowned" is `EQ 0`.

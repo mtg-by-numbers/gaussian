@@ -1,0 +1,45 @@
+# Mana that only a creature spell may use stays such mana when it becomes colourless (CR 106.6): in the second main phase it pays for a
+# creature spell and for no other spell.
+scenario a-real-restriction-stays-with-unspent-mana-that-changes
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag oracle multiplayer mana static restriction
+def "Grey Engine" oracle add46292-470e-47fa-a261-4884d02e65fe
+def "Wild Yard" oracle 177b7fe4-8565-4631-b4d9-8b2b4282f3ac
+def "Pale Spawn" oracle 7a51780a-fa28-4ee0-94c7-4330800ca9cb
+def "Small Key" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+
+[setup]
+card p1 battlefield "Grey Engine" as @h
+card p1 battlefield "Wild Yard" as @y
+card p1 hand "Pale Spawn" as @s
+card p1 hand "Small Key" as @r
+mana p2 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @y ability 1
+p1 pass-to p1 main2
+
+[expect]
+pool p1 1
+not-offered cast @r
+
+[actions]
+p1 cast @s x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+pool p1 0
+stats @s 1 1

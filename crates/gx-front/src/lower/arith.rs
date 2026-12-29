@@ -608,11 +608,11 @@ fn without_two_colours(v: &Value) -> Value {
     }
 }
 
-/// "Each creature it devoured" (CR 702.82b), or `None` for a read of another instruction. Creatures of a
-/// kind are refused: their types as they were sacrificed are not kept.
+/// "Each creature it devoured" (CR 702.82b), or a number of the card its cost showed; `None` for a read of
+/// another instruction. Creatures of a kind are refused: their types as they were sacrificed are not kept.
 fn devoured(a: &Value) -> Option<Result<Expr, Refusal>> {
     if text(a, "what") != Some("Devoured") {
-        return None;
+        return super::lanes::paid_cast::shown(a);
     }
     let null = |k: &str| super::null(a.get(k));
     let creature = a

@@ -258,8 +258,9 @@ impl Program for Book {
         }
     }
 
-    fn mana_subtypes(&self) -> &[u16] {
-        &[SUB1, SUB2]
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        use gx_prog::mana_only::{Row, of_subtype};
+        const { &[Row::spells(of_subtype(SUB1)), Row::spells(of_subtype(SUB2))] }
     }
 }
 

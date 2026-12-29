@@ -647,6 +647,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 116.2m, 709.5e: unlocking a Room's door without the stack.
             return super::special::room::act(cx, d.seat, slot, kind);
         }
+        if u32::from(kind) == super::land::action::END_EFFECT {
+            // CR 116.2c, 611.2a: paying for the end of an effect without the stack.
+            return super::special::end_effect::act(cx, d.seat, slot);
+        }
         // CR 116.2a, 305.1: a land is played without the stack.
         return super::land::play(cx, f, d.seat, arg);
     }

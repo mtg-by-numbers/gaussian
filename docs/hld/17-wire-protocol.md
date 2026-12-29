@@ -155,7 +155,7 @@ An option is its stable `id` plus a structured description: what it does
 | Member | Holds |
 |---|---|
 | `id` | the stable option id: the engine's action code |
-| `act` | `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend` (CR 116.2f), `foretell` (CR 116.2h), `plot` (CR 116.2k), `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
+| `act` | `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend` (CR 116.2f), `foretell` (CR 116.2h), `plot` (CR 116.2k), `end_effect` (CR 116.2c), `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
 | `src` | the source object: `o` (its number, [Object numbers](#object-numbers)), `card` when visible, `own`, `ctl`, `st`, `dmg` |
 | `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic); from the command zone, the commander tax is in the generic part |
 | `from`, `tax` | on a cast from the command zone: `command`, and the commander tax (CR 903.8) |
@@ -396,7 +396,7 @@ the module docs and below; none is on an armed thread.
 ![Failure modes](img/17-failure-modes.svg)
 
 <details>
-<summary>Full numbers: every failure and its handling, 18 rows</summary>
+<summary>Full numbers: every failure and its handling, 19 rows</summary>
 
 | Case | Handling |
 |---|---|
@@ -405,6 +405,7 @@ the module docs and below; none is on an armed thread.
 | answer from a seat no decision waits on, stale tag, unlisted id, no id, several ids for a non-declaration | `refused` with the reason; state, answers and event hash unchanged (tested) |
 | one bad id in a declaration's list, or in any later group of one seat's chained answers (`Session::answer_chain`: a declaration then its `done`, a trigger order's rows) | the whole chain is refused; one snapshot restores the store and `derived`, the legal list's tag is cleared (04 "Flow"); the record is appended once, after the chain's last id |
 | the engine refuses a transition | `refused` with the engine's error, state restored |
+| an answer makes more happen at once than the engine has room for (`CapacityExceeded`) | `refused` with a reason that says so, state restored: the question stands, and the seat gives another option or concedes. A bot is given the next option instead; when it has none left, or a game's bots were refused 64 times, `over` with `halt` (`session::full`) |
 | the engine halts at a frame with no handler | `over` with `halt` |
 | a rollback reaches events already sent (CR 734) | the next `update` carries `rollback`; the client asks for `resync` |
 | a line longer than 16 KiB | before `hello`: `refused`, connection closed; after: connection closed (`net::Limits::line`) |

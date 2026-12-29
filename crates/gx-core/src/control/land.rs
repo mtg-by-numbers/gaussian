@@ -80,6 +80,9 @@ pub mod action {
     pub const UNLOCK_LEFT: u32 = 7;
     /// Pay the mana cost of a Room's locked right half to unlock it.
     pub const UNLOCK_RIGHT: u32 = 8;
+    /// Pay for the end of an effect that lasts until its controller does
+    /// (CR 116.2c, 611.2a; `control::special::end_effect`).
+    pub const END_EFFECT: u32 = 9;
 }
 
 /// The land card type bit (02-signature order).

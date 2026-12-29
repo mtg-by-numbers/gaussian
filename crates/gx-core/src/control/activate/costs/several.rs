@@ -75,14 +75,32 @@ pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     };
     match l.kind {
         spell_legs::FORAGE => list::forage(cx, at, si, kw::mixes()),
-        spell_legs::COLLECT_EVIDENCE => {
-            cx.pull(ViewId::Chars)?;
-            let set = list::picked(cx, at);
-            let enough = evidence::total(cx, &set) >= i64::from(l.n);
-            list::owe(cx, at, enough)
-        }
+        _ if by_total(&l) => stop_at_total(cx, at, &l),
         _ => Ok(()),
     }
+}
+
+/// Whether leg `l` moves any number of objects whose numbers total `n` (CR 701.59a).
+pub(in crate::control) fn by_total(l: &Leg) -> bool {
+    let p = l.part();
+    p.takes == Takes::Sum && p.gives()
+}
+
+/// After a pick of the list at `at`: the picks may stop once their total pays `l` ([`by_total`]).
+pub(in crate::control) fn stop_at_total<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    l: &Leg,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars)?;
+    let set = list::picked(cx, at);
+    let enough = evidence::enough(cx, &set, l);
+    list::owe(cx, at, enough)
 }
 
 /// Pays with what the finished list `picks` holds: the frame moves past the leg, the list
@@ -171,12 +189,17 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for si in members(set, 0) {
         n = event::stage(cx, n, (l.kind, l.n), si, by)?;
     }
+    let moves = n;
+    if l.kind == spell_legs::COLLECT_EVIDENCE {
+        let seat = who(cx, f, ab).0;
+        n = evidence::collected(cx, n, seat)?;
+    }
     // `run` found room for the next leg's index before it opened the list.
     let at = usize::from(f.at) + PART;
     cx.set(at, 1, u64::from((part & 15) + 1))?;
     cx.pop()?;
-    if list::move_all(cx, f.at, n)? == Proposed::Done(0) {
-        for i in 0..n {
+    if list::move_all(cx, f.at, n)? == Proposed::Done(u16::from(n > moves)) {
+        for i in 0..moves {
             let Some(&ev) = cx.env.staged.get(i) else {
                 break;
             };

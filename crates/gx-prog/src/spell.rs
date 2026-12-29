@@ -19,46 +19,6 @@ pub const SNOW: usize = 6;
 /// Index of the generic pip in [`Pips`].
 pub const GENERIC: usize = 7;
 
-/// The flag on an entry of `Program::mana_subtypes` (a subtype id, below
-/// `0x4000`) whose class pays only a creature spell of that subtype, both
-/// conditions (CR 106.6, 205.3: "a Dragon creature spell"; a Kindred Dragon
-/// spell is not a creature spell). Without it the class pays any spell of
-/// the subtype.
-pub const MANA_SUB_CREATURE: u16 = 0x8000;
-
-/// The flag on an entry of `Program::mana_subtypes` whose class also pays an
-/// ability whose source has that subtype (CR 106.6, 205.3: "cast an Angel
-/// spell or activate an ability of an Angel"). A subtype id is below
-/// `0x4000`.
-pub const MANA_SUB_ABILITY: u16 = 0x4000;
-
-/// The flag on an entry of `Program::mana_subtypes` whose class pays an ability
-/// of a source in any zone, not only a permanent on the battlefield (CR 109.2c,
-/// 113.7, 602.2b: "an ability of an artifact" read as any source, so cycling
-/// from a hand is paid, CR 702.29a). Without it the class needs the source on
-/// the battlefield (CR 109.2).
-pub const MANA_SUB_ANY_ZONE: u16 = 0x2000;
-
-/// The flag on an entry of `Program::mana_subtypes` that is no subtype: its low
-/// six bits are a card-type restriction's pair class (`gx-compile::routine::mana::class`,
-/// 1 to 63), which needs an entry of its own only to carry [`MANA_SUB_ANY_ZONE`]
-/// (CR 106.6). A subtype id is below this flag.
-pub const MANA_SUB_PAIR: u16 = 0x1000;
-
-/// The flag, with [`MANA_SUB_PAIR`], on an entry of `Program::mana_subtypes` whose
-/// class is a prohibition (CR 106.6, 118.12: "can't be spent to cast a
-/// nonartifact spell"): its low three bits are the `gx-compile::routine::mana::class` code of
-/// the spells it still pays. It pays those spells, every ability of any
-/// source and every cost an instruction makes (Ward, a `PAY_COST`), which a
-/// plain "only" restriction does not.
-pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
-
-/// The flag, with [`MANA_SUB_PAIR`], on an entry of `Program::mana_subtypes` whose
-/// class pays only a spell with a property (CR 106.6, 105.2: "cast a colorless
-/// spell"): its low two bits are `gx-compile::routine::mana::class` (1 colourless,
-/// 2 multicoloured, 3 devoid). It pays no ability and no cost-only frame.
-pub const MANA_SUB_PROP: u16 = 0x0400;
-
 mod flex;
 mod idle;
 mod total;
@@ -1000,9 +960,9 @@ pub mod leg {
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.
     pub use crate::part::LIFE_IDENTITY;
-    /// Not paid: the ability costs less generic mana, or more with [`MORE`], by the number its own
-    /// routine counts (CR 601.2f, 118.7): the ops from op `n & !MORE`, behind the routine's end, to
-    /// the last leave it in register 0. Counted once, when the total is determined
+    /// Not paid: the ability costs less mana, or more with [`MORE`], by the number its own routine
+    /// counts (CR 601.2f, 118.7): the ops from op `n & CHANGE_AT`, behind the routine's end, to the
+    /// last leave it in register 0. The mana is generic, or of the type [`CHANGE_TYPE`] names. Counted once, when the total is determined
     /// (`gx-core::control::activate::costs::reduce`).
     pub use crate::part::MANA_CHANGE;
     /// Return `n` permanents the activator controls that pass the filter to
@@ -1013,6 +973,14 @@ pub mod leg {
     pub use crate::part::MOVE_EXILE;
     /// The bit of a [`MANA_CHANGE`]'s `n` that says that the ability costs more.
     pub const MORE: u16 = 1 << 15;
+    /// The bits of a [`MANA_CHANGE`]'s `n` for the type of the mana: 0 is generic mana, else one more than
+    /// its place in [`Pips`](super::Pips).
+    pub const CHANGE_TYPE: u16 = 7 << 12;
+    /// The bit of a [`MANA_CHANGE`]'s `n` for a number that asks about the ability's first target, which it
+    /// finds in register 0 (CR 601.2c, 601.2f).
+    pub const CHANGE_BY_TARGET: u16 = 1 << 11;
+    /// The bits of a [`MANA_CHANGE`]'s `n` that say where its number is counted.
+    pub const CHANGE_AT: u16 = CHANGE_BY_TARGET - 1;
     /// Not paid: a power-up ability costs less by its source's own mana cost, type by type, while
     /// the source entered this turn (CR 702.193a, 702.193b). `n` and the filter are unused.
     pub use crate::part::LESS_BY_OWN_COST;
@@ -1042,6 +1010,7 @@ pub mod leg {
     pub use crate::part::TAP_UNTAPPED;
     /// The mana cost's `{X}`, `n` the number of `{X}` symbols (CR 107.3a,
     /// 107.3k): announced before the total is locked (CR 602.2b, 601.2b),
-    /// added `n` times to the generic part; never paid in the cost stage.
+    /// added `n` times to the generic part; never paid in the cost stage. Bits 8 to 15 of an activated
+    /// ability's leg are the least X ([`crate::spell_legs::least_x`]).
     pub use crate::part::X_MANA;
 }

@@ -279,6 +279,10 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     let cost = a.get("cost").unwrap_or(&Value::Null);
     let req = a.get("optional") == Some(&Value::Bool(false));
     let parts = cost.get("parts").and_then(Value::arr).unwrap_or(&[]);
+    // CR 601.2b, 701.59c: "you may collect evidence N" beside the rest of the cost.
+    if optional_evidence(a) {
+        return Ok(Casting::KickerCost(Box::new(xcost::cost(cost)?)));
+    }
     if req
         && !parts.is_empty()
         && let Some(beyond) = a.get("repetition").and_then(targets_beyond)
@@ -304,6 +308,21 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
         }
     }
     Ok(Casting::AdditionalMana(pips))
+}
+
+/// Whether `a` is an additional cost that may be paid once or not, evidence alone (CR 701.59c): whether it was
+/// paid is asked of the bits every optional cost has (`super::mech::kw3::bargain`).
+pub(super) fn optional_evidence(a: &Value) -> bool {
+    let parts = (a.get("cost"))
+        .and_then(|c| c.get("parts"))
+        .and_then(Value::arr);
+    let keyword = parts.and_then(|p| match p {
+        [p] => p.get("Keyword"),
+        _ => None,
+    });
+    a.get("optional") == Some(&Value::Bool(true))
+        && a.get("repetition").and_then(Value::str) == Some("Once")
+        && keyword.and_then(|k| k.get("action")).and_then(Value::str) == Some("CollectEvidence")
 }
 
 /// Whether a `Move` cost part is a required additional spell cost leg the
@@ -388,7 +407,9 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
                 other += 1;
                 life_or_move = true;
             }
-            CostPart::RevealHand | CostPart::Helped { .. } => other += 1,
+            CostPart::RevealHand | CostPart::RevealCards { .. } | CostPart::Helped { .. } => {
+                other += 1;
+            }
             _ => return Err(bad()),
         }
     }

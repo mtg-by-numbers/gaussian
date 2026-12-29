@@ -133,7 +133,7 @@ fn ends_at(
         // once that object leaves its zone (new incarnation; phasing keeps it,
         // CR 702.26d). Unscoped (`NONE`) and locked-set (`SET..`) records stay
         // indefinite (CR 611.2c).
-        (dur::INDEFINITE | dur::UNTIL_CAST, _) => {
+        (dur::INDEFINITE | dur::UNTIL_CAST | dur::UNTIL_PAID, _) => {
             rec.scope != ce_scope::NONE
                 && ce_scope::set(rec.scope).is_none()
                 && f.resolve(rec.scope).is_none()

@@ -145,7 +145,13 @@ pub(super) fn codes<
     if (permitted || turned) && !others(cx, seat, (slot, card), lay, sink, memo) {
         return Some(false);
     }
-    if recorded && lay == layout::SPLIT && !given::push(cx, seat, (slot, card), sink, memo) {
+    // A half has no printed face to list it with (CR 709.3).
+    if recorded
+        && matches!(lay, layout::SPLIT | layout::ROOM)
+        && !(given::own_others(cx, seat, (slot, card), (&mut *sink, &mut *memo))
+            && given::push(cx, seat, (slot, card), sink, memo)
+            && given::ways(cx, seat, (slot, card), true, (&mut *sink, &mut *memo)))
+    {
         return Some(false);
     }
     let yard = recorded || (named && exile_permit::from_graveyard(cx.g, slot));

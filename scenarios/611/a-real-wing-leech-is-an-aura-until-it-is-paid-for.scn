@@ -1,0 +1,81 @@
+# CR 611.1, 303.4a, 116.2c: the ability makes its source an Aura on the bear of p2, no creature, and takes itself away: untapped, it can't be
+# activated again. Without mana the end of the effect is not offered; for {U} it is, to p1 alone, and then the source is a creature on nothing, which has its
+# ability again.
+scenario a-real-wing-leech-is-an-aura-until-it-is-paid-for
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag continuous effect aura special-action oracle multiplayer
+def "Wing Leech" oracle a07b8619-224d-46d0-a17a-38d04aba574e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Wing Leech" as @l
+card p2 battlefield "Plain Bear" as @bear
+card p1 battlefield "Blue Isle" as @late
+mana p1 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @l @bear
+not-type @l creature
+has-keyword @bear flying
+not-keyword @l flying
+
+[actions]
+p1 op TAP @late
+p1 op UNTAP @l
+
+[expect]
+not-playable @l end-effect
+not-offered activate @l 0
+
+[actions]
+p1 op UNTAP @late
+
+[expect]
+playable @l end-effect
+not-offered activate @l 0
+
+[actions]
+p1 pass
+
+[expect]
+not-playable @l end-effect
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 activate @late
+p1 play @l end-effect
+
+[expect]
+unattached @l
+zone @l battlefield
+has-type @l creature
+not-keyword @bear flying
+pool p1 0

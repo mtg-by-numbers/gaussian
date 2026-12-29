@@ -38,7 +38,7 @@ use super::super::announce::{extra, mode_of};
 use super::super::candidates::feasible::{joint, x as feasible_x};
 use super::super::candidates::{candidates_with, named_slots, upto};
 use super::super::modes::{all_modes, target_range};
-use super::super::origin::target_match::{Records, passes, records};
+use super::super::origin::target_match::{Records, made, records};
 use super::super::origin::{inactive_alt_mask_for, untargeted_reduction};
 use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag, on_stack};
 use super::by_x::{self, Allowed};
@@ -311,9 +311,9 @@ impl Walk<'_> {
             for (i, m) in rows.iter().enumerate() {
                 out.rows |= u16::from(m.is_some_and(|m| could_pass(t, &m.filter))) << i;
             }
-            // The spell's own words read its first target (`origin::target_match`).
+            // The spell's own words read any of its targets (`origin::target_match`).
             for (i, rec) in self.recs.recs.iter().take(self.recs.n).enumerate() {
-                out.own |= u8::from(k == 0 && could_pass(t, &rec.alt.filter)) << i;
+                out.own |= u8::from(could_pass(t, &rec.alt.filter)) << i;
             }
         }
         out
@@ -372,7 +372,7 @@ impl Walk<'_> {
             if slot == self.who.1 || self.word(&so, k).contains(&v.to_u32()) {
                 continue;
             }
-            let Some(way) = self.way(cx, t, (k, v), &so)? else {
+            let Some(way) = self.way(cx, t, v, &so)? else {
                 continue;
             };
             let known = !read
@@ -432,13 +432,13 @@ impl Walk<'_> {
         so.all.get(lo..k).unwrap_or(&[])
     }
 
-    /// What the targets `so` change with `v` at place `k` beside them; `None` when no X makes
+    /// What the targets `so` change with `v` beside them; `None` when no X makes
     /// them legal together.
     fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         t: &Target,
-        (k, v): (usize, ObjRef),
+        v: ObjRef,
         so: &Chosen,
     ) -> Result<Option<Way>, StepError> {
         let (seat, me) = self.who;
@@ -453,12 +453,8 @@ impl Walk<'_> {
         if !so.all.contains(&v.to_u32()) {
             (_, way.hits) = self.active.added_by(cx, v, &so.way.hits)?;
         }
-        // The spell's own words read its first target (`origin::target_match`).
-        if k == 0 {
-            for (i, rec) in self.recs.recs.iter().take(self.recs.n).enumerate() {
-                way.own |= u8::from(passes(cx, seat, v.to_u32(), &rec.alt.filter)) << i;
-            }
-        }
+        // The spell's own words read any of its targets (`origin::target_match`).
+        way.own |= made(cx, seat, &[v.to_u32()], &self.recs);
         Ok(Some(way))
     }
 }
@@ -802,7 +798,7 @@ fn ahead_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// What the reductions `hold` (a bit each) of a spell's own take off (CR 601.2f).
-fn own_less(recs: &Records, hold: u8) -> Pips {
+pub(in crate::control::cast) fn own_less(recs: &Records, hold: u8) -> Pips {
     let mut own = [0; 8];
     for (i, rec) in recs.recs.iter().take(recs.n).enumerate() {
         if hold >> i & 1 != 0 {
@@ -820,12 +816,18 @@ pub(in crate::control::cast) struct Out {
 }
 
 impl Out {
-    const NONE: Self = Self {
+    pub(in crate::control::cast) const NONE: Self = Self {
         objects: [0; SLOT_WORDS],
         seats: 0,
     };
 
-    fn add(&mut self, c: u32) {
+    /// Each candidate, the players first.
+    pub(in crate::control::cast) fn each(&self) -> impl Iterator<Item = u32> + use<'_> {
+        let players = (0..32u32).filter(|p| self.seats >> p & 1 != 0);
+        players.chain(bits(&self.objects).map(|s| SLOT_BASE + u32::from(s)))
+    }
+
+    pub(in crate::control::cast) fn add(&mut self, c: u32) {
         match c.checked_sub(SLOT_BASE) {
             None => self.seats |= 1 << (c & 31),
             Some(s) => {

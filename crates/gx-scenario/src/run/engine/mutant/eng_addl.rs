@@ -67,10 +67,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
     (M::TapCostBeforeMana, "tap-cost-before-mana"),
-    (
-        M::PoolSkipsActivationWindow,
-        "pool-skips-activation-window",
-    ),
+    (M::PoolSkipsActivationWindow, "pool-skips-activation-window"),
     (
         M::ZeroCostSkipsActivationWindow,
         "zero-cost-skips-activation-window",
@@ -111,7 +108,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AdditionalCostUnchecked,
         &["601.2", "601.2h", "118.3"],
-        &["a-spell-with-nothing-to-discard-is-not-castable"],
+        &[
+            "a-real-sorcery-that-shows-a-creature-card-is-not-castable-without-one",
+            "a-spell-with-nothing-to-discard-is-not-castable",
+        ],
     ),
     (
         M::OriginAdditionalCostUnchecked,
@@ -206,8 +206,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::AdditionalCostWrongCard, "gx-core::control::cast::required_cost"),
-    (M::AdditionalCostUnchecked, "gx-core::control::cast::required_cost"),
+    (
+        M::AdditionalCostWrongCard,
+        "gx-core::control::cast::required_cost",
+    ),
+    (
+        M::AdditionalCostUnchecked,
+        "gx-core::control::cast::required_cost",
+    ),
     (
         M::OriginAdditionalCostUnchecked,
         "gx-core::control::cast::origin",

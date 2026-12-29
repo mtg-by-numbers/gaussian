@@ -16,15 +16,13 @@ pub const EXTRA_NAME_CAP: u16 = 0x3FFF;
 /// faces and filters compiled with one table agree (02 "Subtypes in faces
 /// and filters"). The store never holds a name.
 ///
-/// The table also numbers the program's restricted-mana spell subtypes
-/// (`gx_ir::mana::Only`, CR 106.6): the `k`th distinct one
-/// compiled with this table carries restriction class `64 + k` in its mana
-/// words, and the program lists its ids in that order
-/// ([`Self::mana_subtypes`], `Program::mana_subtypes`).
+/// The table also holds what the program's restricted mana may be spent on (`gx_ir::mana::Only`, CR 106.6): a unit
+/// of the `k`th distinct row compiled with this table has the class `64 + k` ([`Self::mana_only`],
+/// `Program::mana_only`).
 #[derive(Debug, Default)]
 pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
-    mana: std::cell::RefCell<Vec<ManaEntry>>,
+    mana: std::cell::RefCell<Vec<gx_prog::mana_only::Row>>,
     granted: std::cell::RefCell<Vec<(gx_prog::filter::Filter, u8)>>,
     /// The program's mana riders: row `r` of `Program::mana_riders` is the
     /// `r`th distinct [`RiderKey`] compiled with this table.
@@ -42,27 +40,6 @@ pub struct Subtypes {
     extra_names: std::cell::Cell<u16>,
     /// Whether some object has the protection that others have ([`Self::protections_with`]).
     gives_protection: std::cell::Cell<bool>,
-}
-
-/// One place of the program's restricted-mana list (`Program::mana_subtypes`,
-/// CR 106.6): a spell subtype, or a card-type restriction that needs a place
-/// only for its zone flag.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct ManaEntry {
-    /// The subtype's name; empty for a pair entry.
-    name: String,
-    /// A creature spell of the subtype only.
-    creature: bool,
-    /// Also pays abilities of the subtype's sources.
-    ability: bool,
-    /// Pays abilities of sources in any zone (CR 109.2c, 113.7).
-    any_zone: bool,
-    /// The card-type restriction's pair class (1 to 63) for a pair entry, else 0.
-    pair: u8,
-    /// A prohibition (`MANA_SUB_PROHIBIT`): the `Use` code of the spells it still pays, else 0.
-    allow: u8,
-    /// A spell property (`MANA_SUB_PROP`): its code, else 0.
-    prop: u8,
 }
 
 /// What names a row of the program's mana riders (CR 106.6): the spells it counts
@@ -87,92 +64,20 @@ impl RiderKey {
 }
 
 impl Subtypes {
-    /// The restriction class of a spell subtype `name` (CR 106.6, 205.3),
-    /// of a creature spell of it when `creature`: `64 + k` for `k` its place
-    /// in the program's restricted-mana subtypes, one new place per distinct
-    /// quadruple in compile order. `ability` marks a class that also pays the
-    /// abilities of sources of the subtype (CR 106.6,
-    /// `gx_prog::spell::MANA_SUB_ABILITY`). More than 64 distinct triples refuse
-    /// `compile:mana subtypes` (the class byte holds 0 to 255 and the payment
-    /// mask `u128` holds classes 0 to 127).
-    pub fn mana_class(
-        &self,
-        name: &str,
-        creature: bool,
-        ability: bool,
-        any_zone: bool,
-    ) -> Result<u8, Refusal> {
-        self.place(ManaEntry {
-            name: name.to_owned(),
-            creature,
-            ability,
-            any_zone,
-            pair: 0,
-            allow: 0,
-            prop: 0,
-        })
-    }
-
-    /// The restriction class of a card-type restriction whose abilities are of
-    /// sources in any zone (CR 106.6, 109.2c, 602.2b): `pair` is its coded pair
-    /// (`routine::mana::class`), kept as a place of its own in the list, flagged
-    /// `gx_prog::spell::MANA_SUB_PAIR | MANA_SUB_ANY_ZONE`; the same pair is one
-    /// place, and it differs from the battlefield-only pair, which has no place.
-    pub fn mana_pair_class(&self, pair: u8) -> Result<u8, Refusal> {
-        self.place(ManaEntry {
-            name: String::new(),
-            creature: false,
-            ability: false,
-            any_zone: true,
-            pair,
-            allow: 0,
-            prop: 0,
-        })
-    }
-
-    /// The restriction class of a prohibition (CR 106.6, 118.12): mana that
-    /// pays the spells of card-type code `allow` (`routine::mana::class`), every ability and every
-    /// cost-only frame; its place in the list is flagged `MANA_SUB_PROHIBIT`.
-    pub fn mana_prohibit_class(&self, allow: u8) -> Result<u8, Refusal> {
-        self.place(ManaEntry {
-            name: String::new(),
-            creature: false,
-            ability: false,
-            any_zone: false,
-            pair: 0,
-            allow,
-            prop: 0,
-        })
-    }
-
-    /// The class of mana that pays only a spell with property `prop` (`routine::mana::class`;
-    /// CR 106.6): one place flagged `gx_prog::spell::MANA_SUB_PROP` for each property.
-    pub fn mana_prop_class(&self, prop: u8) -> Result<u8, Refusal> {
-        self.place(ManaEntry {
-            name: String::new(),
-            creature: false,
-            ability: false,
-            any_zone: false,
-            pair: 0,
-            allow: 0,
-            prop,
-        })
-    }
-
-    fn place(&self, e: ManaEntry) -> Result<u8, Refusal> {
+    /// The class of the mana that `row` says what may be spent on: `64 + k` for `k` its place in the program's
+    /// table, one for each distinct row in compile order. More than 64 refuse `compile:mana subtypes` (the
+    /// payment mask holds the classes 0 to 127).
+    pub fn mana_row(&self, row: gx_prog::mana_only::Row) -> Result<u8, Refusal> {
+        use gx_prog::mana_only::{ROWS, class};
         let mut list = self.mana.borrow_mut();
-        let k = match list.iter().position(|x| *x == e) {
-            Some(k) => k,
-            None => {
-                let k = list.len();
-                if k >= 64 {
-                    return Err("compile:mana subtypes".to_owned());
-                }
-                list.push(e);
-                k
-            }
-        };
-        Ok(64 + u8::try_from(k).map_err(|_| "compile:mana subtypes".to_owned())?)
+        let k = list.iter().position(|x| *x == row).unwrap_or(list.len());
+        if k >= ROWS {
+            return Err("compile:mana subtypes".to_owned());
+        }
+        if k == list.len() {
+            list.push(row);
+        }
+        Ok(class(k as u8))
     }
 
     /// Notes that rider `key` of the face being compiled has the granted trigger `k`
@@ -213,42 +118,9 @@ impl Subtypes {
             .ok_or_else(|| "compile:mana riders".to_owned())
     }
 
-    /// The program's restricted-mana subtype ids in class order (class
-    /// `64 + k` is `mana_subtypes()[k]`), the ids the same table numbers for
-    /// faces (`Program::mana_subtypes`), each with
-    /// `gx_prog::spell::MANA_SUB_CREATURE` when its class pays only a
-    /// creature spell of the subtype, `MANA_SUB_ABILITY` when it also pays
-    /// abilities of its sources, `MANA_SUB_ANY_ZONE` when those sources may be
-    /// in any zone; a pair entry holds a pair class (`MANA_SUB_PAIR`).
-    pub fn mana_subtypes(&self) -> Result<Vec<u16>, Refusal> {
-        use gx_prog::spell::{
-            MANA_SUB_ABILITY, MANA_SUB_ANY_ZONE, MANA_SUB_CREATURE, MANA_SUB_PAIR,
-            MANA_SUB_PROHIBIT, MANA_SUB_PROP,
-        };
-        let entries = self.mana.borrow().clone();
-        entries
-            .iter()
-            .map(|e| {
-                if e.allow != 0 {
-                    return Ok(u16::from(e.allow) | MANA_SUB_PAIR | MANA_SUB_PROHIBIT);
-                }
-                if e.prop != 0 {
-                    return Ok(u16::from(e.prop) | MANA_SUB_PAIR | MANA_SUB_PROP);
-                }
-                let zone = if e.any_zone { MANA_SUB_ANY_ZONE } else { 0 };
-                if e.pair != 0 {
-                    return Ok(u16::from(e.pair) | MANA_SUB_PAIR | zone);
-                }
-                let id = self.id(&e.name)?;
-                // A subtype id is below every flag.
-                if id >= MANA_SUB_PAIR {
-                    return Err("compile:mana subtypes".to_owned());
-                }
-                let creature = if e.creature { MANA_SUB_CREATURE } else { 0 };
-                let ability = if e.ability { MANA_SUB_ABILITY } else { 0 };
-                Ok(id | creature | ability | zone)
-            })
-            .collect()
+    /// What the program's restricted mana may be spent on, in class order (`Program::mana_only`).
+    pub fn mana_only(&self) -> Vec<gx_prog::mana_only::Row> {
+        self.mana.borrow().clone()
     }
 
     /// The id (1 to 255) of the protection quality `f` a layer-6 grant names
@@ -321,8 +193,7 @@ impl Subtypes {
         if let Some(&i) = ids.get(name) {
             return Ok(i);
         }
-        // Atom values are i16 and two flag bits ride a `mana_subtypes`
-        // entry: ids stay below 2^14.
+        // Atom values are i16: ids stay below 2^14.
         let i = u16::try_from(ids.len() + 1)
             .ok()
             .filter(|&i| i < 0x4000)

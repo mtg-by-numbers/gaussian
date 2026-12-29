@@ -247,6 +247,11 @@ impl Exec<'_> {
         if count == 0 {
             return Ok(());
         }
+        let count = if op == Opcode::Surveil && self.work.derive.prog.has_player_rules() {
+            count.saturating_add(self.more(g, d, seat, pc)?)
+        } else {
+            count
+        };
         // CR 614.1a: something else may be done in place of a scry.
         let what = u32::from(gx_prog::repl::qual::SCRIES) | count.min(0xffff) << 8;
         if op == Opcode::Scry && self.replaced(g, d, (0, seat, what), pc)? {
@@ -280,6 +285,38 @@ impl Exec<'_> {
             first: 0,
         };
         self.ask(st, seat, pc, 0, st.n)
+    }
+
+    /// How many more cards `seat` looks at as it surveils: its rules add up (CR 701.25b). They are part of
+    /// what it surveils, so a surveil of 0 has none (CR 701.25c). The player may look at them, and always does:
+    /// put back as they lay they are cards not looked at, but for what the player knows.
+    #[cold]
+    #[inline(never)]
+    fn more<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        seat: u8,
+        pc: u16,
+    ) -> Result<u32, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        use crate::control::player_rules::each_of;
+        let mut n = 0u32;
+        // Engine point (CR 701.25b): wrong, no rule adds a card.
+        if gx_state::mutant::on("surveil-bonus-unread") {
+            return Ok(n);
+        }
+        let chars = gx_view::derive::ViewId::Chars;
+        (self.work.derive.pull(&*g, d, chars)).map_err(super::super::derive_err(pc))?;
+        let of = (seat, gx_prog::player_rule::kind::SURVEIL_MORE);
+        each_of(self.work.derive.prog, g, &d.view(), of, |r| {
+            // Engine point (CR 701.25b): wrong, one such rule counts, however many there are.
+            let one = gx_state::mutant::on("surveil-bonus-counts-once");
+            n = if one { r.n.into() } else { n + u32::from(r.n) };
+        });
+        Ok(n)
     }
 
     /// The top cards of `seat`'s library, their list as the answer in `s0` leaves it, and the state then.

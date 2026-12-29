@@ -35,6 +35,8 @@ thread_local! {
     static ADDITIONAL_AT: Cell<Option<i64>> = const { Cell::new(None) };
     /// Whether the face announces one number that is no X, and no X (CR 601.2b, 107.3a).
     static ONE_NUMBER: Cell<bool> = const { Cell::new(false) };
+    /// Whether the face's sole additional cost is to show one card of a hand (CR 701.20a).
+    static SHOWS_ONE: Cell<bool> = const { Cell::new(false) };
     /// How many objects each part of the cost read last takes, `None` for the number announced.
     static TAKEN: RefCell<Vec<Option<i32>>> = const { RefCell::new(Vec::new()) };
 }
@@ -172,6 +174,32 @@ fn additional(a: &Value) -> Option<&Value> {
     }
 }
 
+/// Whether `cost` is to show one card and nothing else.
+fn shows_one(cost: &Value) -> bool {
+    let [p] = field(cost, "parts").arr().unwrap_or(&[]) else {
+        return false;
+    };
+    raw(p, "Reveal").is_some_and(|r| {
+        let part = crate::lower::ability::reveal(r);
+        matches!(part, Ok(gx_ir::cost::CostPart::RevealCards { count: Some(1), .. }))
+    })
+}
+
+/// "The revealed card's power" `a`, the card being the one that the additional cost of the spell showed: its
+/// number as it was shown (CR 608.2h). `None` where the cost shows none.
+pub(in crate::lower) fn shown(a: &Value) -> Option<Result<Expr, Refusal>> {
+    if field(a, "what").str() != Some("Revealed") || !SHOWS_ONE.with(Cell::get) {
+        return None;
+    }
+    let p = field(field(a, "measure"), "Of").str().and_then(crate::lower::arith::named)?;
+    let plain = (["by", "filter", "result"].iter()).all(|k| *field(a, k) == Value::Null);
+    Some(if plain {
+        Ok(Expr::Of(p, ObjRef::Paid(0)))
+    } else {
+        Err(crate::lower::shape("revealed cards of a kind"))
+    })
+}
+
 fn is_additional_cost(a: &Value) -> bool {
     let Some(k) = raw(a, "kind").and_then(Value::str) else {
         return false;
@@ -206,7 +234,9 @@ pub(in crate::lower) fn with_additional<T>(
     let (any, x) = abs.iter().chain(mana).map(|a| numbers(a, false)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
     let one = ONE_NUMBER.with(|c| c.replace(any == 1 && x == 0));
     let own = sole.and_then(|i| additional(abs.get(usize::try_from(i).ok()?)?));
+    let shows = SHOWS_ONE.with(|c| c.replace(own.is_some_and(shows_one)));
     let out = with_cost(own.unwrap_or(&Value::Null), f);
+    SHOWS_ONE.with(|c| c.set(shows));
     ONE_NUMBER.with(|c| c.set(one));
     ADDITIONAL_AT.with(|c| c.set(prev));
     out
@@ -256,8 +286,31 @@ fn matched_filter<'a>(left: &'a Value, test: &Value) -> Option<(u8, &'a Value)> 
     ok.then(|| (part, field(args(m), "filter")))
 }
 
+/// Whether evidence was collected for the spell: the count `a` of it is at least 1 (`t`).
+fn evidence(a: &Value, t: &Value) -> Result<Cond, Refusal> {
+    let plain = (["by", "filter", "result"].iter()).all(|k| *field(a, k) == Value::Null);
+    let n = field(t, "value");
+    let once = kind(n) == Some("Constant")
+        && args(n).int() == Some(1)
+        && field(t, "comparison").str() == Some("GreaterOrEqual");
+    if plain && once && field(a, "measure").str() == Some("Count") {
+        // Wrong lowering (scenario mutant, CR 701.59c): it was collected however the spell was paid for.
+        if crate::toggle::on("evidence-always-collected") {
+            return Ok(Cond::All(Vec::new()));
+        }
+        Ok(Cond::Kicked)
+    } else {
+        Err(crate::lower::shape("evidence collected"))
+    }
+}
+
 /// Lowers the matched `Compare` to `Cond::Is(ObjRef::Paid(k), f)` (`flow::compare_cond`).
+///
+/// "Evidence was collected" (CR 701.59c) is linked to the one optional cost of its spell.
 pub(in crate::lower) fn cond(left: &Value, test: &Value) -> Option<Result<Cond, Refusal>> {
+    if kind(left) == Some("Earlier") && field(args(left), "what").str() == Some("Evidence") {
+        return Some(evidence(args(left), args(test)));
+    }
     let (k, f) = matched_filter(left, test)?;
     Some(super::super::filter::filter(f).map(|f| Cond::Is(ObjRef::Paid(k), f)))
 }

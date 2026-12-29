@@ -298,6 +298,7 @@ pub mod edge {
                 | INVESTIGATED
                 | EXCESS_DEALT
                 | LOYALTY_ACTIVATED
+                | EXHAUST_BEGUN
                 | EXTRA_TURN_BEGAN
         )
     }
@@ -384,6 +385,9 @@ pub mod edge {
     pub const CAST_GREATEST: u8 = 29;
     /// [`CAST`], of which the row holds the card types, a bit each: read with [`super::BIT_COUNT`].
     pub const CAST_TYPES: u8 = 30;
+    /// An exhaust ability begun to be activated (CR 702.177b), a mana ability too, for the player who
+    /// activates it; the filter is any.
+    pub const EXHAUST_BEGUN: u8 = 31;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {

@@ -1,0 +1,61 @@
+# A real creature (Oracle id 333c15c6-c8fd-4cdd-89d2-06b921edeb8b) makes black and red spells of
+# this turn cheaper by the life its controller lost, a number found once as the ability resolves
+# (ruling 2023-09-01): 2 were lost, and the 2 lost after that take nothing more off. The {4}{R}
+# spells cost {2}{R}.
+scenario a-real-heir-fixes-the-number-as-the-ability-resolves
+cites 601.2f 608.2h
+source cr-rule 601.2f
+seats 4
+format commander
+tag static oracle multiplayer
+def "Evidence Stand-in" oracle 333c15c6-c8fd-4cdd-89d2-06b921edeb8b
+def "Plain Spark" oracle 1a6e8369-241f-4ddc-b4cd-a974d6b689a7
+def "Blood Payer" oracle 00fc773a-72aa-4b58-a17c-8ac0f17c4c85
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @heir
+card p1 battlefield "Blood Payer" as @mine
+card p1 hand "Plain Spark" as @spark
+mana p1 {R}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mine ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @spark
+
+[actions]
+p1 activate @heir ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @spark
+
+[actions]
+p1 activate @mine ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 36
+
+[actions]
+p1 cast @spark
+
+[expect]
+pool p1 0

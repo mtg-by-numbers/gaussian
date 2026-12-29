@@ -96,6 +96,7 @@ doc comment names its page.
 | | `count` | **planned** (D28): the one bit table of a count's `arg` and `ext` words, shared by `gx-view` and `gx-compile` | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
+| | `mana_only` | the program's table of what restricted mana may be spent on (CR 106.6): a filter of spells, a filter of sources of abilities, other costs; class `64 + k` is row `k` ([05](05-cast-resolve.md)) | `table` |
 | | `part` | what each kind of cost part is: one line per kind, which makes its number and its entry ([05](05-cast-resolve.md#cost-parts)) | `table` |
 | | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c), or spells and permanents that a rule of the game passes over (CR 701.6a, 704.5j): the kinds, whom a rule binds (`whom`: its controller, each player or each opponent), the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
 | | `repl` | the one code table of replacement and prevention entries (CR 614.1, 615.1, 616.1): `class`, `flags`, `qual`, `filter`, `program`, `routine` and their sub-codes, shared by `gx-view` and `gx-compile` | `table` |

@@ -2,13 +2,15 @@
 //! 500.5, 106.4), except the types a seat's retained-mana rule keeps
 //! (`gx_prog::player_rule::kind::RETAIN_MANA`) and the units that persist (CR 106.4, 611.2a):
 //! `gx_prog::mana_rider::PERSIST_CLASS` until the cleanup step's 514.2 turns them plain ([`wear`]),
-//! `PERSIST_COMBAT_CLASS` until the step that ends the combat phase does (CR 511.3).
+//! `PERSIST_COMBAT_CLASS` until the step that ends the combat phase does (CR 511.3). What would empty
+//! becomes mana of another type while a rule of the seat says so, with what it carries (CR 614.1a).
 //!
 //! Cost: a pool that holds nothing emits nothing. A pool that holds something
 //! pays one `Program::has_retain_mana` flag test; only a program with such a
 //! rule walks the battlefield for it, once per full pool.
 
 use gx_prog::mana_rider::{PERSIST_CLASS, PERSIST_COMBAT_CLASS};
+use gx_prog::player_rule::retain::BECOMES;
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -16,15 +18,23 @@ use gx_state::rng::ChanceSource;
 use super::{Ctx, GameStore, StepError};
 use crate::control::player_rules;
 
-/// The mana types (bit `t` for type `t`, W U B R G C) seat `s` keeps through a
-/// step end: the `n` of each of its retained-mana rules (CR 500.5).
+/// What a seat's rules do with its unspent mana as a step ends (CR 500.5).
+#[derive(Clone, Copy, Default)]
+struct Kept {
+    /// The types it keeps, bit `t` for type `t` (W U B R G C).
+    types: u8,
+    /// The type that the rest becomes instead of being lost.
+    becomes: Option<u8>,
+}
+
+/// What seat `s` keeps through a step end: the `n` of each of its retained-mana rules (CR 500.5).
 fn kept<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     s: u8,
-) -> Result<u8, StepError> {
+) -> Result<Kept, StepError> {
     // Wrong engine (scenario mutant): the rule is ignored.
     if !cx.env.derive.prog.has_retain_mana() || gx_state::mutant::on("retain-mana-ignored") {
-        return Ok(0);
+        return Ok(Kept::default());
     }
     kept_types(cx, s)
 }
@@ -35,28 +45,48 @@ fn kept<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn kept_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     s: u8,
-) -> Result<u8, StepError> {
-    let mut types = 0u8;
+) -> Result<Kept, StepError> {
+    let (mut out, mut two) = (Kept::default(), false);
     player_rules::each(cx, s, gx_prog::player_rule::kind::RETAIN_MANA, |r| {
-        types |= 1u8.checked_shl(u32::from(r.n)).unwrap_or(0);
+        match r.n.checked_sub(BECOMES) {
+            None => out.types |= 1u8.checked_shl(u32::from(r.n)).unwrap_or(0),
+            // Engine point (CR 614.1a): wrong, what would be lost is lost.
+            Some(_) if gx_state::mutant::on("unspent-mana-does-not-change") => {}
+            Some(t) => {
+                two |= out.becomes.is_some_and(|b| b != t);
+                out.becomes = Some(t);
+            }
+        }
     })?;
-    Ok(types)
+    // CR 616.1: which of two such rules changes the mana is its player's choice, which nothing asks for:
+    // the game stops rather than choose.
+    if two {
+        return Err(StepError::Stall(gx_state::journal::CapacityExceeded {
+            what: gx_state::journal::Capacity::Pool,
+            need: 2,
+            free: 1,
+        }));
+    }
+    Ok(out)
 }
 
-/// Whether a pool cell is mana the seat keeps: unrestricted (class 0, CR
-/// 106.6) and of a kept type, or a persisting unit (CR 106.4, 611.2a), one that
-/// persists until end of combat only while `combat` goes on (CR 511.3), and after it as
-/// plain mana does: by a kept type (CR 500.5; the caller turns it plain).
+/// Whether a pool cell is mana the seat keeps: of a kept type, whatever it may be spent on and
+/// whatever spending it does (CR 500.5, 106.6), or a persisting unit (CR 106.4, 611.2a), one that
+/// persists until end of combat only while `combat` goes on (CR 511.3), and after it by a kept
+/// type alone (the caller turns it plain). What is kept keeps its class.
 fn keeps(cell: u32, types: u8, combat: bool) -> bool {
     let key = mana::key_of(cell);
     let class = mana::class(key);
-    // Engine point (CR 500.5): wrong, a kept type does not count for a unit that persisted.
-    let plain = class == 0
-        || class == PERSIST_COMBAT_CLASS
-            && !gx_state::mutant::on("mana-combat-persist-kept-type-ignored");
+    // Engine points (CR 500.5): wrong, a kept type does not count for a unit that persisted, or for one
+    // with a restriction or a rider.
+    let counts = match class {
+        0 => true,
+        PERSIST_COMBAT_CLASS => !gx_state::mutant::on("mana-combat-persist-kept-type-ignored"),
+        _ => !gx_state::mutant::on("mana-restricted-kept-type-ignored"),
+    };
     (class == PERSIST_CLASS && !gx_state::mutant::on("mana-persist-ignored"))
         || (class == PERSIST_COMBAT_CLASS && combat)
-        || (plain && types & 1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0) != 0)
+        || (counts && types & 1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0) != 0)
 }
 
 /// CR 500.5: unspent mana empties from each seat's pool as the step ends;
@@ -96,14 +126,20 @@ fn empty_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     step: u8,
     seat: u8,
 ) -> Result<(), StepError> {
-    let types = kept(cx, seat)?;
+    let Kept { types, becomes } = kept(cx, seat)?;
     // Wrong engines (scenario mutants): such mana goes with its step, or stays past combat.
     let combat = !gx_state::mutant::on("mana-combat-persist-ignored")
         && (!super::super::turn_end::combat_ends(cx, step)
             || gx_state::mutant::on("mana-combat-persist-past-combat"));
     let cells = crate::mana::pool(cx.g, seat);
     let stays = |c: &u32| mana::count(*c) != 0 && keeps(*c, types, combat);
-    if !cells.iter().any(stays) {
+    // CR 614.1a: what would be lost is of another type instead, and carries what it carried.
+    let left = |c: &u32| match becomes {
+        _ if stays(c) => Some(*c),
+        Some(t) if mana::count(*c) != 0 => Some(of_type(*c, t)),
+        _ => None,
+    };
+    if cells.iter().all(|c| left(c).is_none()) {
         cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
         return Ok(());
     }
@@ -117,12 +153,21 @@ fn empty_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Everything in the pool stays as it is: nothing empties.
     if cells
         .iter()
-        .all(|c| mana::count(*c) == 0 || stays(c) && same(c))
+        .all(|c| mana::count(*c) == 0 || left(c) == Some(*c) && same(c))
     {
         return Ok(());
     }
     cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
-    add_back(cx, b, seat, cells.iter().copied().filter(stays), worn)
+    add_back(cx, b, seat, cells.iter().filter_map(left), worn)
+}
+
+/// The pool cell `c` as mana of type `t`, with its restriction, its rider and what else it is (CR 106.6).
+fn of_type(c: u32, t: u8) -> u32 {
+    // Engine point (CR 106.6): wrong, the mana loses what it carried.
+    if gx_state::mutant::on("changed-mana-loses-its-restriction") {
+        return c & !0x0FFF | (t as u32) << 8;
+    }
+    c & !0x0F00 | (t as u32) << 8
 }
 
 /// Adds each cell of `cells` back to `seat`'s emptied pool (the fold joins equal keys); a unit

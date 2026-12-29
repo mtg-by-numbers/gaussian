@@ -5,7 +5,7 @@
 //! whenever a spell would be cast, until the effect ends. The ability is compiled by the owner of the
 //! printed one (`crate::player_rule`, `crate::costred`) to a row among the statics the card gives, and
 //! the effect is a record of no object whose one part names that row; the readers of a permanent's
-//! rules read the record's after them (`gx-core` `control::player_rules::seat_statics`).
+//! rules read the record's after them (`gx-core` `control::player_rules::seat_records`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md) ("Player rules").
 
@@ -69,7 +69,7 @@ fn decides_blocks(s: &gx_ir::statics::StaticAbility) -> bool {
     s.cond.is_none() && matches!(&s.changes[..], [c] if rule(c)) && s.scope == Scope::Players(you)
 }
 
-/// What a ban on casting asks about that is found once, as the effect is made (CR 608.2h, 611.2d): the
+/// What a ban on casting or a change of costs asks about that is found once, as the effect is made (CR 608.2h, 611.2d): the
 /// record keeps it (`gx_prog::player_rule::kept`), so the object or the choice may be gone later.
 #[derive(Clone, Copy)]
 enum Kept {
@@ -79,11 +79,16 @@ enum Kept {
     NamesOf(ObjRef),
     /// The mana value of an object (CR 202.3).
     ManaValueOf(ObjRef),
+    /// The number that a cost modifier is counted by (CR 601.2f).
+    Amount,
 }
 
 impl Kept {
-    /// What the ban `x` asks about, `None` for one that says it all itself.
+    /// What the ability `x` asks about, `None` for one that says it all itself.
     fn of(x: &SeatAbility) -> Option<Self> {
+        if let Ability::CostMod(m) = &x.ability {
+            return matches!(m.scale, Scale::Number(_)).then_some(Self::Amount);
+        }
         let Ability::Replacement(Repl::CantCast { spells, .. }) = &x.ability else {
             return None;
         };
@@ -105,13 +110,19 @@ impl Kept {
             // Wrong compile (CR 709.5): the second name of a Room is not read.
             Self::NamesOf(_) if crate::toggle::on("ban-of-names-keeps-the-first") => &[kept::NAME],
             Self::NamesOf(_) => &[kept::NAME, kept::SECOND_NAME],
-            Self::ManaValueOf(_) => &[kept::NUMBER],
+            Self::ManaValueOf(_) | Self::Amount => &[kept::NUMBER],
         }
     }
 
-    /// Writes the operand that holds it, as the effect is made.
-    fn load(self, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    /// Writes the operand that holds what `x` keeps, as the effect is made.
+    fn load(self, x: &SeatAbility, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         match self {
+            Self::Amount => match &x.ability {
+                Ability::CostMod(m) if let Scale::Number(v) = &m.scale => {
+                    crate::routine::value::amount(v, c, t)
+                }
+                _ => Err("engine:seat ability".into()),
+            },
             Self::ChosenName => {
                 let r = crate::routine::choose_type::name_reg(t);
                 r.map(|r| format!("r{r}"))
@@ -165,10 +176,8 @@ fn row(a: &Ability, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refu
         Ability::Static(s) => {
             crate::player_rule::row(s, st, &mut face.player_rules)?;
         }
-        // CR 608.2h, 611.2d: a number is found once, as the effect is made; a row counts it anew.
-        Ability::CostMod(m) if m.scale == Scale::Fixed => {
-            crate::costred::row(m, st, &mut face.cost_mods)?;
-        }
+        // CR 608.2h, 611.2d: a number is found once, as the effect is made ([`Kept::Amount`]).
+        Ability::CostMod(m) => crate::costred::seat_row(m, st, &mut face.cost_mods)?,
         _ => return Err("engine:seat ability".into()),
     }
     let rules = &face.player_rules;
@@ -232,7 +241,7 @@ pub(super) fn parts(
 pub(crate) fn line(x: &SeatAbility, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let dur = super::live::dur_code(x.until)?;
     let kept = Kept::of(x);
-    let value = kept.map(|k| k.load(c, t)).transpose()?;
+    let value = kept.map(|k| k.load(x, c, t)).transpose()?;
     let seat = crate::routine::player(&x.seat, t)?;
     if let Some(v) = &value {
         let reg = super::X_REGS.0;

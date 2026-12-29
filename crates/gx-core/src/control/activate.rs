@@ -394,6 +394,12 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
+    // CR 613.1f: an effect that lasts took this very ability from the object.
+    if super::special::end_effect::any(prog, cx.g)
+        && super::special::end_effect::lost(cx.g, slot, ab.effect.routine)
+    {
+        return Ok(false);
+    }
     pays_all(cx, (seat, slot, at), ab, paying, af)
 }
 
@@ -407,6 +413,15 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     paying: bool,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
+    // CR 107.3a, 602.2b: "X can't be 0", so its cost with that X is the least there is to pay.
+    let from = if ab.costs.is_empty() {
+        0
+    } else {
+        xcost::least(ab)
+    };
+    if from > 0 && !xcost::pays_least(cx, (seat, slot, at), ab, from, af)? {
+        return Ok(false);
+    }
     // CR 602.2b, 118.3: every other cost part can be paid.
     let paid = match ab.costs {
         [] => true,
@@ -420,6 +435,29 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && costs::payable_later(cx, (seat, slot, at), ab)?
             && super::question::offered::activation(cx, seat, (slot, at - 1)) == Some(true));
     }
+    if !mana_pays(cx, (seat, slot, at), ab, paying, af)? {
+        return Ok(false);
+    }
+    if paying || !stages::ends_a_freedom(cx, ab) {
+        return Ok(true);
+    }
+    // CR 702.177b: it is begun before its mana is made, so what makes the mana is asked as it is then.
+    super::real::within(cx, |cx| {
+        let b = cx.batch()?;
+        stages::exhaust_tally(cx, (b, seat), ab)?;
+        mana_pays(cx, (seat, slot, at), ab, paying, &mut Afford::new())
+    })
+}
+
+/// Whether the mana cost of `ab` can be paid (CR 602.2b, 601.2g).
+#[inline]
+fn mana_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
     if flex::any(ab) {
         return Ok(if flex::pays(cx, seat, slot, ab, af)? {

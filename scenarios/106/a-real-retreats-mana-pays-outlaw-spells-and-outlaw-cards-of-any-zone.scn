@@ -1,0 +1,56 @@
+# A real Aura 0158634a-08a3-4eb8-8216-bf85161fd168 gives its land an ability that adds two mana of
+# one colour, spent only on outlaw spells and on abilities of outlaw sources. Its {B}{B} pays a
+# {1}{B} Rogue spell, not a {1}{B} Rat, and the {3}{B} ability of a Rogue card in the graveyard:
+# an outlaw source is one of any zone (CR 106.6, ruling of 2024-04-12). It does not pay the {5}
+# ability of a Shaman card there.
+scenario a-real-retreats-mana-pays-outlaw-spells-and-outlaw-cards-of-any-zone
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Retreat" oracle 0158634a-08a3-4eb8-8216-bf85161fd168
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Blackguard" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Rat" oracle 1e775053-ab50-4cf7-8eef-e19a6eb79e1b
+def "Stand-in Accomplice" oracle 16616aa2-5490-4fab-9de4-f37ca8c8be08
+def "Stand-in Historian" oracle 5a131407-c217-48fc-aa15-9e3392445768
+
+[setup]
+card p1 battlefield "Stand-in Plains" as @land
+card p1 battlefield "Stand-in Retreat" as @aura attached @land
+card p1 graveyard "Stand-in Accomplice" as @rogue
+card p1 graveyard "Stand-in Historian" as @shaman
+card p1 hand "Stand-in Blackguard" as @outlaw
+card p1 hand "Stand-in Rat" as @rat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[expect]
+castable @outlaw
+not-castable @rat
+offered activate @rogue
+not-offered activate @shaman
+
+[actions]
+p1 activate @land ability 3
+
+[expect]
+pool p1 5
+castable @outlaw
+not-castable @rat
+offered activate @rogue
+not-offered activate @shaman
+
+[actions]
+p1 activate @rogue
+
+[expect]
+zone @rogue exile
+count p1 stack 1
+pool p1 1

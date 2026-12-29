@@ -10,7 +10,9 @@
 //! | `keyword`: `PowerUp`, with `once` | [`ActCond::PowerUp`] | 702.193a |
 //! | `condition` | [`Limits::cond`], read by [`act_cond::cond`] | 602.5b |
 //! | `modifiers`: at most so many times a turn | [`ActCond::MaxPerTurn`], [`ActCond::MaxPerTurnCount`] | 602.5b |
-//! | `modifiers`: generic mana less or more, by a number, under a condition | [`CostPart::ManaChange`] | 601.2f, 118.7 |
+//! | `modifiers`: only as an instant | [`ActCond::AsInstant`] | 602.5e |
+//! | `modifiers`: X can't be 0 | [`CostPart::LeastX`] | 107.3a |
+//! | `modifiers`: mana less, or generic mana more, by a number, under a condition | [`CostPart::ManaChange`] | 601.2f, 118.7 |
 //!
 //! There is one modifier at most, and a turn limit takes the condition's one place. Every other
 //! node refuses `shape:activation limits`, `shape:activation cost modifier` or
@@ -25,6 +27,7 @@ use crate::toggle;
 use gx_ir::ability::{AbilitySort, ActCond, Limits};
 use gx_ir::arith::Expr;
 use gx_ir::cost::CostPart;
+use gx_ir::effect::Mana;
 use gx_ir::filter::Filter;
 use gx_ir::value::Value as Num;
 
@@ -38,14 +41,13 @@ fn refuse() -> Refusal {
 }
 
 /// The one condition of the two an ability may word, its own and how often a turn. "Only your opponents may
-/// activate" takes that place too (CR 602.2).
+/// activate" and "only as an instant" take that place too (CR 602.2, 602.5e).
 fn one_cond(
     own: Option<ActCond>,
     most: Option<ActCond>,
-    theirs: bool,
+    who_when: Option<ActCond>,
 ) -> Result<Option<ActCond>, Refusal> {
-    let theirs = theirs.then_some(ActCond::ByAnOpponent);
-    match [own, most, theirs]
+    match [own, most, who_when]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
@@ -57,16 +59,22 @@ fn one_cond(
     }
 }
 
-/// An activated ability's [`Limits`] and the generic cost reduction its modifiers carry (CR
+/// An activated ability's [`Limits`] and the cost changes its modifiers carry (CR
 /// 602.5, 601.2f). Every activated ability, equip among them, reads its limits here.
-pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Refusal> {
+pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Vec<CostPart>), Refusal> {
     let l = l.unwrap_or(&Value::Null);
     let mods = field(l, "modifiers");
     let theirs = opponents_only(mods);
+    let (who_when, least) = word(mods, theirs);
+    let plain = who_when.is_none() && least.is_none();
     let none = Value::Arr(Vec::new());
-    let mods = if theirs { &none } else { mods };
+    let mods = if plain { mods } else { &none };
     let most = max_per_turn(mods)?;
-    let red = if most.is_some() { None } else { change(mods)? };
+    let red = if most.is_some() {
+        Vec::new()
+    } else {
+        change(mods)?.into_iter().chain(least).collect()
+    };
     let any_player = any_player(l)? || theirs;
     let once = once(l)?;
     let set = |k: &str| matches!(l.get(k), Some(Value::Bool(true)));
@@ -79,28 +87,28 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Re
         sort: None,
     };
     let c = field(l, "condition");
-    let word = l.get("keyword").and_then(Value::str);
+    let keyed = l.get("keyword").and_then(Value::str);
     // CR 702.193a: a power-up ability is once ever, and costs less the turn its source entered.
-    if word == Some("PowerUp") && once && null(Some(c)) && empty(Some(mods)) {
+    if keyed == Some("PowerUp") && once && null(Some(c)) && plain && empty(Some(mods)) {
         lim.cond = Some(ActCond::PowerUp);
         lim.sort = Some(AbilitySort::PowerUp);
-        return Ok((lim, None));
+        return Ok((lim, Vec::new()));
     }
-    if !null(l.get("keyword")) && !(word == Some("Exhaust") && once) {
-        let bare = null(Some(c)) && empty(Some(mods)) && !any_player && !once;
+    if !null(l.get("keyword")) && !(keyed == Some("Exhaust") && once) {
+        let bare = null(Some(c)) && plain && empty(Some(mods)) && !any_player && !once;
         if !(bare && set("once_each_turn") && l.get("sorcery") == Some(&Value::Bool(false))) {
             return Err(refuse());
         }
-        keyword(word, &mut lim)?;
-        return Ok((lim, None));
+        keyword(keyed, &mut lim)?;
+        return Ok((lim, Vec::new()));
     }
-    lim.sort = (word == Some("Exhaust")).then_some(AbilitySort::Exhaust);
+    lim.sort = (keyed == Some("Exhaust")).then_some(AbilitySort::Exhaust);
     let cond = if null(Some(c)) {
         None
     } else {
         Some(act_cond::cond(c)?)
     };
-    lim.cond = one_cond(cond, most, theirs)?;
+    lim.cond = one_cond(cond, most, who_when)?;
     if any_player && lim.cond.as_ref().is_some_and(act_cond::activators_own) {
         return Err(refuse());
     }
@@ -110,6 +118,25 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Re
         .cond
         .filter(|_| !toggle::on("activation-restriction-dropped"));
     Ok((lim, red))
+}
+
+/// What the one modifier of `mods` says when it is a word: who or when (CR 602.2, 602.5e), or the least X
+/// (CR 107.3a). `theirs` says that only an opponent may activate.
+fn word(mods: &Value, theirs: bool) -> (Option<ActCond>, Option<CostPart>) {
+    match bare(mods) {
+        _ if theirs => (Some(ActCond::ByAnOpponent), None),
+        Some("AnyTimeOfInstant") => (Some(ActCond::AsInstant), None),
+        Some("XNotZero") => (None, Some(CostPart::LeastX(1))),
+        _ => (None, None),
+    }
+}
+
+/// The one modifier of `mods` that is a word and nothing else.
+fn bare(mods: &Value) -> Option<&str> {
+    match mods.arr()? {
+        [m] if kind(m) == Some("ActivationRule") => args(m).str(),
+        _ => None,
+    }
 }
 
 /// The keyword that is itself a limit of once each turn and a condition: boast, only if the
@@ -136,12 +163,12 @@ fn keyword(word: Option<&str>, lim: &mut Limits) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The one modifier of `mods`, `None` when there is none (CR 601.2f): the generic mana it takes off or
-/// adds, a number read by the one reader of numbers and its condition by the one reader of conditions.
-fn change(mods: &Value) -> Result<Option<CostPart>, Refusal> {
+/// The one modifier of `mods`, nothing when there is none (CR 601.2f): the mana it takes off, of each type,
+/// or the generic mana it adds, a number read by the one reader of numbers and its condition by the one reader of conditions.
+fn change(mods: &Value) -> Result<Vec<CostPart>, Refusal> {
     let bad = || shape("activation cost modifier");
     let m = match mods.arr() {
-        None | Some([]) => return Ok(None),
+        None | Some([]) => return Ok(Vec::new()),
         Some([m]) if kind(m) == Some("ActivationRule") => m,
         Some(_) => return Err(bad()),
     };
@@ -149,33 +176,43 @@ fn change(mods: &Value) -> Result<Option<CostPart>, Refusal> {
     let modifier = field(cost, "modifier");
     let (more, by) = match (modifier.get("Reduce"), modifier.get("Increase")) {
         (Some(r), None) => (false, less_mana(r)?),
-        (None, Some(r)) => (true, more_mana(r).ok_or_else(bad)??),
+        (None, Some(r)) => (true, vec![(None, more_mana(r).ok_or_else(bad)??)]),
         _ => return Err(bad()),
     };
     let c = field(cost, "condition");
-    let by = if null(Some(c)) {
-        by
+    let cond = if null(Some(c)) {
+        None
     } else {
-        Num::When(Box::new(super::flow::condition(c)?), Box::new(by))
+        Some(super::flow::condition(c)?)
     };
-    Ok(Some(CostPart::ManaChange { more, by }))
+    let part = |(colour, by)| CostPart::ManaChange {
+        more,
+        colour,
+        by: match &cond {
+            None => by,
+            Some(c) => Num::When(Box::new(c.clone()), Box::new(by)),
+        },
+    };
+    Ok(by.into_iter().map(part).collect())
 }
 
-/// The amount of the one reduction of `r`, of generic mana alone (CR 118.7).
-fn less_mana(r: &Value) -> Result<Num, Refusal> {
-    let bad = || shape("activation cost modifier");
-    let [one] = field(r, "reductions").arr().unwrap_or(&[]) else {
-        return Err(bad());
-    };
-    let l = super::casting::amount::less(one, number)?;
-    if l.colour.is_some() || r.get("spill_into_generic") != Some(&Value::Bool(true)) {
-        return Err(bad());
+/// The amounts of the reductions of `r`, each of generic mana or of a colour that spills into generic mana
+/// (CR 118.7, 118.7c).
+fn less_mana(r: &Value) -> Result<Vec<(Option<Mana>, Num)>, Refusal> {
+    let all = field(r, "reductions").arr().unwrap_or(&[]);
+    if all.is_empty() || r.get("spill_into_generic") != Some(&Value::Bool(true)) {
+        return Err(shape("activation cost modifier"));
     }
-    Ok(match l.count {
-        None => Num::Fixed(l.each.into()),
-        Some(n) if l.each == 1 => n,
-        Some(n) => Num::Expr(Box::new(Expr::Mul(Num::Fixed(l.each.into()), n))),
-    })
+    let one = |r| {
+        let l = super::casting::amount::less(r, number)?;
+        let by = match l.count {
+            None => Num::Fixed(l.each.into()),
+            Some(n) if l.each == 1 => n,
+            Some(n) => Num::Expr(Box::new(Expr::Mul(Num::Fixed(l.each.into()), n))),
+        };
+        Ok((l.colour, by))
+    };
+    all.iter().map(one).collect()
 }
 
 /// The number of times one `{1}` is added by the increase `r`; `None` for any other increase.

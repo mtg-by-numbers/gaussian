@@ -67,7 +67,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             }
             CostPart::ManaChange { by, .. } => value(by, seen),
             // M1P-0b (seam M1P): costs of the loyalty and additional-cost lanes.
-            CostPart::Loyalty(_) | CostPart::LoyaltyX => {}
+            CostPart::Loyalty(_) | CostPart::LoyaltyX | CostPart::LeastX(_) => {}
             CostPart::OneOf(v) => {
                 for x in v {
                     cost(x, seen);

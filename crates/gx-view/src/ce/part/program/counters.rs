@@ -194,6 +194,16 @@ macro_rules! items {
             let _ = routine;
             0
         }
+        /// What ends the effect of `routine` that begins at part `part`, where a payment does (CR 116.2c,
+        /// 611.2a; `ce::dur::UNTIL_PAID`). None by default.
+        fn end_cost(&self, routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
+            let _ = (routine, part);
+            None
+        }
+        /// Whether [`end_cost`](Self::end_cost) names a cost for some effect. True by default.
+        fn has_end_costs(&self) -> bool {
+            true
+        }
         /// Whether some card is a preparation card (CR 723.1). False by default.
         fn has_prepare(&self) -> bool {
             false

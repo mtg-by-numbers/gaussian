@@ -37,6 +37,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-attacked-player-picks-the-creature-that-returns-as-a-vampire",
             "a-real-sorcery-returns-nine-cards-that-are-four-four-creatures",
+            "a-real-squire-puts-a-small-creature-in-attacking-and-indestructible",
         ],
     ),
     (

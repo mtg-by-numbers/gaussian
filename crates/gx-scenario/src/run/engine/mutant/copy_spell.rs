@@ -39,6 +39,8 @@ group! {
     ChangeTargetsLost,
     /// The effect changes the targets of its own ability, not the spell it names (CR 115.7a).
     ChangeTargetsOwnSpell,
+    /// "You may choose new targets" is a yes or no first, asked for a spell without a target too (wrong, CR 608.2d).
+    NewTargetsAskedFirst,
     /// "Copy that card. You may cast the copy" casts the card itself (CR 707.12).
     CopiedCardIsTheCard,
     /// A card copied three times has one copy (CR 707.12, 707.12a).
@@ -112,6 +114,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyToForTheController, &["707.10d", "112.2"], &[TRIGGERER]),
     (M::ChangeTargetsLost, &["115.7d"], &[CHANGED, AIMED]),
     (M::ChangeTargetsOwnSpell, &["115.7d"], &[CHANGED]),
+    (M::NewTargetsAskedFirst, &["115.7d"], &["new-targets-for-a-real-spell-without-a-target-are-not-asked-for"]),
     (M::CopiedCardIsTheCard, &["707.12"], &[THRICE, TOKEN, EXILED]),
     (M::CopiedCardOnce, &["707.12"], &[THRICE]),
     (M::WaitingCopyIsACard, &["108.2"], &["real-copies-that-wait-in-exile-are-not-counted-as-cards", "a-real-copy-that-waits-in-exile-is-no-target-exiled-card", "a-prepared-copy-in-exile-is-not-counted-as-a-card"]),
@@ -171,6 +174,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyToForTheController, "gx-compile::routine::copy_spell"),
     (M::ChangeTargetsLost, "gx-compile::routine::copy_spell"),
     (M::ChangeTargetsOwnSpell, "gx-compile::routine::copy_spell"),
+    (M::NewTargetsAskedFirst, "gx-front::lower::lanes::copy_spell"),
 ];
 
 /// The wrong-compile toggle a variant turns on (`None` for an engine point).
@@ -188,6 +192,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CopyToForTheController => Some("copy-to-for-the-controller"),
         M::ChangeTargetsLost => Some("change-targets-lost"),
         M::ChangeTargetsOwnSpell => Some("change-targets-own-spell"),
+        M::NewTargetsAskedFirst => Some("new-targets-asked-first"),
         M::RetargetSkipped
         | M::CopyCountedAsCast
         | M::SameCopyAsks

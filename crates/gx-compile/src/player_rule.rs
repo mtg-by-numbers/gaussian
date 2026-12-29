@@ -20,7 +20,7 @@
 //! | `Rule::CrewBonus(2)`, `Rule::SaddleBonus(2)` | the same with `GREATER` | 702.122a, 702.171a, 609.4 | built (another number refuses `engine:tap power bonus`) |
 //! | `Rule::CantBeAttached(a)` | [`kind::CANT_BE_ATTACHED`] | 301.5, 303.4c | built (of the permanent itself, or of what it is attached to) |
 //! | `Rule::CantBeTargeted(f)` | [`kind::CANT_BE_TARGETED`], `f` in a condition row | 115.1, 101.2 | built |
-//! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (1 to 31; a condition on the seat too) |
+//! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (0 to 31, 0 for damage that takes no life; a condition on the seat too) |
 //! | `Rule::UntapLimit(n, f)` | [`kind::UNTAP_LIMIT`], `n`, filter `f` | 502.3 | built (1 to 31; a condition on the source too) |
 //! | `Rule::CantPlayLands` | [`kind::CANT_PLAY_LANDS`] | 305.2, 101.2 | built |
 //! | `Rule::CantBeCountered`, over spells on the stack | [`kind::CANT_BE_COUNTERED`], the filter the spells | 101.2, 701.6a | built (a condition refuses `engine:player rule scope`) |
@@ -31,6 +31,7 @@
 //! | `Rule::Shroud`, `Rule::PlayerProtection(f)` | [`kind::HEXPROOF`], `n` a [`ward`](gx_prog::player_rule::ward) and `f` the filter | 702.18a, 702.16a | built |
 //! | `Rule::MayStayTapped`, of the permanent itself | [`kind::KEEP_TAPPED`] | 502.3 | built (a condition refuses `engine:player rule scope`) |
 //! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
+//! | `Rule::ManaBecomes(c)` | [`kind::RETAIN_MANA`], `n` the mana type over [`retain::BECOMES`] | 500.5, 106.4, 614.1a | built for colourless; a colour refuses `engine:unspent mana becomes a colour`: with a second type about, the player chooses which rule applies (616.1), and nothing asks |
 //! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
 //! | `PlayFromTop`, `CastFromHandFree`, `PlayFromGraveyardPerType` | the play permissions of [`crate::routine::m1p::permit`] | 601.3, 118.9 | built |
 //! | `Change::PlayRevealed { hand, alone }`, for you, your opponents or every player | [`kind::SHOWN`], `n` the players and the cards | 401.5, 402.3, 701.20 | built; any other player set refuses `engine:revealed players` |
@@ -51,7 +52,9 @@ use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
-use gx_prog::player_rule::{PlayerRule, from_exile, gate, kind, loyalty, taps_as, ward, whom};
+use gx_prog::player_rule::{
+    PlayerRule, from_exile, gate, kind, loyalty, retain, taps_as, ward, whom,
+};
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
 const fn of_kind(kind: u8, n: u8) -> PlayerRule {
@@ -63,13 +66,35 @@ const fn of_kind(kind: u8, n: u8) -> PlayerRule {
 }
 
 /// What the permanents cast by the permission beside it enter with (CR 614.1c, 614.1d).
-fn enters_rule(tapped: bool, finality: bool) -> PlayerRule {
+fn enters_rule(c: &Change) -> PlayerRule {
     use gx_prog::player_rule::enters;
+    let Change::CastEnters {
+        tapped,
+        finality,
+        exiled,
+    } = c
+    else {
+        return PlayerRule::NONE;
+    };
     let bit = |on: bool, b: u8| if on { b } else { 0 };
     of_kind(
         kind::PLAY_LIMITED_ENTERS,
-        bit(tapped, enters::TAPPED) | bit(finality, enters::FINALITY),
+        bit(*tapped, enters::TAPPED)
+            | bit(*finality, enters::FINALITY)
+            | bit(*exiled, enters::INTO_EXILE),
     )
+}
+
+/// The rule `x` that changes what happens to the player: what their unspent mana becomes (CR 500.5, 106.4),
+/// what radiation does (CR 122.1i), how much they see as they surveil (CR 701.25b).
+fn changed(x: &Rule) -> Result<PlayerRule, Refusal> {
+    Ok(match x {
+        Rule::ManaBecomes(Some(_)) => return Err("engine:unspent mana becomes a colour".into()),
+        // The type after the five colours: colourless.
+        Rule::ManaBecomes(_) => of_kind(kind::RETAIN_MANA, retain::BECOMES + 5),
+        Rule::SurveilMore(n) => of_kind(kind::SURVEIL_MORE, *n),
+        _ => of_kind(kind::RADIATION_GAINS, 0),
+    })
 }
 
 /// The player rule a seat rule or a flash grant compiles to (CR 402.2, 305.2,
@@ -88,8 +113,9 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             Rule::HandSizeBy(n) => of_kind(kind::HAND_SIZE, *n as u8),
             Rule::HandSizeIs(v) => hand_size(v)?,
             Rule::KeepsAtZeroLife => of_kind(kind::KEEPS_AT_ZERO_LIFE, 0),
+            Rule::ManaBecomes(_) | Rule::RadiationGainsLife | Rule::SurveilMore(1..) => changed(x)?,
             // The amount shares its byte with the condition (`gate`).
-            Rule::DamageFloor(n) if (1..32).contains(n) => of_kind(kind::DAMAGE_FLOOR, *n),
+            Rule::DamageFloor(n) if *n < 32 => of_kind(kind::DAMAGE_FLOOR, *n),
             Rule::UntapLimit(n, f) if (1..32).contains(n) => PlayerRule {
                 kind: kind::UNTAP_LIMIT,
                 n: *n,
@@ -104,6 +130,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                     Loyalty::Twice => loyalty::TWICE,
                     Loyalty::EquipAnyTime => loyalty::EQUIP_ANY_TIME,
                     Loyalty::PowerUpAgain => loyalty::POWER_UP_AGAIN,
+                    Loyalty::ExhaustUnused => loyalty::EXHAUST_UNUSED,
                 },
                 filter: crate::filter::compile_with(
                     of,
@@ -155,7 +182,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             }
         }
         Change::PlayRevealed { .. } | Change::LookFaceDown => shown_rule(c, whom::CONTROLLER),
-        Change::CastEnters { tapped, finality } => enters_rule(*tapped, *finality),
+        Change::CastEnters { .. } => enters_rule(c),
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
@@ -621,16 +648,19 @@ fn permit_while(
     if own_turn {
         made.iter_mut().for_each(|r| r.n |= from_exile::YOUR_TURN);
     }
-    let c = match rest.as_slice() {
-        [] if own_turn => return Ok(()),
-        // Whom the source attacks is no fact of a rule about a player.
-        [one] if !crate::combat::gated::of_defender(one) => {
-            crate::combat::gated::condition(one, st)?
-        }
-        _ => return refused(),
+    // Whom the source attacks is no fact of a rule about a player.
+    if rest.iter().any(|c| crate::combat::gated::of_defender(c)) {
+        return refused();
+    }
+    let mut all = Vec::new();
+    for c in &rest {
+        all.push(while_cond(c, st, &mut face.cost_mods.watches)?);
+    }
+    let Some(c) = all.first() else {
+        return if own_turn { Ok(()) } else { refused() };
     };
     for x in &free.changes {
-        if !counts(x, &c, st)? {
+        if !counts(x, c, st)? {
             return Err(HAND_SIZE_NUMBER.to_owned());
         }
     }
@@ -638,8 +668,38 @@ fn permit_while(
         r.n = gx_prog::player_rule::gate::with(r.n, face.repl_conds.len())
             .ok_or("engine:conditional replacement rows")?;
     }
-    face.repl_conds.push((c, crate::replace::filter::YOU));
+    if all.len() > 1 {
+        let value = i16::try_from(all.len()).map_err(|_| "engine:conditional replacement rows")?;
+        let head = gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::ALL_OF,
+            value,
+            ..gx_prog::spell::Cond::NONE
+        };
+        all.insert(0, head);
+    }
+    let rows = all.into_iter().map(|c| (c, crate::replace::filter::YOU));
+    face.repl_conds.extend(rows);
     Ok(())
+}
+
+/// One condition of a player rule (CR 611.3a) as the row the engine asks: a count of this turn that no tally
+/// keeps is one of `watches` (CR 500.4), those of the face's cost modifiers, or it is not reached.
+fn while_cond(
+    c: &gx_ir::statics::StaticCond,
+    st: &Subtypes,
+    watches: &mut Vec<gx_prog::spell::tally::Watch>,
+) -> Result<gx_prog::spell::Cond, Refusal> {
+    use gx_ir::statics::StaticCond;
+    use gx_prog::filter::cmp;
+    let (of, is) = match c {
+        StaticCond::Not(x) => (&**x, cmp::LT),
+        x => (x, cmp::GE),
+    };
+    let StaticCond::Watched(edge, f, n) = of else {
+        return crate::combat::gated::condition(c, st);
+    };
+    let id = crate::routine::m1p::history::watch_of_source(*edge, f, watches, st)?;
+    Ok(gx_prog::spell::turn_history(id, is, (*n).into()))
 }
 
 /// The condition of a player rule as a row `gx-core` reads outside a trigger (CR 611.3a): the state

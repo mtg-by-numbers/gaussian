@@ -84,7 +84,8 @@ pub mod kind {
     /// spells [`PlayerRule::filter`] passes, from any zone (CR 609.4b).
     pub const SPEND_ANY_TYPE: u8 = 8;
     /// The seat's unspent mana of the type [`PlayerRule::n`] names (W U B R G
-    /// as 0 to 4) does not empty as a step or phase ends (CR 500.5, 106.4).
+    /// as 0 to 4) does not empty as a step or phase ends (CR 500.5, 106.4); over
+    /// [`retain::BECOMES`](super::retain::BECOMES), what would empty becomes that type instead.
     pub const RETAIN_MANA: u8 = 9;
 
     /// The seat may play, from its graveyard, the land cards
@@ -206,6 +207,10 @@ pub mod kind {
     /// What the permanents cast by this face's [`PLAY_LIMITED`] permission enter with (CR 614.1c,
     /// 614.1d): `n` is the bits of [`enters`](super::enters). No permission of its own.
     pub const PLAY_LIMITED_ENTERS: u8 = 31;
+    /// The life that the ability of rad counters would take the seat gains instead (CR 122.1i).
+    pub const RADIATION_GAINS: u8 = 42;
+    /// The seat looks at [`PlayerRule::n`](super::PlayerRule::n) more cards each time it surveils (CR 701.25b).
+    pub const SURVEIL_MORE: u8 = 43;
 
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
@@ -313,6 +318,8 @@ pub mod loyalty {
     /// Each power-up ability once more than its permanent could for good (CR 702.193a, 602.5b). Two such rules are
     /// two more.
     pub const POWER_UP_AGAIN: u8 = 8;
+    /// Exhaust abilities as though they had not been activated (CR 702.177a, 602.5b), whatever permanent has them.
+    pub const EXHAUST_UNUSED: u8 = 16;
 }
 
 /// The costs of a [`kind::TAPS_AS`] rule, in its `n`.
@@ -467,6 +474,8 @@ pub mod enters {
     pub const TAPPED: u8 = 1;
     /// It enters with a finality counter (CR 122.1h, 614.1c).
     pub const FINALITY: u8 = 2;
+    /// A spell cast so goes to exile where it would be put into a graveyard (CR 614.1a).
+    pub const INTO_EXILE: u8 = 4;
 }
 
 /// The condition a rule of the kinds [`gate::takes`] names holds under, in the top three bits of its
@@ -529,6 +538,13 @@ pub mod gate {
     }
 }
 
+/// The `n` of a [`kind::RETAIN_MANA`] rule.
+pub mod retain {
+    /// Added to the mana type (W U B R G C as 0 to 5) that the unspent mana the seat would lose becomes
+    /// instead (CR 106.4, 614.1a).
+    pub const BECOMES: u8 = 8;
+}
+
 /// The low five bits of a [`kind::PLAY_FROM_EXILE`] rule's `n`; its condition is above them ([`gate`]).
 pub mod from_exile {
     /// The cards that are lands may be played (CR 305.1).
@@ -568,7 +584,7 @@ pub struct PlayerRule {
     /// and [`PlayerRule::binds`]; the bare byte is a [`kind`] only of a rule of the controller alone.
     pub kind: u8,
     /// Its count: lands for [`kind::EXTRA_LANDS`], the mana type for
-    /// [`kind::RETAIN_MANA`], the condition of a [`kind::CANT_CAST`] ([`ban`]),
+    /// [`kind::RETAIN_MANA`] ([`retain`]), the condition of a [`kind::CANT_CAST`] ([`ban`]),
     /// 0 for every other kind.
     pub n: u8,
     /// The spells it covers ([`kind::FLASH_FOR`], [`kind::CANT_CAST`]), tested on their printed

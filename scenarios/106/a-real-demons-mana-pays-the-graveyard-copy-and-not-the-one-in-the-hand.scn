@@ -1,0 +1,44 @@
+# Two copies of a real instant, one in the hand and one with flashback in the graveyard. Mana of
+# 3a25d1e2-63d8-4a93-b0ce-f9307736b3f9 pays for a spell from the graveyard alone, so it pays the
+# {3}{U} flashback of the one and not the {1}{U} of the other (CR 106.6, 702.34a).
+scenario a-real-demons-mana-pays-the-graveyard-copy-and-not-the-one-in-the-hand
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana oracle
+def "Stand-in Demon" oracle 3a25d1e2-63d8-4a93-b0ce-f9307736b3f9
+def "Stand-in Plunder" oracle 526f520e-b4bb-4215-9c6b-afc298744f06
+
+[setup]
+card p1 battlefield "Stand-in Demon" as @demon
+card p1 graveyard "Stand-in Plunder" as @yard
+card p1 hand "Stand-in Plunder" as @hand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @yard as flashback
+not-castable @hand
+
+[actions]
+p1 activate @demon ability 1
+p1 activate @demon ability 1
+p1 activate @demon ability 1
+
+[expect]
+pool p1 4
+offered cast @yard as flashback
+not-castable @hand
+
+[actions]
+p1 cast @yard as flashback
+
+[expect]
+zone @yard stack
+pool p1 0

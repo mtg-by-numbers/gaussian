@@ -102,6 +102,8 @@ pub const WHILE_CONTROLLED_AND_TAPPED: u16 = 14;
 /// `ADD_EFFECT`'s duration for "until its controller's next combat phase ends" (`ce::dur::END_OF_COMBAT_OF`,
 /// CR 611.2a, 511.3), on one object.
 pub const END_OF_ITS_NEXT_COMBAT: u16 = 15;
+/// `ADD_EFFECT`'s duration for "until you pay for its end" (`ce::dur::UNTIL_PAID`, CR 116.2c, 611.2a).
+pub const UNTIL_PAID: u16 = 19;
 /// `ADD_EFFECT`'s duration for "until the next" step (`ce::dur::UNTIL_STEP`, CR 611.2a); the step's code
 /// rides in the high byte.
 pub const UNTIL_STEP: u16 = 2;
@@ -160,6 +162,9 @@ pub struct EffectPart {
     /// (CR 509.1b), served by `Program::effect_block` for the record's one
     /// object. Boxed: a check is large and almost no part has one.
     pub block: Option<Box<gx_prog::combat::Check>>,
+    /// Of the first part of an effect that lasts until it is paid for: that cost (CR 116.2c, 611.2a),
+    /// served by `Program::end_cost`.
+    pub end_cost: Option<gx_prog::spell::Pips>,
 }
 
 /// One routine's effects: effect `k`'s parts are part indices `k * 8 + i`.
@@ -184,6 +189,7 @@ impl EffectPart {
             from_regs,
             live: None,
             block: None,
+            end_cost: None,
         }
     }
 }
@@ -386,6 +392,9 @@ fn parts(
         return Err("engine:copy that gains a keyword".to_owned());
     }
     crate::cda::order_layer4(&mut out, |p| p.op);
+    if let Duration::UntilPaid(m) = x.duration {
+        grant::ends_when_paid(x, &m, &mut out)?;
+    }
     Ok(out)
 }
 

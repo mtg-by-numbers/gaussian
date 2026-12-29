@@ -1,0 +1,52 @@
+# A graveyard of 7 can't give evidence 8, so a real sorcery (Oracle id
+# ec7d550b-9e13-4249-89c7-6ad43f71ea11) is cast without a question and finds a basic land card, no
+# creature.
+scenario a-real-search-without-evidence-finds-a-basic-land
+cites 701.59b 701.59a
+source cr-rule 701.59b
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle ec7d550b-9e13-4249-89c7-6ad43f71ea11
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 library "Ash Bear" as @beast
+card p1 library "Plain Forest" as @basic
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Ash Bear" as @two
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @beast
+
+[actions]
+tape shuffle p1 1 2 3 4 5 6
+p1 choose @basic
+
+[expect]
+zone @basic hand
+count p1 graveyard 3

@@ -3,14 +3,18 @@
 //!
 //! - "This ability costs {1} less to activate for each ...", "{2} less if ...", "{1} more for each ...":
 //!   a number that the ability's routine counts (`leg::MANA_CHANGE`), read like the number of a spell's
-//!   cost record (`cast::affinity`).
+//!   cost record (`cast::affinity`). "{1}{U} less" takes a blue mana off, and generic mana where the cost
+//!   has no blue one more (CR 118.7c). A number may ask about the target ("{1} less for each colour of the
+//!   creature it targets"): the total that is locked asks the target chosen ([`locked`]), and a listing takes
+//!   the least total that a legal target gives ([`total`]); the target decision offers those whose total can
+//!   be paid (`activate::targets::priced`).
 //! - A power-up ability's reduction by its source's mana cost (`leg::LESS_BY_OWN_COST`, CR 702.193a).
 //! - What a player rule takes off a boast ability (CR 702.142a).
 //!
 //! None of them is a cost part paid. The number is counted once, when the total is determined and
 //! locked, and a listing counts it the same way; mana made for the payment changes it no more. More
-//! comes before less (CR 601.2f), and only the generic part moves: less generic mana cannot take a
-//! coloured symbol (CR 118.7), and what is over is lost; only [`own_cost`] takes symbols of a type too.
+//! comes before less (CR 601.2f). Less generic mana cannot take a coloured symbol (CR 118.7), and what is
+//! over is lost; [`own_cost`] and a change of a colour take symbols of a type too.
 //! An ability with none of them ([`moves`]) returns its cost at once.
 
 use gx_prog::player_rule::PlayerRule;
@@ -23,7 +27,7 @@ use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore, StepError};
 use crate::control::player_rules;
-use crate::control::trigger::count::read_count;
+use crate::control::trigger::count::read_count_of;
 
 /// Whether something may change the mana cost of `ab`, so that its total is not `ab.cost` (CR 601.2f).
 /// The scan is the whole cost for most abilities, which have no cost parts.
@@ -35,7 +39,8 @@ pub(in super::super) fn moves(ab: &Ability<'_>) -> bool {
         || is_boast(ab)
 }
 
-/// The total mana cost of `ab` of the object in `slot`, activated by `seat` (CR 601.2f, 602.2b).
+/// The total mana cost of `ab` of the object in `slot`, activated by `seat` (CR 601.2f, 602.2b). Before its
+/// target is chosen, the least that a legal one gives, if the cost asks about it.
 #[inline]
 pub(in super::super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -43,19 +48,42 @@ pub(in super::super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<Pips, StepError> {
+    if by_target(ab) {
+        super::super::targets::priced::least(cx, (seat, slot), ab)
+    } else {
+        locked(cx, seat, slot, ab, 0)
+    }
+}
+
+/// Whether the mana cost of `ab` asks about its target (CR 601.2c, 601.2f).
+#[inline]
+pub(in super::super) fn by_target(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| l.kind == leg::MANA_CHANGE && l.n & leg::CHANGE_BY_TARGET != 0)
+}
+
+/// [`total`] with `target` as the ability's first target, 0 for none.
+#[inline]
+pub(in super::super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    target: u32,
+) -> Result<Pips, StepError> {
     if moves(ab) {
-        changed(cx, seat, slot, ab)
+        changed(cx, (seat, slot, target), ab)
     } else {
         Ok(ab.cost)
     }
 }
 
-/// [`total`] of an ability whose cost [`moves`].
+/// [`locked`] of an ability whose cost [`moves`].
 #[inline(never)]
 fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
+    (seat, slot, target): (u8, u16, u32),
     ab: &Ability<'_>,
 ) -> Result<Pips, StepError> {
     cx.pull(ViewId::Chars)?;
@@ -70,9 +98,12 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for l in ab.costs {
         match l.kind {
             leg::MANA_CHANGE if l.n & more_bit != 0 => {
-                more = more.saturating_add(counted(cx, seat, slot, (ab, l))?);
+                more = more.saturating_add(counted(cx, (seat, slot, target), (ab, l))?);
             }
-            leg::MANA_CHANGE => less = less.saturating_add(counted(cx, seat, slot, (ab, l))?),
+            leg::MANA_CHANGE => {
+                let n = counted(cx, (seat, slot, target), (ab, l))?;
+                less = less.saturating_add(coloured(&mut out, l, n));
+            }
             leg::LESS_BY_OWN_COST => less = less.saturating_add(own_cost(cx, slot, &mut out)),
             _ => {}
         }
@@ -91,12 +122,35 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(out)
 }
 
+/// Takes `n` mana of the type that the `MANA_CHANGE` leg `l` names off `out`: how much comes off the generic
+/// part, all of it for a change of generic mana and else what `out` has no more of (CR 118.7a, 118.7c).
+fn coloured(out: &mut Pips, l: &Leg, n: usize) -> usize {
+    let of = usize::from((l.n & leg::CHANGE_TYPE) >> leg::CHANGE_TYPE.trailing_zeros());
+    let Some(t) = of.checked_sub(1) else {
+        return n;
+    };
+    // Engine point: a change of coloured mana is one of generic mana.
+    if gx_state::mutant::on("activation-cost-colour-kept") {
+        return n;
+    }
+    take(out, t, n)
+}
+
+/// Takes up to `n` symbols of type `t` off `out`: how many found none there.
+fn take(out: &mut Pips, t: usize, n: usize) -> usize {
+    let Some(have) = out.get_mut(t) else {
+        return n;
+    };
+    let took = n.min(usize::from(*have));
+    *have = have.saturating_sub(u8::try_from(took).unwrap_or(u8::MAX));
+    n - took
+}
+
 /// The number that the routine of `ab` counts for its `MANA_CHANGE` leg `l`, with the activator as "you"
-/// and the object in `slot` as the source (CR 601.2f, 109.5).
+/// the object in `slot` as the source and `target` as the target (CR 601.2f, 109.5).
 fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
+    (seat, slot, target): (u8, u16, u32),
     (ab, l): (&Ability<'_>, &Leg),
 ) -> Result<usize, StepError> {
     // Engine point: the number changes nothing.
@@ -117,16 +171,22 @@ fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     else {
         return Ok(0);
     };
-    // One empty op stands behind the text of every routine.
+    // The next number starts where one ends, and one empty op stands behind the text of every routine.
+    let from = l.n & leg::CHANGE_AT;
+    let next = ab.costs.iter().filter(|l| l.kind == leg::MANA_CHANGE);
+    let next = next.map(|l| l.n & leg::CHANGE_AT).filter(|&at| at > from);
     let end = ab.effect.ops.len().saturating_sub(1);
     let read = CountRead {
-        from: l.n & !leg::MORE,
-        to: u16::try_from(end).map_err(|_| StepError::Exec(0))?,
+        from,
+        to: match next.min() {
+            Some(at) => at,
+            None => u16::try_from(end).map_err(|_| StepError::Exec(0))?,
+        },
         ..CountRead::default()
     };
     // The source is read as a spell reads itself: there is no object on the stack yet.
     let o = ObjRef { slot, incarnation };
-    read_count(cx, (o, seat), (false, &ab.effect), read)
+    read_count_of(cx, (o, seat), (false, &ab.effect), read, target)
 }
 
 /// Takes the mana cost of the permanent in `slot` off the coloured and colourless parts of `out`
@@ -161,15 +221,7 @@ fn own_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     else {
         return 0;
     };
-    // Takes up to `n` symbols of type `t` off `out`: how many found none there.
-    let mut take = |t: usize, n: u8| {
-        let took = out.get_mut(t).map_or(0, |h| {
-            let took = n.min(*h);
-            *h -= took;
-            took
-        });
-        usize::from(n - took)
-    };
+    let mut take = |t: usize, n: u8| take(out, t, n.into());
     let mut left = 0;
     for (t, &n) in cost.iter().enumerate().take(SNOW) {
         left += take(t, n);

@@ -147,6 +147,10 @@ pub mod dur {
     /// next. When that player has left the game it ends as their turn would have begun (CR 800.4m).
     pub const END_OF_COMBAT_OF: u8 = 15;
 
+    /// Until the record's controller pays for its end (CR 116.2c, 611.2a): a special action ends it, no check
+    /// does while its one object is there. The cost is the program's, by the record's routine and part.
+    pub const UNTIL_PAID: u8 = 19;
+
     /// The name of the combat phase numbered `phase` (from 1) of turn `turn`, in which `seat` is active.
     pub const fn combat_phase(seat: u8, phase: u8, turn: u32) -> u32 {
         seat as u32 | (phase as u32) << 8 | turn << 16

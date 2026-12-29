@@ -784,6 +784,9 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
     let Some(event) = field(a, "event").str() else {
         return Ok(None);
     };
+    if let Some(deed) = deed_of(event) {
+        return Ok(Some(TriggerEvent::Does(deed, crime_players(a)?)));
+    }
     Ok(Some(match event {
         // CR 603.9, 603.10f: "whenever a player loses the game".
         "LosesGame" => {
@@ -799,23 +802,6 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         // CR 701.22d, 701.25d: "whenever you scry", "whenever you surveil".
         "Scries" => TriggerEvent::Scries(crime_players(a)?),
         "Surveils" => TriggerEvent::Surveils(crime_players(a)?),
-        // CR 701.54d, 701.34a, 309.7: who is tempted, proliferates or completes a dungeon.
-        "RingTempts" => TriggerEvent::Does(PlayerDeed::RingTempts, crime_players(a)?),
-        "Proliferates" => TriggerEvent::Does(PlayerDeed::Proliferates, crime_players(a)?),
-        // CR 701.24e: "whenever a player shuffles their library".
-        "Shuffles" => TriggerEvent::Does(PlayerDeed::Shuffles, crime_players(a)?),
-        // CR 705.2: "whenever you win a coin flip".
-        "WinsCoinFlip" => TriggerEvent::Does(PlayerDeed::WinsFlip, crime_players(a)?),
-        // CR 706.1: "whenever you roll one or more dice", once for each instruction to roll.
-        "RollsDice" => TriggerEvent::Does(PlayerDeed::RollsDice, crime_players(a)?),
-        "SearchesLibrary" => TriggerEvent::Does(PlayerDeed::SearchesLibrary, crime_players(a)?),
-        "Discovers" => TriggerEvent::Does(PlayerDeed::Discovers, crime_players(a)?),
-        "Investigates" => TriggerEvent::Does(PlayerDeed::Investigates, crime_players(a)?),
-        "WinsClash" => TriggerEvent::Does(PlayerDeed::WinsClash, crime_players(a)?),
-        "GivesGift" => TriggerEvent::Does(PlayerDeed::GivesGift, crime_players(a)?),
-        "ChoosesRingBearer" => TriggerEvent::Does(PlayerDeed::ChoosesRingBearer, crime_players(a)?),
-        "BecomesMonarch" => TriggerEvent::Does(PlayerDeed::BecomesMonarch, crime_players(a)?),
-        "CompletesDungeon" => TriggerEvent::Does(PlayerDeed::CompletesDungeon, crime_players(a)?),
         // CR 701.21a: "whenever you sacrifice a permanent"; its objects are what that must be.
         "Sacrifices" => TriggerEvent::Sacrifices {
             players: players()?,
@@ -877,6 +863,32 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         },
         _ => return Ok(None),
     }))
+}
+
+/// What a player does of their own that `event` names, with no object (`crime_players` says who).
+fn deed_of(event: &str) -> Option<PlayerDeed> {
+    Some(match event {
+        // CR 701.54d, 701.34a, 309.7: who is tempted, proliferates or completes a dungeon.
+        "RingTempts" => PlayerDeed::RingTempts,
+        "Proliferates" => PlayerDeed::Proliferates,
+        // CR 701.24e: "whenever a player shuffles their library".
+        "Shuffles" => PlayerDeed::Shuffles,
+        // CR 705.2: "whenever you win a coin flip".
+        "WinsCoinFlip" => PlayerDeed::WinsFlip,
+        // CR 706.1: "whenever you roll one or more dice", once for each instruction to roll.
+        "RollsDice" => PlayerDeed::RollsDice,
+        "SearchesLibrary" => PlayerDeed::SearchesLibrary,
+        "Discovers" => PlayerDeed::Discovers,
+        "Investigates" => PlayerDeed::Investigates,
+        // CR 701.59a: "whenever you collect evidence", for an instruction or a cost.
+        "CollectsEvidence" => PlayerDeed::CollectsEvidence,
+        "WinsClash" => PlayerDeed::WinsClash,
+        "GivesGift" => PlayerDeed::GivesGift,
+        "ChoosesRingBearer" => PlayerDeed::ChoosesRingBearer,
+        "BecomesMonarch" => PlayerDeed::BecomesMonarch,
+        "CompletesDungeon" => PlayerDeed::CompletesDungeon,
+        _ => return None,
+    })
 }
 
 /// `players` casting one of `spells` (CR 601.2i). The chosen player and the player the source is

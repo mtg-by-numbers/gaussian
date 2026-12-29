@@ -108,7 +108,7 @@ pub(crate) fn ability_row(
                 legs.extend(parts::helpers(part)?);
             }
             CostPart::Tap => tap = true,
-            CostPart::ManaChange { .. } => {}
+            CostPart::ManaChange { .. } | CostPart::LeastX(_) => {}
             other => legs.push(parts::leg_among(other, &cost.parts, st)?),
         }
     }
@@ -118,6 +118,7 @@ pub(crate) fn ability_row(
         None => {}
     }
     use_limits(limits, &mut legs);
+    parts::least_x(&cost.parts, &mut legs)?;
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
@@ -148,7 +149,7 @@ pub(crate) fn ability_row(
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
     let c = paid::object_read(c, !mana && paid, (&mut legs, cost, body, st))?;
     count_uses(&c.ops, &mut legs)?;
-    legs.extend(parts::mana_changes(cost, &c.numbers));
+    legs.extend(parts::mana_changes(cost, &c.numbers)?);
     parts::check_mana_limits(&legs, mana, limits)?;
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).

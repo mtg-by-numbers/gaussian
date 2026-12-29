@@ -383,12 +383,25 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromExile { .. } => (31, exile_terms(c), 0, None),
         Change::LookFaceDown => (32, 0, 0, None),
         Change::CantHaveKeyword(k) => (33, 0, 0, Some(k.clone())),
-        Change::CastEnters { tapped, finality } => {
-            (34, i32::from(*tapped), i32::from(*finality), None)
-        }
+        Change::CastEnters { .. } => (34, enters_terms(c), 0, None),
         // The set and the list hold no bits in the key, as the filters above.
         Change::GainKeywordsOf(_) => (35, 0, 0, None),
     }
+}
+
+/// The terms of a [`Change::CastEnters`] as bits, in the order tapped, with a finality counter, exiled.
+fn enters_terms(c: &Change) -> i32 {
+    let Change::CastEnters {
+        tapped,
+        finality,
+        exiled,
+    } = c
+    else {
+        return 0;
+    };
+    [*tapped, *finality, *exiled]
+        .iter()
+        .fold(0, |n, b| n << 1 | i32::from(*b))
 }
 
 /// The terms of a [`Change::PlayFromExile`] as bits; its cards hold none, as the filters of [`key`].

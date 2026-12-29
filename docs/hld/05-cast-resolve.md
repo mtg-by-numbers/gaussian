@@ -112,7 +112,7 @@ the mana part (601.2h).
 | Legality across decisions | A per-seat listing memo (`cast_cand`) and a per-seat `Supply` (`mana_potential`), each keyed by the sum of facet generations and one timing bit, rebuilt whole on a miss | Per-candidate verdicts re-tested by dirty source (the first design: 32-byte entries with a verdict and a timing column); no cache | Exact by construction: the key covers every facet the listing may read; no dirty bit held, so the refresh rows pay nothing; fits the reserved bytes (D-IL1). CR 117.3, 601.2, 602.2 |
 | Dead ends | An option is offered only if a completion stays feasible. The store's fixed size counts too: while no object slot is free, a priority list leaves out every activated ability, which would become an object on the stack (602.2a); mana abilities (605.3b), casts (the card keeps its slot) and passing need none and stay, so the game goes on. Each such listing is counted (`mutant::limit`, `R-CAP-1a`), never silent (#6931). The undo buffer's size counts as well: a payment window short of room for the rest of the payment leaves out a mana ability that nothing but mana limits, counts it, and still lists every other source and the way to pay or to take the cast back (`activate::room`, 01 "Failure modes", #6666) | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
-| Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 spell subtypes) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
+| Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 rows of `Program::mana_only`) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
 | Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); the matching takes them as unit attributes | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
 | Coupled non-mana costs | Convoke and improvise candidates that are also mana sources become one `Multi` bucket of exclusive alternatives; fixed `leg::LIFE` mana abilities count in the potential within the seat's life total (CR 119.4, 119.8), battlefield-sacrifice (`leg::SACRIFICE`, `leg::SACRIFICE_OTHER`), tap-untapped (`leg::TAP_UNTAPPED`), graveyard-exile (`spell_legs::EXILE_FROM_GRAVEYARD`), and hand discard or exile (`leg::DISCARD`, `spell_legs::EXILE_FROM_HAND`, one card kept back for the spell, CR 601.2a) mana abilities count per qualifying object via `potential::legs` (at most once per object, excluding counted `{T}` mana sources from tap helpers, one counted for its own "`{T}`, sacrifice this" mana among them, and claimed graveyard cards from delve, CR 118.10, 302.6, 406.2, 702.66a); the cast listing keeps the permanents a required additional sacrifice takes out of every mana ability that would sacrifice them, while their `{T}` mana abilities still count, the sacrifice being paid after the mana, and a total that supply does not pay is asked again with the same permanents kept and each permanent a tap leg looked at choosing otherwise; a choice of a sacrifice or mana is judged so for the sacrifice and, failing that, for the mana with nothing kept (`cast::required_cost`, CR 601.2b, 601.2g, 601.2h, 118.3, 118.10), while variable life or remaining chosen-object costs stay out (no exact layer, retired 12-02) | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, one permanent is sacrificed at most once, one graveyard card is exiled at most once, and life paid by every leg together is bounded by the life total (118.10, 119.4). CR 118.10, 119.4, 302.6, 406.2, 702.51a, 702.66a, 702.126a |
 | Target-dependent costs | The listing prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
@@ -820,14 +820,22 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   are structural, six bits (`gx-compile` `routine::mana::class`): the spells the
   mana may cast in bits 3 to 5 and the abilities it may activate in bits 0 to
   2, each one of eight card-type groups (none, any, creature, artifact,
-  planeswalker, instant or sorcery, non-creature, land). Class `64 + k` is the
-  spell subtype at index `k` of `Program::mana_subtypes` (at most 64, a lone
-  "spend this mana only to cast an Angel spell"), never an ability. A
-  payment's `admit` mask (`control/admit.rs`, a `u128`) holds the classes
-  whose group admits the spell's printed card types or the ability source's
-  current ones, and the subtype classes of the spell's printed face; the
-  matching already refuses a unit whose class bit is clear, so the listing
-  (`admit::listing`) and the frame (`admit::admit`) agree. With
+  planeswalker, instant or sorcery, non-creature, land). Class `64 + k` is row
+  `k` of the program's table `Program::mana_only` (`gx-prog::mana_only`, at most
+  64 rows): one filter of the spells it pays, one of the sources whose abilities
+  it pays, whether those may be off the battlefield, and the costs that are of
+  neither (CR 118.12, 116.2, 508.1h). A prohibition is the same row read from
+  the other side: every spell but those it names, every ability, every other
+  cost. Any filter the engine reads is a class, so a union, a supertype, a mana
+  value, an owner and the zone a spell is cast from are no cases of their own.
+  A payment's `admit` mask (a `u128`) holds the classes that pay for it, and one
+  judge fills it (`control/admit/masks.rs`: `mask_of` for a spell, `source_mask`
+  for an ability, `cost_mask` for any other cost), which the listing
+  (`admit::listing`, `admit::spell_to_be`), the frame (`admit::admit`) and a
+  harness all ask. A spell is read as it is on the stack, or as it would be
+  there (CR 601.3e, 613.1), with the flashback it was given when it is cast for that
+  (CR 702.34a); a source as it is now; the
+  matching already refuses a unit whose class bit is clear. With
   `Program::has_restricted_mana` false the mask is 0 after one flag. Mana
   that is restricted empties with the step as any mana (CR 106.4).
 - **Activations.** A non-mana ability is listed when the pool pays its
@@ -1867,7 +1875,9 @@ its symbols owe; the search says whether that can be paid, with the symbols stil
 some way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact
 and nothing is asked. How a symbol of an activated ability is paid is asked the same way, each time
 (`activate::flex`; CR 602.2b), and so is the highest X of one, where the count is not exact
-(`xcost::pays_begun`; CR 107.3a, 601.2b). Where the search ends at a limit or cannot hold the play, the
+(`xcost::pays_begun`; CR 107.3a, 601.2b). An ability whose X can't be 0 is listed only where its least X can
+be paid (`xcost::least`, `xcost::pays_least`), and one whose cost asks about its target only where some
+target's total can (`activate::targets::priced`; CR 601.2c, 601.2f). Where the search ends at a limit or cannot hold the play, the
 older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 
 - **A cost paid from two zones.** Craft exiles permanents or graveyard cards, some of each if need be (CR
@@ -2318,6 +2328,19 @@ what the card prints: one offer at its mana cost, or one for each half of a spli
 cost and timing (CR 709.3a). The cast carries mode 27, so it is exiled as it leaves the stack and goes on
 if what gave the ability is gone. "A card with flashback" counts it (`chars::fill_family`). A program that
 gives none answers from one bit.
+
+Retrace, jump-start and a permission at the card's own cost can be given too (CR 702.81a, 702.133a, 601.3).
+They leave the cost to the card, so each face the card is cast as from a hand is offered, at any cost of that
+face (`given::ways`, face nibbles 7 to 10 under `YARD` for the faces 1 and 2; nibble 14 under `FACE_DOWN` is a face-down cast with retrace, CR 702.37c). A retrace cast is marked in the
+frame's `ability` word (`price::RETRACED`) and not by the cast-as mode, which stays the half's, inset's or
+prototype's. The card discarded is a second part of the cost beside the face's own (`costs::own_legs`): of the
+two, a part of the hand that fewer cards can pay comes first (`costs::own_first`), and one card pays for one part
+(`given::both_paid`): a cost of the card's own, a buyback for example, is offered only if a card is left (CR 118.3).
+
+For a face-down cast the question is what the card would be given once it is turned face down, a 2/2 creature card
+with no name and no subtypes (CR 601.3e, 702.37c): `given::given_down` asks a walk of the layers that commits
+nothing (`chars::face_down_given`). So a land card with morph has the retrace that nonland cards are given, and a
+card has none that its own creature type is given.
 
 ![Graveyard cast listing: records or a live mark gate the walk; three permissions produce CAST codes.](img/05-graveyard-casts.svg)
 
@@ -3083,7 +3106,7 @@ kind.
   from `COSTS` on, holds the spliced card being paid (every leg after `PAY`,
   601.2g); each leg is paid by the
   pick `costs::answer` already makes, the cast's own leg after the spliced
-  cards'.
+  cards', and last a second one of its own (index 15 is the first of the two).
 - **Rollback (CR 734, 601.2e, 601.2h).** `Reveal`, `LinkSet`, `Designate` and
   `StackWord` all emit inside the cast's undo mark ([D6](00-decisions.md)), so
   an abandoned or illegal cast rolls back the reveal, splice marks, `spliced`
@@ -3603,7 +3626,10 @@ codes, with a count per segment, and is read in their place:
 - Pass, lands and special actions stay outside: they are cheap and read the
   land count of the turn.
 - **A second copy in one listing.** A card's later copy reuses the earlier copy's
-  payability answer. It reuses the target answer too when every target of the spell
+  payability answer, but in a program whose restricted mana may pay for one copy
+  and not for another: a row that reads the zone, the owner, a commander or a
+  keyword that may be given (`Program::mana_tells_copies_apart`), or an effect that
+  reaches cards of one zone (CR 106.6, 611.3a). It reuses the target answer too when every target of the spell
   is a player chosen by a filter that reads neither X nor another target (CR
   601.2c): no candidate then depends on the slot cast from
   (`candidates::seats_only`). Any spell with an object target, a mode or a

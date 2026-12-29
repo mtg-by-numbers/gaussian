@@ -6,6 +6,7 @@ use super::super::verbs::{Answer, Kind};
 use super::super::{Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, ExtFact, Verb};
 use gx_core::legal::{class, code};
+use gx_state::event::emit::cast_as;
 use gx_prog::op::Opcode;
 use crate::run::Refusal;
 use gx_state::store::ObjRef;
@@ -75,6 +76,18 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         "grave-other-1" => return Some((GRAVE_TYPE, 5)),
         "grave-other-2" => return Some((GRAVE_TYPE, 6)),
         "grave-other-3" => return Some((GRAVE_TYPE, 7)),
+        // CR 702.81a, 702.133a, 709.3: as the card's face 1, a left half or the other face of a card, or
+        // its face 2 (`gx_core::control::cast::origin::{retrace, jumpstart}::OTHER`).
+        // CR 601.3: by a permission of the card's own, at its own cost
+        // (`gx_core::control::cast::origin::yard`).
+        "yard" => return Some((YARD, 0)),
+        // CR 702.37c, 702.168a: face down by the same, and with retrace.
+        "yard-face-down" => return Some((cast_as::FACE_DOWN, 0)),
+        "retrace-face-down" => return Some((cast_as::FACE_DOWN, 14)),
+        "retrace-left" | "retrace-other" => return Some((YARD, 7)),
+        "retrace-right" => return Some((YARD, 8)),
+        "jump-start-left" => return Some((YARD, 9)),
+        "jump-start-right" => return Some((YARD, 10)),
         _ => {}
     }
     // CR 709.3, 716.3, 712.8b, 702.102a: the same as another face, by its place among the card's

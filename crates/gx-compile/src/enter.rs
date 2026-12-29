@@ -39,7 +39,7 @@ use gx_prog::spell::{Cond, cond};
 
 mod grant_row;
 use grant_row::compile_grant;
-mod spell_fact;
+pub(crate) mod spell_fact;
 use gx_prog::enter::{Price, counted as counts};
 use spell_fact::spell_fact;
 

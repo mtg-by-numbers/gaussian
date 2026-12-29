@@ -1,0 +1,69 @@
+# CR 601.2c, 601.2f, 602.2b: {2} is {1} for a creature with power 3 or less. With one land the ability is offered, and its target can be the bear or the
+# guard itself, not the wurm, whose total can't be paid. With two lands it can be the wurm.
+scenario a-real-guard-pays-less-to-tap-a-small-creature
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activated-ability cost target oracle multiplayer
+def "Raft Guard" oracle 60754d4b-2add-4928-8d30-8ce9c0f54f91
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Raft Guard" as @r
+card p1 battlefield "Raft Guard" as @r2
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Wood Wurm" as @wurm
+card p1 battlefield "Blue Isle" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r
+
+[expect]
+offered target @bear
+offered target @r
+offered target @wurm
+
+[actions]
+p1 choose target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @wurm
+offered activate @r2 0
+
+[actions]
+p1 activate @r2
+
+[expect]
+offered target @bear
+offered target @r
+not-offered target @wurm
+
+[actions]
+p1 choose target @bear
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bear
+decision p1 priority main1

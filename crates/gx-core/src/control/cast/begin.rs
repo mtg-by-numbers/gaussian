@@ -104,9 +104,11 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (face, cast_as) = super::origin::exile_permit::begin(face, cast_as);
     // CR 723.3c: the copy of a prepared permanent's prepare spell, cast from exile.
     let (face, cast_as) = super::origin::prepared::begin(face, cast_as);
-    // CR 702.81a: a retrace cast (face nibble 1 under the yard mode).
-    let (face, cast_as) = super::origin::retrace::begin(face, cast_as);
-    // CR 702.133a: a jump-start cast (face nibble 2 under the yard mode).
+    // CR 702.81a: a retrace cast (face nibbles 1, 7 and 8 under the yard mode).
+    let (face, cast_as, retraced) =
+        super::origin::retrace::begin(cx.env.derive.prog, cx.g, (slot, face, cast_as));
+    let price = price | retraced;
+    // CR 702.133a: a jump-start cast (face nibbles 2, 9 and 10 under the yard mode).
     let (face, cast_as) = super::origin::jumpstart::begin(face, cast_as);
     // CR 702.138a: an escape cast (face nibble 3 under the yard mode).
     let (face, cast_as) = super::origin::escape::begin(face, cast_as);

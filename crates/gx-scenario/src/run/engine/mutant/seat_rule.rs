@@ -73,6 +73,22 @@ group! {
     PlayerProtectionUnread,
     /// The program says that no card enchants a player (CR 702.16c).
     PlayerAuraFlagOff,
+    /// Mana that a rule turns into another type as a step ends is lost all the same (CR 500.5).
+    UnspentManaDoesNotChange,
+    /// Mana that becomes another type may be spent on anything (CR 106.6).
+    ChangedManaLosesItsRestriction,
+    /// A rule about the spells a player casts holds for a copy too (CR 707.10).
+    CopiedSpellCountsAsCast,
+    /// Damage that doesn't cause a loss of life takes the life (CR 120.3a).
+    HarmlessDamageTakesLife,
+    /// A spell that a permit exiles goes to the graveyard (CR 614.6).
+    LimitedPermitExilesNothing,
+    /// Rad counters take life from a player who gains it instead (CR 122.1i).
+    RadiationAlwaysTakesLife,
+    /// No rule adds a card to a surveil (CR 701.25b).
+    SurveilBonusUnread,
+    /// One rule adds cards to a surveil, however many there are (CR 701.25b).
+    SurveilBonusCountsOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -123,6 +139,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlayerShroudUnread, "player-shroud-unread"),
     (M::PlayerProtectionUnread, "player-protection-unread"),
     (M::PlayerAuraFlagOff, "player-aura-flag-off"),
+(M::UnspentManaDoesNotChange, "unspent-mana-does-not-change"),
+(M::ChangedManaLosesItsRestriction, "changed-mana-loses-its-restriction"),
+(M::CopiedSpellCountsAsCast, "copied-spell-counts-as-cast"),
+(M::HarmlessDamageTakesLife, "harmless-damage-takes-life"),
+(M::LimitedPermitExilesNothing, "limited-permit-exiles-nothing"),
+(M::RadiationAlwaysTakesLife, "radiation-always-takes-life"),
+(M::SurveilBonusUnread, "surveil-bonus-unread"),
+(M::SurveilBonusCountsOnce, "surveil-bonus-counts-once"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -135,6 +159,8 @@ const ANY_SPELL: &str =
 const COMBAT_INSTANTS: &str =
     "a-real-ban-during-combat-stops-instants-and-abilities-but-no-creature-spell";
 const LEGENDS_A_TURN: &str = "a-real-legend-rule-spares-the-permanents-of-a-player-for-a-turn";
+const FLASH: &str = "a-real-flash-spell-of-its-controller-costs-less-and-cant-be-countered";
+const FIVE: &str = "a-real-spell-of-mana-value-five-with-its-x-cant-be-countered";
 const LEGENDS: &str = "a-real-legend-rule-spares-the-permanents-of-the-player-who-says-so";
 const TOKENS: &str =
     "a-real-token-the-legend-rule-passes-over-is-not-counted-with-the-card-it-copies";
@@ -195,7 +221,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ObjectRuleUnread,
         &["101.2", "704.5j"],
-        &[SPELL, ANY_SPELL, LEGENDS, TOKENS, LEGENDS_A_TURN],
+        &[SPELL, ANY_SPELL, LEGENDS, TOKENS, LEGENDS_A_TURN, FLASH, FIVE],
     ),
     (
         M::ObjectRuleIsItsObjects,
@@ -392,6 +418,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.16c"],
         &["a-real-player-with-protection-from-everything-sheds-a-curse"],
     ),
+(M::UnspentManaDoesNotChange, &["500.5"], &["a-real-artifact-keeps-unspent-mana-as-colourless-from-step-to-step", "a-real-idol-keeps-mana-and-a-hand-of-any-size"]),
+(M::ChangedManaLosesItsRestriction, &["106.6"], &["a-real-restriction-stays-with-unspent-mana-that-changes"]),
+(M::CopiedSpellCountsAsCast, &["101.2"], &["a-real-copy-of-a-spell-that-cant-be-countered-was-not-cast-and-is-countered"]),
+(M::HarmlessDamageTakesLife, &["120.3b", "118.3b"], &["a-real-monarchs-life-stays-what-it-was-through-damage", "a-real-monarch-pays-and-loses-life-though-damage-takes-none"]),
+(M::LimitedPermitExilesNothing, &["406.1", "701.6a"], &["a-real-mage-casts-one-spell-from-the-graveyard-in-each-own-turn", "a-real-countered-spell-that-a-mage-cast-from-the-graveyard-is-exiled"]),
+(M::RadiationAlwaysTakesLife, &["122.1i"], &["a-real-giant-gains-life-from-its-players-radiation"]),
+(M::SurveilBonusUnread, &["701.25b"], &["a-real-enchantment-shows-two-more-cards-each-time-its-player-surveils"]),
+(M::SurveilBonusCountsOnce, &["701.25b"], &["two-real-enchantments-each-add-two-cards-to-a-surveil-but-none-to-surveil-zero"]),
 ];
 
 /// The module each engine point breaks.
@@ -448,4 +482,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlayerShroudUnread, "gx-core::control::player_rules"),
     (M::PlayerProtectionUnread, "gx-core::control::player_rules"),
     (M::PlayerAuraFlagOff, "gx-view::sba_cand"),
+(M::UnspentManaDoesNotChange, "gx-core::control::step"),
+(M::ChangedManaLosesItsRestriction, "gx-core::control::step"),
+(M::CopiedSpellCountsAsCast, "gx-core::control::player_rules"),
+(M::HarmlessDamageTakesLife, "gx-core::replace"),
+(M::LimitedPermitExilesNothing, "gx-core::control::cast::price"),
+(M::RadiationAlwaysTakesLife, "gx-core::control::rad"),
+(M::SurveilBonusUnread, "gx-core::exec::library::scry"),
+(M::SurveilBonusCountsOnce, "gx-core::exec::library::scry"),
 ];

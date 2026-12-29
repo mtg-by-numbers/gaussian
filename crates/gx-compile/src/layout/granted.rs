@@ -160,38 +160,47 @@ fn grant_equip(
     Ok(vec![Op::GrantActivated(k)])
 }
 
-/// Grants flashback at the card's own mana cost (CR 702.34a, 613.1f): a static ability that is
-/// only a way to cast its card. The spell keeps nothing of the ability, so a cost written in
-/// it could not be read once the card is on the stack: refused.
-fn grant_flashback(
-    c: &gx_ir::casting::FlashCost,
-    list: &mut Vec<Granted>,
-) -> Result<Vec<Op>, Refusal> {
-    if !matches!(c, gx_ir::casting::FlashCost::Printed) {
-        return Err("engine:granted flashback cost".into());
-    }
-    let row = crate::statics::StaticRow {
-        casting: Some(gx_prog::casting::Casting {
-            flags: gx_prog::casting::flag::FLASHBACK | gx_prog::casting::flag::PRINTED,
-            ..Default::default()
-        }),
+/// The ways to cast a card that may be given to it (CR 613.1f): flashback at its own mana cost (CR 702.34a),
+/// retrace (702.81a), jump-start (702.133a), or its own mana cost from its owner's graveyard (601.3). `None`
+/// for any other. The spell keeps nothing of the ability, so a cost written in it could not be read once the
+/// card is on the stack: refused.
+fn way(c: &Casting) -> Option<Result<gx_prog::casting::Casting, Refusal>> {
+    use gx_prog::casting::flag;
+    let by = |flags| gx_prog::casting::Casting {
+        flags,
         ..Default::default()
     };
-    let k = list
-        .iter()
-        .filter(|g| matches!(g.row, Kind::Static(_)))
-        .count();
-    let k = u8::try_from(k).map_err(|_| "engine:granted statics")?;
-    list.push(Granted {
-        row: Kind::Static(Box::new(row)),
-        effects: Table::new(),
-        tokens: Vec::new(),
-    });
-    Ok(vec![Op::GrantStatic(k)])
+    Some(match c {
+        Casting::Flashback(gx_ir::casting::FlashCost::Printed) => {
+            Ok(by(flag::FLASHBACK | flag::PRINTED))
+        }
+        Casting::Flashback(_) => Err("engine:granted flashback cost".into()),
+        Casting::Retrace => Ok(by(flag::RETRACE)),
+        Casting::JumpStart => Ok(by(flag::JUMP_START)),
+        Casting::OwnFrom(gx_ir::filter::Zone::Graveyard, more) if more.parts.is_empty() => {
+            Ok(gx_prog::casting::Casting {
+                yard_own: true,
+                ..Default::default()
+            })
+        }
+        _ => return None,
+    })
+}
+
+/// Grants `casting`: a static ability that is only a way to cast its card.
+fn grant_way(
+    casting: gx_prog::casting::Casting,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    let row = crate::statics::StaticRow {
+        casting: Some(casting),
+        ..Default::default()
+    };
+    Ok(vec![Op::GrantStatic(push_static(row, list)?)])
 }
 
 /// A granted keyword ability with a row of its own: annihilator, myriad,
-/// encore, unearth and flashback at the grantee's own mana cost, and equip; `None` for any other.
+/// encore, unearth, a way to cast the card ([`way`]) and equip; `None` for any other.
 fn grant_keyword(
     a: &Ability,
     st: &Subtypes,
@@ -223,10 +232,7 @@ fn grant_keyword(
             target,
             once_each_turn,
         }) => Some(grant_equip(cost, Some(target), *once_each_turn, st, list)),
-        Ability::Casting(c) => match &**c {
-            Casting::Flashback(c) => Some(grant_flashback(c, list)),
-            _ => None,
-        },
+        Ability::Casting(c) => way(c).map(|c| grant_way(c?, list)),
         _ => None,
     }
 }

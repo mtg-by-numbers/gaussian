@@ -1,0 +1,42 @@
+# Ward with evidence 4 (Oracle id 35b3ae1c-4116-49b0-89a9-7332fe9bbff0): the opponent could exile a
+# card of mana value 5 and does not. The spell is countered and the card stays in the graveyard.
+scenario a-real-ward-that-asks-for-evidence-counters-a-spell-whose-caster-keeps-the-cards
+cites 701.59a 702.21a
+source cr-rule 701.59a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 35b3ae1c-4116-49b0-89a9-7332fe9bbff0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @hero
+card p2 hand "Dark Removal" as @kill
+card p2 graveyard "Grey Howler" as @five
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @kill target @hero
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+zone @kill graveyard
+zone @hero battlefield
+zone @five graveyard

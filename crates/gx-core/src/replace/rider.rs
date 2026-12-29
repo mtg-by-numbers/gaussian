@@ -227,7 +227,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         return madness(g, ch, rows, at, e);
     }
     if e.qualifier == qual::MILLED {
-        return crate::control::rad::recount(g, prog, rows, at);
+        return crate::control::rad::recount((g, prog, ch), rows, at);
     }
     if super::then_from::is_from(e.routine) {
         return super::then_from::after(g, prog, ch, rows, at, e);

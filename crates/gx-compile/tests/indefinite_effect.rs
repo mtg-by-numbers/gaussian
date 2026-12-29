@@ -80,6 +80,8 @@ fn code(d: Duration) -> u16 {
         Duration::WhileYouControlTappedSource => 14,
         // `ce::dur::END_OF_COMBAT_OF` (CR 611.2a, 511.3).
         Duration::EndOfItsNextCombat => 15,
+        // `ce::dur::UNTIL_PAID` (CR 116.2c, 611.2a).
+        Duration::UntilPaid(_) => 19,
         // `ce::dur::UNTIL_STEP` (CR 611.2a), the end step's code 10 above it.
         Duration::UntilNextEndStep => 2 | 10 << 8,
     }

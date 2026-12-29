@@ -347,6 +347,9 @@ fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !paid || !modes || !has_part(rec) {
         return Ok(paid && modes);
     }
+    if !origin::given::room(cx, p.f, (o, seat), &rec.alt)? {
+        return Ok(false);
+    }
     // One optional cost of a face has such a part (`gx-compile::casting::kick`).
     let i = (0..2).find(|&i| at(cx.g, cx.env.derive.prog, o.slot, i).is_some_and(|r| has_part(&r)));
     let chosen = casting::kick::bit(i.unwrap_or(0));

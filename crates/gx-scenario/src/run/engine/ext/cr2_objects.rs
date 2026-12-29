@@ -140,8 +140,8 @@ fn observe_playable<G: Layout>(g: &mut Game<G>, want: bool, args: &[Arg]) -> Obs
         [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
             g.playable(h, land::action::PLOT as u8, want)
         }
-        [Arg::Handle(h), Arg::Word(w)] if unlock(w).is_some() => {
-            g.playable(h, unlock(w).unwrap_or(0) as u8, want)
+        [Arg::Handle(h), Arg::Word(w)] if on_field(w).is_some() => {
+            g.playable(h, on_field(w).unwrap_or(0) as u8, want)
         }
         [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
             g.playable(h, land::action::TURN_FACE_UP_BY_MANA as u8, want)
@@ -264,11 +264,13 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     Some(play(g, a))
 }
 
-/// The special-action kind of the word `unlock-left` or `unlock-right`.
-fn unlock(w: &str) -> Option<u32> {
+/// The special-action kind of a word for an action on a permanent: `unlock-left`, `unlock-right` or
+/// `end-effect` (CR 116.2m, 116.2c).
+fn on_field(w: &str) -> Option<u32> {
     match w {
         "unlock-left" => Some(land::action::UNLOCK_LEFT),
         "unlock-right" => Some(land::action::UNLOCK_RIGHT),
+        "end-effect" => Some(land::action::END_EFFECT),
         _ => None,
     }
 }
@@ -314,8 +316,8 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
             return turn_up(g, h, land::action::PLOT);
         }
         // CR 116.2m, 709.5e: `play @h unlock-left|unlock-right` pays a Room's locked half.
-        [Arg::Handle(h), Arg::Word(w)] if unlock(w).is_some() => {
-            return turn_up(g, h, unlock(w).unwrap_or(0));
+        [Arg::Handle(h), Arg::Word(w)] if on_field(w).is_some() => {
+            return turn_up(g, h, on_field(w).unwrap_or(0));
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
         // The front is `PLAY_LAND`, the back `PLAY_BACK`.

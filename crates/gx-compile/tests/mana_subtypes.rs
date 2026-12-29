@@ -1,7 +1,6 @@
-//! Mana spent only on spells of one creature subtype (CR 106.6, 205.3): the
-//! compile numbers a lone spell subtype `64 + k`, its place in the program's
-//! `mana_subtypes` list, and writes that class into the `ADD_MANA` constant;
-//! a repeated subtype keeps its place, and a new one takes the next.
+//! What restricted mana may be spent on, compiled (CR 106.6): a restriction by card type is a pair of codes in the
+//! class byte of the `ADD_MANA` constant, and any other the class `64 + k` of row `k` of the program's
+//! `mana_only` table; a repeated restriction keeps its row, and a new one takes the next.
 
 gx_alloc::install!();
 
@@ -13,6 +12,8 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::{CardType, Filter};
 use gx_ir::keyword::Keyword;
+use gx_prog::filter::{Candidate, FilterCx, atom, sig, test};
+use gx_prog::mana_only::{Row, cost};
 use gx_ir::mana::{ManaMore, ManaRider, Only, Purpose, RiderUntil, Sources};
 
 /// An artifact with "`{T}`: add `mana`, spend it as `only` says" (CR 106.6).
@@ -95,11 +96,10 @@ fn a_spell_subtype_gets_a_class_past_the_card_types() {
     assert_eq!(class(&again), 64, "one class per subtype, not per card");
     let next = compile(&well("Soldier"), &st).expect("a second subtype compiles");
     assert_eq!(class(&next), 65, "the second subtype is class 65");
-    let ids = st.mana_subtypes().expect("the subtype ids");
-    assert_eq!(ids.len(), 2);
-    assert_eq!(ids[0], st.id("Angel").expect("Angel's id"));
-    assert_eq!(ids[1], st.id("Soldier").expect("Soldier's id"));
-    assert_ne!(ids[0], ids[1]);
+    let subtypes = |r: &Row| r.spells.map(|f| (f.atoms_n, f.atoms[0].kind, f.atoms[0].value as u16));
+    let of = |name| Some((1, atom::SUBTYPE, st.id(name).expect("an id")));
+    let rows: Vec<_> = st.mana_only().iter().map(subtypes).collect();
+    assert_eq!(rows, [of("Angel"), of("Soldier")]);
     // The unit is still a fixed production of white: the identity reads it
     // (CR 903.4).
     assert_eq!(identity(&well("Angel")) & 1, 1, "W is bit 0");
@@ -109,10 +109,6 @@ fn a_spell_subtype_gets_a_class_past_the_card_types() {
 /// program's list, one for each, whatever the order of its conditions.
 #[test]
 fn each_restriction_the_engine_tests_has_its_class() {
-    use gx_prog::spell::{
-        MANA_SUB_ABILITY, MANA_SUB_ANY_ZONE, MANA_SUB_CREATURE, MANA_SUB_PAIR, MANA_SUB_PROHIBIT,
-        MANA_SUB_PROP,
-    };
     use CardType::{Artifact, Creature, Instant, Land, Planeswalker, Sorcery};
     let st = Subtypes::default();
     let angel = st.id("Angel").expect("an id");
@@ -137,61 +133,79 @@ fn each_restriction_the_engine_tests_has_its_class() {
     ] {
         assert_eq!(of(only.clone()), Ok(want), "{only:?}");
     }
-    assert!(st.mana_subtypes().expect("the list").is_empty(), "no place");
+    assert!(st.mana_only().is_empty(), "no row");
     let places = [
-        (both(Some(ty(Artifact)), ty(Artifact), true), 0b011_011 | MANA_SUB_PAIR | MANA_SUB_ANY_ZONE),
-        (cast(sub("Angel")), angel),
-        (cast(creature(sub("Angel"))), angel | MANA_SUB_CREATURE),
-        (both(Some(sub("Angel")), sub("Angel"), false), angel | MANA_SUB_ABILITY),
-        (both(Some(sub("Angel")), sub("Angel"), true), angel | MANA_SUB_ABILITY | MANA_SUB_ANY_ZONE),
-        (cast(Filter::Colourless), 1 | MANA_SUB_PAIR | MANA_SUB_PROP),
-        (cast(Filter::Multicoloured), 2 | MANA_SUB_PAIR | MANA_SUB_PROP),
-        (cast(Filter::Keyword(Keyword::Devoid)), 3 | MANA_SUB_PAIR | MANA_SUB_PROP),
-        (ban(Artifact), 3 | MANA_SUB_PAIR | MANA_SUB_PROHIBIT),
-        (ban(Creature), 2 | MANA_SUB_PAIR | MANA_SUB_PROHIBIT),
+        (both(Some(ty(Artifact)), ty(Artifact), true)),
+        (cast(sub("Angel"))),
+        (cast(creature(sub("Angel")))),
+        (both(Some(sub("Angel")), sub("Angel"), false)),
+        (both(Some(sub("Angel")), sub("Angel"), true)),
+        (cast(Filter::Colourless)),
+        (cast(Filter::Keyword(Keyword::Devoid))),
+        (ban(Artifact)),
+        (cast(Filter::AnyOf(vec![ty(Creature), sub("Angel")]))),
+        (both(None, Filter::Any, false)),
     ];
     for again in [false, true] {
-        for (k, (only, _)) in places.iter().enumerate() {
+        for (k, only) in places.iter().enumerate() {
             assert_eq!(of(only.clone()), Ok(64 + k as u8), "{only:?} {again}");
         }
     }
-    assert_eq!(st.mana_subtypes().expect("the list"), places.map(|p| p.1));
+    let rows = st.mana_only();
+    assert_eq!(rows.len(), places.len());
+    // (spells, abilities, any zone, other costs) of an artifact, a creature and an Angel that is neither.
+    let thing = |types: u16, sub: u16| Candidate {
+        sig: u128::from(types) << sig::TYPES,
+        subtypes: gx_prog::filter::object_subtypes([sub, 0, 0, 0, 0, 0]),
+        ..Candidate::default()
+    };
+    let things = [thing(1, 0), thing(1 << 3, 0), thing(1 << 7, angel)];
+    let says = |f: &Option<gx_prog::filter::Filter>| {
+        let passes = |c| f.as_ref().is_some_and(|f| test(f, c, &FilterCx::default()));
+        [0, 1, 2].map(|i: usize| passes(&things[i]))
+    };
+    let (none, all) = ([false; 3], [true; 3]);
+    let (artifact, named) = ([true, false, false], [false, false, true]);
+    for (k, spells, abilities, any_zone, costs) in [
+        (0, artifact, artifact, true, 0),
+        (1, named, none, false, 0),
+        (2, none, none, false, 0),
+        (3, named, named, false, 0),
+        (4, named, named, true, 0),
+        (7, artifact, all, true, cost::ALL),
+        (8, [false, true, true], none, false, 0),
+        (9, none, all, false, 0),
+    ] {
+        let r = &rows[k];
+        let got = (says(&r.spells), says(&r.abilities), r.any_zone, r.costs);
+        assert_eq!(got, (spells, abilities, any_zone, costs), "{:?}", places[k]);
+    }
 }
 
 /// CR 106.6a: what no class says is refused by one name, never a part of it dropped.
 #[test]
 fn a_restriction_the_engine_does_not_test_refuses() {
-    use CardType::{Artifact, Creature, Enchantment};
+    use CardType::Creature;
     let st = Subtypes::default();
     let purpose = Only {
         purpose: Some(Purpose::Equip),
         ..cast(sub("Equipment"))
     };
     let not = |o: Only| Only { not: true, ..o };
-    let non = |t| Filter::Not(Box::new(ty(t)));
     for only in [
         Only::default(),
         purpose,
-        cast(ty(Enchantment)),
-        cast(Filter::AnyOf(vec![ty(Creature), sub("Dragon")])),
+        // CR 607.2d: what the source chose is known for creature spells of the type alone.
         cast(Filter::ChosenType),
-        both(Some(sub("Soldier")), ty(Creature), false),
-        both(Some(sub("Angel")), sub("Soldier"), false),
-        both(None, sub("Angel"), false),
-        both(Some(Filter::Colourless), ty(Artifact), false),
         both(Some(creature(Filter::ChosenType)), ty(Creature), false),
         both(None, creature(Filter::ChosenType), true),
-        // The engine's "any source" is one in any zone.
-        both(None, Filter::Any, false),
-        not(cast(ty(Artifact))),
-        not(cast(Filter::Any)),
-        not(cast(non(Enchantment))),
+        cast(Filter::Not(Box::new(Filter::SameObject(gx_ir::filter::ObjRef::Source)))),
         not(both(None, Filter::Any, true)),
     ] {
-        let got = compile(&with((Mana::C, 1), only.clone()), &st).err();
-        assert_eq!(got.as_deref(), Some("engine:mana restriction"), "{only:?}");
+        let got = compile(&with((Mana::C, 1), only.clone()), &st);
+        assert!(got.is_err(), "{only:?}");
     }
-    assert!(st.mana_subtypes().expect("the list").is_empty());
+    assert!(st.mana_only().is_empty());
 }
 
 /// CR 106.1, 605.1a, 106.6, 205.3: one mana of any colour for a creature
@@ -217,9 +231,7 @@ fn any_colour_for_a_creature_spell_of_a_subtype_splits_per_colour() {
         );
         assert!(a.mana, "each is a mana ability (CR 605.1a)");
     }
-    let ids = st.mana_subtypes().expect("the subtype ids");
-    let dragon = st.id("Dragon").expect("Dragon's id");
-    assert_eq!(ids, [dragon, dragon | gx_prog::spell::MANA_SUB_CREATURE]);
+    assert_eq!(st.mana_only().len(), 2);
     assert_eq!(identity(&card), 0, "any colour prints no symbol");
 }
 

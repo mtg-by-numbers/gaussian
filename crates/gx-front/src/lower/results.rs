@@ -479,11 +479,12 @@ fn mark(n: &Value, at: i64, how: &str) -> Value {
 }
 
 /// Whether `a`, what an earlier instruction did, is a word that another reader marks: the one card revealed
-/// (`reveal_top`), every card its player exiled for as long as they liked (`library::until`), or what a
-/// permanent devoured, which is no result of an instruction (`super::arith`).
+/// (`reveal_top`), every card its player exiled for as long as they liked (`library::until`), what a permanent
+/// devoured, or whether evidence was collected for the spell: no results of an instruction (`super::arith`,
+/// `lanes::paid_cast`).
 fn read_elsewhere(ins: &[Value], a: &Value) -> bool {
     match a.get("what").and_then(Value::str) {
-        Some("Revealed" | "Devoured") => true,
+        Some("Revealed" | "Devoured" | "Evidence") => true,
         Some("Exiled") => a.get("measure").is_none() && crate::lower::library::until::asked(ins),
         _ => false,
     }

@@ -41,9 +41,10 @@ const TOP: u8 = 13;
 /// 701.65a) under `EXILE_PERMIT` (CR 702.143a, 702.170d); retrace 1, jump-start 2 and escape 3 under `YARD`
 /// (CR 702.81a, 702.133a, 702.138a, cast from a graveyard like flashback);
 /// 4 to 6 there are a given flashback of the whole card or of a split card's left
-/// or right half (CR 702.34a, 709.3a), so the half stays;
-/// the granting top cast 1 under `TOP`; a face-down cast from a graveyard, 7 and
-/// 8 for the rule it uses, under `FACE_DOWN` (CR 708.4). FREE_HAND 14 and MADNESS 16 are
+/// or right half (CR 702.34a, 709.3a), so the half stays, as do faces 1 and 2 with retrace, 7 and 8,
+/// and with jump-start, 9 and 10;
+/// the granting top cast 1 under `TOP`; a face-down cast from a graveyard, 7 to
+/// 13 for the rule it uses and 14 with retrace, under `FACE_DOWN` (CR 708.4). FREE_HAND 14 and MADNESS 16 are
 /// alternative costs; GRAVE_TYPE 15 keeps its mode, its face nibble is a
 /// type. FREE_HAND is a static permission's alternative cost (CR 118.9): the
 /// contract's ordinal for the card's first (here only) alternative cost is 1.
@@ -55,10 +56,12 @@ const fn cast_x(face: u8, mode: u8) -> u16 {
             FORETELL_FACE | PLOT_FACE | 3 | 4 | AIRBENT_FACE
         ) | (YARD, 1..=3)
             | (TOP, 1)
-            | (FACE_DOWN, 7 | 8)
+            | (FACE_DOWN, 7..=14)
     );
     let eff_face = match (mode, face) {
         (YARD, 4..=6) => face - 4,
+        (YARD, 7 | 8) => face - 6,
+        (YARD, 9 | 10) => face - 8,
         _ if marker => 0,
         _ => face,
     };
@@ -258,7 +261,7 @@ mod special_tests;
 
 #[cfg(test)]
 mod cast_x_tests {
-    use super::cast_x;
+    use super::{FACE_DOWN, cast_x};
 
     /// Escape, jump-start and retrace (CR 702.138a, 702.133a, 702.81a) are
     /// casts from a graveyard like flashback: the front face, `x` 0. So are
@@ -274,6 +277,17 @@ mod cast_x_tests {
                 cast_x(4 + half, 9),
                 u16::from(half),
                 "given flashback {half}"
+            );
+        }
+        for face in 1..=2 {
+            assert_eq!(cast_x(6 + face, 9), u16::from(face), "retrace {face}");
+            assert_eq!(cast_x(8 + face, 9), u16::from(face), "jump-start {face}");
+        }
+        for by in 7..=14 {
+            assert_eq!(
+                cast_x(by, FACE_DOWN),
+                cast_x(0, FACE_DOWN),
+                "face down {by}"
             );
         }
         for exile in 1..=4 {

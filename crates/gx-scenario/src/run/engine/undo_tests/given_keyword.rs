@@ -39,6 +39,13 @@ fn a_keyword_an_ability_gives_is_undone_saved_and_loaded() {
         "611/a-real-shapeshifter-reads-what-graveyard-cards-print-beside-what-they-are-given",
         "608/a-real-attacker-gains-the-keywords-its-side-has-as-the-ability-resolves",
         "613/a-real-attacker-gains-the-keywords-an-aura-gives-another",
+        "702/a-card-given-retrace-is-cast-as-each-of-its-faces",
+        "702/a-morph-card-given-retrace-is-cast-face-down-for-three-and-a-land",
+        "702/a-copy-of-a-real-creature-that-gives-retrace-gives-it-to-its-own-controllers-cards",
+        "702/a-spell-with-given-retrace-discards-for-its-own-cost-too",
+        "702/a-spell-with-given-retrace-is-cast-for-its-other-cost-and-a-land",
+        "702/a-sorcery-given-jump-start-waits-for-a-main-phase-and-discards-for-both-costs",
+        "611/a-real-case-lets-the-creature-cards-in-a-graveyard-be-cast-until-end-of-turn",
     ] {
         each_action_undone_and_forked(name);
     }

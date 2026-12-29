@@ -613,8 +613,7 @@ pub(super) fn offer<
     memo: &mut Listing<MODS, FLEX>,
     kinds: Kinds,
 ) -> bool {
-    down::yard(cx, seat, at, sink, memo, kinds)
-        && push(cx, seat, at, sink, memo, kinds)
+    push(cx, seat, at, sink, memo, kinds)
         && (cx.env.derive.prog.layout(at.1) == gx_view::ce::part::layout::NORMAL
             || faces::push(cx, seat, at, sink, memo, kinds))
         && each_turn::push(cx, seat, at, sink, memo, kinds)
@@ -853,6 +852,7 @@ pub(in crate::control::cast) fn burn<
 }
 
 mod down;
+pub(super) use down::yard as face_down;
 pub(in crate::control::cast) mod faces;
 pub(in crate::control::cast) mod grant;
 pub(crate) use grant::live_source;

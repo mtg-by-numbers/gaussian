@@ -93,6 +93,8 @@ pub(crate) struct Rare {
     pub(crate) crimes: bool,
     /// `Program::has_turn_rules` ([`turn_rules`]).
     pub(crate) turn_rules: bool,
+    /// `Program::has_end_costs`: a payment ends an effect of some row (CR 116.2c).
+    pub(crate) end_costs: bool,
     /// `Program::has_mana_spent`: some row reads the mana spent on a spell (CR 601.2h).
     pub(crate) mana_spent: bool,
     /// `Program::has_spell_copy`: some row copies a stack object (CR 707.10).
@@ -139,6 +141,7 @@ impl Rare {
         Self {
             crimes: crimes(rows),
             turn_rules: turn_rules(rows),
+            end_costs: super::effects::end_costs(rows),
             mana_spent: rows.iter().any(Row::reads_mana_spent),
             spell_copy: rows.iter().any(Row::copies_spell),
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
@@ -188,6 +191,9 @@ macro_rules! rare_methods {
         }
         fn has_turn_rules(&$s) -> bool {
             $s.rare.turn_rules
+        }
+        fn has_end_costs(&$s) -> bool {
+            $s.rare.end_costs
         }
         fn has_mana_spent(&$s) -> bool {
             $s.rare.mana_spent

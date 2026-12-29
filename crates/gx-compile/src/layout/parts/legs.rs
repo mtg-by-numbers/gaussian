@@ -5,7 +5,7 @@
 //! change of behaviour; `parts` re-exports what its callers use.
 
 use gx_ir::cost::{Cost, CostPart, Many, PowerTap};
-use gx_ir::effect::Destination;
+use gx_ir::effect::{Destination, Mana};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::spell;
@@ -270,21 +270,40 @@ pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
     });
 }
 
-/// The legs of the changes of an activation's generic mana in `cost` (CR 601.2f, 118.7): each says where in
+/// The legs of the changes of an activation's mana in `cost` (CR 601.2f, 118.7): each says where in
 /// the ability's routine its number, one of `numbers`, is counted. No other cost has such a leg ([`leg`]).
 pub(crate) fn mana_changes(
     cost: &Cost,
     numbers: &[spell::CountRead],
-) -> impl Iterator<Item = spell::Leg> {
-    let more = cost.parts.iter().filter_map(|p| match p {
-        CostPart::ManaChange { more, .. } => Some(*more),
+) -> Result<Vec<spell::Leg>, Refusal> {
+    use spell::leg::{CHANGE_AT, CHANGE_BY_TARGET, CHANGE_TYPE, MANA_CHANGE, MORE};
+    let changes = cost.parts.iter().filter_map(|p| match p {
+        CostPart::ManaChange { more, colour, by } => Some((*more, *colour, by)),
         _ => None,
     });
-    more.zip(numbers).map(|(more, n)| spell::Leg {
-        kind: spell::leg::MANA_CHANGE,
-        n: n.from | if more { spell::leg::MORE } else { 0 },
-        filter: gx_prog::filter::Filter::ANY,
-    })
+    let leg = |((more, colour, by), n): ((bool, Option<Mana>, &Value), &spell::CountRead)| {
+        // The type's number is one more than its lane, so that 0 is generic mana.
+        let lane = colour.map(|c| crate::casting::pips_of(&[(Some(c), 1)]));
+        let lane = lane
+            .transpose()?
+            .and_then(|p| p.iter().position(|&n| n != 0));
+        let of = lane.map_or(0, |l| (l + 1) << CHANGE_TYPE.trailing_zeros());
+        let of = u16::try_from(of).ok().filter(|of| of & !CHANGE_TYPE == 0);
+        let (Some(of), true) = (of, n.from <= CHANGE_AT) else {
+            return Err("engine:activation cost number".into());
+        };
+        let asks = if routine::asks_the_target(by) {
+            CHANGE_BY_TARGET
+        } else {
+            0
+        };
+        Ok(spell::Leg {
+            kind: MANA_CHANGE,
+            n: n.from | of | asks | if more { MORE } else { 0 },
+            filter: gx_prog::filter::Filter::ANY,
+        })
+    };
+    changes.zip(numbers).map(leg).collect()
 }
 
 /// Collect evidence `n` (CR 701.59a): exile graveyard cards of total mana value `n` or more.
@@ -634,7 +653,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::ManaCostOf(_) => "engine:cost part mana cost of",
         CostPart::ManaCounted { .. } => "engine:cost part counted mana",
         CostPart::Helped { .. } => "engine:mana with helpers",
-        CostPart::ManaChange { .. } => "engine:activation cost number",
+        CostPart::ManaChange { .. } | CostPart::LeastX(_) => "engine:activation cost number",
         _ => "engine:cost part other",
     }
 }
@@ -717,6 +736,25 @@ pub(crate) fn announced(m: &gx_ir::cost::ManaCost, legs: &mut Vec<spell::Leg>) {
     for f in crate::mech::flex_pips(m) {
         legs.push(leg(spell::leg::FLEX_PIP, f.pack()));
     }
+}
+
+/// "X can't be 0" ([`CostPart::LeastX`]) as the high byte of the leg the X is announced for
+/// ([`gx_prog::spell_legs::least_x`]; CR 107.3a, 601.2b, 602.2b).
+pub(crate) fn least_x(parts: &[CostPart], legs: &mut [spell::Leg]) -> Result<(), Refusal> {
+    let least = parts.iter().find_map(|p| match p {
+        CostPart::LeastX(n) => Some(*n),
+        _ => None,
+    });
+    let Some(least) = least else { return Ok(()) };
+    let takes = |l: &&mut spell::Leg| {
+        matches!(
+            l.kind,
+            spell::leg::X_MANA | gx_prog::spell_legs::SACRIFICE_X
+        ) && l.n >> 8 == 0
+    };
+    let l = legs.iter_mut().find(takes).ok_or(COUNT)?;
+    l.n |= u16::from(least) << 8;
+    Ok(())
 }
 
 /// Refuses announced legs the `Activate` frame cannot take: a mana ability

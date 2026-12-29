@@ -69,3 +69,16 @@ fn a_rule_for_every_player_says_so() {
     let r = row.player_rules.first().expect("a rule");
     assert_eq!((r.kind, r.n), (kind::RETAIN_MANA | whom::EACH, 3));
 }
+
+/// CR 500.5, 106.4: what unspent mana becomes is the same rule with the type past the kept ones. A colour refuses:
+/// beside a rule of another type its player chooses (CR 616.1), which nothing asks.
+#[test]
+fn unspent_mana_becomes_colourless_in_the_same_rule_and_no_colour() {
+    use gx_ir::rule::Rule;
+    use gx_prog::player_rule::retain::BECOMES;
+    let of = |c| compile(you(), vec![Change::Rule(Box::new(Rule::ManaBecomes(c)))]);
+    let row = of(None).expect("compiles");
+    let r = row.player_rules.first().expect("a rule");
+    assert_eq!((r.kind, r.n), (kind::RETAIN_MANA, BECOMES + 5));
+    assert!(of(Some(Colour::B)).is_err() && of(Some(Colour::R)).is_err());
+}

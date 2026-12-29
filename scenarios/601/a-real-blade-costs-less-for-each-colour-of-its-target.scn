@@ -1,0 +1,95 @@
+# CR 601.2c, 601.2f, 105.2: equip {4} costs {1} less for each colour of the creature it targets: {2} for the wolf of two colours, {3} for the bear, nothing for
+# the elemental of five. Then a spell of one colour can't target the wolf (702.11).
+scenario a-real-blade-costs-less-for-each-colour-of-its-target
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activated-ability cost equip target colour hexproof oracle multiplayer
+def "Wyrm Blade" oracle e809b847-b712-4558-95ea-9bb7356cde91
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Two Wolf" oracle a35c2e20-eb90-4132-b65f-be1fcb569819
+def "Five Elemental" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Clean Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+autopay
+card p1 battlefield "Wyrm Blade" as @b
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Two Wolf" as @wolf
+card p1 battlefield "Five Elemental" as @niv
+card p1 battlefield "Blue Isle" x 2
+card p2 hand "Clean Kill" as @kill
+card p2 battlefield "Black Mire" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @b 0
+
+[actions]
+p1 activate @b
+
+[expect]
+offered target @wolf
+offered target @niv
+not-offered target @bear
+
+[actions]
+p1 choose target @wolf
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @b @wolf
+power @wolf 5
+toughness @wolf 5
+
+[actions]
+p1 pass
+p2 cast @kill
+
+[expect]
+offered target @bear
+not-offered target @wolf
+
+[actions]
+p2 choose target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+offered activate @b 0
+
+[actions]
+p1 activate @b
+
+[expect]
+offered target @niv
+not-offered target @wolf
+
+[actions]
+p1 choose target @niv
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @b @niv
