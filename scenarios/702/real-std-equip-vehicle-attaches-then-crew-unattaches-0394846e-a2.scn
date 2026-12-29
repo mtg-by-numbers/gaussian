@@ -5,8 +5,8 @@
 # afterwards turns it into a creature, which state-based actions unattach. Four
 # seats.
 scenario real-std-equip-vehicle-attaches-then-crew-unattaches-0394846e-a2
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip vehicle attach

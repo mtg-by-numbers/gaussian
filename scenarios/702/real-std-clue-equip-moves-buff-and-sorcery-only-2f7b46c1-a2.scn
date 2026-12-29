@@ -5,8 +5,8 @@
 # +1/+1 buff and the newly equipped creature attacks to trigger surveil 2.
 # Four seats.
 scenario real-std-clue-equip-moves-buff-and-sorcery-only-2f7b46c1-a2
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip sorcery-only surveil

@@ -6,8 +6,8 @@
 # re-equipping to creature B moves vigilance while A keeps its counter. Four
 # seats.
 scenario real-std-equip-grants-vigilance-and-moves-counters-stay-2ffb38ec-a2
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip vigilance counter sorcery-only

@@ -5,8 +5,8 @@
 # it to 9/9, and a fizzled re-equip leaves it attached to the first creature.
 # Four seats.
 scenario real-std-equip-seven-cost-and-fizzle-stays-attached-0dc4bf39-a2
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip attach fizzle

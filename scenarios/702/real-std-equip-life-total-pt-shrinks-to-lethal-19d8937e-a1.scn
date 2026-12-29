@@ -1,12 +1,12 @@
-# CR 301.5, 704.5g (ruling 2025-06-06): a real {6} Equipment (Oracle id
+# CR 702.6a, 301.5, 704.5g (ruling 2025-06-06): a real {6} Equipment (Oracle id
 # 19d8937e-23fb-4758-a306-0e7af9bb44c4) has Equip {5} and sets equipped
 # creature's base P/T to X/X where X is its controller's life total. Equipped
 # at 5 life, the 5/5 creature survives 3 damage, then dies to state-based
 # actions when p2 deals 3 damage to p1 and shrinks it to 2/2 with 3 damage
 # marked. Four seats.
 scenario real-std-equip-life-total-pt-shrinks-to-lethal-19d8937e-a1
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip life-total sba

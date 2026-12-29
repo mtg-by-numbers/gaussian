@@ -1,15 +1,16 @@
-# CR 301.5, 702.6a: a real {1}{B} Flash Equipment (Oracle id
-# 15febce7-8320-4591-9535-ef11c8adecc2) has Equip {2} and grants equipped
-# creature +1/+2. Despite having flash, Equip is sorcery-only and not offered on
-# p2's turn; on p1's main phase it targets only p1's creature (not p2's) for
-# 3/4 and moves to a second ally on re-equip. Four seats.
-scenario real-std-flash-wither-equip-sorcery-moves-bonus-15febce7-a3
-cites 301.5
-source cr-rule 301.5
+# CR 301.5, 702.6a: a real {4} Equipment (Oracle id
+# 0d5bbde7-6f33-4708-b3ab-34d4528af649) has Equip {2} and grants equipped
+# creature +2/+1. Equip is not offered on an opponent's turn; on p1's main phase
+# it attaches to a controlled creature (not p2's) for 4/3, and re-equipping to
+# a second controlled creature moves the bonus from the first to the second.
+# Four seats.
+scenario real-std-equip-two-moves-bonus-between-allies-0d5bbde7-a2
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
-tag oracle multiplayer equip sorcery attach
-def "Stand-in Gear" oracle 15febce7-8320-4591-9535-ef11c8adecc2
+tag oracle multiplayer equip attach
+def "Stand-in Gear" oracle 0d5bbde7-6f33-4708-b3ab-34d4528af649
 def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 
@@ -69,8 +70,8 @@ p4 pass
 
 [expect]
 attached @gear @a1
-power @a1 3
-toughness @a1 4
+power @a1 4
+toughness @a1 3
 
 [actions]
 p1 activate @w3
@@ -85,5 +86,5 @@ p4 pass
 attached @gear @a2
 power @a1 2
 toughness @a1 2
-power @a2 3
-toughness @a2 4
+power @a2 4
+toughness @a2 3

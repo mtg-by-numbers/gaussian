@@ -6,8 +6,8 @@
 # Bear A (+2/+0 -> 4/2), then re-equips to Bear B moving the buff, and is not
 # offered on p2's turn. Four seats.
 scenario real-std-equip-three-grants-rev-counter-power-and-moves-3db40361-a3
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip rev-counters pump sorcery-only

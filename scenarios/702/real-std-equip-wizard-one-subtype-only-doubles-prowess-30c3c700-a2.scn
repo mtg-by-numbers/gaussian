@@ -5,8 +5,8 @@
 # {3} is not offered while Equip Wizard {1} offers only the Wizard; casting a
 # noncreature spell then triggers granted prowess twice for +2/+2. Four seats.
 scenario real-std-equip-wizard-one-subtype-only-doubles-prowess-30c3c700-a2
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip subtype prowess trigger-doubling

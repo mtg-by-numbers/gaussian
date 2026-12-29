@@ -5,8 +5,8 @@
 # Wizard subtype); casting a noncreature spell that p2 counters still resolves
 # the granted +2/+0 trigger, and Equip is not offered on p2's turn. Four seats.
 scenario real-std-job-select-equip-moves-wizard-and-countered-pump-35ad9e15-a2
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip job-select wizard noncreature countered

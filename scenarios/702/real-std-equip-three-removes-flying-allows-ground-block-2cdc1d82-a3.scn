@@ -4,8 +4,8 @@
 # p1's main phase equipping a 1/1 flying Bird makes it 4/4 without flying so
 # p2's ground creature can now block it. Four seats.
 scenario real-std-equip-three-removes-flying-allows-ground-block-2cdc1d82-a3
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip loses-flying block

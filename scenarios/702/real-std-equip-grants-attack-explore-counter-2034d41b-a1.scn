@@ -1,12 +1,12 @@
-# CR 301.5, 701.40a (ruling 2023-11-10): a real {G} Equipment (Oracle id
+# CR 702.6a, 301.5, 701.40a (ruling 2023-11-10): a real {G} Equipment (Oracle id
 # 2034d41b-5e77-49a6-884e-d3a6017f84d0) has Equip {2} and grants equipped
 # creature an attack explore trigger. Equip is not offered on p2's turn; on p1's
 # main phase it attaches to a controlled 2/2 (not p2's); attacking explores a
 # nonland card, adding a +1/+1 counter and binning the card to deal 3 damage to
 # p2. Four seats.
 scenario real-std-equip-grants-attack-explore-counter-2034d41b-a1
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip explore attack

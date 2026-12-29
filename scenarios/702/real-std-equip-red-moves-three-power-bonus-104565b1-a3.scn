@@ -4,8 +4,8 @@
 # attaches to a controlled creature (not p2's) for 5/2 and re-equipping moves
 # the +3/+0 bonus to a second controlled creature. Four seats.
 scenario real-std-equip-red-moves-three-power-bonus-104565b1-a3
-cites 301.5
-source cr-rule 301.5
+cites 702.6a
+source cr-rule 702.6a
 seats 4
 format commander
 tag oracle multiplayer equip attach
