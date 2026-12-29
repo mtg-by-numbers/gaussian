@@ -19,7 +19,7 @@
 //! nothing unless the record has a layer-6 `RemoveAll` part over a locked set.
 
 use gx_prog::op::{Instr, Opcode};
-use gx_state::event::emit::{COLLECT_NONE, pflag, set_tail, trig_put};
+use gx_state::event::emit::{COLLECT_NONE, COLLECT_REG, COLLECT_WHAT, pflag, set_tail, trig_put};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_view::ce::part::{Op, Program, layer};
@@ -77,7 +77,7 @@ impl Exec<'_> {
             .get(at + set_tail::COLLECT)
             .copied()
             .unwrap_or(COLLECT_NONE);
-        if collect == COLLECT_NONE {
+        if collect == COLLECT_NONE || collect & COLLECT_WHAT != 0 {
             return false;
         }
         let batch = r
@@ -88,7 +88,7 @@ impl Exec<'_> {
         if batch != Some(u32::from(r.header.batch_next)) {
             return false;
         }
-        let reg = usize::from(collect & 0x3F);
+        let reg = usize::from(collect & COLLECT_REG);
         let prog = self.work.derive.prog;
         let mut rid = None;
         let mut i = usize::from(self.pc);

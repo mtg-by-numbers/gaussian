@@ -35,6 +35,10 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         let alts = filtered(alts)?;
         return Some(split(&alts));
     }
+    if k == "Player" {
+        // Refused by name: the cast half would hear a copy of a card too, which is not played (CR 701.18b, 707.12).
+        return plays_card(alts).map(|_| Err(super::shape("a card played, not a copy of one")));
+    }
     let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
     Some(split(alts))
 }
@@ -110,6 +114,50 @@ fn filtered(f: &Value) -> Option<Vec<Value>> {
             })
             .collect(),
     )
+}
+
+/// "Whenever you play a card" (CR 701.18b): a player event `p` of a land played or a spell cast, from exile
+/// where it says so, as the two events (`None` for any other).
+fn plays_card(p: &Value) -> Option<Vec<Value>> {
+    let node = |k: &str, v: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), v),
+        ])
+    };
+    let one = |k: &str, v: Value| Value::Obj(vec![(k.into(), v)]);
+    let any = one("kind", Value::Str("Any".into()));
+    let (land, spells) = match p.get("event")?.str()? {
+        "PlaysCard" if kind(p.get("objects")?) == Some("Any") => ("PlaysLand", any.clone()),
+        "PlaysCardFromExile" if in_exile(p.get("objects")?) => {
+            let exile = one("from", one("Shared", Value::Str("Exile".into())));
+            ("PlaysLandFromExile", node("Cast", exile))
+        }
+        _ => return None,
+    };
+    // Wrong lowering (CR 701.18b): only a land is played.
+    let land_only = crate::toggle::on("plays-a-card-is-a-land");
+    let land = with(p, "event", &Value::Str(land.into()));
+    let cast = Value::Obj(vec![
+        ("event".into(), Value::Str("Cast".into())),
+        ("players".into(), p.get("players")?.clone()),
+        ("spells".into(), spells),
+    ]);
+    let mut out = vec![one("Player", with(&land, "objects", &any))];
+    if !land_only {
+        out.push(one("Spell", cast));
+    }
+    Some(out)
+}
+
+/// Whether the set `of` is every card in exile.
+fn in_exile(of: &Value) -> bool {
+    let zone = |z: &Value| {
+        let any = z.get("filter").and_then(kind) == Some("Any");
+        let scope = z.get("scope").and_then(|s| s.get("Shared"));
+        any && scope.and_then(Value::str) == Some("Exile")
+    };
+    kind(of) == Some("InSet") && kind(args(of)) == Some("Zone") && zone(args(args(of)))
 }
 
 /// "Your first or second each turn" (CR 603.2): an `NthEachTurn` event `e` whose test is any of
@@ -212,6 +260,7 @@ fn split(x: (&Value, Option<&Value>), alts: &[Value]) -> Result<Vec<Ability>, Re
         out.push(super::ability::ability(&one_event(x, ev))?);
     }
     disjointify_source(&mut out);
+    disjointify_spells(&mut out);
     join_alike(&mut out);
     let events: Vec<&TriggerEvent> = out.iter().filter_map(event).collect();
     for (i, a) in events.iter().enumerate() {
@@ -311,6 +360,35 @@ fn disjointify_source(out: &mut [Ability]) {
     }
 }
 
+/// Where one alternative is about spells and another of the same event about permanents ("a creature you
+/// control or a creature spell you control", "a red creature or spell"), the other says that it is no spell,
+/// so that no occurrence is both (CR 109.2, 603.2c).
+fn disjointify_spells(out: &mut [Ability]) {
+    let sorts = |e: &TriggerEvent| {
+        (
+            class(e),
+            one_object(e).is_some_and(|f| requires(f, &Filter::Spell)),
+        )
+    };
+    let all: Vec<_> = out.iter().filter_map(event).map(sorts).collect();
+    let mixed = |c: &Class| all.contains(&(*c, true)) && all.contains(&(*c, false));
+    for ab in out.iter_mut() {
+        let Some(e) = event_mut(ab).filter(|e| {
+            let hears = matches!(
+                e,
+                TriggerEvent::Damage(_) | TriggerEvent::BecomesTarget { .. }
+            );
+            hears && mixed(&class(e)) && !sorts(e).1
+        }) else {
+            continue;
+        };
+        if let Some(f) = objects_mut(e) {
+            let prev = std::mem::replace(f, Filter::Any);
+            *f = super::filter::and(prev, Filter::Not(Box::new(Filter::Spell)));
+        }
+    }
+}
+
 fn is_pure_source_event(e: &TriggerEvent) -> bool {
     use TriggerEvent as T;
     let src = Filter::SameObject(ObjRef::Source);
@@ -368,6 +446,7 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
         | T::Blocks(objects)
         | T::BecomesTapped(objects)
         | T::Sacrifices { objects, .. } => Some(objects),
+        T::BecomesTarget { objects, .. } => Some(objects),
         T::Damage(x) => Some(&mut x.sources),
         _ => None,
     }
@@ -377,7 +456,7 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
 /// classes never match one occurrence. Every move away from the
 /// battlefield or into a graveyard is one class: the engine's rows for them
 /// (die, leave, leave to exile, to graveyard) overlap.
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Class {
     Enter,
     Moves,
@@ -409,7 +488,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::AttacksDefender { .. } | T::AttacksEnchanted { .. } => Other(0),
         T::AttacksWith { .. } | T::AttacksTogether { .. } => Other(0),
         T::AttacksPlayer { .. } | T::AttacksEachDefender { .. } => Other(0),
-        T::AttacksEnchantedPlayer { .. } => Other(0),
+        T::AttacksEnchantedPlayer { .. } | T::AttacksWhole { .. } => Other(0),
         T::Blocks(_) | T::BlocksAttacker(_) => Other(1),
         // CR 509.3d: a block pair read from the attacker's side.
         T::BecomesBlockedBy(_) => Other(33),
@@ -566,7 +645,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
 fn one_object(e: &TriggerEvent) -> Option<&Filter> {
     use TriggerEvent as T;
     match e {
-        T::Sacrifices { objects, .. } => Some(objects),
+        T::Sacrifices { objects, .. } | T::BecomesTarget { objects, .. } => Some(objects),
         // Damage grouped by recipient is one occurrence of several sources.
         T::Damage(x) if x.per != Per::Recipient => Some(&x.sources),
         T::Damage(_) => None,
@@ -576,8 +655,12 @@ fn one_object(e: &TriggerEvent) -> Option<&Filter> {
 }
 
 /// Whether no object passes both `f` and `g` by what they say of the source and
-/// of what it is attached to (CR 301.5c, 303.4d: never itself).
+/// of what it is attached to (CR 301.5c, 303.4d: never itself), or as one is a spell and the other none.
 fn never_one(f: &Filter, g: &Filter) -> bool {
+    let (spell, none) = (Filter::Spell, Filter::Not(Box::new(Filter::Spell)));
+    if requires(f, &spell) && requires(g, &none) || requires(f, &none) && requires(g, &spell) {
+        return true;
+    }
     let is = |f: &Filter, r: ObjRef| requires(f, &Filter::SameObject(r));
     let not = |f: &Filter, r: ObjRef| requires(f, &Filter::Not(Box::new(Filter::SameObject(r))));
     let apart = |f: &Filter, g: &Filter| {

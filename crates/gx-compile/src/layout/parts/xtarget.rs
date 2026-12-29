@@ -18,14 +18,23 @@ const NUMBER: &str = "engine:filter number";
 /// cost (CR 107.3k), a `-X` loyalty cost (CR 606.4), a tap of X (CR 602.2b) or a
 /// leg whose filter compares with X ("discard a card with mana value X").
 pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
+    let all = gx_prog::spell_legs::takes_all_counters(l);
     l.filter.reads_x()
-        || matches!(
-            l.kind,
-            leg::X_MANA
-                | gx_prog::spell_legs::LOYALTY_REMOVE_X
-                | gx_prog::spell_legs::TAP_UNTAPPED_X
-                | gx_prog::spell_legs::SACRIFICE_X
-        )
+        || !all
+            && matches!(
+                l.kind,
+                leg::X_MANA
+                    | gx_prog::spell_legs::LOYALTY_REMOVE_X
+                    | gx_prog::spell_legs::TAP_UNTAPPED_X
+                    | gx_prog::spell_legs::SACRIFICE_X
+                    | gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X
+                    | gx_prog::spell_legs::EXILE_GY_X
+            )
+}
+
+/// Whether the routine reads the number of leg `l` as X: one announced, or how many counters "all" were.
+pub(in crate::layout) fn has_x(l: &spell::Leg) -> bool {
+    announces_x(l) || gx_prog::spell_legs::takes_all_counters(l)
 }
 
 /// Whether the leg `l` writes a number into the ability's choice run as it is
@@ -42,6 +51,7 @@ pub(in crate::layout) fn records_x(l: &spell::Leg) -> bool {
                 | k::SACRIFICE_OTHER_TOUGHNESS
                 | k::SACRIFICE_MANA_VALUE
                 | k::SACRIFICE_OTHER_MANA_VALUE
+                | k::REMOVE_COUNTERS_SELF_X
         )
 }
 

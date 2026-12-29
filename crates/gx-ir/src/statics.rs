@@ -290,6 +290,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::Pump { power, toughness } => (0, n(*power), n(*toughness), None),
         Change::GrantKeyword(k) => (1, 0, 0, Some(k.clone())),
         Change::Control => (2, 0, 0, None),
+        Change::MonarchControls => (2, 1, 0, None),
         // The `cda` family orders by `Cda::code`; the `rule` family by `Rule::key`.
         Change::Cda(x) => {
             let (a, b) = x.code();

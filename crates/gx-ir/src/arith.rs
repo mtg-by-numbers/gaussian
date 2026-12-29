@@ -147,6 +147,9 @@ pub enum Expr {
     /// The amount the body's effect at index `i` did, as the difference
     /// before and after it: life lost, cards drawn (CR 608.2c).
     Performed(u8),
+    /// How many players the damage instruction at index `.0` dealt damage to (CR 120.3, 608.2c): of all,
+    /// or whether `.1` is one.
+    Hurt(u8, Option<PlayerRef>),
     /// The excess damage the body's effect at index `.0` dealt (CR 120.10, 608.2c): to target
     /// `.1`, or to every permanent together.
     Excess(u8, Option<u8>),
@@ -478,6 +481,20 @@ pub enum WatchEdge {
     LoyaltyActivated,
     /// An extra turn of a player that began (CR 500.7); one that was skipped did not (CR 500.11).
     ExtraTurnBegan,
+    /// The spells a player cast, as [`WatchEdge::Cast`] counts them, by what they come to together
+    /// and not by their number.
+    CastOf(Together),
+}
+
+/// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Together {
+    /// Their total mana value (CR 202.3, 202.3e).
+    TotalValue,
+    /// The greatest mana value among them; 0 with none.
+    GreatestValue,
+    /// The number of different card types they have (CR 205.2a).
+    CardTypes,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

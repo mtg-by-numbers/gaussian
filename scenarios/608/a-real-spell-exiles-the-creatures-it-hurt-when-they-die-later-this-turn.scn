@@ -1,0 +1,76 @@
+# Oracle id 3a7fe095 deals 3 damage to each creature. The one it hurt is exiled when another spell kills it later in the turn; the one
+# whose damage was prevented and the one that entered afterwards go to the graveyard (CR 608.2h, 614.6, 615.6).
+scenario a-real-spell-exiles-the-creatures-it-hurt-when-they-die-later-this-turn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage prevent exile replacement oracle multiplayer
+def "Ash Storm" oracle 3a7fe095-8278-4b1d-bec4-19b35bdcdd1b
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Quiet Ward" oracle a6933789-bb4f-4d45-975e-402b8e0b0e68
+def "Hot Bolt" oracle d8fd7a34-8418-4e98-b79b-119c4348c667
+def "Quick Elf" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Clean Cut" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Ash Storm" as @storm
+card p1 hand "Hot Bolt" as @bolt
+card p1 hand "Hot Bolt" as @last
+card p1 hand "Clean Cut" as @cut
+card p1 hand "Quick Elf" as @late
+mana p1 {1}{R}{R}{1}{R}{1}{R}{1}{G}{4}{B}{B}
+card p2 battlefield "Grey Howler" as @safe
+card p3 battlefield "Grey Howler" as @hurt
+card p2 hand "Quiet Ward" as @ward
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @storm
+p1 pass
+p2 cast @ward target @safe
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @safe 0
+damage @hurt 3
+
+[actions]
+p1 cast @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bolt target @hurt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @last target @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @cut target @safe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hurt exile
+zone @late graveyard
+zone @safe graveyard

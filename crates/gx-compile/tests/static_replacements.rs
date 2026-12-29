@@ -641,6 +641,10 @@ fn a_loss_of_life_made_twice_as_much_compiles() {
     assert_eq!(d.kind, kind::LOSE_LIFE);
     assert_eq!(d.affected, filter::OPPONENT);
     assert_eq!(d.routine, routine::code(routine::MULTIPLY, 2));
+    // CR 303.4b: the player the source is attached to.
+    let players = PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source));
+    let d = compile_repl(Repl::LoseLifeTimes { players, factor: 2 }).expect("compiles")[0];
+    assert_eq!(d.affected, filter::PLAYER_ENCHANTED);
 }
 
 /// CR 614.1a: damage minus a number and damage halved are the adding and the

@@ -399,7 +399,8 @@ pub(in crate::routine) fn discard_by_seats(
     let any = filter_ref(c, &Filter::Any, t)?;
     let k = t.reg()?;
     let min = if may { 0 } else { n };
-    emit_choose_hand_word(k, &format!("r{s}"), min, n, choose_hand::HAND, c, t);
+    let mode = choose_hand::after(choose_hand::HAND, all);
+    emit_choose_hand_word(k, &format!("r{s}"), min, n, mode, c, t);
     t.lines.push(format!("CHOOSE_HAND r{own}, {any}, r{k}"));
     t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
     // Wrong compile (scenario mutant, CR 101.4): a seat's cards go before the next
@@ -515,6 +516,10 @@ fn discard_counted(
     // `choose_hand::pack(n, n, HAND)`: the number as least and as most.
     t.lines.push(format!("MUL r{k}, r{k}, #257"));
     t.lines.push(format!("MUL r{k}, r{k}, #256"));
+    let mode = choose_hand::after(choose_hand::HAND, all);
+    c.words.push(choose_hand::pack(0, 0, mode));
+    let from = c.words.len() - 1;
+    t.lines.push(format!("ADD r{k}, r{k}, k@F{from}"));
     t.lines.push(format!("ADD r{k}, r{k}, r{s}"));
     t.lines.push(format!("CHOOSE_HAND r{own}, {any}, r{k}"));
     t.lines.push(format!("SET_OP s{all}, s{own}, #2"));

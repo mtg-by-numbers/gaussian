@@ -207,6 +207,21 @@ pub use crate::part::REMOVE_COUNTERS_FROM;
 /// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
 /// leg of `n` times X.
 pub use crate::part::SACRIFICE_X;
+
+/// Remove from the source as many counters as the announced X (CR 107.3a, 122.8, 602.2b): `n` has
+/// the kind in bits 8 to 15, as [`crate::spell::leg::REMOVE_COUNTERS_SELF`] has it, and in bits 0 to
+/// 7 the least X that can be announced, or [`ALL_COUNTERS`].
+pub use crate::part::REMOVE_COUNTERS_SELF_X;
+
+/// Bits 0 to 7 of a [`REMOVE_COUNTERS_SELF_X`] that takes every counter of its kind: no one announces
+/// the number, which is what the source has as the part is paid (CR 122.8, 601.2h).
+pub const ALL_COUNTERS: u8 = u8::MAX;
+
+/// Whether `l` removes every counter of its kind from the source ([`ALL_COUNTERS`]).
+#[must_use]
+pub fn takes_all_counters(l: &crate::spell::Leg) -> bool {
+    l.kind == REMOVE_COUNTERS_SELF_X && l.n & 0xFF == ALL_COUNTERS as u16
+}
 /// The most activations a [`MAX_PER_TURN`] leg counts (one engine mark id each).
 pub const MAX_PER_TURN_N: u16 = 8;
 /// Pay `n` life for each unit of the amount a resolving payment reads as it is

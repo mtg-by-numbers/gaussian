@@ -66,6 +66,7 @@ const COUNT: &str = "a-copy-for-each-of-two-creatures-is-ordered-though-a-third-
 const TRIGGERER: &str = "a-copy-controlled-by-the-triggering-player";
 const SOLE: &str = "a-real-cast-trigger-copies-a-spell-for-each-creature-but-its-sole-target";
 const CHANGED: &str = "a-real-effect-changes-the-target-of-a-spell";
+const AIMED: &str = "a-real-spell-aimed-at-a-creature-grows-it-and-may-get-a-new-target";
 const THRICE: &str = "a-real-sorcery-copies-an-exiled-card-three-times-and-each-copy-is-cast-or-not";
 const EXILED: &str = "a-real-copy-of-each-card-exiled-with-a-permanent-is-cast-or-not";
 const TOKEN: &str = "a-real-copy-of-a-creature-card-is-cast-and-becomes-a-token";
@@ -109,11 +110,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyForEachMadeToken, &["707.10d"], &["a-real-copy-of-a-spell-targets-one-of-two-tokens-made-for-it"]),
     (M::CopyKeepsSoleTarget, &["707.10d"], &[SOLE]),
     (M::CopyToForTheController, &["707.10d", "112.2"], &[TRIGGERER]),
-    (M::ChangeTargetsLost, &["115.7d"], &[CHANGED]),
+    (M::ChangeTargetsLost, &["115.7d"], &[CHANGED, AIMED]),
     (M::ChangeTargetsOwnSpell, &["115.7d"], &[CHANGED]),
     (M::CopiedCardIsTheCard, &["707.12"], &[THRICE, TOKEN, EXILED]),
     (M::CopiedCardOnce, &["707.12"], &[THRICE]),
     (M::WaitingCopyIsACard, &["108.2"], &["real-copies-that-wait-in-exile-are-not-counted-as-cards", "a-real-copy-that-waits-in-exile-is-no-target-exiled-card", "a-prepared-copy-in-exile-is-not-counted-as-a-card"]),
+    (
+        M::WaitingCopyIsACard,
+        &["704.5d", "108.2b"],
+        &[
+            "a-real-count-of-cards-in-graveyards-leaves-a-waiting-token-out",
+            "a-real-test-for-four-card-types-in-a-graveyard-leaves-a-waiting-token-out",
+            "a-real-test-of-the-cards-in-hand-leaves-a-waiting-token-out",
+            "a-real-greatest-mana-value-in-a-graveyard-leaves-a-waiting-token-out",
+            "a-real-count-of-mana-symbols-in-a-graveyard-leaves-a-waiting-token-out",
+            "a-real-test-for-seven-cards-in-a-graveyard-leaves-a-waiting-token-out",
+            "a-real-count-of-card-types-in-graveyards-leaves-a-waiting-token-out",
+        ],
+    ),
     (
         M::CopyInHandIsACard,
         &["108.2", "701.48a"],

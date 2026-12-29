@@ -49,7 +49,7 @@ mod dmgtrig;
 pub(crate) mod expend;
 mod group;
 pub(crate) mod held;
-mod host;
+pub(crate) mod host;
 mod image;
 pub(crate) mod its_turn;
 mod kept;
@@ -535,8 +535,9 @@ where
             continue;
         }
         let named = link::named_of(g, (&e, &ev, x.subject), &mut p);
-        let is_held = named == 0 && held::is_held(g, &e, &mut p);
-        if named != 0 || group::other_alone(&e, x) {
+        // CR 603.7c: a trigger on the event of one object may be about others, which its record holds.
+        let is_held = held::is_held(g, &e, &mut p);
+        if named != 0 && !is_held || group::other_alone(&e, x) {
             link::pend_named::<J, L, G>(
                 g,
                 d,

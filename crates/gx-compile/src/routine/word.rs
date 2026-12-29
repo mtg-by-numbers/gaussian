@@ -687,9 +687,27 @@ fn each(
     looped(&arm, first, k, shuffle, c, t)
 }
 
+/// [`each_of_word`]; damage to each member is one step, and leaves what it was dealt to for a later
+/// instruction (CR 608.2c).
+fn looped(
+    arm: &Effect,
+    first: u8,
+    k: usize,
+    shuffle: Option<String>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if super::flow::deals(arm) {
+        let what = super::damage::COLLECTED;
+        let step = |c: &mut Compiled, t: &mut Text<'_>| each_of_word(arm, first, k, shuffle, c, t);
+        return super::results::acting(what, c, t, step);
+    }
+    each_of_word(arm, first, k, shuffle, c, t)
+}
+
 /// The loop over word `k`'s set that performs `arm` on each member (CR 608.2f), then
 /// shuffles the library of seat `shuffle`, when there is one.
-fn looped(
+fn each_of_word(
     arm: &Effect,
     first: u8,
     k: usize,

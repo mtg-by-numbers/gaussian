@@ -123,6 +123,7 @@ fn carries_group(on: On) -> bool {
         | On::ControlChange
         | On::CreatesToken
         | On::PlaysLand
+        | On::PlaysLandFrom(_)
         | On::Counter(_) => true,
         On::Step(_)
         | On::Draw

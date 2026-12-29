@@ -1,0 +1,57 @@
+# 4a3cc4f6 in p1's graveyard has flashback from 2bb2eda7. Its target must have power 3 or less. Each 45900b2f is as
+# strong as there are card types in all graveyards: creature, land, artifact, and the instant that 4a3cc4f6 adds. Once
+# that is on the stack (CR 601.2a) it has power 3 and can be chosen (CR 601.2c). The creature that gives the flashback
+# leaves first.
+scenario a-real-spell-in-a-graveyard-is-offered-for-a-target-that-shrinks-as-it-is-cast
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast targeting oracle multiplayer
+def "Small Slayer" oracle 4a3cc4f6-037f-461d-a3b7-9f9e24c4b8cf
+def "Marsh Reader" oracle 45900b2f-f6a9-4c42-9642-008f3c1cf6dd
+def "Back Giver" oracle 2bb2eda7-3b38-4c56-870f-c3218a1056f5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Old Orb" oracle 1820af5c-9cc2-4b77-b4ca-86084442f087
+
+[setup]
+card p1 graveyard "Small Slayer" as @s
+card p1 graveyard "Back Giver" as @snap
+card p3 graveyard "Ash Bear"
+card p3 graveyard "Wood"
+card p3 graveyard "Old Orb"
+card p2 battlefield "Marsh Reader" as @m
+card p2 battlefield "Marsh Reader" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @snap battlefield
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @snap hand
+p1 op ADD_MANA p1 205312
+
+[expect]
+power @m 4
+castable-as @s given-flashback
+
+[actions]
+p1 cast @s as given-flashback target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @other battlefield
+decision p1 priority main1

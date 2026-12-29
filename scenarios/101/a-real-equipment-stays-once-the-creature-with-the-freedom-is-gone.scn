@@ -1,0 +1,50 @@
+# Four seats. p2 destroys the creature that gives the freedom (857d94f7). After it the equip ability is one for the own main
+# phase again.
+scenario a-real-equipment-stays-once-the-creature-with-the-freedom-is-gone
+cites 101.1
+source cr-rule 101.1
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Card Shik" oracle 857d94f7-113c-45a4-a88a-5d087347d57f
+def "Card Sword" oracle 07fdc0b0-7131-411d-b0a8-f667165a64b8
+
+[setup]
+card p1 battlefield "Card Shik" as @s
+card p1 battlefield "Card Bear" as @b1
+card p1 battlefield "Card Sword" as @q
+mana p1 {9}
+card p2 hand "Card Kill" as @k
+mana p2 {9}{B}{B}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @k target @s
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @q 0
+
+[actions]
+p1 pass
+
+[expect]
+zone @s graveyard
+stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @q 0

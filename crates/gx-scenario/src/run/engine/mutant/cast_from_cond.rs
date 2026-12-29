@@ -18,6 +18,9 @@ group! {
     /// "If you've cast another spell this turn" counts the spell that asks
     /// (wrong, CR 608.2h, 601.2i).
     AnotherCastCountsItself,
+    /// "When you cast this spell while you control" something asks for it again as the trigger
+    /// resolves (wrong, CR 603.2).
+    CastWhileAskedAgain,
     /// The "was cast" filter holds for every object, a token, a copy or one put onto the
     /// battlefield too (wrong, CR 400.7, 707.10).
     WasCastTrueWhenPut,
@@ -62,11 +65,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-copy-of-a-real-sorcery-is-not-cast-from-outside-hand"],
     ),
     (
+        M::CastWhileAskedAgain,
+        &["113.6k"],
+        &["a-real-sorcery-is-copied-if-a-creature-was-there-as-it-was-cast"],
+    ),
+    (
         M::AnotherCastCountsItself,
         &["608.2h"],
         &[
             "a-real-spell-does-not-count-itself-among-the-spells-cast-this-turn",
             "a-copy-of-a-real-spell-counts-the-spell-it-copies-as-another-one-cast",
+            "a-real-instant-counts-the-other-spells-its-caster-cast",
+            "a-real-sorcery-deals-the-total-mana-value-of-the-other-spells",
         ],
     ),
     (
@@ -107,6 +117,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastTestTrueWhenPut, "gx-core::trigger::cond"),
     (M::NotCastFromHandAcceptsCopy, "gx-front::lower::flow"),
     (M::AnotherCastCountsItself, "gx-compile::routine::m1p::history"),
+    (M::CastWhileAskedAgain, "gx-front::lower::cycling"),
     (M::WasCastTrueWhenPut, "gx-view::chars::subtype"),
     (M::WasCastNotNoted, "gx-core::control::cast::origin::rebound"),
     (M::CastCopyReadsUncast, "gx-core::control::cast::origin::rebound"),
@@ -123,5 +134,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CastCopyReadsUncast => None,
         M::NotCastFromHandAcceptsCopy => Some("not-cast-from-hand-accepts-copy"),
         M::AnotherCastCountsItself => Some("another-cast-counts-itself"),
+        M::CastWhileAskedAgain => Some("cast-while-asked-again"),
     }
 }

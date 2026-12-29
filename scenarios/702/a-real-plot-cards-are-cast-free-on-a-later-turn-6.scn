@@ -1,0 +1,116 @@
+# Plot (CR 702.170): each card is plotted from the hand; that turn it can not be cast, and on its
+# owner's next turn it is cast from exile with no mana.
+scenario a-real-plot-cards-are-cast-free-on-a-later-turn-6
+cites 702.170d
+source cr-rule 702.170d
+seats 2
+format duel
+tag keyword oracle
+def "Plot Card 1" oracle 91740570-1a97-4513-8af9-b32c363daf15
+def "Plot Card 2" oracle a38eba6a-db90-48ac-bb49-889a7fd90ce9
+def "Plot Card 3" oracle a861ee41-a2c6-4530-9974-82f55ce712b1
+def "Plot Card 4" oracle d2aa9649-8394-48ca-bee6-a044e5a86b38
+def "Bear" oracle 11f7f6e4-2c39-4478-8c10-4473dbf921a2
+
+[setup]
+card p1 hand "Plot Card 1" as @s1
+card p1 hand "Plot Card 2" as @s2
+card p1 hand "Plot Card 3" as @s3
+card p1 hand "Plot Card 4" as @s4
+card p2 battlefield "Bear" as @bear
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @s1 plot
+playable @s2 plot
+playable @s3 plot
+playable @s4 plot
+
+[actions]
+p1 play @s1 plot
+p1 play @s2 plot
+p1 play @s3 plot
+p1 play @s4 plot
+
+[expect]
+zone @s1 exile
+not-castable-as @s1 plotted
+zone @s2 exile
+not-castable-as @s2 plotted
+zone @s3 exile
+not-castable-as @s3 plotted
+zone @s4 exile
+not-castable-as @s4 plotted
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+pool p1 0
+castable-as @s1 plotted
+castable-as @s2 plotted
+castable-as @s3 plotted
+castable-as @s4 plotted
+
+[actions]
+p1 cast @s1 face 2 as impulse
+
+[expect]
+zone @s1 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 graveyard
+
+[actions]
+p1 cast @s2 face 2 as impulse
+
+[expect]
+zone @s2 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s2 battlefield
+
+[actions]
+p1 cast @s3 face 2 as impulse target @bear
+
+[expect]
+zone @s3 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s3 battlefield
+
+[actions]
+p1 cast @s4 face 2 as impulse
+
+[expect]
+zone @s4 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s4 battlefield
+

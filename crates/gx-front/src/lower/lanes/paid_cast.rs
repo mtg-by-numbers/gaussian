@@ -42,6 +42,9 @@ thread_local! {
 /// "Any number" where a count is.
 pub(in crate::lower) const ANY_NUMBER: &str = "AnyNumber";
 
+/// "All" where a count of counters is.
+pub(in crate::lower) const ALL: &str = "All";
+
 /// See [`ONE_NUMBER`].
 pub(in crate::lower) fn one_number() -> bool {
     ONE_NUMBER.with(Cell::get)
@@ -55,20 +58,23 @@ fn choose(p: &Value) -> &Value {
     let first = |k: &str| field(a, k).arr().and_then(<[Value]>::first);
     if let Some(off) = first("removals") {
         let n = field(off, "amount");
-        return n.get("Count").unwrap_or_else(|| field(n, "AmongThem"));
+        let among = || n.get("AmongThem").unwrap_or(n);
+        return n.get("Count").unwrap_or_else(among);
     }
     field(first("selections").unwrap_or(a), "choose")
 }
 
 /// Whether cost part `p` takes any number of objects.
 pub(in crate::lower) fn is_any_number(p: &Value) -> bool {
-    choose(p).str() == Some(ANY_NUMBER)
+    let n = choose(p);
+    n.str() == Some(ANY_NUMBER) || n.get("AtLeast").is_some()
 }
 
 /// Whether cost part `p` is paid as many times as a number announced: "any number" on a card with no
 /// other, or X.
 fn is_announced(p: &Value) -> bool {
-    let x = kind(field(choose(p), "Exactly")) == Some("AnnouncedX");
+    let n = choose(p);
+    let x = kind(field(n, "Exactly")) == Some("AnnouncedX") || n.str() == Some(ALL);
     x || (one_number() && is_any_number(p))
 }
 
@@ -79,6 +85,7 @@ fn numbers(v: &Value, cost: bool) -> (usize, usize) {
         Value::Str(s) if s == ANY_NUMBER => (usize::from(cost), 0),
         Value::Str(s) => (0, usize::from(["X", "AnnouncedX", "CastX"].contains(&s.as_str()))),
         Value::Arr(xs) => each(xs.iter().map(|x| numbers(x, cost)).collect()),
+        Value::Obj(_) if cost && v.get("AtLeast").is_some() => (1, 0),
         Value::Obj(m) => each(m.iter().map(|(k, x)| numbers(x, cost || k == "cost")).collect()),
         _ => (0, 0),
     }

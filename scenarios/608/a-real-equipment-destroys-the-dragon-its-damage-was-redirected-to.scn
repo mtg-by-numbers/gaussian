@@ -1,0 +1,41 @@
+# Oracle id cb2803ee-825b-420e-b404-c7c44f15ec15 deals 1 damage to a player; an Aura (Oracle id 2c5c8250) has it dealt to that player's
+# Dragon instead, so the Dragon is what was dealt damage and is destroyed (CR 608.2h, 614.9). Another Dragon stays.
+scenario a-real-equipment-destroys-the-dragon-its-damage-was-redirected-to
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage redirect destroy oracle multiplayer
+def "Long Bolt" oracle cb2803ee-825b-420e-b404-c7c44f15ec15
+def "Sky Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+def "Loyal Guard" oracle 2c5c8250-1860-42a1-a335-071f54830d37
+
+[setup]
+card p1 hand "Long Bolt" as @bolt
+mana p1 {3}
+card p2 battlefield "Sky Wyrm" as @hurt
+card p2 battlefield "Loyal Guard" attached @hurt
+card p3 battlefield "Sky Wyrm" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+zone @hurt graveyard
+zone @other battlefield

@@ -159,13 +159,22 @@ pub mod until {
     pub const END_OF_YOUR_NEXT_TURN: u8 = 1;
     /// "Until your next end step": to its beginning, in this turn when it is still to come.
     pub const YOUR_NEXT_END_STEP: u8 = 2;
-    /// "Until your next turn", and "until your next upkeep": nobody plays a card in an untap step
-    /// (CR 502.4).
+    /// "Until your next turn": nobody plays a card in an untap step (CR 502.4).
     pub const YOUR_NEXT_TURN: u8 = 3;
     /// "During your next turn": it opens as that turn begins and ends with it.
     pub const DURING_YOUR_NEXT_TURN: u8 = 4;
     /// "For as long as it remains exiled" (CR 400.7).
     pub const WHILE_THERE: u8 = 5;
+    /// "Until the beginning of your next upkeep": a skipped one is not it (CR 500.11, 503.1).
+    pub const YOUR_NEXT_UPKEEP: u8 = 6;
+    /// "Until end of combat on your next turn": to the end of its first combat phase, or of the turn
+    /// when it has none (CR 511.3).
+    pub const END_OF_COMBAT_ON_YOUR_NEXT_TURN: u8 = 7;
+    /// "Until you exile another card with this": `PERMIT` for the next card ends it (CR 607.2a).
+    pub const ANOTHER_IS_EXILED: u8 = 8;
+    /// "During any turn you attacked with this", over a card in exile: open from the attack of the
+    /// creature that exiled it to the end of that turn (CR 508.1k, 607.2a).
+    pub const TURNS_ITS_EXILER_ATTACKED: u8 = 9;
 }
 
 /// What a cast by a [`Permit`] costs (CR 118.9, 601.2f, 609.4b).

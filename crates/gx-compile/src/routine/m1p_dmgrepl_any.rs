@@ -239,6 +239,7 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::BlockedBy(_)
         | Filter::BlockingObject(_)
         | Filter::Goaded
+        | Filter::Alone
         | Filter::Designated(_)
         | Filter::AttackingPlayer(_)
         | Filter::AttackingPlayerOrWalker(_)

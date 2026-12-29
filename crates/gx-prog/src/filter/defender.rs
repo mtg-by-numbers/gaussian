@@ -41,6 +41,10 @@ pub const BLOCKED: u16 = 1 << 9;
 /// goaded (CR 701.15b). Nothing stores it: only a trigger's subject and a live damage
 /// source are asked, and the compiler refuses the question elsewhere.
 pub const GOADED: u16 = 1 << 10;
+/// Bit in [`Candidate::defender`](super::Candidate::defender) set when the candidate is the only
+/// attacking creature or the only blocking one (CR 506.5), read by
+/// [`atom::fact::ALONE`](super::atom::fact::ALONE).
+pub const ALONE: u16 = 1 << 11;
 
 /// 1 when `word` attacks the controller or a planeswalker the controller
 /// controls, else 0 (CR 508.1b, 506.4c).
@@ -144,6 +148,13 @@ impl super::Filter {
             .any(|a| a.kind == FACT && a.value == MANA_SPENT)
     }
 
+    /// Whether an atom tests [`ALONE`] (CR 506.5).
+    pub fn reads_alone(&self) -> bool {
+        use super::atom::{FACT, fact};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == FACT && a.value == fact::ALONE)
+    }
+
     /// Whether an atom tests [`GOADED`] (CR 701.15b).
     pub fn reads_goaded(&self) -> bool {
         self.holds(super::atom::GOADED)
@@ -228,7 +239,7 @@ impl super::Filter {
                     | super::atom::BLOCKING_EVENT_OBJECT
                     | super::atom::ATTACKING_EVENT_PLAYER
                     | super::atom::CONVOKED_SOURCE
-            )
+            ) || a.kind == super::atom::FACT && a.value == super::atom::fact::ALONE
         })
     }
 

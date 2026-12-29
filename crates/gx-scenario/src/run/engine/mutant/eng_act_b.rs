@@ -93,8 +93,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::HandAbilityBattlefieldOnly,
-        &["113.6j"],
-        &["a-real-discard-this-card-ability-works-only-from-a-hand"],
+        &["113.6j", "113.6b"],
+        &[
+            "a-real-discard-this-card-ability-works-only-from-a-hand",
+            "a-real-land-is-put-from-the-hand-for-a-returned-creature",
+        ],
     ),
     (
         M::PrintedAbilityHandOnly,

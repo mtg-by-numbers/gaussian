@@ -612,6 +612,18 @@ pub fn shield_prevents(prog: &dyn Program, sh: &gx_state::store::d07_replacement
     })
 }
 
+/// The damage source the text of the live body row `sh` names, which it keeps as its recipient (CR 609.7a);
+/// `None` for a row whose text names none.
+pub fn body_source(
+    prog: &dyn Program,
+    sh: &gx_state::store::d07_replacement::Shield,
+) -> Option<u32> {
+    let def = (sh.flags & shield_flag::BODY != 0)
+        .then(|| shield_def_of(prog, sh))
+        .flatten()?;
+    (def.source == super::filter::SHIELD_SOURCE).then_some(sh.recipient)
+}
+
 /// Adds the live shield rows in row order (CR 615.7), then writes the kind
 /// mask, the zone-move classes and the kept counts.
 fn finish(

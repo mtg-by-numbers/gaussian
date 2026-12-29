@@ -287,6 +287,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HadToAttack
         | Filter::Blocked
         | Filter::Goaded
+        | Filter::Alone
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
         | Filter::BaseSize(..)
@@ -347,6 +348,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::OpponentsAttacked(p)
             | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
             Expr::DungeonsCompleted(p) | Expr::Speed(p) | Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
+            Expr::Hurt(_, Some(p)) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::PlayersLost
             | Expr::EventAmount
@@ -356,6 +358,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::ChosenNumber
             | Expr::Secret(Answer::Highest | Answer::Lowest)
             | Expr::Performed(_)
+            | Expr::Hurt(_, None)
             | Expr::Excess(..)
             | Expr::Devotion(_)
             | Expr::TimesMutated
@@ -407,6 +410,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::DayNight(_) | Cond::FlipWon => {}
         Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
+        Cond::Can(e) => effect(e, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
                 cond(x, seen);
@@ -556,6 +560,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(on, seen);
             value(count, seen);
         }
+        Effect::LosePlayerCounters(p, _) => player_set(p, seen),
         Effect::Draw(p, n)
         | Effect::GainLife(p, n)
         | Effect::LoseLife(p, n)
@@ -593,7 +598,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             effects(std::slice::from_ref(&x.make), seen);
             match x.state {
                 EnterState::Attacking(at) => at.iter().for_each(|p| player_ref(*p, seen)),
-                EnterState::AttackingOrWalker(p) => player_ref(p, seen),
+                EnterState::AttackingOrWalker(p) | EnterState::AttachedToPlayer(p) => {
+                    player_ref(p, seen);
+                }
                 EnterState::Blocking(o) | EnterState::AttachedTo(o) => obj_ref(o, seen),
             }
         }
@@ -753,7 +760,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 CounterHolder::Object(o) => obj_ref(o, seen),
                 CounterHolder::Player(p) => player_ref(p, seen),
             }
-            if let CounterAct::Move(to) = x.act {
+            if let CounterAct::Move(to) | CounterAct::Missing(to) = x.act {
                 obj_ref(to, seen);
             }
         }
@@ -867,12 +874,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::MayPlayThisTurn(set, _) | Effect::ExiledGains(set, _) => obj_set(set, seen),
         Effect::PlayGrant(x) => {
             obj_set(&x.cards, seen);
-            player_ref(x.player, seen);
+            player_ref(x.play.player, seen);
         }
         Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) => {}
         Effect::SeatAbility(x) => player_ref(x.seat, seen),
         Effect::DelayedTrigger(d) => {
-            if let Some(i) = d.subject {
+            if let Some(gx_ir::ability::Followed::Target(i)) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);
             }
             if let Some(s) = &d.hold {

@@ -138,6 +138,21 @@ fn rows_match_the_op_table() {
     }
 }
 
+/// CR 400.7, 608.2b, 608.2h: `OpInfo::idle` names object operands alone. The source of damage is none of them (its last
+/// looks are asked, CR 608.2h), and neither is what an exile moves (CR 400.7e: it is found where it went).
+#[test]
+fn an_idle_operand_is_an_object() {
+    for info in TABLE.iter() {
+        for (i, s) in info.slots.iter().enumerate() {
+            let idle = info.idle >> i & 1 != 0;
+            assert!(!idle || *s == Slot::Obj, "{}: operand {i}", info.name);
+        }
+        assert_eq!(info.idle >> 3, 0, "{}: three operands", info.name);
+    }
+    assert_eq!(Opcode::DealDamage.info().idle, 2);
+    assert_eq!(Opcode::Exile.info().idle, 0);
+}
+
 #[test]
 fn group_chart_counts_the_table() {
     let s = section();

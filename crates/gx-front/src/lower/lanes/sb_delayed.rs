@@ -23,12 +23,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::m1p_delayed::credited;
+use super::m1p_delayed::{FOLLOWED, credited};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::modal::shift;
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::ability::{Ability, DelayedTrigger};
+use gx_ir::ability::{Ability, DelayedTrigger, Followed};
 use gx_ir::effect::Effect;
 use gx_ir::filter::ObjSet;
 
@@ -48,13 +48,13 @@ fn same_target(v: &Value) -> bool {
     kind(v) == Some("SameObject") && kind(args(v)) == Some("Target")
 }
 
-/// How many `Target` references `v` holds anywhere.
-fn targets_in(v: &Value) -> usize {
+/// How many objects of the creating ability `v` names anywhere: its targets, and a token it made.
+fn named_in(v: &Value) -> usize {
     match v {
-        Value::Arr(xs) => xs.iter().map(targets_in).sum(),
+        Value::Arr(xs) => xs.iter().map(named_in).sum(),
         Value::Obj(kv) => {
-            usize::from(kind(v) == Some("Target"))
-                + kv.iter().map(|(_, x)| targets_in(x)).sum::<usize>()
+            usize::from(matches!(kind(v), Some("Target" | FOLLOWED)))
+                + kv.iter().map(|(_, x)| named_in(x)).sum::<usize>()
         }
         _ => 0,
     }
@@ -104,13 +104,23 @@ fn with(v: &Value, k: &str, x: Value) -> Value {
     }
 }
 
+/// The effect index of the creation whose token the filter `objects` names (`m1p_delayed::FOLLOWED`).
+fn made_token(objects: &Value) -> Option<u8> {
+    let it = args(objects);
+    let made = kind(objects) == Some("InSet") && kind(it) == Some(FOLLOWED);
+    made.then(|| u8::try_from(args(it).int()?).ok())?
+}
+
 /// The object filter `objects` without its one `SameObject(Target)`, and
 /// that target's index: the filter itself becomes `Any`, a member of its
 /// top-level `AllOf` is dropped. `None` for any other place.
-fn split_objects(objects: &Value) -> Option<Result<(Value, u8), Refusal>> {
+fn split_objects(objects: &Value) -> Option<Result<(Value, Followed), Refusal>> {
     let any = || Value::Obj(vec![("kind".to_owned(), Value::Str("Any".to_owned()))]);
+    if let Some(k) = made_token(objects) {
+        return Some(Ok((any(), Followed::Created(k))));
+    }
     if same_target(objects) {
-        return Some(crate::lower::filter::target_index(args(args(objects))).map(|i| (any(), i)));
+        return Some(crate::lower::filter::target_index(args(args(objects))).map(|i| (any(), Followed::Target(i))));
     }
     if kind(objects) != Some("AllOf") {
         return None;
@@ -121,7 +131,7 @@ fn split_objects(objects: &Value) -> Option<Result<(Value, u8), Refusal>> {
         return None;
     };
     let i = match crate::lower::filter::target_index(args(args(hit))) {
-        Ok(i) => i,
+        Ok(i) => Followed::Target(i),
         Err(e) => return Some(Err(e)),
     };
     let left = match rest.as_slice() {
@@ -140,8 +150,8 @@ fn split_objects(objects: &Value) -> Option<Result<(Value, u8), Refusal>> {
 /// index (`None` when it names none): only an object event's `objects`
 /// (a zone change, an object or player event) or a damage event's `sources`
 /// may name it, and an `AnyOf` of such events only the one target in each.
-pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<u8>), Refusal> {
-    let n = targets_in(ev);
+pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<Followed>), Refusal> {
+    let n = named_in(ev);
     if n == 0 {
         return Ok((ev.clone(), None));
     }
@@ -230,8 +240,8 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
     lower_event(a, &event, subject)
 }
 
-/// The delayed trigger of `a` for the one `event`, which follows target `subject`.
-fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, Refusal> {
+/// The delayed trigger of `a` for the one `event`, which follows `subject`.
+fn lower_event(a: &Value, event: &Value, subject: Option<Followed>) -> Result<Effect, Refusal> {
     let dur = at(a, "duration").str();
     let until_turn = crate::lower::effects::your_next_turn(at(a, "duration"));
     let once = match at(a, "once") {
@@ -253,7 +263,7 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
         return Err(shape("delayed trigger duration"));
     }
     let mut x = with(a, "event", event.clone());
-    if let Some(i) = subject {
+    if let Some(Followed::Target(i)) = subject {
         for k in ["body", "intervening_if"] {
             x = with(&x, k, followed(at(a, k), i));
         }
@@ -285,7 +295,7 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
 /// What the trigger `x` keeps of the creating ability's targets for its body (CR 603.7c), which
 /// then reads that. Its own targets have slots of their own; one of the creating ability's beside
 /// them, or beside the target its event follows, is refused.
-fn kept(x: &mut Value, subject: Option<u8>) -> Result<Option<ObjSet>, Refusal> {
+fn kept(x: &mut Value, subject: Option<Followed>) -> Result<Option<ObjSet>, Refusal> {
     let own: Vec<_> = at(at(x, "announcement"), "targets")
         .arr()
         .unwrap_or(&[])

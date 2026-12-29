@@ -1,0 +1,65 @@
+# CR 113.6b, 602.2a: the last ability works from the hand alone. The other copy of the land, on the battlefield, does not
+# offer it. It returns a tapped creature: @up is untapped, so only @down can pay. The card stays in the hand, shown to all
+# while the ability waits, and enters tapped; the land play of the turn is still there.
+scenario a-real-land-is-put-from-the-hand-for-a-returned-creature
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag activated zone cost land oracle multiplayer
+def "Rest Hollow" oracle 18290c4b-cff6-4ee5-a487-fe0d5706d3de
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 hand "Rest Hollow" as @hand
+card p1 battlefield "Rest Hollow" as @field
+card p1 battlefield "Plain Bear" as @down tapped
+card p1 battlefield "Hill Brute" as @up
+card p1 battlefield "Red Peak" x 4
+card p1 hand "Red Peak" as @peak
+card p2 hand "Rest Hollow" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hand 3
+not-offered activate @field 3
+not-offered activate @theirs 3
+not-known @hand p2
+
+[actions]
+p1 activate @hand ability 3
+p1 choose @down
+
+[expect]
+zone @down hand
+zone @up battlefield
+zone @hand hand
+count p1 stack 1
+known-to @hand p2
+known-to @hand p3
+known-to @hand p4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hand battlefield
+tapped @hand
+not-offered activate @hand 3
+
+[actions]
+p1 play @peak
+
+[expect]
+zone @peak battlefield

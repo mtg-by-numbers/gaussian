@@ -4,7 +4,30 @@
 
 use super::{Filter, atom, needs};
 
+/// The byte that holds the families `bits`: bit `k` stands for `k` and for `k + 8`.
+const fn fold(bits: u16) -> u8 {
+    (bits | bits >> 8) as u8
+}
+
+/// Whether a candidate whose [`Candidate::family`](super::Candidate::family) is `byte` passes a
+/// family atom of mask `value`.
+pub(super) const fn holds(byte: u8, value: i16) -> bool {
+    byte & fold(value as u16) != 0
+}
+
 impl Filter {
+    /// The families this filter asks for ([`atom::family`]).
+    pub fn asked_families(&self) -> u16 {
+        let atoms = self.atoms.iter().take(usize::from(self.atoms_n));
+        (atoms.filter(|a| a.kind == atom::FAMILY)).fold(0, |m, a| m | a.value as u16)
+    }
+
+    /// The families `has` as [`Candidate::family`](super::Candidate::family) holds them for this
+    /// filter: those it asks for. The compiler refuses one that asks for `k` and `k + 8`.
+    pub fn family_byte(&self, has: u16) -> u8 {
+        fold(has & self.asked_families())
+    }
+
     /// Whether an atom tests a keyword family of the candidate's face, so
     /// [`Candidate::family`](super::Candidate::family) must be filled: the atom
     /// shares the printed kinds' need, so a site that fills those fills both.

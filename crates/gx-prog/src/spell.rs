@@ -60,6 +60,7 @@ pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
 pub const MANA_SUB_PROP: u16 = 0x0400;
 
 mod flex;
+mod idle;
 mod total;
 
 pub use flex::{FlexKind, FlexPip};
@@ -627,6 +628,9 @@ pub enum On {
     /// A player or an object gets this designation, which it did not have (CR 726.1, 702.112b): the `Designate` of it,
     /// by the seat relation for a player's. Appended.
     Designated(u8),
+    /// A player plays a land from a zone of this mask (`static_cond::zone_bit`), as [`On::PlaysLand`]; the
+    /// bit of the hand is another player's hand, never their own (CR 305.1, 400.1). Appended.
+    PlaysLandFrom(u8),
     /// A player does the act of this `act_kind`, one from 23 on (CR 603.2): the `Act` row that
     /// [`crate::enter::DESIGNATE_ACT`] records, `seat` the player and `b` its amount. Appended.
     Acts(u8),
@@ -665,6 +669,8 @@ pub mod ability_sort {
     pub const POWER_UP: u8 = 4;
     /// Outlast (CR 702.107a).
     pub const OUTLAST: u8 = 5;
+    /// Equip (CR 702.6a).
+    pub const EQUIP: u8 = 6;
     /// On a row, the ability is a mana ability (CR 605.1a); on a trigger, it hears those too.
     pub const MANA: u8 = 0x80;
 
@@ -753,6 +759,8 @@ pub mod impulse_bits;
 pub mod cond;
 /// The ops of a condition the trigger row runs itself ([`cond::TESTED`]).
 pub mod tested;
+
+pub use idle::only_acts;
 
 /// One triggered ability of a card face as the trigger path reads it (CR
 /// 603; 02 `AbilityRec` `trig_kind`, `trig_qual`, `trig_filter`, `effect`):

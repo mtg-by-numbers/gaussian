@@ -32,7 +32,7 @@ use crate::json::Value;
 use crate::lower::filter::{filter, player_set};
 use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{TriggerEvent, WholeAttack};
 use gx_ir::effect::{AddedPart, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
@@ -210,8 +210,18 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
     if let Some(p) = v.get("Pair") {
         return block_pair(p);
     }
+    if let Some(w) = v.get("AttacksWith") {
+        return Some(with_others(w));
+    }
+    if let Some(f) = v.get("AllAttack") {
+        let test = WholeAttack::All;
+        return Some(filter(f).map(|attackers| TriggerEvent::AttacksWhole { attackers, test }));
+    }
     let b = v.get("Batch")?;
     let a = at(b, "event").get("Attack")?;
+    if let Some(e) = exactly(b, a) {
+        return Some(e);
+    }
     if let Some(walkers) = single_defender_batch(b) {
         return Some(filter(at(a, "attackers")).map(|attackers| {
             TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender {
@@ -347,6 +357,59 @@ fn one_or_more_attack(a: &Value, min: u8) -> Result<TriggerEvent, Refusal> {
     })
 }
 
+/// "Whenever this and another creature attack" (CR 508.3a): the source's own attack with at least so many
+/// others beside it, whomever each attacks. The declaration is one player's, who controls the source.
+fn with_others(w: &Value) -> Result<TriggerEvent, Refusal> {
+    super::super::statics::check_keys(w, &["by", "count", "object", "others"])
+        .map_err(|_| "shape:attacks with others")?;
+    // "Attack different players" is no test this event makes.
+    if matches!(at(w, "different_defenders"), Value::Bool(true)) {
+        return Err("shape:attacks different defenders".into());
+    }
+    let by = at(w, "by");
+    let you = by.is_null() || player_set(by)? == PlayerSet::One(PlayerRef::You);
+    let source = crate::lower::filter::obj_ref(at(w, "object")) == Ok(ObjRef::Source);
+    let min = batch_min(at(w, "count")).filter(|_| you && source);
+    let min = min.ok_or("shape:attacks with others")?;
+    Ok(others_attack(filter(at(w, "others"))?, min))
+}
+
+/// The source attacks, and at least `min` others that pass `others` do.
+fn others_attack(others: Filter, min: u8) -> TriggerEvent {
+    let source = Filter::SameObject(ObjRef::Source);
+    // Wrong lowering (CR 508.3a): the source is one of the others.
+    let attackers = if crate::toggle::on("attacks-with-itself") {
+        others
+    } else {
+        Filter::AllOf(vec![Filter::Not(Box::new(source.clone())), others])
+    };
+    TriggerEvent::AttacksTogether {
+        this: source,
+        attackers,
+        min,
+    }
+}
+
+/// "Whenever you attack with exactly N creatures" (CR 508.3a, 603.2c); `None` for any other count.
+fn exactly(b: &Value, a: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let [cmp, n] = at(b, "count").arr()? else {
+        return None;
+    };
+    let n = (args(n).int().filter(|_| kind(n) == Some("Constant")))?;
+    let n = u8::try_from(n).ok().filter(|&n| n >= 1)?;
+    (cmp.str() == Some("Equal")
+        && at(b, "per").str() == Some("Whole")
+        && at(b, "including").is_null()
+        && at(a, "defenders").str() == Some("Any")
+        && plain_attack(a)
+        && player_set(at(a, "by")) == Ok(PlayerSet::One(PlayerRef::You)))
+    .then_some(())?;
+    Some(filter(at(a, "attackers")).map(|f| TriggerEvent::AttacksWhole {
+        attackers: attack_of(f, Some(Relation::You)),
+        test: WholeAttack::Exactly(n),
+    }))
+}
+
 /// The batch "`including`" the source (CR 508.3a, 603.2c): a set that takes the
 /// source by its own member, so the count holds it once, and a least number of
 /// declared attackers from that set. Any other set, or another object included,
@@ -363,7 +426,14 @@ fn this_and_others_attack(b: &Value, a: &Value, min: u8) -> Option<Result<Trigge
             xs.iter()
                 .any(|x| kind(x) == Some("SameObject") && args(x) == at(b, "including"))
         });
-    if !holds || min < 2 || !plain_attack(a) {
+    if !plain_attack(a) {
+        return None;
+    }
+    // CR 508.3a: "this creature and at least two Zombies", whatever this creature is itself.
+    if !holds && this == ObjRef::Source && !at(b, "count").is_null() {
+        return Some(filter(set).map(|f| others_attack(f, min)));
+    }
+    if !holds || min < 2 {
         return None;
     }
     Some(filter(set).map(|attackers| TriggerEvent::AttacksTogether {

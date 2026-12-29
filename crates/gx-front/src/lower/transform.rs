@@ -34,6 +34,9 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Blocked") => Some(Filter::Blocked),
         Some("Nameless") => Some(Filter::Nameless),
         Some("Goaded") => Some(Filter::Goaded),
+        // CR 506.5: the only one of its kind.
+        Some("AttackingAlone") => Some(Filter::AllOf(vec![Filter::Attacking, Filter::Alone])),
+        Some("BlockingAlone") => Some(Filter::AllOf(vec![Filter::Blocking, Filter::Alone])),
         Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
         Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),
         // CR 208.4b.

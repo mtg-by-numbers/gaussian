@@ -1,0 +1,62 @@
+# A real creature (Oracle id bb714bc6): {X} and X cards of the graveyard. With three cards and two mana X is two at most
+# (CR 107.3a, 602.2b), and the target gets -2/-2.
+scenario a-real-ability-exiles-x-cards-for-the-x-of-its-mana-too
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle bb714bc6-9f32-42f6-9064-f28a383675b5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Eld" oracle 33826f91-7680-4a4c-be39-db6c2c0bd465
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Eld" as @c
+card p1 graveyard "Stand-in Bear" as @d
+card p2 graveyard "Stand-in Bear" as @o
+card p2 battlefield "Stand-in Bear" as @t counter +1/+1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose target @t
+p1 choose @a
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d
+
+[expect]
+pool p1 0
+zone @a exile
+zone @d exile
+zone @c graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 3 3

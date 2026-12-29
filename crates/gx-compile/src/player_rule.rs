@@ -13,9 +13,11 @@
 //! | `Rule::HandSizeIs(v)` | [`kind::HAND_SIZE_IS`], `n`, or [`kind::HAND_SIZE_LESS`] a count | 402.2, 613.11 | built (0 to 31; a condition too; any other number refuses `engine:hand size number`) |
 //! | `Rule::KeepsAtZeroLife` | [`kind::KEEPS_AT_ZERO_LIFE`] | 704.5a, 101.2 | built (a condition refuses `engine:player rule scope`) |
 //! | `Rule::CantActivateSome(which, f)` | [`kind::CANT_ACTIVATE`], the sources in the filter | 602.5 | built (during combat too) |
-//! | `Rule::LoyaltyMay(l, f)` | [`kind::LOYALTY_GRANT`], `n` a [`loyalty`], the permanents in the filter | 606.3 | built (a condition too) |
+//! | `Rule::LoyaltyMay(l, f)` | [`kind::LOYALTY_GRANT`], `n` a [`loyalty`], the permanents in the filter | 606.3, 702.6a | built (a condition too) |
+//! | `Rule::CantBeCaused(act, by, of)` | a row of the can't class ([`crate::replace::cant::caused`]) | 101.2, 614.17 | built (a condition refuses `engine:rule on what is caused`) |
 //! | `Rule::CantCrew` | [`kind::CANT_CREW`], the creatures in the filter | 702.122d | built |
-//! | `Rule::CrewsByToughness`, `Rule::SaddlesByToughness` | [`kind::TAPS_BY_TOUGHNESS`], `n` a [`by_toughness`], the creatures in the filter | 702.122a, 702.171a | built |
+//! | `Rule::CrewsByToughness`, `Rule::SaddlesByToughness` | [`kind::TAPS_AS`], `n` a [`taps_as`], the creatures in the filter | 702.122a, 702.171a | built |
+//! | `Rule::CrewBonus(2)`, `Rule::SaddleBonus(2)` | the same with `GREATER` | 702.122a, 702.171a, 609.4 | built (another number refuses `engine:tap power bonus`) |
 //! | `Rule::CantBeAttached(a)` | [`kind::CANT_BE_ATTACHED`] | 301.5, 303.4c | built (of the permanent itself, or of what it is attached to) |
 //! | `Rule::CantBeTargeted(f)` | [`kind::CANT_BE_TARGETED`], `f` in a condition row | 115.1, 101.2 | built |
 //! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (1 to 31; a condition on the seat too) |
@@ -49,7 +51,7 @@ use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
-use gx_prog::player_rule::{PlayerRule, by_toughness, from_exile, gate, kind, loyalty, ward, whom};
+use gx_prog::player_rule::{PlayerRule, from_exile, gate, kind, loyalty, taps_as, ward, whom};
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
 const fn of_kind(kind: u8, n: u8) -> PlayerRule {
@@ -100,6 +102,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 n: match may {
                     Loyalty::AnyTime => loyalty::ANY_TIME,
                     Loyalty::Twice => loyalty::TWICE,
+                    Loyalty::EquipAnyTime => loyalty::EQUIP_ANY_TIME,
                 },
                 filter: crate::filter::compile_with(
                     of,
@@ -189,13 +192,15 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
 
 /// Whether `c`, said of objects, is a rule the engine asks of an object: what can't target it (CR 115.1)
 /// which of its abilities can't be activated (CR 602.5), that it can't crew (CR 702.122d) or does so with
-/// its toughness (CR 702.122a), or what can't be attached to it (CR 303.4c).
+/// its toughness or a greater power (CR 702.122a), or what can't be attached to it (CR 303.4c).
 pub(crate) const fn is_guard(c: &Change) -> bool {
     matches!(c, Change::Rule(r) if matches!(**r, Rule::CantBeTargeted(_)
             | Rule::CantActivateSome(..)
             | Rule::CantCrew
             | Rule::CrewsByToughness
             | Rule::SaddlesByToughness
+            | Rule::CrewBonus(_)
+            | Rule::SaddleBonus(_)
             | Rule::CantBeAttached(_)))
 }
 
@@ -265,6 +270,51 @@ fn of_source(f: &gx_ir::filter::Filter) -> Result<gx_ir::filter::Filter, Refusal
     })
 }
 
+/// The kind and number of a rule of what a creature tapped to crew or saddle counts as (CR 702.122a,
+/// 702.122d, 702.171a); `None` for any other rule. What it is said of, "crews Vehicles" and "saddles
+/// Mounts", stands in `rows`, the face's condition rows ([`taps_as::host`]).
+fn tapped_as(
+    r: &Rule,
+    st: &Subtypes,
+    rows: &mut Vec<(gx_prog::spell::Cond, u16)>,
+) -> Result<Option<(u8, u8)>, Refusal> {
+    use gx_prog::spell::{Cond, cond};
+    let (kind, n) = match r {
+        Rule::CantCrew => (kind::CANT_CREW, 0),
+        Rule::CrewsByToughness => (kind::TAPS_AS, taps_as::CREW),
+        Rule::SaddlesByToughness => (kind::TAPS_AS, taps_as::SADDLE),
+        Rule::CrewBonus(2) => (kind::TAPS_AS, taps_as::CREW | taps_as::GREATER),
+        Rule::SaddleBonus(2) => (kind::TAPS_AS, taps_as::SADDLE | taps_as::GREATER),
+        Rule::CrewBonus(_) | Rule::SaddleBonus(_) => {
+            return Err("engine:tap power bonus".to_owned());
+        }
+        _ => return Ok(None),
+    };
+    if kind != kind::TAPS_AS {
+        return Ok(Some((kind, n)));
+    }
+    let at = u8::try_from(rows.len())
+        .ok()
+        .filter(|at| u16::from(*at) < taps_as::HOSTS)
+        .ok_or("engine:conditional replacement rows")?;
+    let host = if n & taps_as::CREW != 0 {
+        "Vehicle"
+    } else {
+        "Mount"
+    };
+    let by = Cond {
+        kind: cond::SOURCE,
+        filter: crate::filter::compile(
+            &gx_ir::filter::Filter::Subtype(host.into()),
+            Site::Other,
+            st,
+        )?,
+        ..Cond::NONE
+    };
+    rows.push((by, crate::replace::filter::YOU));
+    Ok(Some((kind, n | at << 3)))
+}
+
 /// Compiles the rules of [`guards`] into `face`: [`PlayerRule::filter`] is the objects, and what may
 /// not target them stands in `repl_conds` ([`gx_prog::player_rule::guard`]).
 fn guard_rules(
@@ -300,21 +350,18 @@ fn guard_rules(
         if face.player_rules.len() >= MAX_PER_FACE {
             return Err("engine:player rules".to_owned());
         }
+        if zone == 0
+            && let Some((kind, n)) = tapped_as(r, st, &mut face.repl_conds)?
+        {
+            face.player_rules.push(PlayerRule {
+                kind: kind | whom::EACH,
+                n,
+                filter,
+            });
+            continue;
+        }
         let by = match &**r {
             Rule::CantBeTargeted(by) => by,
-            Rule::CantCrew | Rule::CrewsByToughness | Rule::SaddlesByToughness if zone == 0 => {
-                let (kind, n) = match &**r {
-                    Rule::CantCrew => (kind::CANT_CREW, 0),
-                    Rule::CrewsByToughness => (kind::TAPS_BY_TOUGHNESS, by_toughness::CREW),
-                    _ => (kind::TAPS_BY_TOUGHNESS, by_toughness::SADDLE),
-                };
-                face.player_rules.push(PlayerRule {
-                    kind: kind | whom::EACH,
-                    n,
-                    filter,
-                });
-                continue;
-            }
             Rule::CantBeAttached(a) => {
                 face.player_rules.push(attached_rule(*a, &s.scope)?);
                 continue;
@@ -410,6 +457,9 @@ pub fn seat_static(
     if !crate::replace::game_end(s, &mut face.repl)?
         && !crate::replace::cant::seat_event(s, &mut face.repl)?
     {
+        if crate::replace::cant::caused(s, st, face)? {
+            return Ok(());
+        }
         if guards(s) {
             return guard_rules(s, st, face);
         }

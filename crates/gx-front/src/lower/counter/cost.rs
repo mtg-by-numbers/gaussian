@@ -4,9 +4,9 @@
 use super::super::{Refusal, args, filter, kind, null, shape};
 use super::object_kind;
 use crate::json::Value;
-use crate::lower::ability::costs::any_number;
-use crate::lower::lanes::paid_cast::ANY_NUMBER;
-use gx_ir::cost::CostPart;
+use crate::lower::ability::costs::own_number;
+use crate::lower::lanes::paid_cast::{ALL, ANY_NUMBER};
+use gx_ir::cost::{CostPart, Many};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::value::Value as Num;
 
@@ -58,7 +58,11 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
     // `CounterAmount::Count(Count)`, a non-adjacent enum: the count is under
     // its variant name, and the release's exact count is `Exactly(Expr)`
     // (CR 122.1). `AmongThem(Count)` is a total over the recipients.
-    let count = among.or_else(|| p.get("amount").and_then(|v| v.get("Count")))?;
+    let amount = p.get("amount")?;
+    let all = amount.str() == Some(ALL);
+    let count = among
+        .or_else(|| amount.get("Count"))
+        .or(all.then_some(amount))?;
     // No kind named is "a counter": counters of any kind (CR 122.8).
     let counter = match p.get("kind") {
         None | Some(Value::Null) => None,
@@ -80,14 +84,20 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
 /// (CR 107.3a, 601.2b); any other count refuses.
 fn counted(v: &Value, part: impl FnOnce(u8) -> CostPart) -> Result<CostPart, Refusal> {
     if v.str() == Some(ANY_NUMBER) {
-        return any_number(part(1));
+        return own_number(0, part(1));
+    }
+    if v.str() == Some(ALL) {
+        return Ok(CostPart::Announced {
+            many: Many::All,
+            part: Box::new(part(1)),
+        });
     }
     let n = v.get("Exactly").unwrap_or(v);
     if kind(n) == Some("AnnouncedX") {
         return Ok(CostPart::times_x(part(1)));
     }
-    if v.get("AtLeast").is_some() {
-        return Err("engine:announced cost count".into());
+    if let Some(least) = v.get("AtLeast") {
+        return own_number(constant(least)?, part(1));
     }
     constant(n).map(part)
 }

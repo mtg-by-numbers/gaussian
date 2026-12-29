@@ -585,20 +585,16 @@ fn a_held_set_past_32_is_whole() {
 }
 
 #[test]
-fn held_with_named_is_an_operand_error() {
+fn a_wrong_held_key_is_an_operand_error() {
     let mut w = World::new();
     let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
     let c1 = w.put(FILL, 0, zone::exile(4));
 
-    let bad_named = delayed::held(0) | delayed::NAMED | delayed::ONCE;
-    let asm = format!("DELAY #0, #{}, #{bad_named}\nRET", delayed::PROGRAM);
-    assert_eq!(
-        w.run_delay(src, 0, &[c1], &asm),
-        Err(ExecError::Operand {
-            pc: 0,
-            op: Opcode::Delay
-        })
-    );
+    let named = delayed::held(0) | delayed::NAMED | delayed::ONCE;
+    let asm = format!("DELAY #0, #{}, #{named}\nRET", delayed::PROGRAM);
+    // CR 603.7c: nothing is linked for the event to be about, so no trigger is made.
+    assert_eq!(w.run_delay(src, 0, &[c1], &asm).map(|_| ()), Ok(()));
+    assert_eq!(w.all_held_rows(), 0);
 
     // Out-of-range set register (6) is also an operand error.
     let bad_reg = delayed::HELD | (6 << delayed::HELD_SHIFT) | delayed::ONCE;

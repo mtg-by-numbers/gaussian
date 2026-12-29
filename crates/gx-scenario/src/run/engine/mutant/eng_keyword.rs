@@ -294,8 +294,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::NinjutsuSourceUnrevealed,
-        &["702.49b"],
-        &["a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack"],
+        &["702.49b", "113.6b"],
+        &[
+            "a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack",
+            "a-real-land-is-put-from-the-hand-for-a-returned-creature",
+        ],
     ),
     (
         M::NinjutsuRevealPersists,

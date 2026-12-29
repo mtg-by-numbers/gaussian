@@ -220,7 +220,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TokenEntersUnattached,
         &["303.4f"],
-        &["a-real-spell-creates-a-role-attached-to-its-target"],
+        &[
+            "a-real-spell-creates-a-role-attached-to-its-target",
+            "a-real-curse-token-made-by-a-death-doubles-the-life-the-target-opponent-loses",
+            "two-real-curse-tokens-of-one-death-are-both-on-the-target-opponent",
+        ],
     ),
     (
         M::LoyaltyXUncapped,

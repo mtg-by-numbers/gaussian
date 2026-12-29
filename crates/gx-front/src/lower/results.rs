@@ -10,6 +10,8 @@
 //! | `MovedBy { player: Bound(b), result: r }`, counted | a discard, or a move of hands' or graveyards' cards, also as the one step of a loop over the players | `ObjSet::MovedWhere(i, owned by b)` | 608.2c, 108.3 |
 //! | the same, or of the controller, also in a `Matching { filter, .. }` | a sacrifice | `ObjSet::MovedBefore(i, controlled by b, and the filter)` | 608.2c, 608.2h |
 //! | the same | a loop in which each player discards any number of cards | as of a discard | 608.2c, 608.2d |
+//! | `DamagedBy(r)`, a test of a zone or of what a replacement of this turn hears | an instruction that deals damage | `ObjSet::MovedWhere(i, in the zone, and the tests)`: those it did deal damage to, which stay where they are | 120.3, 608.2c |
+//! | `DamagedBy(r)` as players, or `CountPlayers` of them | the same | `Expr::Hurt(i, ..)`: a loop asks each player | 120.3, 608.2c |
 //! | `Earlier { what: Milled }`, bare or in a `Matching` | the body's only mill | as `Recorded` | 608.2c |
 //! | `Zone { z, InSet(any read above) and other tests }` | an instruction that moved objects to `z` | `ObjSet::MovedWhere(i, in z, whose, and the tests)` | 608.2c, 400.7j |
 //! | the same with `Not(InSet(..))` | the same | `ObjSet::Without(the zone, the moved set)` | 608.2c |
@@ -33,10 +35,11 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::lanes::Answer;
+use crate::lower::lanes::m1_t4::raw;
 use crate::lower::lanes::m1_thisway::{self, EFFECT, Swap, with};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::arith::Expr;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value as Num;
 
 /// Effect index of the instruction ending `upto` after `before` when it lowers to one effect.
@@ -135,6 +138,15 @@ pub(in crate::lower) fn mover<'a>(
     if m1_thisway::paired(kinds, args(m.op)) {
         return Ok(None);
     }
+    // CR 608.2d: a removal from picked objects lowers to the pick and the removal.
+    let picks = raw(args(m.op), "removals").and_then(Value::arr);
+    let picked = |p: &Value| !raw(p, "selection").is_none_or(Value::is_null);
+    if picks.is_some_and(|l| l.iter().any(picked)) {
+        let at = start(&ins[..m.at])? + 1;
+        let two = start(&ins[..=m.at])? == at + 1;
+        let at = i64::try_from(at).map_err(|_| shape("this way source"))?;
+        return Ok(two.then(|| (at, args(m.op))));
+    }
     Ok(effect_of(ins, &m, None)?.map(|at| (at, args(m.op))))
 }
 
@@ -214,10 +226,11 @@ const WITHIN: &str = "within";
 
 /// Whether `v` is a read [`resolve`] marks and has not marked.
 pub(in crate::lower) fn is_read(v: &Value) -> bool {
-    matches!(
-        kind(v),
-        Some("Recorded" | "MovedBy" | "Earlier" | "PlayerTook")
-    ) && v.get(HOW).is_none()
+    let read = match kind(v) {
+        Some("DamagedBy") => args(v).int().is_some(),
+        k => matches!(k, Some("Recorded" | "MovedBy" | "Earlier" | "PlayerTook")),
+    };
+    read && v.get(HOW).is_none()
 }
 
 /// The operation of an instruction before the read, and its effect's index.
@@ -260,6 +273,8 @@ fn ours(ins: &[Value], j: usize, r: i64) -> bool {
 
 /// The operations whose moved objects are read here.
 const PRODUCERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move"];
+/// The operations that leave the objects they act on where they are, by the test that names them.
+const DAMAGE: &[&str] = &["DealDamage"];
 
 /// The instruction before `j` that `r` (its result) or else `what` names, when it lowers
 /// to one effect. A word that two instructions answer names neither (CR 608.2c).
@@ -367,6 +382,11 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
     if kind(n) == Some("Recorded") && a.int().is_some() {
         return Ok((producer(ins, j, a.int(), None)?, By::Nobody));
     }
+    if let (Some("DamagedBy"), Some(r)) = (kind(n), a.int()) {
+        let (at, op) = mover(ins, j, r, DAMAGE)?.ok_or_else(|| shape("damaged this way"))?;
+        let kind = "DealDamage";
+        return Ok((Producer { at, kind, op }, By::Nobody));
+    }
     let r = a.get("result").and_then(Value::int);
     match kind(n) {
         Some("MovedBy") => {
@@ -415,11 +435,17 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         Some("Matching") if is_read(e) => passing(ins, j, n, e),
         Some("Matching") if kind(e) == Some("Transition") => destroyed_of(ins, j, n, e),
         Some("Zone") => within(ins, j, n),
+        Some("CreateReplacement") => heard(ins, j, n),
         Some("ObjectMatches") => was_moved(ins, j, n),
         Some("CountObjects") if is_read(a) => counted(ins, j, n, a),
         Some("ObjectProperty") => exiled_card(ins, j, n),
         Some("Performed") => destroyed(ins, j, n),
-        Some("CountPlayers") => takers(ins, j, a),
+        Some("CountPlayers") => match hurt_of(ins, j, a)? {
+            Some(set) => Ok(Some(with(n, "args", set))),
+            None => takers(ins, j, a),
+        },
+        // Objects dealt damage are asked for in a zone ([`within`]): these are players.
+        Some("DamagedBy") => hurt_players(ins, j, n),
         Some("PlayerTook") => took(ins, j, a),
         // The one revealed card's: `reveal_top` reads it.
         Some("Earlier") if a.get("what").and_then(Value::str) == Some("Revealed") => Ok(None),
@@ -585,6 +611,80 @@ fn took(ins: &[Value], j: usize, a: &Value) -> Swap<Value> {
     )))
 }
 
+/// The set `set` of players an earlier instruction dealt damage to, marked: all of them, or those of
+/// another set. `Ok(None)` for any other set.
+fn hurt_of(ins: &[Value], j: usize, set: &Value) -> Swap<Value> {
+    let is = |x: &Value| kind(x) == Some("DamagedBy") && is_read(x);
+    let read = |x: &Value| set_read(ins, j, x).map(|(p, _)| mark(x, p.at, ALL));
+    if is(set) {
+        return read(set).map(Some);
+    }
+    let Some([a, b]) = args(set)
+        .arr()
+        .filter(|_| kind(set) == Some("Intersection"))
+    else {
+        return Ok(None);
+    };
+    let pair = match (is(a), is(b)) {
+        (true, false) => vec![read(a)?, b.clone()],
+        (false, true) => vec![read(b)?, a.clone()],
+        _ => return Ok(None),
+    };
+    crate::fields::read(set);
+    Ok(Some(with(set, "args", Value::Arr(pair))))
+}
+
+/// How the loops of [`hurt_players`] name their player, beside the release's own numbers.
+const HURT: i64 = 7;
+
+/// "The players dealt damage this way" `n` as the players for whom that is so (CR 120.3, 608.2c).
+/// `Ok(None)` for another word.
+fn hurt_players(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    if !is_read(n) {
+        return Ok(None);
+    }
+    let me = node("One", node("Bound", Value::Int(HURT)));
+    let mine = node("Intersection", Value::Arr(vec![n.clone(), me]));
+    let mine = hurt_of(ins, j, &mine)?.ok_or_else(|| shape("damaged this way"))?;
+    let member = |k: &str, v: Value| (k.to_owned(), v);
+    let more = Value::Obj(vec![
+        member("comparison", Value::Str("Greater".into())),
+        member("value", node("Constant", Value::Int(0))),
+    ]);
+    let asks = Value::Obj(vec![
+        member("left", node("CountPlayers", mine)),
+        member("test", node("Compare", more)),
+    ]);
+    let set = Value::Obj(vec![
+        member("binding", Value::Int(HURT)),
+        member("condition", node("Compare", asks)),
+    ]);
+    Ok(Some(node("Matching", set)))
+}
+
+/// How many of the players `set` a damage instruction marked in it hurt; `None` for any other set.
+pub(in crate::lower) fn hurt(set: &Value) -> Answer<Expr> {
+    let of = |x: &Value| {
+        let i = (kind(x) == Some("DamagedBy") && marked(x)).then(|| m1_thisway::index(x))?;
+        Some(i)
+    };
+    if let Some(i) = of(set) {
+        return Some(i.map(|i| Expr::Hurt(i, None)));
+    }
+    let [a, b] = args(set)
+        .arr()
+        .filter(|_| kind(set) == Some("Intersection"))?
+    else {
+        return None;
+    };
+    let i = of(a)?;
+    Some(i.and_then(|i| match crate::lower::filter::player_set(b)? {
+        PlayerSet::All => Ok(Expr::Hurt(i, None)),
+        PlayerSet::One(p) => Ok(Expr::Hurt(i, Some(p))),
+        _ => Err(shape("damaged this way")),
+    }))
+}
+
 /// "For each opponent who does": `CountPlayers` of the players `set` who did an instruction
 /// [`own_move`] reads, as the number of objects it moved, one a player (CR 608.2c).
 fn takers(ins: &[Value], j: usize, set: &Value) -> Swap<Value> {
@@ -636,7 +736,91 @@ fn member(x: &Value) -> Option<(&Value, bool)> {
         "Not" => (args(x), false),
         _ => (x, true),
     };
-    (kind(of) == Some("InSet")).then(|| (args(of), is))
+    match kind(of)? {
+        "InSet" => Some((args(of), is)),
+        // The test is the read itself.
+        "DamagedBy" if is => Some((of, true)),
+        _ => None,
+    }
+}
+
+/// The test `x` with its read ([`member`]) put as `read`.
+fn read_as(x: &Value, read: Value) -> Value {
+    match kind(x) {
+        Some("Not") => with(x, "args", with(args(x), "args", read)),
+        Some("InSet") => with(x, "args", read),
+        _ => read,
+    }
+}
+
+/// The filter `f` with its test `k` put as `test`.
+fn with_test(f: &Value, k: usize, test: Value) -> Value {
+    if kind(f) != Some("AllOf") {
+        return test;
+    }
+    let mut all = tests(f).to_vec();
+    all[k] = test;
+    with(f, "args", Value::Arr(all))
+}
+
+/// The objects an event of a replacement for this turn is heard of, when they are those an earlier
+/// instruction dealt damage to (CR 120.3, 608.2c, 614.1): the replacement `n` with the read marked.
+fn heard(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let a = args(n);
+    let ev = a.get("event").unwrap_or(&Value::Null);
+    let Some((z, f)) = ev
+        .get("ZoneChange")
+        .and_then(|z| Some((z, z.get("objects")?)))
+    else {
+        return Ok(None);
+    };
+    let is = |x: &Value| kind(x) == Some("DamagedBy") && is_read(x);
+    let Some((k, x)) = tests(f).iter().enumerate().find(|(_, x)| is(x)) else {
+        return Ok(None);
+    };
+    let (p, _) = set_read(ins, j, x)?;
+    crate::fields::read(x);
+    let z = with(z, "objects", with_test(f, k, mark(x, p.at, ALL)));
+    let ev = with(ev, "ZoneChange", z);
+    Ok(Some(with(n, "args", with(a, "event", ev))))
+}
+
+/// The set of an event's objects `f` when they are those an earlier instruction acted on ([`heard`]),
+/// with the other tests as they stood then.
+pub(in crate::lower) fn heard_set(f: &Value) -> Option<Result<ObjSet, Refusal>> {
+    let k = tests(f)
+        .iter()
+        .position(|x| kind(x) == Some("DamagedBy") && marked(x))?;
+    let others = tests(f).iter().enumerate().filter(|(i, _)| *i != k);
+    let others: Result<Vec<Filter>, Refusal> = others
+        .map(|(_, x)| crate::lower::filter::filter(x))
+        .collect();
+    let i = m1_thisway::index(&tests(f)[k]);
+    Some(others.and_then(|fs| {
+        Ok(match fs.is_empty() {
+            true => ObjSet::Moved(i?),
+            false => ObjSet::MovedWhere(i?, Box::new(Filter::AllOf(fs))),
+        })
+    }))
+}
+
+/// Whether the arm of the `If` `x`, which asks what the damage `op` was dealt to, acts on the target of
+/// that damage: "it" is what was dealt the damage, another object once that is redirected (CR 614.9).
+fn does_to_target(x: &Value, op: &Value) -> bool {
+    fn has(v: &Value, t: &Value) -> bool {
+        v == t
+            || match v {
+                Value::Obj(m) => m.iter().any(|(_, x)| has(x, t)),
+                Value::Arr(xs) => xs.iter().any(|x| has(x, t)),
+                _ => false,
+            }
+    }
+    let to = op.get("recipients").filter(|r| kind(r) == Some("Objects"));
+    let to = to
+        .map(args)
+        .filter(|o| kind(o) == Some("One") && kind(args(o)) == Some("Target"));
+    let arm = args(x).get("then").filter(|_| kind(x) == Some("If"));
+    to.zip(arm).is_some_and(|(o, arm)| has(arm, args(o)))
 }
 
 /// The zone the arguments `a` of a `Zone` name.
@@ -668,10 +852,26 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     {
         return Ok(None);
     }
+    // Wrong lowering (scenario mutant): every object there was dealt damage.
+    if kind(e) == Some("DamagedBy") && crate::toggle::on("damaged-by-every-object") {
+        let any = Value::Obj(vec![("kind".to_owned(), Value::Str("Any".to_owned()))]);
+        return Ok(Some(with(
+            n,
+            "args",
+            with(a, "filter", with_test(f, k, any)),
+        )));
+    }
     let (p, who) = set_read(ins, j, e)?;
+    if p.kind == "DealDamage" && does_to_target(&ins[j], p.op) {
+        return Err(shape("target of damage this way"));
+    }
     // In the zone they were taken from the text means them as they last were there, which is no set
     // of objects that are there now (CR 400.7).
-    if !scoped_zone(a).is_some_and(|z| p.to(z) || (z == "Graveyard" && p.does("PutInGraveyard"))) {
+    let there = |z: &str| match p.kind {
+        "DealDamage" => z == "Battlefield",
+        _ => p.to(z) || (z == "Graveyard" && p.does("PutInGraveyard")),
+    };
+    if !scoped_zone(a).is_some_and(there) {
         return Err(shape("earlier zone"));
     }
     let how = match who {
@@ -681,18 +881,11 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     };
     let inner = mark(e, p.at, how);
     crate::fields::read(e);
-    let test = match is {
-        true => with(&all[k], "args", inner),
-        false => with(&all[k], "args", with(args(&all[k]), "args", inner)),
-    };
-    let new = if kind(f) == Some("AllOf") {
-        let mut all = all.to_vec();
-        all[k] = test;
-        with(f, "args", Value::Arr(all))
-    } else {
-        test
-    };
-    let zone = with(n, "args", with(a, "filter", new));
+    let zone = with(
+        n,
+        "args",
+        with(a, "filter", with_test(f, k, read_as(&all[k], inner))),
+    );
     Ok(Some(if is { mark(&zone, p.at, WITHIN) } else { zone }))
 }
 

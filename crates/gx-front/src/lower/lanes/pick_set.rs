@@ -16,6 +16,7 @@
 //! | `ForEachPlayer { Piles { the player, 2, objects } }`, then `ChoosePile { One(p), from the same players }` | the same two, `each` the loop; `Zone { InPile }` is every chosen pile | 700.3, 101.4 |
 //! | `Sacrifice` of a pile by the player, or the players, whose objects were separated | the sacrifice of the set, each object by its controller | 701.21a |
 //! | `PutCounters` of one placement with a `selection`, not one permanent its controller picks (`ability::unions`) | the same `Pick`, then the counters on it | 608.2d, 122.1 |
+//! | `RemoveCounters` of one removal with a `selection` | the same `Pick`, then the counters off it | 608.2d, 122.1 |
 //! | `Selected(r)`, `Prepared(k)`, `One(Result r)` after it | `ObjSet::Moved(id)` | 608.2c |
 //! | `Unselected(r)`, or the offered set "other than" `Result r` | `ObjSet::Moved(id + 64)`: what was offered and not picked | 608.2c |
 //! | `InZone { Exile, one of those }` | `ObjSet::MovedWhere(id, Zone(Exile))` | 400.7, 608.2c |
@@ -380,11 +381,12 @@ impl Reads<'_> {
     }
 }
 
-/// Whether `v` is every permanent in a chosen pile.
+/// Whether `v` is every permanent in a chosen pile, all of them on the battlefield (CR 700.3).
 fn in_pile(v: &Value) -> bool {
     let a = args(v);
     let f = field(a, "filter");
-    kind(f) == Some("InPile") && args(f).is_null() && field(a, "kind").str() == Some("Permanent")
+    let there = || field(field(a, "scope"), "Shared").str() == Some("Battlefield");
+    kind(f) == Some("InPile") && args(f).is_null() && field(a, "kind").str() == Some("Permanent") && there()
 }
 
 /// Whether every object of the offered set `v` is a card and no permanent: cards of a player's zone,
@@ -488,7 +490,7 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
                 None => (1, prepared(args(op), a, base)),
             })
         }
-        "PutCounters" if each.is_none() => Some((1, picked_counters(op, a, base + at)?)),
+        "PutCounters" | "RemoveCounters" if each.is_none() => Some((1, picked_counters(op, a, base + at)?)),
         _ => None,
     }
 }
@@ -930,7 +932,7 @@ fn constraint(c: &Value) -> Refusal {
     format!("SelectionConstraint::{}", k.unwrap_or("?"))
 }
 
-/// A counter put on one of several objects, or by an opponent on a creature of theirs (CR 608.2d):
+/// Counters taken off picked objects, or a counter put on one of several objects, or by an opponent on a creature of theirs (CR 608.2d):
 /// the objects the counters may go on are the one step of a selection, and the counters go on what it
 /// picked. `None` for counters nobody picks an object for, and for the one permanent the ability's
 /// controller picks (`ability::unions`). That every player picks a permanent for a counter stays
@@ -943,7 +945,9 @@ fn picked_counters(
 ) -> Option<Result<Vec<Effect>, Refusal>> {
     use crate::lower::ability::one_of_yours;
     let x = args(op);
-    let Some([p]) = field(x, "placements").arr() else {
+    let off = kind(op) == Some("RemoveCounters");
+    let list = if off { "removals" } else { "placements" };
+    let Some([p]) = field(x, list).arr() else {
         return None;
     };
     let (sel, on) = (field(p, "selection"), field(p, "recipients"));
@@ -951,13 +955,13 @@ fn picked_counters(
         return None;
     }
     match one_of_yours(p) {
-        Ok(None) => {}
-        Ok(Some(_)) => return None,
+        Ok(Some(_)) if !off => return None,
+        Ok(_) => {}
         Err(e) => return Some(Err(e)),
     }
     let to = with(on, "args", node("Prepared", Value::Int(0)));
     let put = with(&with(p, "recipients", to), "selection", Value::Null);
-    let put = with(op, "args", with(x, "placements", Value::Arr(vec![put])));
+    let put = with(op, "args", with(x, list, Value::Arr(vec![put])));
     let after = [node("Effect", with(inst, "operation", put))];
     let n = i64::try_from(at).ok()?;
     if n >= IDS - STEPS - PLACED - 1 {

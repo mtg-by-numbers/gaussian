@@ -750,7 +750,7 @@ where
                 more |= !group::record_group(
                     &r,
                     stack,
-                    (pending_any, pcx.prog, &v),
+                    (pending_any, pcx.prog, &v, None),
                     ev,
                     &packed,
                     &mut group_snaps,
@@ -821,9 +821,10 @@ where
     if snaps.more_sources {
         rest::emit_sources::<J, L, G>(g, d, log, rows, (prog, batch))?;
     }
-    group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;
     if snaps.more {
         group::emit_rest::<J, L, G>(g, d, log, rows, (prog, batch))?;
+    } else {
+        group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, (batch, None))?;
     }
     target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)?;
     emit_set_snaps::<J, L, G>(g, d, log, snaps.set, batch)

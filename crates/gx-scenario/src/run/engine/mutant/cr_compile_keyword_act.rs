@@ -209,7 +209,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CrewBonusSaddles,
         &["702.171a"],
-        &["a-real-crewing-bonus-does-not-count-to-saddle"],
+        &[
+            "a-real-crewing-bonus-does-not-count-to-saddle",
+            "a-real-creature-crews-with-its-toughness-and-saddles-with-its-power",
+        ],
     ),
     (
         M::PowerTapIsCrew,

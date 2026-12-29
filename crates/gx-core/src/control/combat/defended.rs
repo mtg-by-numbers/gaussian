@@ -286,6 +286,9 @@ pub(crate) fn defender_code<B: ?Sized>(
     if f.reads_blocked() && is_blocked_attacker(r, si) {
         code |= gx_prog::filter::defender::BLOCKED;
     }
+    if f.reads_alone() && super::checks::alone::is_alone(r, si) {
+        code |= gx_prog::filter::defender::ALONE;
+    }
     // CR 506.4c: an attacker of a permanent: only a filter that may hold the
     // planeswalker atom pays for the controller of the permanent.
     if code & u16::from(gx_prog::filter::defender::SEAT_MASK) == 0 && f.may_read_walker() {

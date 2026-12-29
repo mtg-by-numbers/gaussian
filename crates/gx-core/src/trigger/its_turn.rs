@@ -10,6 +10,8 @@
 //! | `EXTRA_TURN` | the tag, 1 to 15, that `ADD_TURN` gave the turn it queued | the turn that runs with the tag | at the first cleanup after its turn has left the queue |
 //! | `NEXT_TURN` | the low 16 bits of the number of the turn it is made in | the controller's first turn after that one | at the cleanup of that turn |
 //! | `NEXT_TURN_OF_ANY` | the same | the first turn after that one, whoever's | at the cleanup of that turn |
+//! | `TURN_OF_KEPT` | the same, not read | every turn of the player the record keeps | with its one trigger |
+//! | `NEXT_TURN_OF_KEPT` | the same | that player's first turn after that one | at the cleanup of that turn |
 //!
 //! The tag stands beside the seat in the plan's queue (`turn_plan.extra_turns`), and while the turn
 //! runs in the `Turn` frame (`control::turn::flag`). A turn that is skipped leaves the queue and never runs,
@@ -101,8 +103,26 @@ pub(super) fn holds<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, c: &Cond) -
     if c.value == cond::EXTRA_TURN {
         d.number != 0 && d.number == running
     } else {
-        d.number != r.turn_plan.turn_no as u16
+        // Engine point (CR 603.7a, wrong): "that player's next turn" is the one it is made in.
+        let any =
+            c.value == cond::TURN_OF_KEPT || gx_state::mutant::on("their-next-turn-is-this-one");
+        let later = any || d.number != r.turn_plan.turn_no as u16;
+        later && (!of_kept(c) || active_is_kept(&r, d))
     }
+}
+
+/// Whether the turn that `c` asks for is one of the player its record keeps (CR 603.7a).
+fn of_kept(c: &Cond) -> bool {
+    matches!(c.value, cond::TURN_OF_KEPT | cond::NEXT_TURN_OF_KEPT)
+}
+
+/// Whether the player that delayed record `d` keeps has this turn.
+fn active_is_kept<B: ?Sized>(r: &Regions<'_, B>, d: &Delayed) -> bool {
+    // Engine point (CR 603.7a, wrong): the turn of its controller is taken.
+    if gx_state::mutant::on("their-turn-is-yours") {
+        return r.turn_plan.active == d.controller;
+    }
+    d.player == r.turn_plan.active + 1
 }
 
 /// Whether the turn that delayed record `d` waits for is over as this turn is cleaned up, or never
@@ -112,8 +132,17 @@ pub(crate) fn over<G: EmitStore + ?Sized>(g: &mut G, d: &Delayed, c: &Cond) -> b
     if c.value == cond::EXTRA_TURN {
         return !queued(&r, d.number);
     }
+    // The step it waits for may be skipped, and then a later one is the next (CR 603.7b).
+    if c.value == cond::TURN_OF_KEPT {
+        return false;
+    }
+    let its = match c.value {
+        cond::NEXT_TURN_OF_ANY => true,
+        cond::NEXT_TURN_OF_KEPT => active_is_kept(&r, d),
+        _ => r.turn_plan.active == d.controller,
+    };
     // Engine point (CR 603.7b): wrong, a turn with no such step leaves it waiting.
     !gx_state::mutant::on("its-turn-is-a-later-turn")
-        && (r.turn_plan.active == d.controller || c.value == cond::NEXT_TURN_OF_ANY)
+        && its
         && d.number != r.turn_plan.turn_no as u16
 }

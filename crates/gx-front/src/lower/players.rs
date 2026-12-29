@@ -580,9 +580,10 @@ pub(super) fn each_owner(
 
 /// The operations [`kept`] takes: each acts for one player of the set and changes nothing the
 /// others' part of it reads.
-const BY_KEPT: [&str; 7] = [
+const BY_KEPT: [&str; 8] = [
     "CreateTokens",
     "DealDamage",
+    "Discard",
     "Draw",
     "GainLife",
     "LoseLife",
@@ -806,7 +807,7 @@ fn moved_by(m: &Value, a: &Value) -> Result<Cond, Refusal> {
 fn keeps_poison(e: &Effect) -> bool {
     match e {
         Effect::GainLife(..) | Effect::LoseLife(..) | Effect::Draw(..) | Effect::Mill(..) => true,
-        Effect::Library(l) => matches!(**l, Library::ExileHeld { .. }),
+        Effect::Library(l) => matches!(**l, Library::ExilePlayable { .. }),
         _ => false,
     }
 }

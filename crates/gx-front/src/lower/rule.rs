@@ -126,6 +126,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantAttackIf(_)
         | Rule::CantBlockUnless(_)
         | Rule::LoyaltyMay(..)
+        | Rule::CantBeCaused(..)
         | Rule::Goad
         | Rule::IgnoreDefender
         | Rule::ToughnessDamage
@@ -137,6 +138,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantBeAttached(_)
         | Rule::MayExert
         | Rule::CrewBonus(_)
+        | Rule::SaddleBonus(_)
         | Rule::UntapEachOtherStep
         | Rule::FlashSpells(_)
         | Rule::CastFromGraveyard(_)
@@ -848,18 +850,16 @@ fn attack_exception(v: &Value) -> Result<Rule, Refusal> {
 }
 
 /// The rule a `TapPowerBonus` body `v` lowers to (CR 702.122a): "crews Vehicles as
-/// though its power were 2 greater" is [`Rule::CrewBonus`]. Another cost (saddle) or
-/// another amount refuses by shape.
+/// though its power were 2 greater" is [`Rule::CrewBonus`], "saddles Mounts" so is
+/// [`Rule::SaddleBonus`] (CR 702.171a). Another amount refuses by shape.
 fn tap_power_bonus(v: &Value) -> Result<Rule, Refusal> {
     let two = kind(v.get("bonus").unwrap_or(&Value::Null)) == Some("Constant")
         && args(v.get("bonus").unwrap_or(&Value::Null)).int() == Some(2);
-    if v.obj().is_some_and(|p| p.len() == 2)
-        && v.get("cost").and_then(Value::str) == Some("Crew")
-        && two
-    {
-        Ok(Rule::CrewBonus(2))
-    } else {
-        Err(shape("tap power bonus"))
+    let cost = v.get("cost").and_then(Value::str);
+    match cost.filter(|_| two && v.obj().is_some_and(|p| p.len() == 2)) {
+        Some("Crew") => Ok(Rule::CrewBonus(2)),
+        Some("Saddle") => Ok(Rule::SaddleBonus(2)),
+        _ => Err(shape("tap power bonus")),
     }
 }
 

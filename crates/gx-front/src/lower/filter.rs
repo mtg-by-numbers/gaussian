@@ -844,8 +844,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") if crate::toggle::on("token-filter-matches-none") => nothing(),
         Some("Token") => Filter::Token,
-        // CR 120.3, 608.2c: "dealt damage this way", by the spell itself.
-        Some("DamagedBy") => super::dmgby::filter(a)?,
+        // CR 120.3, 608.2c: "dealt damage this way", where no reader of the step's set is.
+        Some("DamagedBy") => return Err(shape("damaged this way")),
         Some("Tapped") => Filter::Tapped,
         // CR 700.10, 702.51c, 400.7: object history ("activated this turn", "convoked it", arrivals).
         Some("History" | "ArrivedThisTurn") if let Some(f) = super::transform::history(v) => f,

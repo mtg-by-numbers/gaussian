@@ -49,6 +49,10 @@ group! {
     ScryWatchCountsASurveil,
     /// A counter put on a card in exile or a graveyard counts as put on a creature (CR 109.2).
     CounterWatchAnyZone,
+    /// The greatest mana value among the spells cast is their total (CR 202.3).
+    GreatestCastIsTheTotal,
+    /// A spell of two card types counts by one of them (CR 205.2a).
+    CastTypesFirstAlone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -73,6 +77,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MovedWatchReadsController, "moved-watch-reads-controller"),
     (M::ScryWatchCountsASurveil, "scry-watch-counts-a-surveil"),
     (M::CounterWatchAnyZone, "counter-watch-any-zone"),
+    (M::GreatestCastIsTheTotal, "greatest-cast-is-the-total"),
+    (M::CastTypesFirstAlone, "cast-types-first-alone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -98,6 +104,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CounterWatchAnyZone,
         &["122.6"],
         &["a-real-counter-on-a-card-in-exile-is-not-on-a-creature"],
+    ),
+    (
+        M::GreatestCastIsTheTotal,
+        &["107.3"],
+        &["a-real-creature-makes-a-token-of-the-greatest-mana-value-cast"],
+    ),
+    (
+        M::CastTypesFirstAlone,
+        &["205.2a"],
+        &["a-real-creature-draws-for-each-card-type-among-the-spells-cast"],
     ),
     (
         M::ScryWatchCountsASurveil,
@@ -246,6 +262,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::GreatestCastIsTheTotal, "gx-core::act::tally::cast"),
+    (M::CastTypesFirstAlone, "gx-core::act::tally::cast"),
     (M::CastWatchCountsAnySpell, "gx-core::act::tally"),
     (M::CastWatchCountsNothing, "gx-core::act::tally"),
     (M::WatchForgetsAPlayerWhoLeft, "gx-core::exec::tally"),

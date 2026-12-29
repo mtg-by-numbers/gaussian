@@ -152,3 +152,19 @@ fn the_question_goes_to_the_named_player() {
     assert!(ask < no && no < hit && hit < over && over < kill, "{s:#?}");
     assert_eq!(to(&s[no]), over + 1, "{s:#?}");
 }
+
+/// An act that may be impossible, with a "you may" that starts with it (CR 118.12, 608.2d): the test stands
+/// before the question, and what "if you don't" says follows from a no to either.
+#[test]
+fn an_act_that_may_be_impossible_is_tested_before_it_is_asked() {
+    use gx_ir::flow::Cond;
+    let can = |act: &Effect, no: Vec<Effect>| Effect::If {
+        cond: Cond::Can(Box::new(act.clone())),
+        then: vec![Effect::MayElse(Box::new([vec![act.clone(), draw(1)], no.clone()]))],
+        otherwise: no,
+    };
+    let tap = Effect::Tap(ObjSet::One(ObjRef::Source));
+    let s = asm(&compile(vec![], vec![can(&tap, vec![gain(2)])]).unwrap());
+    assert!(at(&s, "JUMP_IF") < at(&s, "CHOOSE_MAY"), "{s:#?}");
+    assert_eq!(s.iter().filter(|l| l.contains("GAIN_LIFE")).count(), 2, "{s:#?}");
+}

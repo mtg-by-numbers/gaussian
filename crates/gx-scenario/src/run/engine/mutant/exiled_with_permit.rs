@@ -48,8 +48,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::TwoForOneAreOne,
-        &["607.2a"],
-        &["a-real-attacker-of-two-combats-lets-two-of-its-cards-be-cast"],
+        &["607.2a", "611.1"],
+        &[
+            "a-real-attacker-of-two-combats-lets-two-of-its-cards-be-cast",
+            "a-real-permission-for-one-of-two-exiled-cards-is-used-up-by-either",
+        ],
     ),
     (
         M::AnyCardInExile,

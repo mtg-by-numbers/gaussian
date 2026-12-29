@@ -110,7 +110,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnyOfFirstAlternativeOnly,
         &["603.1b"],
-        &["a-trigger-on-either-of-two-events-shares-one-body"],
+        &[
+            "a-trigger-on-either-of-two-events-shares-one-body",
+            "a-real-creature-spell-that-becomes-a-target-draws-its-controller-a-card",
+            "a-real-card-in-a-graveyard-returns-after-a-red-spell-or-a-red-planeswalker-hit",
+            "a-real-red-creature-or-spell-that-deals-damage-hits-its-controller-as-hard",
+        ],
     ),
     (
         M::OrTriggerDropsUpTo,

@@ -17,8 +17,9 @@ use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_ea
 use gx_ir::arith::Expr::{self, OpponentsAttacked, Speed, StartingLife};
 use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
 use gx_ir::filter::Filter::{
-    AttachedTo, BlockedBy, BlockingObject, Crewed, CrewedBy, DealtDamageTo, SameObject,
-    SharesNameWith, SharesWith, WasDealtDamageBy,
+    AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, Crewed, CrewedBy,
+    DealtDamageTo, HasAttached, HasTargetMatching, Not, NthCast, SameObject, SharesNameWith,
+    SharesWith, WasDealtDamageBy,
 };
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -607,12 +608,8 @@ fn folded(s: &ObjSet, seen: &mut Seen) {
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
-        Filter::Not(x)
-        | Filter::AttachedToMatching(x)
-        | Filter::HasTargetMatching(x)
-        | Filter::HasAttached(x)
-        | Filter::NthCast(x, _)
-        | Filter::AbilityOf(x) => filter(x, seen),
+        Not(x) | AttachedToMatching(x) | HasTargetMatching(x) => filter(x, seen),
+        HasAttached(x) | NthCast(x, _) | AbilityOf(x) => filter(x, seen),
         SameObject(o) | AttachedTo(o) | DealtDamageTo(o) => obj_ref(*o, seen),
         SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
@@ -661,6 +658,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HadToAttack
         | Filter::Blocked
         | Filter::Goaded
+        | Filter::Alone
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
         | Filter::BaseSize(..)
@@ -716,6 +714,14 @@ fn dealt_to(to: ObjRef, by: Option<&PlayerRef>, seen: &mut Seen) {
 }
 
 /// [`value`] of a number that is none of the set at `CARRIED`.
+/// The read of whom damage effect `i` hurt.
+fn hurt(i: u8, p: Option<PlayerRef>, seen: &mut Seen) {
+    seen.performed |= 1u8.checked_shl(u32::from(i)).unwrap_or(0);
+    if let Some(p) = p {
+        player_ref(p, seen);
+    }
+}
+
 fn parts(v: &Value, seen: &mut Seen) {
     super::look_back::read(v, seen);
     match v {
@@ -781,6 +787,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             StartingLife(p) | OpponentsAttacked(p) | Speed(p) => player_ref(*p, seen),
             Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
             Expr::DealtTo { to, by, .. } => dealt_to(*to, by.as_ref(), seen),
+            Expr::Hurt(i, p) => hurt(*i, *p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
@@ -793,10 +800,8 @@ fn parts(v: &Value, seen: &mut Seen) {
                     keep(&mut seen.counted, (*k, i));
                 }
             }
-            Expr::ManaSpent(o, _)
-            | Expr::ManaSpentColours(o)
-            | Expr::ManaSpentMaxColour(o)
-            | Expr::CrewedBy(o) => obj_info(*o, seen),
+            Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) => obj_info(*o, seen),
+            Expr::ManaSpentMaxColour(o) | Expr::CrewedBy(o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }
@@ -891,6 +896,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::DayNight(_)
         | Cond::LibrarySearched
         | Cond::FlipWon => {}
+        Cond::Can(e) => effect(e, seen),
         Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).

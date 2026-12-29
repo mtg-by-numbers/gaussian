@@ -77,3 +77,19 @@ fn a_permission_for_one_exiled_card_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// What ends a permission in the course of a turn, or opens it: the next card its source exiles, an
+/// upkeep, the end of combat, an attack, and the play of another of its cards (CR 611.2a, 607.2a, 601.3).
+#[test]
+fn a_permission_that_a_turn_or_a_play_ends_is_undone_and_forked() {
+    for name in [
+        "503/a-real-permission-until-your-next-upkeep-ends-as-that-upkeep-begins",
+        "607/a-real-permission-until-another-card-is-exiled-ends-with-the-next-one-of-its-own-source",
+        "511/a-real-permission-until-end-of-combat-on-your-next-turn-ends-with-that-combat",
+        "508/a-real-permission-in-turns-its-exiler-attacked-is-for-that-creature-alone",
+        "508/a-real-permission-in-turns-its-exiler-attacked-holds-while-that-is-a-copy",
+        "611/a-real-permission-for-one-of-two-exiled-cards-is-used-up-by-either",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

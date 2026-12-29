@@ -538,6 +538,56 @@ pub(super) fn arriving(t: &mut Text<'_>) -> Result<Option<(u8, usize)>, Refusal>
     Ok(Some((all, t.lines.len())))
 }
 
+/// The step `step` of one batch, and the objects it really acts on, `what` one of `gx_state`'s
+/// `COLLECT_*`, left for a later instruction (CR 608.2c): what was prevented or did not happen is in no
+/// row, and so in no set. Without such an instruction the step alone.
+pub(super) fn acting(
+    what: u16,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+    step: impl FnOnce(&mut super::Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    // A part of a batch, or of a loop over players, leaves nothing of its own: the batch does, when all
+    // of it is such a step.
+    let lines = |op: &str| t.lines.iter().filter(|l| *l == op).count();
+    let part = t.batched || !t.bound.is_empty() || lines("BATCH_OPEN") > lines("BATCH_CLOSE");
+    // How much, or whom, of the players: asked of this step alone.
+    let much = super::arith::asked(t);
+    // What this instruction left first is what is read: a mill, then damage for each of those cards.
+    let read = t.this_way.read() && !has_set(t.this_way.at, t);
+    if !(read || much) || part {
+        return step(c, t);
+    }
+    let all = super::sacrifice::free_set_past_library(t, "acted on")?;
+    // Emptied by its name, so that the step takes no register the next line's number hides.
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    t.lines
+        .push(format!("COLLECT_NEXT #{}", what | u16::from(all)));
+    let start = t.lines.len();
+    step(c, t)?;
+    let own = &t.lines[start..];
+    let lines = |op: &str| own.iter().filter(|l| l.starts_with(op)).count();
+    // One batch is collected: the whole step has to be one.
+    let batches = lines("BATCH_OPEN");
+    if lines("COLLECT_NEXT ") != 0
+        || batches > 1
+        || batches == 0 && (lines("DEAL_DAMAGE") != 1 || lines("FOR_EACH") != 0)
+    {
+        return Err(THIS_WAY.into());
+    }
+    if much {
+        super::arith::dealt(t)?;
+    }
+    if !t.this_way.read() {
+        return Ok(());
+    }
+    // Copied, since a step that did nothing leaves the collecting set waiting for the next batch.
+    let to = super::sacrifice::free_set_past_library(t, "acted on")?;
+    t.lines.push(format!("SET_OP s{to}, s{all}, #1"));
+    leave(t, t.this_way.at, Place::Set(to));
+    Ok(())
+}
+
 /// Leaves the objects the put since [`arriving`] made for a later read: those that arrived on the
 /// battlefield, as the objects they are there (CR 400.7, 608.2c, 614.1a). They are copied out of the
 /// collecting set, which a put of nothing leaves waiting for the next move.

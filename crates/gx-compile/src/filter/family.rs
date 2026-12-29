@@ -13,27 +13,32 @@ use gx_prog::static_cond::zone_bit;
 /// The atom that asks for a keyword family, and its bits there. Cycling is a printed ability of a
 /// kind ([`atom::printed`]), and so are the kinds of ability an object has now and a face on each
 /// side of a card; every other family is an [`atom::family`] bit of the face.
-pub(super) const fn asks(f: KeywordFamily) -> (u8, u8) {
+pub(super) const fn asks(f: KeywordFamily) -> (u8, i16) {
     use atom::printed;
     let bit = match f {
-        KeywordFamily::Cycling => return (atom::PRINTED, printed::CYCLING),
-        KeywordFamily::AnyAbility => return (atom::PRINTED, printed::ANY),
-        KeywordFamily::ManaAbility => return (atom::PRINTED, printed::MANA),
+        KeywordFamily::Cycling => return (atom::PRINTED, printed::CYCLING as i16),
+        KeywordFamily::AnyAbility => return (atom::PRINTED, printed::ANY as i16),
+        KeywordFamily::ManaAbility => return (atom::PRINTED, printed::MANA as i16),
         KeywordFamily::Activated => {
-            return (atom::PRINTED, printed::ACTIVATED | printed::MANA_ACTIVATED);
+            return (
+                atom::PRINTED,
+                (printed::ACTIVATED | printed::MANA_ACTIVATED) as i16,
+            );
         }
-        KeywordFamily::ActivatedNotMana => return (atom::PRINTED, printed::ACTIVATED),
-        KeywordFamily::DoubleFaced => return (atom::PRINTED, printed::TWO_FACES),
-        KeywordFamily::Convoke => atom::family::CONVOKE,
-        KeywordFamily::Flashback => atom::family::FLASHBACK,
-        KeywordFamily::Unearth => atom::family::UNEARTH,
-        KeywordFamily::Morph => atom::family::MORPH,
-        KeywordFamily::Suspend => atom::family::SUSPEND,
-        KeywordFamily::HasX => atom::family::HAS_X,
-        KeywordFamily::Adventure => atom::family::ADVENTURE,
-        KeywordFamily::Kicker => atom::family::KICKER,
+        KeywordFamily::ActivatedNotMana => return (atom::PRINTED, printed::ACTIVATED as i16),
+        KeywordFamily::DoubleFaced => return (atom::PRINTED, printed::TWO_FACES as i16),
+        KeywordFamily::Convoke => atom::family::CONVOKE as u16,
+        KeywordFamily::Flashback => atom::family::FLASHBACK as u16,
+        KeywordFamily::Unearth => atom::family::UNEARTH as u16,
+        KeywordFamily::Morph => atom::family::MORPH as u16,
+        KeywordFamily::Suspend => atom::family::SUSPEND as u16,
+        KeywordFamily::HasX => atom::family::HAS_X as u16,
+        KeywordFamily::Adventure => atom::family::ADVENTURE as u16,
+        KeywordFamily::Kicker => atom::family::KICKER as u16,
+        KeywordFamily::Warp => atom::family::WARP,
+        KeywordFamily::Disturb => atom::family::DISTURB,
     };
-    (atom::FAMILY, bit)
+    (atom::FAMILY, bit as i16)
 }
 
 /// The refusal of "has cycling" of an object that may be anywhere but in a graveyard. The printed
@@ -53,6 +58,11 @@ pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super
         (f.atoms.iter().take(usize::from(f.atoms_n)))
             .any(|a| a.kind == atom::PRINTED && a.value as u8 & bits != 0)
     };
+    // The candidate has one bit for the families `k` and `k + 8`.
+    let families = f.asked_families();
+    if families >> 8 & families != 0 {
+        return Err("engine:two keyword families of one bit".into());
+    }
     let scope = fills & !needs::MARK == super::fills::SCOPE;
     if f.needs & needs::PRINTED & !fills != 0 || scope && f.reads_family() {
         return Err(SITE.into());
@@ -81,6 +91,7 @@ pub(super) const fn fact(f: &Filter) -> i16 {
         Filter::Designated(Designation::Prepared) => fact::PREPARED,
         Filter::Designated(Designation::Saddled) => fact::SADDLED,
         Filter::Designated(Designation::PaidOption) => fact::PAID_OPTION,
+        Filter::Alone => fact::ALONE,
         _ => fact::ENTERED,
     }
 }

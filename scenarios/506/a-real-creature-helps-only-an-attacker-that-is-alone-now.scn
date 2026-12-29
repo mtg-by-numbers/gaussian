@@ -1,0 +1,105 @@
+# CR 506.5: a creature is attacking alone if no other creature is, whomever the other attacks. The first ability of p1
+# aims at the chief, the one declared attacker; once its two tokens have joined the attack there is no such target. In
+# the turn of p2 two creatures attack two players: no target until one of them dies.
+scenario a-real-creature-helps-only-an-attacker-that-is-alone-now
+cites 506.5 508.4
+source cr-rule 506.5
+seats 4
+format commander
+tag combat activated target oracle multiplayer
+def "Faithful Crowd" oracle 06296d4d-a1b3-4e9a-a2fd-a0183bb892a1
+def "Warband Chief" oracle 449db6bf-d766-4d09-a7bd-9c45b3d4c4c3
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Dark Blow" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Faithful Crowd" as @c1
+card p1 battlefield "Faithful Crowd" as @c2
+card p1 battlefield "Warband Chief" as @chief
+card p2 battlefield "Faithful Crowd" as @c3
+card p2 battlefield "Plain Bear" as @a
+card p2 battlefield "Hill Brute" as @b
+card p2 hand "Dark Blow" as @kill
+card p2 battlefield "Black Mire" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[expect]
+not-offered activate @c1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @chief p2
+p1 activate @c1 target @chief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @chief 5 4
+life p1 41
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 choose p4
+
+[expect]
+events DeclareAttacker 3
+attacking @chief
+not-offered activate @c2 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p4
+
+[expect]
+decision p2 priority attackers
+not-offered activate @c3 0
+
+[actions]
+p2 cast @kill target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b graveyard
+offered activate @c3 0
+
+[actions]
+p2 activate @c3 target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @a 3 2
+life p2 36

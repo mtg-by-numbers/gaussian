@@ -1,0 +1,42 @@
+# Four seats. At the beginning of their first main phase the player of an enchantment (f343b6f9) discards a card and
+# draws one for it.
+scenario a-real-enchantment-has-its-player-discard-to-draw-as-the-first-main-phase-begins
+cites 505.4
+source cr-rule 505.4
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Vis" oracle f343b6f9-41c3-419b-a57c-a7b08603ef5c
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Vis" as @e
+card p1 hand "Card Bear" as @k
+card p1 library "Card Wood" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main2 number 4
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass-to p1 main1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @k
+
+[expect]
+zone @k graveyard
+zone @g hand
+count p1 hand 2
+stack 0

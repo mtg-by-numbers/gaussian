@@ -605,9 +605,25 @@ pub(crate) fn feasible_priced<
     )
 }
 
-/// [`feasible_priced`] for branch `mode`: `0` printed, `1` alt, `2` kicked.
+/// [`feasible_priced`] for branch `mode`: `0` printed, `1` alt, `2` kicked, with the card on the stack where that
+/// can change the targets (CR 601.2a, 601.2c).
 #[inline]
 pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &mut gx_prog::spell::Spell<'_>,
+    (slot, seat): (u16, u8),
+    (card, face): (u16, u8),
+    mode: u8,
+) -> Result<bool, StepError> {
+    let there = super::on_stack::moves_targets(cx, spell, (slot, seat))?;
+    super::on_stack::judged(cx, there, (slot, seat, face), |cx| {
+        branch_now(cx, spell, (slot, seat), (card, face), mode)
+    })
+}
+
+/// [`feasible_branch`] with the card where it is.
+#[inline]
+fn branch_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &mut gx_prog::spell::Spell<'_>,
     (slot, seat): (u16, u8),

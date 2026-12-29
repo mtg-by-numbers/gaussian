@@ -40,7 +40,7 @@ pub use choose::*;
 mod acts;
 pub use acts::*;
 mod play;
-pub use play::{GrantCount, GrantPrice, GrantUntil, PlayGrant};
+pub use play::{GrantCount, GrantPrice, GrantUntil, PlayGrant, PlayTerms};
 mod target;
 pub use target::{Recipient, Target, TargetBase, TargetForm, TargetKind};
 mod body;
@@ -49,6 +49,15 @@ pub use body::{
 };
 /// The most lists a choice of one value has (CR 608.2d): the card types that a card can have are nine (205.2a).
 pub const MAX_LISTS: usize = 9;
+
+/// A number each object of a set has of its own ([`Effect::AddCountersEach`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum OwnNumber {
+    /// Its property.
+    Prop(crate::filter::Prop),
+    /// How far its power is above its base power (CR 208.4b).
+    PowerOverBase,
+}
 
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -529,6 +538,8 @@ pub enum Effect {
         counter: Counter,
         count: Value,
     },
+    /// Each of the players loses every counter of the kind, or of every kind they have (CR 122.1).
+    LosePlayerCounters(PlayerSet, Counter),
     // #4075 (D-LABEL append)
     /// Put `set` onto the battlefield under `controller` (optionally `tapped`)
     /// entering with `count` counters of `counter` (CR 110.2a, 122.1, 122.6, 400.6, 608.2c).
@@ -626,8 +637,8 @@ pub enum Effect {
         on: crate::filter::ObjSet,
         /// The kind put.
         counter: Counter,
-        /// The property of each object that is its own number.
-        count: crate::filter::Prop,
+        /// Each object's own number.
+        count: OwnNumber,
     },
     // #89 (D-LABEL append)
     /// A copy of a spell or ability on the stack, `times` over (CR 707.10, 707.10c).

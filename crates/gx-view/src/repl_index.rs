@@ -48,10 +48,10 @@ use gx_state::zone::ZoneClass;
 
 mod build;
 pub(crate) use build::refresh;
+pub use build::{body_source, may_hear, shield_prevents};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use build::{form_counts, reset_form_counts};
-pub use build::{may_hear, shield_prevents};
 
 mod bits;
 mod cant;
@@ -165,6 +165,8 @@ pub mod qual {
             DISCARDED => 1 << Cause::Discard as u32,
             RESOLVED => 1 << Cause::Resolve as u32,
             MILLED => 1 << Cause::Mill as u32,
+            SACRIFICED => 1 << Cause::Sacrifice as u32,
+            EXILED => 1 << Cause::Exile as u32,
             _ => *CAUSES.get(usize::from(q.checked_sub(1)?))?,
         };
         let (from, to) = (ALL, ALL);

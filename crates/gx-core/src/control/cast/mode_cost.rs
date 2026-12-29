@@ -18,7 +18,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, GameStore, StepError};
-use super::{Listing, MAX_MODES, costmods, list_help, modes, origin};
+use super::{Listing, MAX_MODES, costmods, list_help, modes, on_stack, origin};
 
 /// Whether one of `spell`'s own-cost modes must be paid.
 pub(super) fn own(prog: &dyn Program, spell: &Spell<'_>) -> bool {
@@ -60,9 +60,14 @@ pub(super) fn list<
     let costs = prog.mode_costs(spell.routine);
     // Wrong engine (scoped point `SpreeListedUnpayable`): no mode is priced.
     let free = gx_state::mutant::on("spree-listed-unpayable");
+    let there = on_stack::moves_targets(cx, spell, (slot, seat))?;
+    let at = (slot, seat, face);
     let mut any = false;
     for m in 0..u32::from(spell.modes).min(MAX_MODES) {
-        if !free && !modes::feasible_mode(cx, prog, spell, slot, seat, m, None)? {
+        let test = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+            modes::feasible_mode(cx, prog, spell, slot, seat, m, None)
+        };
+        if !free && !on_stack::judged(cx, there, at, test)? {
             continue;
         }
         let mut with = *spell;

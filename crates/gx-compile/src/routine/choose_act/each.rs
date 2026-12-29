@@ -95,7 +95,9 @@ fn by_seat(
     } else {
         format!("r{s}")
     };
-    t.lines.push(format!("CHOOSE_OBJ r{tmp}, {f}, {who}"));
+    let k = t.reg()?;
+    sacrifice::after_word(k, (&who, 0), picks, c, t);
+    t.lines.push(format!("CHOOSE_OBJ r{tmp}, {f}, r{k}"));
     t.lines.push(format!("SET_OP s{picks}, s{tmp}, #2"));
     c.regs = c.regs.max(t.next);
     t.next = body;

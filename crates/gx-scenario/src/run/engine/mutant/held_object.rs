@@ -19,6 +19,10 @@ group! {
     FollowedTargetIsTheSource,
     /// The number a delayed trigger keeps is read of the countered spell as a card in the graveyard (wrong, CR 608.2h).
     KeptNumberReadAfterTheMove,
+    /// "When that token leaves" is about the source (wrong, CR 603.7c).
+    FollowedTokenIsTheSource,
+    /// A card that its own cost moved isn't found by the delayed trigger that returns it (wrong, CR 400.7j).
+    OwnCostCardForgotten,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -38,6 +42,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-that-dealt-damage-returns-to-its-owners-hand", "a-real-pair-of-unblockable-creatures-each-return-when-they-deal-damage", "a-real-stolen-equipment-comes-off-when-its-controller-loses-it"],
     ),
     (M::KeptNumberReadAfterTheMove, &["608.2h"], &["a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent"]),
+    (
+        M::OwnCostCardForgotten,
+        &["603.7c"],
+        &["a-real-blade-comes-back-from-exile-when-its-spirit-dies"],
+    ),
+    (
+        M::FollowedTokenIsTheSource,
+        &["603.7c"],
+        &["a-real-maker-is-sacrificed-when-its-twin-leaves", "a-real-maker-with-two-twins-is-sacrificed-when-one-of-them-leaves", "a-real-blade-comes-back-from-exile-when-its-spirit-dies"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -49,6 +63,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReturnMadeTheSource, "gx-front::lower::lanes::held_ref"),
     (M::FollowedTargetIsTheSource, "gx-front::lower::lanes::sb_delayed"),
     (M::KeptNumberReadAfterTheMove, "gx-compile::routine::targets"),
+    (M::FollowedTokenIsTheSource, "gx-compile::routine::delayed_trigger"),
+    (M::OwnCostCardForgotten, "gx-front::lower::lanes::m1p_delayed"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -61,5 +77,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReturnMadeTheSource => "held-return-made-the-source",
         M::FollowedTargetIsTheSource => "followed-target-is-the-source",
         M::KeptNumberReadAfterTheMove => "kept-number-read-after-the-move",
+        M::FollowedTokenIsTheSource => "followed-token-is-the-source",
+        M::OwnCostCardForgotten => "own-cost-card-forgotten",
     }
 }

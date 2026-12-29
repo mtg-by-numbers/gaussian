@@ -531,6 +531,26 @@ pub(super) fn put_attached(
     Ok(())
 }
 
+/// The set register of the permanents of `among` that the card in register `o` could enter attached to
+/// (`SET_OP` [`ENTERS_ON`], CR 303.4i).
+pub(super) fn may_enter_on(
+    o: u8,
+    among: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    let s = if let ObjSet::Zone { filter, .. } = among {
+        let s = super::sacrifice::free_set(t, "choose host")?;
+        members(filter, s, c, t)?;
+        s
+    } else {
+        super::follow::gathered(among, "choose host", c, t)?
+    };
+    t.lines
+        .push(format!("SET_OP s{s}, s{s}, #{}", ENTERS_ON + o));
+    Ok(s)
+}
+
 /// Puts the one object of `set` onto the battlefield under `who` attached to one of `among`: the controller chooses
 /// among those that it could be attached to as it enters (`SET_OP` [`ENTERS_ON`], CR 303.4h, 608.2d). With none
 /// an Aura stays where it is and an Equipment enters unattached (CR 303.4i, 301.5e): its own host fits neither.
@@ -565,12 +585,9 @@ fn put_on_chosen(
             ObjSet::Zone {
                 zone: Zone::Battlefield,
                 players: None,
-                filter,
+                ..
             } => {
-                let s = super::sacrifice::free_set(t, "choose host")?;
-                members(filter, s, c, t)?;
-                t.lines
-                    .push(format!("SET_OP s{s}, s{s}, #{}", ENTERS_ON + o));
+                let s = may_enter_on(o, among, c, t)?;
                 let k = t.reg()?;
                 let seat = player(&PlayerRef::You, t)?;
                 emit_choose_hand_word(k, &seat, 1, 1, choose_hand::AMONG, c, t);

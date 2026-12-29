@@ -1,0 +1,31 @@
+# When its controller attacks they may remove a +1/+1 counter from each of two creatures they control (Oracle id
+# 618a2272). Only one has a counter, so that can not be done and nobody is asked (CR 118.3, 118.12).
+scenario a-real-automaton-with-one-counter-around-asks-nothing
+cites 118.3 118.12
+source cr-rule 118.3
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Automaton" oracle 618a2272-62e0-4d0e-834d-7b81719eba12
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Automaton" as @x counter +1/+1 2
+card p1 battlefield "Field Hound" as @bare
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bare p2
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+decision p1 priority attackers
+counter @x +1/+1 2
+count p1 battlefield 2

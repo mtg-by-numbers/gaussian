@@ -27,12 +27,23 @@
 //! names the two as one union, whose members are each dealt the damage once. The rules do not say whether a
 //! player named twice is dealt it once or twice (CR 120.3a, 608.2c). Off until that is known.
 //!
-//! `db616096` may return itself attached to a creature that shares a type with the one that died. Its player is
-//! asked also when the card has left the graveyard and when no such creature is there, so when it can't be done
-//! (CR 608.2d). Off until both are tested before the question (#7905).
-//!
 //! `317ab0b3` clashes with the defending player. When that player has left the game before the ability resolves,
 //! every player left would clash (CR 701.30b). Off until the clash is then its controller's alone.
+//!
+//! `74f4743b` spares a creature when its controller takes the damage. The card data deals that damage to the
+//! controller of the ability. Off until it names the player who pays.
+//!
+//! `ec5dc165` puts counters on itself and then, if it did, its hand is discarded. Under a rule that no counters
+//! can be put there it can't be done, and the hand stays (CR 118.12). Off until the test of an act asks that rule.
+//!
+//! `fd26127d` is shuffled into its owner's library, which is then revealed. After a token of it is gone nothing is
+//! revealed, and the whole library should be (CR 111.7). Off until that reveal is done.
+//!
+//! `7d309b18` may put the card it exiled onto the battlefield. It asks also for an Aura that nothing can hold,
+//! which can't be chosen (CR 608.2d). Off until that is tested before the question.
+//!
+//! `eef50ef8` comes back after it was sacrificed for its own cost. When a rule exiles it instead, it is not found
+//! and stays in exile, and it should come back (CR 400.7j). Off until the cost keeps what the card became.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -52,6 +63,23 @@ const SUBTYPE_ADDED: &str =
 const GONE_CLASHES: &str =
     "engine:a clash with a player who has left the game is with every player (CR 701.30b)";
 
+/// The refusal of a card whose payer, by the data, has the damage dealt to the controller of the ability.
+const DAMAGE_TO_PAYER: &str =
+    "card data:a payer's damage is dealt to the ability's controller (CR 118.12)";
+
+/// The refusal of a card whose act is counters that a rule may forbid.
+const COUNTERS_BANNED: &str = "compile:an act of counters that a rule forbids (CR 118.12)";
+
+/// The refusal of a card that reveals the library a token of it was shuffled into.
+const TOKEN_GONE: &str = "engine:a reveal of the library a token went into (CR 111.7)";
+
+/// The refusal of a card that offers to put an Aura that nothing can hold.
+const AURA_UNHELD: &str = "compile:an Aura offered that nothing can hold (CR 608.2d)";
+
+/// The refusal of a card that follows itself from a cost only into the graveyard.
+const COST_EXILED: &str =
+    "engine:a card exiled as it was sacrificed for its cost is lost (CR 400.7j)";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -66,11 +94,12 @@ const HELD: &[(&str, &str)] = &[
         "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37",
         "rules:damage to one player named twice: the rules do not say (CR 120.3a, 608.2c)",
     ),
-    (
-        "db616096-ce15-4c32-b8ff-0fda4dd3b0de",
-        "compile:a step asked about though its Aura or every host is gone (CR 608.2d)",
-    ),
     ("317ab0b3-1163-4893-a881-4c397feb213d", GONE_CLASHES),
+    ("74f4743b-06a9-48e3-9fdf-27a56660ac8e", DAMAGE_TO_PAYER),
+    ("ec5dc165-c760-4060-99fb-ec50f87374cb", COUNTERS_BANNED),
+    ("fd26127d-6807-41e3-9dcf-20ef257d71d3", TOKEN_GONE),
+    ("7d309b18-8dc5-41ee-888c-e275761029e7", AURA_UNHELD),
+    ("eef50ef8-958b-4f5c-b261-16926d9fe672", COST_EXILED),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

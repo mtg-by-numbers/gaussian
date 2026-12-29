@@ -26,9 +26,14 @@ pub(in crate::routine) fn row(k: AltCost) -> Cond {
 /// The resolution re-test (CR 603.4): 1 when the source's spell was cast for
 /// that alternative cost, else 0.
 pub(in crate::routine) fn test(k: AltCost, t: &mut Text<'_>) -> Result<String, Refusal> {
+    of("ctx.self", k, t)
+}
+
+/// The same of the object `o` is: a permanent keeps how its spell was cast (CR 400.7d), and a copy
+/// of it, which was not cast, has none.
+pub(in crate::routine) fn of(o: &str, k: AltCost, t: &mut Text<'_>) -> Result<String, Refusal> {
     let d = t.reg()?;
-    t.lines
-        .push(format!("GET r{d}, ctx.self, #{}", prop::ALT_PAID));
+    t.lines.push(format!("GET r{d}, {o}, #{}", prop::ALT_PAID));
     t.lines.push(format!("EQ r{d}, r{d}, #{}", alt_code(k)));
     Ok(format!("r{d}"))
 }

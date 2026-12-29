@@ -1,0 +1,40 @@
+# "Remove a -1/-1 counter from target creature. If you do, you gain 2 life" (Oracle id 52e73390). One target has a
+# counter, the other has none: there the removal can't be done (CR 118.3, 118.12), and no life is gained.
+scenario a-real-elemental-heals-nobody-when-no-counter-comes-off
+cites 118.3 118.12
+source cr-rule 118.3
+seats 2
+format duel
+tag activate counters oracle
+def "Stand-in Elemental" oracle 52e73390-75e4-45a1-8dbe-96e7cceb0a14
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Elemental" as @one
+card p1 battlefield "Stand-in Elemental" as @two
+card p1 battlefield "Field Hound" as @weak counter -1/-1 1
+card p1 battlefield "Field Hound" as @whole
+mana p1 {W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one
+p1 choose target @whole
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+
+[actions]
+p1 activate @two
+p1 choose target @weak
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+counter @weak -1/-1 0

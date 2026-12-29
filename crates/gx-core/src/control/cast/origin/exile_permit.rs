@@ -30,7 +30,7 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
 
 use super::super::{Listing, SlotWalk, operand, price};
-use super::permit::Turned;
+use super::permit::{Point, Turned};
 use super::spend::Spend;
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
@@ -476,13 +476,46 @@ pub(crate) fn sweep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !any(cx.g) {
         return Ok(());
     }
+    pass(cx, Point::Turn)
+}
+
+/// What `at` begins and ends of the active player's permissions (CR 611.2a): one flag of a program
+/// without them.
+#[inline]
+pub(crate) fn at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: Point,
+) -> Result<(), StepError> {
+    if some_permission(cx) {
+        pass(cx, at)
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether some card has the mark of a permission: one test for a program without them.
+#[inline]
+pub(crate) fn some_permission<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    cx.env.derive.prog.side_flags() & gx_prog::side::flag(gx_prog::side::PERMIT) != 0
+        && crate::marks::any_mark(cx.g, PLAY_PERMIT)
+}
+
+/// Frees the rows that are over at `at`, then gives those that go on their new value.
+#[cold]
+#[inline(never)]
+fn pass<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: Point,
+) -> Result<(), StepError> {
     let mut batch = None;
     let rows = cx.g.regions().links.len();
     // First what is over, then what goes on: a row whose last turn begins now is not over by it.
     // Each pass handles one row, which is due no more after it.
     for ending in [true, false] {
         for _ in 0..rows {
-            let Some((row, promote)) = due(cx, ending) else {
+            let Some((row, promote)) = due(cx, (ending, at)) else {
                 break;
             };
             let b = match batch {
@@ -527,13 +560,13 @@ type Promoted = (u32, u16);
 /// those that go on with another value.
 fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ending: bool,
+    (ending, at): (bool, Point),
 ) -> Option<(usize, Option<Promoted>)> {
     let gone = (0..crate::exec::seats(cx.g) as u8).fold(0, |m, s| {
         m | u8::from(crate::exec::each::left(cx.g, s)) << s
     });
     let prog = cx.env.derive.prog;
-    let r = cx.g.regions();
+    let r = cx.g.regions_ref();
     let active = r.turn_plan.active;
     let exile = zone::exile(r.n);
     for i in used_rows(r.links_free, r.links.len()) {
@@ -543,7 +576,9 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             s.incarnation == o.incarnation && (s.zone == exile || in_graveyard(s.zone, r.n))
         });
         let next = match rec.link {
+            PLAY_PERMIT if at != Point::Turn => super::permit::passed(&r, prog, rec, at),
             PLAY_PERMIT => super::permit::turned(prog, rec, there, (active, gone)),
+            _ if at != Point::Turn => Turned::Stays,
             // A foretold, plotted or warped card that moved is a new object (CR 400.7).
             FORETOLD | PLOTTED | WARPED if !there => Turned::Ends,
             _ => Turned::Stays,

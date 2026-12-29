@@ -1,0 +1,30 @@
+# Four seats. A legendary creature attacks and the creature that asks for its own attack (4dce1f49) does not: no card.
+scenario a-real-creature-that-stays-home-does-not-draw-for-two-legendary-attackers
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Giant" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Card Merry" oracle 4dce1f49-ddad-4748-893a-e10d831ee7d7
+
+[setup]
+card p1 battlefield "Card Merry" as @c
+card p1 battlefield "Card Giant" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p3
+
+[expect]
+stack 0
+count p1 hand 0

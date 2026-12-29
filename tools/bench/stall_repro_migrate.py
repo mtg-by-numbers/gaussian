@@ -50,7 +50,8 @@ says which alternative cost was paid, where it held the place of one of the card
 was discarded this turn, which was mark 0x7E90: a file with either is refused. Since revision 11 nothing reads
 0x7C00, a rule for the rest of the game, so a file with it is refused. Since revision 12 byte 18 of the turn's frame
 counts its main phases; it stays 0 in these files, and only a trigger of a second main phase reads it. Since revision 13 the marks
-0x7E10 to 0x7E1F hold the bits of a count of uses, where they held slots, so a file with one is refused. When a record
+0x7E10 to 0x7E1F hold the bits of a count of uses, where they held slots, so a file with one is refused. Since revision 14 a byte of the choose frame
+names a set that was a reserve, 0 in these files, and three bits of the collect byte say what a set collects, 0 as before. When a record
 changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.

@@ -66,6 +66,15 @@ pub fn board_reads_hand_or_stack(v: &derive::View<'_>) -> bool {
     ce::special(v.ce_orders) & head::special::READS_HAND_STACK != 0
 }
 
+/// Whether a counted size or a condition of the committed board reads the cards of `zone`, by a walk of the entries:
+/// the question [`board_reads_hand_or_stack`] answers for a hand by one bit. A board whose entries count nothing reads
+/// none, exile among them. `v` is the `chars` view after a pull.
+pub fn board_reads_zone(f: &Facts<'_>, prog: &dyn Program, v: &derive::View<'_>, zone: u8) -> bool {
+    let (orders, ents) = (v.ce_orders, v.ce_entries);
+    (0..ce::count_raw(orders)).any(|i| ce::scope_flags_at(ents, i).1 & flag::FULL_WALK != 0)
+        && zones(f, prog, orders, ents) & ce::zone_bit_of(zone, f.n) != 0
+}
+
 /// Whether an entry's condition or filter may read power or toughness: a host's
 /// filter (CR 611.3a) or a part's filter, so a change of either is no change of
 /// power or toughness alone.

@@ -29,7 +29,7 @@ const PLANESWALKER: u16 = 1 << 11;
 pub(super) struct Offers {
     /// Spells and abilities that had resolved before the last action that is no
     /// answer.
-    resolved: u32,
+    pub(super) resolved: u32,
     declined: u32,
     /// Counter kinds named since then that the engine asked no question for.
     pub(super) kinds: u32,

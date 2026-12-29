@@ -282,6 +282,9 @@ pub mod edge {
             ATTACKED
                 | CREATED
                 | CAST
+                | CAST_VALUES
+                | CAST_GREATEST
+                | CAST_TYPES
                 | DISCARDED
                 | SACRIFICED
                 | COMBAT_DAMAGE
@@ -375,6 +378,20 @@ pub mod edge {
     pub const LOYALTY_ACTIVATED: u8 = 26;
     /// An extra turn began (CR 500.7), counted for the player whose turn it is; the filter is any.
     pub const EXTRA_TURN_BEGAN: u8 = 27;
+    /// [`CAST`], of which the row holds the total mana value and not the number.
+    pub const CAST_VALUES: u8 = 28;
+    /// [`CAST`], of which the row holds the greatest mana value.
+    pub const CAST_GREATEST: u8 = 29;
+    /// [`CAST`], of which the row holds the card types, a bit each: read with [`super::BIT_COUNT`].
+    pub const CAST_TYPES: u8 = 30;
+    /// The edge a watch of `e` crosses, whatever its row holds of it.
+    pub const fn crossed(e: u8) -> u8 {
+        if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {
+            CAST
+        } else {
+            e
+        }
+    }
     /// The flag of the edge of an object that moved between two zones ([`moved`]).
     pub const MOVED: u8 = 0x40;
     /// The zone codes of [`moved`], `gx_state::zone::ZoneKind`'s numbers.

@@ -17,15 +17,13 @@
 //! [`Library::RevealFound`] reveals what a search found (CR 701.20a).
 //! [`Library::SplitFound`] splits what a search found between two places.
 //! [`Library::ExileTop`] exiles the top cards of a library face up (CR 401.1,
-//! 406.1, 406.2, 608.2c). [`Library::ExileHeld`] exiles them from any
-//! player's library for the controller to play, with a window of
-//! [`HeldUntil`] (CR 611.2a, 400.7, 609.4b, 406.3).
+//! 406.1, 406.2, 608.2c), and [`Library::ExilePlayable`] for a player to play
+//! (CR 601.3, 611.2a).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::effect::{Counter, Destination};
+use crate::effect::{Counter, Destination, PlayTerms};
 use crate::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
-use crate::flow::Cond;
 use crate::value::Value;
 
 /// The objects a [`Library::Put`] moves.
@@ -86,8 +84,8 @@ pub enum ExileStop {
     ManaValue(u16),
 }
 
-/// How long a card exiled by [`Library::ExilePlayable`] may be played (CR 601.2,
-/// 305.1).
+/// How long the cards of a [`Library::MayPlayUntil`] or [`Library::MayPlayLinked`] may be played
+/// (CR 601.2, 305.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PlayUntil {
     /// Until the end of this turn.
@@ -96,20 +94,6 @@ pub enum PlayUntil {
     EndOfYourNextTurn,
     /// Until the end step of its controller's next turn.
     YourNextEndStep,
-}
-
-/// How long the permission of a [`Library::ExileHeld`] lasts (CR 611.2a, 400.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum HeldUntil {
-    /// Until the end of this turn.
-    ThisTurn,
-    /// Until the end of its controller's next turn.
-    EndOfYourNextTurn,
-    /// Until the end step of its controller's next turn.
-    YourNextEndStep,
-    /// For as long as the card stays in exile: the permission ends only when
-    /// the card leaves it (CR 400.7), whatever the source does (CR 611.2a).
-    WhileExiled,
 }
 
 /// How many cards [`Library::LookArrange`] takes (CR 701.20).
@@ -304,18 +288,18 @@ pub enum Library {
         link: u8,
     },
     // M1P-0b (seam M1P)
-    /// `player` exiles the top `n` cards of their library (all of them, or
-    /// when `choose_one` one of them they choose); they may play the exiled
-    /// cards until `until` (CR 601.2, 305.1).
+    /// The top `n` cards of `owner`'s library are exiled, all of them when it holds fewer
+    /// (CR 406.1, 401.2), and may be played as `play` says (CR 601.3, 305.1, 611.2a); they stay their
+    /// owner's (CR 108.3). [`PlayTerms::look`]: they are exiled face down (CR 406.3).
     ExilePlayable {
-        /// Whose library, and who may play.
-        player: PlayerRef,
+        /// Whose library.
+        owner: PlayerRef,
         /// How many cards from the top.
         n: Value,
-        /// Only one of the exiled cards may be played.
+        /// The permission is for one of them, which the player chooses as they are exiled.
         choose_one: bool,
-        /// How long they may be played.
-        until: PlayUntil,
+        /// The permission.
+        play: PlayTerms,
     },
     /// `player` looks at the top `n` cards and takes `take` of them passing
     /// `pick` to `to`, each revealed when `reveal` (CR 701.20); `rest` go
@@ -417,38 +401,6 @@ pub enum Library {
         player: PlayerRef,
         /// How many cards from the top.
         n: Value,
-    },
-    // M1P-1b (D-LABEL append)
-    /// `owner` exiles the top `n` cards of their library face up (all of them
-    /// when it holds fewer, CR 406.1, 401.2) and `player` may play them until
-    /// `until` (CR 601.2, 305.1); the cards stay their owner's (CR 108.3,
-    /// 400.3). `cast_only` lets `player` cast them but not play a land of
-    /// them; `any_mana` lets mana of any type pay for the cast, `any_colour`
-    /// mana of any colour, not {C} (CR 609.4b, 107.4c); not both. `face_down`
-    /// exiles them face down, and `player` alone may look at them while they
-    /// stay (CR 406.3). `condition`, when set, is a test on the turn the
-    /// permission also needs each time the card is played (CR 601.2, 305.1): a
-    /// count of a watched tally of the controller at least 1 ("during any turn
-    /// you attacked with a token"). All five only with [`HeldUntil::WhileExiled`].
-    ExileHeld {
-        /// Whose library.
-        owner: PlayerRef,
-        /// How many cards from the top.
-        n: Value,
-        /// Who may play the exiled cards.
-        player: PlayerRef,
-        /// How long they may be played.
-        until: HeldUntil,
-        /// The cards may be cast but a land of them is not played.
-        cast_only: bool,
-        /// Mana of any type may be spent to cast them.
-        any_mana: bool,
-        /// Mana of any colour, not {C}, may be spent to cast them.
-        any_colour: bool,
-        /// They are exiled face down; only `player` may look at them.
-        face_down: bool,
-        /// A test on the turn the permission needs, or none.
-        condition: Option<Cond>,
     },
     // SIGN: #4369 PR 3, appended
     /// `searcher` searches `owner`'s library for cards that fit together as

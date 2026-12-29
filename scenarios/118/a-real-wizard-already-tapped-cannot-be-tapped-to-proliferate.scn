@@ -1,0 +1,31 @@
+# When it enters its controller may tap it, and proliferates if they do (Oracle id aa9bde06; CR 118.12).
+scenario a-real-wizard-already-tapped-cannot-be-tapped-to-proliferate
+cites 118.12 701.34a
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Wizard" oracle aa9bde06-098c-41b3-b816-49daacc02c50
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Wizard" as @wizard
+card p1 battlefield "Field Hound" as @grown counter +1/+1 1
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wizard
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose yes
+p1 choose @grown
+
+[expect]
+tapped @wizard
+counter @grown +1/+1 2

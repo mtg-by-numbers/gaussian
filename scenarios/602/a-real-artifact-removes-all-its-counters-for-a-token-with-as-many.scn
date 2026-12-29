@@ -1,0 +1,36 @@
+# A real artifact (Oracle id 935bcf49) removes all three charge counters: a 0/0 token gets three +1/+1 counters.
+# No one announces the number of "all counters": it is what the source has as the cost is paid (CR 122.8, 601.2h), and the
+# effect reads it (CR 608.2h).
+scenario a-real-artifact-removes-all-its-counters-for-a-token-with-as-many
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 935bcf49-ec8b-4ad6-b12d-77dc7cccf1d4
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter charge 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{1}{1}{1}{1}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+counter @s charge 0
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

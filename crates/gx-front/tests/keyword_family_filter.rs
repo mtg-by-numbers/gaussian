@@ -33,6 +33,8 @@ fn mapped_families_lower_and_read_every_field() {
         ("Morph", Filter::HasFamily(KeywordFamily::Morph)),
         ("Suspend", Filter::HasFamily(KeywordFamily::Suspend)),
         ("Kicker", Filter::HasFamily(KeywordFamily::Kicker)),
+        ("Warp", Filter::HasFamily(KeywordFamily::Warp)),
+        ("Disturb", Filter::HasFamily(KeywordFamily::Disturb)),
     ];
     for (name, want) in cases {
         let v = json(&family(name));
@@ -57,7 +59,7 @@ fn a_negated_family_lowers() {
 /// refused because its family includes "hexproof from" (CR 702.11d).
 #[test]
 fn other_families_refuse_by_name() {
-    for name in ["Hexproof", "Disguise", "Disturb", "Foretell", "Madness"] {
+    for name in ["Hexproof", "Disguise", "Foretell", "Madness"] {
         let err = filter(&json(&family(name))).expect_err("refused");
         assert_eq!(err, format!("KeywordFamily::{name}"));
     }

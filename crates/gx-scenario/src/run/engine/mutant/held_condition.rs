@@ -44,8 +44,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ConditionIgnored,
-        &["508.1a"],
-        &["a-held-permission-needs-a-turn-you-attacked-with-a-token"],
+        &["508.1a", "611.1"],
+        &[
+            "a-held-permission-needs-a-turn-you-attacked-with-a-token",
+            "a-real-permission-while-its-card-is-exiled-asks-for-a-kavu-each-time",
+        ],
     ),
     (
         M::AttackWatchCountsAny,

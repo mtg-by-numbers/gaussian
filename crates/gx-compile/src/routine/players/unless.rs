@@ -184,7 +184,9 @@ fn pick(
     let k = t.reg()?;
     let all = match p {
         Pick::Discard(_, n) => {
-            emit_choose_hand_word(k, &format!("r{s}"), min, *n, choose_hand::HAND, c, t);
+            let hand = choose_hand::HAND;
+            let mode = (sets.discards).map_or(hand, |all| choose_hand::after(hand, all));
+            emit_choose_hand_word(k, &format!("r{s}"), min, *n, mode, c, t);
             t.lines.push(format!("CHOOSE_HAND r{own}, {f}, r{k}"));
             sets.discards
         }
@@ -194,7 +196,11 @@ fn pick(
             } else {
                 0
             };
-            t.lines.push(format!("ADD r{k}, r{s}, #{upto}"));
+            let seat = format!("r{s}");
+            match sets.sacrifices {
+                Some(all) => sacrifice::after_word(k, (&seat, upto), all, c, t),
+                None => t.lines.push(format!("ADD r{k}, {seat}, #{upto}")),
+            }
             t.lines.push(format!("CHOOSE_OBJ r{own}, {f}, r{k}"));
             sets.sacrifices
         }

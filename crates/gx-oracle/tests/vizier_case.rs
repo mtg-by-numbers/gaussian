@@ -311,6 +311,7 @@ fn number_and_word_answers_read() {
             },
             Act::Choose {
                 by: 0,
+                of: "x".into(),
                 value: Target::Player(1)
             },
         ]

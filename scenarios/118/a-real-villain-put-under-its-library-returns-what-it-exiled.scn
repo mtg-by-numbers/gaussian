@@ -1,0 +1,46 @@
+# It exiles a permanent as it enters. When it dies it goes to the bottom of its owner's library, and if it did the
+# exiled card returns to its owner's hand (Oracle id a5dfa7ad; CR 118.12, 607.2a).
+scenario a-real-villain-put-under-its-library-returns-what-it-exiled
+cites 118.12 607.2a
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Spot" oracle a5dfa7ad-9637-4da8-9ed2-0ac863617d9a
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Bolt" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Spot" as @x
+card p2 battlefield "Field Hound" as @gone
+card p2 hand "Dark Bolt" as @bolt
+mana p1 {W}{W}{W}{W}{B}
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p1 choose target @gone
+p1 pass
+p2 pass
+
+[expect]
+zone @gone exile
+
+[actions]
+p1 pass
+p2 cast @bolt
+p2 choose target @x
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @x library
+zone @gone hand

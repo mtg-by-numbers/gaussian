@@ -46,6 +46,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::ce::Point;
 
+use super::cast::origin::{exile_permit, permit};
 use super::{
     Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, combat, player_rules, priority,
 };
@@ -370,6 +371,9 @@ fn began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.g.regions().turn_plan.step_no == was && !runs {
         return skipped(cx, f);
     }
+    if step == id::UPKEEP {
+        exile_permit::at(cx, permit::Point::Upkeep)?;
+    }
     // F27 (b): the rest end on the next entry, through [`flag::PROPOSED`].
     if end_durations(cx, f.at, Point::StepBegins(step as u32))? {
         let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
@@ -687,6 +691,7 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if super::turn_end::combat_ends(cx, step) && fl & flag::COMBAT_ENDED == 0 {
         cx.set(at + FLAGS, 1, (fl | flag::COMBAT_ENDED) as u64)?;
+        exile_permit::at(cx, permit::Point::CombatEnds)?;
         if ends::end_combat(cx, f.at)? {
             cx.set_pc(f.at, pc::COMBAT_ENDS)?;
         }

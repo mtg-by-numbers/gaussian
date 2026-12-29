@@ -17,7 +17,7 @@ group! {
     /// An ability about one object, which its `choice_at` names in place of a run, has lost that
     /// object (wrong, CR 608.2h, 700.2b, 707.10, 800.4a).
     LoneEventObjectUnread,
-    /// Of the objects that leave together only the first 64 are known to the abilities about them
+    /// Of more than 64 objects that leave together nothing is known to the abilities about them
     /// (wrong, CR 608.2h).
     WideDepartureForgetsTheRest,
     /// Of the sources that leave or phase out together only the first 24 are known to the abilities that wait

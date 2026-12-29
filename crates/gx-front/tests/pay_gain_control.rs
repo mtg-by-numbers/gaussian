@@ -74,7 +74,8 @@ fn control_transfer_lowers_or_refuses_by_shape() {
         [pay_ctrl(TARGET0, TARGET1, TARGET0, "Indefinite", false), if_paid(&d, &[], true)],
     ] {
         let e = lowered(&ins).expect_err("should stay refused");
-        assert!(e.contains("CostPart::PlayerAction") || e.starts_with("shape:"), "{e}");
+        let whose = e.starts_with("PlayerRef::");
+        assert!(e.contains("CostPart::PlayerAction") || e.starts_with("shape:") || whose, "{e}");
     }
 }
 

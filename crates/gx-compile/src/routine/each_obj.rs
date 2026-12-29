@@ -193,6 +193,11 @@ fn gathered(
     if linked.is_none() && targets.is_none() && !matches!(s, ObjSet::Top(_) | ObjSet::Without(..)) {
         return Ok(None);
     }
+    if let Some((_, f)) = &linked
+        && let Some((_, reg)) = t.linked_ahead.as_ref().filter(|(ahead, _)| ahead == s)
+    {
+        return Ok(Some((*reg, Some(f.clone()).filter(|f| *f != Filter::Any))));
+    }
     if t.batched || t.found_live {
         return Err("engine:gathered set in a batch".into());
     }
@@ -259,6 +264,17 @@ pub(super) fn earlier_set(
         })?;
     }
     Ok(part)
+}
+
+/// Gathers the linked cards `s` in front of the batch to come, whose instructions then read that set
+/// ([`gathered`]): the op that finds them closes a batch. Any other set is left to them.
+pub(super) fn ahead(s: &ObjSet, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some((link, _)) = linked::picked_mapped(s) {
+        let reg = sacrifice::free_set(t, "gathered set")?;
+        t.lines.push(format!("LINKED_SET s{reg}, #{link}"));
+        t.linked_ahead = Some((s.clone(), reg));
+    }
+    Ok(())
 }
 
 /// Emits the live-owner pre-check jump before a zone loop when needed.

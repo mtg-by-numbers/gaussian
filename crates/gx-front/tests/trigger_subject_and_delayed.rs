@@ -184,7 +184,7 @@ fn a_made_trigger_reads_the_target_it_follows_or_holds_it() {
         ))
     };
     let d = made(&dies, &lose(0)).expect("the event's object");
-    assert_eq!((d.subject, d.hold), (Some(0), None));
+    assert_eq!((d.subject, d.hold), (Some(gx_ir::ability::Followed::Target(0)), None));
     // Its controller as it died (CR 603.10a), which the pending trigger carries.
     assert!(matches!(
         d.body.effects.as_slice(),

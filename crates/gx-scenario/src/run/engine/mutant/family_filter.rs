@@ -35,13 +35,27 @@ group! {
     /// The same reads what the copied face prints, whatever an effect set it to (wrong, CR 208.4b,
     /// 613.4b).
     BaseSizeKeptUnread,
+    /// "With warp" is also true of a face with any other alternative cost that has a rider (wrong,
+    /// CR 702.185a).
+    AnyRiderReadsAsWarp,
+    /// "With disturb" is also true of a face with any other cast from the graveyard (wrong,
+    /// CR 702.146a).
+    YardCostReadsAsDisturb,
+    /// "Was cast for its warp cost" is true of a creature however it was cast (wrong, CR 702.185a).
+    AnyCastReadsAsWarped,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::FamilyFilterReadsNothing, "family-filter-reads-nothing"),
-    (M::FamilyFilterAsksIfConvoked, "family-filter-asks-if-convoked"),
-    (M::FamilyFilterFlashbackUnread, "family-filter-flashback-unread"),
+    (
+        M::FamilyFilterAsksIfConvoked,
+        "family-filter-asks-if-convoked",
+    ),
+    (
+        M::FamilyFilterFlashbackUnread,
+        "family-filter-flashback-unread",
+    ),
     (
         M::FamilyFilterFlashbackReadsOtherKeywords,
         "family-filter-flashback-reads-other-keywords",
@@ -49,9 +63,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GivenConvokeUnheard, "given-convoke-unheard"),
     (M::AbilitiesNowPrintedOnly, "abilities-now-printed-only"),
     (M::AbilitiesNowKeepTheLost, "abilities-now-keep-the-lost"),
-    (M::AbilitiesNowLandTypeUnread, "abilities-now-land-type-unread"),
+    (
+        M::AbilitiesNowLandTypeUnread,
+        "abilities-now-land-type-unread",
+    ),
     (M::BaseSizeIsTheSizeNow, "base-size-is-the-size-now"),
     (M::BaseSizeKeptUnread, "base-size-kept-unread"),
+    (M::AnyRiderReadsAsWarp, "any-rider-reads-as-warp"),
+    (M::YardCostReadsAsDisturb, "yard-cost-reads-as-disturb"),
+    (M::AnyCastReadsAsWarped, "any-cast-reads-as-warped"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenario.
@@ -73,7 +93,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::FamilyFilterReadsNothing, &["702.51"], STEMS),
     (M::FamilyFilterAsksIfConvoked, &["702.51"], STEMS),
     (M::FamilyFilterFlashbackUnread, &["702.1"], SWEEP),
-    (M::FamilyFilterFlashbackReadsOtherKeywords, &["702.1"], SWEEP),
+    (
+        M::FamilyFilterFlashbackReadsOtherKeywords,
+        &["702.1"],
+        SWEEP,
+    ),
     (
         M::GivenConvokeUnheard,
         &["702.51"],
@@ -86,8 +110,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AbilitiesNowKeepTheLost,
-        &["613.1f"],
-        &["a-real-enchantment-counts-a-creature-that-lost-its-abilities"],
+        &["613.1f", "702.84a", "702.146a"],
+        &[
+            "a-real-enchantment-counts-a-creature-that-lost-its-abilities",
+            "a-real-instant-finds-no-disturb-on-a-creature-without-abilities",
+            "a-real-creature-that-lost-unearth-stays-in-exile",
+        ],
     ),
     (
         M::AbilitiesNowLandTypeUnread,
@@ -100,6 +128,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["208.4b"],
         &["a-real-creature-draws-for-each-creature-whose-base-size-is-two"],
     ),
+    (
+        M::AnyRiderReadsAsWarp,
+        &["702.185a"],
+        &["a-real-creature-puts-an-exiled-card-with-warp-on-the-bottom"],
+    ),
+    (M::YardCostReadsAsDisturb, &["702.146a"], DISTURB),
+    (
+        M::AnyCastReadsAsWarped,
+        &["702.185a"],
+        &["a-real-instant-gives-more-to-a-creature-cast-for-its-warp-cost"],
+    ),
+];
+
+const DISTURB: &[&str] = &[
+    "a-real-creature-finds-a-card-with-flashback-or-disturb",
+    "a-real-creature-grows-when-a-card-with-disturb-is-discarded",
+    "a-real-instant-exiles-a-creature-with-disturb",
 ];
 
 /// The module each engine point breaks.
@@ -114,4 +159,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilitiesNowLandTypeUnread, "gx-view::chars"),
     (M::BaseSizeIsTheSizeNow, "gx-view::chars"),
     (M::BaseSizeKeptUnread, "gx-view::chars"),
+    (M::AnyRiderReadsAsWarp, "gx-view::chars"),
+    (M::YardCostReadsAsDisturb, "gx-view::chars"),
+    (M::AnyCastReadsAsWarped, "gx-core::facts"),
 ];

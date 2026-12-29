@@ -138,17 +138,14 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             }
             at.iter().for_each(|p| player_ref(*p, seen));
         }
-        Library::ExilePlayable { player, n, .. }
-        | Library::ExileTop { player, n }
+        Library::ExileTop { player, n }
         | Library::ExileTopFaceDown { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
         }
-        Library::ExileHeld {
-            owner, n, player, ..
-        } => {
+        Library::ExilePlayable { owner, n, play, .. } => {
             player_ref(*owner, seen);
-            player_ref(*player, seen);
+            player_ref(play.player, seen);
             value(n, seen);
         }
         Library::LookArrange {

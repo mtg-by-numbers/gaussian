@@ -79,3 +79,15 @@ fn an_optional_step_that_cannot_be_done_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// An Aura whose card is gone or finds nothing to enchant as its trigger resolves.
+#[test]
+fn an_aura_that_cannot_return_is_undone_forked_and_saved() {
+    for board in [
+        "608/a-real-aura-is-not-returned-with-no-creature-of-the-type-that-died",
+        "608/a-real-aura-is-not-returned-to-a-creature-it-cannot-enchant",
+        "608/a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-3535",
+    ] {
+        each_action_undone_and_forked(board);
+    }
+}

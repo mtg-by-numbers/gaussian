@@ -1,0 +1,43 @@
+# "Tap target untapped creature you control. If you do, it deals damage equal to its power to target attacking or
+# blocking creature an opponent controls" (Oracle id d19a2c28; CR 118.12). The creature is tapped and deals 2.
+scenario a-real-blow-of-an-untapped-creature-is-struck
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag cast target oracle
+def "Stand-in Blow" oracle d19a2c28-8d09-40bf-aeb1-e699672b009f
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Blow" as @blow
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @attacker
+card p1 battlefield "Stand-in Plains" as @l1
+card p1 battlefield "Stand-in Plains" as @l2
+card p1 battlefield "Stand-in Plains" as @l3
+card p1 battlefield "Stand-in Plains" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 cast @blow
+p1 choose target @mine
+p1 choose target @attacker
+p1 pass
+p2 pass
+
+[expect]
+tapped @mine
+zone @attacker graveyard

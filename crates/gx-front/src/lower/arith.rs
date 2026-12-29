@@ -140,6 +140,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
             opponents_attacked(args(args(v)))
         }
+        "CountPlayers" if super::results::hurt(args(v)).is_some() => super::results::hurt(args(v))?,
         "CountPlayers" => match player_set(args(v)) {
             Ok(p @ (PlayerSet::All | PlayerSet::Opponents(gx_ir::filter::PlayerRef::You))) => {
                 Ok(Expr::Players(p))

@@ -154,7 +154,9 @@ fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether the `SEARCH` at `last` goes on with one before it: an effect that searches more than once before
 /// it shuffles searches the library only once (CR 701.23h). A search that a jump may have passed over, the
-/// other branch of a choice, is none that happened.
+/// other branch of a choice, is none that happened. This reads the program's text, not what was carried out: a
+/// first search that may be skipped and a second one before the same shuffle would be heard as two, and no
+/// compiled card has them.
 fn goes_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -505,6 +507,7 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::choose::set::begin(cx, frame, f.at, reg)?;
+    super::tell_earlier(cx, (f, last), frame, regs)?;
     if let Some(w) = pick_rule(cx, f, last, regs) {
         crate::control::choose::rule::set(cx, frame, w)?;
     }

@@ -23,6 +23,7 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+        COp::MonarchControls => (layer::L2, Op::Control, Part::MONARCH, 0, 0),
         // CR 613.1f, 613.7, 613.11: a granted rule is an ability, so layer 6 orders it against
         // a "loses all abilities"; any other is a rules effect.
         COp::Rule(b) if b & gx_compile::rule::GRANTED != 0 => {

@@ -14,6 +14,8 @@ pub enum Change {
     GrantKeyword(Keyword),
     /// Layer 2: the effect's controller controls the object.
     Control,
+    /// Layer 2: the monarch controls the object; nothing while there is none (CR 726.5).
+    MonarchControls,
     /// A characteristic-defining ability's change (CR 604.3; `crate::cda`).
     Cda(Box<crate::cda::Cda>),
     /// A change to a rule of the game (CR 613.11; `crate::rule`).

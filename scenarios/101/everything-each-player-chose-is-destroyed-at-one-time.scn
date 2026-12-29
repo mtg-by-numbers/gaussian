@@ -3,7 +3,7 @@
 # one, one chooses none, one an enchantment of their own: nothing is destroyed before the last has
 # chosen, then all that was chosen is, not the last choice alone.
 scenario everything-each-player-chose-is-destroyed-at-one-time
-cites 101.4
+cites 101.4 101.4b
 source cr-rule 101.4
 seats 4
 format commander
@@ -39,6 +39,7 @@ p4 pass
 
 [expect]
 decision p1 choose
+picked
 offered choose @a
 offered choose @b
 offered choose done
@@ -49,6 +50,7 @@ p1 choose @a
 
 [expect]
 decision p2 choose
+picked @a
 zone @a battlefield
 offered choose @a
 not-offered choose @own
@@ -56,6 +58,12 @@ not-offered choose @own
 [actions]
 p2 choose @a
 p3 choose done
+
+[expect]
+decision p4 choose
+picked @a
+
+[actions]
 p4 choose @c
 
 [expect]

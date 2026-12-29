@@ -6,7 +6,7 @@
 //! | the same, `targets: {"Each": a set}` or `{"To": one object}`, one copy | `Effect::CopySpellTo` (a copy for each member of the set, or one targeting the object; CR 707.10d, 707.10e) |
 //! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3 or a lowered count expression, one `actor`, no `card`, the `exceptions` that `m1p_copytok::except` reads | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
 //! | the same with one exception `IfPermanentSpell` | `Effect::If` the spell is a permanent spell: the copy with what the exception holds, else a copy with none (CR 707.10f) |
-//! | `Retarget`, the ability's controller, a target or the source, `targets: "Must"` or `"May"`, no trigger suppression | `Effect::ChangeTargets` (`CHANGE_TARGETS`; CR 115.7) |
+//! | `Retarget`, the ability's controller, a target, the source or the event's spell, `targets: "Must"` or `"May"`, no trigger suppression | `Effect::ChangeTargets` (`CHANGE_TARGETS`; CR 115.7) |
 //!
 //! A set of copies' targets may leave out "the sole target of that spell"
 //! (`ObjRef::EventSpellSoleTarget`, read by `SOLE_TARGET`; CR 115.1, 707.10d).
@@ -65,7 +65,11 @@ fn retarget(a: &Value) -> Result<Effect, Refusal> {
         Some("May" | "AnyNumber") => false,
         _ => return Err(shape("retarget targets")),
     };
-    match obj_ref(at(a, "object")) {
+    let object = at(a, "object");
+    if !must && kind(object) == Some("EventSubject") {
+        return Ok(Effect::ChangeTargets(ObjRef::EventSubject));
+    }
+    match obj_ref(object) {
         Ok(o @ ObjRef::Target(_)) if must => Ok(Effect::MustChangeTarget(o)),
         Ok(o @ (ObjRef::Target(_) | ObjRef::Source)) => Ok(Effect::ChangeTargets(o)),
         _ => Err(shape("retarget object")),

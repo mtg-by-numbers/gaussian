@@ -119,6 +119,8 @@ pub enum Rule {
     /// The objects crew Vehicles as though their power were `n` greater
     /// (CR 702.122a, 609.4).
     CrewBonus(u8),
+    /// [`Self::CrewBonus`] of a saddle cost (CR 702.171a).
+    SaddleBonus(u8),
     /// The static's controller's creatures untap during each other player's untap step
     /// (CR 502.3, 611.3a): a rule of the seat, served as a player rule.
     UntapEachOtherStep,
@@ -234,6 +236,9 @@ pub enum Rule {
     /// filter; the first such spell uses the rule up, at whatever time it is cast (CR 601.3e, 611.2a).
     /// Given by `Effect::TurnRule`.
     NextSpellFlash(Filter),
+    /// The spells and abilities that a player controls, those of the filter if there is one, can't cause
+    /// the player to do this (CR 101.2, 614.17). What the player pays is caused by what it is paid for.
+    CantBeCaused(Act, crate::flow::CausedBy, Option<Filter>),
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -243,6 +248,19 @@ pub enum Loyalty {
     AnyTime,
     /// The limit of one a turn for each permanent: two, however many such rules there are.
     Twice,
+    /// The timing of equip abilities, not of loyalty abilities (CR 702.6a).
+    EquipAnyTime,
+}
+
+/// What some spells and abilities can't make the player do ([`Rule::CantBeCaused`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Act {
+    /// Sacrifice the permanents that pass the filter (CR 701.21a).
+    Sacrifice(Filter),
+    /// Discard cards (CR 701.9a).
+    Discard,
+    /// Exile the permanents that pass the filter (CR 701.13a).
+    Exile(Filter),
 }
 
 /// Which attachments [`Rule::CantBeAttached`] keeps off (CR 301.5, 303.4).
@@ -344,9 +362,12 @@ impl Rule {
             Self::IgnoreDefender => (17, 0),
             Self::ToughnessDamage => (18, 0),
             Self::CantActivate => (19, 0),
-            Self::CantActivateSome(..) | Self::CantBeAttached(_) => (19, hash_of(self)),
+            Self::CantActivateSome(..) | Self::CantBeAttached(_) | Self::CantBeCaused(..) => {
+                (19, hash_of(self))
+            }
             Self::MayExert => (20, 0),
             Self::CrewBonus(n) => (21, i32::from(*n)),
+            Self::SaddleBonus(n) => (53, i32::from(*n)),
             Self::CantCrew => (21, hash_of(self)),
             Self::UntapEachOtherStep => (22, 0),
             Self::FlashSpells(f) => (23, hash_of(f)),

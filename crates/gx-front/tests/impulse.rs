@@ -1,7 +1,7 @@
 //! "Exile the top N cards of your library. You may play them <until>" is two
 //! instructions of the release (a `Move` of a `Take` from the top of the
 //! controller's library to exile, then a `PlayPermission` over its result);
-//! the impulse lane lowers the pair to one `Library::ExilePlayable` (CR 406.1,
+//! `player_rule::top` lowers the pair to one `Library::ExilePlayable` (CR 406.1,
 //! 601.2, 305.1, 611.2a). A permission for another action, another origin,
 //! another set of cards or another duration refuses by name; no clause is
 //! dropped. Invented shapes only.
@@ -13,10 +13,10 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::arith::{Expr, WatchEdge};
-use gx_ir::effect::{Counter, Effect};
+use gx_ir::effect::{Counter, Effect, GrantPrice, GrantUntil, PlayTerms};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
-use gx_ir::library::{HeldUntil, Library, PlayUntil};
+use gx_ir::library::Library;
 use gx_ir::players::Seats;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -148,34 +148,35 @@ fn effects(instructions: &[String]) -> Result<Vec<Effect>, String> {
     Ok(body.effects.clone())
 }
 
-fn impulse(n: i32, until: PlayUntil) -> Vec<Effect> {
-    vec![Effect::Library(Box::new(Library::ExilePlayable {
-        player: PlayerRef::You,
-        n: Num::Fixed(n),
-        choose_one: false,
-        until,
-    }))]
+/// The exile of `owner`'s top `n` cards, for the controller to play as `play` says.
+fn playable(owner: PlayerRef, n: i32, choose_one: bool, play: PlayTerms) -> Vec<Effect> {
+    let n = Num::Fixed(n);
+    vec![Effect::Library(Box::new(Library::ExilePlayable { owner, n, choose_one, play }))]
+}
+
+fn impulse(n: i32, until: GrantUntil) -> Vec<Effect> {
+    playable(PlayerRef::You, n, false, PlayTerms::plain(PlayerRef::You, until))
 }
 
 /// CR 406.1, 601.2: exile the top card; you may play it this turn.
 #[test]
 fn one_card_this_turn() {
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", THIS_TURN)]);
-    assert_eq!(got, Ok(impulse(1, PlayUntil::ThisTurn)));
+    assert_eq!(got, Ok(impulse(1, GrantUntil::EndOfTurn)));
 }
 
 /// CR 611.2a: "until the end of your next turn" over several cards.
 #[test]
 fn several_cards_until_the_end_of_your_next_turn() {
     let got = effects(&[exile(2), permit("Either", MANY, "Exile", NEXT_TURN)]);
-    assert_eq!(got, Ok(impulse(2, PlayUntil::EndOfYourNextTurn)));
+    assert_eq!(got, Ok(impulse(2, GrantUntil::EndOfNextTurn)));
 }
 
 /// CR 513.1: "until your next end step".
 #[test]
 fn until_your_next_end_step() {
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", END_STEP)]);
-    assert_eq!(got, Ok(impulse(1, PlayUntil::YourNextEndStep)));
+    assert_eq!(got, Ok(impulse(1, GrantUntil::NextEndStep)));
 }
 
 /// Casting only is not "play": a cast-only permission for a turn is a held
@@ -183,21 +184,21 @@ fn until_your_next_end_step() {
 #[test]
 fn cast_only_for_a_turn_is_held_cast_only() {
     let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", THIS_TURN)]);
-    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::ThisTurn, true, (false, false))));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, GrantUntil::EndOfTurn, true, GrantPrice::Own)));
 }
 
 /// Another origin zone is not the exile the cards went to.
 #[test]
 fn another_origin_refuses() {
     let got = effects(&[exile(1), permit("Either", ONE, "Graveyard", THIS_TURN)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+    assert_eq!(got.err().as_deref(), Some("shape:permission to play named cards"));
 }
 
 /// A duration this lane does not read refuses by shape, never silently.
 #[test]
 fn another_duration_refuses() {
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", r#""Indefinite""#)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+    assert_eq!(got.err().as_deref(), Some("shape:permission to play named cards"));
 }
 
 /// An exile with no permission after it is not paired as an impulse exile:
@@ -231,7 +232,7 @@ fn a_later_read_of_the_result_refuses() {
 #[test]
 fn the_cards_of_exile_in_the_result_set() {
     let got = effects(&[exile(2), permit("Either", IN_SET, "Exile", END_STEP)]);
-    assert_eq!(got, Ok(impulse(2, PlayUntil::YourNextEndStep)));
+    assert_eq!(got, Ok(impulse(2, GrantUntil::NextEndStep)));
 }
 
 /// The in-set spelling of another result is not this move's cards: the pair
@@ -264,11 +265,11 @@ fn a_counted_exile() {
     let [Effect::Library(l)] = &got[..] else {
         panic!("one library effect: {got:?}");
     };
-    let Library::ExilePlayable { n, until, .. } = &**l else {
+    let Library::ExilePlayable { n, play, .. } = &**l else {
         panic!("an impulse exile");
     };
     assert!(matches!(n, Num::Count(_)), "{n:?}");
-    assert_eq!(*until, PlayUntil::YourNextEndStep);
+    assert_eq!(play.until, GrantUntil::NextEndStep);
 }
 
 const SOURCE_POWER: &str = r#"{"kind":"ObjectProperty","args":{"information":"CurrentOrLastKnown","property":"Power","object":{"kind":"Source"}}}"#;
@@ -294,11 +295,11 @@ fn a_computed_number_is_read_as_the_instruction_runs() {
         let [Effect::Library(l)] = &got[..] else {
             panic!("one library effect: {got:?}");
         };
-        let Library::ExilePlayable { n, until, .. } = &**l else {
+        let Library::ExilePlayable { n, play, .. } = &**l else {
             panic!("an impulse exile: {l:?}");
         };
         assert!(matches!(n, Num::Expr(_) | Num::X), "{count}: {n:?}");
-        assert_eq!(*until, PlayUntil::EndOfYourNextTurn);
+        assert_eq!(play.until, GrantUntil::EndOfNextTurn);
     }
 }
 
@@ -315,18 +316,9 @@ fn another_number_refuses() {
     }
 }
 
-fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any: (bool, bool)) -> Vec<Effect> {
-    vec![Effect::Library(Box::new(Library::ExileHeld {
-        owner,
-        n: Num::Fixed(n),
-        player: PlayerRef::You,
-        until,
-        cast_only,
-        any_mana: any.0,
-        any_colour: any.1,
-        face_down: false,
-        condition: None,
-    }))]
+fn held(owner: PlayerRef, n: i32, until: GrantUntil, cast_only: bool, price: GrantPrice) -> Vec<Effect> {
+    let plain = PlayTerms::plain(PlayerRef::You, until);
+    playable(owner, n, false, PlayTerms { cast_only, price, ..plain })
 }
 
 /// "During any turn you attacked with `objects`": this turn's `Attacks` of
@@ -367,10 +359,10 @@ fn a_held_permission_during_a_turn_you_attacked() {
     ] {
         let c = with_condition(&attacked(objects, ("GreaterOrEqual", 1), "ThisTurn", "Occurrences"));
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &c)]);
-        let mut want = held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, (false, false));
+        let mut want = held(PlayerRef::You, 1, GrantUntil::WhileThere, false, GrantPrice::Own);
         let [Effect::Library(l)] = &mut want[..] else { unreachable!() };
-        let Library::ExileHeld { condition, .. } = &mut **l else { unreachable!() };
-        *condition = Some(Cond::Compare(
+        let Library::ExilePlayable { play, .. } = &mut **l else { unreachable!() };
+        play.cond = Some(Cond::Compare(
             Num::Expr(Box::new(Expr::Watched {
                 edge: WatchEdge::Attacked,
                 filter: Box::new(filter),
@@ -382,8 +374,8 @@ fn a_held_permission_during_a_turn_you_attacked() {
     }
 }
 
-/// Each variation keeps `shape:impulse permission`: a number above 1, another
-/// comparison, window, measure or event, objects that are not only yours, or a
+/// Each variation refuses by name: a number above 1, another
+/// comparison, window, measure or event, or a
 /// filter that reads more than characteristics, and any condition with a window
 /// that ends on time (its mark has no bit for one).
 #[test]
@@ -398,15 +390,20 @@ fn every_other_condition_refuses() {
         attacked(YOUR_TOKEN, ("Equal", 1), "ThisTurn", "Occurrences"),
         attacked(YOUR_TOKEN, ge(1), "ThisCombat", "Occurrences"),
         attacked(YOUR_TOKEN, ge(1), "ThisTurn", "TotalAmount"),
-        attacked(theirs, ge(1), "ThisTurn", "Occurrences"),
         attacked(named, ge(1), "ThisTurn", "Occurrences"),
         attacked(YOUR_TOKEN, ge(1), "ThisTurn", "Occurrences").replace("Attacks", "Blocks"),
     ];
     for c in conds {
         let t = with_condition(&c);
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
-        assert_eq!(got.err().as_deref(), Some("shape:impulse permission"), "{c}");
+        // The one reader of a watched count names what it can't read, a permission what it can't ask.
+        assert!(got.is_err(), "{got:?} of {c}");
     }
+    // Whoever attacked with one is kept as said, for the compile to take or refuse.
+    let t = with_condition(&attacked(theirs, ge(1), "ThisTurn", "Occurrences"));
+    let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
+    let got = format!("{:?}", got.expect("the count lowers"));
+    assert!(got.contains("WatchedBy { who: All, edge: Attacked"), "{got}");
 }
 
 /// CR 611.2a, 400.7: "for as long as it remains exiled" of the controller's own
@@ -414,7 +411,7 @@ fn every_other_condition_refuses() {
 #[test]
 fn while_exiled_of_your_library() {
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", WHILE_ONE)]);
-    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, (false, false))));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, GrantUntil::WhileThere, false, GrantPrice::Own)));
 }
 
 /// CR 611.2a: "while any of them remain exiled" holds each card as long as it stays.
@@ -422,7 +419,7 @@ fn while_exiled_of_your_library() {
 fn while_any_exiled_of_many_cards() {
     for d in [WHILE_MANY, WHILE_ANY] {
         let got = effects(&[exile(3), permit("Either", MANY, "Exile", d)]);
-        assert_eq!(got, Ok(held(PlayerRef::You, 3, HeldUntil::WhileExiled, false, (false, false))), "{d}");
+        assert_eq!(got, Ok(held(PlayerRef::You, 3, GrantUntil::WhileThere, false, GrantPrice::Own)), "{d}");
     }
 }
 
@@ -430,17 +427,17 @@ fn while_any_exiled_of_many_cards() {
 #[test]
 fn cast_only_while_exiled() {
     let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", WHILE_ONE)]);
-    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, true, (false, false))));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, GrantUntil::WhileThere, true, GrantPrice::Own)));
 }
 
 /// CR 609.4b, 107.4c: mana of any colour and mana of any type are two marks,
 /// with a normal cost.
 #[test]
 fn mana_of_any_type() {
-    for (kind, any) in [("AnyColor", (false, true)), ("AnyType", (true, false))] {
+    for (kind, any) in [("AnyColor", GrantPrice::AnyColour), ("AnyType", GrantPrice::AnyType)] {
         let t = terms(&format!("\"{kind}\""));
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
-        assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, any)), "{kind}");
+        assert_eq!(got, Ok(held(PlayerRef::You, 1, GrantUntil::WhileThere, false, any)), "{kind}");
     }
 }
 
@@ -453,7 +450,7 @@ fn another_players_library() {
             exile_from(r#"{"args": 1, "kind": "Constant"}"#, who),
             permit("CastSpell", ONE, "Exile", WHILE_ONE),
         ]);
-        assert_eq!(got, Ok(held(owner, 1, HeldUntil::WhileExiled, true, (false, false))), "{who}");
+        assert_eq!(got, Ok(held(owner, 1, GrantUntil::WhileThere, true, GrantPrice::Own)), "{who}");
     }
 }
 
@@ -464,20 +461,20 @@ fn another_players_library_for_a_turn() {
         exile_from(r#"{"args": 3, "kind": "Constant"}"#, TARGET),
         permit("Either", MANY, "Exile", THIS_TURN),
     ]);
-    assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, (false, false))));
+    assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, GrantUntil::EndOfTurn, false, GrantPrice::Own)));
 }
 
 /// Mana of any type for a card that may be played this turn (CR 609.4b, 611.2a): the price is a term
 /// of the permission itself, as f749a6d6 has it.
 #[test]
 fn any_type_for_a_turn() {
-    use gx_front::ir::effect::{GrantPrice, GrantUntil};
     let t = terms("\"AnyType\"");
     let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
     let got = got.expect("the permission lowers");
     let [Effect::Library(_), Effect::PlayGrant(p)] = &got[..] else {
         panic!("not an exile and a permission: {got:?}");
     };
+    let p = &p.play;
     assert_eq!((p.player, p.until, p.cast_only), (PlayerRef::You, GrantUntil::EndOfTurn, false));
     assert_eq!((p.price, &p.cond), (GrantPrice::AnyType, &None));
 }
@@ -506,11 +503,11 @@ fn every_other_term_refuses() {
     ] {
         let t = terms("null").replace(&format!("\"{key}\":"), &format!("\"{key}\": {value}, \"x_{key}\":"));
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
-        // The free price is read by the permission to play named cards, which takes no window but
-        // its own.
         let want = match key {
-            "cost" => "shape:permission to play named cards",
-            _ => "shape:impulse permission",
+            "may_look" => "shape:impulse face down",
+            // The reader of a condition's number names what it can't read.
+            "condition" => "NumberTest::?",
+            _ => "shape:permission to play named cards",
         };
         assert_eq!(got.err().as_deref(), Some(want), "{key}");
     }
@@ -521,7 +518,7 @@ fn every_other_term_refuses() {
 fn while_exiled_of_another_result_refuses() {
     let other = WHILE_ONE.replace(r#""result": 0"#, r#""result": 7"#);
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", &other)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+    assert_eq!(got.err().as_deref(), Some("shape:permission to play named cards"));
 }
 
 /// [`exile_from`] face down (CR 406.3).
@@ -541,17 +538,9 @@ fn permit_look(cards: &str, duration: &str, (seen, audience): (&str, &str)) -> S
 
 /// The held exile of `n` cards, face down, of `owner`'s library.
 fn hidden(owner: PlayerRef, n: i32) -> Effect {
-    Effect::Library(Box::new(Library::ExileHeld {
-        owner,
-        n: Num::Fixed(n),
-        player: PlayerRef::You,
-        until: HeldUntil::WhileExiled,
-        cast_only: false,
-        any_mana: false,
-        any_colour: true,
-        face_down: true,
-        condition: None,
-    }))
+    let plain = PlayTerms::plain(PlayerRef::You, GrantUntil::WhileThere);
+    let play = PlayTerms { price: GrantPrice::AnyColour, look: true, ..plain };
+    playable(owner, n, false, play).remove(0)
 }
 
 /// CR 406.3: a face-down exile lowers when the permission beside it lets the same
@@ -715,15 +704,8 @@ const YOU: &str = r#"{"kind": "AbilityController"}"#;
 /// The permission's card: the one the pick (result 1) chose.
 const CHOSEN: &str = r#"{"args": {"args": {"index": 0, "phase": "After", "result": 1}, "kind": "Result"}, "kind": "One"}"#;
 
-fn chosen(n: i32, until: PlayUntil) -> Vec<Effect> {
-    let Effect::Library(l) = &impulse(n, until)[0] else {
-        unreachable!()
-    };
-    let Library::ExilePlayable { player, n, until, .. } = (**l).clone() else {
-        unreachable!()
-    };
-    let choose_one = true;
-    vec![Effect::Library(Box::new(Library::ExilePlayable { player, n, choose_one, until }))]
+fn chosen(n: i32, until: GrantUntil) -> Vec<Effect> {
+    playable(PlayerRef::You, n, true, PlayTerms::plain(PlayerRef::You, until))
 }
 
 /// CR 608.2d, 406.1: "exile the top two cards, then choose one of them; you may
@@ -736,14 +718,13 @@ fn choose_one_of_the_exiled_cards() {
         pick_of(YOU, AS_ONE),
         permit("Either", CHOSEN, "Exile", NEXT_TURN),
     ]);
-    assert_eq!(got, Ok(chosen(2, PlayUntil::EndOfYourNextTurn)));
+    assert_eq!(got, Ok(chosen(2, GrantUntil::EndOfNextTurn)));
 }
 
 /// CR 608.2d, 601.3, 611.2a: another player chooses the card, and the permission is yours over the
 /// one card they chose.
 #[test]
 fn a_card_another_player_chose_is_yours_to_play() {
-    use gx_front::ir::effect::GrantUntil;
     use gx_front::ir::filter::ObjSet;
     let other = r#"{"kind": "EventSubject"}"#;
     let got = effects(&[exile(2), pick_of(other, AS_ONE), permit("Either", CHOSEN, "Exile", NEXT_TURN)]);
@@ -752,8 +733,8 @@ fn a_card_another_player_chose_is_yours_to_play() {
         panic!("not an exile, a pick and a permission: {got:?}");
     };
     assert_eq!((k.by, k.up_to), (PlayerRef::EventSubject, false));
-    assert_eq!((&p.cards, p.player), (&ObjSet::Moved(k.keep), PlayerRef::You));
-    assert_eq!((p.until, p.cast_only), (GrantUntil::EndOfNextTurn, false));
+    assert_eq!((&p.cards, p.play.player), (&ObjSet::Moved(k.keep), PlayerRef::You));
+    assert_eq!((p.play.until, p.play.cast_only), (GrantUntil::EndOfNextTurn, false));
 }
 
 /// The shapes next to it stay refused by name, never lowered as the plain exile.

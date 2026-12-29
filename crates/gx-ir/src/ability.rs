@@ -51,7 +51,7 @@ pub enum Step {
 }
 
 mod trigger_event;
-pub use trigger_event::{Alone, ObjectDeed, PlayerDeed, TriggerEvent};
+pub use trigger_event::{Alone, ObjectDeed, PlayedFrom, PlayerDeed, TriggerEvent, WholeAttack};
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
 /// it holds.
@@ -870,10 +870,10 @@ pub struct DelayedTrigger {
     pub event: TriggerEvent,
     /// Its own targets and effects (CR 603.7c).
     pub body: crate::effect::Body,
-    /// The creating ability's target the event must name ("when that
-    /// creature dies this turn", CR 603.7c), as its target index; the
-    /// object, not its characteristics, so a later change does not matter.
-    pub subject: Option<u8>,
+    /// The object of the creating ability the event must name ("when that
+    /// creature dies this turn", CR 603.7c): the object, not its
+    /// characteristics, so a later change does not matter.
+    pub subject: Option<Followed>,
     /// It triggers only the first time its event occurs (CR 603.7b).
     pub once: bool,
     /// The trigger has no turn limit and waits for its event's next
@@ -900,6 +900,15 @@ pub struct DelayedTrigger {
     pub waits: Option<Waits>,
 }
 
+/// The object of the creating ability that the event of a delayed trigger is about (CR 603.7c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Followed {
+    /// Its target of this index.
+    Target(u8),
+    /// The token its effect of this index made; of several, a trigger for each.
+    Created(u8),
+}
+
 /// The one turn a delayed trigger waits for. When that turn has no such event, or never comes, it does
 /// not trigger at all (CR 500.11, 603.7b).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -912,6 +921,11 @@ pub enum Waits {
     /// The next turn, whoever's it is: "at the beginning of the next turn's upkeep". A step added to
     /// this turn is not in it (CR 500.10).
     NextTurn,
+    /// The next turn with such a step of the player it keeps ([`DelayedTrigger::player`]), this turn included:
+    /// "at the beginning of their next upkeep".
+    TheirStep,
+    /// The next turn of the player it keeps: "at the beginning of the end step of that player's next turn".
+    TheirNextTurn,
 }
 
 impl TriggerEvent {

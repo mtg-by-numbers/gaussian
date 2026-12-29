@@ -47,7 +47,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
-use gx_ir::effect::{Body, Counter, CounterAct, CounterHolder, Effect, Recipient, TargetKind};
+use gx_ir::effect::{Body, Counter, CounterAct, CounterHolder, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Measure;
 use gx_ir::library::Library;
@@ -235,12 +235,11 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // CR 500.4: a this-turn tally (the history lane; "attacked" is raid's).
         Expr::TurnHistory(p, h) => history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
-        Expr::Watched { .. }
-        | Expr::WatchedBy { .. }
-        | Expr::Earlier(..)
-        | Expr::DealtTo { .. }
-        | Expr::DealtBy { .. } => history::of_watch(x, c, t),
+        Expr::Watched { .. } | Expr::WatchedBy { .. } => history::of_watch(x, c, t),
+        Expr::Earlier(..) => history::of_watch(x, c, t),
+        Expr::DealtTo { .. } | Expr::DealtBy { .. } => history::of_watch(x, c, t),
         Expr::Performed(i) => performed(*i, t),
+        Expr::Hurt(i, p) => hurt(*i, p.as_ref(), t),
         Expr::Excess(i, of) => super::excess::read((*i, *of), t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
         Expr::ManaSymbols(..) => Err("engine:mana symbols".into()),
@@ -886,6 +885,10 @@ pub(super) struct Performed {
     inner: u8,
     /// The register holding the difference of each effect compiled so far.
     done: Vec<(usize, u8)>,
+    /// The effect being compiled is a damage step whose rows say what it dealt ([`dealt`]).
+    rows: bool,
+    /// Where the lines after such a step begin: its frame holds what it dealt until the next one.
+    hurt: Vec<(usize, usize)>,
     /// The reads are of a mode's own effects, by their place in the mode (CR 700.2a).
     mode: bool,
 }
@@ -904,6 +907,8 @@ impl Performed {
             reads,
             inner,
             done: Vec::new(),
+            rows: false,
+            hurt: Vec::new(),
             mode: false,
         }
     }
@@ -1018,34 +1023,16 @@ fn within(e: &Effect) -> Option<&Effect> {
     }
 }
 
-/// The object target whose marked damage effect `e` raises, when `e` is
-/// damage to a target that is an object (CR 120.3, 120.3e): "damage dealt this
-/// way" then reads as the rise of the damage marked on it. A target that may
-/// be a player refuses, since its damage is life (CR 120.3a).
-fn object_damage(e: &Effect, t: &Text<'_>) -> Option<u8> {
-    let (Effect::Damage { to, .. } | Effect::DamageFrom { to, .. }) = e else {
-        return match e {
-            Effect::Unpreventable(inner) => object_damage(inner, t),
-            _ => None,
-        };
-    };
-    let i = match to {
-        Recipient::Target(i) | Recipient::Objects(ObjSet::One(ObjRef::Target(i))) => *i,
-        _ => return None,
-    };
-    matches!(
-        t.targets.get(usize::from(i)).map(|x| &x.kind),
-        Some(TargetKind::Object(_))
-    )
-    .then_some(i)
-}
-
 /// What holds the counters an effect changes.
 #[derive(Clone, Copy)]
-enum Holder {
+enum Holder<'a> {
     One(ObjRef),
     /// The permanents together: a set may hold other objects after the effect than before it.
     Permanents,
+    /// The objects picked before, which stay the same while their counters change.
+    Picked(&'a ObjSet),
+    /// One player (CR 122.1f).
+    Player(PlayerRef),
 }
 
 /// The one object whose counters effect `e` changes, of which kind (`None`: every kind), and
@@ -1054,7 +1041,7 @@ enum Holder {
 /// came off or on (CR 608.2c, 122.1). Counters are moved by a removal and a put together
 /// (CR 122.5), so the fall is what moved. Of a set of permanents that gains some it is the rise in
 /// what all permanents hold.
-fn counted(e: &Effect) -> Option<(Holder, Option<Counter>, bool)> {
+fn counted(e: &Effect) -> Option<(Holder<'_>, Option<Counter>, bool)> {
     let (on, k, up) = match e {
         Effect::AddCounters {
             on:
@@ -1066,9 +1053,18 @@ fn counted(e: &Effect) -> Option<(Holder, Option<Counter>, bool)> {
             ..
         } => return Some((Holder::Permanents, Some(*counter), true)),
         Effect::RemoveCounters(ObjSet::One(o), k, _) => (*o, Some(*k), false),
+        Effect::RemoveCounters(s @ ObjSet::Moved(_), k, _) => {
+            return Some((Holder::Picked(s), Some(*k), false));
+        }
+        Effect::LosePlayerCounters(PlayerSet::One(p), k) => {
+            let k = (*k != Counter::EachKind).then_some(*k);
+            return Some((Holder::Player(*p), k, false));
+        }
         Effect::CountersWhole(ObjSet::One(o), Counter::EachKind, true) => (*o, None, false),
         // CR 122.1: whatever kind was picked, the total changes by that one counter.
         Effect::PickedCounter(x) => match x.on {
+            // The counter goes on another object than the one it is picked from.
+            _ if matches!(x.act, CounterAct::Missing(_)) => return None,
             CounterHolder::Object(o) => (o, None, x.act == CounterAct::Another),
             CounterHolder::Player(_) => return None,
         },
@@ -1086,7 +1082,7 @@ fn counted(e: &Effect) -> Option<(Holder, Option<Counter>, bool)> {
 /// One read of the counters on `on` into `acc`, added when `plus`, else taken
 /// away. `regs` are the member's register (of all permanents) and the value register.
 fn held(
-    on: Holder,
+    on: Holder<'_>,
     k: Option<Counter>,
     plus: bool,
     (acc, o, v): (u8, u8, u8),
@@ -1094,7 +1090,11 @@ fn held(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let op = if plus { "ADD" } else { "SUB" };
-    let id = k.map_or(Ok(0), super::counter::of)?;
+    let of = match on {
+        Holder::Player(_) => super::counter::seat_of,
+        _ => super::counter::of,
+    };
+    let id = k.map_or(Ok(0), of)?;
     let read = |on: String, lines: &mut Vec<String>| {
         lines.push(format!("COUNT_COUNTERS r{v}, {on}, #{id}"));
         lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
@@ -1103,6 +1103,20 @@ fn held(
         Holder::One(one) => {
             let one = super::guards::resolve_obj(one, t)?;
             read(one, &mut t.lines);
+        }
+        Holder::Player(p) => {
+            let seat = super::player(&p, t)?;
+            read(seat, &mut t.lines);
+        }
+        Holder::Picked(s) => {
+            super::each_obj::each_obj_ops(s, (true, false, false), t, c, |o, lines| {
+                // Scoped wrong compile (CR 608.2c): every object picked is one counter removed.
+                if !crate::toggle::on("removed-counters-are-the-picks") {
+                    read(o.to_owned(), lines);
+                } else if plus {
+                    lines.push(format!("ADD r{acc}, r{acc}, #1"));
+                }
+            })?;
         }
         Holder::Permanents => {
             let f = filter_ref(c, &Filter::Permanent, t)?;
@@ -1196,15 +1210,6 @@ fn sum(e: &Effect, plus: bool, (acc, s, v): (u8, u8, u8), t: &mut Text<'_>) -> R
     Ok(())
 }
 
-/// One read of the damage marked on target `i` into `acc`, added when `plus`,
-/// else taken away (CR 120.3e, 120.4). `regs` are the unused seat register and
-/// the value register.
-fn marked(i: u8, plus: bool, (acc, _, v): (u8, u8, u8), t: &mut Text<'_>) {
-    let op = if plus { "ADD" } else { "SUB" };
-    t.lines.push(format!("GET r{v}, r{i}, #{}", prop::DAMAGE));
-    t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
-}
-
 /// Opens effect `i`'s measure when a later instruction reads its amount: the
 /// registers and the first read. `None` when none does.
 pub(super) fn performed_before(
@@ -1213,6 +1218,7 @@ pub(super) fn performed_before(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<(u8, u8, u8)>, Refusal> {
+    t.performed.rows = false;
     if !t.performed.wants(i) {
         return Ok(None);
     }
@@ -1221,7 +1227,46 @@ pub(super) fn performed_before(
     if pays_any(e) || surveils {
         return Ok(None);
     }
+    // CR 120.3, 608.2c: what a damage step dealt is what its rows say, whatever came of it.
+    if super::flow::deals(e) {
+        t.performed.rows = true;
+        return Ok(None);
+    }
     performed_open(e, c, t).map(Some)
+}
+
+/// Whether the damage step compiled now is read for what it dealt; asked once.
+pub(super) fn asked(t: &mut Text<'_>) -> bool {
+    core::mem::take(&mut t.performed.rows)
+}
+
+/// Keeps what the damage step just compiled dealt in all (CR 120.8, 608.2c), once its rows are there.
+pub(super) fn dealt(t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (i, r) = (t.this_way.at, t.reg()?);
+    t.lines
+        .push(format!("GET r{r}, ctx.controller, #{}", prop::DEALT));
+    t.performed.done.push((i, r));
+    t.performed.hurt.push((i, t.lines.len()));
+    Ok(())
+}
+
+/// `Expr::Hurt(i, p)`: read of the frame, so before another damage step.
+fn hurt(i: u8, p: Option<&PlayerRef>, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let of = |h: &&(usize, usize)| h.0 == usize::from(i);
+    let since = (t.performed.hurt.iter().rfind(of)).map(|h| h.1);
+    let later = since.and_then(|n| t.lines.get(n..));
+    let again = |l: &String| l.starts_with("COLLECT_NEXT ");
+    if later.is_none_or(|l| l.iter().any(again)) {
+        return Err("compile:players dealt damage".into());
+    }
+    let (who, code) = match p {
+        Some(p) => (super::value::player(p, t)?, 1),
+        None => ("ctx.controller".to_owned(), 2),
+    };
+    let r = t.reg()?;
+    let word = u16::from(prop::DEALT) | code << 8;
+    t.lines.push(format!("GET r{r}, {who}, #{word}"));
+    Ok(format!("r{r}"))
 }
 
 /// The registers and the first read of the measure of effect `e`.
@@ -1230,17 +1275,16 @@ pub(super) fn performed_open(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(u8, u8, u8), Refusal> {
-    let (object, held_on) = (object_damage(e, t), counted(e));
-    let rises = object.is_some() || (held_on.is_none() && measure(e)?);
+    let held_on = counted(e);
+    let rises = held_on.is_none() && measure(e)?;
     let regs = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{}, #0", regs.0));
-    match (object, held_on) {
-        (Some(i), _) => marked(i, false, regs, t),
+    match held_on {
         // The counters before a removal, to take those left from; before a put, to take from those after.
         // Test-only wrong compile (CR 608.2c): those that were there before a put are counted too.
-        (None, Some((_, _, true))) if crate::toggle::on("placed-counts-what-was-there") => {}
-        (None, Some((o, k, up))) => held(o, k, !up, regs, c, t)?,
-        (None, None) => sum(e, !rises, regs, t)?,
+        Some((_, _, true)) if crate::toggle::on("placed-counts-what-was-there") => {}
+        Some((o, k, up)) => held(o, k, !up, regs, c, t)?,
+        None => sum(e, !rises, regs, t)?,
     }
     Ok(regs)
 }
@@ -1254,10 +1298,9 @@ pub(super) fn performed_after(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    match (object_damage(e, t), counted(e)) {
-        (Some(i), _) => marked(i, true, regs, t),
-        (None, Some((o, k, up))) => held(o, k, up, regs, c, t)?,
-        (None, None) => sum(e, measure(e)?, regs, t)?,
+    match counted(e) {
+        Some((o, k, up)) => held(o, k, up, regs, c, t)?,
+        None => sum(e, measure(e)?, regs, t)?,
     }
     t.lines.push(format!("MAX r{0}, r{0}, #0", regs.0));
     t.performed.done.push((i, regs.0));

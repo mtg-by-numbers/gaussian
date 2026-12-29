@@ -96,6 +96,16 @@ fn typecycling_is_cycling_and_refuses_by_its_search() {
     assert!(!r.starts_with("shape:scoped"), "{r}");
 }
 
+/// CR 113.6b, 602.2a: a hand ability whose cost leaves the card in the hand keeps the scope.
+#[test]
+fn a_hand_ability_need_not_move_its_card() {
+    let v = scoped(r#"["Hand"]"#, r#""Ordinary""#, &[MANA2], &[DRAW], "null");
+    let Ok(Ability::Scoped(s)) = lower(&v) else {
+        panic!("not scoped");
+    };
+    assert!(s.zone == ScopeZone::Hand && !s.cycling);
+}
+
 /// CR 702.29e (#6229): an origin filter no choice of the search body carries is
 /// a member the lowering would drop, so the card refuses by name.
 #[test]
@@ -123,11 +133,6 @@ fn other_shapes_refuse_by_name() {
         r#"{"kind":"Any"}"#,
     );
     assert_eq!(refusal(&with_cond), "shape:scoped condition");
-    let no_discard = scoped(r#"["Hand"]"#, ord, &[MANA2], &[DRAW], "null");
-    assert_eq!(
-        refusal(&no_discard),
-        "shape:scoped without discarding itself"
-    );
     let tap = scoped(
         r#"["Hand"]"#,
         ord,

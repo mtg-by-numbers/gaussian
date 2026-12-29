@@ -83,7 +83,7 @@ impl<'a> Routine<'a> {
             (Opcode::ChooseObjs | Opcode::Search | Opcode::Manifest, _) => true,
             (Opcode::ForEachIn | Opcode::MoveSet, _) => false,
             (Opcode::CollectNext, Arg::Imm(n)) => {
-                n & 0x3F == set || n & 0x40 != 0 && (n & 0x3F) + 1 == set
+                n & 0x07 == set || n & 0x40 != 0 && (n & 0x07) + 1 == set
             }
             (op, Arg::Imm(n)) => op.info().slots[0] == Slot::Set && n == set,
             _ => false,
@@ -230,8 +230,8 @@ impl<'a> Routine<'a> {
                 continue;
             };
             // Bit 6: the tokens an effect adds go to the next set.
-            let second = (raw & 0x40 != 0).then_some((raw & 0x3F) + 1);
-            for set in [Some(raw & 0x3F), second].into_iter().flatten() {
+            let second = (raw & 0x40 != 0).then_some((raw & 0x07) + 1);
+            for set in [Some(raw & 0x07), second].into_iter().flatten() {
                 self.walk(arm + 1, Mark::default(), |pc, m| {
                     let why = match m {
                         _ if !self.reads_set(pc, set) => None,
@@ -261,7 +261,7 @@ impl<'a> Routine<'a> {
             (Opcode::CollectNext, [Arg::Imm(raw), ..]) => {
                 let split = raw & 0x40 != 0;
                 m.off = true;
-                let own = raw & 0x3F;
+                let own = raw & 0x07;
                 return if set == own || split && set == own + 1 {
                     vec![]
                 } else {

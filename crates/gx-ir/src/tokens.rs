@@ -201,4 +201,6 @@ pub enum EnterState {
     /// Attached to this object (CR 303.4f, 303.7). An Aura with nothing to enchant is not made
     /// (CR 303.4i).
     AttachedTo(crate::filter::ObjRef),
+    /// Attached to this player (CR 303.4f, 702.5d).
+    AttachedToPlayer(PlayerRef),
 }

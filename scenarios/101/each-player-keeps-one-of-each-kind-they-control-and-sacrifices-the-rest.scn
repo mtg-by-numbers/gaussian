@@ -3,7 +3,7 @@
 # among their own nonland permanents, then sacrifices the rest. A seat makes all
 # its choices before the next is asked, the active seat first (CR 101.4, 608.2d).
 scenario each-player-keeps-one-of-each-kind-they-control-and-sacrifices-the-rest
-cites 101.4
+cites 101.4 101.4b
 source cr-rule 101.4
 seats 4
 format commander
@@ -50,6 +50,12 @@ decision p1 choose
 
 [actions]
 p1 choose @a1
+
+[expect]
+decision p2 choose
+picked @w1 @a1
+
+[actions]
 p2 choose @b2
 p2 choose @c1
 p3 choose @d1

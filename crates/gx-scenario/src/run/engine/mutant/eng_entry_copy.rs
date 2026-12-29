@@ -216,6 +216,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-copy-cast-with-four-of-a-serpent-that-has-an-x-has-four-counters-and-not-eight",
             "a-copy-cast-with-five-counts-the-number-less-x-of-what-it-copies-with-x-zero",
             "a-copy-cast-with-three-makes-no-tokens-by-the-x-of-what-it-copies",
+            "a-copier-cast-with-three-that-copies-another-and-then-a-creature-has-no-counters",
         ],
     ),
     (M::CopyCountersOfBothTexts, &["707.9e"], &[LAST_TEXT, X_THEN_CREATURE]),

@@ -1,0 +1,31 @@
+# Four seats. A tapped creature of p1 could not attack, and still not all of them attack: the Aura (90e8fb2c) does nothing.
+scenario a-real-aura-does-not-pump-as-a-tapped-creature-stays-out
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Rage" oracle 90e8fb2c-6473-42c3-92f4-f46a744920fa
+
+[setup]
+card p1 battlefield "Card Bear" as @w
+card p1 battlefield "Card Rage" attached @w as @e
+card p1 battlefield "Card Bear" tapped as @v
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+stack 0
+power @w 2

@@ -18,7 +18,7 @@ pub fn zone_classes(on: On) -> u16 {
         // CR 305.1, 614.6: a play whose land is put elsewhere instead is heard too. `gx-core` asks
         // the class `Other` for it beside the move's own, so that no other row of a move to a
         // graveyard or exile is tested for a land play.
-        On::PlaysLand => b(ZoneClass::Enter) | b(ZoneClass::Other),
+        On::PlaysLand | On::PlaysLandFrom(_) => b(ZoneClass::Enter) | b(ZoneClass::Other),
         On::Die => b(ZoneClass::Die),
         // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
         // subject test keeps only the moves whose cause is a sacrifice.

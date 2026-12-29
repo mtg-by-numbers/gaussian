@@ -50,6 +50,12 @@ group! {
     CrewReversed,
     /// A creature that crewed a permanent counts as one that saddled it (wrong, CR 702.171c).
     CrewIsSaddle,
+    /// What a step dealt damage to is taken for what dealt it (wrong, CR 120.3).
+    DamagedSetTakesTheSource,
+    /// One player dealt damage this way counts for every player (wrong, CR 120.3).
+    HurtSeatsAreEverySeat,
+    /// The damage dealt this way is what the last object or player was dealt (wrong, CR 120.3).
+    DealtKeepsTheLast,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -73,6 +79,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CrewIgnoresTheVehicle, "crewed-ignores-the-vehicle"),
     (M::CrewReversed, "crewed-pair-reversed"),
     (M::CrewIsSaddle, "crewed-is-saddled"),
+    (M::DamagedSetTakesTheSource, "damaged-set-takes-the-source"),
+    (M::HurtSeatsAreEverySeat, "hurt-seats-are-every-seat"),
+    (M::DealtKeepsTheLast, "dealt-keeps-the-last"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -94,6 +103,11 @@ const PUT_ENDS: &str = "a-real-static-is-read-again-when-the-turn-of-its-counter
 const PUT_EACH: &str =
     "a-real-creature-gives-hexproof-to-each-creature-you-put-a-plus-one-counter-on";
 
+const HURT: &str = "a-real-spell-pumps-only-the-creatures-it-dealt-damage";
+
+const HIT_ONE: &str = "a-real-dragon-makes-only-the-player-it-hurt-discard";
+const HIT_MANY: &str = "a-real-spell-gains-the-damage-it-dealt-to-each-creature-it-hit";
+const HIT_ALL: &str = "a-real-upkeep-damage-with-lifelink-gains-both-amounts";
 const SADDLED: &str = "a-real-attack-puts-a-counter-only-on-a-creature-that-saddled-this-mount";
 const PILOT: &str = "a-real-creature-pays-for-a-combat-only-when-a-vehicle-it-crewed-attacks";
 const BOTH: &str = "a-real-copy-is-crewed-then-saddled-and-tells-the-two-apart";
@@ -117,6 +131,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CrewIgnoresTheVehicle, &["702.171c"], &[SADDLED]),
     (M::CrewReversed, &["702.122c"], &[PILOT]),
     (M::CrewIsSaddle, &["702.171c"], &[BOTH]),
+    (M::DamagedSetTakesTheSource, &["120.6"], &[HURT]),
+    (M::HurtSeatsAreEverySeat, &["608.2h"], &[HIT_ONE]),
+    (M::DealtKeepsTheLast, &["608.2h"], &[HIT_MANY, HIT_ALL]),
 ];
 
 /// The module each engine point breaks.
@@ -137,4 +154,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CrewIgnoresTheVehicle, "gx-core::facts"),
     (M::CrewReversed, "gx-core::facts"),
     (M::CrewIsSaddle, "gx-core::facts"),
+    (M::DamagedSetTakesTheSource, "gx-state::event::emit"),
+    (M::HurtSeatsAreEverySeat, "gx-state::event::emit"),
+    (M::DealtKeepsTheLast, "gx-state::event::emit"),
 ];

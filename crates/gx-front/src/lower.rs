@@ -63,7 +63,6 @@ pub mod chosen;
 pub mod cmdr;
 pub mod costred;
 pub(crate) mod dice;
-pub(crate) mod dmgby;
 mod each_object;
 mod effect_on;
 pub mod enter;

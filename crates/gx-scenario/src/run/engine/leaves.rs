@@ -66,6 +66,10 @@ fn after<G: Layout>(g: &mut Game<G>, seat: u8, last: bool) -> Result<(), String>
             return Ok(());
         }
         let next = ctl::step::<Full, Counts, G, ScenarioTape>(&mut s, &mut d, &mut log, &mut env);
+        // Its question may be over with that player, and the `op` with it.
+        if matches!(next, Err(StepError::NoGame)) && s.regions_ref().control.depth == 0 {
+            return Ok(());
+        }
         let dec = match next.map_err(|e| say(&format!("after {n} answers"), e))? {
             Outcome::Decision(dec) if dec.kind != DecisionKind::Priority => dec,
             Outcome::Decision(_) | Outcome::Over => return Ok(()),

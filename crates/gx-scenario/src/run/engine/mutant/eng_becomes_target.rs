@@ -18,6 +18,8 @@ group! {
     /// A becomes-a-target row hears an object in any zone, not only a
     /// permanent on the battlefield (CR 109.2, 603.2).
     TargetHeardInAnyZone,
+    /// A row about a spell that becomes a target hears nothing, as a spell is no permanent (CR 112.1, 603.2).
+    TargetedSpellUnheard,
     /// The targets of a spell or activated ability are heard once every cost is paid, so what a cost took
     /// away hears nothing (CR 601.2c, 602.2b, 603.2, 702.21a).
     TargetsAskedAfterCosts,
@@ -59,6 +61,8 @@ group! {
     GoneEventOtherUnknown,
     /// A source of damage that was gone as it dealt it is the card it became (CR 608.2h broken).
     GoneDamageSourceIsTheCard,
+    /// The card that a source of damage became before it dealt the damage is moved as "that permanent" (wrong, CR 400.7).
+    GoneSourceIsFound,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -70,6 +74,7 @@ pub const POINTS: &[(M, &str)] = &[
         "becomes-target-hears-thirty-two",
     ),
     (M::TargetHeardInAnyZone, "becomes-target-any-zone"),
+    (M::TargetedSpellUnheard, "becomes-target-spell-unheard"),
     (M::TargetsAskedAfterCosts, "becomes-target-after-the-costs"),
     (M::CastGroupIsTheSpell, "cast-group-is-the-spell"),
     (M::CastGroupFirstTargetOnly, "cast-group-first-target-only"),
@@ -110,6 +115,10 @@ pub const POINTS: &[(M, &str)] = &[
         M::GoneDamageSourceIsTheCard,
         "gone-damage-source-is-the-card",
     ),
+    (
+        M::GoneSourceIsFound,
+        "gone-source-is-found",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -137,6 +146,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TargetHeardInAnyZone,
         &["603.2"],
         &["a-card-in-a-graveyard-does-not-trigger-a-becomes-target-watcher"],
+    ),
+    (
+        M::TargetedSpellUnheard,
+        &["603.1b", "112.1"],
+        &["a-real-creature-spell-that-becomes-a-target-draws-its-controller-a-card"],
     ),
     (
         M::TargetsAskedAfterCosts,
@@ -291,6 +305,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::GoneSourceIsFound,
+        &["400.7"],
+        &["a-real-permanent-sacrificed-for-its-damage-is-not-returned"],
+    ),
+    (
         M::GoneDamageSourceIsTheCard,
         &["608.2h"],
         &["a-real-creature-poisons-who-controlled-a-creature-sacrificed-to-deal-it-damage"],
@@ -309,6 +328,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::trigger::becomes_target",
     ),
     (M::TargetHeardInAnyZone, "gx-core::trigger::program"),
+    (M::TargetedSpellUnheard, "gx-core::trigger::program"),
     (
         M::TargetsAskedAfterCosts,
         "gx-core::trigger::becomes_target",
@@ -334,4 +354,5 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::GoneEventOtherUnknown, "gx-core::act::lki::read"),
     (M::GoneDamageSourceIsTheCard, "gx-core::trigger::image"),
+    (M::GoneSourceIsFound, "gx-core::trigger::image"),
 ];

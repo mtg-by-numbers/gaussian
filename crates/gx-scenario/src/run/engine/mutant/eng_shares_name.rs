@@ -199,7 +199,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EventHeldUnread,
         &["608.2h"],
-        &["a-real-trigger-compares-colours-with-a-creature-that-died-before-it-resolved"],
+        &[
+            "a-real-trigger-compares-colours-with-a-creature-that-died-before-it-resolved",
+            "real-reins-return-attached-to-a-creature-of-the-type-that-died",
+        ],
     ),
     (
         M::CommonColourUnread,

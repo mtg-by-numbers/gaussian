@@ -324,6 +324,7 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         reg,
     };
     let frame = crate::control::choose::push(cx, &spec)?;
+    super::tell_earlier(cx, (f, last), frame, regs)?;
     let among = zone == kind::SET_ZONE;
     // CR 608.2c: a choice among the cards a set register holds reads it
     // before the picks replace it.

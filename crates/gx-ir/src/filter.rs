@@ -664,6 +664,8 @@ pub enum Filter {
     /// The creature is goaded, by any player (CR 701.15b). Read only of what a trigger's
     /// event names: an attacker, or the source of combat damage.
     Goaded,
+    /// The only attacking creature, or the only blocking one (CR 506.5).
+    Alone,
     /// The object's spell, or the permanent it became, was cast (CR 601.2a, 603.4); a copy or an
     /// object put onto the battlefield was not (CR 707.10, 400.7).
     WasCast,
@@ -794,6 +796,10 @@ pub enum KeywordFamily {
     ActivatedNotMana,
     /// The card has a face on each side (CR 712.1).
     DoubleFaced,
+    /// Warp (CR 702.185a): the face has the keyword.
+    Warp,
+    /// Disturb (CR 702.146a): the face has the keyword, which its back face has not.
+    Disturb,
 }
 
 /// A set of objects (CR 109).

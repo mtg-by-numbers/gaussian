@@ -207,8 +207,19 @@ pub(in crate::control::activate) fn any_time<
     ab: &Ability<'_>,
 ) -> bool {
     let of_loyalty = |l: &spell::Leg| l.part().does == gx_prog::part::Does::Loyalty;
-    cx.env.derive.prog.has_loyalty_grants()
-        && ab.costs.iter().any(of_loyalty)
+    let prog = cx.env.derive.prog;
+    if !prog.has_loyalty_grants() {
+        return false;
+    }
+    // Engine point (CR 702.6a): wrong, the freedom of equip abilities is that of every sorcery-speed one.
+    if prog.ability_sort(ab.effect.routine) == spell::ability_sort::EQUIP
+        || gx_state::mutant::on("equip-freedom-is-of-every-ability")
+    {
+        // Engine point (CR 702.6a): wrong, no rule lifts the timing.
+        return may(cx, at, loyalty::EQUIP_ANY_TIME)
+            && !gx_state::mutant::on("equip-any-time-unread");
+    }
+    ab.costs.iter().any(of_loyalty)
         && may(cx, at, loyalty::ANY_TIME)
         // Engine point (CR 606.3): wrong, no rule lifts the timing.
         && !gx_state::mutant::on("loyalty-any-time-unread")

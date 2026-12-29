@@ -7,8 +7,9 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Cond, cond, seat};
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::store::{self, ObjRef};
+use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Program, View};
 
@@ -27,6 +28,11 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
     // Engine point (CR 603.2, 704.3): wrong, an event nothing causes is heard too.
     if gx_state::mutant::on("caused-hears-every-event") {
         return true;
+    }
+    // CR 305.4, 701.18a: a land that is played is not put onto the battlefield by what lets its player play
+    // it, a spell that resolves too.
+    if ev.kind == EventKind::ZoneMove as u8 && ev.cause == zone::Cause::Play as u8 {
+        return false;
     }
     let who = (c.value & cond::CAUSED_BY) as u8;
     let by = cause::now(g, v);

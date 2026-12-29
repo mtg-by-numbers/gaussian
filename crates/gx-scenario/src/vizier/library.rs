@@ -112,7 +112,7 @@ impl Driver<'_> {
         for a in later {
             let one = match a {
                 Act::Checkpoint | Act::AssertReplay => continue,
-                Act::Choose { by: b, value } if *b == by => value,
+                Act::Choose { by: b, value, .. } if *b == by => value,
                 _ => break,
             };
             let Some(&s) = self
@@ -377,7 +377,7 @@ impl Driver<'_> {
     }
 
     /// A fresh game driven to this action.
-    fn replayed(&self) -> Option<Self> {
+    pub(super) fn replayed(&self) -> Option<Self> {
         let mut probe = self.fresh().ok()?;
         // The actions of a loop that is being collected have not been sent.
         for (i, a) in self.case.actions[..self.at].iter().enumerate() {

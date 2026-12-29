@@ -130,7 +130,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if a.packed && spell_legs::taps_power(l.kind) {
         let (fits, mut from) = (costs::fitting(cx, (o, seat), l)?, 0);
-        for si in power::adding(cx, &fits, l.kind) {
+        for si in power::adding(cx, &fits, (o.slot, l.kind)) {
             from |= 1 << a.obj(si as u16)?;
         }
         (a.measured, a.power) = (true, Some((from, l.n)));

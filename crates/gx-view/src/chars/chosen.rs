@@ -292,10 +292,29 @@ pub fn part_of_in(from: &Choices<'_>, src: u32, p: &Part) -> Option<Part> {
 
 /// `p` with an [`Op::AddChosenType`] or chosen-colour ([`Part::CHOSEN_COLOUR`])
 /// part resolved from `src`'s marks: `None` when the source chose none, so the
-/// part changes nothing (CR 105.3, 607.2d, 613.1d, 613.1e). Any other part is
-/// returned as it is.
+/// part changes nothing (CR 105.3, 607.2d, 613.1d, 613.1e). Likewise control by the
+/// monarch ([`Part::MONARCH`]) and no monarch (CR 726.5). Any other part is returned as it is.
 pub fn part_of(facts: &Facts<'_>, src: u32, p: &Part) -> Option<Part> {
+    if p.op == Op::Control && p.arg == Part::MONARCH {
+        return crowned(facts, p);
+    }
     part_of_in(&Choices::from(facts), src, p)
+}
+
+/// `p`, control by the monarch, with the seat of the player who is it (CR 726.3, 726.5).
+#[cold]
+#[inline(never)]
+fn crowned(facts: &Facts<'_>, p: &Part) -> Option<Part> {
+    // Engine point (CR 726.5): wrong, the Aura's controller is meant.
+    if gx_state::mutant::on("crown-control-is-the-auras-controllers") {
+        let arg = Part::EFFECT_CONTROLLER;
+        return Some(Part { arg, ..*p });
+    }
+    let seats = crate::ce::crowned_seats(facts);
+    (seats != 0).then(|| Part {
+        arg: u64::from(seats.trailing_zeros()),
+        ..*p
+    })
 }
 
 /// Resolves `p` from `src`'s entry choice (CR 607.2d, 613.1d-f): handles

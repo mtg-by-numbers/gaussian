@@ -136,7 +136,7 @@ pub(crate) fn ability_row(
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    if c.x && !paid && !legs.iter().any(parts::announces_x) {
+    if c.x && !paid && !legs.iter().any(parts::has_x) {
         return Err("engine:activated X".into());
     }
     if c.reads_group {

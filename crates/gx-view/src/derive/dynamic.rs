@@ -207,7 +207,7 @@ pub(super) fn take_read(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program
 /// The `ce` header bits [`take_read`] records something for: those that widen a walk past
 /// the dirty slots when something moved (`chars::seed`), and the one a recorded condition
 /// sets.
-const TAKING: u32 = crate::chars::seed::WIDEN | crate::ce::head::special::DYNAMIC;
+pub(crate) const TAKING: u32 = crate::chars::seed::WIDEN | crate::ce::head::special::DYNAMIC;
 
 /// [`take_read`] beside an entry or a condition that may widen a walk.
 #[inline(never)]

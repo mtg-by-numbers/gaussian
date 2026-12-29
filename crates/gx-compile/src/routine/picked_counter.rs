@@ -7,6 +7,7 @@
 //! | `Another` | `ADD_COUNTERS o, #k, #1` | 122.1 |
 //! | `Remove` | `REMOVE_COUNTERS o, #k, #1` | 122.1 |
 //! | `Move(to)` | `MOVE_COUNTERS o, to, #(1 << 8 \| k)` | 122.5 |
+//! | `Missing(to)` | `COUNT_COUNTERS n, to, #k`, `JUMP_IF n` past `ADD_COUNTERS to, #k, #1` | 122.1 |
 //!
 //! The engine asks only when two kinds or more are there; with none, or with the object gone,
 //! `k` is 0 and the last op does nothing (`gx-core::exec::choice::counter_kind`).
@@ -42,7 +43,7 @@ pub(super) fn line(x: &PickedCounter, c: &mut Compiled, t: &mut Text<'_>) -> Res
     let choice = CHOICE_COUNTER + u16::from(o);
     t.lines
         .push(format!("CHOOSE_VALUE r{k}, #{choice}, ctx.controller"));
-    t.lines.push(match x.act {
+    let put = match x.act {
         CounterAct::Another => format!("ADD_COUNTERS r{o}, #{kind}, #1"),
         CounterAct::Remove => format!("REMOVE_COUNTERS r{o}, #{kind}, #1"),
         CounterAct::Move(ObjRef::Source) => {
@@ -51,8 +52,23 @@ pub(super) fn line(x: &PickedCounter, c: &mut Compiled, t: &mut Text<'_>) -> Res
         CounterAct::Move(ObjRef::Target(i)) => {
             format!("MOVE_COUNTERS r{o}, r{i}, #{}", 1 << 8 | kind)
         }
+        CounterAct::Missing(to) => {
+            let to = guards::resolve_obj(to, t)?;
+            let n = t.reg()?;
+            t.lines.push(format!("COUNT_COUNTERS r{n}, {to}, #{kind}"));
+            // Scoped wrong compile (CR 122.1): one that has the kind gets another.
+            let after = t.pc()
+                + if crate::toggle::on("missing-counter-put-anyway") {
+                    1
+                } else {
+                    2
+                };
+            t.lines.push(format!("JUMP_IF r{n}, #{after}"));
+            format!("ADD_COUNTERS {to}, #{kind}, #1")
+        }
         CounterAct::Move(_) => return Err("engine:picked counter's new object".into()),
-    });
+    };
+    t.lines.push(put);
     let after = t.pc();
     if let Some(l) = skip.and_then(|at| t.lines.get_mut(at)) {
         *l = format!("JUMP_IF_NOT r{o}, #{after}");

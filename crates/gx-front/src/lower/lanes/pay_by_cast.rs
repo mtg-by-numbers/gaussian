@@ -53,7 +53,8 @@ fn cast_of(a: &Value) -> Option<&Value> {
         return None;
     };
     let op = field(args(one), "operation");
-    let none = matches!(field(args(one), "result"), Value::Int(n) if *n == i64::from(u32::MAX));
+    let none =
+        matches!(field(args(one), "result"), Value::Int(n) if *n >= super::m1p_implied::UNREAD);
     let actor = field(args(op), "actor");
     (you(field(pa, "player"))
         && kind(one) == Some("Effect")

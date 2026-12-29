@@ -39,6 +39,10 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
         // Engine point (CR 702.96c): an overloaded spell reads as not cast for
         // its alternative cost, so its printed text, "target", is the one used.
         prop::ALT_PAID if gx_state::mutant::on("overload-text-unchanged") => 0,
+        // Engine point (CR 702.185a): however it was cast, it was for the warp cost.
+        prop::ALT_PAID if gx_state::mutant::on("any-cast-reads-as-warped") => {
+            u32::from(gx_prog::casting::alt::WARP)
+        }
         prop::ALT_PAID => get(w, gx_state::facts::ALT) as u32,
         // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
         prop::CAST_FROM => get(w, gx_state::facts::ZONE) as u32,

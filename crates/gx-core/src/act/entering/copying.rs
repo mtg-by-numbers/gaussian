@@ -417,12 +417,16 @@ pub(crate) fn staged_copy(rows: &[Event], ev: &Event) -> Option<u32> {
     record_row(rows, ev).and_then(|i| rows.get(i)).map(|r| r.b)
 }
 
+/// Engine point (CR 107.3g, wrong): the copied card has the X of the copier.
+fn keeps_x() -> bool {
+    gx_state::mutant::on("copied-card-has-the-copiers-x")
+}
+
 /// Whether the X of the spell that the object move `ev` puts down is none of what it is then: it enters as a copy,
 /// and the X of what it copies is 0 (CR 107.3g).
 #[cold]
 pub(super) fn ends_x(rows: &[Event], ev: &Event) -> bool {
-    // Engine point (CR 107.3g, wrong): the copied card has the X of the copier.
-    record_row(rows, ev).is_some() && !gx_state::mutant::on("copied-card-has-the-copiers-x")
+    record_row(rows, ev).is_some() && !keeps_x()
 }
 
 /// Stages before the move at row `mi` that the spell it puts down has no X any more ([`ends_x`]): what the copied
@@ -824,6 +828,15 @@ fn cast_x<G: EmitStore + ?Sized>(g: &mut G, si: usize, mv: &Event) -> u8 {
     u8::try_from(x).unwrap_or(u8::MAX)
 }
 
+/// The X in the text that asked for answer `n` (from 1) of an entry: the spell's own for the printed card's, and
+/// 0 for that of a card copied before (CR 107.3g).
+fn asked_x<G: EmitStore + ?Sized>(g: &mut G, (si, mv): (usize, &Event), n: usize) -> u8 {
+    if n > 1 && !keeps_x() {
+        return 0;
+    }
+    cast_x(g, si, mv)
+}
+
 /// The template of the exceptions of the copy that `asked` lets the permanent `me`, whose entry is the row `mi`,
 /// be; `None` for none. Those under "if it's a creature" are read of it as it enters, without them (CR 707.9f).
 fn exceptions<G: EmitStore + Source>(
@@ -906,7 +919,7 @@ where
     if value.is_none() || asked.copy_counter(0, 1).is_none() {
         return Ok(acc);
     }
-    let x = cast_x(g, si, mv);
+    let x = asked_x(g, (si, mv), chain.n);
     let at = rows.rows().iter().position(|r| r == mv).unwrap_or(0);
     for (id, n, test) in (0..2).filter_map(|k| asked.copy_counter(k, x)) {
         let entering = test.kind != gx_prog::spell::cond::NONE && test.value == 0;
@@ -1041,11 +1054,13 @@ where
     G::Derived: Buffer,
 {
     let mv = *rows.rows().get(mi).ok_or(ReplError::Staging)?;
-    let x = cast_x(g, si, &mv);
     // An exception that is an effect of its own doesn't happen once another copy effect applies (CR 707.9e).
     let from = if both_texts() { 1 } else { chain.n };
     for n in from..=chain.n {
-        let asked = chain.asked_by(pcx.prog, printed, n);
+        let (asked, x) = (
+            chain.asked_by(pcx.prog, printed, n),
+            asked_x(g, (si, &mv), n),
+        );
         for (id, n, test) in (0..2).filter_map(|k| asked.copy_counter(k, x)) {
             if test.kind != gx_prog::spell::cond::NONE
                 && test.value == 0

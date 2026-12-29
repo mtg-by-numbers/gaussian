@@ -5,6 +5,7 @@
 //! | Chain (a body's instructions) | Lowers to | CR |
 //! |---|---|---|
 //! | `LookAt(Take(1, Top, your library))` + `Optional(MoveTopCard(you, filter, your hand, reveal))` | `Library::LookArrange { n: 1, pick, take: UpTo(1), reveal, to: Hand, rest: Top }` | 701.20e, 701.20a, 401.4 |
+//! | the same with the choice an optional `PayCost` of yours, then an `If` on it | the same look, then an `If` of whether it took a card | 608.2c |
 //! | a `LookAt` or `Reveal` of `Take(n, Top, your library)`, a take of the looked-at cards, the rest to the graveyard or the bottom at random (read part by part by [`look_read`], which names the part it refuses: `shape:look <part>`) | `Library::LookArrange { player: You, n, pick, take, reveal, to, tapped, rest }` or `Library::RevealArrange` (a reveal) | 701.20a, 701.20e, 608.2d, 401.4 |
 //! | a `Reveal` of `Take(n, Top, your library)`, a mandatory take of one card that enters the battlefield under you with one counter entry, no rest instruction | `Library::RevealArrangeCounters { n, pick, take, tapped, counter, count, rest: Stay }`, its effect answering for the `Move`'s result so a later `Transition { After }` reads it as `Created(i)` (`entered_ref`) | 701.20a, 122.6, 608.2c |
 //! | `Reveal(Take(1, Top, P's library))` + `MoveTopCard(P, filter, battlefield under its owner \| P's hand)`, no `Optional` | `Library::RevealArrange { player: P, n: 1, pick, take: Exactly(1), to, rest: Top }` | 701.20a, 110.2a |
@@ -190,6 +191,56 @@ fn match_top_card(ins: &[Value], at: usize) -> Option<(usize, Value)> {
         ("permanent", Value::Bool(permanent)),
     ]);
     Some((2, synthetic(LOOK, a)))
+}
+
+/// [`match_top_card`] with the choice spelled as a payment of yours, which it is not, and an `If` on it: the
+/// card may be put onto the battlefield, and what follows depends on that. The `If` asks whether the look
+/// took a card (CR 608.2c, 608.2d).
+fn match_top_paid(ins: &[Value], at: usize) -> Option<(usize, [Value; 2])> {
+    use super::entered_ref::TAKEN;
+    use super::m1_thisway::{EFFECT, map_node, with};
+    let (Some(paid), "PayCost", pay) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let [part] = field(field(pay, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let act = part.get("PlayerAction")?;
+    let yours = is_you(field(pay, "player")) && is_you(field(act, "player"));
+    if !yours || !matches!(pay.get("optional"), Some(Value::Bool(true))) {
+        return None;
+    }
+    let node = |k: &str, a: Value| obj(vec![("kind", Value::Str(k.into())), ("args", a)]);
+    let may = obj(vec![
+        ("decider", field(act, "player").clone()),
+        ("body", field(act, "body").clone()),
+    ]);
+    let (_, look) = match_top_card(&[ins[at].clone(), node("Optional", may)], 0)?;
+    let iff = ins.get(at + 2).filter(|x| kind(x) == Some("If"))?;
+    let k = i64::try_from(crate::lower::results::start(&ins[..at]).ok()?).ok()?;
+    let result = vec![
+        ("phase", Value::Str("Before".into())),
+        ("result", Value::Int(paid)),
+    ];
+    let taken = with(&node("Transition", obj(result)), EFFECT, Value::Int(k));
+    let some = obj(vec![
+        ("comparison", Value::Str("GreaterOrEqual".into())),
+        ("value", node("Constant", Value::Int(1))),
+    ]);
+    let took = obj(vec![
+        (
+            "left",
+            node("CountObjects", with(&taken, TAKEN, Value::Bool(true))),
+        ),
+        ("test", node("Compare", some)),
+    ]);
+    let took = node("Compare", took);
+    let asks = |c: &Value| kind(c) == Some("PaymentChosen") && args(c).int() == Some(paid);
+    let cond = map_node(field(args(iff), "condition"), &mut |c| {
+        Ok(asks(c).then(|| took.clone()))
+    });
+    let iff = with(iff, "args", with(args(iff), "condition", cond.ok()??));
+    Some((3, [look, iff]))
 }
 
 /// The chain `look_read` reads at `at`: its operation, or the part it refuses.
@@ -504,6 +555,9 @@ fn folds(ins: &[Value], general: bool) -> Option<Vec<Value>> {
         if let Some(parts) = top_else::read(ins, i) {
             out.push(synthetic(LOOK, obj(parts)));
             i += 3;
+        } else if let Some((used, two)) = match_top_paid(ins, i) {
+            out.extend(two);
+            i += used;
         } else if let Some((used, one)) = match_may_look_bottom(ins, i) {
             out.push(one);
             i += used;
@@ -551,7 +605,9 @@ fn refused(one: &Value) -> bool {
 
 /// The length of the chain from the look `ins[at]` that `library::look` reads as one effect.
 fn folded(ins: &[Value], at: usize) -> Option<usize> {
-    let (_, "LookAt", _) = effect_op(&ins[at])? else { return None };
+    let (_, "LookAt", _) = effect_op(&ins[at])? else {
+        return None;
+    };
     crate::lower::library::look::lower_at(ins, at, &[]).map(|(used, _)| used)
 }
 

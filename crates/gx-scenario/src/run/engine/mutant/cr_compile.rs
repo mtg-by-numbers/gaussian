@@ -368,6 +368,16 @@ impl super::Mutation {
         }
     }
 
+    /// The compile toggle of a wrong reading of what is done, played or caused.
+    const fn act_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::ActsHeard(m) => super::acts_heard::toggle(m),
+            Self::PlaysHeard(m) => super::plays_heard::toggle(m),
+            Self::CausedRules(m) => super::caused_rules::toggle(m),
+            _ => None,
+        }
+    }
+
     /// The compile toggle of a wrong loop over seats or objects.
     const fn loop_toggle(self) -> Option<&'static str> {
         match self {
@@ -425,9 +435,9 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
-            Self::ActsHeard(m) => super::acts_heard::toggle(m),
             Self::TokensAsMade(m) => super::tokens_as_made::toggle(m),
             Self::SmallLimits(m) => super::small_limits::toggle(m),
+            Self::ActsHeard(_) | Self::PlaysHeard(_) | Self::CausedRules(_) => self.act_toggle(),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),
             Self::BoundCount(_) | Self::EachObject(_) | Self::MovedPerPlayer(_) => {

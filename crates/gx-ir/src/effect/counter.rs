@@ -158,4 +158,6 @@ pub enum CounterAct {
     Remove,
     /// One counter of the kind moves onto this object (CR 122.5).
     Move(crate::filter::ObjRef),
+    /// One counter of the kind is put on this object, if it has none of that kind (CR 122.1).
+    Missing(crate::filter::ObjRef),
 }

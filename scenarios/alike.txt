@@ -13,7 +13,6 @@ ArtifactSpellDies PermanentSpellsFizzle ArtifactSpellDies: a resolving noncreatu
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AscendBlessingDropsAtNine BlessingOneSeat AscendBlessingDropsAtNine: blessing removed once the permanent count falls below ten; BlessingOneSeat: the blessing has one holder, a new holder takes it from the last
 AttackOfferIgnoresTheTotal RestrictedManaPaysTax AttackOfferIgnoresTheTotal: the attack offer reads no locked total cost; RestrictedManaPaysTax: mana barred from spells pays the attack tax
-AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
 AttackWatchReadsDefendingSeat AttacksWithOncePerCombat AttackWatchReadsDefendingSeat: an attack watcher tests the seat attacked, not the attacker's controller; AttacksWithOncePerCombat: the watcher triggers once a combat, not once an attacker
 BackFaceReadsFront TransformedShowsFrontFace BackFaceReadsFront: a double-faced card's back face reads as its front, whatever its status; TransformedShowsFrontFace: a permanent with the transformed status shows its front face
 BattleCryInstancesRedundant OnlyFirstInstanceTriggers BattleCryInstancesRedundant: program build keeps only the first trigger row; OnlyFirstInstanceTriggers: trigger index skips every trigger after the first
@@ -25,7 +24,6 @@ CardlessDrawUnreplaced EmptyDrawNotProposed CardlessDrawUnreplaced: a draw that 
 CaseSolveSkipped SolvedDesignationDropped CaseSolveSkipped: solve trigger resolves to nothing; SolvedDesignationDropped: solve event emitted, solved bit cleared
 CastSpellNotANewSource OwnCastStackRowUnlisted CastSpellNotANewSource: new spell is not a trigger source; OwnCastStackRowUnlisted: spell lists no own cast row
 CastTargetsDropped CastTargetsNegated CastTargetsDropped: cast trigger drops its target test; CastTargetsNegated: cast trigger target test inverted
-ChangeTargetsLost ChangeTargetsOwnSpell ChangeTargetsLost: the compiled spell drops its change of targets; ChangeTargetsOwnSpell: the change is made to the spell itself, whose only target can only be kept, so nothing is asked
 ClashCasterDecides ClashControllerFirst ClashCasterDecides: caster chooses for every seat; ClashControllerFirst: each seat chooses, caster first
 ClashEveryone ClashOpponentNotChosen ClashEveryone: every player clashes, none chosen; ClashOpponentNotChosen: the clash is with the first other seat, not the caster's pick
 CloakHasNoWard CloakNoWard CloakHasNoWard: core cloaks with the manifest profile; CloakNoWard: test program maps cloak profile to a plain face

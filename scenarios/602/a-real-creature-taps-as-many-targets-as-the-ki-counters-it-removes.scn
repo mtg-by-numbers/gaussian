@@ -1,0 +1,50 @@
+# A real creature (Oracle id bb23221a) removes X ki counters and taps X target creatures: X is announced before the targets
+# (CR 601.2b, 601.2c, 602.2b), and no more than the two creatures there can be targets.
+scenario a-real-creature-taps-as-many-targets-as-the-ki-counters-it-removes
+cites 602.2b 601.2c
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle bb23221a-f1d0-421d-9769-132e2b26b804
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter ki 4
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+p1 choose target @s
+p1 choose target @t
+
+[expect]
+counter @s ki 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @s
+tapped @t

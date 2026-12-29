@@ -16,14 +16,16 @@
 
 use gx_prog::filter::atom::ANY_COUNTER;
 use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell_legs;
 use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{Event, EventKind as K};
-use gx_state::journal::{FullLog, Journal};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::sba_cand::counter;
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::super::xcost;
 use super::event::By;
 use super::{OBJ, PART, Paid, SEAT};
 
@@ -44,10 +46,10 @@ pub(in crate::control::activate) fn remove_reps<
         .iter()
         .filter(|l| l.kind == leg::REMOVE_COUNTERS_SELF)
     {
-        if !well_formed(l) {
+        let (amt, kind) = amount_kind(l.n);
+        if amt == 0 || kind == 0 {
             return (0, 0);
         }
-        let (amt, kind) = amount_kind(l.n);
         per = per.saturating_add(u32::from(amt));
         let q = have(cx, slot, kind).saturating_sub(spent) / u32::from(amt);
         cap = cap.min(u16::try_from(q).unwrap_or(u16::MAX));
@@ -60,11 +62,24 @@ pub(in crate::control::activate) const fn amount_kind(n: u16) -> (u8, u8) {
     ((n & 0xff) as u8, (n >> 8) as u8)
 }
 
-/// Whether the encoded amount and kind are a counter cost at all: an amount
-/// of 0 and a kind of 0 are no counter (CR 107.1b, 122.1).
+/// Whether the encoded kind is a counter at all (CR 122.1). An amount of 0 is that of an X announced
+/// as 0, and is paid by removing none (CR 107.3a, 601.2b).
 pub(super) fn well_formed(l: &Leg) -> bool {
+    amount_kind(l.n).1 != 0
+}
+
+/// The amount and kind leg `l` of the source in `slot` takes or puts: for "all" what is there now (CR 122.8;
+/// [`pay`] stops past 255); for an X not announced yet the least it can be.
+fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    l: &Leg,
+) -> (u8, u8) {
     let (amount, kind) = amount_kind(l.n);
-    amount != 0 && kind != 0
+    if !spell_legs::takes_all_counters(l) {
+        return (amount, kind);
+    }
+    (u8::try_from(have(cx, slot, kind)).unwrap_or(u8::MAX), kind)
 }
 
 /// The counters of kind `id` on the object in `slot`, of every kind for
@@ -123,7 +138,7 @@ fn cant_self<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !watched(cx) {
         return false;
     }
-    let ((amount, kind), at) = (amount_kind(l.n), (usize::from(slot), seat));
+    let ((amount, kind), at) = (owed(cx, slot, l), (usize::from(slot), seat));
     if l.kind == leg::ADD_COUNTERS_SELF {
         return cant(
             cx,
@@ -165,7 +180,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if l.kind == leg::ADD_COUNTERS_SELF {
         return true;
     }
-    let (amount, kind) = amount_kind(l.n);
+    let (amount, kind) = owed(cx, slot, l);
     // Mutant: a source with no counter pays a cost of counters of any kind.
     if kind == ANY_COUNTER && gx_state::mutant::on("remove-counters-any-needs-none") {
         return true;
@@ -187,8 +202,21 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !well_formed(l) {
         return Ok(Paid::Fail);
     }
-    let (amount, kind) = amount_kind(l.n);
-    let remove = l.kind == leg::REMOVE_COUNTERS_SELF;
+    let (amount, kind) = owed(cx, src.slot, l);
+    let remove = l.kind != leg::ADD_COUNTERS_SELF;
+    // The X kept is a byte: more counters than it holds stop the game by name, never a smaller number.
+    let there = have(cx, src.slot, kind);
+    if spell_legs::takes_all_counters(l) && there > u32::from(u8::MAX) {
+        return Err(StepError::Stall(CapacityExceeded {
+            what: Capacity::ChosenNumber,
+            need: there,
+            free: u32::from(u8::MAX),
+        }));
+    }
+    // CR 608.2h, 601.2h: "all" is the number there as the part is paid, whatever it was before.
+    if spell_legs::takes_all_counters(l) && !gx_state::mutant::on("all-counters-not-kept") {
+        xcost::keep(cx, f, amount.into())?;
+    }
     if remove && have(cx, src.slot, kind) < u32::from(amount) {
         return Ok(Paid::Fail);
     }

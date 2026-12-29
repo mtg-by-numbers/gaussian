@@ -17,3 +17,14 @@ fn a_value_chosen_from_a_short_list_is_undone_and_forked() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// A question in a loop over the players names where the earlier picks are kept (CR 101.4b): taken back, forked,
+/// saved and loaded with picks that are named and with picks that stay face down.
+#[test]
+fn earlier_picks_of_a_loop_are_undone_forked_and_saved() {
+    each_action_undone_and_forked("101/everything-each-player-chose-is-destroyed-at-one-time");
+    each_action_undone_and_forked(
+        "101/a-real-optional-discard-shows-the-cards-chosen-before-face-down",
+    );
+    each_action_undone_and_forked("101/a-real-counted-sacrifice-shows-the-creatures-chosen-before");
+}

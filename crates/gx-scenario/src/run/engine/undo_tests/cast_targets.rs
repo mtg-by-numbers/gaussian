@@ -19,3 +19,18 @@ fn the_targets_a_spell_was_cast_with_are_saved_and_loaded() {
         "115/a-real-spell-with-a-new-target-keeps-the-creature-it-was-cast-at",
     );
 }
+
+/// A listing puts the card on the stack under an undo mark to ask for its targets (CR 601.2a, 601.2c): the game is as
+/// it was after, for a card in a hand, a graveyard and exile.
+#[test]
+fn a_look_at_targets_from_the_stack_leaves_no_trace() {
+    each_action_undone_and_forked(
+        "601/a-real-spell-in-hand-is-offered-for-a-target-that-grows-as-it-is-cast",
+    );
+    each_action_undone_and_forked(
+        "601/a-real-spell-in-a-graveyard-is-offered-for-a-target-that-shrinks-as-it-is-cast",
+    );
+    each_action_undone_and_forked(
+        "601/a-real-spell-in-exile-is-offered-for-a-target-that-shrinks-as-it-is-cast",
+    );
+}

@@ -112,7 +112,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 66] = [
+    let table: [Row; 68] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -127,6 +127,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             pr,
         ),
         rr(ExtraLands(1), "player rule", pr),
+        rr(CantBeCaused(gx_ir::rule::Act::Discard, gx_ir::flow::CausedBy::Opponent, None), "player rule", pr),
         rr(Hexproof, "player rule", pr),
         rr(Shroud, "player rule", pr),
         rr(PlayerProtection(Filter::Any), "player rule", pr),
@@ -158,7 +159,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         plain(CantActivate, CANT_ACTIVATE),
         rr(MayExert, "combat req", "MayExert/0"),
         rr(MayEnlist, "combat req", "MayEnlist/0"),
-        plain(CrewBonus(2), CREW_BONUS),
+        rr(CrewBonus(2), "player rule", pr),
+        rr(SaddleBonus(2), "player rule", pr),
         rr(UntapEachOtherStep, "player rule", pr),
         rr(MayStayTapped, "player rule", pr),
         rr(CantBeCountered, "player rule", pr),
@@ -253,10 +255,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         match r {
             CantAttack | CantBlock | CantBeBlocked | MustAttack | CantUntap | Goad | MayExert => {}
             MayEnlist => {}
-            IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | Hexproof => {}
+            IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | SaddleBonus(_)
+            | Hexproof => {}
             Shroud | PlayerProtection(_) => {}
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
-            LoyaltyMay(..) | CantBlockUnless(_) => {}
+            LoyaltyMay(..) | CantBlockUnless(_) | CantBeCaused(..) => {}
             MayStayTapped
             | CantBeCountered
             | NoLegendRule

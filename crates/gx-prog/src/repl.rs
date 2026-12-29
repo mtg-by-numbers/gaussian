@@ -101,6 +101,10 @@ pub mod qual {
     pub const EXTRA_TURN: u8 = MILLED + 1;
     /// [`PUT_COUNTERS`] of an effect only: no cost, turn-based action or damage puts them (CR 614.16).
     pub const PUT_BY_EFFECT: u8 = EXTRA_TURN + 1;
+    /// Cause `Sacrifice` only (CR 701.21a), any zones.
+    pub const SACRIFICED: u8 = PUT_BY_EFFECT + 1;
+    /// Cause `Exile` only (CR 701.13a), any zones.
+    pub const EXILED: u8 = SACRIFICED + 1;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).
@@ -468,6 +472,8 @@ pub mod program {
     pub const SELF_ACTIVE: u16 = 0xC004;
     /// The player the source chose as it entered (CR 607.2d), as a player only.
     pub const PLAYER_CHOSEN: u16 = 0xC005;
+    /// The player the source is attached to now (CR 303.4b), as a player only.
+    pub const PLAYER_ENCHANTED: u16 = 0xC006;
 
     /// Whether `f` is a program or player code.
     #[inline(always)]
@@ -495,7 +501,7 @@ pub mod program {
         }
     }
 
-    /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`PLAYER_CHOSEN`]).
+    /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`PLAYER_ENCHANTED`]).
     #[inline(always)]
     pub const fn is_player(f: u16) -> bool {
         f & 0xF000 == PROGRAM | PLAYER_BIT

@@ -22,6 +22,22 @@ group! {
     BackLandNotOffered,
     /// Of two permissions the one that exiles the spell is the one used (wrong, CR 601.3).
     ExilingHidesTheOther,
+    /// "Until your next upkeep" goes on after it (wrong, CR 503.1, 611.2a).
+    OutlivesUpkeep,
+    /// "Until end of combat on your next turn" goes on to the end of that turn (wrong, CR 511.3).
+    OutlivesCombat,
+    /// "During any turn you attacked with this" is any turn (wrong, CR 508.1k).
+    NeedsNoAttack,
+    /// Any creature that attacks opens it (wrong, CR 607.2a).
+    ForAnyAttacker,
+    /// The creature opens it only while it has the ability that exiled the card (wrong, CR 508.1k).
+    AsksItsPresentText,
+    /// "One of those cards" lets each of them be played (wrong, CR 601.3).
+    OneSparesTheOthers,
+    /// A card another source exiled ends too as the next is exiled (wrong, CR 607.2a).
+    AnotherByAnySource,
+    /// The next card exiled ends nothing (wrong, CR 611.2a).
+    AnotherEndsNothing,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +50,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FreeCastPays, "permit-row-free-pays"),
     (M::BackLandNotOffered, "permitted-land-front-face-only"),
     (M::ExilingHidesTheOther, "exiling-permit-hides-the-other"),
+    (M::OutlivesUpkeep, "permit-row-outlives-upkeep"),
+    (M::OutlivesCombat, "permit-row-outlives-combat"),
+    (M::NeedsNoAttack, "permit-needs-no-attack-of-its-exiler"),
+    (M::ForAnyAttacker, "permit-for-any-attacker"),
+    (M::AsksItsPresentText, "permit-asks-the-attackers-present-text"),
+    (M::OneSparesTheOthers, "one-of-permit-spares-the-others"),
+    (M::AnotherByAnySource, "another-exile-by-any-source"),
+    (M::AnotherEndsNothing, "another-exile-ends-nothing"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -72,6 +96,27 @@ const TWO_HALF: &str = "a-real-half-with-two-permissions-is-exiled-only-by-the-o
 const RULE_HALF: &str =
     "a-real-half-cast-by-a-rule-of-the-turn-is-not-exiled-by-a-permission-beside-it";
 
+const UPKEEP: &str =
+    "a-real-permission-until-your-next-upkeep-ends-as-that-upkeep-begins";
+const SKIPPED: &str =
+    "a-real-permission-until-your-next-upkeep-goes-on-past-a-skipped-one";
+const ANOTHER: &str =
+    "a-real-permission-until-another-card-is-exiled-ends-with-the-next-one-of-its-own-source";
+const ANOTHER_MAY: &str =
+    "a-real-permission-until-another-card-is-exiled-stays-when-no-card-is";
+const ANOTHER_NEW: &str =
+    "a-real-permission-until-another-card-is-exiled-is-of-the-object-that-exiled-it";
+const COMBAT_NEXT: &str =
+    "a-real-permission-until-end-of-combat-on-your-next-turn-ends-with-that-combat";
+const COMBAT_TWO: &str =
+    "a-real-permission-until-end-of-combat-ends-with-the-first-of-two-combats";
+const ONE_OF: &str =
+    "a-real-permission-for-one-of-two-exiled-cards-is-used-up-by-either";
+const ATTACKED: &str =
+    "a-real-permission-in-turns-its-exiler-attacked-is-for-that-creature-alone";
+const A_COPY: &str =
+    "a-real-permission-in-turns-its-exiler-attacked-holds-while-that-is-a-copy";
+
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -87,6 +132,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::FreeCastPays, &["601.2f", "601.3"], &[FREE, X_FREE, KEPT_OF_THEIRS, STORM]),
     (M::BackLandNotOffered, &["305.1"], &[BACK, BACK_NEXT, BACK_GROUP, BACK_YARD, BACK_TOP]),
     (M::ExilingHidesTheOther, &["614.1a"], &[TWO, TWO_HALF, RULE_HALF]),
+    (M::OutlivesUpkeep, &["503.1"], &[UPKEEP, SKIPPED]),
+    (M::OutlivesCombat, &["511.3"], &[COMBAT_NEXT, COMBAT_TWO]),
+    (M::NeedsNoAttack, &["508.1a"], &[ATTACKED]),
+    (M::ForAnyAttacker, &["508.1a"], &[ATTACKED]),
+    (M::AsksItsPresentText, &["508.1a"], &[A_COPY]),
+    (M::OneSparesTheOthers, &["611.1"], &[ONE_OF]),
+    (M::AnotherByAnySource, &["607.2a"], &[ANOTHER, ANOTHER_NEW]),
+    (M::AnotherEndsNothing, &["607.2a"], &[ANOTHER, ANOTHER_MAY, ANOTHER_NEW]),
 ];
 
 /// The module each wrong engine breaks.
@@ -99,4 +152,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FreeCastPays, "gx-core::control::cast::origin::permit"),
     (M::BackLandNotOffered, "gx-core::control::land"),
     (M::ExilingHidesTheOther, "gx-core::control::cast::origin::permit"),
+    (M::OutlivesUpkeep, "gx-core::control::cast::origin::permit"),
+    (M::OutlivesCombat, "gx-core::control::cast::origin::permit"),
+    (M::NeedsNoAttack, "gx-core::control::cast::origin::permit"),
+    (M::ForAnyAttacker, "gx-core::control::cast::origin::permit"),
+    (M::AsksItsPresentText, "gx-core::control::cast::origin::permit"),
+    (M::OneSparesTheOthers, "gx-core::control::cast::origin::permit"),
+    (M::AnotherByAnySource, "gx-core::exec::may_cast"),
+    (M::AnotherEndsNothing, "gx-core::exec::may_cast"),
 ];

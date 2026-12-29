@@ -376,6 +376,10 @@ pub const EXTRA_TURN: i16 = 0;
 pub const NEXT_TURN: i16 = 1;
 /// The `value` of [`ITS_TURN`] for the next turn, whoever's it is.
 pub const NEXT_TURN_OF_ANY: i16 = 2;
+/// The `value` of [`ITS_TURN`] for a turn of the player the record keeps, this one or a later one.
+pub const TURN_OF_KEPT: i16 = 3;
+/// The `value` of [`ITS_TURN`] for the next turn of the player the record keeps.
+pub const NEXT_TURN_OF_KEPT: i16 = 4;
 /// The draw is not the first of its player in that player's own draw step (CR 504.1, 121.2, 603.2),
 /// read as the card is drawn. `cmp` [`super::cmp::NE`] negates it.
 pub const LATER_DRAW: u8 = 76;

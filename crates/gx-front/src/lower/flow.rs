@@ -319,6 +319,10 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     if let Some((cause, event)) = super::discard::caused(ev) {
         return Some(caused(cause, Cow::Owned(event)));
     }
+    // Refused by name: a land that comes back as a duration ends (CR 610.3) has no cause and isn't played either.
+    if unplayed(ev) {
+        return Some(Err(shape("a land that enters without being played")));
+    }
     if let Some(a) = ev.get("AttacksAsGroup") {
         return Some(super::history::attacks_as_group(a));
     }
@@ -338,10 +342,14 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     )
 }
 
-/// An `event` that `cause` causes (CR 603.2, 608.2): the event, and who controls the spell
-/// or ability that causes it and what that must be. "Causes its controller to shuffle" is the event of any
-/// player with that player as the controller.
-fn caused<'a>(cause: &Value, event: Cow<'a, Value>) -> Result<(Cow<'a, Value>, Effect), Refusal> {
+/// Whether `ev` is "one or more lands enter under a player's control without being played" (CR 305.4).
+pub(super) fn unplayed(ev: &Value) -> bool {
+    let event = ev.get("Player").and_then(|p| p.get("event"));
+    event.and_then(Value::str) == Some("EntersUnplayed")
+}
+
+/// Who controls the spell or ability `cause`, and what else it must be (CR 603.2, 608.2).
+pub(super) fn cause_of(cause: &Value) -> Result<(CausedBy, Vec<Filter>), Refusal> {
     let parts = match kind(cause) {
         Some("AllOf") => args(cause).arr().ok_or_else(|| shape("event cause"))?,
         _ => core::slice::from_ref(cause),
@@ -360,6 +368,14 @@ fn caused<'a>(cause: &Value, event: Cow<'a, Value>) -> Result<(Cow<'a, Value>, E
             _ => is.push(filter(x)?),
         }
     }
+    Ok((by, is))
+}
+
+/// An `event` that `cause` causes (CR 603.2, 608.2): the event, and who controls the spell
+/// or ability that causes it and what that must be. "Causes its controller to shuffle" is the event of any
+/// player with that player as the controller.
+fn caused<'a>(cause: &Value, event: Cow<'a, Value>) -> Result<(Cow<'a, Value>, Effect), Refusal> {
+    let (mut by, mut is) = cause_of(cause)?;
     // A mana ability is no object on the stack, so only a spell is described (CR 605.3b).
     if !is.is_empty() && !is.contains(&Filter::Spell) {
         return Err(shape("event cause"));
@@ -602,6 +618,7 @@ fn tests_source(c: &Cond) -> bool {
         | Cond::Leads(..)
         | Cond::Holds(..)
         | Cond::LibrarySearched
+        | Cond::Can(_)
         | Cond::Kept(_)
         | Cond::MaxSpeed(_)
         | Cond::DayNight(_)

@@ -16,7 +16,7 @@ mod unread;
 use reached::reached;
 pub(crate) use unread::record_reads;
 pub(crate) use unread::{ALWAYS, unread};
-pub use unread::{WIDE, board_reads_hand_or_stack, hand_stack_writes};
+pub use unread::{WIDE, board_reads_hand_or_stack, board_reads_zone, hand_stack_writes};
 
 /// Whether an affected object of a `ce` scope that is not a filter has a
 /// dirty input: a locked set's members (611.2c; a set id is

@@ -29,7 +29,7 @@
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
-use gx_ir::ability::{DelayedTrigger, TriggerEvent, Waits};
+use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent, Waits};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_prog::delayed;
@@ -370,9 +370,6 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     if !supported_event(&d.event) || (until_turn && (d.subject.is_some() || d.player.is_some())) {
         return Err("engine:delayed trigger next occurrence".into());
     }
-    if d.subject.is_some() && d.hold.is_some() {
-        return Err("engine:held set".into());
-    }
     let held_reg = held_set(d, c, t)?;
     // CR 603.7c: the kept player, read now (through the copy register, CR 608.2h).
     let player_reg = match &d.player {
@@ -403,11 +400,6 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Err("engine:held set copied".into());
     }
     let part = crate::effects::next_part(t)?;
-    if let Some(i) = d.subject {
-        c.targets = c.targets.max(i + 1);
-        let src = t.copy(i);
-        t.lines.push(format!("LINK r{src}, #{}", delayed::LINK));
-    }
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
     let mut key = delayed::key(!d.next, d.subject.is_some(), once) | lasts | its_turn;
     if let Some(reg) = held_reg {
@@ -422,7 +414,25 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     if let Some(r) = player_reg {
         key = delayed::with_player(key, r);
     }
-    t.lines
-        .push(format!("DELAY #{part}, #{}, #{key}", delayed::PROGRAM));
+    let made = format!("DELAY #{part}, #{}, #{key}", delayed::PROGRAM);
+    let link = |r: &str| format!("LINK {r}, #{}", delayed::LINK);
+    match d.subject {
+        None => {}
+        Some(Followed::Target(i)) => {
+            c.targets = c.targets.max(i + 1);
+            let src = t.copy(i);
+            t.lines.push(link(&format!("r{src}")));
+        }
+        // CR 603.7c, 603.2c: each token the effect made has a trigger of its own.
+        Some(Followed::Created(_)) => {
+            return super::created::each_ops(true, t, |r, lines| {
+                // Wrong compile (scenario mutant): the event is the source's.
+                let wrong = crate::toggle::on("followed-token-is-the-source");
+                lines.push(link(if wrong { "ctx.self" } else { r }));
+                lines.push(made.clone());
+            });
+        }
+    }
+    t.lines.push(made);
     Ok(())
 }

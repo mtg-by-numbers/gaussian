@@ -13,6 +13,8 @@
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::ActivationGrant` of loyalty abilities ([`loyalty`]) | `Rule::LoyaltyMay` | 606.3 |
 //! | `PlayerRule::Prohibit` `LoseGame` for `NonpositiveLife` | `Rule::KeepsAtZeroLife` | 704.5a, 101.2 |
+//! | `PlayerRule::ActivationGrant` of equip abilities at instant speed ([`loyalty`]) | `Rule::LoyaltyMay` | 702.6a |
+//! | `PlayerRule::CantBeCaused` of a sacrifice, a discard or an exile ([`caused`]) | `Rule::CantBeCaused` | 101.2, 614.17 |
 //! | `PlayerRule::Prohibit` `Activate` ([`ban::activated`]) | `Rule::CantActivateSome` | 602.5, 605.1a, 606.1 |
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
@@ -36,9 +38,11 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod ban;
+mod caused;
 pub(super) mod named;
 mod permit;
 mod skip;
+pub(super) mod top;
 pub mod turn;
 pub(super) use ban::activated;
 
@@ -60,8 +64,9 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 10] = [
+const OWNED: [&str; 11] = [
     "ActivationGrant",
+    "CantBeCaused",
     "Decides",
     "UntapLimit",
     "DamageLifeFloor",
@@ -138,10 +143,21 @@ fn untap_limit(v: &Value) -> Result<Rule, Refusal> {
 }
 
 /// More freedom with the loyalty abilities of some permanents (CR 606.3): in time, or a second one each turn
-/// with each permanent. Any other ability or freedom refuses.
+/// with each permanent; or with every equip ability, in time (CR 702.6a). Any other ability or freedom refuses.
 fn loyalty(v: &Value) -> Result<Rule, Refusal> {
     let bad = || shape("activation grant");
     super::statics::check_keys(v, &["abilities", "grant"]).map_err(|_| bad())?;
+    let grant = v.get("grant").ok_or_else(bad)?;
+    let equip = |a: &Value| {
+        kind(a) == Some("OnStack")
+            && matches!(only(args(a)), Some(("Keyword", k)) if k.str() == Some("Equip"))
+    };
+    if v.get("abilities").is_some_and(equip) && grant.str() == Some("InstantSpeed") {
+        return Ok(Rule::LoyaltyMay(
+            Loyalty::EquipAnyTime,
+            gx_ir::filter::Filter::Any,
+        ));
+    }
     let all = v.get("abilities").filter(|a| kind(a) == Some("AllOf"));
     let [sort, of] = all.and_then(|a| args(a).arr()).ok_or_else(bad)? else {
         return Err(bad());
@@ -152,7 +168,6 @@ fn loyalty(v: &Value) -> Result<Rule, Refusal> {
     {
         return Err(bad());
     }
-    let grant = v.get("grant").ok_or_else(bad)?;
     let may = match only(grant) {
         _ if grant.str() == Some("InstantSpeed") => Loyalty::AnyTime,
         Some(("InstantSpeedDuring", p)) if kind(p) == Some("All") => Loyalty::AnyTime,
@@ -313,6 +328,7 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
             _ if zero_life(v) => Rule::KeepsAtZeroLife,
             _ => land_ban(v)?,
         })),
+        Some(("CantBeCaused", v)) => Change::Rule(Box::new(caused::rule(v)?)),
         // CR 614.1: "damage that would reduce your life total to less than N reduces it to N instead".
         Some(("ActivationGrant", v)) => Change::Rule(Box::new(loyalty(v)?)),
         Some(("DamageLifeFloor", n)) => Change::Rule(Box::new(Rule::DamageFloor(

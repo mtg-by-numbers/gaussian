@@ -158,11 +158,11 @@ pub(super) fn group_watching<B: ?Sized>(
         let obj = ObjRef::from_u32(ev.a);
         (pend
             && used_pending(r.pending_free, r.pending.len())
-                .any(|row| waits_for(r, pending_group(r, row), obj)))
+                .any(|row| waits_for(r, pending_group(r, row, None), obj)))
             || (stk
                 && stack
                     .iter()
-                    .any(|&slot| waits_for(r, stack_group(r, slot), obj)))
+                    .any(|&slot| waits_for(r, stack_group(r, slot, None), obj)))
     })
 }
 
@@ -210,10 +210,32 @@ fn out<B: ?Sized>(r: &Regions<'_, B>, s: u8) -> bool {
     left & 1u8.checked_shl(u32::from(s)).unwrap_or(0) != 0
 }
 
+/// The program, for a batch in which more members leave than [`MAX_GROUP_SNAPS`]: an ability that then
+/// [asks nothing](asks_nothing) of its objects waits for nothing. `None`: every ability is taken to ask.
+type Wide<'a> = Option<&'a dyn Program>;
+
+/// Whether nothing reads what the objects of the event of the triggered ability `routine` last were (CR 608.2h): it
+/// only does something to them, no "if" is asked again as it resolves (CR 603.4), and no choice of a source of damage
+/// can look for what an ability is about (CR 609.7a).
+#[cold]
+#[inline(never)]
+fn asks_nothing(prog: &dyn Program, routine: u16) -> bool {
+    routine & gx_view::trig_index::ABILITY_RECORD == 0
+        && prog.rare() & gx_prog::rare::SOURCE_PICK == 0
+        && prog.trigger_cond(routine).kind == gx_prog::spell::cond::NONE
+        && (prog.trigger_by_routine(routine)).is_some_and(|t| gx_prog::spell::only_acts(&t.effect))
+}
+
 /// The group of the used pending row `row`, and whether it holds images, if it has one that is still read. An "until" return is no
 /// trigger: it is done after its controller left (CR 610.3).
-fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<(u16, bool)> {
+fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize, wide: Wide<'_>) -> Option<(u16, bool)> {
     let p = r.pending.get(row)?;
+    if let Some(prog) = wide
+        && p.flags & (emit::pflag::PROGRAM | emit::pflag::ONE_SHOT) == emit::pflag::PROGRAM
+        && asks_nothing(prog, p.ability)
+    {
+        return None;
+    }
     let once = p.flags & emit::pflag::ONE_SHOT != 0;
     (p.group_at != 0 && (once || !out(r, p.controller & 15)))
         .then_some((p.group_at, p.flags & emit::pflag::GROUP_LKI != 0))
@@ -221,10 +243,18 @@ fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<(u16, bool
 
 /// The group of the ability in stack slot `slot`, and whether it holds images, if it has one that is still read. The one on top may be
 /// resolving, and then it goes on (CR 608.2m).
-fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<(u16, bool)> {
+fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16, wide: Wide<'_>) -> Option<(u16, bool)> {
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
     let s = r.slots.get(usize::from(slot))?;
     if stack.last() != Some(&slot) && out(r, s.controller()) {
+        return None;
+    }
+    if let Some(prog) = wide
+        && s.cast_flags
+            & (gx_state::event::push_ability::ACTIVATED | gx_state::event::push_ability::PROGRAM)
+            == gx_state::event::push_ability::PROGRAM
+        && asks_nothing(prog, s.stack_ability)
+    {
         return None;
     }
     ability_group_whole(r.slots, r.choices, usize::from(slot))
@@ -235,7 +265,7 @@ fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<(u16, bool)> 
 pub(super) fn record_group<B: ?Sized>(
     r: &Regions<'_, B>,
     stack: &[u16],
-    (pending_any, prog, v): (bool, &dyn Program, &View<'_>),
+    (pending_any, prog, v, wide): (bool, &dyn Program, &View<'_>, Wide<'_>),
     ev: &Event,
     p: &Packed<'_>,
     out: &mut [GroupSnap],
@@ -244,8 +274,8 @@ pub(super) fn record_group<B: ?Sized>(
     let obj = ObjRef::from_u32(ev.a);
     let pends = pending_any
         && used_pending(r.pending_free, r.pending.len())
-            .any(|row| waits_for(r, pending_group(r, row), obj));
-    if !pends && !(stack.iter()).any(|&slot| waits_for(r, stack_group(r, slot), obj)) {
+            .any(|row| waits_for(r, pending_group(r, row, wide), obj));
+    if !pends && !(stack.iter()).any(|&slot| waits_for(r, stack_group(r, slot, wide), obj)) {
         return true;
     }
     if out.iter().take(*n).any(|x| x.old == ev.a) {
@@ -267,21 +297,23 @@ pub(super) fn record_group<B: ?Sized>(
         attacked: left::attacks_no_battle(r, v, ev.a)
             && ((pending_any
                 && used_pending(r.pending_free, r.pending.len()).any(|row| {
-                    waits_for(r, pending_group(r, row), obj) && left::pending_counts(r, prog, row)
+                    waits_for(r, pending_group(r, row, wide), obj)
+                        && left::pending_counts(r, prog, row)
                 }))
                 || stack.iter().any(|&slot| {
-                    waits_for(r, stack_group(r, slot), obj) && left::stack_counts(r, prog, slot)
+                    waits_for(r, stack_group(r, slot, wide), obj)
+                        && left::stack_counts(r, prog, slot)
                 })),
     };
     *n += 1;
     true
 }
 
-/// The members past [`MAX_GROUP_SNAPS`], one at a time: each is captured and told to its triggers before the next is
-/// read. No row of the batch has run yet, so one that was told is told the same image again, which changes
-/// nothing.
+/// The members of a batch with more than [`MAX_GROUP_SNAPS`], one at a time: each is captured and told to its triggers
+/// before the next is read. An ability that [asks nothing](asks_nothing) of them is told nothing, so any number may
+/// leave while such abilities wait.
 ///
-/// Limit: a game of four players has room for 80 members that entered this turn, one entry each of the pool of
+/// Limit, for abilities that ask: a game of four players has room for 80 members that entered this turn, one entry each of the pool of
 /// extra facts (`gx-state`'s `triggers/spill.rs`), and for 96 looks at all (`LKI_ROWS`). Past either the batch
 /// is a counted capacity stall.
 #[cold]
@@ -296,7 +328,7 @@ pub(super) fn emit_rest<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    // Engine point (CR 608.2h): wrong, nothing is known of the members past the first ones.
+    // Engine point (CR 608.2h): wrong, nothing is known of the members of such a batch.
     if gx_state::mutant::on("wide-departure-forgets-the-rest") {
         return Ok(());
     }
@@ -309,12 +341,17 @@ where
             let v = d.view();
             let r = g.regions();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
-            let holders = (has_pending(r.pending.len(), r.pending_free), prog, &v);
+            let holders = (
+                has_pending(r.pending.len(), r.pending_free),
+                prog,
+                &v,
+                Some(prog),
+            );
             if let Some(p) = super::packed(&r, (&v, prog), ev, true) {
                 record_group(&r, stack, holders, ev, &p, &mut one, &mut n);
             }
         }
-        emit_group_snaps::<J, L, G>(g, d, log, one.get(..n).unwrap_or(&[]), batch)?;
+        emit_group_snaps::<J, L, G>(g, d, log, one.get(..n).unwrap_or(&[]), (batch, Some(prog)))?;
     }
     Ok(())
 }
@@ -329,7 +366,7 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
     d: &mut G::Derived,
     log: &mut L,
     groups: &[GroupSnap],
-    batch: u16,
+    (batch, wide): (u16, Wide<'_>),
 ) -> Result<(), ActError> {
     for gs in groups {
         let obj = ObjRef::from_u32(gs.old);
@@ -349,7 +386,7 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
         loop {
             let r = g.regions();
             let row = used_pending(r.pending_free, r.pending.len())
-                .find(|&row| row >= from && waits_for(&r, pending_group(&r, row), obj));
+                .find(|&row| row >= from && waits_for(&r, pending_group(&r, row, wide), obj));
             let Some(row) = row.filter(|_| !(one && told)) else {
                 break;
             };
@@ -364,7 +401,7 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
             let r = g.regions();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
             let mut rest = stack.iter().enumerate().skip(from);
-            let next = rest.find(|&(_, &slot)| waits_for(&r, stack_group(&r, slot), obj));
+            let next = rest.find(|&(_, &slot)| waits_for(&r, stack_group(&r, slot, wide), obj));
             let Some((k, &slot)) = next.filter(|_| !(one && told)) else {
                 break;
             };

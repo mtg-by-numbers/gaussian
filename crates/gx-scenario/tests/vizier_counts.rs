@@ -35,6 +35,32 @@ const HYBRID: &str = "013a465b-7034-45fe-bf62-c3d273131ec5";
 const ISLAND: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
 /// A sorcery with X and a hybrid symbol that asks which colour was spent.
 const ASKS: &str = "4db813f4-3bd1-4177-9cf7-6c9799a343c5";
+/// An instant that deals 2.
+const SHOCK: &str = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
+/// An enchantment that doubles the damage its controller's creatures would deal.
+const DOUBLES: &str = "7c340a39-4ee0-4ba1-bb66-6674f8020fda";
+/// A creature with protection from odd or even mana values, an enchantment that asks for one of two basic
+/// land types, and an artifact that asks for a card type, each chosen as it enters.
+const PARITY: &str = "ea66ffa3-d084-434f-91a6-fdff49806285";
+const ISLAND_OR_SWAMP: &str = "29ec9b49-fbe5-49ac-8ad6-7159cb88bc66";
+const CARD_TYPE: &str = "2a838818-d590-4374-9a63-d9e6381a0f0d";
+/// Returns a card, then distributes four counters among what a player controls.
+const FOUR: &str = "3e5cd60f-8fef-4152-a957-0a803997b3da";
+/// Asks for one or both of a token and counters as it enters.
+const BOTH: &str = "c01095ba-b9c9-44e0-97d1-35cc47c4ed04";
+/// A creature whose controller chooses an opponent as it enters.
+const CHOOSES_OPPONENT: &str = "3c889b2e-380a-4bc4-8d56-5fb12bc7c78b";
+/// A creature that gains its controller 2 life the first time they sacrifice another permanent in a turn,
+/// and an artifact that sacrifices a creature for mana.
+const GAINS_ON_SACRIFICE: &str = "9768d43b-8b3f-4d03-ac1b-e603af832875";
+const ALTAR: &str = "4d18bcba-a346-445e-a182-6cc30b7e066d";
+/// A creature that returns another card from its controller's graveyard to hand as it dies.
+const RETURNS_AS_IT_DIES: &str = "08c595da-9305-42a9-b72f-5ccc546edc01";
+const RETURNABLE: &str = "a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba";
+/// A creature whose controller chooses a player as it enters; one that pings for 1; an artifact that
+/// takes 1 life; a creature whose controller may search for a card as it enters.
+const CHOOSES_PLAYER: &str = "112322ad-8f66-4cd4-98a1-f425d61a69ce";
+const SEARCHES: &str = "08afc0d7-192f-4ab6-b6a0-c4265cf5e225";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -323,4 +349,222 @@ fn a_hybrid_cost_is_completed_where_no_mana_is_stated() {
         "A cast $s choosing { variable x = 2; };",
     );
     assert_eq!(code, Code::Unsupported, "{out}");
+}
+
+/// CR 614.1c: as it enters, odd is counted before even, a basic land type by its place among the five, also
+/// where two are offered, and a card type is named.
+#[test]
+fn a_value_chosen_as_it_enters_is_counted_or_named() {
+    if !have_release() {
+        return;
+    }
+    // Protection from the chosen quality: the instant costs one.
+    let state = [
+        "mana A = { white: 1, colorless: 2 };\nmana B = { red: 1 };\n".into(),
+        card("c", PARITY, "A", "hand", ""),
+        card("s", SHOCK, "B", "hand", ""),
+    ]
+    .concat();
+    let line = |n: &str| {
+        format!(
+            "A cast $c;\nA choose for $c choice 0 = {n};\nA pass priority;\nB cast $s targeting $c;"
+        )
+    };
+    illegal(&state, &line("1"));
+    legal(&state, &line("2"), &["$c.zone = battlefield"]);
+    illegal(&state, "A cast $c;\nA choose for $c choice 0 = 3;");
+
+    let state = [
+        "mana A = { green: 2, colorless: 1 };\n".into(),
+        card("c", ISLAND_OR_SWAMP, "A", "hand", ""),
+    ]
+    .concat();
+    let line = |n: u8| format!("A cast $c;\nA choose for $c choice 0 = {n};");
+    legal(&state, &line(2), &["$c.zone = battlefield"]);
+    legal(&state, &line(3), &["$c.zone = battlefield"]);
+    illegal(&state, &line(1));
+
+    let state = [
+        "mana A = { colorless: 3 };\n".into(),
+        card("c", CARD_TYPE, "A", "hand", ""),
+    ]
+    .concat();
+    let line = |w: &str| format!("A cast $c;\nA choose for $c choice 0 = {w};");
+    legal(&state, &line("Creature"), &["$c.zone = battlefield"]);
+    illegal(&state, &line("Land"));
+}
+
+/// CR 608.2d: counters distributed as a spell resolves are told as one division of the whole number.
+#[test]
+fn counters_distributed_at_a_resolution_are_one_division() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = { white: 4, colorless: 1 };\n".into(),
+        card("s", FOUR, "A", "hand", ""),
+        card("x", BEAR, "A", "graveyard", ""),
+        card("y", BEAR, "A", "battlefield", ""),
+        card("z", BEAR, "B", "battlefield", ""),
+    ]
+    .concat();
+    let line = |d: &str| {
+        format!(
+            "A cast $s choosing {{ target_group 1 = [$x]; target_group 2 = [A]; }};\n\
+             A choose for $s choice 0 = division [{d}];"
+        )
+    };
+    legal(&state, &line("$x: 3, $y: 1"), &["$x.power = 5", "$y.power = 3"]);
+    legal(&state, &line("$y: 1, $x: 3"), &["$x.power = 5", "$y.power = 3"]);
+    legal(&state, &line("$y: 4"), &["$x.power = 2", "$y.power = 6"]);
+    illegal(&state, &line("$x: 2, $y: 1"));
+    illegal(&state, &line("$x: 3, $z: 1"));
+}
+
+/// CR 700.2d: one number where one or both modes may be chosen is that mode alone.
+#[test]
+fn one_mode_of_one_or_both_may_be_all() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = { white: 1, colorless: 2 };\n".into(),
+        card("s", BOTH, "A", "hand", ""),
+        card("x", BEAR, "A", "battlefield", ""),
+        card("y", BEAR, "B", "battlefield", ""),
+    ]
+    .concat();
+    let line = |says: &str| format!("A cast $s;\n{says}A pass priority; B pass priority;");
+    let one = "A choose for $s choice 0 = 2;\nA choose for $s choice 0 = B;\n";
+    legal(&state, &line(one), &["$x.power = 2", "$y.power = 3"]);
+}
+
+/// CR 614.12: the only opponent is chosen without asking; a case that names that player for the
+/// permanent is right once, and not where it names the chooser or says it twice.
+#[test]
+fn a_sole_opponent_chosen_on_entry_may_be_named() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = { black: 2, colorless: 1 };\n".into(),
+        card("c", CHOOSES_OPPONENT, "A", "hand", ""),
+    ]
+    .concat();
+    let line = |says: &str| format!("A cast $c;\nA choose for $c choice 0 = {says};");
+    legal(&state, &line("B"), &["$c.zone = battlefield"]);
+    illegal(&state, &line("A"));
+    illegal(&state, &format!("{}\nA choose for $c choice 0 = B;", line("B")));
+    // Named for another permanent, or once the card has been in for a while.
+    let with = [state.clone(), card("o", BEAR, "A", "battlefield", "")].concat();
+    illegal(&with, "A cast $c;\nA choose for $o choice 0 = B;");
+    illegal(&with, "A cast $c;\nA pass priority; B pass priority;\nA choose for $c choice 0 = B;");
+    // Asked and answered for one permanent, then named for one that asks nothing.
+    let asks = [
+        "mana A = { blue: 2, colorless: 2, green: 1 };\n".into(),
+        card("n", CHOOSES_PLAYER, "A", "hand", ""),
+        card("g", BEAR, "A", "hand", ""),
+    ]
+    .concat();
+    let first = "A cast $n;\nA choose for $n choice 0 = B;\n";
+    legal(&asks, first, &["$n.zone = battlefield"]);
+    illegal(&asks, &format!("{first}A choose for $n choice 0 = B;"));
+    illegal(&asks, &format!("{first}A cast $g;\nA choose for $g choice 0 = B;"));
+}
+
+/// CR 605.3b: a mana ability resolves at once, and in a case that holds nothing what an earlier one's
+/// cost triggered resolves by the end too; where a spell waits under it, the spell stays.
+#[test]
+fn a_trigger_of_an_earlier_mana_cost_resolves_by_the_end_unless_held() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = {};\nmana B = {};\n".into(),
+        card("v", GAINS_ON_SACRIFICE, "A", "battlefield", ""),
+        card("a", ALTAR, "A", "battlefield", ""),
+        card("b", ALTAR, "B", "battlefield", ""),
+        card("x", BEAR, "A", "battlefield", ""),
+        card("y", BEAR, "B", "battlefield", ""),
+    ]
+    .concat();
+    legal(
+        &state,
+        "A activate $a ability printed 1 choosing { sacrifice = $x; };\nA pass priority;\n\
+         B activate $b ability printed 1 choosing { sacrifice = $y; };\nB pass priority;\n\
+         A activate $a ability printed 1 choosing { sacrifice = $v; };",
+        &["A.life = 22", "stack.objects = []"],
+    );
+    // With a spell held on the stack, only what the last cost triggered resolves; the spell waits.
+    let state = [
+        "mana A = { red: 1 };\n".into(),
+        card("v", GAINS_ON_SACRIFICE, "A", "battlefield", ""),
+        card("a", ALTAR, "A", "battlefield", ""),
+        card("x", BEAR, "A", "battlefield", ""),
+        card("s", SHOCK, "A", "hand", ""),
+    ]
+    .concat();
+    legal(
+        &state,
+        "A cast $s targeting B hold;\nA activate $a ability printed 1 choosing { sacrifice = $x; };",
+        &["A.life = 22", "B.life = 20", "$s.zone = stack"],
+    );
+}
+
+/// CR 603.3d: a target another seat names for a trigger of what already resolved is no part of the
+/// cast, so the case that ends there leaves the trigger on the stack.
+#[test]
+fn a_trigger_targeted_by_another_seat_stays_where_the_case_ends() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = {};\nmana B = { red: 1 };\n".into(),
+        card("c", RETURNS_AS_IT_DIES, "A", "battlefield", ""),
+        card("s", SHOCK, "B", "hand", ""),
+        card("d", RETURNABLE, "A", "graveyard", ""),
+    ]
+    .concat();
+    legal(
+        &state,
+        "B cast $s targeting $c;\nA choose for $c choice 0 = $d;",
+        &["$d.zone = A.graveyard", "$c.zone = A.graveyard"],
+    );
+}
+
+/// CR 616.1: the engine asks no order between equal effects on damage, and a case that names one is
+/// not judged right, whether they applied or not.
+#[test]
+fn an_order_of_effects_on_damage_that_was_not_asked_is_not_named() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = { red: 1 };\n".into(),
+        card("c", DOUBLES, "A", "battlefield", ""),
+        card("d", DOUBLES, "A", "battlefield", ""),
+        card("s", SHOCK, "A", "hand", ""),
+    ]
+    .concat();
+    for at in ["A", "B"] {
+        let cast = format!("A cast $s targeting {at};\n");
+        legal(&state, &cast, &[&format!("{at}.life = 18")]);
+        illegal(&state, &format!("{cast}{at} choose for $c choice 0 = 1;"));
+    }
+}
+
+/// CR 608.2d: an empty or a full division is no answer to a "you may search".
+#[test]
+fn a_division_answers_no_yes_or_no() {
+    if !have_release() {
+        return;
+    }
+    let state = [
+        "mana A = { blue: 1, colorless: 2 };\n".into(),
+        card("c", SEARCHES, "A", "hand", ""),
+    ]
+    .concat();
+    for said in ["division []", "division [$c: 1]"] {
+        illegal(&state, &format!("A cast $c;\nA choose for $c choice 0 = {said};"));
+    }
 }

@@ -20,10 +20,13 @@
 //! permanents that pass ([`pays_at`]). The cost stage reads the leg as a
 //! [`leg::TAP_UNTAPPED`] of that X ([`at_costs`]). A sacrifice of X permanents
 //! ([`spell_legs::SACRIFICE_X`], CR 701.21a) is the same, read as a
-//! [`leg::SACRIFICE`] of that X.
+//! [`leg::SACRIFICE`] of that X. A removal of X counters from the source
+//! ([`spell_legs::REMOVE_COUNTERS_SELF_X`], CR 122.8) is too, X at most what the source has; of
+//! all its counters nobody announces a number: it is counted and kept as the part is paid ([`keep`]).
 //!
 //! Cost: an ability without the leg pays one scan of its legs.
 
+use gx_prog::part::Takes;
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
 use gx_state::event::EventKind as K;
@@ -61,19 +64,35 @@ pub(super) fn loyalty_x(ab: &Ability<'_>) -> bool {
         .any(|l| l.kind == spell_legs::LOYALTY_REMOVE_X)
 }
 
-/// The plain leg a leg that takes X permanents is paid as: a tap of X is a
-/// [`leg::TAP_UNTAPPED`], a sacrifice of X a [`leg::SACRIFICE`] (CR 107.3a).
-const fn plain(kind: u8) -> Option<u8> {
-    match kind {
-        spell_legs::TAP_UNTAPPED_X => Some(leg::TAP_UNTAPPED),
-        spell_legs::SACRIFICE_X => Some(leg::SACRIFICE),
-        _ => None,
-    }
+/// The kind a leg paid as many times as the X announced is paid as ([`gx_prog::part`]): a tap of X
+/// is a [`leg::TAP_UNTAPPED`], a sacrifice of X a [`leg::SACRIFICE`] (CR 107.3a).
+fn plain(l: &Leg) -> Option<u8> {
+    let p = l.part();
+    let of_x = matches!(p.takes, Takes::PickX | Takes::Source) && p.plain != l.kind;
+    (of_x && !spell_legs::takes_all_counters(l)).then_some(p.plain)
 }
 
-/// Whether `ab` taps or sacrifices X permanents (CR 107.3a, 602.2b).
+/// Leg `l` as the plain leg `kind` of X as `x`.
+fn of_x(l: &Leg, kind: u8, x: u8) -> Leg {
+    let one = match kind {
+        leg::TAP_UNTAPPED => gx_state::mutant::on("x-tap-taps-one"),
+        leg::SACRIFICE => gx_state::mutant::on("x-sacrifice-takes-one"),
+        leg::REMOVE_COUNTERS_SELF => gx_state::mutant::on("x-counters-takes-one"),
+        spell_legs::EXILE_FROM_GRAVEYARD => gx_state::mutant::on("x-exile-takes-one"),
+        _ => false,
+    };
+    let x = u16::from(if one { x.min(1) } else { x });
+    let n = if kind == leg::REMOVE_COUNTERS_SELF {
+        l.n & 0xFF00 | x
+    } else {
+        l.n.saturating_mul(x)
+    };
+    Leg { kind, n, ..*l }
+}
+
+/// Whether `ab` taps or sacrifices X permanents or removes X counters (CR 107.3a, 602.2b).
 pub(super) fn tap_x(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| plain(l.kind).is_some())
+    ab.costs.iter().any(|l| plain(l).is_some())
 }
 
 /// Whether the activator announces an X for `ab` (CR 107.3a, 107.3k, 602.2b).
@@ -84,8 +103,7 @@ pub(super) fn announces(ab: &Ability<'_>) -> bool {
 /// `costs::NIBBLE`: most legs in a cost.
 const LEGS: usize = 15;
 
-/// `body` on `ab` with each [`spell_legs::TAP_UNTAPPED_X`] or
-/// [`spell_legs::SACRIFICE_X`] leg as the plain leg of `n` times `x` (CR 107.3a,
+/// `body` on `ab` with each leg of X ([`plain`]) as the plain leg of `n` times `x` (CR 107.3a,
 /// 602.2b); `ab` itself when it has none.
 #[cold]
 #[inline(never)]
@@ -99,19 +117,7 @@ pub(super) fn resolved<R>(ab: &Ability<'_>, x: u8, body: impl FnOnce(&Ability<'_
     };
     let mut legs = [first; LEGS];
     for (d, l) in legs.iter_mut().zip(ab.costs) {
-        *d = match plain(l.kind) {
-            Some(kind) => {
-                let one = (kind == leg::TAP_UNTAPPED && gx_state::mutant::on("x-tap-taps-one"))
-                    || (kind == leg::SACRIFICE && gx_state::mutant::on("x-sacrifice-takes-one"));
-                Leg {
-                    kind,
-                    n: l.n
-                        .saturating_mul(u16::from(if one { x.min(1) } else { x })),
-                    ..*l
-                }
-            }
-            None => *l,
-        };
+        *d = plain(l).map_or(*l, |kind| of_x(l, kind, x));
     }
     let one = Ability {
         costs: legs.get(..ab.costs.len()).unwrap_or(&[]),
@@ -332,6 +338,14 @@ fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             xs.and(w, legs_window(cx, who, ab, w));
         }
     }
+    // CR 601.2b: "one or more" is no 0.
+    for l in ab.costs.iter().filter(|l| plain(l).is_some()) {
+        if l.kind == spell_legs::REMOVE_COUNTERS_SELF_X
+            && !gx_state::mutant::on("x-counters-offers-none")
+        {
+            xs.and(0, !0 << (l.n & 63));
+        }
+    }
     Ok(xs)
 }
 
@@ -421,9 +435,18 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if v > u32::from(hi) || !allowed(cx, f, ab, hi)?.has(v) {
         return Err(StepError::OutOfRange);
     }
-    let at = f.at as usize;
-    cx.set(at + X_AT, 2, u64::from(v))?;
-    cx.set(at + DONE_AT, 1, 1)?;
+    cx.set(f.at as usize + DONE_AT, 1, 1)?;
+    keep(cx, f, v)
+}
+
+/// Keeps `v` as the X of the ability of frame `f`: on the frame, and on its stack object, where its
+/// effect and a copy of it read the number (CR 107.3a, 707.10).
+pub(super) fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    v: u32,
+) -> Result<(), StepError> {
+    cx.set(f.at as usize + X_AT, 2, u64::from(v))?;
     let o = targets::stack_obj(cx, f);
     if o == ObjRef::NONE {
         return Ok(());

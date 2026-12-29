@@ -52,6 +52,9 @@ group! {
     /// "If any of that damage was dealt by a Warrior" hears the damage of any creature (wrong,
     /// CR 510.3a).
     DamageDealtByUnread,
+    /// "Whenever a creature deals damage" hears a creature card that deals damage from a graveyard
+    /// (wrong, CR 109.2).
+    DamageSourceAnyZone,
     /// "Drawn this way" counts the draws of a player who drew instead (wrong, CR 614.6).
     DrawnThisWayByAnyone,
     /// "Each player other than that one creates" leaves out the ability's controller (wrong,
@@ -181,6 +184,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DamageDealtByUnread,
         &["510.1b"],
         &["a-real-creature-draws-nothing-for-combat-damage-no-warrior-dealt"],
+    ),
+    (
+        M::DamageSourceAnyZone,
+        &["603.2", "608.2h"],
+        &[
+            "a-real-pirate-card-cycled-from-a-hand-is-no-pirate-that-deals-damage",
+            "a-real-permanent-that-dealt-damage-returns-and-a-cycled-card-does-not-count",
+            "a-real-beast-answers-a-creature-and-not-a-creature-card-that-damages-it",
+        ],
     ),
     (
         M::DrawnThisWayByAnyone,
@@ -315,6 +327,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::TheFirstNumberAlone, "gx-front::lower::filter"),
     (M::DamageDealtByUnread, "gx-front::lower::dmgtrig"),
+    (M::DamageSourceAnyZone, "gx-front::lower::dmgtrig"),
     (M::DrawnThisWayByAnyone, "gx-compile::routine::arith"),
     (M::SpeedIsAlwaysOne, "gx-compile::routine::arith"),
     (M::SeatsDamagedInTurn, "gx-compile::routine::players"),
@@ -344,6 +357,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::HandsCountedAfterTheDiscards => "counts-the-hands-after-the-discards",
         M::TheFirstNumberAlone => "takes-the-first-number-alone",
         M::DamageDealtByUnread => "damage-dealt-by-unread",
+        M::DamageSourceAnyZone => "damage-source-any-zone",
         M::DrawnThisWayByAnyone => "drawn-this-way-by-anyone",
         M::SpeedIsAlwaysOne => "speed-is-always-one",
         M::SeatsDamagedInTurn => "seats-damaged-in-turn",

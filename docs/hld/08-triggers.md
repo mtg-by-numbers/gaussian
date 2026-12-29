@@ -239,7 +239,9 @@ The source of an ability, what its cost named and what the source is attached to
 `emit::phased_image`), and a later departure's image takes its place (`emit::image_renewed`).
 When a batch takes away more than 24 such sources, or more than 64 objects of waiting groups, those past that are
 captured and told to their abilities one at a time before the batch's rows run (`act::lki::rest`,
-`act::lki::group::emit_rest`; CR 113.7a, 603.2c); only the `Lki` rows themselves bound them. The designations' inherent triggers (the monarch's end-step draw and
+`act::lki::group::emit_rest`; CR 113.7a, 603.2c); only the `Lki` rows themselves bound them. An
+ability that does nothing but act on those objects (`gx_prog::spell::only_acts`: damage, a destroy, a tap) is told
+nothing in such a batch and needs no row, so any number of them may leave. The designations' inherent triggers (the monarch's end-step draw and
 its combat-damage steal, the initiative's steal) and the rad counters' mill
 (CR 122.1i, `RAD_MILL` `0x7F37`) are sourceless ones: `is_inherent` lists
 them, and the rad one resolves from the store (`gx-core::control::rad`)
@@ -573,6 +575,8 @@ own delayed row and link rows, so two pending triggers of one source never share
 objects. When the record fires, `trigger::held::pend` carries only the rows of
 its row whose `owner` still resolves to the same object (CR 400.7) as a live
 event group with no LKI images (zero live members emits a plain `TriggerPend`).
+With `gx_prog::delayed::NAMED` too, the event is about the linked object and the effect about the held ones ("return
+this card when that token dies"): the record keeps both, and the held set is the trigger's group.
 In a game that remembers tokens that are gone for the choice of a source of damage (`act::gone_token`,
 CR 609.7a) the group also lists those of the set, behind its members, and after them one entry that is no
 object: slot `0xF000` plus how many they are, incarnation `0xFFFF`. The ability is not about them, and

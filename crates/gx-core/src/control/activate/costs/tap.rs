@@ -37,9 +37,7 @@ use core::mem::offset_of;
 
 use gx_prog::filter::Clause;
 use gx_prog::part::Takes;
-use gx_prog::player_rule::by_toughness;
 use gx_prog::spell::{Leg, leg};
-use gx_prog::spell_legs;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -57,40 +55,15 @@ use super::{Who, each, fit_set};
 /// collect-evidence leg's running total. See the module docs.
 pub(super) const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
 
-/// The layer-7 power of the object in `si`, or its toughness where a rule says so, counters and pumps included
-/// (CR 613.4c), as the arithmetic the total sums; 0 for an object with no
-/// power (CR 208.5). `crew` is whether the leg is crew's: only crew counts the
-/// bonus, saddle's total is the plain power (CR 702.171a).
+/// What the object in `si` adds to the total of a leg of kind `kind` of the permanent in `host`
+/// ([`player_rules::tapped_power`]).
 pub(super) fn power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: usize,
+    (si, host): (usize, u16),
     kind: u8,
 ) -> i64 {
-    let crew = kind == leg::TAP_POWER;
-    let cost = match kind {
-        leg::TAP_POWER => by_toughness::CREW,
-        spell_legs::TAP_POWER_SADDLE => by_toughness::SADDLE,
-        _ => 0,
-    };
     let v = cx.d.view();
-    let prog = cx.env.derive.prog;
-    let own = if player_rules::may_ban(prog)
-        && player_rules::taps_by_toughness(prog, cx.g, &v, (si, cost))
-    {
-        gx_view::chars::toughness(&v, si)
-    } else {
-        gx_view::chars::power(&v, si)
-    };
-    let own = i64::from(own.unwrap_or(0));
-    // CR 702.122a: "crews Vehicles as though its power were 2 greater".
-    let bonus = crew
-        && gx_view::chars::crew_bonus(&cx.d.view(), si)
-        && !gx_state::mutant::on("crew-bonus-ignored");
-    own + if bonus {
-        i64::from(gx_view::chars::ch_flag::spare::CREW_BONUS_POWER)
-    } else {
-        0
-    }
+    player_rules::tapped_power(cx.env.derive.prog, cx.g, &v, (si, usize::from(host), kind))
 }
 
 /// Whether `seat` can pay leg `l` now (CR 602.2b, 702.122a): [`leg::TAP_UNTAPPED`]
@@ -116,7 +89,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return have >= need;
     }
     let set = fit_set(cx, l, w);
-    reach(cx, &set, l.kind) >= need
+    reach(cx, &set, (w.1, l.kind)) >= need
 }
 
 /// What the crew costs of one listing share (CR 702.122a): the creatures `seat`
@@ -154,7 +127,10 @@ pub(in super::super) fn crew_payable<
     crew: &mut Option<Crew>,
 ) -> bool {
     let [clause, ..] = l.filter.clauses;
-    if l.filter.n != 1 || l.filter.atoms_n != 0 {
+    // A rule of what a creature counts as may name the crewed permanent, so no two share their total.
+    let prog = cx.env.derive.prog;
+    let ruled = player_rules::may_ban(prog) && player_rules::ban_now(prog, cx.g, &cx.d.view());
+    if ruled || l.filter.n != 1 || l.filter.atoms_n != 0 {
         return payable(cx, l, (seat, me, false, None, None));
     }
     let c = match crew {
@@ -162,7 +138,7 @@ pub(in super::super) fn crew_payable<
         _ => {
             // No slot has this number, so no source is left out.
             let all = fit_set(cx, l, (seat, u16::MAX, false, None, None));
-            let total = reach(cx, &all, l.kind);
+            let total = reach(cx, &all, (me, leg::TAP_POWER));
             crew.insert(Crew {
                 seat,
                 clause,
@@ -171,10 +147,10 @@ pub(in super::super) fn crew_payable<
             })
         }
     };
-    let me = usize::from(me);
-    let listed = c.all.get(me / 32).is_some_and(|w| w >> (me % 32) & 1 != 0);
+    let si = usize::from(me);
+    let listed = c.all.get(si / 32).is_some_and(|w| w >> (si % 32) & 1 != 0);
     let own = if listed {
-        power(cx, me, leg::TAP_POWER).max(0)
+        power(cx, (si, me), leg::TAP_POWER).max(0)
     } else {
         0
     };

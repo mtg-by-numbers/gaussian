@@ -108,14 +108,14 @@ fn source_only(sel: &Value) -> bool {
         && kind(args(field(s, "objects"))) == Some("Source"))
 }
 
-/// `part` any number of times: the number is announced as an X is (CR 601.2b), and is read as one only
+/// `part` any number of times, `least` at the least: the number is announced as an X is (CR 601.2b), and is read as one only
 /// on a card with no X and no second such number.
-pub(in crate::lower) fn any_number(part: CostPart) -> Result<CostPart, Refusal> {
+pub(in crate::lower) fn own_number(least: u8, part: CostPart) -> Result<CostPart, Refusal> {
     if !crate::lower::lanes::paid_cast::one_number() {
         return Err("engine:announced cost count".into());
     }
     Ok(CostPart::Announced {
-        many: Many::Least(0),
+        many: Many::Least(least),
         part: Box::new(part),
     })
 }
@@ -130,7 +130,7 @@ fn sacrifice_part(a: &Value) -> Result<CostPart, Refusal> {
         if choose.get("Exactly").and_then(kind) == Some("AnnouncedX") {
             CostPart::times_x(CostPart::Sacrifice { set, count: 1 })
         } else if choose.str() == Some(ANY_NUMBER) {
-            any_number(CostPart::Sacrifice { set, count: 1 })?
+            own_number(0, CostPart::Sacrifice { set, count: 1 })?
         } else if choose.is_null() && kind(objects) == Some("Zone") {
             CostPart::SacrificeAll { set }
         } else {
@@ -410,12 +410,19 @@ fn moved(a: &Value) -> Result<CostPart, Refusal> {
         return Err(shape("cost move all"));
     }
     let any = choose.str() == Some(ANY_NUMBER);
+    let to = moved_to(field(a, "destination"))?;
+    // CR 107.3a: X cards are exiled; X moved elsewhere is `moved_count`'s refusal.
+    let x = to == Destination::Exile && kind(field(choose, "Exactly")) == Some("AnnouncedX");
     let part = CostPart::Move {
         set: set(objects)?,
-        count: if any { 1 } else { moved_count(choose)? },
-        to: moved_to(field(a, "destination"))?,
+        count: if any || x { 1 } else { moved_count(choose)? },
+        to,
     };
-    if any { any_number(part) } else { Ok(part) }
+    match (x, any) {
+        (true, _) => Ok(CostPart::times_x(part)),
+        (_, true) => own_number(0, part),
+        _ => Ok(part),
+    }
 }
 
 /// Whether `set` is one object by its form: a reference to one, or one card taken off a

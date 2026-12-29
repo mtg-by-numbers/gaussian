@@ -1,0 +1,52 @@
+# Oracle id 3ec889bc-f4d7-492a-91c3-d3691eb90eac divides 2 damage among two creatures: neither can block this turn, a third one can
+# (CR 608.2h, 120.3).
+scenario a-real-walker-keeps-only-the-creatures-it-hurt-from-blocking
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage divided combat oracle multiplayer
+def "Shield Captain X" oracle 3ec889bc-f4d7-492a-91c3-d3691eb90eac
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+
+[setup]
+card p1 battlefield "Shield Captain X" as @walker counter loyalty 7
+card p1 battlefield "Grey Howler" as @raider
+card p2 battlefield "Grey Howler" as @left
+card p2 battlefield "Grey Howler" as @right
+card p2 battlefield "Grey Howler" as @free
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 2 x 2 target @left target @right divide 1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @left 1
+damage @right 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @left @raider
+not-offered block @right @raider
+offered block @free @raider

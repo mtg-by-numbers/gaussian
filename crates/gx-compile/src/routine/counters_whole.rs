@@ -67,7 +67,7 @@ pub(super) fn line(
 
 /// `ADD_COUNTERS` counter-operand flag with id 0 (`gx-core::exec::EACH_KIND_COUNTER`):
 /// the count multiplies what each kind the object holds has.
-const EACH_KIND: u16 = 0x200;
+pub(in crate::routine) const EACH_KIND: u16 = 0x200;
 
 /// Every kind on each member doubled (CR 701.10e).
 fn each_kind(

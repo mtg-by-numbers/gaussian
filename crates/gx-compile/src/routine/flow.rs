@@ -235,8 +235,44 @@ fn picked_before(e: &Effect) -> bool {
     matches!(e, Effect::Move(gx_ir::filter::ObjSet::Moved(k), _) if super::pick::kept(*k))
 }
 
-/// Compiles the `then` arm of a batched `If` (see [`is_batch`]) into `t`.
+/// Whether `e` only deals damage, in one instruction or several at once (CR 608.2c).
+pub(super) fn deals(e: &Effect) -> bool {
+    match e {
+        Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => true,
+        Effect::Unpreventable(x) => deals(x),
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } => is_batch(cond, otherwise) && then.iter().all(deals),
+        _ => false,
+    }
+}
+
+/// Whether `e` itself is an instruction that deals damage, a fight included (CR 120.1, 701.14a).
+pub(super) fn hurts(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Damage { .. }
+            | Effect::DamageFrom { .. }
+            | Effect::DamageExcess { .. }
+            | Effect::Fight { .. }
+            | Effect::FightEach { .. }
+    )
+}
+
+/// Compiles the `then` arm of a batched `If` into `t`: damage dealt together is one step, and leaves
+/// what it was dealt to for a later instruction.
 fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !t.batched && then.iter().all(deals) {
+        let what = super::damage::COLLECTED;
+        return super::results::acting(what, c, t, |c, t| one_batch(then, c, t));
+    }
+    one_batch(then, c, t)
+}
+
+/// [`batch_if`] without what it leaves (see [`is_batch`]).
+fn one_batch(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if !t.batched
         && let Some(Effect::Move(_, dest)) = then.first()
         && (t.this_way.read()
@@ -822,6 +858,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
         C::Holds(d, p) => seat_prop(p, designation(*d), t)?,
         // CR 701.24a, 608.2c: whether the search before searched the library.
+        C::Can(e) => return may::act(e, c, t),
         C::LibrarySearched => super::library::library_searched(t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         C::AttacksEnchanted(p) => seat_prop(p, prop::ATTACKS_ENCHANTED, t)?,
@@ -915,6 +952,11 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     if let Some(r) = super::counters_on::answered(o, f, c, t)? {
         return Ok(r);
+    }
+    // CR 702.185a: a target that was cast for its warp cost.
+    if matches!((o, f), (ObjRef::Target(_), Filter::Warped)) {
+        let o = info_obj(o, t)?;
+        return row::alt::of(&o, gx_ir::casting::AltCost::Warp, t);
     }
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
     let here = o == ObjRef::Source && asks_where(f);

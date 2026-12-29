@@ -66,6 +66,12 @@ pub enum EntryAsk {
     /// Which of the listed kinds of counter it enters with, or without when it gets all but one
     /// (CR 614.1c, 614.12a).
     CounterKind,
+    /// Odd or even (CR 107.1); `0` is even.
+    Parity,
+    /// A card type (CR 205.2a); the answer is its place in the order of 02-signature.
+    CardType,
+    /// A basic land type (CR 305.6), answered by its name.
+    BasicLand,
     /// One of two printed words (CR 607.2f), or a chapter or another entry answer.
     Other,
 }
@@ -557,13 +563,7 @@ impl<G: Layout> Game<G> {
         let decline = self.commander_decline(&dec, &choices);
         let untaps =
             self.choose_byte(&dec, false, core::mem::offset_of!(FrameChoose, reg)) == Some(1);
-        let entry = if ckind == Some(ckind::WORD) {
-            Some(self.entry_asked(&dec)?)
-        } else if ckind == Some(ckind::OBJECT) {
-            Some(self.entry_asked(&dec)?).filter(|e| *e == EntryAsk::Price)
-        } else {
-            None
-        };
+        let entry = self.entry_of(&dec, ckind, &choices)?;
         Ok(Some(PendingChoice {
             decline,
             entry,
@@ -583,6 +583,26 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    /// What `dec` asks as something enters, `None` for another question.
+    fn entry_of(
+        &mut self,
+        dec: &ctl::Decision,
+        ckind: Option<u8>,
+        choices: &[u32],
+    ) -> Result<Option<EntryAsk>, Refusal> {
+        Ok(if ckind == Some(ckind::WORD) {
+            Some(self.entry_asked(dec)?)
+        } else if ckind == Some(ckind::OBJECT) {
+            Some(self.entry_asked(dec)?).filter(|e| *e == EntryAsk::Price)
+        } else if ckind == Some(gx_core::control::choose::kind::TYPE) {
+            let lands = gx_front::lower::chosen::BASIC_LANDS.map(|w| self.prog.subtype_id(w));
+            let land = |c: &u32| lands.contains(&u16::try_from(*c).ok());
+            (!choices.is_empty() && choices.iter().all(land)).then_some(EntryAsk::BasicLand)
+        } else {
+            None
+        })
     }
 
     fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
@@ -605,6 +625,7 @@ impl<G: Layout> Game<G> {
         use gx_core::chosen::{
             COUNTER_CHOICE_LINK, ENTER_PRICE_LINK, RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK,
         };
+        use gx_core::marks::link::{CHOSEN_CARD_TYPE, CHOSEN_PARITY};
         let link = self.control(|g, d, log, env| {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             Ok(cx
@@ -615,6 +636,8 @@ impl<G: Layout> Game<G> {
             Some(RIOT_LINK | UNLEASH_LINK | TRIBUTE_LINK) => EntryAsk::Counter,
             Some(ENTER_PRICE_LINK) => EntryAsk::Price,
             Some(COUNTER_CHOICE_LINK) => EntryAsk::CounterKind,
+            Some(CHOSEN_PARITY) => EntryAsk::Parity,
+            Some(CHOSEN_CARD_TYPE) => EntryAsk::CardType,
             _ => EntryAsk::Other,
         })
     }

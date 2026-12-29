@@ -423,6 +423,18 @@ pub(super) fn by_hit(d: &Value, whole: bool) -> bool {
     }
 }
 
+/// The test `f` of a source of damage that the text names without "source", "card" or "spell", so a
+/// permanent (CR 109.2), as it is or last was: a creature card cycled from a hand is none. Combat damage
+/// comes from permanents alone (CR 510.1), and "this" is the one object whatever it is.
+fn permanent(f: Filter, kind: DamageKind) -> Filter {
+    // Wrong lowering a scenario turns on: a card in any zone is heard.
+    let unread = crate::toggle::on("damage-source-any-zone");
+    if unread || kind == DamageKind::Combat || matches!(f, Filter::SameObject(_)) {
+        return f;
+    }
+    super::filter::and(Filter::Permanent, f)
+}
+
 fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
     let kind = match field(a, "kind").str() {
         Some("Combat") => DamageKind::Combat,
@@ -448,7 +460,8 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
     let sources = match field(a, "source_kind").str() {
         // CR 113.7, 120.1, 609.7: a source is a permanent, a spell, a card elsewhere or an emblem, and
         // the engine reads whichever dealt the damage; the tests on it say what else it is.
-        Some("Permanent" | "Any") => sources,
+        Some("Any") => sources,
+        Some("Permanent") => permanent(sources, kind),
         // CR 112.1, 608.2: a spell deals damage while it resolves.
         Some("Spell") => super::filter::and(Filter::Spell, sources),
         _ => return Err(shape("damage source kind")),

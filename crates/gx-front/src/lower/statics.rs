@@ -212,6 +212,8 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
         // Layer 2 (CR 613.1b): the static's controller controls the object.
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
+            // CR 726.5: whoever is the monarch, as long as the static applies.
+            Some("Holder") if args(a).str() == Some("Monarch") => Ok(Change::MonarchControls),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
         },
         // A rule of a seat: only "can't lose" and "can't win" the game have a

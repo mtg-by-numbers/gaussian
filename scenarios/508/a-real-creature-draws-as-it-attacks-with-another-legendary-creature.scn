@@ -1,0 +1,45 @@
+# Four seats. A creature (4dce1f49) and another legendary creature attack, each a player of their own: p1 draws a card.
+# It carries an Equipment and has first strike.
+scenario a-real-creature-draws-as-it-attacks-with-another-legendary-creature
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Giant" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Card Merry" oracle 4dce1f49-ddad-4748-893a-e10d831ee7d7
+def "Card Sword" oracle 07fdc0b0-7131-411d-b0a8-f667165a64b8
+
+[setup]
+card p1 battlefield "Card Merry" as @c
+card p1 battlefield "Card Giant" as @g
+card p1 battlefield "Card Sword" attached @c as @e
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack @g p3
+
+[expect]
+stack 1
+has-keyword @c first-strike
+has-keyword @c haste
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 hand 1

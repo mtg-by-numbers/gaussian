@@ -43,8 +43,11 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u16) -> Optio
             .flatten()
             .map(|v| v.count_ones());
     }
+    // What a watch keeps a bit each of (`edge::CAST_TYPES`) is one player's: no sum of masks is one.
     if bits {
-        return None;
+        let watch = !every && id & 0xFF >= WATCH_FROM;
+        let row = watch.then(|| g.regions().history.get(s)?.get(i).copied());
+        return row.flatten().map(|v| v.count_ones());
     }
     let n = super::seats(g);
     let rows = &g.regions().history;

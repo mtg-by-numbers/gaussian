@@ -68,7 +68,10 @@ fn reads(e: &Effect) -> bool {
             x.on,
             Recipient::Objects(ObjSet::Created(_) | ObjSet::CreatedWhere(..))
         ),
-        Effect::DelayedTrigger(d) => matches!(d.hold, Some(ObjSet::Created(_))),
+        Effect::DelayedTrigger(d) => {
+            matches!(d.hold, Some(ObjSet::Created(_)))
+                || matches!(d.subject, Some(gx_ir::ability::Followed::Created(_)))
+        }
         Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
         Effect::AttachToChosen { set, .. } => matches!(set, ObjSet::Created(_)),
         // CR 608.2c: an instruction made only under a condition reads them too

@@ -48,6 +48,7 @@ use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, Pick};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
+use gx_prog::op::choose_hand;
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
 /// when `f` is already `Filter::AllOf` (CR 102.3, 109.5).
@@ -100,7 +101,7 @@ pub(crate) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
 
 /// The first set register that no line names and no search (`s0`) or look (`s1`) takes, for a set
 /// kept while they run.
-pub(super) fn free_set_past_library(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
+pub(crate) fn free_set_past_library(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     free_from(2, t, what)
 }
 
@@ -663,6 +664,21 @@ pub(super) fn counted_check<'a>(
     Ok(filter)
 }
 
+/// Emits into register `k` the word of a `CHOOSE_OBJ` for `seat`, a pick in a loop over the players that joins set
+/// register `all` after it: `bits` say how many, and the later players know what is in `all` by then (CR 101.4b).
+pub(super) fn after_word(
+    k: u8,
+    (seat, bits): (&str, u32),
+    all: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) {
+    c.words
+        .push(bits | choose_hand::pack(0, 0, choose_hand::after(0, all)));
+    t.lines
+        .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
+}
+
 /// Emits clamped dynamic-count `CHOOSE_OBJ` into `dest`, optionally unioning
 /// into `union`, skipping cleanly when the clamped count is 0 (CR 609.3).
 pub(super) fn emit_counted_choose(
@@ -681,6 +697,9 @@ pub(super) fn emit_counted_choose(
     t.lines.push(String::new());
     t.lines.push(format!("MUL r{k}, r{k}, #256"));
     t.lines.push(format!("ADD r{k}, r{k}, {seat}"));
+    if let Some(all) = union {
+        after_word(k, (&format!("r{k}"), 0), all, c, t);
+    }
     let f = filter_ref(c, filter, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{dest}, {f}, r{k}"));
     if let Some(all) = union {

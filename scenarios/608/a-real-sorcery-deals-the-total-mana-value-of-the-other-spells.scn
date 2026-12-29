@@ -1,0 +1,63 @@
+# CR 202.3, 601.2i: the total of the other spells p1 cast, both cascades among them; the spell itself, 8, is not one. A
+# brute of 4 before it, then a jolt of 1 and a sorcery of 3 from the library: 8 to each creature of the opponents.
+scenario a-real-sorcery-deals-the-total-mana-value-of-the-other-spells
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag count damage cast sorcery cascade oracle multiplayer
+def "Rolling Cataclysm" oracle 0623c51a-e829-413f-a3a0-817c0902821e
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Deep Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Small Jolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Hill Brute" as @brute
+card p1 hand "Rolling Cataclysm" as @storm
+card p2 battlefield "Plain Bear" as @b2 counter +1/+1 20
+card p3 battlefield "Plain Bear" as @b3 counter +1/+1 20
+card p1 library "Small Jolt" as @jolt
+card p1 library "Deep Study" as @study
+card p1 library "Filler Card" x 12
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @brute
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @storm
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @b2 8
+damage @b3 8
+damage @brute 0

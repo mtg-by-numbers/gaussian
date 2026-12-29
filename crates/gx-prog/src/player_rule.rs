@@ -172,8 +172,8 @@ pub mod kind {
     /// ([`attached`](super::attached) in `n`; CR 101.2, 301.5, 303.4c).
     pub const CANT_BE_ATTACHED: u8 = 30;
 
-    /// The seat may activate loyalty abilities of the permanents [`PlayerRule::filter`] passes as
-    /// [`loyalty`](super::loyalty) in `n` says (CR 606.3), always or on a condition ([`gate`](super::gate)).
+    /// The seat may activate loyalty or equip abilities of the permanents [`PlayerRule::filter`] passes as
+    /// [`loyalty`](super::loyalty) in `n` says (CR 606.3, 702.6a), always or on a condition ([`gate`](super::gate)).
     /// Above 31: no effect gives it for a turn ([`operand`](super::operand)).
     pub const LOYALTY_GRANT: u8 = 32;
 
@@ -189,9 +189,9 @@ pub mod kind {
     pub const HAND_SIZE_LESS: u8 = 35;
 
     /// The toughness of the objects [`PlayerRule::filter`] passes counts for their power as they are
-    /// tapped for the costs that [`by_toughness`](super::by_toughness) in `n` names (CR 702.122a,
+    /// tapped for the costs that [`taps_as`](super::taps_as) in `n` names (CR 702.122a,
     /// 702.171a).
-    pub const TAPS_BY_TOUGHNESS: u8 = 36;
+    pub const TAPS_AS: u8 = 36;
 
     /// The seat doesn't lose the game for having 0 or less life (CR 704.5a, 101.2). Read only for a
     /// seat at 0 or less life.
@@ -308,14 +308,37 @@ pub mod loyalty {
     pub const ANY_TIME: u8 = 1;
     /// Two activations a turn for each permanent, not one. Two such rules are still two.
     pub const TWICE: u8 = 2;
+    /// Equip abilities any time the player could cast an instant (CR 702.6a), whatever permanent has them.
+    pub const EQUIP_ANY_TIME: u8 = 4;
 }
 
-/// The costs of a [`kind::TAPS_BY_TOUGHNESS`] rule, in its `n`.
-pub mod by_toughness {
+/// The costs of a [`kind::TAPS_AS`] rule, in its `n`.
+pub mod taps_as {
     /// A crew cost (CR 702.122a).
     pub const CREW: u8 = 1;
     /// A saddle cost (CR 702.171a).
     pub const SADDLE: u8 = 2;
+    /// Not its toughness: the number it has is [`MORE`] greater (CR 609.4).
+    pub const GREATER: u8 = 4;
+    /// How much greater.
+    pub const MORE: i64 = 2;
+    /// The most rows [`host`] can name.
+    pub const HOSTS: u16 = 32;
+
+    /// The place in the face's `Program::repl_cond` of what is crewed or saddled so (a Vehicle, a Mount):
+    /// the high five bits.
+    pub const fn host(n: u8) -> u16 {
+        (n >> 3) as u16
+    }
+
+    /// The cost that the leg of kind `kind` is, 0 for one that neither crews nor saddles.
+    pub const fn cost(kind: u8) -> u8 {
+        match kind {
+            crate::spell::leg::TAP_POWER => CREW,
+            crate::spell_legs::TAP_POWER_SADDLE => SADDLE,
+            _ => 0,
+        }
+    }
 }
 
 /// The bits of a [`kind::CANT_BE_ATTACHED`] rule's `n`.
@@ -578,7 +601,7 @@ impl PlayerRule {
                         | kind::CANT_BE_TARGETED
                         | kind::CANT_ACTIVATE
                         | kind::CANT_CREW
-                        | kind::TAPS_BY_TOUGHNESS
+                        | kind::TAPS_AS
                         | kind::CANT_BE_ATTACHED
                 )
     }
@@ -591,7 +614,7 @@ impl Default for PlayerRule {
 }
 
 /// Whether `rules` hold a [`kind::CANT_CAST`], [`kind::CANT_ACTIVATE`], [`kind::CANT_CREW`],
-/// [`kind::TAPS_BY_TOUGHNESS`] or [`kind::CANT_BE_ATTACHED`], or give a player shroud or protection ([`ward`]; CR 101.2, 601.3, 602.5,
+/// [`kind::TAPS_AS`] or [`kind::CANT_BE_ATTACHED`], or give a player shroud or protection ([`ward`]; CR 101.2, 601.3, 602.5,
 /// 702.122d, 303.4c, 702.16b, 702.18a).
 pub fn bans(rules: &[PlayerRule]) -> bool {
     rules.iter().any(|r| {
@@ -600,7 +623,7 @@ pub fn bans(rules: &[PlayerRule]) -> bool {
             kind::CANT_CAST
                 | kind::CANT_ACTIVATE
                 | kind::CANT_CREW
-                | kind::TAPS_BY_TOUGHNESS
+                | kind::TAPS_AS
                 | kind::CANT_BE_ATTACHED
         ) || r.what() == kind::HEXPROOF && gate::plain(r.n) != ward::HEXPROOF
     })

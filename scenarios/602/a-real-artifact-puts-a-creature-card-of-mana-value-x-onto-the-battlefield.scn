@@ -1,0 +1,49 @@
+# A real artifact (Oracle id 88c3bb73) removes two winch counters: its controller may put a creature card with mana value
+# 2 from hand onto the battlefield, one of another mana value is not offered (CR 608.2d, 608.2h).
+scenario a-real-artifact-puts-a-creature-card-of-mana-value-x-onto-the-battlefield
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 88c3bb73-c765-4e1c-b4b9-97eaab02182f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Eld" oracle 33826f91-7680-4a4c-be39-db6c2c0bd465
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s
+card p1 hand "Stand-in Bear" as @t
+card p1 hand "Stand-in Eld" as @u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @s ability 1 x 1
+
+[expect]
+counter @s winch 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t hand
+zone @u hand
+decision p1 priority

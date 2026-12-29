@@ -19,8 +19,9 @@
 
 use gx_prog::casting::exiled_gains;
 use gx_prog::op::{Ctx, Opcode};
-use gx_prog::side::Permit;
+use gx_prog::side::{Permit, until};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
 use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
@@ -56,11 +57,16 @@ impl Exec<'_> {
         let mut value = permit::mark(p, row, seat, now);
         if p.one {
             // CR 611.2a: each permission for one card is another: the first of its rows not in use. Past
-            // the last of them the game stops with a word: two would be one.
+            // the last of them the game stops with a word: two would be one. One over cards named one by
+            // one has its row on each of them, so no card may have it yet.
             let taken = |v: u16| {
                 crate::marks::used_rows(r.links_free, r.links.len())
                     .filter_map(|i| r.links.get(i))
-                    .any(|l| l.owner == obj && l.link == PLAY_PERMIT && l.value == v)
+                    .any(|l| {
+                        (l.owner == obj || !p.exiled_with)
+                            && l.link == PLAY_PERMIT
+                            && permit::alike(l.value, v)
+                    })
             };
             let given = |k| permit::mark(p, row + k, seat, now);
             // Engine point: wrong, the second permission of an ability is the first again.
@@ -112,7 +118,52 @@ impl Exec<'_> {
         }
         let seat = Self::seat(g, who, pc, op)?;
         let ev = self.permission(g, (obj, seat), Self::imm(i), (pc, op))?;
+        let another = |p: (&Permit, u16)| p.0.until == until::ANOTHER_IS_EXILED;
+        if self.permit_row(g, Self::imm(i)).is_some_and(another) {
+            self.end_earlier(g, (obj, (ev.b >> 16) as u16), pc)?;
+        }
         self.stage(ev, pc)
+    }
+
+    /// Ends the permissions with the mark `value`, one player's, on the cards but `obj` that the source of
+    /// the resolving ability exiled before (CR 607.2a, 611.2a): "until you exile another card with this".
+    /// `obj` is in exile now, so a card that went elsewhere instead has ended none (CR 614.6).
+    #[cold]
+    fn end_earlier<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        (obj, value): (u32, u16),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let by = Asker {
+            source: self.ctx_of(Ctx::Source),
+            link: 0,
+            origin: self.origin(g),
+        };
+        let mut from = 0;
+        loop {
+            let r = g.regions_ref();
+            let cells = (r.slots, r.links, r.links_free, r.n);
+            // Engine points (CR 607.2a, 400.7): wrong, that of any source's card ends; none does.
+            let any = gx_state::mutant::on("another-exile-by-any-source");
+            let next = crate::marks::used_rows(r.links_free, r.links.len())
+                .skip_while(|&i| i < from)
+                .find(|&i| {
+                    r.links.get(i).is_some_and(|l| {
+                        let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(l.owner));
+                        let mine = |s| any || super::linked::exiled_by(cells, by, s);
+                        (l.link, l.value) == (PLAY_PERMIT, value)
+                            && l.owner != obj
+                            && slot.is_some_and(mine)
+                    })
+                });
+            let Some(i) = next.filter(|_| !gx_state::mutant::on("another-exile-ends-nothing"))
+            else {
+                return Ok(());
+            };
+            self.stage(Event::new(K::LinkClear, 0).with_c(i as u32), pc)?;
+            from = i + 1;
+        }
     }
 
     /// Whether the resolving ability has the permission to play the cards exiled with its `source` from a

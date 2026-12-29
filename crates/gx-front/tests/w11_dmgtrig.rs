@@ -22,9 +22,11 @@ const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"ki
 
 /// A damage `EventSpec` with the given members.
 fn spec(sources: &str, recipients: &str, kind: &str, grouping: &str, subject: &str) -> String {
+    // As the card data says it: no word on the source is any source, a kind alone a permanent (CR 109.2).
+    let of = if sources == ANY { "Any" } else { "Permanent" };
     format!(
         r#"{{"Damage":{{"grouping":"{grouping}","kind":"{kind}","recipients":{recipients},
-        "source_kind":"Permanent","sources":{sources},"subject":"{subject}"}}}}"#
+        "source_kind":"{of}","sources":{sources},"subject":"{subject}"}}}}"#
     )
 }
 
@@ -68,7 +70,10 @@ fn any_damage_to_an_opponent_and_to_objects() {
     ))
     .unwrap();
     assert_eq!(d.kind, gx_ir::dmgtrig::DamageKind::Any);
-    assert_eq!(d.sources, Filter::Type(CardType::Creature));
+    assert_eq!(
+        d.sources,
+        Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)])
+    );
     assert_eq!(
         d.recipients,
         Recipients::Players(PlayerSet::Opponents(PlayerRef::You))

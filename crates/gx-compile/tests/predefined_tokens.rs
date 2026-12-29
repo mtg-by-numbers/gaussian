@@ -44,7 +44,7 @@ const WANT: &[Want] = &[
     ("Wicked", "Enchantment", "[]", &[("-", false, &[ROLE]), ("-", false, &["Pump { power: Fixed(1)"]), ("-", false, &["Triggered", "from: Some(Battlefield), to: Graveyard", "LoseLife(Opponents(You), Fixed(1))"])]), // q
     ("Young Hero", "Enchantment", "[]", &[("-", false, &[ROLE]), ("-", false, &["GrantAbility(Triggered { event: Attacks", "Compare(Toughness, Le, Fixed(3))", "AddCounters", "PlusOne"])]), // r
     ("Map Token", "Artifact", "[]", &[("1 T S", true, &["Explore(Target(0))", "Controller(You)"])]), // s
-    ("Junk Token", "Artifact", "[]", &[("T S", true, &["ExilePlayable", "n: Fixed(1)", "until: ThisTurn"])]), // t
+    ("Junk Token", "Artifact", "[]", &[("T S", true, &["ExilePlayable", "n: Fixed(1)", "until: EndOfTurn"])]), // t
     ("Lander Token", "Artifact", "[]", &[("2 T S", false, &["Search", "Basic", "tapped: true", "Shuffle"])]), // u
     ("Mutagen Token", "Artifact", "[]", &[("1 T S", true, &["AddCounters", "PlusOne", "Fixed(1)"])]), // v
     ("Vibranium Token", "Artifact", "[]", &[("-", false, &["Indestructible"]), ("T", false, &["mana: [(C, 1)]", "spell: Artifact", "prohibition: true"])]), // w

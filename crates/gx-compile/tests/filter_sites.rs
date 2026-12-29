@@ -288,6 +288,7 @@ fn samples() -> Vec<Filter> {
         F::OneSameTarget,
         F::Blocked,
         F::Goaded,
+        F::Alone,
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
         F::BaseSize(Prop::Power, Cmp::Eq, Some(2)),
@@ -359,6 +360,7 @@ fn listed(f: &Filter) {
         | F::HadToAttack
         | F::Blocked
         | F::Goaded
+        | F::Alone
         | F::Designated(_)
         | F::PowerVsToughness(_)
         | F::BaseSize(..)
@@ -795,6 +797,27 @@ fn a_trigger_asks_only_a_creature_that_is_still_there_if_it_is_goaded() {
     assert_eq!(row(&damage(gx_ir::dmgtrig::DamageKind::Combat)), Ok(true));
     assert_eq!(row(&damage(gx_ir::dmgtrig::DamageKind::Any)), gone);
     assert_eq!(row(&TriggerEvent::Leaves(Filter::Goaded)), gone);
+}
+
+/// CR 506.5, 603.10a: "attacking alone" is asked of a target and of a creature that leaves the
+/// battlefield, and nowhere else.
+#[test]
+fn only_a_target_and_a_creature_that_leaves_are_asked_if_they_are_alone() {
+    use gx_ir::ability::TriggerEvent;
+    let st = Subtypes::default();
+    let site = gx_compile::filter::ALONE_SITE.to_owned();
+    for row in SITES {
+        let got = compile_with(&Filter::Alone, row.site, &st, row.fills).map(|f| f.reads_alone());
+        let ok = [fills::TRIGGER, fills::TARGET].contains(&row.fills);
+        let want = if ok { Ok(true) } else { Err(site.clone()) };
+        assert_eq!(got, want, "{}", row.name);
+    }
+    let row = |event: &TriggerEvent| {
+        let body = gx_ir::effect::Body::default();
+        gx_compile::layout::trigger_row(event, &body, &st).map(|r| r.filter.reads_alone())
+    };
+    assert_eq!(row(&TriggerEvent::Leaves(Filter::Alone)), Ok(true));
+    assert_eq!(row(&TriggerEvent::Attacks(Filter::Alone)), Err(site));
 }
 
 /// CR 702.33d, 707.2: "kicked" reads the kicker from the face the object has, which a copy

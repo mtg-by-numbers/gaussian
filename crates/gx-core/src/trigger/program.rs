@@ -360,10 +360,11 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         gx_prog::spell::On::ControlChange => control_change::seats_ok(g, t, at, ctl),
         gx_prog::spell::On::CreatesToken => created::ok(g, at),
         // CR 305.1, 305.4: only the special action; a land an effect puts there is not played.
-        gx_prog::spell::On::PlaysLand => {
+        gx_prog::spell::On::PlaysLand | gx_prog::spell::On::PlaysLandFrom(_) => {
             at.ev.event_kind() == Some(K::ZoneMove)
                 && (at.ev.cause == Cause::Play as u8
                     || gx_state::mutant::on("land-play-hears-any-entry"))
+                && played_from(g, t.on, at)
         }
         _ => true,
     }
@@ -510,7 +511,7 @@ fn land_put_elsewhere_ok<G: EmitStore + Source + ?Sized>(
     ctl: u8,
 ) -> bool {
     let si = slot_of(g, at.subject);
-    if !seat_ok(object_seat(t), land_player(g, at.ev, si), ctl) {
+    if !played_from(g, t.on, at) || !seat_ok(object_seat(t), land_player(g, at.ev, si), ctl) {
         return false;
     }
     // Engine point (CR 712.9): wrong, the land's front face is asked.
@@ -583,7 +584,7 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if matches!(t.on, On::Discard | On::Mills) && at.ev.event_kind() == Some(K::ZoneMove) {
             discard_ok(g, &t, e, at, ctl)
                 && (t.filter.is_any() || discarded_passes(g, d, prog, (&t, e), at, ctl))
-        } else if t.on == gx_prog::spell::On::PlaysLand && played_elsewhere(g, at) {
+        } else if matches!(t.on, On::PlaysLand | On::PlaysLandFrom(_)) && played_elsewhere(g, at) {
             land_put_elsewhere_ok(g, prog, (&t, e), at, ctl)
         } else {
             event_ok(g, d, prog, &t, e, at, ctl)
@@ -941,6 +942,23 @@ pub(super) fn entered_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>
     pf::test(f, &c, &cx)
 }
 
+/// Whether the land play at `at` is out of a zone that the row's event names (CR 305.1): any for "plays a
+/// land", and a hand is no zone but the player's own where it names one.
+fn played_from<G: EmitStore + ?Sized>(g: &mut G, on: On, at: &Seen<'_>) -> bool {
+    use gx_prog::static_cond::zone_bit;
+    let On::PlaysLandFrom(zones) = on else {
+        return true;
+    };
+    // Engine point (CR 305.1): wrong, a land played from any zone is heard.
+    if gx_state::mutant::on("land-play-from-any-zone") {
+        return true;
+    }
+    let n = g.regions().n;
+    let bit = gx_view::ce::zone_bit_of(at.from, n);
+    let own = bit == zone_bit::HAND && at.from == zone::hand(usize::from(at.ev.seat()));
+    bit & zones != 0 && !own
+}
+
 /// Who plays the land of `ev`: on the row, whoever owns the card (CR 305.1).
 fn land_player<G: EmitStore + Source + ?Sized>(
     g: &mut G,
@@ -999,7 +1017,9 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
             }
         }
         Some(K::ZoneMove) if t.on == On::CreatesToken => created::creator(ev, ctl_of, ctl),
-        Some(K::ZoneMove) if t.on == On::PlaysLand => land_player(g, ev, si),
+        Some(K::ZoneMove) if matches!(t.on, On::PlaysLand | On::PlaysLandFrom(_)) => {
+            land_player(g, ev, si)
+        }
         Some(K::ZoneMove | K::PushSpell | K::CastCommitted)
             if t.on == gx_prog::spell::On::LeaveGraveyard =>
         {
@@ -1116,7 +1136,7 @@ fn fill_subject_family<B: ?Sized>(
     let spill = si.map_or(&[][..], |_| view.0.chars_spill);
     chars::fill_family(c, f, spill, view.1, ch);
     if f.reads_family() && view.1.has_cost_mods() {
-        given_convoke(c, view, r, si);
+        given_convoke((c, f), view, r, si);
     }
     // A wrong read: the family asked as "was paid by tapping creatures".
     if gx_state::mutant::on("family-filter-asks-if-convoked")
@@ -1129,7 +1149,7 @@ fn fill_subject_family<B: ?Sized>(
 /// Marks the subject in slot `si` as having convoke when it is a spell that a static ability gives
 /// it (CR 702.51a, 611.3a): the face says nothing of it.
 fn given_convoke<B: ?Sized>(
-    c: &mut pf::Candidate,
+    (c, f): (&mut pf::Candidate, &pf::Filter),
     (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
     r: &gx_state::event::emit::Regions<'_, B>,
     si: Option<usize>,
@@ -1141,7 +1161,7 @@ fn given_convoke<B: ?Sized>(
     // Engine point (CR 611.3a): only a spell whose face has convoke has it.
     if s.zone != zone::stack(r.n)
         || s.stack_source != 0
-        || c.family & family::CONVOKE != 0
+        || f.family_byte(u16::from(family::CONVOKE)) & !c.family == 0
         || gx_state::mutant::on("given-convoke-unheard")
     {
         return;
@@ -1154,7 +1174,7 @@ fn given_convoke<B: ?Sized>(
     // CR 601.2a: the zone it was cast from + 1.
     let from = (gx_state::facts::get(w, gx_state::facts::ZONE) as u8).checked_sub(1);
     if crate::control::cast::convoke::has_granted_convoke(r, v, prog, (o, from)) {
-        c.family |= family::CONVOKE;
+        c.family |= f.family_byte(u16::from(family::CONVOKE));
     }
 }
 
@@ -1197,13 +1217,18 @@ fn fill_subject<B: ?Sized>(
 
 /// CR 109.2, 603.2: the subject of a "becomes the target" row and of a "counters are put on" row
 /// is a permanent, so a card in another zone (one suspended in exile gets time counters, CR
-/// 702.62a) never matches it. Engine points: the zone is not tested.
+/// 702.62a) never matches it. A row that asks for a spell hears one (CR 112.1). Engine points: the zone is
+/// not tested.
 fn permanent_ok(
     t: &gx_prog::spell::Trigger<'_>,
     ch: &gx_state::store::d06_layers::ChEntry,
 ) -> bool {
     let any_zone = match t.on {
-        On::BecomesTarget => gx_state::mutant::on("becomes-target-any-zone"),
+        On::BecomesTarget => {
+            // Engine point (CR 112.1, 603.2): wrong, a spell that becomes a target is never heard.
+            let deaf = gx_state::mutant::on("becomes-target-spell-unheard");
+            gx_state::mutant::on("becomes-target-any-zone") || !deaf && t.filter.only_spells()
+        }
         On::Counter(_) => gx_state::mutant::on("counter-put-any-zone"),
         _ => true,
     };

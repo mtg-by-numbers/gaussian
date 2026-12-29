@@ -519,13 +519,13 @@ pub enum TriggerEvent {
     // fam-events
     /// The source and at least `min - 1` other creatures attack: the source
     /// is declared and at least `min` declared attackers pass `attackers`, the
-    /// source counted (CR 508.3a, 603.2c).
+    /// source counted unless the filter leaves it out (CR 508.3a, 603.2c).
     AttacksTogether {
         /// The source, or the creature it is attached to.
         this: Filter,
         /// What each counted attacker must be; the source passes by it.
         attackers: Filter,
-        /// The least number of such attackers, 2 or more.
+        /// The least number of such attackers.
         min: u8,
     },
     // fam-records
@@ -541,6 +541,8 @@ pub enum TriggerEvent {
         players: PlayerSet,
         /// What the land must be, as it entered.
         objects: Filter,
+        /// Out of which zone; "from anywhere other than your hand" is any but that player's own hand.
+        from: PlayedFrom,
     },
     // fam-counters
     /// The Nth counter of a kind is put on an object (CR 122.7, 603.2): "when the fourth plan
@@ -637,6 +639,15 @@ pub enum TriggerEvent {
     /// An object ceases to be attached to a permanent (CR 701.3d, 603.10c): it is moved to another, one of the two
     /// leaves the battlefield, or an effect takes it off.
     BecomesUnattached(Filter),
+    /// A declaration of attackers as a whole, once (CR 508.1, 508.3a, 603.2c): "whenever you attack with exactly two
+    /// creatures", "whenever all creatures you control attack". An attacker put onto the battlefield
+    /// attacking was never declared (CR 508.4).
+    AttacksWhole {
+        /// What each counted creature must be, whose it is included.
+        attackers: Filter,
+        /// What the count must be.
+        test: WholeAttack,
+    },
     /// An object becomes renowned (CR 702.112b).
     BecomesRenowned(Filter),
     /// A creature evolves (CR 702.100b).
@@ -693,4 +704,24 @@ pub enum PlayerDeed {
     ChoosesRingBearer,
     /// They become the monarch, who they were not (CR 726.1).
     BecomesMonarch,
+}
+
+/// Where a [`TriggerEvent::PlaysLand`] takes the land from (CR 305.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayedFrom {
+    /// Any zone.
+    Anywhere,
+    /// Exile.
+    Exile,
+    /// Any zone but the player's own hand.
+    NotHand,
+}
+
+/// The test of a [`TriggerEvent::AttacksWhole`], one attacker of the kind or more beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WholeAttack {
+    /// So many attack, no more and no fewer.
+    Exactly(u8),
+    /// None of the kind stays out of the attack.
+    All,
 }

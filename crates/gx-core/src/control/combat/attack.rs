@@ -36,6 +36,7 @@ use super::checks::{self, Active, company::NOBODY};
 use super::company::{Fit, Whole};
 use super::pay::Layout as PayLayout;
 use super::{SlotSet, TARGET_OBJ, Unit, afford, kw, operand, split, ty};
+use crate::control::cast::origin::{exile_permit, permit::Point};
 use crate::control::step::{propose_one, stage};
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError,
@@ -822,6 +823,16 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let attackers = k;
+    if exile_permit::some_permission(cx) {
+        for i in 0..super::n_rows(cx.g) {
+            if let Some(c) = super::row(cx.g, i)
+                && c.flags & combat_flag::ENTERED == 0
+                && super::is(cx.g, &c, combat_role::ATTACKER)
+            {
+                exile_permit::at(cx, Point::Attack(c.obj))?;
+            }
+        }
+    }
     if cx.env.derive.prog.has_combat_checks() {
         super::exert::apply_and_pend(cx, seat, &mut k)?;
         super::enlist::pend_all(cx, seat)?;

@@ -258,6 +258,21 @@ impl Part {
     /// [`Op::Control`]'s `arg` for "the effect's controller".
     pub const EFFECT_CONTROLLER: u64 = u64::MAX;
 
+    /// [`Op::Control`]'s `arg` for "the monarch" (CR 726.1, 726.5): `chars::chosen::part_of` puts their
+    /// seat here for the walk, and drops the part while there is none.
+    pub const MONARCH: u64 = u64::MAX - 1;
+
+    /// The seat an [`Op::Control`] part gives control to (CR 613.1b): the one its effect's `regs` hold, the
+    /// effect's controller `ctl`, or a literal one. `None` for a monarch not filled in: nobody.
+    pub const fn control_seat(&self, ctl: u8, regs: Option<[i16; 3]>) -> Option<u8> {
+        match (self.arg, self.from_regs, regs) {
+            (_, true, Some([seat, ..])) => Some(seat as u8),
+            (Self::EFFECT_CONTROLLER, ..) => Some(ctl),
+            (Self::MONARCH, ..) => None,
+            (seat, ..) => Some(seat as u8),
+        }
+    }
+
     /// [`Op::SetColors`]'s and [`Op::AddColors`]'s `arg` for "the colour its
     /// source chose as it entered" (CR 105.3, 607.2d, 613.1e); bit 7 sits
     /// outside the five WUBRG colour bits `0..5`.

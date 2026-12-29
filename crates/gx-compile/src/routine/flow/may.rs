@@ -361,6 +361,49 @@ fn became_guard(
     Ok((!inverted).then(|| hole(t)))
 }
 
+/// The register that says whether the act `e` can be done (`Cond::Can`; CR 118.3, 608.2d), by the one list
+/// ([`needs`]) and what a move or a choice needs: something still there, and as many as are to be chosen.
+pub(super) fn act(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Wrong compile (scenario mutant): what can't be done counts as done.
+    let always = crate::toggle::on("act-always-possible");
+    // An act on all of a set is done to however many there are, none too ([`needs`]).
+    let all = matches!(
+        e,
+        Effect::Untap(ObjSet::Zone { .. }) | Effect::Move(ObjSet::Zone { .. }, _)
+    );
+    if !always && !all {
+        if can_be_impossible(e, t) {
+            return can(e, c, t);
+        }
+        if let Some((test, set)) = moved_first(e).or_else(|| moves(e).map(|set| (None, set))) {
+            if crate::routine::results::any(set).is_some() {
+                let have = Value::Count(Box::new(set.clone()));
+                return super::test(&C::Compare(have, Cmp::Ge, Value::Fixed(1)), c, t);
+            }
+            let n = found(set, c, t)?;
+            if let Some(k) = test {
+                let own = super::test(&k, c, t)?;
+                t.lines.push(format!("MUL {n}, {n}, {own}"));
+            }
+            return Ok(n);
+        }
+        match e {
+            Effect::Pick(x) if !x.up_to && x.also.is_empty() => {
+                let Some(n) = x.n.clone() else {
+                    return Err("compile:act that can be impossible".into());
+                };
+                let have = Value::Count(Box::new(x.from.clone()));
+                return super::test(&C::Compare(have, Cmp::Ge, n), c, t);
+            }
+            Effect::Draw(..) | Effect::If { .. } | Effect::Library(_) => {}
+            _ => return Err("compile:act that can be impossible".into()),
+        }
+    }
+    let d = t.reg()?;
+    t.lines.push(format!("LOAD r{d}, #1"));
+    Ok(format!("r{d}"))
+}
+
 /// The one known object, or the event's, that the first step of a "you may" moves, with the test the
 /// text makes of it first ("exile that card from your graveyard"): the ability's source, what it or the
 /// event's subject became (CR 400.7e), or the object that gave the ability. Once it has gone the move is

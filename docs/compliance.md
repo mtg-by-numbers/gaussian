@@ -333,7 +333,15 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
   hand takes a remaining cost leg that has one possible object (CR 601.2h), and so does a yes that ends the
-  case (CR 118.12);
+  case (CR 118.12); a sole opponent a permanent chose as it entered may be named once, for that
+  permanent, before the next action that is no answer (CR 614.12);
+- a value chosen as a permanent enters is counted as the suite counts it (odd before even, a basic
+  land type by its place among the five) or named; where a card asks for one or both of two options,
+  the modes are closed once both are picked (CR 700.2);
+- a mana ability leaves on the stack what was there; in a case that holds nothing, pays nothing by
+  hand and has no spell waiting, the abilities still waiting resolve by its end (CR 605.3b). A case
+  that ends on the target another seat names for a cast or activation without `hold` resolves it;
+  a trigger of what already resolved stays (CR 602.2b, 603.3d);
 - a payment an action opens (CR 118.12) that the next action answers with no payment line, cancel or
   choice is made, as `payment auto` makes it; a choice that names an object makes a payment of
   mana first, since it answers what follows the payment (CR 603.12); so does one that names the
@@ -446,7 +454,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - `cast prepared $x` casts the copy of the prepared permanent's prepare spell (CR 723.3c); a permanent with no copy is an illegal case;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
 - `true` or `false` at an optional replacement that offers a decline (a dredge, CR 702.52a) applies its first entry or declines it;
-- `choose ... = division [T:n, ...]` names a divided trigger's targets in order, then each share the engine asks for (CR 601.2d, 603.3d); `division []` names none; `dungeon "NAME"` stays unsupported (`engine:dungeon-not-lowered`: no dungeon lowers yet, CR 701.49);
+- `choose ... = division [T:n, ...]` names a divided trigger's targets in order, then each share the engine asks for (CR 601.2d, 603.3d); `division []` names none; at a resolution the same list distributes counters among what is on offer, each object then its share, and answers a "you may" only where saying yes opens such a list (CR 608.2d); `dungeon "NAME"` stays unsupported (`engine:dungeon-not-lowered`: no dungeon lowers yet, CR 701.49);
 - `payment auto`, `payment cancel`, `payment commit` and `payment spend <colour>` drive open
   resolution payment asks (`kind::PAY`), floating-pool spends and `Topic::Mana` closes
   (`DONE` and `ABANDON`); sub-forms the engine does not drive yet stay refused under specific

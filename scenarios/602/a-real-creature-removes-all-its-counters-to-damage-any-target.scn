@@ -1,0 +1,34 @@
+# A real creature (Oracle id cd5bc95d) removes all three +1/+1 counters and deals 3 damage to a player.
+# No one announces the number of "all counters": it is what the source has as the cost is paid (CR 122.8, 601.2h), and the
+# effect reads it (CR 608.2h).
+scenario a-real-creature-removes-all-its-counters-to-damage-any-target
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle cd5bc95d-4915-4c5a-9b57-2730adf69797
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 1 target p2
+
+[expect]
+stats @s 1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37

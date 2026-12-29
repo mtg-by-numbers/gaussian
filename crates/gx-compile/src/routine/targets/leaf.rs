@@ -75,12 +75,6 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
     }
 }
 
-/// The held player is the controller, which names no target (compile refuses another).
-fn held(owner: gx_ir::filter::PlayerRef, n: &Value, seen: &mut Seen) {
-    player_ref(owner, seen);
-    value(n, seen);
-}
-
 /// The filters a pair reads.
 fn pair_filters(p: &Pair) -> &[gx_ir::filter::Filter] {
     match p {
@@ -183,13 +177,14 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::Hideaway { .. } => {}
         // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the
         // players, values and filters they name.
-        Library::ExilePlayable { player, n, .. }
+        Library::ExilePlayable {
+            owner: player, n, ..
+        }
         | Library::ExileTop { player, n }
         | Library::ExileTopFaceDown { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
         }
-        Library::ExileHeld { owner, n, .. } => held(*owner, n, seen),
         Library::LookArrange { .. } | Library::RevealArrange { .. } | Library::LookOther { .. } => {
             arrange_reads(l, seen)
         }

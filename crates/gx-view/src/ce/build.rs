@@ -65,6 +65,13 @@ impl Builder<'_> {
         }
         self.special |= match op {
             Some(part::Op::Control) => {
+                // CR 726.5: who controls it changes as the crown moves, with no other change. Engine
+                // point (wrong): it stays with the monarch the Aura found.
+                if part.is_some_and(|p| p.arg == part::Part::MONARCH)
+                    && !gx_state::mutant::on("crown-control-not-rewalked")
+                {
+                    self.dyn_codes |= head::dyn_code::HOST_MONARCH;
+                }
                 sp::CONTROLS
                     | if layer == part::layer::L2 {
                         sp::CONTROL_ENTRY

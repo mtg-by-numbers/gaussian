@@ -219,3 +219,23 @@ fn each_family_has_its_own_bit() {
         }
     }
 }
+
+/// CR 702.185a, 702.146a, 702.34a: the families past the first byte share the bits of the candidate's
+/// byte. "Flashback or disturb" holds both; warp beside the family of its bit is refused.
+#[test]
+fn the_late_families_share_the_byte() {
+    let st = Subtypes::default();
+    let of = |f: &[KeywordFamily]| {
+        let any = f.iter().map(|&k| Filter::HasFamily(k)).collect();
+        compile_with(&Filter::AnyOf(any), Site::Routine, &st, fills::ROUTINE)
+    };
+    let two = of(&[KeywordFamily::Flashback, KeywordFamily::Disturb]).expect("compiles");
+    let cx = FilterCx::default();
+    let holds = |has: u16| pf::test(&two, &with(two.family_byte(has)), &cx);
+    assert!(holds(u16::from(family::FLASHBACK)) && holds(family::DISTURB));
+    assert!(!holds(family::WARP) && !holds(u16::from(!family::FLASHBACK)));
+    let same = [family::CONVOKE, family::KICKER].map(|b| family::WARP >> 8 == u16::from(b));
+    assert_eq!(same, [true, false]);
+    let err = of(&[KeywordFamily::Warp, KeywordFamily::Convoke]).expect_err("one bit");
+    assert_eq!(err, "engine:two keyword families of one bit");
+}

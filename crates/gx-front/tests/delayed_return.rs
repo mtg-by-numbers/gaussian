@@ -230,5 +230,5 @@ fn generic_immediate_delayed_triggers_lower() {
     let leaves_tgt = r#"{"Object":{"event":"LeavesBattlefield","objects":{"kind":"SameObject","args":{"kind":"Target","args":{"index":0,"slot":0}}}}}"#;
     let got = effects(&[&make_cdt(leaves_tgt, "null", &draw)]).expect("named event target lowers");
     assert!(matches!(&got[0], Effect::DelayedTrigger(d)
-        if d.event == TriggerEvent::Leaves(Filter::Any) && d.subject == Some(0) && d.once && d.next && d.hold.is_none()));
+        if d.event == TriggerEvent::Leaves(Filter::Any) && d.subject == Some(gx_ir::ability::Followed::Target(0)) && d.once && d.next && d.hold.is_none()));
 }

@@ -129,6 +129,9 @@ pub enum LegWord {
     /// `cost remove-counter KIND N`: remove N counters of KIND from the source
     /// as a cost (CR 118.3, 602.2b, 122.6), unpayable while it has fewer.
     RemoveCountersSelf(u8, u8),
+    /// `cost remove-counter KIND all`: every counter of KIND the source has as the cost is paid, how
+    /// many being the ability's X (CR 122.8, 601.2h, 608.2h).
+    RemoveAllCounters(u8),
     /// `cost pay life N` (CR 119.4).
     Life(u16),
     /// `cost pay energy N`: N energy counters leave the activator (CR 107.14).

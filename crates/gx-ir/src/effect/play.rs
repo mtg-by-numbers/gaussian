@@ -5,11 +5,18 @@
 use crate::filter::{Filter, ObjSet, PlayerRef};
 use crate::flow::Cond;
 
-/// "You may play those cards this turn": each term of the text is a field.
+/// "You may play those cards this turn": the cards and the terms.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlayGrant {
     /// The cards, in exile or a graveyard.
     pub cards: ObjSet,
+    /// Who may play them, for how long and how.
+    pub play: PlayTerms,
+}
+
+/// What a permission to play cards says beside which cards they are: each term of the text is a field.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlayTerms {
     /// Who may play them; the "you" of the other fields.
     pub player: PlayerRef,
     /// How long.
@@ -30,7 +37,24 @@ pub struct PlayGrant {
     pub count: GrantCount,
 }
 
-/// How many of its cards a [`PlayGrant`] is for (CR 601.3). It has no default: a text that says a
+impl PlayTerms {
+    /// Each of the cards, played as a land or cast for its own cost, with nothing more said.
+    pub const fn plain(player: PlayerRef, until: GrantUntil) -> PlayTerms {
+        PlayTerms {
+            player,
+            until,
+            cast_only: false,
+            price: GrantPrice::Own,
+            spells: Filter::Any,
+            cond: None,
+            into_exile: false,
+            look: false,
+            count: GrantCount::Each,
+        }
+    }
+}
+
+/// How many of its cards a permission is for (CR 601.3). It has no default: a text that says a
 /// number no reader knows is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GrantCount {
@@ -40,7 +64,7 @@ pub enum GrantCount {
     One,
 }
 
-/// How long a [`PlayGrant`] lasts (CR 611.2a).
+/// How long a permission lasts (CR 611.2a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GrantUntil {
     /// Until end of turn.
@@ -55,9 +79,18 @@ pub enum GrantUntil {
     DuringNextTurn,
     /// For as long as the card stays where it is (CR 400.7).
     WhileThere,
+    /// Until the player's next upkeep begins (CR 503.1).
+    NextUpkeep,
+    /// Until the end of combat on the player's next turn (CR 511.3).
+    NextTurnCombatEnds,
+    /// Until the player exiles another card with the ability's source (CR 607.2a).
+    AnotherExiled,
+    /// While the card stays in exile, in each turn that the player attacked with the creature whose
+    /// ability exiled it (CR 508.1k, 607.2a).
+    TurnsExilerAttacked,
 }
 
-/// What a cast by a [`PlayGrant`] costs (CR 118.9, 609.4b).
+/// What a cast by a permission costs (CR 118.9, 609.4b).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GrantPrice {
     /// The card's mana cost.
